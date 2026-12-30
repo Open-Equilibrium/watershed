@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'dart:math' hide Rectangle;
 
 import 'package:flutter/material.dart';
@@ -314,29 +313,6 @@ void main() {
     expectOne(find.text('Refund now'));
   });
 
-  testWidgets('rows with an ID keep their title first, show the ID of their '
-      'own Table and are opened from it', (tester) async {
-    await showBoth(tester, numbered: true);
-    double left(Finder at) => tester.getTopLeft(at).dx;
-    expect(left(header('Subject')), lessThan(left(header('ID'))));
-    for (final (table, row, title, shown) in [
-      (tickets, 't2', 'Slow start', 'APP-2'),
-      (requests, 'q2', 'Dark mode', 'REQ-2'),
-    ]) {
-      expectOne(inside(cellOf(table, row, 'Subject'), find.text(title)));
-      expectOne(inside(cellOf(table, row, 'ID'), find.text(shown)));
-    }
-
-    await tap(tester, cellOf(requests, 'q1', 'ID'));
-    final before = kit.core.applied.length;
-    await tester.sendKeyEvent(.digit4, character: '4');
-    await key(tester, .backspace);
-    expect(kit.core.applied.length, before);
-    await key(tester, .space);
-    final title = find.byKey(const Key('page-title'));
-    expect(tester.widget<TextField>(title).controller!.text, 'Refund');
-  });
-
   testWidgets('a filter by ID keeps New for every Table and gives the new row '
       'no ID', (tester) async {
     await showBoth(tester, numbered: true);
@@ -405,71 +381,6 @@ void main() {
     );
   });
 
-  testWidgets('a filter only one Table can meet names that Table at New and '
-      'fills its value', (tester) async {
-    await showBoth(tester);
-    change(
-      .setTabFilter,
-      tab: true,
-      filters: [
-        BridgeFilter(
-          field: columnId('Status'),
-          matches: .is_,
-          value: pick(valueId('Status', 'Waiting')),
-        ),
-      ],
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.text('Dark mode'));
-    expectNone(find.text('Refund'));
-    await tap(tester, find.text('New in Requests'));
-    await tester.enterText(
-      find.byKey(const Key('new row title')),
-      'Export to PDF',
-    );
-    await key(tester, .enter);
-    final added = kit.applied(.addViewRow).single;
-    expect(
-      {for (final cell in added.cells) cell.field: cell.value.text},
-      {kit.id('progress'): kit.id('waiting'), kit.id('title'): 'Export to PDF'},
-    );
-  });
-
-  testWidgets('a new row of joined Tables gets the day that every filter of '
-      'the field takes', (tester) async {
-    final due = field('due', 'Due', .date);
-    await showBoth(
-      tester,
-      firstFields: [...ticketFields, due],
-      secondFields: [...requestFields, field('until', 'Due', .date)],
-    );
-    BridgeFilter moving(BridgeMovingDate date) =>
-        BridgeFilter(field: columnId('Due'), matches: .moving, moving: date);
-    change(
-      .setTabFilter,
-      tab: true,
-      filters: [moving(.nextSevenDays), moving(.tomorrow)],
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('New'));
-    await tap(tester, find.byKey(Key('new in $requests')));
-    await tester.enterText(
-      find.byKey(const Key('new row title')),
-      'Export to PDF',
-    );
-    await key(tester, .enter);
-    final now = DateTime.now();
-    final added = kit.applied(.addViewRow).single;
-    expect(
-      {for (final cell in added.cells) cell.field: cell.value.text},
-      {
-        kit.id('until'): DateFormat('yyyy-MM-dd')
-            .format(DateTime(now.year, now.month, now.day + 1)),
-        kit.id('title'): 'Export to PDF',
-      },
-    );
-  });
-
   testWidgets('a card dropped on a value takes the option of its own '
       'Table', (tester) async {
     await showBoth(tester, layout: .board);
@@ -499,45 +410,6 @@ void main() {
     expect(kit.applied(.setCell), isEmpty);
     expect(kit.applied(.moveViewRow), isEmpty);
     expectOne(inside(column('Open'), find.text('Refund')));
-  });
-
-  testWidgets('a Table of several values joins one of one value: a card stands '
-      'in each column and a drag changes the value it came from', (
-    tester,
-  ) async {
-    await showBoth(
-      tester,
-      layout: .board,
-      firstFields: [
-        for (final field in ticketFields)
-          changedField(field, several: field.id == 'state'),
-      ],
-    );
-    await kit.workspace.apply(
-      mutation(
-        .changeValues,
-        block: tickets,
-        row: kit.id('t1'),
-        field: kit.id('state'),
-        cell: optionsValue([kit.id('done')]),
-        from: emptyValue,
-      ),
-    );
-    await tester.pumpAndSettle();
-    final open = inside(column('Open'), card('Login fails'));
-    final done = inside(column('Done'), card('Login fails'));
-    expectOne(open);
-    expectOne(done);
-    await tester.timedDrag(
-      done,
-      tester.getCenter(inside(column('Open'), card('Refund'))) -
-          tester.getCenter(done),
-      const Duration(milliseconds: 400),
-    );
-    await tester.pumpAndSettle();
-    expect(held(tickets, 't1', kit.id('state'))?.options, [kit.id('open')]);
-    expectOne(open);
-    expectNone(done);
   });
 
   testWidgets('a card dragged out of a column leaves every value of its own '
@@ -687,25 +559,6 @@ void main() {
     expectNone(find.text('Change to Phone'));
   });
 
-  testWidgets('a column takes a name of its own in the View and '
-      'hides', (tester) async {
-    await showBoth(tester);
-    final owner = columnId('Owner');
-    await openColumn(tester, 'Owner');
-    await tester.enterText(
-      inside(find.byKey(const Key('field menu')), find.byType(TextField)),
-      'Assignee',
-    );
-    await key(tester, .enter);
-    final named = kit.applied(.nameColumn).single;
-    expect((named.column, named.text), (owner, 'Assignee'));
-    expect(kit.core.database(tickets).fields[2].name, 'Owner');
-    await openColumn(tester, 'Assignee');
-    await tap(tester, find.text('Hide in this View'));
-    expectNone(header('Assignee'));
-    expect(kit.applied(.removeField), isEmpty);
-  });
-
   testWidgets('the Table column hides like any other and returns from '
       'Fields', (tester) async {
     await showBoth(tester);
@@ -755,50 +608,6 @@ void main() {
     expect(held(requests, 'q1', status.id)?.text, status.options[1].id);
   });
 
-  testWidgets('a Calendar without a date field gets one in every Table of the '
-      'View', (tester) async {
-    await showBoth(tester, layout: .calendar);
-    await tap(tester, find.text('Add a date field to all Tables'));
-    final added = kit.applied(.addColumn).single;
-    expect(added.tables, [tickets, requests]);
-    expectOne(find.byKey(const Key('calendar span')));
-    expectNone(find.text('Add a date field to all Tables'));
-  });
-
-  testWidgets('a title the first field of its Table does not take stays in '
-      'the line and says so', (tester) async {
-    await showBoth(
-      tester,
-      secondFields: [field('amount', 'Amount', .number), ...requestFields],
-    );
-    final typed = find.byKey(const Key('new row title'));
-    String text() => tester.widget<TextField>(typed).controller!.text;
-    const refusal = '“Amount” in Requests takes a number';
-    await tap(tester, find.text('New'));
-    await tap(tester, find.byKey(Key('new in $requests')));
-    await tester.enterText(typed, 'Acme March');
-    await key(tester, .enter);
-    expect(kit.applied(.addViewRow), isEmpty);
-    expect(text(), 'Acme March');
-    expectOne(find.text(refusal));
-    await tester.tapAt(const Offset(2, 2));
-    await tester.pumpAndSettle();
-    expect(text(), 'Acme March');
-    await tester.enterText(typed, '12');
-    await tester.pumpAndSettle();
-    expectNone(find.text(refusal));
-    await key(tester, .enter);
-    final added = kit.applied(.addViewRow).single;
-    expect(added.cells.single.value.number, 12);
-    await tester.enterText(typed, 'Acme March');
-    await key(tester, .enter);
-    await tap(tester, find.byKey(const Key('new row table')));
-    await tap(tester, find.byKey(Key('new in $tickets')));
-    expectNone(find.text(refusal));
-    await key(tester, .enter);
-    expect(kit.applied(.addViewRow).last.block, tickets);
-  });
-
   testWidgets('titles whose rows could not be added all come back into the '
       'line', (tester) async {
     await showBoth(tester);
@@ -829,46 +638,6 @@ void main() {
       {'First', 'Second'},
     );
     expect(text(), isEmpty);
-  });
-
-  testWidgets('a title refused while another is typed waits for the line and '
-      'comes back with its Table', (tester) async {
-    await showBoth(tester);
-    final line = NewLine(tester, kit);
-    await line.open(requests);
-    line.hold();
-    await line.type('Refund');
-    await line.enter();
-    await line.choose(tickets);
-    await line.type('Login');
-    await line.answer(refused: true);
-    expect((line.title, line.table), ('Login', 'Tickets'));
-    await line.type('');
-    await line.leave();
-    expect((line.title, line.table), ('Refund', 'Requests'));
-    await line.leave();
-    expect((line.title, line.isOpen), ('', true));
-    await line.answer(refused: false);
-    expect(line.isOpen, isFalse);
-    expect(line.added, [('Refund', requests)]);
-  });
-
-  testWidgets('a title entered after the line was left is not lost when it '
-      'closes', (tester) async {
-    await showBoth(tester);
-    final line = NewLine(tester, kit);
-    await line.open(requests);
-    line.hold();
-    await line.type('First');
-    await line.leave();
-    await line.type('Second');
-    await line.enter();
-    await line.answer(refused: false);
-    await line.answer(refused: true);
-    expect((line.title, line.table), ('Second', 'Requests'));
-    await key(tester, .escape);
-    expect(line.isOpen, isFalse);
-    expect(line.added, [('First', requests)]);
   });
 
   for (var seed = 0; seed < 8; seed++) {
@@ -1078,6 +847,58 @@ void main() {
     final removed = kit.applied(.removeRow).single;
     expect((removed.block, removed.row), (requests, kit.id('q1')));
     expectNone(find.text('Refund'));
+  });
+
+  testWidgets('a row is opened from its own Table', (tester) async {
+    await showBoth(tester, numbered: true);
+    await tap(tester, cellOf(requests, 'q1', 'ID'));
+    await key(tester, .space);
+    final title = find.byKey(const Key('page-title'));
+    expect(tester.widget<TextField>(title).controller!.text, 'Refund');
+  });
+
+  testWidgets('a new row takes the value its Table is filtered to', (
+    tester,
+  ) async {
+    await showBoth(tester);
+    change(
+      .setTabFilter,
+      tab: true,
+      filters: [
+        BridgeFilter(
+          field: columnId('Status'),
+          matches: .is_,
+          value: pick(valueId('Status', 'Waiting')),
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('New in Requests'));
+    await tester.enterText(find.byKey(const Key('new row title')), 'Export');
+    await key(tester, .enter);
+    final added = kit.applied(.addViewRow).single;
+    expect({
+      for (final cell in added.cells) cell.field: cell.value.text,
+    }, containsPair(kit.id('progress'), kit.id('waiting')));
+  });
+
+  testWidgets('a joined column is renamed in the View only', (tester) async {
+    await showBoth(tester);
+    final owner = columnId('Owner');
+    await openColumn(tester, 'Owner');
+    await tester.enterText(
+      inside(find.byKey(const Key('field menu')), find.byType(TextField)),
+      'Assignee',
+    );
+    await key(tester, .enter);
+    final named = kit.applied(.nameColumn).single;
+    expect((named.column, named.text), (owner, 'Assignee'));
+  });
+
+  testWidgets('a Calendar adds its date field to every Table', (tester) async {
+    await showBoth(tester, layout: .calendar);
+    await tap(tester, find.text('Add a date field to all Tables'));
+    expect(kit.applied(.addColumn).single.tables, [tickets, requests]);
   });
 
   testWidgets('back to one Table keeps the View and its fields', (

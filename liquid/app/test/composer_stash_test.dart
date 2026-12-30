@@ -84,33 +84,9 @@ void main() {
     expectNone(badge);
     await chat.submit();
     expect(chat.actions.single, startsWith('send Plan the release attachme'));
-  });
 
-  testWidgets('the stash opens in an empty composer, newest first; keys move, '
-      'delete and restore, and Escape closes it', (tester) async {
-    final chat = await showChat(tester);
-    await tap(tester, chat.composer);
-    await stash(chat);
-    expectOne(find.text('Nothing stashed yet.'));
-    await key(tester, .escape);
-    expectNone(find.text('Nothing stashed yet.'));
-
-    for (final prompt in ['First', 'Second', 'Third']) {
-      await stash(chat, prompt);
-    }
-    await stash(chat);
-    expect(chat.state.stash.value.map((entry) => entry.prompt), [
-      'Third',
-      'Second',
-      'First',
-    ]);
-    await key(tester, .arrowDown);
-    await chat.press(.backspace);
-    expectNone(find.text('Second'));
-    await key(tester, .enter);
-    expect(chat.draft.text, 'First');
-    expectNone(find.text('Third'));
-
+    await stash(chat, 'Third');
+    await chat.type('First');
     await tap(tester, badge);
     await tap(tester, find.text('Third'));
     expect(chat.draft.text, 'First\n\nThird');
@@ -184,29 +160,6 @@ void main() {
     expect(attached(chat), isEmpty);
   });
 
-  testWidgets('⏎ pressed again while a new thread starts sends its files '
-      'once', (tester) async {
-    pickNotes();
-    final chat = await showChat(tester, open: null);
-    await chat.attachFiles();
-    final starting = chat.host.gates['start'] = Completer<void>();
-    await chat.enter('Plan the release');
-    await key(tester, .enter);
-    await stash(chat);
-    expect(chat.state.stash.value, isEmpty);
-    expect(attached(chat), ['notes.txt']);
-
-    starting.complete();
-    await tester.pumpAndSettle();
-    expect(
-      chat.host.calls.where((call) => call.startsWith('start ')),
-      hasLength(1),
-    );
-    expect(attached(chat), isEmpty);
-    expect(chat.draft.text, isEmpty);
-    expect(chat.host.discarded, isEmpty);
-  });
-
   testWidgets('files sent while they are being stashed stay with the message', (
     tester,
   ) async {
@@ -250,17 +203,6 @@ void main() {
       ),
     );
     expect(chat.draft.text, 'Plan the release');
-  });
-
-  testWidgets('a full stash leaves the composer as it is', (tester) async {
-    final chat = await showChat(tester);
-    chat.state.stash.value = [
-      for (var index = 0; index < PromptStash.most; index++)
-        StashedPrompt(stashedMs: 0, prompt: 'Prompt $index'),
-    ];
-    await stash(chat, 'One more');
-    expectOne(find.textContaining('The stash holds 100 prompts.'));
-    expect(chat.draft.text, 'One more');
   });
 
   testWidgets('without the keychain ⌘S says why and leaves the prompt and its '

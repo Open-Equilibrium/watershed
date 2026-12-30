@@ -121,22 +121,17 @@ mod purge;
 mod references;
 mod repository_link;
 mod review;
-mod review_behind;
-mod review_inside;
 mod review_lines;
-mod review_links;
-mod review_moves;
 mod review_replay;
 mod review_stand;
-mod review_staying;
 mod review_text;
-mod review_uses;
 mod review_work;
 mod revision;
 mod revision_changes;
 mod revision_hidden;
 mod revision_restore;
 mod revision_undo;
+mod revision_went;
 mod role;
 mod root_map;
 mod routine_request;
@@ -179,9 +174,9 @@ mod template;
 mod template_automation;
 mod template_brought;
 mod template_file;
-mod template_in_place;
 mod template_preview;
 mod template_read;
+mod template_save;
 mod template_write;
 mod text_diff;
 mod tidy;
@@ -200,11 +195,8 @@ pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
 pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
-pub use template_automation::{Missing, Stays};
-pub use template_preview::{
-    PreviewTable, PreviewView, TemplateAlong, TemplateAutomation, TemplateChoice, TemplateChoices,
-    TemplatePreview,
-};
+pub use template_automation::Missing;
+pub use template_preview::{PreviewTable, TemplatePreview};
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_joined;
@@ -338,10 +330,11 @@ pub use review::{
     settled, targets,
 };
 pub use review_lines::{ChangeLine, ThreadChanges};
-pub use review_work::{Reverted, RevertedAll, WorkDone, WorkTaken, WorkedOn};
+pub use review_work::WorkedOn;
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::{RowVersion, VersionWalk};
+pub use revision_went::Went;
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
     Target, Template,
@@ -382,16 +375,15 @@ pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange}
 pub use table_export::TableExport;
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
 pub use table_import::{
-    ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit,
-    ImportPlace, ImportProgress, Imported, ImportedCell, ImportedChange, ImportedFile,
-    ImportedTable, SameRows, SheetCheck, SheetChoices, TableImport, WouldStart,
+    ColumnCheck, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit, ImportPlace,
+    ImportProgress, Imported, ImportedCell, ImportedChange, ImportedFile, ImportedTable, SameRows,
+    SheetCheck, SheetChoices, TableImport,
 };
 pub use table_new::FieldSetup;
 pub use table_paste::{
     Answers, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,
 };
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
-pub use template::{Copied, CopiedPart};
 pub use text_diff::{DiffLine, differing_lines, ignoring_spaces, patch_lines};
 pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;

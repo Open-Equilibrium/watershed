@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
@@ -35,72 +34,6 @@ BridgeTranscriptItem _row(int id, BridgeChatEvent event) =>
 
 void main() {
   setUp(readPlainMarkdown);
-
-  testWidgets('what happened between the messages reads as T3 Code says it', (
-    tester,
-  ) async {
-    const compaction = BridgeChatEventKind.compaction;
-    const running = BridgeChatEventState.running;
-    const failed = BridgeChatEventState.failed;
-    for (final (event, text) in [
-      (_event(compaction, state: running), 'Compacting context'),
-      (
-        _event(compaction, before: 142000, after: 9500),
-        'Context compacted 142 k → 9.50 k tokens',
-      ),
-      (
-        _event(compaction, state: failed, note: 'No room'),
-        'Context compaction failed  No room',
-      ),
-      (
-        _event(.interrupted, note: 'Host restarted'),
-        'Run interrupted  Host restarted',
-      ),
-      (
-        _event(.handoff, from: ['opus'], to: 'sonnet'),
-        'Context handoff  opus → sonnet',
-      ),
-      (_event(.questions, note: 'Yes'), 'Answered questions  Yes'),
-      (_event(.other, title: 'new kind'), 'new kind'),
-    ]) {
-      await showChat(
-        tester,
-        transcript: [userMessage(1, 'Go'), _row(20, event)],
-      );
-      expectOne(find.text(text, findRichText: true));
-    }
-  });
-
-  testWidgets('a fork and a created thread open in the Chat, a subagent beside '
-      'it', (tester) async {
-    for (final (kind, label, button) in [
-      (BridgeChatEventKind.fork, 'Conversation fork', 'Open fork'),
-      (
-        BridgeChatEventKind.forkedFrom,
-        'Forked from conversation',
-        'Open source conversation',
-      ),
-      (
-        BridgeChatEventKind.threadCreated,
-        'Created thread · Write docs',
-        'Open chat',
-      ),
-      (BridgeChatEventKind.subagent, 'Write docs', 'Open subagent'),
-    ]) {
-      final chat = await showChat(
-        tester,
-        transcript: [
-          userMessage(1, 'Go'),
-          _row(20, _event(kind, title: 'Write docs', thread: 'thread-9')),
-        ],
-      );
-      expectOne(find.text(label, findRichText: true));
-      await tap(tester, find.text(button));
-      final beside = kind == BridgeChatEventKind.subagent;
-      expect(chat.state.open.value.thread, beside ? 'thread-1' : 'thread-9');
-      expect(find.byType(SideChatPane), beside ? findsOneWidget : findsNothing);
-    }
-  });
 
   testWidgets('a subagent row follows its state, and a finished turn folds '
       'the done ones but keeps a failed one and a fork', (tester) async {

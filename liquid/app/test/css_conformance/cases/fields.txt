@@ -504,3 +504,21 @@ input, textarea { display: block; font: 20px/30px Ahem; color: #369; border: 0; 
 .up { text-transform: uppercase; } .faint::placeholder { opacity: .4; } .struck { text-decoration: line-through #f00; } .cut { text-overflow: ellipsis; }
 ---
 <div className="page"><input className="up" defaultValue="xpx" /><input className="up" placeholder="xpx" /><textarea className="up" defaultValue="xpx" /><input className="faint" placeholder="xpx" /><textarea className="faint" placeholder="xpx" /><input className="struck" defaultValue="p p" /><textarea className="struck" defaultValue="p p" /><input className="cut" defaultValue="pppppppppppp" /></div>
+=== an-area-tells-that-it-scrolled scroll=.none,0
+textarea { display: block; width: 100px; height: 40px; padding: 0; border: 0; font: 20px/20px Ahem; } .bar { height: 10px; background: #c33; }
+---
+<div className="page"><textarea defaultValue="x&#10;x&#10;x&#10;x&#10;x" /><div className="bar" /><canvas width="10" height="10" /></div>
+---
+---
+const area = document.querySelector("textarea");
+area.addEventListener("scroll", () => { document.querySelector(".bar").style.width = `${area.scrollTop}px`; });
+area.scrollTop = 500;
+
+=== a-field-that-grows-with-its-words
+input, textarea { field-sizing: content; font: 20px/20px Ahem; padding: 0; border: 0; }
+---
+<div className="page"><input defaultValue="ab" /><textarea defaultValue="ab" /><canvas width="10" height="10" /></div>
+---
+---
+document.querySelector("input").value = "abcdefgh";
+document.querySelector("textarea").value = "abcd\nef";

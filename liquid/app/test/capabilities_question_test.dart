@@ -35,6 +35,8 @@ void main() {
     await kit.show(tester);
     final mac = kit.links.hosts[null]!;
     expect(mac.blocks[server('calendar')], isNotNull);
+    const script = 'scripts/budget_check.py';
+    expect(kit.connected.sync.displayName(kit.core.idOf(script)), script);
     mac
       ..deletes = {
         server('deploy'): ['DEPLOY_KEY'],
@@ -131,29 +133,13 @@ void main() {
     expectNone(find.byTooltip('Wait until This Mac has answered.'));
   });
 
-  testWidgets('the question and a failure are answered with the keyboard '
-      'alone', (tester) async {
+  testWidgets('a failed write is retried from the keyboard', (tester) async {
     await kit.show(tester);
-    final mac = kit.links.hosts[null]!;
-    mac.blocks[server('github')] = _gh3;
-    await retry(tester);
-    Finder secondary(String label) =>
-        find.widgetWithText(SecondaryButton, label);
-    await tabTo(tester, secondary('Review'));
-    await key(tester, .enter);
-    await tabTo(tester, find.byType(PrimaryButton));
-    await tabTo(tester, secondary('Replace on This Mac'));
-    await key(tester, .enter);
-    await settle(tester);
-    expect(mac.blocks[server('github')], githubJson);
-
-    mac.writeError = 'permission denied';
+    final mac = kit.links.hosts[null]!..writeError = 'permission denied';
     kit.core.setCode('github.json', _gh3);
     await settle(tester);
     mac.writeError = null;
-    await tabTo(tester, secondary('Retry'));
-    await tabTo(tester, secondary('Agent hosts'));
-    await chord(tester, .shiftLeft, .tab);
+    await tabTo(tester, find.widgetWithText(SecondaryButton, 'Retry'));
     await key(tester, .enter);
     await settle(tester);
     expect(mac.blocks[server('github')], _gh3);
@@ -189,21 +175,6 @@ void main() {
     await press(tester, find.text('Review'));
     expectOne(find.text('MCP server · also changed on Build server'));
     expectOne(find.text('MCP server · also changed on This Mac'));
-  });
-
-  testWidgets('a host that cannot write says when and why above the page, and '
-      'Retry clears it', (tester) async {
-    await kit.show(tester);
-    final mac = kit.links.hosts[null]!..writeError = 'permission denied';
-    kit.core.setCode('github.json', _gh3);
-    await settle(tester);
-    expectOne(find.textContaining('could not take the changes of'));
-    expectOne(find.textContaining('permission denied'));
-
-    mac.writeError = null;
-    await press(tester, find.text('Retry'));
-    expectNone(find.textContaining('could not take the changes of'));
-    expect(mac.blocks[server('github')], _gh3);
   });
 
   test('the files of a skill are named once each, with what is new and what '

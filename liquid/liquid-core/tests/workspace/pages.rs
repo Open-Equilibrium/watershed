@@ -387,7 +387,6 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
             id: None,
             page: weekly,
             template: true,
-            with: Default::default(),
         },
     );
     let standup = created_page(
@@ -406,7 +405,6 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
             id: None,
             page: standup,
             template: true,
-            with: Default::default(),
         },
     );
     let templates: Vec<_> = workspace

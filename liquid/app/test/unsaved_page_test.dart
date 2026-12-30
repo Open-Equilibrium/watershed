@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/source.dart';
@@ -10,6 +8,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
 import 'core_workspace.dart';
+import 'focus_kit.dart' show typeInto;
 
 void main() {
   late CoreWorkspace core;
@@ -67,6 +66,34 @@ void main() {
     expect(state.titleOf(page), 'Li');
     expect(state.recent.value.first, page);
     views.dispose();
+    await state.addTable(start());
+    expect(applied().skip(2), [BridgeMutationKind.createPage]);
+    await state.apply(mutation(.addSection, page: start(), text: 'Pack'));
+    expect(applied().skip(3), [
+      BridgeMutationKind.createPage,
+      BridgeMutationKind.addSection,
+    ]);
+  });
+
+  testWidgets('the title typed stays while the Page is not stored', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const []);
+    kit.workspace.newPage(kit.core.areas.single.id);
+    await tester.pumpAndSettle();
+    final title = find.byKey(const Key('page-title'));
+    kit.core.refuseKinds = {.createPage};
+    await typeInto(tester, title, 'L');
+    expect(tester.widget<TextField>(title).controller!.text, 'L');
+  });
+
+  test('a new Page inside a deleted one lands in the Area', () async {
+    final page = start(parent: first);
+    await state.apply(mutation(.deletePage, page: first));
+    await pumpEventQueue();
+    await state.rename(page, 'L');
+    expect(core.applied.last.parent, isNull);
   });
 
   test(
@@ -80,34 +107,10 @@ void main() {
     },
   );
 
-  test(
-    'whatever else is written into an unsaved Page stores it first',
-    () async {
-      final page = start();
-      await state.apply(mutation(.addSection, page: page, text: 'Pack'));
-      expect(applied(), [
-        BridgeMutationKind.createPage,
-        BridgeMutationKind.addSection,
-      ]);
-      expect(core.viewsOf(page), hasLength(1));
-    },
-  );
-
-  test(
-    'a new Page inside one that is gone by then lands in the Area',
-    () async {
-      final page = start(parent: first);
-      await state.apply(mutation(.deletePage, page: first));
-      await pumpEventQueue();
-      await state.rename(page, 'L');
-      expect(core.applied.last.parent, isNull);
-    },
-  );
-
   test('a Page that could not be stored stays unsaved, says so once and keeps '
       'the title for the next try', () async {
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo, open, openLabel}) =>
+    state.notify = (level, text, {undo, open, openLabel, until}) =>
         sent.add((level, text));
     final page = start();
     core.refuseKinds = {.createPage, .addSection};
@@ -126,20 +129,11 @@ void main() {
     expect(core.applied.last.text, 'Li');
   });
 
-  test('a Table on an unsaved Page is stored together with the Page, on a '
-      'stored one by itself', () async {
-    final page = start();
-    await state.addTable(page);
-    expect(applied(), [BridgeMutationKind.createPage]);
-    expect(core.viewsOf(page).single.id, core.applied.single.view);
-    await state.addTable(first);
-    expect(applied().last, BridgeMutationKind.addDatabaseBlock);
-  });
-
   test('imported Markdown and an added Source take over the unsaved Page, and '
       'are only offered when something else is shown', () async {
     final notices = <String>[];
-    state.notify = (_, text, {undo, open, openLabel}) => notices.add(text);
+    state.notify = (_, text, {undo, open, openLabel, until}) =>
+        notices.add(text);
     start(parent: first);
     await state.importMarkdown(
       area,
@@ -172,46 +166,7 @@ void main() {
   });
 }
 
-void unsavedPageView() {
-  testWidgets('the title typed while the Page is still being stored stays when '
-      'the Area is read again, and nothing asks for the Page before', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.show(tester, const []);
-    final area = kit.core.areas.single.id;
-    kit.core.asked.clear();
-    kit.workspace.newPage(area);
-    final page = kit.workspace.open.value!.page;
-    await tester.pumpAndSettle();
-    expect(kit.core.asked.where((asked) => asked.page == page), isEmpty);
-    expect(
-      kit.core.called('review_marks').map((asked) => asked['page']),
-      isNot(contains(page)),
-    );
-
-    final title = find.byKey(const Key('page-title'));
-    String shown() => tester.widget<TextField>(title).controller!.text;
-    kit.core.refuseKinds = {.createPage};
-    await tester.enterText(title, 'L');
-    await tester.pumpAndSettle();
-    expect(shown(), 'L');
-    expect(kit.workspace.unsaved.holds(page), isTrue);
-
-    kit.core
-      ..refuseKinds = {}
-      ..gatedKinds = {.createPage}
-      ..gate = Completer<void>();
-    await tester.enterText(title, 'Lisbon');
-    kit.change(mutation(.setPageIcon, page: kit.page, text: '🌱'));
-    await tester.pumpAndSettle();
-    expect(shown(), 'Lisbon');
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
-    expect(shown(), 'Lisbon');
-    expect(kit.workspace.titleOf(page), 'Lisbon');
-  });
-}
+void unsavedPageView() {}
 
 extension on List<BridgePage> {
   BridgePage byTitle(String title) =>

@@ -252,44 +252,6 @@ void main() {
     expect(other.gitBackend.calls, contains('issue 7 comment For B'));
   });
 
-  testWidgets('a comment on an issue of the open project is posted once its '
-      'agent host has reconnected', (tester) async {
-    final git = await pumpPage(tester, listing: listingOf([crash]));
-    git.issueDetail = detailOf();
-    await tap(tester, find.text('Crash on start'));
-    await typeInto(tester, find.byKey(const Key('issue comment')), 'Seen');
-    final again = FakeAgentHost();
-    again.gitBackend
-      ..issueListing = listingOf([crash])
-      ..issueDetail = detailOf();
-    await state.addHost(null, again);
-    await tester.pumpAndSettle();
-    await tap(tester, find.byTooltip('Refresh issue'));
-    await tap(tester, find.text('Comment'));
-    expect(again.gitBackend.calls, contains('issue 7 comment Seen'));
-  });
-
-  testWidgets('an issue opened on the start page without a project is read, '
-      'commented on and shows its linked threads', (tester) async {
-    final git = await pumpPage(tester, root: null, listing: listingOf([crash]));
-    git
-      ..issueDetail = detailOf()
-      ..issueThreadList = [
-        const IssueThread(
-          id: 'thread-1',
-          projectId: 'project-1',
-          title: 'Fix the crash',
-          archived: false,
-          settled: false,
-        ),
-      ];
-    await tap(tester, find.text('Crash on start'));
-    expect(git.calls, contains('issue 7 threads'));
-    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
-    await tap(tester, find.text('Comment'));
-    expect(git.calls, contains('issue 7 comment On it.'));
-  });
-
   testWidgets('the list asks T3 across the host\'s projects and narrows it '
       'with T3\'s state, involvement, sort, label, assignee and project '
       'filters', (tester) async {

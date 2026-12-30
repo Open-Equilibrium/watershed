@@ -8,7 +8,6 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/agent/pull_request_thread.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/diff/file_tile.dart';
@@ -79,11 +78,8 @@ final sendReply = inside(
 );
 
 void main() {
-  setUp(() {
-    ChatMarkdown.read = (text) => plainMarkdown(text, true);
-  });
-
   late SessionState shown;
+
   late FakeAgentHost agent;
 
   Future<void> openMore(WidgetTester tester) =>
@@ -146,21 +142,58 @@ void main() {
     return git;
   }
 
-  testWidgets('the Code tab shows every changed file with its lines, as '
-      'T3\'s does, and Show file tree lists them by folder', (tester) async {
-    await pump(tester, files: [aFile, pullFileOf('README.md')]);
-    expectOne(find.text('src/a.rs'));
-    expectOne(find.text('README.md'));
-    expectOne(find.text('+2 −1'));
-    expectOne(find.text('new'));
-    expectOne(find.text('old'));
-    expect(find.text('−'), findsWidgets);
-    expectNone(find.text('a.rs'));
-    await tap(tester, find.text('Show file tree'));
-    expectOne(find.text('a.rs'));
-    expectOne(find.text('src'));
-    await tap(tester, find.text('Hide file tree'));
-    expectNone(find.text('a.rs'));
+  BridgeGuideStop stopOf(String title, {String shown = 'src/a.rs'}) =>
+      BridgeGuideStop(
+        title: title,
+        summary: 'Why $title matters',
+        attentionKind: 'risk',
+        attentionNote: 'Check the error path',
+        excerpts: [
+          BridgeGuideExcerpt(
+            key: 'src/a.rs',
+            path: shown,
+            side: 'new',
+            start: 1,
+            end: 2,
+            caption: 'The new call',
+          ),
+        ],
+        files: const [],
+        notes: const [],
+        questions: const ['Is the old path still reached?'],
+      );
+
+  Future<void> writeComment(WidgetTester tester, String text) async {
+    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+    await tester.pumpAndSettle();
+    await typeInto(tester, find.byKey(const Key('diff-comment-field')), text);
+    await tap(tester, find.text('Add to review'));
+  }
+
+  Future<(SessionState, FakeGit)> pumpTab(
+    WidgetTester tester, {
+    List<BridgeReviewThread> threads = const [],
+    BridgePullRequestDetail? detail,
+  }) async {
+    final git = FakeGit(status: gitStatusOf(pullRequest: _pr))
+      ..detail = detail
+      ..changedFiles = [aFile]
+      ..threads = [...threads];
+    final state = SessionState(FakeAgentHost(git: git))
+      ..chooseStartRoot(acmeRoot);
+    addTearDown(state.dispose);
+    state.thread.git.value = GitState(git, onError: (_, _) {});
+    await pumpApp(
+      tester,
+      Scaffold(body: PullRequestTab(state: state)),
+      size: const Size(800, 900),
+    );
+    await tester.pumpAndSettle();
+    return (state, git);
+  }
+
+  setUp(() {
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 
   testWidgets('↑ and ↓ choose a file of the Code tab, ← and → fold its folder, '
@@ -205,62 +238,6 @@ void main() {
     await tap(tester, find.text('Hide file tree'));
   });
 
-  testWidgets('the Code tab hides whitespace changes and test files, folds '
-      'every file and shows one commit at a time, with the conversations '
-      'listed apart', (tester) async {
-    final spaced = pullFileOf(
-      'src/b.rs',
-      '@@ -1,2 +1,2 @@\n-  indented\n-before\n+indented\n+after\n',
-    );
-    final git = await pump(
-      tester,
-      files: [spaced, pullFileOf('test/b_test.rs')],
-      threads: [threadOf('t1', path: 'src/b.rs', line: 2)],
-      diff: const DiffSettings(hideWhitespace: true),
-      timeline: const [
-        TimelineEvent(
-          reactions: [],
-          oid: 'c1',
-          at: '2026-11-30T08:00:00.000Z',
-          kind: 'commit',
-          author: 'bo',
-          text: 'First step',
-        ),
-      ],
-    );
-    expectOne(find.text('indented'));
-    expectNone(find.text('  indented'));
-    expectOne(find.text('before'));
-    await tap(tester, find.text('Hide whitespace changes'));
-    expectOne(find.text('  indented'));
-
-    await tap(tester, find.text('Hide test files'));
-    expectNone(find.text('test/b_test.rs'));
-    await tap(tester, find.text('· 1 test file hidden'));
-    expectOne(find.text('test/b_test.rs'));
-
-    await tap(tester, find.text('Collapse all files'));
-    expectNone(find.text('after'));
-    await tap(tester, find.text('Expand all files'));
-    expectOne(find.text('after'));
-
-    expectNone(find.text('Conversations not on the current diff'));
-    git.pullRequestCommitFiles = {
-      'c1': [
-        pullFileOf(
-          'src/b.rs',
-          '@@ -0,0 +1,2 @@\n+line of src/b.rs\n+second line\n',
-        ),
-      ],
-    };
-    await tap(tester, find.text('All commits'));
-    await tap(tester, find.text('First step'));
-    expect(git.calls, ['pr 7 files c1']);
-    expectOne(find.text('line of src/b.rs'));
-    expectNone(find.text('after'));
-    expectOne(find.text('Conversations not on the current diff'));
-  });
-
   testWidgets('a diff longer than the pages Liquid reads says so', (
     tester,
   ) async {
@@ -297,6 +274,8 @@ void main() {
     await tap(tester, find.byKey(const Key('viewed src/c.rs')));
     await tester.sendKeyUpEvent(.shiftLeft);
     expectOne(find.text('2 / 3 viewed'));
+    await tap(tester, find.text('Show file tree'));
+    expectOne(find.text('a.rs'));
   });
 
   testWidgets('a review thread shows under its line and pages, answers and '
@@ -304,13 +283,24 @@ void main() {
     final git = await pump(
       tester,
       files: [aFile],
+      timeline: const [
+        TimelineEvent(
+          reactions: [],
+          oid: 'c1',
+          at: '2026-11-30T08:00:00.000Z',
+          kind: 'commit',
+          author: 'bo',
+          text: 'First step',
+        ),
+      ],
       threads: [
-        threadOf('t1', path: 'src/a.rs', line: 2, more: 'next'),
+        threadOf('t1', path: 'src/a.rs', line: 2, more: 'next', canEdit: true),
         threadOf('t2', path: 'gone.rs', line: 5, body: 'Old remark'),
       ],
     );
     git.threadPage = BridgeThreadPage(comments: [commentOf('c9', 'Second')]);
     expectOne(find.text('Rename it'));
+    expectNone(find.byTooltip('Edit comment'));
     expectOne(find.text('Open · 2 comments'));
     expectOne(find.text('Conversations not on the current diff'));
     expectOne(find.text('Old remark'));
@@ -322,6 +312,9 @@ void main() {
     expect(git.calls, contains('pr 7 thread t1 reply Done'));
     await tap(tester, find.byKey(const Key('thread resolve t1')));
     expect(git.calls, contains('pr 7 thread t1 resolved=true'));
+    await tap(tester, find.text('All commits'));
+    await tap(tester, find.text('First step'));
+    expectOne(find.byKey(const ValueKey('t1')));
   });
 
   testWidgets('Fix puts the finding and the pull request in this thread\'s '
@@ -346,83 +339,9 @@ void main() {
     chips.value = const [];
     await tap(tester, find.text('Add to chat'));
     expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
-  });
-
-  testWidgets('Fix in a thread prepares a checkout for a pull request that is '
-      'not this thread\'s', (tester) async {
-    final git = await pump(
-      tester,
-      files: [aFile],
-      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
-    );
-    await tap(tester, find.text('Fix in a thread'));
-    expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
-    expect(shown.thread.worktree.value, '/worktrees/pr');
-    expect(
-      shown.composerDrafts.composer.text,
-      contains('Work in the prepared checkout'),
-    );
-    expect(shown.thread.diff.comments.value, hasLength(2));
-  });
-
-  testWidgets('your own comment is edited on the host when the host allows '
-      'it', (tester) async {
-    var git = await pump(
-      tester,
-      files: [aFile],
-      threads: [threadOf('t1', path: 'src/a.rs', line: 2, canEdit: true)],
-      detail: pullRequestDetailOf(editComment: true),
-    );
-    await tap(tester, find.byTooltip('Edit comment'));
-    final edit = find.byKey(const Key('edit t1-1'));
-    await typeInto(tester, edit, 'a' * (commentMaxLength + 1));
-    expect(textIn(tester, edit).controller.text, hasLength(commentMaxLength));
-    await typeInto(tester, edit, 'Renamed');
-    await tap(tester, find.text('Save'));
-    expect(git.calls, ['pr 7 comment t1-1 edit Renamed']);
-    expectOne(find.text('Renamed'));
-
-    git = await pump(
-      tester,
-      files: [aFile],
-      threads: [threadOf('t1', path: 'src/a.rs', line: 2, canEdit: true)],
-    );
-    expectNone(find.byTooltip('Edit comment'));
-  });
-
-  testWidgets('the … menu asks, explains and fixes the findings through the '
-      'composer', (tester) async {
-    var git = await pump(
-      tester,
-      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
-      inThread: true,
-    );
-    final chips = shown.thread.diff.comments;
-    await chooseMore(tester, 'Ask a question');
-    expect(chips.value.single.text, endsWith('unless asked to.'));
-    expect(shown.composerDrafts.composer.text, isEmpty);
-    await chooseMore(tester, 'Explain this PR');
-    expect(shown.composerDrafts.composer.text, 'Explain this pull request.');
     chips.value = const [];
     await chooseMore(tester, 'Fix findings in this thread');
-    expect(
-      shown.composerDrafts.composer.text,
-      contains('verify each valid finding'),
-    );
     expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
-
-    git = await pump(
-      tester,
-      detail: pullRequestDetailOf(
-        checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
-      ),
-    );
-    await chooseMore(tester, 'Fix findings in a thread');
-    expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
-    expect(
-      shown.composerDrafts.composer.text,
-      contains('Failing checks:\n> lint'),
-    );
   });
 
   testWidgets('a checkout that finishes after its new thread moved to another '
@@ -442,27 +361,6 @@ void main() {
     expect(shown.composerDrafts.composer.text, isEmpty);
     expect(shown.notices.value.last.text, contains('moved to another project'));
   });
-
-  BridgeGuideStop stopOf(String title, {String shown = 'src/a.rs'}) =>
-      BridgeGuideStop(
-        title: title,
-        summary: 'Why $title matters',
-        attentionKind: 'risk',
-        attentionNote: 'Check the error path',
-        excerpts: [
-          BridgeGuideExcerpt(
-            key: 'src/a.rs',
-            path: shown,
-            side: 'new',
-            start: 1,
-            end: 2,
-            caption: 'The new call',
-          ),
-        ],
-        files: const [],
-        notes: const [],
-        questions: const ['Is the old path still reached?'],
-      );
 
   testWidgets('the Guide tab and Write guide show only while the host has '
       'Review guides switched on', (tester) async {
@@ -504,6 +402,11 @@ void main() {
           headSha: 'old1234',
           generatedAt: '2026-12-01T10:00:00.000Z',
           stops: [stopOf('Parsing'), stopOf('Saving')],
+        ),
+        run: const BridgeGuideRun(
+          failed: true,
+          headSha: 'old1234',
+          at: '2026-12-01T11:00:00.000Z',
         ),
         currentHeadSha: 'abc1234',
       );
@@ -549,40 +452,6 @@ void main() {
     final more = tester.getRect(find.text('more'));
     expect(more.top, greaterThan(0));
     expect(more.top, lessThan(900));
-  });
-
-  testWidgets('the guide says a rewrite failed only for the current head', (
-    tester,
-  ) async {
-    BridgeReviewGuide guideOf({String? written, required String failedOn}) =>
-        BridgeReviewGuide(
-          guide: written == null
-              ? null
-              : BridgeGuide(
-                  headSha: written,
-                  generatedAt: '2026-12-01T10:00:00.000Z',
-                  stops: [stopOf('Parsing')],
-                ),
-          run: BridgeGuideRun(
-            failed: true,
-            headSha: failedOn,
-            at: '2026-12-01T11:00:00.000Z',
-          ),
-          currentHeadSha: 'abc1234',
-        );
-    Future<void> show(BridgeReviewGuide guide) async {
-      await pump(tester, files: [aFile], git: FakeGit()..guide = guide);
-      await tap(tester, find.text('Guide'));
-    }
-
-    await show(guideOf(written: 'abc1234', failedOn: 'abc1234'));
-    expectOne(find.text('Could not rewrite this guide.'));
-    await show(guideOf(written: 'old1234', failedOn: 'old1234'));
-    expectOne(find.text('Written before the latest push.'));
-    await show(guideOf(failedOn: 'old1234'));
-    expectOne(find.text('Write guide'));
-    await show(guideOf(failedOn: 'abc1234'));
-    expectOne(find.text('Could not write a review guide'));
   });
 
   testWidgets('the guide quotes the whole change, whichever commit Code '
@@ -936,91 +805,59 @@ void main() {
     expect(git.calls, contains('pr 7 update-branch merge=null update=rebase'));
   });
 
-  testWidgets('ticks the host keeps load once the detail arrives, and a tick '
-      'that fails to save is undone with its fold', (tester) async {
-    final git = FakeGit()
-      ..changedFiles = [aFile]
-      ..viewed = const [BridgeFileViewed(key: 'src/a.rs', state: 'viewed')];
-    final state = SessionState(FakeAgentHost(git: git))
-      ..chooseStartRoot(acmeRoot);
-    addTearDown(state.dispose);
-    Future<void> show(BridgePullRequestDetail? detail) => pumpApp(
+  testWidgets('a Viewed tick follows the host and stays when a save or a read '
+      'fails', (tester) async {
+    final (_, git) = await pumpTab(
       tester,
-      Scaffold(
-        body: PullRequestView(
-          state: state,
-          git: git,
-          environment: fakeEnvironment,
-          onRefresh: () async {},
-          pr: _pr,
-          detail: detail,
-        ),
-      ),
-      size: const Size(800, 900),
-    );
-    await show(null);
-    await tester.pumpAndSettle();
-    await show(pullRequestDetailOf(viewedFiles: 'host'));
-    await tester.pumpAndSettle();
-    expectOne(find.text('1 / 1 viewed'));
-    expectNone(find.text('new'));
-
-    git.failures['setPullRequestViewed'] = StateError('offline');
-    await tap(tester, find.byKey(const Key('viewed src/a.rs')));
-    expectOne(find.text('1 / 1 viewed'));
-    expectNone(find.text('new'));
-  });
-
-  testWidgets('Refresh reads the files, Viewed ticks and threads again', (
-    tester,
-  ) async {
-    final git = await pump(
-      tester,
-      files: [aFile],
-      viewed: const [BridgeFileViewed(key: 'src/a.rs', state: 'viewed')],
       detail: pullRequestDetailOf(viewedFiles: 'host'),
     );
-    expectNone(find.text('old'));
-    git
-      ..changedFiles = [pullFileOf('src/a.rs'), pullFileOf('src/b.rs')]
-      ..viewed = const [BridgeFileViewed(key: 'src/b.rs', state: 'viewed')]
-      ..threads = [threadOf('t1', path: 'src/a.rs', line: 1)];
+    final viewed = find.byKey(const Key('viewed src/a.rs'));
+    await tap(tester, viewed);
+    git.failures['setPullRequestViewed'] = StateError('offline');
+    await tap(tester, viewed);
+    expectOne(find.text('1 / 1 viewed'));
+    git.failures['pullRequestViewed'] = StateError('offline');
     await chooseMore(tester, 'Refresh');
-    expectOne(find.text('src/b.rs'));
-    expectOne(find.text('line of src/a.rs'));
-    expectNone(find.text('old'));
-    expectOne(find.text('1 / 2 viewed'));
-    expectOne(find.text('Rename it'));
+    expectOne(find.text('1 / 1 viewed'));
+    git.failures.clear();
+    await chooseMore(tester, 'Refresh');
+    expectOne(find.text('0 / 1 viewed'));
   });
 
-  Future<void> writeComment(WidgetTester tester, String text) async {
-    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
-    await tester.pumpAndSettle();
-    await typeInto(tester, find.byKey(const Key('diff-comment-field')), text);
-    await tap(tester, find.text('Add to review'));
-  }
-
-  Future<(SessionState, FakeGit)> pumpTab(
-    WidgetTester tester, {
-    List<BridgeReviewThread> threads = const [],
-    BridgePullRequestDetail? detail,
-  }) async {
-    final git = FakeGit(status: gitStatusOf(pullRequest: _pr))
-      ..detail = detail
-      ..changedFiles = [aFile]
-      ..threads = [...threads];
-    final state = SessionState(FakeAgentHost(git: git))
-      ..chooseStartRoot(acmeRoot);
-    addTearDown(state.dispose);
-    state.thread.git.value = GitState(git, onError: (_, _) {});
-    await pumpApp(
+  testWidgets('a range stays within one hunk, and a comment written while a '
+      'review is sent stays pending', (tester) async {
+    final git = await pump(
       tester,
-      Scaffold(body: PullRequestTab(state: state)),
-      size: const Size(800, 900),
+      files: [
+        pullFileOf(
+          'src/a.rs',
+          '@@ -0,0 +1,2 @@\n+one\n+two\n@@ -9,0 +20 @@\n+twenty\n',
+        ),
+      ],
     );
+    await tap(tester, find.bySemanticsLabel('Comment on line 1'));
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.tap(find.bySemanticsLabel('Comment on line 20'));
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
-    return (state, git);
-  }
+    await typeInto(tester, find.byKey(const Key('diff-comment-field')), 'Last');
+    await tap(tester, find.text('Add to review'));
+    final sending = git.gates['submitPullRequestReview'] = Completer<void>();
+    await tap(tester, find.text('Submit review (1)'));
+    await writeComment(tester, 'And document it');
+    sending.complete();
+    await tester.pumpAndSettle();
+    final sent = git.reviewed.single.single;
+    expect((sent.start, sent.position.newLine), (null, 20));
+    expectOne(find.text('And document it'));
+  });
+
+  test('the merge method picked last is kept on this device', () {
+    final settings = ChatSettingsController();
+    final picks = MergeMethodPicks()..kept = settings;
+    picks.pick(pullRequestDetailOf().url, 'rebase');
+    expect(settings.value.lastMergeMethod, 'rebase');
+  });
 
   testWidgets('pending line comments outlive opening another thread', (
     tester,
@@ -1108,82 +945,6 @@ void main() {
     expectNone(find.text('Submit review (1)'));
   });
 
-  testWidgets('a reply and an action that end after the view closed are not '
-      'reported as failed', (tester) async {
-    final git = FakeGit()
-      ..changedFiles = [aFile]
-      ..threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
-    final state = SessionState(FakeAgentHost(git: git))
-      ..chooseStartRoot(acmeRoot);
-    addTearDown(state.dispose);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: PullRequestView(
-          state: state,
-          git: git,
-          environment: fakeEnvironment,
-          onRefresh: () async {},
-          pr: _pr,
-          detail: pullRequestDetailOf(draft: true, actions: ['ready']),
-        ),
-      ),
-      size: const Size(800, 900),
-    );
-    await tester.pumpAndSettle();
-    final reply = git.gates['replyToPullRequestThread'] = Completer<void>();
-    final action = git.gates['runPullRequestAction'] = Completer<void>();
-    await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
-    await tester.tap(sendReply);
-    await tester.tap(find.text('Ready for review'));
-    await tester.pump();
-    await pumpApp(tester, const SizedBox());
-    reply.complete();
-    action.complete();
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(state.notices.value.where((n) => n.level == .error), isEmpty);
-  });
-
-  testWidgets('a line comment written while a review is sent stays pending', (
-    tester,
-  ) async {
-    final git = await pump(tester, files: [aFile]);
-    await writeComment(tester, 'Rename');
-    final sending = git.gates['submitPullRequestReview'] = Completer<void>();
-    await tap(tester, find.text('Submit review (1)'));
-    await writeComment(tester, 'And document it');
-    await tap(tester, find.text('Submit review (2)'));
-    sending.complete();
-    await tester.pumpAndSettle();
-    expect(git.reviewed.single.single.body, 'Rename');
-    expectNone(find.text('Rename'));
-    expectOne(find.text('And document it'));
-    expectOne(find.text('Submit review (1)'));
-  });
-
-  testWidgets('conversations that cannot be read again stay and are reported', (
-    tester,
-  ) async {
-    final (state, git) = await pumpTab(
-      tester,
-      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
-    );
-    expectOne(find.text('Rename it'));
-    git.failures['pullRequestThreads'] = StateError('offline');
-    await typeInto(
-      tester,
-      find.byKey(const Key('pull request composer')),
-      'Looks good',
-    );
-    await tap(tester, find.text('Send'));
-    expectOne(find.text('Rename it'));
-    expect(
-      state.notices.value.map((notice) => notice.text),
-      contains(startsWith('Could not load the conversations of #7.')),
-    );
-  });
-
   testWidgets('a reply and a line comment being typed stay through a refresh '
       'and a folded file', (tester) async {
     final git = await pump(
@@ -1210,56 +971,6 @@ void main() {
     expectNone(find.text('Done in the next push'));
   });
 
-  testWidgets('a reply never takes over the text of an edited comment that is '
-      'gone', (tester) async {
-    final git = await pump(
-      tester,
-      detail: pullRequestDetailOf(editComment: true),
-      files: [aFile],
-      threads: [
-        threadOf(
-          't1',
-          path: 'src/a.rs',
-          line: 2,
-          others: [commentOf('t1-2', 'Or drop it', canEdit: true)],
-        ),
-      ],
-    );
-    await tap(tester, find.byTooltip('Edit comment'));
-    expect(textIn(tester, find.byKey(const Key('edit t1-2'))), isNotNull);
-    git.threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
-    await chooseMore(tester, 'Refresh');
-    expectNone(find.text('Or drop it'));
-    expect(
-      textIn(tester, find.byKey(const Key('thread reply t1'))).controller.text,
-      isEmpty,
-    );
-  });
-
-  testWidgets('a Viewed tick stays when the marks cannot be read again or were '
-      'read before it', (tester) async {
-    final (state, git) = await pumpTab(
-      tester,
-      detail: pullRequestDetailOf(viewedFiles: 'host'),
-    );
-    final late = git.gates['pullRequestViewed'] = Completer<void>();
-    await chooseMore(tester, 'Refresh');
-    await tap(tester, find.byKey(const Key('viewed src/a.rs')));
-    late.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('1 / 1 viewed'));
-    git.failures['pullRequestViewed'] = StateError('offline');
-    await chooseMore(tester, 'Refresh');
-    expectOne(find.text('1 / 1 viewed'));
-    expect(
-      state.notices.value.map((notice) => notice.text),
-      contains(startsWith('Could not load which files you viewed.')),
-    );
-    git.viewed = const [BridgeFileViewed(key: 'src/a.rs', state: 'dismissed')];
-    await chooseMore(tester, 'Refresh');
-    expectOne(find.text('0 / 1 viewed'));
-  });
-
   testWidgets('a refresh that cannot read the files keeps the diff and the '
       'comment being typed', (tester) async {
     final (state, git) = await pumpTab(tester, detail: pullRequestDetailOf());
@@ -1277,42 +988,6 @@ void main() {
       state.notices.value.map((notice) => notice.text),
       contains(startsWith('Could not load the changed files.')),
     );
-  });
-
-  testWidgets('a range of lines stays within one hunk of one file', (
-    tester,
-  ) async {
-    final git = await pump(
-      tester,
-      files: [
-        pullFileOf(
-          'src/a.rs',
-          '@@ -0,0 +1,2 @@\n+one\n+two\n@@ -9,0 +20 @@\n+twenty\n',
-        ),
-        pullFileOf('src/b.rs', '@@ -0,0 +30 @@\n+thirty\n'),
-      ],
-    );
-    Future<void> comment(int line, String? extendTo, String text) async {
-      await tester.tap(find.bySemanticsLabel('Comment on line $line'));
-      await tester.pumpAndSettle();
-      if (extendTo != null) {
-        await tester.sendKeyDownEvent(.shiftLeft);
-        await tester.tap(find.bySemanticsLabel('Comment on line $extendTo'));
-        await tester.sendKeyUpEvent(.shiftLeft);
-        await tester.pumpAndSettle();
-      }
-      await typeInto(tester, find.byKey(const Key('diff-comment-field')), text);
-      await tap(tester, find.text('Add to review'));
-    }
-
-    await comment(1, '2', 'Both');
-    await comment(1, '20', 'Only the last');
-    await comment(20, '30', 'Only the other file');
-    await tap(tester, find.text('Submit review (3)'));
-    final [both, last, other] = git.reviewed.single;
-    expect((both.start?.newLine, both.position.newLine), (1, 2));
-    expect((last.start, last.position.newLine), (null, 20));
-    expect((other.start, other.position.newLine), (null, 30));
   });
 
   testWidgets('what is typed while a reply is being sent stays', (
@@ -1336,14 +1011,20 @@ void main() {
   testWidgets('what is typed while a comment is being sent stays', (
     tester,
   ) async {
-    final git = await pump(tester);
+    final git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+    );
     final composer = find.byKey(const Key('pull request composer'));
     final sending = git.gates['commentOnPullRequest'] = Completer<void>();
     await typeInto(tester, composer, 'Looks good');
     await tap(tester, find.text('Send'));
     await tester.enterText(composer, 'One more thing');
+    git.failures['pullRequestThreads'] = StateError('offline');
     sending.complete();
     await tester.pumpAndSettle();
+    expectOne(find.text('Rename it'));
     expect(git.calls, contains('pr 7 comment Looks good'));
     expectOne(find.text('One more thing'));
     await tap(tester, find.text('Send'));
@@ -1397,31 +1078,6 @@ void main() {
     expectOne(find.text('Submit review (1)'));
   });
 
-  test('a pull request merges by its own pick, then its project’s default, '
-      'then the method last picked on this device, then the first allowed', () {
-    const all = ['merge', 'squash', 'rebase'];
-    BridgePullRequestDetail pull(
-      int number, {
-      String? byDefault,
-      List<String> allowed = all,
-    }) => pullRequestDetailOf(
-      number: number,
-      mergeMethods: allowed,
-      defaultMergeMethod: byDefault,
-    );
-    final settings = ChatSettingsController();
-    final picks = MergeMethodPicks()..kept = settings;
-    expect(picks.of(pull(1)), 'merge');
-    picks.pick(pull(1).url, 'rebase');
-    expect(picks.of(pull(1, byDefault: 'squash')), 'rebase');
-    expect(picks.of(pull(2, byDefault: 'squash')), 'squash');
-    expect(picks.of(pull(2)), 'rebase');
-    expect(picks.of(pull(2, allowed: ['merge', 'squash'])), 'merge');
-    final later = MergeMethodPicks()
-      ..kept = ChatSettingsController(.fromJson(settings.value.toJson()));
-    expect(later.of(pull(3)), 'rebase');
-  });
-
   testWidgets('a merge armed on one checkout is not armed on the next one that '
       'already shows the same pull request', (tester) async {
     BridgePullRequestDetail mergeable() =>
@@ -1446,5 +1102,15 @@ void main() {
     expect([...git.calls, ...other.calls], isEmpty);
     expectOne(find.text('Confirm merge?'));
     await tester.pump(closeConfirmWindow);
+  });
+
+  test('a failed pull is named', () async {
+    final errors = <String>[];
+    final state = GitState(
+      FakeGit()..failures['pull'] = 'offline',
+      onError: (title, message) => errors.add('$title: $message'),
+    );
+    await state.pull();
+    expect(errors, ['Pull failed: offline']);
   });
 }

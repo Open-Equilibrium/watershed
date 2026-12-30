@@ -225,3 +225,9 @@ p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; 
 <div className="page">
 <p><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p>
 </div>
+
+=== a-scrolled-part-that-moves-to-another-line paint=5 scroll=.s,30 hover=.page
+.page { width: 300px; } .s { display: inline-block; width: 60px; height: 40px; overflow: auto; scrollbar-width: none; } .s i { display: block; height: 30px; background: #c33; } .s i + i { height: 90px; background: #36c; }
+.page:hover .x { display: block; }
+---
+<div className="page">a<b className="x">b</b><span className="s"><i /><i /></span></div>

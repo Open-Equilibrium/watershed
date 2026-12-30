@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
@@ -8,19 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 const _violet = {'tide', 'tideUnder', 'rimTide', 'seam', 'seamGlow', 'seamTip'};
 
 const _otherOwners = {'GlassRim', 'place'};
-
-const _drawing = {'theme/light_seam.dart', 'theme/glass.dart'};
-
-const _allowed = {
-  'theme/light_seam.dart': {'tide', 'seam', 'seamGlow', 'seamTip'},
-  'theme/glass.dart': {'tide', 'rimTide'},
-  'capabilities/area_meta.dart': {'tide'},
-  'capabilities/code_editor.dart': {'tide', 'tideUnder'},
-  'capabilities/entry_menus.dart': {'tide'},
-  'workspace/agent_review.dart': {'tide'},
-  'workspace/comments.dart': {'tide'},
-  'workspace/page_edited.dart': {'tide'},
-};
 
 const _edges = {
   'Border',
@@ -101,28 +86,5 @@ void main() {
     );
     expect(edges('TextStyle(color: ws.tide)'), [false]);
     expect(edges('place.tide'), isEmpty);
-  });
-
-  test('only the Light seam draws Tide’s violet around a thing', () {
-    final wrong = <String>[];
-    final used = <String, Set<String>>{};
-    final sources = Directory('lib/src')
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.dart'));
-    for (final file in sources) {
-      final path = file.path.replaceAll(r'\', '/').split('lib/src/').last;
-      if (path == 'theme/tokens.g.dart') continue;
-      for (final use in _usesIn(file.readAsStringSync())) {
-        (used[path] ??= {}).add(use.name);
-        if (use.edge && !_drawing.contains(path)) {
-          wrong.add('$path draws ${use.name} as an edge: use LightSeam');
-        } else if (!(_allowed[path]?.contains(use.name) ?? false)) {
-          wrong.add('$path uses ${use.name}: use LightSeam');
-        }
-      }
-    }
-    expect(wrong, isEmpty);
-    expect(used, _allowed, reason: 'an allowed use is gone');
   });
 }

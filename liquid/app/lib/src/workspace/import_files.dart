@@ -8,7 +8,7 @@ import '../drop_hint.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import 'lookup.dart';
-import 'table_import_dialog.dart';
+import 'table_import.dart';
 import 'workspace_state.dart';
 
 const _markdown = ['.md', '.markdown'];

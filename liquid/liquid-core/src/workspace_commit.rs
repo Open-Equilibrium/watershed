@@ -70,15 +70,7 @@ pub(crate) fn trigger(
             .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
             .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
-        (
-            Mutation::ChangeTables { tables }
-            | Mutation::ImportTables {
-                tables,
-                starts: true,
-                ..
-            },
-            _,
-        ) => {
+        (Mutation::ChangeTables { tables }, _) => {
             let rows = |change: &crate::TableChange| {
                 let rows = change.rows.iter().filter(|row| !row.kept).flat_map(|row| {
                     let added = (
@@ -382,6 +374,7 @@ impl<S: Store> Workspace<S> {
             changed: written.changed,
             ran,
             left: crate::Left::default(),
+            went: Vec::new(),
         })
     }
 

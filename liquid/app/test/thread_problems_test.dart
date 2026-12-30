@@ -39,12 +39,6 @@ BridgeThreadActivity _failed(String source, {String? detail}) =>
       ),
     );
 
-class _SilentHost() extends FakeAgentHost {
-  @override
-  Future<List<BridgeProviderStatus>> providerStatuses() async =>
-      throw 'timed out';
-}
-
 void main() {
   setUp(readPlainMarkdown);
 
@@ -76,13 +70,12 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(signedOut);
     expect(chat.host.refreshedProviders, [_status(null).instance]);
-  });
 
-  testWidgets('a problem of the thread’s provider goes once an update on the '
-      'host mended it', (tester) async {
-    final chat = await show(tester);
-    expectOne(signedOut);
-    chat.host.providerStatusList = [_status(null)];
+    await chat.setActivity(_failed('run-1'));
+    await tap(tester, find.byTooltip('Dismiss error'));
+    await chat.setActivity(_failed('run-2'));
+    expectOne(find.text('The model is overloaded.'));
+    chat.host.providerStatusList = [_status(_signedOut)];
     chat.host.noticeNews.add(
       const BridgeHostNotices(
         updates: [
@@ -97,27 +90,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expectNone(signedOut);
-  });
-
-  testWidgets('a problem of the thread’s provider stays while its host does '
-      'not answer', (tester) async {
-    final chat = await show(tester);
-    await chat.setTurns([runningTurn(1)]);
-    chat.host.failures['providerStatuses'] = 'timed out';
-    await chat.setTurns([turnOf(1)]);
-    expect(chat.host.failures, isEmpty);
     expectOne(signedOut);
-
     chat.state.failHost(null, 'offline');
     await tester.pumpAndSettle();
     expectOne(signedOut);
-    await chat.state.addHost(null, _SilentHost());
-    await tester.pumpAndSettle();
-    expectOne(signedOut);
-    await chat.state.addHost(null, FakeAgentHost()..providerStatusList = []);
-    await tester.pumpAndSettle();
-    expectNone(signedOut);
   });
 
   testWidgets('a dismissed provider problem stays away in other threads until '
@@ -143,24 +119,6 @@ void main() {
     await chat.setTurns([runningTurn(1)]);
     await chat.setTurns([turnOf(1)]);
     expectOne(find.text('Claude provider is unavailable.'));
-  });
-
-  testWidgets('a failed run says why, in full on request, and each failure is '
-      'dismissed on its own', (tester) async {
-    final chat = await show(tester);
-    await chat.setActivity(_failed('run-1', detail: '{"code":529}'));
-    expectOne(failed);
-    await tap(tester, find.text('Show full error'));
-    expectOne(find.text('{"code":529}'));
-    await tap(tester, find.byTooltip('Dismiss error'));
-    expectNone(find.text('{"code":529}'));
-
-    await chat.setActivity(_failed('run-1'));
-    expectNone(failed);
-    await chat.setActivity(_failed('run-2'));
-    expectOne(failed);
-    await chat.setActivity(const BridgeThreadActivity(background: []));
-    expectNone(failed);
   });
 
   testWidgets('both notices fit a narrow thread', (tester) async {

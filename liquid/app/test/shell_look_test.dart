@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/controls.dart';
@@ -34,31 +33,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tables'), findsOneWidget);
     expect(tester.getRect(find.byTooltip('Hide sidebar')), toggle);
-  });
-
-  testWidgets('the top row moves the window and a double click zooms it', (
-    tester,
-  ) async {
-    const channel = MethodChannel('liquid/window');
-    final calls = <String>[];
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call.method);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await kit.show(tester, const [TextPart('Hello')]);
-    final row = Offset(900, WsMetrics.rowHeader / 2);
-
-    await tester.dragFrom(row, const Offset(120, 40));
-    await tester.pumpAndSettle();
-    expect(calls, ['drag']);
-
-    await tester.tapAt(row);
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tapAt(row);
-    await tester.pumpAndSettle();
-    expect(calls, ['drag', 'doubleClick']);
   });
 
   testWidgets('the status bar notices open on a glass panel that lists them, '

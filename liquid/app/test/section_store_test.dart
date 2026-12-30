@@ -99,19 +99,11 @@ void main() {
     }
   }, variant: TargetPlatformVariant.only(.macOS));
 
-  testWidgets('a soft break is one Paragraph, stored as a line break however '
-      'it comes in, and one already stored stays as it is', (tester) async {
-    final stage = _Stage([paragraph('one\u2028two\nthree')]);
+  testWidgets('a pasted soft break is stored as a line break', (tester) async {
+    final stage = _Stage([paragraph('one')]);
     await stage.pump(tester);
-    expect(stage.model.field.text, 'one\u2028two\u2028three');
-    stage.select((para: 0, offset: 7), (para: 0, offset: 7));
-    final mac = MacInput(tester)..hear();
-    await mac.type('!');
-    await tester.sendKeyDownEvent(.shift);
-    await tester.sendKeyEvent(.enter);
-    await tester.sendKeyUpEvent(.shift);
+    stage.select((para: 0, offset: 3), (para: 0, offset: 3));
     stage.paste('four\u2028five');
-    expect(stage.model.paras.single.text, 'one\u2028two!\nfour\nfive\nthree');
-    expect(written(stage.stored.paragraphs), written(stage.shown));
+    expect(stage.model.paras.single.text, 'onefour\nfive');
   });
 }

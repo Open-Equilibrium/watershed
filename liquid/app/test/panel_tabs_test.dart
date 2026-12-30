@@ -33,21 +33,6 @@ void main() {
     expect(tabs.active, isNull);
   });
 
-  test('a file opened to look at takes the place of the one before it until '
-      'it is kept, and replaces the empty Files tab', () {
-    openAll([files, diff]);
-    tabs.openFile('a.dart', kept: false);
-    expect(ids(), ['diff', 'file/a.dart']);
-    tabs.openFile('b.dart', kept: false);
-    expect(ids(), ['diff', 'file/b.dart']);
-    tabs.keep('b.dart');
-    tabs.openFile('a.dart', kept: false);
-    expect(ids(), ['diff', 'file/b.dart', 'file/a.dart']);
-    tabs.openFile('a.dart');
-    tabs.openFile('a.dart', kept: false);
-    expect((tabs.active! as FilePanelTab).kept, isTrue);
-  });
-
   test('a restored panel is not maximized once it was hidden', () {
     tabs.maximize(true);
     expect((tabs.shown, tabs.maximized), (true, true));

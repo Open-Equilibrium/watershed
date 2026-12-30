@@ -750,3 +750,18 @@ i { font-style: normal; } .page { padding: 4px; font: 10px Ahem; line-height: 14
 <div className="e">XXX XXXXXXXX <b className="r">XXXX<i className="a l" /></b></div>
 <div className="e">XXX XXXXXXXX <b className="r b">XX<i className="a l" /></b></div>
 </div>
+
+=== breaks-that-each-script-allows
+p { width: 1px; margin: 0 0 4px; text-overflow: ellipsis; }
+---
+<div className="page">
+  <p>A「漢（漢B（漢</p><p>他说”是“引号”中文</p><p>1。％中％３</p>
+  <p>สวัสดีครับยินดีต้อนรับสู่ประเทศไทย</p><p>ຍິນດີຕ້ອນຮັບສູ່ປະເທດລາວ</p><p>សូមស្វាគមន៍មកកាន់</p><p>မြန်မာနိုင်ငံမှကြိုဆို</p>
+  <p>א־ב ж‐ж ‐ж</p><p>50₽–60₽ $(1) %(а)</p>
+</div>
+
+=== capitals-beside-marks
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+.page { font: 20px/1.5 Hand; } p { margin: 0; width: max-content; text-transform: capitalize; }
+---
+<div className="page"><p>don’t</p><p>o'neil</p><p>x_y a:b</p><p>"said" c/d</p><p>3rd</p></div>

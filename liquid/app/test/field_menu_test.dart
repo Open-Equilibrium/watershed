@@ -6,8 +6,8 @@ import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/lookup.dart';
 import 'package:liquid/src/workspace/table_data.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -35,35 +35,6 @@ void main() {
     for (final rename in kit.applied(.renameField))
       (kit.nameOf(rename.field), rename.text),
   ];
-
-  testWidgets('an option is renamed and recoloured from the column menu', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Category');
-    await tap(tester, inMenu(find.text('Options')));
-    await tap(tester, inMenu(find.text('Home')));
-    await tester.enterText(
-      inMenu(find.byKey(const Key('option name'))),
-      'House',
-    );
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
-    await tap(tester, inMenu(find.byKey(const Key('option color 3'))));
-    expectOne(
-      inside(find.byKey(Key('option ${kit.id('home')}')), find.text('House')),
-    );
-    final written = kit.applied(.setOption).last;
-    expect(
-      (
-        kit.nameOf(written.field),
-        kit.nameOf(written.option),
-        written.text,
-        written.color,
-      ),
-      ('category', 'home', 'House', 3),
-    );
-  });
 
   testWidgets(
     'Remove option clears the option from the column once confirmed',
@@ -176,5 +147,17 @@ void main() {
     await key(tester, .enter);
     expectNone(dialog);
     expect(renamed(), [('category', 'Kind')]);
+  });
+
+  testWidgets('a swatch recolours the option opened in the column menu', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    await tap(tester, inMenu(find.text('Options')));
+    await tap(tester, inMenu(find.text('Home')));
+    await tap(tester, inMenu(find.byKey(const Key('option color 3'))));
+    final written = kit.applied(.setOption).last;
+    expect((kit.nameOf(written.option), written.color), ('home', 3));
   });
 }

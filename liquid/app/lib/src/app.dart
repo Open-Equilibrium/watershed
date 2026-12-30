@@ -63,7 +63,10 @@ class _LiquidAppState() extends State<LiquidApp> {
           theme: liquidTheme(.light, chosen.look),
           darkTheme: liquidTheme(.dark, chosen.look),
           themeMode: chosen.theme.mode,
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          localizationsDelegates: const [
+            EnglishNames(),
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           supportedLocales: [
             const Locale('en'),
             for (final language in appLanguages)

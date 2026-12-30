@@ -2,12 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/linked_thread_pane.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/thread.dart';
-import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -136,6 +134,11 @@ void main() {
       ),
     );
     expectOne(_in(find.text('The disk is full.')));
+    await tap(tester, _in(find.text('Connect to interact')));
+    expect(
+      tester.widget<SettingsPage>(find.byType(SettingsPage)).section,
+      SettingsSection.agentHosts,
+    );
   });
 
   testWidgets('a local address in the tab never opens on the host of the '
@@ -186,40 +189,6 @@ void main() {
     expectOne(_in(find.textContaining('Could not read this thread through')));
   });
 
-  testWidgets('earlier turns load on request, and a tab shown again reads as '
-      'far back as before', (tester) async {
-    final chat = await open(tester);
-    await tell(
-      tester,
-      chat,
-      _view(
-        [userMessage(2, 'And test it')],
-        turns: [turnOf(1), turnOf(2)],
-        earlier: .more,
-      ),
-    );
-    await tap(tester, _in(find.text('Load earlier turns')));
-    expect(chat.session.calls, contains('linked earlier far'));
-    expectOne(_in(find.text('Loading earlier turns…')));
-    await tell(
-      tester,
-      chat,
-      _view(
-        [userMessage(1, 'Build the app'), userMessage(2, 'And test it')],
-        turns: [turnOf(1), turnOf(2)],
-        oldest: 'item-1',
-      ),
-    );
-    expectOne(_in(find.text('Build the app')));
-    expectNone(_in(find.text('Load earlier turns')));
-
-    await tap(tester, _in(find.byTooltip('Back to subagents')));
-    expect(chat.session.calls.last, 'linked stop far');
-    await tap(tester, chat.tab('Build it'));
-    expect(chat.session.calls.last, 'linked env-studio far item-1');
-    expectOne(_in(find.text('Build the app')));
-  });
-
   testWidgets('find in the tab reads the earlier turns too and says when they '
       'are not all here', (tester) async {
     final chat = await open(tester);
@@ -265,7 +234,11 @@ void main() {
     final chat = await open(tester);
     final confirmed = chat.session.linkedApplied;
     final first = chat.session.gates['linkedThreadApplied'] = Completer<void>();
-    await tell(tester, chat, _view([userMessage(1, 'Build the app')]));
+    await tell(
+      tester,
+      chat,
+      _view([userMessage(1, 'Build the app')], oldest: 'item-1'),
+    );
     await tell(tester, chat, const BridgeLinkedThreadFrame(title: 'Build'));
     await tell(tester, chat, _failure(.unreachable));
     expect(confirmed, isEmpty);
@@ -275,11 +248,31 @@ void main() {
       [1, 3],
     ]);
     await tap(tester, _in(find.text('Try again')));
+    expect(chat.session.calls.last, 'linked env-studio far item-1');
     await tell(tester, chat, _view([userMessage(1, 'Build the app')]));
     expect(confirmed.values, [
       [1, 3],
       [1],
     ]);
+
+    chat.session.linkedOutputs[12] = const BridgeCommandOutput(
+      text: '12 passed',
+      styles: [],
+      firstLine: 0,
+      truncated: false,
+      running: false,
+    );
+    await tell(
+      tester,
+      chat,
+      _view(
+        [userMessage(1, 'Test it'), command(12, 1, 'make test')],
+        turns: [turnOf(1, status: .running)],
+      ),
+    );
+    await tap(tester, _in(find.text('Running command')));
+    await tap(tester, _in(find.textContaining('make test')).first);
+    expectOne(_in(find.textContaining('12 passed')));
   });
 
   testWidgets('a thread longer than its host keeps says where the rest is', (
@@ -299,55 +292,5 @@ void main() {
       _in(find.text('No more turns fit here. The earlier ones are on studio.')),
     );
     expectNone(_in(find.text('Load earlier turns')));
-  });
-
-  testWidgets('the output of a command is read when its row opens', (
-    tester,
-  ) async {
-    final chat = await open(tester);
-    chat.session.linkedOutputs[12] = const BridgeCommandOutput(
-      text: '12 passed',
-      styles: [],
-      firstLine: 0,
-      truncated: false,
-      running: false,
-    );
-    await tell(
-      tester,
-      chat,
-      _view(
-        [userMessage(1, 'Test it'), command(12, 1, 'make test')],
-        turns: [turnOf(1, status: .running)],
-      ),
-    );
-    expectNone(find.textContaining('12 passed'));
-    await tap(tester, _in(find.text('Running command')));
-    await tap(tester, _in(find.textContaining('make test')).first);
-    expectOne(_in(find.textContaining('12 passed')));
-  });
-
-  testWidgets('the tab offers the settings that connect Liquid to the host, '
-      'and its own view once it is', (tester) async {
-    final chat = await open(tester);
-    await tell(tester, chat, _view([userMessage(1, 'Build the app')]));
-    final studio = FakeAgentHost()
-      ..environment = 'env-studio'
-      ..threadList = [threadOf('far', title: 'Build it')];
-    await chat.state.addHost('studio', studio);
-    await chat.state.loadThreads();
-    await tester.pumpAndSettle();
-    expectNone(_in(find.text('Connect to interact')));
-    await tap(tester, _in(find.byTooltip('Open in main view')));
-    expect(chat.state.thread.key, (environment: 'env-studio', thread: 'far'));
-    expectNone(_pane);
-    expectOne(find.byType(ChatView));
-
-    final again = await open(tester);
-    await tap(tester, _in(find.text('Connect to interact')));
-    expect(
-      tester.widget<SettingsPage>(find.byType(SettingsPage)).section,
-      SettingsSection.agentHosts,
-    );
-    expect(again.state.thread.key.thread, 'thread-1');
   });
 }

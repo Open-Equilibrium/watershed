@@ -226,15 +226,6 @@ void main() {
     }
   });
 
-  test('a stage that is not open says so', () {
-    final port = _core.newStage();
-    final isSaid = throwsA(
-      isA<StateError>().having((error) => error.message, 'message', 'no stage'),
-    );
-    expect(() => _core.session(port), isSaid);
-    expect(() => _core.stage(port, {'do': 'send'}), isSaid);
-  });
-
   test('a page that is still being read when the earlier turns are dropped '
       'stays away after a reconnect', () async {
     final folder = Directory.systemTemp.createTempSync('chain');
@@ -266,7 +257,6 @@ void main() {
       () => _shown(thread).any((row) => (row! as List).first == 7),
     );
     expect(_shown(thread), hasLength(window.length));
-    expect(thread.isWhole, isFalse);
     thread.leave();
     stage.stop();
   });

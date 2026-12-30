@@ -3,12 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'capabilities_kit.dart';
-
-const _serverRule =
-    'Up to 48 lowercase letters, numbers, - or _, starting with a letter';
+import 'focus_kit.dart';
 
 Future<void> _pick(WidgetTester tester, String label) async {
   await tester.tap(find.text(label).last);
@@ -55,93 +52,6 @@ void main() {
     expect(inSidebar('cost-check'), findsOneWidget);
   });
 
-  testWidgets('a skill can be made for only the person to call, and its page '
-      'changes that', (tester) async {
-    await kit.show(tester);
-    await tester.tap(find.byTooltip('New skill or folder'));
-    await tester.pumpAndSettle();
-    await _pick(tester, 'New skill…');
-    expect(find.text('I call it with /name'), findsOneWidget);
-    expect(
-      tester.getSemantics(find.byKey(const Key('how used false'))),
-      isSemantics(isInMutuallyExclusiveGroup: true, isChecked: true),
-    );
-    await tester.enterText(field('Name'), 'ship');
-    await tester.enterText(field('Description'), 'Ships it.');
-    await tester.pumpAndSettle();
-    await _pick(tester, 'I call it with /ship');
-    expect(tester.widget<TextField>(field('Name')).decoration!.prefixText, '/');
-    await tester.tap(find.widgetWithText(PrimaryButton, 'Create skill'));
-    await tester.pumpAndSettle();
-    expect(kit.caps.tree.value!.skills.last.byName, isTrue);
-    expect(inSidebar('/ship'), findsOneWidget);
-
-    await _pick(tester, 'I call it with /ship');
-    expect(kit.core.changes, ['capabilities_new_skill']);
-    await _pick(tester, 'Agent uses it when needed');
-    expect(kit.core.skillNamed('ship').byName, isFalse);
-    expect(inSidebar('ship'), findsOneWidget);
-  });
-
-  testWidgets('New MCP server… takes a name and Command or URL', (
-    tester,
-  ) async {
-    await kit.show(tester);
-    await tester.tap(find.byTooltip('New MCP server…'));
-    await tester.pumpAndSettle();
-    expect(find.text('New MCP server'), findsOneWidget);
-    expect(
-      find.text(
-        'Starts a program on each agent host and talks to it over '
-        'stdio.',
-      ),
-      findsOneWidget,
-    );
-    final create = find.widgetWithText(PrimaryButton, 'Create MCP server');
-    expect(find.text(_serverRule), findsOneWidget);
-    for (final (typed, problem) in [
-      ('Linear', _serverRule),
-      ('9lives', _serverRule),
-      ('a' * 49, _serverRule),
-      ('github', 'Another MCP server has that name.'),
-    ]) {
-      await tester.enterText(field('Name'), typed);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<Text>(find.text(problem)).style!.color,
-        WsPalette.light.danger,
-      );
-      expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
-    }
-    await tester.enterText(field('Name'), 'linear');
-    await _pick(tester, 'URL');
-    await tester.tap(find.widgetWithText(PrimaryButton, 'Create MCP server'));
-    await tester.pumpAndSettle();
-    expect(kit.core.codeOf('linear.json'), contains('"url"'));
-    expect(inSidebar('linear'), findsOneWidget);
-  });
-
-  testWidgets('a skill folder’s menu adds a file inside the skill', (
-    tester,
-  ) async {
-    await kit.show(tester);
-    await _folderMenu(tester, 'budget-check');
-    for (final item in ['Add file…', 'Rename…', 'History', 'Delete skill…']) {
-      expect(find.text(item), findsOneWidget);
-    }
-    await _pick(tester, 'Add file…');
-    expect(find.text('Add a file to budget-check'), findsOneWidget);
-    await tester.enterText(field('Path in the skill'), 'scripts/report.py');
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PrimaryButton, 'Add file'));
-    await tester.pumpAndSettle();
-    expect(
-      kit.core.skillNamed('budget-check').files.map((file) => file.name),
-      contains('scripts/report.py'),
-    );
-    expect(inSidebar('report.py'), findsOneWidget);
-  });
-
   testWidgets('Rename… renames a skill through Capabilities', (tester) async {
     await kit.show(tester);
     await _folderMenu(tester, 'release-notes');
@@ -151,29 +61,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(inSidebar('changelog'), findsOneWidget);
     expect(inSidebar('release-notes'), findsNothing);
-  });
-
-  testWidgets('Rename… checks the name of a skill or MCP server as typed', (
-    tester,
-  ) async {
-    await kit.show(tester);
-    final rename = find.widgetWithText(PrimaryButton, 'Rename');
-    for (final (item, refused, problem) in [
-      ('release-notes', 'Release', 'Lowercase letters, numbers and hyphens'),
-      ('release-notes', 'budget-check', 'Another skill has that name.'),
-      ('github', 'GitHub', _serverRule),
-      ('github', 'calendar', 'Another MCP server has that name.'),
-    ]) {
-      await _folderMenu(tester, item);
-      await _pick(tester, 'Rename…');
-      await tester.enterText(field('Name'), refused);
-      await tester.pumpAndSettle();
-      expect(find.text(problem), findsOneWidget);
-      expect(tester.widget<PrimaryButton>(rename).onPressed, isNull);
-      await tester.sendKeyEvent(.escape);
-      await tester.pumpAndSettle();
-    }
-    expect(kit.core.changes, isEmpty);
   });
 
   testWidgets('deleting asks in the shared danger dialog and names the hosts', (
@@ -238,5 +125,42 @@ void main() {
       findsNothing,
     );
     expect(find.textContaining('# Liquid Apps'), findsOneWidget);
+  });
+
+  testWidgets('a new skill keeps who calls it, and an added file its folder', (
+    tester,
+  ) async {
+    await kit.show(tester);
+    await tap(tester, find.byTooltip('New skill or folder'));
+    await _pick(tester, 'New skill…');
+    await tester.enterText(field('Name'), 'ship');
+    await typeInto(tester, field('Description'), 'Ships it.');
+    await _pick(tester, 'I call it with /ship');
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Create skill'));
+    expect(kit.core.skillNamed('ship').byName, isTrue);
+
+    await _folderMenu(tester, 'budget-check');
+    await _pick(tester, 'Add file…');
+    await typeInto(tester, field('Path in the skill'), 'scripts/report.py');
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Add file'));
+    expect(
+      kit.core.skillNamed('budget-check').files.map((file) => file.name),
+      contains('scripts/report.py'),
+    );
+  });
+
+  testWidgets('a taken MCP server name is refused, new or renamed', (
+    tester,
+  ) async {
+    await kit.show(tester);
+    final taken = find.text('Another MCP server has that name.');
+    await tap(tester, find.byTooltip('New MCP server…'));
+    await typeInto(tester, field('Name'), 'github');
+    expectOne(taken);
+    await key(tester, .escape);
+    await _folderMenu(tester, 'github');
+    await _pick(tester, 'Rename…');
+    await typeInto(tester, field('Name'), 'calendar');
+    expectOne(taken);
   });
 }

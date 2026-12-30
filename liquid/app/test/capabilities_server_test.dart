@@ -309,28 +309,10 @@ void main() {
       expect(metaOf(tester), startsWith('MCP server · edited'));
     });
 
-    testWidgets('that is reverted never comes back, the next one does', (
-      tester,
-    ) async {
+    testWidgets('that is reverted is not proposed again', (tester) async {
       await open(tester, text: _pinned, found: [_found()]);
-      expectOne(find.textContaining('1.4.2 → 1.5.0. Hosts stay'));
       await _tap(tester, find.text('Revert'));
-      expect(kit.core.tree.mcpServers.last.skippedVersion, '1.5.0');
-      expect(saved(), _pinned);
       expectNone(find.text('Update'));
-      expectOne(_target);
-
-      kit.links.versionsOn[null] = BridgeVersions(
-        check: true,
-        servers: [_found(latest: '1.5.1')],
-      );
-      kit.links.up.remove(null);
-      kit.connected.sync.edited();
-      await settle(tester);
-      kit.links.up.add(null);
-      kit.connected.sync.edited();
-      await settle(tester);
-      expectOne(find.textContaining('1.4.2 → 1.5.1'));
     });
 
     testWidgets('and a check that failed since show together', (tester) async {

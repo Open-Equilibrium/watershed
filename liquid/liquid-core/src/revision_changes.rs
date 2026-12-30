@@ -3,12 +3,13 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
-use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
+use automerge::{AutoCommit, Change, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::comment::COMMENTS;
 use crate::database::{self, Named};
 use crate::dry_run::{Staged, Staging};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, SORT, TABLES, TEXT, TITLE};
+use crate::patch::{Holders, LOOKED_UP};
 use crate::revision::content_purged;
 use crate::row_move::moved_row;
 use crate::store::Store;
@@ -114,27 +115,47 @@ pub(crate) fn written(
     hash: &ChangeHash,
 ) -> Option<Vec<(Vec<String>, OpType)>> {
     let mut found = Vec::new();
-    let is_known = written_by(doc, hash, |map, key, action| {
+    let is_known = written_by(doc, hash, &mut Reading::default(), |map, key, action| {
         let path = map.iter().map(String::as_str).chain(key);
         found.push((path.map(str::to_owned).collect(), action.clone()));
     });
     is_known.then_some(found)
 }
 
+#[derive(Default)]
+pub(crate) struct Reading {
+    holders: Holders,
+    newer: HashMap<ChangeHash, Change>,
+    read: usize,
+}
+
+impl Reading {
+    fn change(&mut self, doc: &mut AutoCommit, hash: &ChangeHash) -> Option<Change> {
+        let known = self.newer.remove(hash);
+        let change = known.or_else(|| doc.get_change_by_hash(hash))?;
+        self.read += 1;
+        if self.read == LOOKED_UP {
+            let newer = doc.get_changes(change.deps()).into_iter();
+            self.newer = newer.map(|change| (change.hash(), change)).collect();
+        }
+        Some(change)
+    }
+}
+
 pub(crate) fn written_by(
     doc: &mut AutoCommit,
     hash: &ChangeHash,
+    reading: &mut Reading,
     mut each: impl FnMut(&[String], Option<&str>, &OpType),
 ) -> bool {
-    let Some(change) = doc.get_change_by_hash(hash) else {
+    let Some(change) = reading.change(doc, hash) else {
         return false;
     };
     let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
-    let mut holders = patch::Holders::default();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
         let path = above.entry(operation.obj).or_insert_with_key(|object| {
             let object = patch::object(object);
-            let path = holders.path(doc, &object);
+            let path = reading.holders.path(doc, &object);
             if path.iter().all(|(_, prop)| matches!(prop, Prop::Map(_))) {
                 return keys(&path, None);
             }
@@ -156,8 +177,16 @@ pub(crate) fn written_by(
 }
 
 pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+    written_within(doc, hash, &mut Reading::default())
+}
+
+pub(crate) fn written_within(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+    reading: &mut Reading,
+) -> HashSet<Vec<String>> {
     let mut found = HashSet::new();
-    written_by(doc, hash, |map, key, _| {
+    written_by(doc, hash, reading, |map, key, _| {
         if key.is_some() || !found.contains(map) {
             found.insert(
                 map.iter()

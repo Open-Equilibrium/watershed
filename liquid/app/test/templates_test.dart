@@ -1,11 +1,12 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/agent/status_bar.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -50,6 +51,7 @@ void main() {
     );
     expect(kit.workspace.open.value?.page, template.id);
     expectOne(find.byKey(const Key('template line')));
+    expectOne(find.text('Saved “Weekly review” as a template'));
 
     await tap(tester, find.byKey(const Key('use template')));
     final made = kit.core.pagesOf(area).last;
@@ -59,7 +61,6 @@ void main() {
     await areaMenu(tester);
     await tap(tester, find.byKey(const Key('from template')));
     await tap(tester, find.byKey(ValueKey('pick ${template.id}')));
-    await tap(tester, find.byKey(const Key('make from template')));
     final again = kit.core.pagesOf(area).last;
     expect(again.id, isNot(made.id));
     expect(
@@ -68,25 +69,25 @@ void main() {
           .map((m) => (m.area, m.template)),
       [(area, template.id), (area, template.id)],
     );
-  });
 
-  testWidgets('/ and a template’s name put its Blocks into the Page', (
-    tester,
-  ) async {
-    final area = await titled(tester, 'Weekly review');
-    final page = kit.page;
-    await rowMenu(tester, 'Weekly review', 'Save as template');
-    final template = kit.core.pagesOf(area).last;
-    kit.workspace.open.value = OpenPage(area, page);
-    await tester.pumpAndSettle();
     await place(tester, 0, (para: 0, offset: 4));
     await key(tester, .enter);
     await typeIn(tester, '/');
     await typeIn(tester, 'weekly');
-    expect(find.text('Template'), findsWidgets);
     await key(tester, .enter);
     await tester.pumpAndSettle();
-    final inserted = kit.applied(.insertTemplate).single;
-    expect((inserted.page, inserted.template), (page, template.id));
+    expect(kit.applied(.insertTemplate).single.template, template.id);
+  });
+
+  testWidgets('a long notice takes the free width of the status bar', (
+    tester,
+  ) async {
+    await titled(tester, 'Weekly review');
+    kit.workspace.inform('Saved. ' * 10);
+    await tester.pumpAndSettle();
+    final said = inside(find.byKey(const Key('status')), find.byType(RichText));
+    final shown = tester.renderObject<RenderParagraph>(said);
+    expect(shown.didExceedMaxLines, isFalse);
+    await tester.pump(noticeFade);
   });
 }

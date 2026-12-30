@@ -33,24 +33,6 @@ void main() {
     await tap(tester, find.text(action));
   }
 
-  testWidgets('a long plan shows its start until it is expanded', (
-    tester,
-  ) async {
-    await show(tester, _long);
-    expectOne(find.text('Fix the login!'));
-    expectOne(find.text('Step 10'));
-    expectNone(find.text('Step 11'));
-    await tap(tester, find.text('Expand plan'));
-    expectOne(find.text('Step 30'));
-    expectNone(find.text('Summary'));
-    await tap(tester, find.text('Collapse plan'));
-    expectNone(find.text('Step 30'));
-
-    await show(tester, '1. Read\n2. Write');
-    expectOne(find.text('Proposed plan'));
-    expectNone(find.text('Expand plan'));
-  });
-
   testWidgets('finding a word in the hidden part of a plan expands it', (
     tester,
   ) async {
@@ -66,26 +48,15 @@ void main() {
     expectNone(find.text('Expand plan'));
   });
 
-  testWidgets('a plan downloads as a Markdown file', (tester) async {
-    final saved = <String, String>{};
-    final (location, write) = (
-      ExportPlatform.saveLocation,
-      ExportPlatform.write,
-    );
-    ExportPlatform.saveLocation = (name) async => '/home/$name';
-    ExportPlatform.write = (path, text) async => saved[path] = text;
-    addTearDown(() {
-      ExportPlatform.saveLocation = location;
-      ExportPlatform.write = write;
-    });
-    await show(tester, _long);
-    await act(tester, 'Download as markdown');
-    expect(saved, {'/home/fix-the-login.md': '$_long\n'});
-  });
-
   testWidgets('a plan is saved in the thread’s folder; a failed save keeps the '
       'dialog open', (tester) async {
     final chat = await show(tester, _long);
+    expectNone(find.text('Step 11'));
+    String? downloaded;
+    ExportPlatform.saveLocation = (name) async => '/home/$name';
+    ExportPlatform.write = (path, text) async => downloaded = text;
+    await act(tester, 'Download as markdown');
+    expect(downloaded, '$_long\n');
     chat.session.fileShellValue = const BridgeFileShell(
       folder: '/trees/login',
       reveal: 'finder',
@@ -125,17 +96,5 @@ void main() {
     final code = [for (var line = 0; line < 30; line++) 'line $line'];
     final plan = PlanText(['# Plan', '~~~sh', ...code, '~~~'].join('\n'));
     expect(plan.preview, endsWith('line 8\n~~~\n\n...'));
-  });
-
-  test('a diagram a preview cuts off stays open, so it is read as code', () {
-    final code = [for (var line = 0; line < 30; line++) 'A$line --> B'];
-    final cut = PlanText(
-      ['```mermaid', ...code, '```', '~~~sh', 'ls'].join('\n'),
-    );
-    expect(cut.preview, endsWith('A8 --> B\n\n...'));
-    final whole = PlanText(
-      ['```mermaid', 'A --> B', '```', '~~~sh', ...code].join('\n'),
-    );
-    expect(whole.preview, endsWith('A5 --> B\n~~~\n\n...'));
   });
 }

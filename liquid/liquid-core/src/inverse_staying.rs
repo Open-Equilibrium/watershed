@@ -11,7 +11,7 @@ use crate::model::{self, BLOCK, BLOCKS, TEXT, VIEWS};
 use crate::tab::TABS;
 use crate::{Document, Error};
 
-const LISTS: [&str; 3] = [LINES, ELEMENTS, TABS];
+pub(crate) const LISTS: [&str; 3] = [LINES, ELEMENTS, TABS];
 
 #[derive(Default)]
 pub(crate) struct Others(HashMap<ActorId, BTreeMap<u64, u64>>);
@@ -47,13 +47,13 @@ pub(crate) struct Staying {
     pub(crate) sequences: Vec<(ObjId, Rewrite)>,
 }
 
-fn shown(doc: &AutoCommit, (map, id): (&str, &str), heads: Heads) -> Option<ObjId> {
+pub(crate) fn shown(doc: &AutoCommit, (map, id): (&str, &str), heads: Heads) -> Option<ObjId> {
     let entry = by_key(doc, &by_key(doc, &ROOT, map, heads)?, id, heads)?;
     let deleted = held(doc, &entry, model::DELETED, heads);
     (deleted == Some(Held::Scalar(false.into()))).then_some(entry)
 }
 
-fn listed(doc: &AutoCommit, list: &ObjId, heads: Heads) -> Vec<(String, ObjId)> {
+pub(crate) fn listed(doc: &AutoCommit, list: &ObjId, heads: Heads) -> Vec<(String, ObjId)> {
     let entries = fields(doc, list, heads).into_iter();
     let entries = entries.filter_map(|(key, held)| match held {
         Held::Object(_, id) => Some((key, id)),

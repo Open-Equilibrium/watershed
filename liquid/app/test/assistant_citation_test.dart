@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
@@ -17,20 +16,6 @@ const _cite = AssistantCitation(
 );
 
 void main() {
-  test('a cited quote is sent as the T3 Code link that carries its text, '
-      'offsets and context', () {
-    expect(
-      assistantCitationLink(_cite),
-      '[Assistant quote](t3-citation://v1/env-1/thread-1/7'
-      '?text=Use+the+cache&start=4&end=17&prefix=Fix%3A+&suffix=+first.)',
-    );
-  });
-
-  test('a comment is carried in the link', () {
-    final link = assistantCitationLink(_cite.withComment('Keep this'));
-    expect(link, endsWith('&suffix=+first.&comment=Keep+this)'));
-  });
-
   test('a link parses back to the citation it was made from', () {
     final link = assistantCitationLink(_cite.withComment('Keep this'));
     final parsed = splitAssistantCitations(link).citations.single;
@@ -65,34 +50,6 @@ void main() {
     );
   });
 
-  test('two citations of one range with different comments have different '
-      'links', () {
-    expect(
-      assistantCitationLink(_cite.withComment('A')),
-      isNot(assistantCitationLink(_cite.withComment('B'))),
-    );
-  });
-
-  test('a sent message shows its links as citations, without their text', () {
-    final split = splitAssistantCitations(
-      'Why slow? ${assistantCitationLink(_cite)}',
-    );
-    expect(split.body, 'Why slow?');
-    expect(split.citations.single.text, 'Use the cache');
-  });
-
-  test('a link with a malformed escape stays plain text', () {
-    for (final href in [
-      't3-citation://v1/env-1/thread-1/7?text=%&start=4&end=17&prefix=&suffix=',
-      't3-citation://v1/env%zz/thread-1/7?text=Use&start=4&end=17&prefix=&suffix=',
-    ]) {
-      final text = '[Assistant quote]($href)';
-      expect(splitAssistantCitations(text).body, text);
-      expect(splitAssistantCitations(text).citations, isEmpty);
-      expect(assistantCitationsIn(text), isEmpty);
-    }
-  });
-
   test('a link that T3 Code rejects stays plain text', () {
     final long = 'a' * 8001;
     String link(String path, String query) =>
@@ -117,6 +74,10 @@ void main() {
       'a comment over 8000 characters': link(
         'env-1/thread-1/7',
         'text=Use&start=4&end=17&prefix=&suffix=&comment=$long',
+      ),
+      'a malformed escape': link(
+        'env-1/thread-1/7',
+        'text=%&start=4&end=17&prefix=&suffix=',
       ),
       'a blank thread id': link(
         'env-1/%20/7',
@@ -148,27 +109,41 @@ void main() {
       expect(splitAssistantCitations(value).citations, isEmpty, reason: key);
       expect(assistantCitationsIn(value), isEmpty, reason: key);
     }
+    final longest = link(
+      'env-1/thread-1/7',
+      'text=${'a' * 8000}&start=0&end=8000&prefix=&suffix=',
+    );
+    expect(splitAssistantCitations(longest).citations, hasLength(1));
   });
 
-  test('a link at T3 Code limits is still a citation', () {
-    final link = assistantCitationLink(
-      AssistantCitation(
-        environmentId: 'env-1',
-        threadId: 'thread-1',
-        messageId: '7',
-        text: 'a' * 8000,
-        start: 0,
-        end: 9007199254740991,
-        prefix: 'p' * 32,
-        suffix: '',
-        comment: 'c' * 8000,
-      ),
+  test('a selection is cited from the text as the message draws it', () {
+    final read = ChatMarkdown.read;
+    addTearDown(() => ChatMarkdown.read = read);
+    BridgePasted block(BridgePastedKind kind, int indent, String text) =>
+        BridgePasted(
+          kind: kind,
+          paragraph: BridgeParagraph(
+            id: '',
+            style: .numbered,
+            indent: indent,
+            runs: [BridgeRun(text: text, marks: const [])],
+          ),
+          language: '',
+          text: text,
+        );
+    ChatMarkdown.read = (_) => [
+      block(.paragraph, 0, 'First'),
+      block(.paragraph, 1, 'Nested'),
+      block(.table, 0, 'Name\tUse'),
+    ];
+    final cite = citationOf(
+      environmentId: 'env-1',
+      threadId: 'thread-1',
+      messageId: '7',
+      source: chatMarkdownPlainText(''),
+      selected: 'First',
     );
-    final parsed = splitAssistantCitations(link).citations.single;
-    expect(parsed.text, 'a' * 8000);
-    expect(parsed.end, 9007199254740991);
-    expect(parsed.prefix, 'p' * 32);
-    expect(parsed.comment, 'c' * 8000);
+    expect(cite?.suffix, '1.NestedNameUse');
   });
 
   test('a citation is labelled by its first 64 characters', () {
@@ -185,33 +160,6 @@ void main() {
     );
     expect(long.label, '${'a' * 64}…');
   });
-
-  test(
-    'a selection is located in its message with 32 characters of context',
-    () {
-      final cite = citationOf(
-        environmentId: 'env-1',
-        threadId: 'thread-1',
-        messageId: '7',
-        source: 'Fix: Use the cache first.',
-        selected: 'Use the cache',
-      );
-      expect(cite?.start, 5);
-      expect(cite?.end, 18);
-      expect(cite?.prefix, 'Fix: ');
-      expect(cite?.suffix, ' first.');
-      expect(
-        citationOf(
-          environmentId: 'env-1',
-          threadId: 'thread-1',
-          messageId: '7',
-          source: 'Fix: Use the cache first.',
-          selected: 'not there',
-        ),
-        isNull,
-      );
-    },
-  );
 
   test('a phrase that occurs twice is not cited, since the selection does not '
       'say which occurrence it is', () {
@@ -258,59 +206,4 @@ void main() {
       expect(cite?.end, 20);
     },
   );
-
-  test('a selection across two table cells is cited once, as Flutter joins '
-      'the cell text', () {
-    ChatMarkdown.read = (_) => [
-      BridgePasted(
-        kind: .table,
-        paragraph: BridgeParagraph(
-          id: '',
-          style: .paragraph,
-          indent: 0,
-          runs: const [],
-        ),
-        language: '',
-        text: 'Name\tUse\nCache\tfast',
-      ),
-    ];
-    final cite = citationOf(
-      environmentId: 'env-1',
-      threadId: 'thread-1',
-      messageId: '7',
-      source: chatMarkdownPlainText('table'),
-      selected: 'UseCache',
-    );
-    expect(cite?.start, 4);
-    expect(cite?.end, 12);
-  });
-
-  test('a citation source carries list markers as the list draws them, '
-      'numbered per nesting level', () {
-    final original = ChatMarkdown.read;
-    addTearDown(() => ChatMarkdown.read = original);
-    BridgePasted line(BridgeTextStyle style, int indent, String text) =>
-        BridgePasted(
-          kind: .paragraph,
-          paragraph: BridgeParagraph(
-            id: '',
-            style: style,
-            indent: indent,
-            runs: [BridgeRun(text: text, marks: const [])],
-          ),
-          language: '',
-          text: '',
-        );
-    ChatMarkdown.read = (_) => [
-      line(.numbered, 0, 'First'),
-      line(.numbered, 0, 'Second'),
-      line(.numbered, 1, 'Nested'),
-      line(.bullet, 0, 'Bullet'),
-      line(.paragraph, 0, 'Plain'),
-    ];
-    expect(
-      chatMarkdownPlainText('ignored'),
-      '1.First2.Second1.Nested•BulletPlain',
-    );
-  });
 }

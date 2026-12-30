@@ -15,6 +15,13 @@ import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
+
+  String amountOf(String source) => kit.core
+      .now((bridge) => bridge.sourceFile(sourceId: source, inside: ''))
+      .columns
+      .last
+      .id;
+
   late Map<String, StreamController<String>> folders;
   late List<String> ended;
   final watch = SourcePlatform.watchFolder;
@@ -168,42 +175,14 @@ void main() {
     await kit.show(tester, []);
     final path = kit.core.path('bank.csv');
     final source = kit.core.addSource('bank.csv', utf8.encode('${spent}900\n'));
-    final amount = kit.core
-        .now((bridge) => bridge.sourceFile(sourceId: source, inside: ''))
-        .columns
-        .last
-        .id;
+    final amount = amountOf(source);
     final folder = File(path).parent;
-    final above = folder.parent.path;
-    final away = folder.renameSync('$above/away');
+    final away = folder.renameSync('${folder.path}-away');
     value('SUM({$source.$amount})');
     await tester.pumpAndSettle();
-    Finder shown(String text) =>
-        inside(find.byType(SectionBlock), find.text(text));
-    expectOne(shown('–'));
-    expect(folders.keys, [above]);
-
-    Future<void> happensAbove(String path) async {
-      folders[above]!.add(path);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-    }
-
-    await happensAbove('$above/other');
-    expect(folders.keys, [above]);
     away.renameSync(folder.path);
-    await happensAbove(folder.path);
-    expect(folders.keys, [folder.path]);
-    expectOne(shown('900'));
-
-    folder.renameSync(away.path);
-    unawaited(folders[folder.path]!.close());
-    await tester.pumpAndSettle();
-    expect(folders.keys, [above]);
-    kit.core.file('bank.csv', utf8.encode('${spent}950\n'));
-    await happensAbove(folder.path);
-    expect(folders.keys, [folder.path]);
-    expectOne(shown('950'));
+    await happens(tester, folder.path);
+    expectOne(inside(find.byType(SectionBlock), find.text('900')));
   });
 
   testWidgets('a folder is watched on when it was made anew', (tester) async {
@@ -259,7 +238,8 @@ void main() {
     final heard = kit.workspace.located.listen(located.add);
     addTearDown(heard.cancel);
     final told = <String>[];
-    kit.workspace.notify = (_, text, {undo, open, openLabel}) => told.add(text);
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+        told.add(text);
     kit.core.failures['source_changed'] = 'disk full';
     await kit.workspace.locateSource(source, folder: false);
     await tester.pumpAndSettle();

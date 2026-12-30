@@ -1127,9 +1127,6 @@ impl<S: Store> Workspace<S> {
                 Mutation::EditTemplate { template, .. } => {
                     format!("Made the template {} editable", page(template))
                 }
-                Mutation::SetTemplateTables { page: on, .. } => {
-                    format!("Gave {} its own Tables", page(on))
-                }
                 Mutation::SetTemplateRemoved { template, removed } => match removed {
                     true => format!("Removed the template {}", page(template)),
                     false => format!("Brought back the template {}", page(template)),
@@ -1362,9 +1359,13 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn is_reverted(&mut self, id: &ActionId) -> Result<bool, Error> {
-        let recent = self.reaching(std::slice::from_ref(id))?;
-        Ok(undone(&recent).contains(id))
+    pub fn undone(&mut self, ids: &[ActionId]) -> Result<Vec<ActionId>, Error> {
+        let undone = undone(&self.reaching(ids)?);
+        Ok(ids
+            .iter()
+            .filter(|id| undone.contains(id))
+            .cloned()
+            .collect())
     }
 
     pub(crate) fn reaching(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {

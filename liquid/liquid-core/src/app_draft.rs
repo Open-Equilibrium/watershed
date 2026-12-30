@@ -644,7 +644,6 @@ impl<S: Store> Workspace<S> {
             Mutation::CopyBlock { .. }
             | Mutation::DuplicatePage { .. }
             | Mutation::CreatePageFrom { .. }
-            | Mutation::SetTemplateTables { .. }
             | Mutation::InsertTemplate { .. } => self.stamp_new_apps(action),
             Mutation::ApplyAppDraft { page, block, .. } => {
                 self.app_on(page, block)?;

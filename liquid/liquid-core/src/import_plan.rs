@@ -1,18 +1,16 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use sha2::{Digest, Sha256};
-
 use crate::csv_file::{MAX_IMPORTED_CELLS, MAX_IMPORTED_ROWS};
 use crate::database::MAX_FIELDS;
-use crate::found_kind::{find_most, number_format};
+use crate::found_kind::find_most;
 use crate::import_reading::{Fate, Reading, Taken, label, orders};
 use crate::paste_fit::{Column, Fit, Linked, Names, Orders};
 use crate::store::Store;
 use crate::table_export::plain;
 use crate::table_import::{
-    ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit,
-    ImportPlace, ImportedCell, ImportedChange, TableImport, WouldStart,
+    ColumnCheck, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit, ImportPlace,
+    ImportedCell, ImportedChange, TableImport,
 };
 use crate::table_paste::{field_change, new_field, same};
 use crate::table_range::{own_given, unique_name};
@@ -94,11 +92,11 @@ impl Joint {
         self.taken.push(name.to_owned());
     }
 
-    fn write(&mut self, row: RowChange) -> bool {
+    fn write(&mut self, row: RowChange) {
         let Some(at) = self.places.get(&row.row) else {
             self.places.insert(row.row.clone(), self.change.rows.len());
             self.change.rows.push(row);
-            return true;
+            return;
         };
         let held = &mut self.change.rows[*at].cells;
         for (field, cell) in row.cells {
@@ -107,14 +105,13 @@ impl Joint {
                 None => held.push((field, cell)),
             }
         }
-        false
     }
 }
 
 impl<S: Store> Workspace<S> {
     pub fn check_import(
         &mut self,
-        import: &mut TableImport,
+        import: &TableImport,
         place: Option<&ImportPlace>,
         choices: &ImportChoices,
         region: &Region,
@@ -126,18 +123,15 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn import_plan(
         &mut self,
-        import: &mut TableImport,
+        import: &TableImport,
         place: Option<&ImportPlace>,
         choices: &ImportChoices,
         region: &Region,
     ) -> Result<ImportPlan, Error> {
-        for (at, sheet) in import.sheets.iter_mut().enumerate() {
-            sheet.follow(choices.sheet(at).and_then(|it| it.separator))?;
-        }
-        let mut fits = import.fits(choices);
+        let mut fits = import.fits();
         let mut readings = Vec::with_capacity(import.sheets.len());
         for (at, sheet) in import.sheets.iter().enumerate() {
-            let own = choices.sheet(at).cloned().unwrap_or_default();
+            let own = choices.sheets.get(at).cloned().unwrap_or_default();
             if place.is_none() && own.into.is_none() {
                 return Err(Error::NotFound);
             }
@@ -158,13 +152,12 @@ impl<S: Store> Workspace<S> {
             made: Vec::new(),
             tables: Vec::new(),
         };
-        if !fits {
+        if !fits || readings.iter().any(|it| it.check.unclosed.is_some()) {
             plan.check.sheets = readings.into_iter().map(|it| it.check).collect();
             return Ok(plan);
         }
         self.plan_sheets(readings, &mut plan, region)?;
         plan.check.automations = self.would_start(&plan)?;
-        plan.check.digest = digest(&plan, region);
         Ok(plan)
     }
 
@@ -209,19 +202,6 @@ impl<S: Store> Workspace<S> {
                 });
             }
         }
-        let targets: HashSet<&BlockId> = links.names.keys().collect();
-        let mut stored: HashSet<BlockId> = HashSet::new();
-        for reading in &readings {
-            for choice in &reading.choices.columns {
-                let chosen = choice.kind.as_ref().and_then(|it| it.table.as_ref());
-                if let Some(table) = chosen.filter(|it| !targets.contains(it))
-                    && self.database(table)?.is_some()
-                {
-                    stored.insert(table.clone());
-                }
-            }
-        }
-        let there = |table: &BlockId| targets.contains(table) || stored.contains(table);
         let mut found: Vec<Vec<Option<FoundKind>>> = Vec::new();
         for (sheet, reading) in readings.iter().enumerate() {
             let others = names.iter().filter(|it| it.table != *reading.table());
@@ -232,11 +212,6 @@ impl<S: Store> Workspace<S> {
                     return None;
                 }
                 let joined = joined(&readings, (sheet, at));
-                let mut kinds = joined.iter().filter_map(|(reading, at)| {
-                    let choice = reading.choices.columns.get(*at)?;
-                    choice.kind.clone()
-                });
-                let chosen = kinds.find(|it| it.table.as_ref().is_none_or(there));
                 let cells = match joined.as_slice() {
                     [_] => Cow::Borrowed(&column.cells),
                     all => {
@@ -245,14 +220,7 @@ impl<S: Store> Workspace<S> {
                     }
                 };
                 let tables = if first == Some(at) { &[][..] } else { &others };
-                Some(match chosen {
-                    None => find_most(&cells, region, tables),
-                    Some(chosen) if chosen.kind == FieldKind::Number => FoundKind {
-                        format: number_format(&cells, region),
-                        ..chosen
-                    },
-                    Some(chosen) => chosen,
-                })
+                Some(find_most(&cells, region, tables))
             });
             found.push(kinds.collect());
         }
@@ -279,10 +247,8 @@ impl<S: Store> Workspace<S> {
                 Some(at) => joints.remove(at),
                 None => Joint::of(&reading),
             };
-            let (columns, rows) =
+            reading.check.columns =
                 self.plan_sheet(&mut reading, kinds, (&mut joint, &mut links), region)?;
-            reading.check.columns = columns;
-            plan.check.rows += rows;
             if known.is_some() || reading.first().is_some() {
                 joints.insert(known.unwrap_or(joints.len()), joint);
             }
@@ -314,7 +280,7 @@ impl<S: Store> Workspace<S> {
         kinds: Vec<Option<FoundKind>>,
         (joint, links): (&mut Joint, &mut Links),
         region: &Region,
-    ) -> Result<(Vec<ColumnCheck>, usize), Error> {
+    ) -> Result<Vec<ColumnCheck>, Error> {
         let mut checks = Vec::new();
         let first = reading.first();
         let count = reading.fates.len();
@@ -324,7 +290,6 @@ impl<S: Store> Workspace<S> {
         let mut texts_of: Vec<Vec<(FieldId, Told)>> = Vec::new();
         texts_of.resize_with(count, Vec::new);
         for (at, (column, kind)) in reading.columns.iter().zip(kinds).enumerate() {
-            let choice = reading.choices.columns.get(at).cloned().unwrap_or_default();
             let joins = column.joins.as_ref();
             let joined = joins.and_then(|id| joint.columns.get(id));
             let field = match (&column.to, kind) {
@@ -355,6 +320,9 @@ impl<S: Store> Workspace<S> {
             let mut check = ColumnCheck {
                 name: column.name.clone(),
                 samples: samples(&column.cells),
+                filled: column.cells.iter().filter_map(Given::filled).count(),
+                alike: column.alike,
+                cut: column.cut,
                 to: column.to.clone(),
                 field: column.name.clone(),
                 kind: FieldKind::Text.into(),
@@ -442,7 +410,7 @@ impl<S: Store> Workspace<S> {
                     (None, None) => {}
                 }
             }
-            check.misfit = misfit(&fitted, column, &planned.field, &links.names, &choice);
+            check.misfit = misfit(&fitted, column, &planned.field, &links.names);
             if let Some(misfit) = &mut check.misfit {
                 let known = joint.texts.get(&planned.field.id);
                 misfit.as_text = match known {
@@ -450,7 +418,15 @@ impl<S: Store> Workspace<S> {
                     None => (joint.room > 0)
                         .then(|| joint.unique(&format!("{} (text)", planned.field.name))),
                 };
-                if misfit.answer == ImportMisfit::AsText && misfit.as_text.is_none() {
+                let several = |it: &Linked| matches!(it, Linked::Several(_));
+                let mixed = fitted.iter().any(|(_, fit)| match fit {
+                    Fit::Rows(linked) => linked.iter().any(several),
+                    _ => false,
+                });
+                let only_rows = misfit.answer == ImportMisfit::AddRows && !mixed;
+                if only_rows {
+                    misfit.as_text = None;
+                } else if misfit.as_text.is_none() {
                     misfit.answer = ImportMisfit::Empty;
                 }
             }
@@ -483,7 +459,7 @@ impl<S: Store> Workspace<S> {
                         values::holding(FieldKind::Link, true, &values::distinct(found))
                     }
                 };
-                if misses && answer == Some(ImportMisfit::AsText) {
+                if misses && answer != Some(ImportMisfit::Empty) {
                     texts.push((row, given.text.clone()));
                 }
                 if value == Cell::Empty {
@@ -571,7 +547,6 @@ impl<S: Store> Workspace<S> {
             reading.fates.fill(Fate::Stays);
         }
         let title = reading.title();
-        let mut rows = 0;
         for (row, (cells, told)) in cells.into_iter().zip(told).enumerate() {
             let id = match &reading.fates[row] {
                 Fate::New => reading.ids[row].clone(),
@@ -582,7 +557,7 @@ impl<S: Store> Workspace<S> {
             planned.extend(texts_of[row].drain(..));
             if reading.fates[row] == Fate::New {
                 reading.check.new += 1;
-                rows += usize::from(joint.write(RowChange::new(id, cells)));
+                joint.write(RowChange::new(id, cells));
                 continue;
             }
             if cells.is_empty() {
@@ -600,30 +575,25 @@ impl<S: Store> Workspace<S> {
                 row: label,
                 cells: told,
             });
-            rows += usize::from(joint.write(RowChange::of(id, cells)));
+            joint.write(RowChange::of(id, cells));
         }
-        Ok((checks, rows))
+        Ok(checks)
     }
 
-    fn would_start(&mut self, plan: &ImportPlan) -> Result<Vec<WouldStart>, Error> {
+    fn would_start(&mut self, plan: &ImportPlan) -> Result<Vec<String>, Error> {
         let mut found = Vec::new();
         for automation in self.automations()? {
             let Some(trigger) = automation.setup.trigger.as_ref().filter(|_| automation.on) else {
                 continue;
             };
             let changes = plan.tables.iter().filter(|it| it.table == *trigger.table());
-            let rows = changes.flat_map(|it| &it.rows).filter(|row| match trigger {
+            let starts = changes.flat_map(|it| &it.rows).any(|row| match trigger {
                 Trigger::RowAdded(_) => row.added,
                 Trigger::FieldChanged(_, field) => row.cells.iter().any(|(it, _)| it == field),
                 Trigger::Clicked(..) => false,
             });
-            let rows = rows.count();
-            if rows > 0 {
-                found.push(WouldStart {
-                    rows,
-                    at_most: !automation.setup.conditions.is_empty(),
-                    name: automation.setup.name,
-                });
+            if starts {
+                found.push(automation.setup.name);
             }
         }
         Ok(found)
@@ -668,7 +638,6 @@ fn misfit(
     column: &Taken,
     field: &Field,
     links: &HashMap<BlockId, Names>,
-    choice: &ColumnChoice,
 ) -> Option<ColumnMisfit> {
     let mut problem = None;
     let mut missed: Vec<String> = Vec::new();
@@ -712,31 +681,16 @@ fn misfit(
     missed.retain(|text| shown.insert(text.clone()));
     missed.truncate(SAMPLES);
     let may_add = matches!(problem, PasteMisfit::Missing { may_add: true, .. });
-    let suggested = match may_add {
-        true => ImportMisfit::AddRows,
-        false => ImportMisfit::AsText,
-    };
-    let answer = choice.misfits.unwrap_or(suggested);
     Some(ColumnMisfit {
         problem,
         count,
         examples: missed,
         as_text: None,
-        answer: match answer {
-            ImportMisfit::AddRows if !may_add => suggested,
-            answer => answer,
+        answer: match may_add {
+            true => ImportMisfit::AddRows,
+            false => ImportMisfit::AsText,
         },
     })
-}
-
-fn digest(plan: &ImportPlan, region: &Region) -> String {
-    let mut digest = Sha256::new();
-    digest.update(format!("{:?} {region:?}", plan.check));
-    digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 fn cut(text: &mut String) {
@@ -751,6 +705,7 @@ pub(crate) fn shorten(check: &mut ImportCheck) {
         sheet.clashes.truncate(SHOWN_CHANGES);
         sheet.changes.truncate(SHOWN_CHANGES);
         sheet.twice.truncate(SHOWN_CHANGES);
+        sheet.doubles.iter_mut().for_each(cut);
         sheet.several.truncate(SHOWN_CHANGES);
         let changes = sheet.changes.iter_mut().flat_map(|it| &mut it.cells);
         let told = changes.flat_map(|it| [&mut it.old, &mut it.new]);

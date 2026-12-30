@@ -372,9 +372,9 @@ class const SettingsDialog({
     return Stack(
       children: [
         Positioned.fill(
-          child: GestureDetector(
-            onTap: onClose,
-            child: ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
+          child: CloseArea(
+            onClose: onClose,
+            colour: Colors.black.withValues(alpha: 0.18),
           ),
         ),
         Center(

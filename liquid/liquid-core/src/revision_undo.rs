@@ -255,18 +255,6 @@ fn loaded_changes(doc: &mut AutoCommit, hashes: &[ChangeHash]) -> Result<Vec<Cha
         .collect()
 }
 
-pub(crate) fn undone_by<'a>(
-    newest_first: impl Iterator<Item = (&'a ActionId, &'a [ActionId])>,
-) -> HashSet<&'a ActionId> {
-    let mut undone = HashSet::new();
-    for (id, reverted) in newest_first {
-        if !undone.contains(id) {
-            undone.extend(reverted);
-        }
-    }
-    undone
-}
-
 pub(crate) fn left_standing(newest_first: &[Action]) -> HashSet<&ActionId> {
     let within: HashSet<&ActionId> = newest_first.iter().map(|action| &action.id).collect();
     let (mut standing, mut undone) = (HashSet::new(), HashSet::new());
@@ -290,34 +278,6 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         let (actions, mut past) = self.carried(ids)?;
         self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
-    }
-
-    pub(crate) fn try_revert<T>(
-        &mut self,
-        ids: &[ActionId],
-        read: impl FnOnce(&mut Self, &Taken) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let (actions, mut past) = self.carried(ids)?;
-        let read = self.read_taken(&actions, &mut past, read);
-        self.rollback();
-        read
-    }
-
-    fn read_taken<T>(
-        &mut self,
-        actions: &[Action],
-        past: &mut Past,
-        read: impl FnOnce(&mut Self, &Taken) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let (stepped, parts) = self.stepped(actions, &[])?;
-        past.tell_others(actions, actions);
-        let runs: Vec<&ActionId> = actions.iter().filter_map(run_of).collect();
-        let ends = self.still_goes(&runs)?;
-        let (_, taken) = self.take_back(actions, past, (&stepped, ends), &parts)?;
-        match taken.changed || ends {
-            true => read(self, &taken),
-            false => Err(taken.unwritten()),
-        }
     }
 
     fn stepped(
@@ -428,9 +388,21 @@ impl<S: Store> Workspace<S> {
             true => Some(self.unread_grants()?),
             false => None,
         };
-        let since = past.tell_others(actions, &replayed);
-        self.refuse_moved_since(actions, &past.actions[..since])?;
-        let others = self.others_since(actor, &stepped, (actions, &past.actions[..since]))?;
+        let others = past.tell_others(actions, &replayed);
+        self.refuse_moved_since(actions, &past.actions[..others])?;
+        let (taken_back, since) = match kind {
+            RevertKind::Revert => self.reaching_back(actions, past)?,
+            RevertKind::Undo | RevertKind::Redo => (Vec::new(), 0),
+        };
+        let later = past.actions[..since].to_vec();
+        let others = self.others_since(actor, &stepped, (actions, &past.actions[..others]))?;
+        let is_open = later
+            .iter()
+            .any(|later| taken_back.iter().all(|gone| gone.id != later.id));
+        let stood = match kind {
+            RevertKind::Revert if is_open => Some(self.as_stood(&stepped)?),
+            _ => None,
+        };
         let purged = self.staying_gone(actions, &stepped)?;
         let earlier = self.views_on(&stepped)?;
         let runs: Vec<&ActionId> = match kind {
@@ -490,9 +462,16 @@ impl<S: Store> Workspace<S> {
             ..taken.left
         };
         let stopped = self.stop_reverted(&runs, &mut written.touched)?;
-        let action = action(taken.copied);
+        let action = action(taken.copied.clone());
         let mut applied = self.settle((action, left), written, before, &parts)?;
         applied.changed.extend(stopped);
+        if let Some(stood) = stood {
+            let revert = (actor, &applied.action);
+            match self.went(revert, (&taken_back, &later), &taken.copied, &stood) {
+                Ok((went, missed)) => (applied.went, applied.left.unnamed) = (went, missed),
+                Err(_) => applied.left.unnamed = true,
+            }
+        }
         Ok(applied)
     }
 
@@ -1188,6 +1167,7 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
             left,
+            went: Vec::new(),
         })
     }
 
@@ -1216,6 +1196,31 @@ impl<S: Store> Workspace<S> {
                 return Ok(());
             }
         }
+    }
+
+    fn reaching_back(
+        &mut self,
+        actions: &[Action],
+        past: &mut Past,
+    ) -> Result<(Vec<Action>, usize), Error> {
+        let mut found = actions.to_vec();
+        let mut at = 0;
+        while let Some(action) = found.get(at) {
+            if let Operation::Revert { reverted, .. } = &action.operation {
+                let reverted = reverted.clone();
+                self.reach(past, &reverted)?;
+                let known = past.actions.iter();
+                let more = known.filter(|known| {
+                    reverted.contains(&known.id) && found.iter().all(|found| found.id != known.id)
+                });
+                let more: Vec<Action> = more.cloned().collect();
+                found.extend(more);
+            }
+            at += 1;
+        }
+        let is_found = |known: &Action| found.iter().any(|action| action.id == known.id);
+        let since = past.actions.iter().rposition(is_found).unwrap_or(0);
+        Ok((found, since))
     }
 
     fn reach(&mut self, past: &mut Past, ids: &[ActionId]) -> Result<(), Error> {

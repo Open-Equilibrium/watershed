@@ -16,11 +16,12 @@ pub struct CsvFile {
     pub total: usize,
     pub separator: Option<char>,
     pub others: Vec<char>,
+    pub unclosed: Option<usize>,
 }
 
 pub fn read_csv(bytes: &[u8], separator: Option<char>, most: usize) -> CsvFile {
-    let text = decode(bytes);
-    let (named, text) = named_separator(&text);
+    let whole = decode(bytes);
+    let (named, text) = named_separator(&whole);
     let possible = match named {
         Some(named) => vec![named],
         None => possible(text),
@@ -54,6 +55,10 @@ pub fn read_csv(bytes: &[u8], separator: Option<char>, most: usize) -> CsvFile {
         total,
         separator,
         others: others.collect(),
+        unclosed: records.open.map(|open| {
+            let before = whole[..whole.len() - open.len()].replace("\r\n", "\n");
+            before.matches(['\r', '\n']).count() + 1
+        }),
     }
 }
 
@@ -177,6 +182,7 @@ pub(crate) struct Records<'a> {
     rest: &'a str,
     separator: char,
     unclosed: usize,
+    open: Option<&'a str>,
 }
 
 impl<'a> Records<'a> {
@@ -185,6 +191,7 @@ impl<'a> Records<'a> {
             rest: text,
             separator,
             unclosed: 0,
+            open: None,
         }
     }
 
@@ -218,8 +225,12 @@ impl<'a> Records<'a> {
     fn cell(&mut self) -> (String, &'a str) {
         let ends = [self.separator, '\n', '\r'];
         if self.rest.starts_with('"') && self.unclosed < MAX_UNCLOSED {
-            if let Some(whole) = quoted(self.rest, ends) {
-                return whole;
+            match quoted(self.rest) {
+                Some(whole) if whole.1.is_empty() || whole.1.starts_with(ends) => return whole,
+                Some(_) => {}
+                None => {
+                    self.open.get_or_insert(self.rest);
+                }
             }
             self.unclosed += 1;
         }
@@ -234,7 +245,7 @@ fn line_end(text: &str) -> Option<&str> {
         .find_map(|end| text.strip_prefix(end))
 }
 
-fn quoted(text: &str, ends: [char; 3]) -> Option<(String, &str)> {
+fn quoted(text: &str) -> Option<(String, &str)> {
     let mut rest = text.strip_prefix('"')?;
     let mut cell = String::new();
     loop {
@@ -246,8 +257,7 @@ fn quoted(text: &str, ends: [char; 3]) -> Option<(String, &str)> {
                 cell.push('"');
                 rest = more;
             }
-            None => break,
+            None => return Some((cell, rest)),
         }
     }
-    (rest.is_empty() || rest.starts_with(ends)).then_some((cell, rest))
 }

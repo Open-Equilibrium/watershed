@@ -10,13 +10,12 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/markdown_export.dart';
-import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
@@ -44,6 +43,18 @@ void main() {
     final opened = kit.workspace.open.value!.page;
     expect(kit.workspace.titleOf(opened), 'Trip');
     expect(kit.core.textsOf(opened), ['From Trip']);
+    await tester.pump(noticeFade);
+  });
+
+  testWidgets('a picked PDF is not imported as Markdown', (tester) async {
+    await kit.show(tester, const [TextPart('October')]);
+    final notes = kit.core.file('Notes.md', utf8.encode('x'));
+    final plan = kit.core.file('plan.pdf');
+    SourcePlatform.pick = ({bool multiple = false}) async => [notes, plan];
+    await areaMenu(tester);
+    await tester.tap(find.byKey(const Key('import files')));
+    await settle(tester);
+    expect(kit.core.called('import_markdown').single['paths'], [notes]);
     await tester.pump(noticeFade);
   });
 
@@ -93,41 +104,6 @@ void main() {
     await tester.pump(noticeFade);
   });
 
-  testWidgets('a numbered line keeps its count across a nested bullet', (
-    tester,
-  ) async {
-    final original = ChatMarkdown.read;
-    addTearDown(() => ChatMarkdown.read = original);
-    ChatMarkdown.read = (_) => [
-      for (final (style, text, indent) in [
-        (BridgeTextStyle.numbered, 'a', 0),
-        (BridgeTextStyle.bullet, 'x', 1),
-        (BridgeTextStyle.numbered, 'b', 0),
-      ])
-        BridgePasted(
-          kind: .paragraph,
-          paragraph: BridgeParagraph(
-            id: '',
-            style: style,
-            indent: indent,
-            runs: [BridgeRun(text: text, marks: const [])],
-          ),
-          language: '',
-          text: '',
-        ),
-    ];
-    await pumpApp(
-      tester,
-      const Scaffold(body: MarkdownView(text: '', chat: true)),
-    );
-    expectOne(find.text('2.'));
-    expect(
-      tester.getTopLeft(find.text('•')).dx -
-          tester.getTopLeft(find.text('1.')).dx,
-      24,
-    );
-  });
-
   testWidgets('pasted Markdown becomes styled Paragraphs, and code a Block', (
     tester,
   ) async {
@@ -173,6 +149,22 @@ void main() {
     expect(kit.language(code), 'sh');
   });
 
+  testWidgets('pasted Markdown replaces what is selected', (tester) async {
+    await kit.show(tester, const [TextPart('Plot\nIdeas\nEnd')]);
+    await place(tester, 0, (para: 0, offset: 2));
+    editorOf(tester, 0).select((para: 0, offset: 2), (para: 1, offset: 3));
+    readClipboard = () async =>
+        const Pasted(text: 'Intro\n```sh\nls\n```\nOutro');
+    await tester.sendKeyDownEvent(.meta);
+    await tester.sendKeyEvent(.keyV);
+    await tester.sendKeyUpEvent(.meta);
+    await settle(tester);
+    expect(kit.core.sectionsOf(kit.page), [
+      ['Pl', 'Intro'],
+      ['Outro', 'as', 'End'],
+    ]);
+  });
+
   Future<void> paste(WidgetTester tester, String text) async {
     readClipboard = () async => Pasted(text: text);
     await tester.sendKeyDownEvent(.meta);
@@ -182,34 +174,6 @@ void main() {
   }
 
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
-
-  testWidgets(
-    'pasted Markdown with code between lines splits the Section there, and '
-    'writing goes on after the pasted text',
-    (tester) async {
-      await kit.show(tester, const [TextPart('Plot\nIdeas\nEnd')]);
-      await place(tester, 0, (para: 0, offset: 2));
-      editorOf(tester, 0).select((para: 0, offset: 2), (para: 1, offset: 3));
-      await paste(tester, 'Intro\n```sh\nls\n```\nOutro');
-      expect(kinds(), <BridgeBlockKind>[.section, .code, .section]);
-      expect(kit.core.sectionsOf(kit.page), [
-        ['Pl', 'Intro'],
-        ['Outro', 'as', 'End'],
-      ]);
-      expect(kit.codeText(kit.views[1].block), 'ls');
-      expect(editorOf(tester, 1).caret, (para: 0, offset: 5));
-
-      await typeIn(tester, '!');
-      expect(kit.core.sectionsOf(kit.page)[1], ['Outro!', 'as', 'End']);
-
-      kit.core.now((bridge) => bridge.undo());
-      kit.core.now((bridge) => bridge.undo());
-      await settle(tester);
-      expect(kit.core.sectionsOf(kit.page), [
-        ['Plot', 'Ideas', 'End'],
-      ]);
-    },
-  );
 
   testWidgets('pasted Markdown that ends in code leaves the caret there', (
     tester,

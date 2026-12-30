@@ -27,7 +27,7 @@ pub(crate) struct Touched {
 
 pub(crate) type TouchedIn = Vec<(BlockId, Vec<Touched>)>;
 
-fn excerpt(text: &str) -> String {
+pub(crate) fn excerpt(text: &str) -> String {
     let text = text.trim();
     match text.char_indices().nth(NAMED) {
         Some((cut, _)) => {

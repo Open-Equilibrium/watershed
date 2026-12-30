@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, HashSet};
 
 use super::*;
 use liquid_core::{
-    ActionId, Answer, Answers, Asking, CellChange, CellFill, CellInput, CellRange, ChangeRows,
-    Clipboard, Copied, CopiedPart, FieldMove, Fill, Filter, Match, Origin, OutsideState, PageId,
-    Paste, PasteAnswer, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, Region, RowsDeed,
+    ActionId, Answer, Answers, Asking, BlockKind, CellChange, CellFill, CellInput, CellRange,
+    ChangeRows, Clipboard, FieldMove, Fill, Filter, Match, Origin, OutsideState, PageId, Paste,
+    PasteAnswer, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, Region, RowsDeed,
     RowsShown, Start, StartFor, Unsure, cells_for_table,
 };
 
@@ -357,7 +357,7 @@ type Copying = fn(&mut Desk, &RowId, &RowId);
 
 #[test]
 fn every_way_liquid_copies_the_values_of_a_row_keeps_its_mark() {
-    let ways: [(&str, Copying); 14] = [
+    let ways: [(&str, Copying); 13] = [
         ("paste below", |d, from, own| {
             let clipboard = d.copy(&[from, own]);
             let target = d.onto(&[], 1);
@@ -427,39 +427,24 @@ fn every_way_liquid_copies_the_values_of_a_row_keeps_its_mark() {
             };
             apply(&mut d.w, copy).unwrap();
         }),
-        ("duplicate the Page", |d, _, _| {
-            let copy = DuplicatePage {
-                page: d.page.clone(),
-                template: false,
-                with: Copied {
-                    pages: true,
-                    tables: vec![CopiedPart {
-                        part: d.table.clone(),
-                        rows: true,
-                    }],
-                    apps: Vec::new(),
-                },
-                id: None,
-            };
-            apply(&mut d.w, copy).unwrap();
-        }),
-        ("use a template", |d, _, _| {
+        ("use a template", |d, from, _| {
             let save = DuplicatePage {
                 page: d.page.clone(),
                 template: true,
-                with: Copied {
-                    pages: true,
-                    tables: vec![CopiedPart {
-                        part: d.table.clone(),
-                        rows: true,
-                    }],
-                    apps: Vec::new(),
-                },
                 id: None,
             };
             let Created::Page(template) = created(&mut d.w, save) else {
                 panic!("a template")
             };
+            let clipboard = d.copy(&[from]);
+            let views = d.w.views(&template, 0, usize::MAX).unwrap();
+            let own = views
+                .into_iter()
+                .find(|view| view.kind == BlockKind::Database);
+            let table = std::mem::replace(&mut d.table, own.unwrap().block);
+            let target = d.onto(&[], 1);
+            d.paste(clipboard, target);
+            d.table = table;
             let from = CreatePageFrom {
                 area: d.area.clone(),
                 parent: None,

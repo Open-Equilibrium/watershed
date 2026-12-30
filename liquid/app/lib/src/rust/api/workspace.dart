@@ -916,7 +916,6 @@ class BridgeMutation {
   final BridgeRoleSetup? roleSetup;
   final List<String> roles;
   final String? template;
-  final BridgeCopied? copied;
   final String? source;
   final String? table;
   final String? agent;
@@ -986,7 +985,6 @@ class BridgeMutation {
     this.roleSetup,
     required this.roles,
     this.template,
-    this.copied,
     this.source,
     this.table,
     this.agent,
@@ -1058,7 +1056,6 @@ class BridgeMutation {
       roleSetup.hashCode ^
       roles.hashCode ^
       template.hashCode ^
-      copied.hashCode ^
       source.hashCode ^
       table.hashCode ^
       agent.hashCode ^
@@ -1132,7 +1129,6 @@ class BridgeMutation {
           roleSetup == other.roleSetup &&
           roles == other.roles &&
           template == other.template &&
-          copied == other.copied &&
           source == other.source &&
           table == other.table &&
           agent == other.agent &&
@@ -1265,7 +1261,6 @@ enum BridgeMutationKind {
   createPageFrom,
   insertTemplate,
   editTemplate,
-  setTemplateTables,
   setTemplateRemoved,
   leaveAutomationsOff,
   deletePage,

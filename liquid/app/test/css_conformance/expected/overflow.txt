@@ -507,3 +507,24 @@ div.page 0 0 400 218
  div.s.o 0 178 90 40
   div.c.t 0 158 90 60
    i 40 202 20 10 | 40 202 20 10
+=== rows-far-down-a-list 55c8419e
+# 400
+div.page 0 0 400 100
+ div.box 0 0 200 100
+  div.a 0 -9000 200 9000
+  div.b 0 0 200 50
+  div.b 0 55 200 50
+:
+10x 36c*40
+1x fff
+9x 36c*40
+# 400 2x
+div.page 0 0 400 100
+ div.box 0 0 200 100
+  div.a 0 -9000 200 9000
+  div.b 0 0 200 50
+  div.b 0 55 200 50
+:
+10x 36c*40
+1x fff
+9x 36c*40

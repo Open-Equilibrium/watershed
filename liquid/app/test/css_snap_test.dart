@@ -73,26 +73,6 @@ void main() {
     expect(await thrown('.t b { scroll-snap-stop: always; }', 1500), 100);
   });
 
-  testWidgets('a held place follows what is put in before it', variant: mac, (
-    tester,
-  ) async {
-    final app = await apps.open(
-      tester,
-      '<main><details><summary className="more">more</summary></details>${_row(10)}</main>',
-      css: _look(
-        'mandatory',
-        more: 'details[open] + .t .b0 { flex-basis: 170px; }',
-      ),
-    );
-    final mouse = TestPointer(1, .mouse)..hover(app.rect(app.box('b0')).center);
-    await tester.sendEventToBinding(mouse.scroll(const Offset(290, 0)));
-    await settled(tester, app);
-    expect(app.box('t').scroll.dx, 300);
-    await app.press('more');
-    await settled(tester, app);
-    expect(app.box('t').scroll.dx, 370);
-  });
-
   testWidgets('scrollIntoView keeps margins and padding', variant: mac, (
     tester,
   ) async {

@@ -143,3 +143,9 @@ p { width: 240px; margin: 0 0 6px; } div { display: flex; } p { flex: 1; } p::fi
 <div className="page">
 <div className="n"><p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><span>Alpha beta gamma delta epsilon zeta eta theta iota kappa</span></div><section className="n">ab <span className="i">Alpha beta gamma delta epsilon zeta eta theta iota kappa</span></section>
 </div>
+
+=== marks-in-spaced-letters
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf"); }
+.page { font: 40px/60px Read; letter-spacing: 14px; } p { margin: 0; width: max-content; }
+---
+<div className="page"><p>{"abX\u0304\u0323c"}</p></div>

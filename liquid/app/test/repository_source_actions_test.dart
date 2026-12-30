@@ -84,22 +84,6 @@ void main() {
     expect(core.sourcesOf(core.area).single.repository, _brandRepository);
   });
 
-  testWidgets('Change repository… looks the repository up through the '
-      'Source’s Read through host', (tester) async {
-    host.lookups.clear();
-    final build = FakeAgentHost()
-      ..environment = 'env-build'
-      ..hostName = 'Build box'
-      ..lookups['studio-north/brand'] = const GitHubRepositoryLookup(
-        repository: _brand,
-      );
-    await session.addHost('ws://build.local:3774', build);
-    await core.bridge.setReadThrough(sourceId: core.source, host: 'env-build');
-    await chooseBrand(tester);
-
-    expect(core.sourcesOf(core.area).single.repository, _brandRepository);
-  });
-
   testWidgets('Change repository… reads through a host with a checkout of '
       'the new repository when the current one has none', (tester) async {
     await session.addHost(
@@ -134,38 +118,11 @@ void main() {
     expectOne(find.text('Already added'));
     final change = find.widgetWithText(PrimaryButton, 'Change repository');
     expect(tester.widget<PrimaryButton>(change).onPressed, isNull);
-  });
 
-  test('a refused Change keeps the open list of the Source working', () async {
-    core.addRepository(core.area, _brandRepository);
-    final list = workspace.repositoryLists.of(
-      '${core.source}/pullRequests/open',
-    );
+    final key = '${core.source}/pullRequests/open';
+    final list = workspace.repositoryLists.of(key);
     await workspace.changeRepository(core.source, _brandRepository);
-    expect(
-      identical(
-        workspace.repositoryLists.of('${core.source}/pullRequests/open'),
-        list,
-      ),
-      isTrue,
-    );
-    expect(() => list.addListener(() {}), returnsNormally);
-  });
-
-  test('changing Read through drops the Source’s cached lists so the next '
-      'read binds to the new host', () async {
-    final before = workspace.repositoryLists.of(
-      '${core.source}/pullRequests/open',
-    );
-    await workspace.setReadThrough(core.source, 'other-host');
-    expect(core.readThroughOf(core.source), 'other-host');
-    expect(
-      identical(
-        workspace.repositoryLists.of('${core.source}/pullRequests/open'),
-        before,
-      ),
-      isFalse,
-    );
+    expect(workspace.repositoryLists.of(key), same(list));
   });
 
   testWidgets('Remove Source… names the rows and View tabs that go, removes '
@@ -193,5 +150,20 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  testWidgets('Change repository… looks it up on the Read through host', (
+    tester,
+  ) async {
+    host.lookups.clear();
+    final build = FakeAgentHost()
+      ..environment = 'env-build'
+      ..lookups['studio-north/brand'] = const GitHubRepositoryLookup(
+        repository: _brand,
+      );
+    await session.addHost('ws://build.local:3774', build);
+    await core.bridge.setReadThrough(sourceId: core.source, host: 'env-build');
+    await chooseBrand(tester);
+    expect(core.sourcesOf(core.area).single.repository, _brandRepository);
   });
 }

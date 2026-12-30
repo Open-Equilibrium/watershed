@@ -2,9 +2,9 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AreaId, BlockId, Cell, CellRange, Error, FieldId, FieldKind, ImportChoices, ImportPlace,
-    Imported, ImportedFile, Mutation, NumberFormat, NumberStyle, Origin, Permission, RangeRow,
-    RangeTable, Region, SheetChoices, TableExport, TableImport, read_csv,
+    AreaId, BlockId, Cell, CellRange, Error, FieldId, FieldKind, ImportPlace, ImportedFile,
+    Mutation, NumberFormat, NumberStyle, Origin, Permission, RangeRow, RangeTable, Region,
+    TableExport, TableImport, read_csv,
 };
 
 struct Desk {
@@ -276,15 +276,10 @@ fn an_export_that_comes_back_changes_nothing() {
         name: "Invoices.csv".into(),
         bytes: export.clone().into_bytes(),
     };
-    let mut import = TableImport::of(vec![file()]).unwrap();
-    let choices = ImportChoices {
-        sheets: vec![SheetChoices {
-            into: Some(desk.table.clone()),
-            ..SheetChoices::default()
-        }],
-        starts: false,
-    };
-    let check = desk.w.check_import(&mut import, None, &choices, &region());
+    let import = TableImport::of(vec![file()]).unwrap();
+    let mut choices = import.by_name(Some(desk.table.clone()));
+    choices.sheets[0].same = None;
+    let check = desk.w.check_import(&import, None, &choices, &region());
     let sheet = check.unwrap().sheets.remove(0);
     assert_eq!(
         (sheet.new, sheet.changed, sheet.same),
@@ -293,25 +288,18 @@ fn an_export_that_comes_back_changes_nothing() {
     );
     assert_eq!((sheet.separator, sheet.others.len()), (Some(','), 0));
 
-    let mut import = TableImport::of(vec![file()]).unwrap();
     let place = ImportPlace::Area {
         area: desk.area.clone(),
         parent: None,
     };
-    let choices = ImportChoices::default();
-    let digest = desk
-        .w
-        .check_import(&mut import, Some(&place), &choices, &region());
     let done = desk.w.import_tables(
         (owner(), Origin::Ui),
-        &mut import,
-        (Some(&place), &choices),
-        (&region(), &digest.unwrap().digest),
+        &import,
+        (Some(&place), &import.by_name(None)),
+        &region(),
         None,
     );
-    let Imported::Done { tables, .. } = done.unwrap() else {
-        panic!("imports")
-    };
+    let tables = done.unwrap().tables;
     let before = desk.lines();
     desk.table = tables[0].table.clone();
     assert_eq!(desk.lines(), before);

@@ -119,6 +119,7 @@ class const Notice(
   final VoidCallback? undo,
   final VoidCallback? open,
   final String? openLabel,
+  final Future<void>? until,
 });
 
 typedef UsageAccessChange = ({
@@ -437,6 +438,7 @@ class SessionState {
     VoidCallback? undo,
     VoidCallback? open,
     String? openLabel,
+    Future<void>? until,
   }) {
     final next = Notice(
       level,
@@ -445,22 +447,32 @@ class SessionState {
       undo: undo,
       open: open,
       openLabel: openLabel,
+      until: until,
     );
+    if (until != null) {
+      _unread.add(next);
+      unawaited(until.then((_) => withdraw(next)));
+    }
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;
     return next;
   }
 
+  final _unread = <Notice>[];
+
+  void noticeRead() => _unread.remove(notice.value);
+
   void withdraw(Notice withdrawn) {
-    if (identical(notice.value, withdrawn)) notice.value = null;
+    _unread.remove(withdrawn);
+    if (identical(notice.value, withdrawn)) dismissNotice();
     notices.value = [
       for (final kept in notices.value)
         if (!identical(kept, withdrawn)) kept,
     ];
   }
 
-  void dismissNotice() => notice.value = null;
+  void dismissNotice() => notice.value = _unread.lastOrNull;
 
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;
 
@@ -469,6 +481,7 @@ class SessionState {
   }
 
   void clearNotices() {
+    _unread.clear();
     notice.value = null;
     notices.value = const [];
   }

@@ -5,7 +5,7 @@ import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-List<InlineSpan> valueChange(WsPalette ws, String before, String after) => [
+List<InlineSpan> _valueChange(WsPalette ws, String before, String after) => [
   if (before.isNotEmpty) changedSpan(changeLook(ws, .removed), before),
   if (before.isNotEmpty && after.isNotEmpty) const TextSpan(text: ' → '),
   if (after.isNotEmpty) changedSpan(changeLook(ws, .added), after),
@@ -25,7 +25,7 @@ class const ValueChange({
       TextSpan(
         children: [
           if (name.isNotEmpty) TextSpan(text: '$name '),
-          ...valueChange(ws, before, after),
+          ..._valueChange(ws, before, after),
         ],
       ),
       style: style ?? uiStyle(ws.text).tabular,

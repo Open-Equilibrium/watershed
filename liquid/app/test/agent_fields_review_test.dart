@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/status_bar.dart';
+import 'package:liquid/src/workspace/section/section_model.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
 void main() {
-  final kit = CoreKit();
+  final kit = CoreKit(statusBar: true);
 
   Finder mark(String kind, String id) =>
       find.byKey(ValueKey('review $kind $id'));
@@ -18,6 +21,11 @@ void main() {
       .fields
       .firstWhere((field) => field.name == name)
       .id;
+
+  Iterable<String> fields() => kit.core
+      .database(kit.core.tables.single.id)
+      .fields
+      .map((field) => field.name);
 
   Future<void> show(WidgetTester tester) async {
     await kit.show(tester, [TablePart(expenses)]);
@@ -35,11 +43,6 @@ void main() {
       field: field,
       cell: cell(.number, number: 3),
     ),
-  );
-
-  Finder filled(int values) => find.text(
-    'You filled in $values value${values == 1 ? '' : 's'} since Tide added '
-    'it. They leave the Table with the field.',
   );
 
   testWidgets('a new and a renamed field are marked on their name, a new '
@@ -60,38 +63,13 @@ void main() {
     expect(mark('field', field('Category')), findsNothing);
   });
 
-  testWidgets('Revert of an added field names what people filled in and takes '
-      'it along only once confirmed', (tester) async {
+  testWidgets('Revert names what a person put into an added field and stays '
+      'until its Undo there brings it back', (tester) async {
     await show(tester);
-    agent('field add', {'name': 'Effort', 'kind': 'number'});
+    agent('field add', {'name': 'Stage', 'kind': 'number'});
     await tester.pumpAndSettle();
-    final effort = field('Effort');
-    fill(effort, 0);
-    await tester.pumpAndSettle();
-    final revert = find.byKey(const Key('review revert'));
-    await tap(tester, revert);
-    expectOne(find.text('Revert the field “Effort”?'));
-    expectOne(filled(1));
-    await tap(tester, find.text('Cancel'));
-    expect(mark('field', effort), findsOneWidget);
-    await tap(tester, revert);
-    await tap(tester, inside(find.byType(Dialog), find.text('Revert')));
-    expect(mark('field', effort), findsNothing);
-    expect(
-      kit.core
-          .database(kit.core.tables.single.id)
-          .fields
-          .map((field) => field.name),
-      isNot(contains('Effort')),
-    );
-  });
-
-  testWidgets('Revert of an added field tells that people group by it', (
-    tester,
-  ) async {
-    await show(tester);
-    agent('field add', {'name': 'Stage', 'kind': 'select'});
-    await tester.pumpAndSettle();
+    final stage = field('Stage');
+    fill(stage, 0);
     final shown = kit.views.firstWhere((view) => view.kind == .database);
     kit.change(
       mutation(
@@ -99,45 +77,107 @@ void main() {
         page: kit.page,
         view: shown.id,
         tab: shown.tabs.first.id,
-        field: field('Stage'),
+        field: stage,
       ),
     );
     await tester.pumpAndSettle();
+    final told = find.textContaining('Reverted. Gone with it: Set “Stage” ');
     await tap(tester, find.byKey(const Key('review revert')));
-    expectOne(
-      find.text(
-        'You used it in 1 place since Tide added it. That place loses it.',
-      ),
-    );
+    expect(mark('field', stage), findsNothing);
+    expectOne(told);
+    kit.workspace.inform('Copied.');
+    await tester.pumpAndSettle();
+    expect(told, findsNothing);
+    await tester.pump(noticeFade);
+    await tester.pump(noticeFade);
+    expectOne(told);
+    await tap(tester, find.byKey(const Key('status undo')));
+    expect(told, findsNothing);
+    expect(mark('field', stage), findsOneWidget);
+    expect(fields(), contains('Stage'));
+
+    await tap(tester, find.byKey(const Key('review revert')));
+    await tap(tester, told);
+    await tester.pump(noticeFade);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('status undo')), findsNothing);
+    await tap(tester, find.text('Undo'));
+    expect(told, findsNothing);
+    expect(fields(), contains('Stage'));
+
+    await tap(tester, find.byKey(const Key('review revert')));
+    expect(fields(), isNot(contains('Stage')));
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(told, findsNothing);
+    expect(fields(), contains('Stage'));
   });
 
-  for (final from in ['the Page', 'History']) {
-    testWidgets('Revert from $from asks again when more was filled in '
-        'meanwhile', (tester) async {
-      await show(tester);
-      agent('field add', {'name': 'Effort', 'kind': 'number'});
+  testWidgets('the notice of a Revert goes only when that Revert is undone, '
+      'and comes back with it', (tester) async {
+    await kit.show(tester, [const TextPart('Hello'), TablePart(expenses)]);
+    kit.core.allowAgent();
+    final told = find.textContaining('Reverted.');
+    String text(WidgetTester tester) => tester.widget<Text>(told).data!;
+    Future<void> undo({bool redo = false}) async {
+      await (redo ? kit.workspace.redo() : kit.workspace.undo());
       await tester.pumpAndSettle();
-      final effort = field('Effort');
-      fill(effort, 0);
+    }
+
+    Future<void> revert(String name) async {
+      agent('field add', {'name': name, 'kind': 'number'});
       await tester.pumpAndSettle();
-      if (from == 'History') {
-        await tap(tester, find.byKey(const Key('sidebar history')));
-        await tap(tester, find.textContaining('Changed the fields').first);
-        await tap(tester, find.text('Revert…'));
-      } else {
-        await tap(tester, find.byKey(const Key('review revert')));
-      }
-      expectOne(filled(1));
-      fill(effort, 1);
+      if (name == 'Stage') fill(field(name), 0);
       await tester.pumpAndSettle();
-      final revert = inside(find.byType(Dialog).last, find.text('Revert'));
-      await tap(tester, revert);
-      expectOne(filled(2));
-      expect(field('Effort'), effort);
-      await tap(tester, revert);
-      expect(filled(2), findsNothing);
-      final fields = kit.core.database(kit.core.tables.single.id).fields;
-      expect(fields.map((field) => field.name), isNot(contains('Effort')));
-    });
-  }
+      await tap(tester, find.byKey(const Key('review revert')));
+    }
+
+    final first = kit.core.addSource('bank.csv');
+    final second = kit.core.addSource('notes.md');
+    await revert('Stage');
+    expect(text(tester), contains('Gone with it: Set “Stage”'));
+    await revert('Other');
+    expect(text(tester), 'Reverted.');
+
+    await kit.workspace.moveSource(first, after: second);
+    await undo();
+    expect(text(tester), 'Reverted.');
+    for (var at = 0; at < 4; at++) {
+      await kit.workspace.apply(
+        mutation(
+          .editSection,
+          page: kit.page,
+          block: kit.blockAt(0),
+          edits: [edit(.splice, at: 5 + at, end: 5 + at, text: 'x')],
+        ),
+      );
+    }
+    await undo();
+    expect(text(tester), 'Reverted.');
+
+    await undo();
+    expect(fields(), contains('Other'));
+    expect(text(tester), contains('Gone with it: Set “Stage”'));
+    await undo();
+    expect(fields(), containsAll(['Stage', 'Other']));
+    expect(told, findsNothing);
+
+    await undo(redo: true);
+    expect(fields(), isNot(contains('Stage')));
+    expect(text(tester), contains('Gone with it: Set “Stage”'));
+    await tap(tester, find.byKey(const Key('status undo')));
+    expect(fields(), contains('Stage'));
+    expect(told, findsNothing);
+    await undo();
+    expect(fields(), isNot(contains('Stage')));
+    expectOne(told);
+
+    await revert('Third');
+    expect(text(tester), 'Reverted.');
+    await tap(tester, told);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(noticeFade);
+    await tester.pump();
+    expect(text(tester), contains('Gone with it: Set “Stage”'));
+  });
 }

@@ -332,7 +332,6 @@ impl<S: Store> Workspace<S> {
         for entry in self.usable_templates(call)? {
             let makes = self.preview_of(entry.origin()?)?;
             let tables = makes.tables.into_iter().map(|table| table.name);
-            let automations = makes.automations.into_iter().map(|(name, _)| name);
             listed.push(json!({
                 "id": entry.id.to_string(),
                 "title": entry.title,
@@ -341,7 +340,7 @@ impl<S: Store> Workspace<S> {
                 "tables": tables.collect::<Vec<_>>(),
                 "templates": makes.templates,
                 "shares": makes.shared,
-                "automations": automations.collect::<Vec<_>>(),
+                "automations": makes.automations,
             }));
         }
         Ok(Value::Array(listed))

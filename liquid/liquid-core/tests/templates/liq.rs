@@ -25,7 +25,10 @@ fn listed<'a>(templates: &'a Value, key: &str, is: &str) -> Option<&'a Value> {
 fn liq_lists_the_templates_and_makes_a_titled_page_from_one() {
     let mut b = Board::new();
     let scribe = scribe(&mut b.w, Template::CanEdit);
-    let own = b.save(copied(&[(&b.epics, false)], false));
+    let (page, epics) = (b.page.clone(), b.epics.clone());
+    show(&mut b.w, &page, &epics);
+    b.share(&[&epics]);
+    let own = b.save();
     let templates = b.liq(&scribe, "templates", json!({})).unwrap();
     let crm = listed(&templates, "title", "CRM").unwrap();
     assert_eq!((&crm["area"], &crm["shares"]), (&json!(null), &json!([])));
@@ -48,7 +51,7 @@ fn liq_lists_the_templates_and_makes_a_titled_page_from_one() {
     assert_eq!(mine["area"], b.area.as_str());
     assert_eq!(
         (&mine["tables"], &mine["shares"]),
-        (&json!(["Epics"]), &json!(["Tickets"]))
+        (&json!(["Tickets"]), &json!(["Epics"]))
     );
 
     let before = b.w.history(None, 100).unwrap().len();
@@ -109,13 +112,14 @@ fn liq_names_no_template_that_shows_what_the_agent_may_not_read() {
         AddTableView {
             page: b.page.clone(),
             after: None,
-            table: customers,
+            table: customers.clone(),
             title: String::new(),
             tabs: Vec::new(),
         },
     )
     .unwrap();
-    let shares = b.save(Copied::default());
+    b.share(&[&customers]);
+    let shares = b.save();
     let here = b.area.clone();
     allow_grant(&mut b.w, "t", Template::CanEdit, Some(here), None);
     let profile = AgentProfileId::new("scribe");
@@ -132,7 +136,8 @@ fn liq_names_no_template_that_shows_what_the_agent_may_not_read() {
 #[test]
 fn liq_sets_names_and_clears_the_page_template_of_a_table() {
     let mut b = Board::new();
-    let shown = b.save(Copied::default());
+    b.share_all();
+    let shown = b.save();
     let scribe = scribe(&mut b.w, Template::CanEdit);
     let table = b.tickets.to_string();
     let read = |b: &mut Board, by: &Actor| {
@@ -175,7 +180,7 @@ fn liq_sets_names_and_clears_the_page_template_of_a_table() {
 fn a_proposed_page_names_the_page_it_goes_under_and_the_template_it_joins() {
     let mut b = Board::new();
     let plans = common::page(&mut b.w, &b.area, "Plans");
-    let own = b.save(copied(&[], true));
+    let own = b.save();
     let area = b.area.clone();
     let within = page_of(created(
         &mut b.w,

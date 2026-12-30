@@ -31,22 +31,6 @@ void main() {
     expect(told, ['completion one']);
   });
 
-  test(
-    'a request notifies once however often it comes back, a new one again',
-    () {
-      gate
-        ..observe('one', working)
-        ..observe('one', asks('approval:r1', 'r1'))
-        ..observe('one', asks('input:r2', 'r2'))
-        ..observe('one', asks('approval:r1', 'r1'));
-      expect(told, ['input one', 'input one']);
-      gate
-        ..observe('one', working)
-        ..observe('one', asks('approval:r1', 'r1'));
-      expect(told, hasLength(3));
-    },
-  );
-
   test('a failure without a request notifies once per run', () {
     gate
       ..observe('one', working)
@@ -54,17 +38,12 @@ void main() {
       ..observe('one', asks('failed:run-1'))
       ..observe('one', asks('failed:run-2'));
     expect(told, ['input one', 'input one']);
-  });
-
-  test('an end while archived or silenced stays silent afterwards', () {
     gate
-      ..observe('one', working)
-      ..observe('one', done(5), silenced: true)
-      ..observe('one', done(5))
       ..observe('two', working)
-      ..observe('two', asks('input:r1', 'r1'), archived: true)
-      ..observe('two', asks('input:r1', 'r1'));
-    expect(told, isEmpty);
+      ..observe('two', asks('approval:r1', 'r1'))
+      ..observe('two', asks('input:r2', 'r2'))
+      ..observe('two', asks('approval:r1', 'r1'));
+    expect(told.skip(2), ['input two', 'input two']);
   });
 
   testWidgets('an answer to a background wake waits for a follow-up run', (

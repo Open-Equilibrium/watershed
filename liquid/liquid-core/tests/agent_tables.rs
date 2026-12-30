@@ -557,7 +557,6 @@ fn no_change_tells_an_agent_that_a_table_it_cannot_read_was_deleted() {
         Mutation::DuplicatePage {
             page: copied,
             template: false,
-            with: Default::default(),
             id: None,
         },
         Mutation::SetFieldLink {

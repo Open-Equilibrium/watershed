@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/command_center.dart';
+import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -109,31 +109,6 @@ void main() {
     expect(listed(), isEmpty);
   });
 
-  testWidgets('a number search stops when the text changes or the Command '
-      'Center closes', (tester) async {
-    for (final name in ['api', 'web']) {
-      core.addRepository(
-        core.area,
-        BridgeSourceRepository(owner: 'Open-Equilibrium', name: name),
-      );
-    }
-    await mount(tester);
-    final gate = reads.checkoutGate = Completer<void>();
-    await type(tester, '#218');
-    await type(tester, '#219');
-    gate.complete();
-    reads.checkoutGate = null;
-    await tester.pumpAndSettle();
-    expect(listed().where((call) => call.endsWith('218')), hasLength(1));
-
-    final closing = reads.checkoutGate = Completer<void>();
-    await type(tester, '#220');
-    await tester.pumpWidget(const SizedBox());
-    closing.complete();
-    await tester.pumpAndSettle();
-    expect(listed().where((call) => call.endsWith('220')), hasLength(1));
-  });
-
   testWidgets('the search reads each repository Source through its Read '
       'through host', (tester) async {
     await core.bridge.setReadThrough(sourceId: core.source, host: 'env-build');
@@ -143,5 +118,22 @@ void main() {
 
     expect(reads.checkedAt, isNotEmpty);
     expect(reads.checkedAt.toSet(), {'env-build'});
+  });
+
+  testWidgets('a number search stops asking once its text changed', (
+    tester,
+  ) async {
+    core.addRepository(
+      core.area,
+      const BridgeSourceRepository(owner: 'Open-Equilibrium', name: 'api'),
+    );
+    await mount(tester);
+    final gate = reads.checkoutGate = Completer<void>();
+    await type(tester, '#218');
+    await type(tester, '#219');
+    gate.complete();
+    reads.checkoutGate = null;
+    await tester.pumpAndSettle();
+    expect(listed().where((call) => call.endsWith('218')), hasLength(1));
   });
 }

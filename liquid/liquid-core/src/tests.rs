@@ -85,13 +85,6 @@ fn add_text<S: Store>(
     (block, view)
 }
 
-fn run_apps<S: Store>(workspace: &mut Workspace<S>) {
-    workspace.set_app_runtime(crate::AppRuntime {
-        program: worker::worker_program(),
-        confinement: worker::confinement(),
-    });
-}
-
 fn text_of<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
@@ -120,10 +113,8 @@ mod moved_rows;
 mod moving_dates;
 mod order_key;
 mod past;
-mod people_moves;
-mod people_work;
-mod references;
 mod remembered_reads;
+mod revert_undone;
 mod review_marks;
 mod review_reads;
 mod root_map;
@@ -140,8 +131,6 @@ mod typing_fill;
 mod typing_rows;
 mod value_links;
 mod wander;
-#[path = "../tests/common/worker.rs"]
-mod worker;
 
 #[derive(Default)]
 struct Flaky {
@@ -1444,7 +1433,6 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
             id: None,
             page: page.clone(),
             template: false,
-            with: Default::default(),
         },
     );
     let Created::Page(copied_page) = duplicate else {
@@ -1781,7 +1769,6 @@ fn a_duplicate_or_import_that_fails_leaves_no_page_behind() {
     let duplicate = Mutation::DuplicatePage {
         page,
         template: false,
-        with: Default::default(),
         id: None,
     };
     let import = Mutation::ImportMarkdown {
@@ -2470,29 +2457,32 @@ fn a_template_with_the_pages_of_its_rows_is_indexed_as_a_fresh_read_finds_it() {
         mut workspace,
         mutations,
     } = varied();
-    let (Mutation::EditSection { page, .. }, Mutation::SetCell { block, row, .. }) =
-        (&mutations[0], &mutations[2])
-    else {
-        panic!("a Page and a cell")
-    };
-    let about = workspace.row_page(block, row).unwrap();
-    add_text(&mut workspace, &about, None, "Contract");
-    let part = |part| crate::CopiedPart { part, rows: true };
-    let tables = workspace.tables().unwrap().into_iter();
-    let with = crate::Copied {
-        tables: tables.map(|table| part(table.id)).collect(),
-        ..crate::Copied::default()
+    let Mutation::EditSection { page, .. } = &mutations[0] else {
+        panic!("a Page")
     };
     let save = Mutation::DuplicatePage {
         id: None,
         page: page.clone(),
         template: true,
-        with,
     };
     let area = workspace.area_of(page).unwrap();
     let Created::Page(template) = created(&mut workspace, save) else {
         panic!("a Page")
     };
+    let views = workspace.views(&template, 0, usize::MAX).unwrap();
+    let mut views = views.into_iter();
+    let shown = views.find(|view| view.kind == BlockKind::Database);
+    let table = shown.expect("a Table").block;
+    let row = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let Created::Row(row) = created(&mut workspace, row) else {
+        panic!("a row")
+    };
+    let about = workspace.row_page(&table, &row).unwrap();
+    add_text(&mut workspace, &about, None, "Contract");
     let mut states = vec![agrees(&mut workspace, "the template")];
     let make = Mutation::CreatePageFrom {
         title: None,
@@ -2858,7 +2848,6 @@ fn templates_are_listed_without_reading_every_page_for_each() {
             let copy = Mutation::DuplicatePage {
                 page: page.clone(),
                 template: true,
-                with: crate::Copied::default(),
                 id: None,
             };
             apply(&mut workspace, copy).unwrap();

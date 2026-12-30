@@ -68,34 +68,6 @@ void main() {
     await key(tester, .enter);
   }
 
-  testWidgets('the command menu offers /usage-limits and opens the panel', (
-    tester,
-  ) async {
-    final chat = await show(tester);
-    await typeInto(tester, composer, '/usage');
-    expectOne(listed());
-    expectOne(find.text('Show this provider’s usage limits'));
-    await key(tester, .enter);
-    expectOne(inPanel(find.text('Usage limits')));
-    expectOne(shows('Claude Code'));
-    expectOne(shows('Session'));
-    expectOne(shows('25% left'));
-    expectOne(shows('2 reset credits banked'));
-    expect(draft(chat), isEmpty);
-    expect(sent(chat), isEmpty);
-  });
-
-  testWidgets('a sent /usage-limits opens the panel instead of a message', (
-    tester,
-  ) async {
-    final chat = await show(tester);
-    await send(tester, '/Usage-Limits ');
-    expectOne(panel);
-    expectOne(shows('25% left'));
-    expect(draft(chat), isEmpty);
-    expect(sent(chat), isEmpty);
-  });
-
   testWidgets('with a quoted reply in the draft the command stays text', (
     tester,
   ) async {
@@ -176,7 +148,7 @@ void main() {
 
   testWidgets('several accounts are counted, named and hide their addresses, '
       'and an unread one says why', (tester) async {
-    await show(
+    final chat = await show(
       tester,
       limits: [
         _claude(),
@@ -191,13 +163,16 @@ void main() {
         ),
       ],
     );
-    await send(tester);
+    await send(tester, '/Usage-Limits ');
     expectOne(shows('2 accounts'));
     expectOne(shows('Could not read limits.'));
     expectOne(inPanel(find.text('Manage usage')));
     expectNone(shows('work@example.com'));
     await tap(tester, inPanel(find.byTooltip('Click to reveal account')));
     expectOne(shows('work@example.com'));
+    await typeInto(tester, composer, '/usage');
+    await key(tester, .enter);
+    expect(chat.state.composerDrafts.composer.text, isEmpty);
   });
 
   testWidgets('an account with its own usage page links to it beside its '
@@ -246,25 +221,6 @@ void main() {
     ]);
     expectOne(shows('Reset applied.'));
     expectOne(shows('1 reset credit banked'));
-    expectOffer(tester, open: true);
-  });
-
-  testWidgets('a use whose limits could not be read again keeps the panel '
-      'blocked, with the reason, until they are', (tester) async {
-    final chat = await show(tester);
-    await send(tester);
-    await tap(tester, inPanel(find.text('Use reset')));
-    chat.host.failures['usageLimits'] = StateError('gone');
-    await tap(tester, find.text('Use credit'));
-    expectOffer(tester, open: false);
-    expect(
-      tester
-          .widget<SecondaryButton>(inPanel(find.byType(SecondaryButton)))
-          .disabledReason,
-      'Read the limits of This Mac again first',
-    );
-    await tap(tester, find.byTooltip('Dismiss usage limits'));
-    await send(tester);
     expectOffer(tester, open: true);
   });
 

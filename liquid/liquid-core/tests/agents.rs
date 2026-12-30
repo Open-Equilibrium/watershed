@@ -1062,7 +1062,6 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "asset": {
             "attachment": "0".repeat(64), "size": 1, "facts": {"picture": {"width": 1, "height": 1}},
         },
-        "with": {"pages": false, "tables": [{"part": other, "rows": true}], "apps": []},
         "sorts": [], "filters": [], "several": false, "confirm": false,
     });
     let setup = json!({

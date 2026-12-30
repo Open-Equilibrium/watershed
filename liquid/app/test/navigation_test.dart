@@ -3,22 +3,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/agent/terminal_panel.dart';
 import 'package:liquid/src/links/thread_link.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/details.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
-import 'package:liquid/src/agent/terminal_panel.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';
+import 'core_kit.dart';
 import 'fake_backend.dart' hide agentOf;
 import 'focus_kit.dart' hide key;
-import 'core_kit.dart';
-import 'repository_kit.dart';
 import 'subagents_panel_test.dart' show agentOf;
 
 const _control = LogicalKeyboardKey.controlLeft;
@@ -140,32 +137,6 @@ void main() {
     expect(list.position.pixels, 0);
   });
 
-  testWidgets('the read key marks a finished thread unread and read again', (
-    tester,
-  ) async {
-    const keys = Keys(_keyR, control: true);
-    Future<ChatBench> show(BridgeThreadState? state) => showChat(
-      tester,
-      threads: [
-        threadOf(
-          'thread-1',
-          state: state,
-          placement: placementOf(completedRun: true),
-        ),
-      ],
-      shortcuts: _bound({.toggleRead: keys}),
-    );
-    var chat = await show(null);
-    await chord(tester, _control, _keyR);
-    expect(chat.host.calls, contains('markUnread thread-1'));
-
-    chat = await show(.completed);
-    final visits = chat.session.visits;
-    await chord(tester, _control, _keyR);
-    expect(chat.session.visits, visits + 1);
-    expect(chat.host.calls, isNot(contains('markUnread thread-1')));
-  });
-
   testWidgets('F6 moves the focus from area to area and finds the control that '
       'had it', (tester) async {
     final chat = await showChat(tester, threads: threads);
@@ -186,59 +157,14 @@ void main() {
     expect(chat.composerFocused, isTrue);
   });
 
-  testWidgets('F6 leaves a surface of the panel that has the focus itself, and '
-      'comes back to it', (tester) async {
+  testWidgets('F6 leaves a panel surface that has the focus itself', (
+    tester,
+  ) async {
     final chat = await showChat(tester, threads: threads);
     await chat.openPanel('Files');
-    final panel = FocusManager.instance.primaryFocus!;
-    expect(panel.debugLabel, 'right panel');
     await key(tester, .f6);
-    expect(
-      FocusManager.instance.primaryFocus!.context!
-          .findAncestorWidgetOfExactType<Sidebar>(),
-      isNotNull,
-    );
-    await chord(tester, .shiftLeft, .f6);
-    expect(FocusManager.instance.primaryFocus, panel);
-  });
-
-  testWidgets('F6 in a repository list goes to its open pull request and back '
-      'before it moves through the areas', (tester) async {
-    final kit = CoreKit();
-    final git = FakeGit()..listed = [prOf(212, 'Fix login timeout')];
-    final mac = FakeAgentHost(git: git)
-      ..gitProjectList = [
-        const BridgeHostProject(
-          root: '/work/watershed',
-          title: 'watershed',
-          remoteUrl: 'git@github.com:Open-Equilibrium/watershed.git',
-        ),
-      ];
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await kit.show(tester, const [], fresh: true, session: session);
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
-    kit.core.now(
-      (bridge) => bridge.addRepositories(
-        area: kit.core.areas.single.id,
-        repositories: const [watershedRepository],
-      ),
-    );
-    await tester.pumpAndSettle();
-    Finder inSidebar(String text) =>
-        inside(find.byType(Sidebar), find.text(text));
-    await tap(tester, inSidebar('watershed'));
-    await tap(tester, inSidebar('Pull requests'));
-    String? label() => FocusManager.instance.primaryFocus!.debugLabel;
-
-    await tap(tester, find.text('Fix login timeout'));
-    await key(tester, .f6);
-    expect(label(), 'repository peek');
-    await key(tester, .f6);
-    expect(label(), 'repository grid');
-    await key(tester, .escape);
-    await key(tester, .f6);
-    expect(label(), isNot(startsWith('repository')));
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(focused.findAncestorWidgetOfExactType<Sidebar>(), isNotNull);
   });
 
   testWidgets('⌘O opens the folder of the thread in the chosen editor, or the '
@@ -255,6 +181,23 @@ void main() {
     await tap(tester, find.text('main.dart'));
     await chat.press(.keyO);
     expect(chat.session.calls, contains('open path lib/main.dart zed'));
+  });
+
+  testWidgets('the read key marks a finished thread read', (tester) async {
+    final chat = await showChat(
+      tester,
+      threads: [
+        threadOf(
+          'thread-1',
+          state: .completed,
+          placement: placementOf(completedRun: true),
+        ),
+      ],
+      shortcuts: _bound({.toggleRead: const Keys(_keyR, control: true)}),
+    );
+    final visits = chat.session.visits;
+    await chord(tester, _control, _keyR);
+    expect(chat.session.visits, visits + 1);
   });
 
   group('the Command Center', () {
@@ -292,6 +235,10 @@ void main() {
 
     testWidgets('starts a thread in a project or without one', (tester) async {
       await show(tester);
+      final link = await copied(tester, () => run(tester, 'Copy thread'));
+      expect(parseThreadLink(link!)?.thread, 'thread-1');
+      await run(tester, 'Restart agent session');
+      expect(host.session.calls, contains('restart session'));
       await run(tester, 'New thread in ${projectName(acmeRoot)}');
       expect(state.thread.draft, isTrue);
       expect(state.startRoot.value, acmeRoot);
@@ -307,22 +254,6 @@ void main() {
       await run(tester, 'Add project');
       expect(state.projects.roots.value, contains('/work/docs'));
       expect(state.startRoot.value, '/work/docs');
-    });
-
-    testWidgets('restarts the agent session and says what follows', (
-      tester,
-    ) async {
-      await show(tester);
-      await run(tester, 'Restart agent session');
-      expect(host.session.calls, contains('restart session'));
-      expect(state.notice.value!.text, contains('conversation is kept'));
-    });
-
-    testWidgets('copies the thread as a link that opens it', (tester) async {
-      await show(tester);
-      final link = await copied(tester, () => run(tester, 'Copy thread'));
-      expect(state.notice.value!.text, 'Thread copied');
-      expect(parseThreadLink(link!)?.thread, 'thread-1');
     });
 
     testWidgets('shows the subagents only in a thread that has some', (

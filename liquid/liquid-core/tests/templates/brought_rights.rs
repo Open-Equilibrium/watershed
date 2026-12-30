@@ -1,4 +1,4 @@
-use super::brought_templates::{Reports, as_template, fills, on_new_row, page};
+use super::brought_templates::{Reports, fills, on_new_row, page};
 use super::*;
 use liquid_core::{
     AgentProfileId, Allows, AutomationSetup, Grant, Origin, Request, Sensitive, Step, Target,
@@ -27,7 +27,7 @@ impl Offer {
         let here = b.area.clone();
         let away = area(&mut b.w, "Secret");
         let quote = page(&mut b.w, &away, None, "Quote");
-        let quote = as_template(&mut b.w, &quote, copied(&[], true));
+        let quote = as_template(&mut b.w, &quote);
         let draft = page(&mut b.w, &here, None, "Offer");
         let (checks, _) = table(&mut b.w, &draft, "Checks");
         let step = Step::CreatePage {
@@ -38,7 +38,7 @@ impl Offer {
             row: false,
         };
         on_new_row(&mut b, &checks, step);
-        let offer = as_template(&mut b.w, &draft, copied(&[(&checks, true)], true));
+        let offer = as_template(&mut b.w, &draft);
         link_to(&mut b.w, &quote, &offer);
         Self {
             b,
@@ -116,7 +116,7 @@ fn a_run_needs_change_rights_on_what_a_brought_template_shows() {
 #[test]
 fn a_template_below_another_starts_no_row_elsewhere() {
     let mut r = Reports::new();
-    let outer = r.b.save(r.b.whole());
+    let outer = r.b.save();
     let nested = r.used(&outer);
     let here = r.b.area.clone();
     let ideas = table_in_area(&mut r.b.w, &here, "Ideas");

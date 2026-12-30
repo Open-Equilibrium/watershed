@@ -260,3 +260,22 @@
 .a { width: 80px; height: 60px; background: #00f; transform: rotateY(40deg); } .b { width: 80px; height: 30px; margin-top: -60px; background: #0a0; transform: rotateY(-40deg); }
 ---
 <div className="page"><div className="group"><div><div className="a" /><div className="b" /></div></div><div className="group"><div><div className="a" /><div className="b" /></div></div></div>
+=== measured-where-it-is-drawn
+.a { width: 80px; height: 20px; background: #cde; transform: translate(60px, 5px) scale(1.5); } .bar { height: 10px; background: #c33; }
+---
+<div className="page"><div className="a" /><div className="bar" /><canvas width="10" height="10" /></div>
+---
+---
+const drawn = document.querySelector(".a").getBoundingClientRect();
+const bar = document.querySelector(".bar");
+bar.style.width = `${drawn.width}px`; bar.style.marginLeft = `${drawn.left}px`;
+
+=== moved-into-view paint=5
+.page { position: relative; height: 100px; overflow: hidden; } .a { position: absolute; top: 9000px; width: 80px; height: 40px; background: #36c; transform: translateY(-8980px); }
+---
+<div className="page"><div className="a" /></div>
+
+=== boxes-too-large-to-draw
+.a, .b { width: 40px; height: 20px; background: #c33; } .a { transform: scale(1e6) scale(1e6) scale(1e6) scale(1e6) scale(1e6) scale(1e6) scale(1e6); }
+---
+<div className="page"><div className="b" /><div><div className="a" /></div><div className="b" /></div>

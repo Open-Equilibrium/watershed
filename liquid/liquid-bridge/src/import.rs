@@ -379,10 +379,10 @@ impl Door {
         if files.is_empty() {
             return Err(Failure::new("usage", "table import takes a .csv file."));
         }
-        let mut import = TableImport::of(files)?;
+        let import = TableImport::of(files)?;
         self.step(who, |inner, actor| {
             let mut changed = Vec::new();
-            let told = (inner.workspace).agent_import(&actor, args, &mut import, &mut changed);
+            let told = (inner.workspace).agent_import(&actor, args, &import, &mut changed);
             inner.notify(&changed);
             told
         })

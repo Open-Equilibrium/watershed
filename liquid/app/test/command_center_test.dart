@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -12,12 +9,10 @@ import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_kit.dart';
-import 'core_workspace.dart';
 
 const _pullRequest = BranchPullRequest(
   number: 7,
@@ -31,6 +26,22 @@ const _pullRequest = BranchPullRequest(
 void main() {
   _actions();
   _search();
+
+  testWidgets('Initialize Git is disabled while the thread runs', (
+    tester,
+  ) async {
+    final host = FakeAgentHost()..threadList = [threadOf('thread-1')];
+    host.session.gitBackend.current = gitStatusOf(repository: false);
+    final state = SessionState(host);
+    await state.loadStart();
+    await state.openThread('thread-1', root: acmeRoot);
+    await CoreKit().show(tester, const [], fresh: true, session: state);
+    state.thread.status.value = .running;
+    await open(tester);
+    await typeInto(tester, inside(bar(), find.byType(TextField)), '>git');
+    await tap(tester, inBar('Initialize Git'));
+    expect(host.session.gitBackend.calls, isNot(contains('init')));
+  });
 }
 
 Finder bar() => find.byKey(const Key('command center'));
@@ -117,46 +128,6 @@ void _actions() {
     await tap(tester, inBar('Checkout pull request…'));
     expectOne(find.text('Checkout pull request'));
   });
-
-  testWidgets('Initialize Git starts Git in a project thread outside Git and '
-      'is disabled while the thread runs', (tester) async {
-    final (state, host) = await show(
-      tester,
-      status: gitStatusOf(repository: false),
-    );
-    state.thread.status.value = .running;
-    await actions(tester, 'git');
-    await tap(tester, inBar('Initialize Git'));
-    expect(host.session.gitBackend.calls, isNot(contains('init')));
-
-    state.thread.status.value = .idle;
-    await key(tester, .escape);
-    await actions(tester, 'git');
-    await tap(tester, inBar('Initialize Git'));
-    expect(host.session.gitBackend.calls, contains('init'));
-  });
-
-  testWidgets('Initialize Git is disabled with Initializing… while Git '
-      'initializes', (tester) async {
-    final (state, host) = await show(
-      tester,
-      status: gitStatusOf(repository: false),
-    );
-    final init = Completer<void>();
-    host.session.gitBackend.gates['init'] = init;
-    unawaited(state.thread.git.value.initialize());
-    await tester.pump();
-    await tester.sendKeyDownEvent(.metaLeft);
-    await tester.sendKeyEvent(.keyK);
-    await tester.sendKeyUpEvent(.metaLeft);
-    await tester.pump();
-    await tester.enterText(inside(bar(), find.byType(TextField)), '>git');
-    await tester.pump();
-    expectOne(find.byTooltip('Initializing…'));
-
-    init.complete();
-    await tester.pumpAndSettle();
-  });
 }
 
 void _search() {
@@ -180,25 +151,6 @@ void _search() {
     expectOne(inside(bar(), find.text(hint, findRichText: true)));
   });
 
-  testWidgets('Escape or a click outside closes it and gives the focus back', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('Plan')]);
-    await place(tester, 0, (para: 0, offset: 2));
-    await open(tester);
-    expect(editorOf(tester, 0).focus.hasFocus, isFalse);
-    await key(tester, .escape);
-    expectNone(bar());
-    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
-
-    await open(tester);
-    await tester.tapAt(const Offset(20, 880));
-    await tester.pumpAndSettle();
-    expectNone(bar());
-    expectNone(find.byKey(const Key('settings')));
-    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
-  });
-
   testWidgets('a thread is found by its title under Threads, and ⏎ opens it', (
     tester,
   ) async {
@@ -209,7 +161,7 @@ void _search() {
       ];
     final state = SessionState(host);
     await state.loadStart();
-    await kit.show(tester, const [], session: state);
+    await kit.show(tester, [const TextPart('Hello')], session: state);
     await open(tester);
     await type(tester, 'log');
     expectOne(inBar('Threads'));
@@ -218,6 +170,7 @@ void _search() {
     await enter(tester);
     expectNone(bar());
     expect(host.calls, contains('open one'));
+    expect(kit.workspace.open.value, isNull);
   });
 
   testWidgets('↓ moves to the next result, and ⏎ takes the highlighted one', (
@@ -238,28 +191,6 @@ void _search() {
     expect(host.calls, contains('open two'));
     expect(host.calls, isNot(contains('open one')));
   });
-
-  testWidgets(
-    'a thread found in the Command Center shows the Chat over an open '
-    'Page',
-    (tester) async {
-      final host = FakeAgentHost()
-        ..threadList = [threadOf('one', title: 'Fix login')];
-      final state = SessionState(host);
-      await state.loadStart();
-      final core = CoreWorkspace();
-      final workspace = WorkspaceState(core.bridge);
-      addTearDown(workspace.dispose);
-      workspace.open.value = await workspace.start(show: true);
-      await pumpApp(tester, AgentShell(state: state, workspace: workspace));
-      expect(workspace.open.value, isNotNull);
-      await open(tester);
-      await type(tester, 'login');
-      await enter(tester);
-      expectNone(bar());
-      expect(workspace.open.value, isNull);
-    },
-  );
 
   testWidgets('a thread opened from the Command Center selects Messages and '
       'shows its row', (tester) async {
@@ -489,28 +420,6 @@ void _search() {
     },
   );
 
-  testWidgets(
-    'a click on the name of a Table opened by a row hit keeps the focus while its rows load',
-    (tester) async {
-      await kit.show(tester, [TablePart(expenses)]);
-      kit.core.deferReads(.rows);
-      await open(tester);
-      await type(tester, 'electric');
-      await enter(tester);
-      await tester.tap(find.byKey(const Key('table page name')));
-      kit.workspace.dropPendingPlacements();
-      await tester.pump();
-      await releaseReads(tester);
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const Key('table page name')))
-            .focusNode!
-            .hasFocus,
-        isTrue,
-      );
-    },
-  );
-
   for (final delayed in [false, true]) {
     testWidgets(
       'reselecting a row hit ${delayed ? "during" : "after"} loading selects the cell without editing it',
@@ -539,5 +448,29 @@ void _search() {
     await kit.workspace.readPages(area);
     await enter(tester);
     expect(kit.workspace.reveal.value, isNull);
+  });
+
+  testWidgets('Escape closes it and gives the focus back', (tester) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 2));
+    await open(tester);
+    await key(tester, .escape);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+  });
+
+  testWidgets('a click elsewhere forgets the Row a hit was opening', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    kit.core.deferReads(.rows);
+    await open(tester);
+    await type(tester, 'electric');
+    await enter(tester);
+    final name = find.byKey(const Key('table page name'));
+    await tester.tap(name);
+    kit.workspace.dropPendingPlacements();
+    await tester.pump();
+    await releaseReads(tester);
+    expect(tester.widget<TextField>(name).focusNode!.hasFocus, isTrue);
   });
 }

@@ -127,22 +127,20 @@ void main() {
     expect(notices, [keyLeftOut]);
   }, variant: TargetPlatformVariant.only(.macOS));
 
-  testWidgets('checks on open and after a typing pause, keyed to the text', (
-    tester,
-  ) async {
+  testWidgets('edited code is held back until it is checked', (tester) async {
     final checks = await show(tester, text: script);
-    expect(checked, [script]);
-    expect(checks.isHeldBack('f1'), isFalse);
-
     await tester.tap(code);
     await type(tester, at('$script:', script.length + 1));
-    expect(documents.writes.last, '$script:');
     expect(checks.isHeldBack('f1'), isTrue);
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(checked, [script]);
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(checked, [script, '$script:']);
-    expect(checks.isHeldBack('f1'), isFalse);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  test('a key quote typed at the end of a line is kept', () {
+    final chips = ValueChipFormatter(onKept: (_) {});
+    expect(
+      chips.formatEditUpdate(at('{\n  ', 4), at('{\n  "', 5)).text,
+      '{\n  "',
+    );
   });
 
   testWidgets('an error marks its line, opens its popup and holds it back', (

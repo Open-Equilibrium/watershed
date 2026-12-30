@@ -1,9 +1,9 @@
 use super::*;
 use liquid_core::{
     Access, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, AutomationSetup,
-    AutomationStep, CellChange, CellInput, ChangeRows, Document, Fill, Filter, Match, Missing,
-    ModelPick, NewThread, Origin, Permission, Request, RoleId, Sensitive, Step, Store, Template,
-    ThreadPermissions, Unsure, Write,
+    AutomationStep, CellChange, CellInput, ChangeRows, Fill, Filter, Match, Missing, ModelPick,
+    NewThread, Origin, Permission, Request, RoleId, Sensitive, Step, Template, ThreadPermissions,
+    Unsure,
 };
 
 struct Ready {
@@ -121,7 +121,7 @@ fn thread(automation: &Automation) -> NewThread {
 #[test]
 fn automations_come_along_switched_off_and_run_on_the_own_tables_once_switched_on() {
     let mut r = Ready::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let page = r.b.from(&template);
     let own = r.of(&page);
     assert_eq!(own.len(), 2);
@@ -151,7 +151,9 @@ fn automations_come_along_switched_off_and_run_on_the_own_tables_once_switched_o
 #[test]
 fn an_automation_that_uses_a_table_that_stays_stays_too() {
     let mut r = Ready::new();
-    let template = r.b.save(copied(&[(&r.b.tickets, false)], false));
+    let epics = r.b.epics.clone();
+    r.b.share(&[&epics]);
+    let template = r.b.save();
     let page = r.b.from(&template);
     let names: Vec<_> = r
         .of(&page)
@@ -160,6 +162,7 @@ fn an_automation_that_uses_a_table_that_stays_stays_too() {
         .collect();
     assert_eq!(names, ["Assign a ticket"]);
 
+    let mut r = Ready::new();
     let row = Cell::Links(vec![r.b.first_epic.clone()]);
     let link = Step::Set {
         field: r.b.epic.clone(),
@@ -176,19 +179,13 @@ fn an_automation_that_uses_a_table_that_stays_stays_too() {
             matches: Match::AnyOf(row),
         }],
     };
-    r.add("Tell about the first epic", added, vec![only_first.clone()]);
-    let without = copied(&[(&r.b.tickets, false), (&r.b.epics, false)], false);
-    let template = r.b.save(without);
+    r.add("Tell about the first epic", added, vec![only_first]);
+    let template = r.b.save();
     assert_eq!(
         r.of(&template).len(),
         2,
         "it names a row that is not copied"
     );
-    let with = copied(&[(&r.b.tickets, false), (&r.b.epics, true)], false);
-    let template = r.b.save(with);
-    let brought = r.of(&template);
-    assert_eq!(brought.len(), 4);
-    assert_eq!(brought[3].setup.steps, [only_first]);
 }
 
 #[test]
@@ -208,7 +205,7 @@ fn a_step_that_changes_rows_comes_along_and_changes_the_own_rows() {
     }));
     let clicked = Trigger::Clicked(epics, close.clone());
     r.add("Close an epic", clicked, vec![change]);
-    let template = r.b.save(r.b.whole());
+    let template = r.b.filled();
     let page = r.b.from(&template);
     let own_tickets = r.b.shown(&page, BlockKind::Database);
     let own_epics = r.b.linked(&own_tickets).unwrap();
@@ -247,7 +244,7 @@ fn a_step_that_fills_in_fields_comes_along_without_the_permission_for_outside_ro
     apply(&mut r.b.w, change).unwrap();
     assert!(r.b.w.automations().unwrap().remove(0).setup.outside);
 
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let page = r.b.from(&template);
     for page in [&template, &page] {
         let copy = r.of(page).remove(0);
@@ -267,7 +264,7 @@ fn a_step_that_fills_in_fields_comes_along_without_the_permission_for_outside_ro
 #[test]
 fn an_automation_of_a_template_never_runs() {
     let mut r = Ready::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let own = r.of(&template);
     assert_eq!(own.len(), 2);
     assert!(
@@ -315,28 +312,12 @@ fn an_automation_of_a_template_never_runs() {
     assert_eq!(r.b.w.automations().unwrap(), before);
 }
 
-fn mixes_no_templates(w: &mut Workspace) -> usize {
-    let tables = w.every_table().unwrap();
-    let automations = w.automations().unwrap();
-    for known in &automations {
-        let mut used = vec![known.setup.trigger.as_ref().unwrap().table()];
-        used.extend(known.setup.steps.iter().filter_map(|step| match &step.act {
-            Step::AddRow { table, .. } => Some(table),
-            _ => None,
-        }));
-        let of = |id: &&BlockId| tables.iter().find(|table| table.id == **id);
-        let mut owners: Vec<_> = used.iter().filter_map(of).collect();
-        owners.dedup_by_key(|table| table.template.clone());
-        assert!(owners.len() < 2, "{known:?}");
-    }
-    automations.len()
-}
-
 #[test]
-fn an_automation_never_uses_the_tables_of_two_templates() {
+fn an_automation_never_uses_a_table_of_a_template_and_one_outside() {
     let mut r = Ready::new();
     let (tickets, epics) = (r.b.tickets.clone(), r.b.epics.clone());
-    let template = r.b.save(copied(&[(&tickets, true)], true));
+    r.b.share(&[&epics]);
+    let template = r.b.save();
     let own = r.b.shown(&template, BlockKind::Database);
     assert_eq!(r.of(&template).len(), 1);
     let adds = |from: &BlockId, to: &[&BlockId]| AutomationSetup {
@@ -368,42 +349,12 @@ fn an_automation_never_uses_the_tables_of_two_templates() {
             assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
         }
     }
-
-    let store = r.b.w.into_store();
-    let [mut desk, mut laptop] =
-        [store.clone(), store].map(|store| Workspace::open(store).unwrap());
-    let with = copied(&[(&epics, true)], false);
-    let page = template.clone();
-    apply(&mut desk, SetTemplateTables { page, with }).unwrap();
-    assert_eq!(mixes_no_templates(&mut desk), 4);
-    let set = SetAutomation {
-        automation: ordinary,
-        setup: Box::new(adds(&epics, &[&tickets])),
-    };
-    apply(&mut laptop, set).unwrap();
-    let setup = Box::new(adds(&own, &[&own]));
-    apply(&mut laptop, CreateAutomation { setup }).unwrap();
-    let document = Document::Workspace;
-    let mut theirs = laptop.into_store();
-    let mut mine = desk.into_store();
-    let known = mine.chunks(&document).unwrap();
-    let sent = theirs.chunks(&document).unwrap().into_iter();
-    let sent = sent.filter(|chunk| !known.contains(chunk));
-    let writes: Vec<Write> = sent
-        .map(|chunk| Write::Append {
-            document: document.clone(),
-            chunk,
-        })
-        .collect();
-    mine.migrate(&writes).unwrap();
-    let mut both = Workspace::open(mine).unwrap();
-    assert_eq!(mixes_no_templates(&mut both), 5);
 }
 
 #[test]
 fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     let mut r = Ready::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let page = r.b.from(&template);
     let assigns = r.of(&page).remove(0);
     assert_eq!(assigns.role, Template::CanView.id());
@@ -457,7 +408,7 @@ fn an_automation_comes_along_as_can_edit_at_most() {
             role: given,
         };
         let _ = apply(&mut r.b.w, role);
-        let template = r.b.save(r.b.whole());
+        let template = r.b.save();
         let page = r.b.from(&template);
         for page in [template, page] {
             assert_eq!(r.of(&page).pop().unwrap().role, brought.id());
@@ -479,7 +430,9 @@ fn a_page_step_needs_change_rights_on_every_table_its_pages_show() {
         tabs: Vec::new(),
     };
     apply(&mut r.b.w, shows).unwrap();
-    let brief = r.b.save(copied(&[], true));
+    r.b.share_all();
+    r.b.share(&[&customers]);
+    let brief = r.b.save();
     let step = Step::CreatePage {
         template: brief,
         area: r.b.area.clone(),
@@ -505,7 +458,7 @@ fn a_page_step_needs_change_rights_on_every_table_its_pages_show() {
 #[test]
 fn leaving_automations_off_only_takes_the_reminder_away() {
     let mut r = Ready::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let page = r.b.from(&template);
     let leave = LeaveAutomationsOff { page: page.clone() };
     apply(&mut r.b.w, leave.clone()).unwrap();
@@ -521,7 +474,9 @@ fn leaving_automations_off_only_takes_the_reminder_away() {
 #[test]
 fn a_page_step_makes_its_pages_where_the_new_page_is() {
     let mut r = Ready::new();
-    let brief = r.b.save(Copied::default());
+    let other = r.b.share_all();
+    let brief = r.b.save();
+    apply(&mut r.b.w, DeletePage { page: other }).unwrap();
     let step = Step::CreatePage {
         template: brief.clone(),
         area: r.b.area.clone(),
@@ -531,7 +486,7 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
     };
     let added = Trigger::RowAdded(r.b.tickets.clone());
     r.add("Write a brief", added, vec![step]);
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let sales = area(&mut r.b.w, "Sales");
     let from = CreatePageFrom {
         title: None,
@@ -565,8 +520,9 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
 fn an_agent_proposes_a_template_that_brings_automations() {
     let mut r = Ready::new();
     let scribe = scribe(&mut r.b.w, Template::CanManage);
-    let with = r.b.save(r.b.whole());
-    let plain = r.b.save(copied(&[(&r.b.epics, false)], false));
+    let with = r.b.save();
+    r.b.share_all();
+    let plain = r.b.save();
     let area = r.b.area.clone();
     let from = |template: &PageId| CreatePageFrom {
         title: None,
@@ -608,7 +564,8 @@ fn an_agent_needs_to_read_every_table_a_template_shares() {
     let mut r = Ready::new();
     let elsewhere = area(&mut r.b.w, "Sales");
     let customers = table_in_area(&mut r.b.w, &elsewhere, "Customers");
-    let shared = r.b.save(Copied::default());
+    r.b.share_all();
+    let shared = r.b.save();
     let shows = AddTableView {
         page: shared.clone(),
         after: None,

@@ -23,7 +23,7 @@ pub(crate) enum Spot {
     Comment(PageId, CommentId),
 }
 
-fn spot(document: &Document, path: &[String]) -> Option<Spot> {
+pub(crate) fn spot(document: &Document, path: &[String]) -> Option<Spot> {
     let keys: Vec<&str> = path.iter().map(String::as_str).collect();
     if let Document::Table(table) = document
         && let [BLOCKS, _, map, id, rest @ ..] = &keys[..]
@@ -182,7 +182,7 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn shows(&mut self, spot: &Spot) -> Result<bool, Error> {
+    pub(crate) fn shows(&mut self, spot: &Spot) -> Result<bool, Error> {
         let listed = |doc: &AutoCommit, map, id: &str| model::shown(doc, map, id).is_some();
         match spot {
             Spot::Row(table, ..) | Spot::Field(table, ..) | Spot::Value(table, ..)

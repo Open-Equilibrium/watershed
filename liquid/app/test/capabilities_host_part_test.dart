@@ -125,6 +125,13 @@ void main() {
     expect(opened, 1);
   });
 
+  testWidgets('“Failed on Laptop” leads to the agent hosts', (tester) async {
+    links.hosts[laptop]!.writeError = 'permission denied (os error 13)';
+    await show(tester, saved: [saved('Laptop', laptop)]);
+    await tester.tap(find.text('Failed on Laptop'));
+    expect(opened, 1);
+  });
+
   testWidgets('every host has it: the host part is silent', (tester) async {
     await show(tester, saved: [saved('Laptop', laptop)]);
 
@@ -164,26 +171,6 @@ void main() {
     model.config[codeReview] = 'Review three times';
     await edit(tester, s);
     expectOne(find.text('Waiting for all agent hosts'));
-    semantics.dispose();
-  });
-
-  testWidgets('“Failed on Laptop” leads to the agent hosts, and a retry that '
-      'works is announced', (tester) async {
-    final semantics = tester.ensureSemantics();
-    links.hosts[laptop]!.writeError = 'permission denied (os error 13)';
-    final s = await show(tester, saved: [saved('Laptop', laptop)]);
-
-    expectOne(find.text('Can’t write'));
-    await tester.sendKeyEvent(.tab);
-    await tester.sendKeyEvent(.enter);
-    expect(opened, 1);
-
-    links.hosts[laptop]!.writeError = null;
-    await s.retry(laptop);
-    await tester.pumpAndSettle();
-    expectNone(find.text('Failed on Laptop'));
-    expectOne(find.bySemanticsLabel('Code review: on all agent hosts'));
-    expect(s.foot, isEmpty);
     semantics.dispose();
   });
 

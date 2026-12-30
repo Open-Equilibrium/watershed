@@ -16,8 +16,8 @@ import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/source_place.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_backend.dart';
 import 'core_workspace.dart';
+import 'fake_backend.dart';
 
 const watershedRepository = BridgeSourceRepository(
   owner: 'Open-Equilibrium',
@@ -174,7 +174,6 @@ class FakeReads(final FakeGit git, {var bool hasCheckout = true})
     implements RepositoryReads {
   var root = '/work/watershed';
   final checkedAt = <String?>[];
-  final checkedNames = <String>[];
   final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
   final lookups = <String, GitHubRepositoryLookup>{};
   Completer<void>? lookupGate;
@@ -215,7 +214,6 @@ class FakeReads(final FakeGit git, {var bool hasCheckout = true})
     String? environment,
   ) async {
     checkedAt.add(environment);
-    checkedNames.add(repository.name);
     await checkoutGate?.future;
     return hasCheckout
         ? (

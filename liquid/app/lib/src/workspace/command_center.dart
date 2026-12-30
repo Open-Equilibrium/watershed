@@ -33,8 +33,6 @@ import 'section/section_links.dart' show pageLink;
 import 'slash_commands.dart';
 import 'source_kind.dart' show sourceIcon;
 import 'table_pickers.dart';
-import 'template_dialog.dart';
-import 'template_picker.dart';
 import 'workspace_state.dart';
 
 const _width = 560.0;
@@ -355,27 +353,22 @@ class _CommandCenterState() extends State<CommandCenter> {
           label: 'Duplicate Page',
           run: () => _state.duplicatePage(views.page),
         ),
-      if (views != null)
+      if (views != null &&
+          _state.templates.holdingPage(views.page) != views.page)
         _Item(
           group: 'This Page',
           icon: LucideIcons.filePlus,
           label: 'Save as template',
-          run: () =>
-              saveAsTemplate(Navigator.of(context).context, _state, views.page),
+          run: () => _state.templates.save(views.page),
         ),
       if (_sourceArea case final area?)
         for (final template in _state.templates.listed)
           _Item(
             group: 'Workspace',
             icon: LucideIcons.layoutGrid,
-            label: 'New Page from “${titled(template.title)}”…',
+            label: 'New Page from “${titled(template.title)}”',
             detail: 'Template',
-            run: () => showTemplatePicker(
-              Navigator.of(context).context,
-              _state,
-              area: area,
-              template: template.id,
-            ),
+            run: () => _state.templates.make(area, template),
           ),
       if (views != null)
         _Item(
@@ -900,9 +893,7 @@ class _CommandCenterState() extends State<CommandCenter> {
       bindings: {const SingleActivator(.escape): _close},
       child: Stack(
         children: [
-          Positioned.fill(
-            child: GestureDetector(behavior: .opaque, onTap: _close),
-          ),
+          Positioned.fill(child: CloseArea(onClose: _close)),
           Align(
             alignment: .topCenter,
             child: Padding(

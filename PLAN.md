@@ -111,6 +111,8 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 - Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
 - Before Linux, Windows or Android builds, name the serif face that draws Chinese in slides and sheets there; macOS uses its own Songti.
+- Remove `overlay_semantics.dart` once the pinned Flutter keeps every open overlay in the screen reader's tree ([flutter#197102](https://github.com/flutter/flutter/issues/197102)); its test then passes without it.
+- On macOS a screen reader hears no text field's name, in Liquid and in its Apps, until the pinned Flutter passes it on ([flutter#197101](https://github.com/flutter/flutter/issues/197101)).
 - Before Linux or Windows Liquid clients ship, handle compositions started over a selection: their Flutter engines report a plain insertion, so the selected text would stay.
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Calls and meetings follow core functionality.
 - Consider `MallocLargeCache=0` for the Mac app: macOS keeps large freed blocks, so opening and packing big Tables can leave over 1 GB in use. It is not in Apple's manual. Check drawing first, and that it holds at a start by link, as login item and after an update, but does not reach child processes.
@@ -125,7 +127,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - **Left from selecting rows (ADR-0413).** Selecting rows in a View over several Tables and in a Calendar; dragging several rows onto a group of a Table.
 - **Large changes beside the Workspace.** One change that starts agents on 1,000 selected rows holds the Workspace for 3 to 5 s until its question and as long after the answer: the core makes the change twice, and each start reads all starts that wait; taking back a button pressed on 1,000 rows holds it for 2.7 s (50,000 rows, release build). Such changes should run beside the Workspace, so people go on working meanwhile.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
-- **Decided, to build.** Select options stored by themselves from the first write (ADR-0388) and [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) (ADR-0426, [mockup](docs/design/mockups/liquid-import-in-doubt.html); the .xlsx parts with Excel).
+- **Decided, to build.** Select options stored by themselves from the first write (ADR-0388) and [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) in `liq` (ADR-0426; the .xlsx parts with Excel).
 - **Later.** Mail in Messages and cloud storage in the Library (names chosen for them 2026-12-16), and uploaded pictures as Page icons.
 - **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 

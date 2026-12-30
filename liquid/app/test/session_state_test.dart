@@ -1023,8 +1023,10 @@ void main() {
   test('clearing the notices empties the status bar at once', () async {
     state
       ..notify(.error, 'first')
-      ..notify(.warning, 'second')
+      ..notify(.warning, 'second', until: Completer<void>().future)
       ..clearNotices();
+    expect(state.notice.value, isNull);
+    state.dismissNotice();
     expect(state.notice.value, isNull);
     expect(state.notices.value, isEmpty);
   });

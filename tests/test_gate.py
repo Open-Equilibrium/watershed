@@ -23,6 +23,7 @@ class Gate(unittest.TestCase):
             deepEqual(plan('liquid/liquid-cli/skills/liquid-apps/SKILL.md').flutter, ['test']);
             deepEqual(plan('scripts/css-reference.mjs').flutter, ['test']);
             ok(plan('Cargo.lock').rust.includes('liquid-core'));
+            ok(plan('liquid/hexane/src/raw.rs').rust.includes('liquid-core'));
             ok(plan('liquid/liquid-app-runtime/AUTHORING.md', 'liquid/liquid-cli/src/main.rs').rust.includes('liquid-app-runtime'));
             ok(plan('THIRD_PARTY_NOTICES.md').rust.includes('meta-harness-core'));
         """], check=True)
@@ -30,7 +31,7 @@ class Gate(unittest.TestCase):
     def test_a_file_that_rust_reads_outside_its_package_selects_the_package(self):
         tracked = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
         reads = set()
-        for manifest in (path for path in tracked if path.endswith("/Cargo.toml") and "third-party" not in path):
+        for manifest in (path for path in tracked if path.endswith("/Cargo.toml")):
             crate, name = dirname(manifest), tomllib.loads(Path(manifest).read_text())["package"]["name"]
             for source in (path for path in tracked if path.startswith(crate + "/") and path.endswith(".rs")):
                 for text in re.findall(r'"/?([\w.-]+/[\w./-]+)"', Path(source).read_text()):

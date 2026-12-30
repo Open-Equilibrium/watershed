@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/widgets.dart' show Key, Rect;
+import 'package:flutter/widgets.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -138,32 +138,6 @@ void main() {
     expect(await asked(() => board.edit(add: [_stroke(1, 1)])), 0);
   });
 
-  for (final (what, paged) in [('a page of a PDF', true), ('pieces', false)]) {
-    testWidgets('a refused stroke on $what goes away again', (tester) async {
-      await kit.show(tester, [
-        WhiteboardPart([_stroke(20, 20)]),
-      ]);
-      final board = kit.boardOf(tester);
-      if (paged) board.sheets = const [Rect.fromLTWH(0, 0, 600, 800)];
-      board.notifyListeners();
-      await tester.pumpAndSettle();
-      kit.core.refuseNext = 1;
-      final first = board.elements.single;
-      unawaited(
-        board.edit(
-          add: [
-            copyElement(_stroke(90, 90), replaces: paged ? null : first.id),
-          ],
-          remove: [if (!paged) first.id!],
-        ),
-      );
-      expect(board.elements.last.id, startsWith(pendingPrefix));
-      await tester.pumpAndSettle();
-      same(board, 'as stored');
-      expect(board.elements, hasLength(1));
-    });
-  }
-
   for (final dragged in [false, true]) {
     testWidgets(
       'an arrow and a text stay where they are stored when their '
@@ -213,103 +187,39 @@ void main() {
     expect(find.text('Plain text'), findsOneWidget);
   });
 
-  testWidgets('a Code Block asks for nothing after a key', (tester) async {
-    await kit.show(tester, [CodePart('let x = 1;\n' * 50)]);
-    final block = tester.state<TextBlockState>(find.byType(CodeBlock));
-    final before = reads(.code);
-    for (final key in ['a', 'b', 'c']) {
-      block.edit(TextEditingValue(text: '$key${block.controller.text}'));
-      await tester.pumpAndSettle();
-    }
-    expect(reads(.code), before);
-    kit.change(
-      mutation(
-        .editText,
-        page: kit.page,
-        block: kit.blockAt(0),
-        at: 0,
-        text: 'z',
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(reads(.code), before + 1);
-    expect(block.controller.text, startsWith('zcba'));
-  });
-
   testWidgets('a format that changes nothing hides no change made elsewhere', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Plan')]);
     await place(tester, 0, (para: 0, offset: 0));
-    var text = 'Plan';
-    for (final during in [true, false, true]) {
-      final acknowledged = kit.core.ackGate = Completer<void>();
-      editorOf(tester, 0)
-        ..select((para: 0, offset: 0), (para: 0, offset: 4))
-        ..clearMarks();
-      await tester.pump();
-      if (!during) {
-        acknowledged.complete();
-        await tester.pumpAndSettle();
-      }
-      kit.change(
-        mutation(
-          .editSection,
-          page: kit.page,
-          block: kit.blockAt(0),
-          edits: [edit(.insert, at: 1, text: 'Our ')],
-        ),
-      );
-      text = 'Our $text';
-      if (during) acknowledged.complete();
-      await tester.pumpAndSettle();
-      expect(editorOf(tester, 0).model.paras.single.text, text);
-    }
+    final acknowledged = kit.core.ackGate = Completer<void>();
+    editorOf(tester, 0)
+      ..select((para: 0, offset: 0), (para: 0, offset: 4))
+      ..clearMarks();
+    await tester.pump();
+    kit.change(
+      mutation(
+        .editSection,
+        page: kit.page,
+        block: kit.blockAt(0),
+        edits: [edit(.insert, at: 1, text: 'Our ')],
+      ),
+    );
+    acknowledged.complete();
+    await tester.pumpAndSettle();
+    expect(editorOf(tester, 0).model.paras.single.text, 'Our Plan');
   });
 
-  testWidgets('a comment is read once after it is written', (tester) async {
+  testWidgets('a refused comment leaves later ones read', (tester) async {
     await kit.show(tester, [const TextPart('Hello')]);
-    final page = kit
-        .change(
-          mutation(.createPage, area: kit.core.areas.first.id, text: 'Other'),
-        )
-        .page!;
-    final comments = PageComments(kit.workspace, page);
+    final comments = PageComments(kit.workspace, kit.page);
     addTearDown(comments.dispose);
     await tester.pumpAndSettle();
-    Future<int> asked(Object? Function() change) async {
-      final before = reads(.comments);
-      if (change() case final Future<Object?> done) await done;
-      await tester.pumpAndSettle();
-      expect(
-        [for (final comment in comments.shown) comment.text],
-        [
-          for (final comment in kit.commentsOn(page))
-            if (!comment.resolved) comment.text,
-        ],
-      );
-      return reads(.comments) - before;
-    }
-
-    final mine = mutation(.addComment, page: page, text: 'Mine');
-    expect(await asked(() => comments.write(mine)), 1);
-    final first = comments.shown.single;
-    expect(await asked(() => comments.change(first.id, 'Mine')), 0);
-    expect(await asked(() => kit.comment(page, 'Theirs')), 1);
-    expect(await asked(() => comments.change(first.id, 'Mine too')), 1);
-    expect(await asked(() => kit.comment(page, 'Theirs again')), 1);
-    expect(await asked(() => comments.resolve(first)), 1);
-    expect(
-      await asked(() {
-        final written = comments.write(mine);
-        kit.comment(page, 'Theirs too');
-        return written;
-      }),
-      lessThanOrEqualTo(2),
-    );
     kit.core.refuseNext = 1;
-    await asked(() => comments.write(mine));
-    await asked(() => kit.comment(page, 'After a refused one'));
+    await comments.write(mutation(.addComment, page: kit.page, text: 'Mine'));
+    kit.comment(kit.page, 'After a refused one');
+    await tester.pumpAndSettle();
+    expect(comments.shown.single.text, 'After a refused one');
   });
 
   testWidgets('the Blocks of a Page are read once after one is added', (

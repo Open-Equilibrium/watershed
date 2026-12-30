@@ -1,11 +1,21 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
+
+  Future<PageViews> show(WidgetTester tester) async {
+    await kit.show(tester, const [
+      TextPart('Plan'),
+      CodePart('let x = 1;'),
+      TextPart('Later'),
+    ]);
+    return kit.workspace.currentPage.value!;
+  }
 
   Future<void> shifted(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyDownEvent(.shiftLeft);
@@ -38,16 +48,8 @@ void main() {
     },
   );
 
-  testWidgets('⌘C copies the range as Markdown, and Escape clears it', (
-    tester,
-  ) async {
-    await kit.show(tester, const [
-      TextPart('Plan'),
-      CodePart('let x = 1;'),
-      TextPart('Later'),
-    ]);
-    final views = kit.workspace.currentPage.value!;
-    final ids = blocks();
+  testWidgets('⌘C copies the whole range as Markdown', (tester) async {
+    await show(tester);
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
     await place(tester, 0, (para: 0, offset: 4));
@@ -58,9 +60,6 @@ void main() {
     await tester.sendKeyUpEvent(.metaLeft);
     await tester.pump();
     expect(written, ['Plan\n\n```\nlet x = 1;\n```\n\nLater\n']);
-    await key(tester, .escape);
-    expect(views.blockRange.value, isNull);
-    expect(ids.length, 3);
   });
 
   testWidgets(

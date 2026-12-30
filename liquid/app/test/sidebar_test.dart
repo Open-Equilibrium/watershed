@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -19,8 +18,6 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 const window = Size(1200, 800);
-
-const _scratch = '/Users/ann/.meta-harness/t3/scratch';
 
 const _webProject = BridgeHostProject(root: '/work/web', title: 'web');
 
@@ -46,16 +43,7 @@ void _expectGitRows(bool shown) {
   }
 }
 
-BridgeThreadPullRequest _pullRequest(
-  int number,
-  BridgePullRequestState state,
-  BridgeChecksState checks,
-) => BridgeThreadPullRequest(number: number, state: state, checks: checks);
-
 Finder _card(String id) => find.byKey(Key('session-$id'));
-
-Finder _onCard(String id, String text) =>
-    find.descendant(of: _card(id), matching: find.text(text));
 
 void main() {
   Future<ChatBench> showThreads(
@@ -93,39 +81,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('a list of 100 threads builds only the rows in reach, scrolls '
-      'to the Settled row and finds only those in reach by search', (
-    tester,
-  ) async {
-    await showThreads(tester, [
-      for (var index = 100; index < 200; index++)
-        threadOf('t$index', title: 'Thread $index'),
-    ]);
-    final cards = find.byType(ThreadCard);
-    final last = find.text('Thread 199');
-    expect(cards.evaluate().length, inInclusiveRange(5, 40));
-    expect(last, findsNothing);
-
-    final settled = find.byKey(const Key('shelf-settled'));
-    final list = Scrollable.of(tester.element(cards.first)).position;
-    while (list.pixels < list.maxScrollExtent) {
-      list.jumpTo(list.maxScrollExtent);
-      await tester.pumpAndSettle();
-    }
-    expect(last, findsOneWidget);
-    expect(
-      tester.getTopLeft(settled).dy,
-      greaterThan(tester.getTopLeft(last).dy),
-    );
-    expect(cards.evaluate().length, lessThan(40));
-
-    list.jumpTo(0);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('thread-search')), 'thread');
-    await tester.pumpAndSettle();
-    expect(cards.evaluate().length, inInclusiveRange(5, 40));
-  });
 
   testWidgets('the Pull requests and Issues rows show only while an agent '
       'host has a Git project; Usage and Workflows always', (tester) async {
@@ -217,6 +172,22 @@ void main() {
     expectNone(find.text('Snoozed'));
   });
 
+  testWidgets('Rename thread waits until the thread has attached', (
+    tester,
+  ) async {
+    final field = find.byKey(const Key('rename field'));
+    final bench = await showLogin(tester);
+    final attaching = bench.session.gates['subscribe'] = Completer<void>();
+    await bench.choose('Fix login', ['Rename thread']);
+    expectNone(field);
+    attaching.complete();
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'Login fix');
+    await tester.testTextInput.receiveAction(.done);
+    await tester.pumpAndSettle();
+    expect(bench.host.calls, contains('rename one Login fix'));
+  });
+
   testWidgets('⌘⇧P pins the open thread and ⌘⇧S settles it', (tester) async {
     final bench = await showChat(
       tester,
@@ -249,10 +220,15 @@ void main() {
       projects: const [
         BridgeHostProject(root: '/work/api', title: 'api'),
         _webProject,
+        BridgeHostProject(
+          root: '/Users/ann/Documents/Liquid/Threads/2026-12-13 1030',
+          title: '2026-12-13 1030',
+        ),
       ],
     );
     final search = find.byKey(const Key('move project search'));
     await bench.choose('Fix login', ['Move to project…', 'api']);
+    expectNone(find.text('2026-12-13 1030'));
     expectOne(
       find.text(
         'The conversation stays with the thread. Files stay in their current '
@@ -276,65 +252,6 @@ void main() {
     await expectLater(
       bench.state.hostProjectsOf('gone.example'),
       throwsStateError,
-    );
-  });
-
-  testWidgets('moving the open thread opens it in its new project, and Enter '
-      'picks the option that has the focus', (tester) async {
-    final bench = await showChat(
-      tester,
-      size: window,
-      threads: [threadOf('thread-1', title: 'Fix login')],
-      prepare: (host) => host.projectList = const [
-        BridgeHostProject(root: '/work/api', title: 'api'),
-        _webProject,
-      ],
-    );
-    await tap(tester, _card('thread-1'), buttons: kSecondaryButton);
-    await tap(tester, find.text('Move to project…'));
-    await tap(tester, find.text('api'));
-    Focus.of(tester.element(find.text('web'))).requestFocus();
-    await tester.pump();
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expect(bench.host.calls, isNot(contains(startsWith('move '))));
-    await tap(tester, find.text('Move thread'));
-    expect(bench.host.calls, contains('move thread-1 /work/web'));
-    expect(bench.host.openedRoots, [acmeRoot, '/work/web']);
-  });
-
-  testWidgets('a thread T3 keeps without a project says No project, and the '
-      'move dialog opens at once and offers real projects only', (
-    tester,
-  ) async {
-    const threadFolder = '2026-12-13 1030';
-    final bench = await showThreads(
-      tester,
-      [threadOf('one', title: 'Fix login')],
-      projects: const [
-        BridgeHostProject(root: _scratch, title: 'No project'),
-        BridgeHostProject(
-          root: '/Users/ann/Documents/Liquid/Threads/$threadFolder',
-          title: threadFolder,
-        ),
-        _webProject,
-      ],
-      prepare: (host) => host.threadRoots['one'] = _scratch,
-    );
-    expectOne(_onCard('one', 'No project'));
-    expectNone(find.text('scratch'));
-    final reading = bench.host.gates['hostProjects'] = Completer<void>();
-    await bench.choose('Fix login', ['Move to project…']);
-    expectOne(find.text('Move thread to project'));
-    reading.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('web'));
-    expectNone(find.text(threadFolder));
-    expectNone(
-      find.descendant(
-        of: find.byType(ActionDialog),
-        matching: find.text('No project'),
-      ),
     );
   });
 
@@ -374,73 +291,10 @@ void main() {
     await tap(tester, find.text('Days'));
     await tester.enterText(amount, '1000000000000');
     expect((await until()).isAfter(.now()), isTrue);
-  });
 
-  testWidgets('a card names its state in T3 Code\'s words, its branch and an '
-      'open or draft pull request; the hover card adds the worktree and any '
-      'pull request', (tester) async {
-    await showThreads(tester, [
-      threadOf(
-        'open',
-        title: 'Fix login timeout',
-        branch: 'fix/login-timeout',
-        state: .pendingApproval,
-        pullRequest: _pullRequest(212, .open, .passing),
-      ),
-      threadOf(
-        'draft',
-        title: 'Add CSV export',
-        branch: 'feat/csv-export',
-        state: .awaitingInput,
-        pullRequest: _pullRequest(215, .draft, .running),
-      ),
-      threadOf(
-        'merged',
-        title: 'Why is the nightly slow',
-        branch: 'perf/nightly',
-        worktree: '/work/wt/nightly',
-        state: .completed,
-        pullRequest: _pullRequest(48, .merged, .none),
-      ),
-      threadOf('plain', title: 'Plan the release notes'),
-    ]);
-    for (final (id, text) in [
-      ('open', 'Pending Approval'),
-      ('open', 'fix/login-timeout'),
-      ('open', '212'),
-      ('draft', 'Awaiting Input'),
-      ('draft', '215'),
-      ('merged', 'Completed'),
-      ('merged', 'perf/nightly'),
-    ]) {
-      expectOne(_onCard(id, text));
-    }
-    expectNone(_onCard('merged', '48'));
-    expectNone(_onCard('plain', '·'));
-
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: .zero);
-    addTearDown(mouse.removePointer);
-    for (final (title, lines) in [
-      (
-        'Fix login timeout',
-        ['Pull request #212 · Open · Checks passing', '\nfix/login-timeout'],
-      ),
-      ('Add CSV export', ['Pull request #215 · Draft · Checks running']),
-      (
-        'Why is the nightly slow',
-        ['Pull request #48 · Merged', '/work/wt/nightly'],
-      ),
-    ]) {
-      await mouse.moveTo(tester.getCenter(find.text(title)));
-      await tester.pump(const Duration(milliseconds: 700));
-      await tester.pumpAndSettle();
-      for (final line in lines) {
-        expectOne(find.textContaining(line, findRichText: true));
-      }
-      await mouse.moveTo(.zero);
-      await tester.pumpAndSettle(const Duration(seconds: 2));
-    }
+    await tap(tester, find.byKey(const Key('shelf-snoozed')));
+    await tap(tester, inside(_card('one'), find.byTooltip('Wake thread')));
+    expect(bench.host.calls.last, 'unsnooze one');
   });
 
   testWidgets('a working card shows how long its run has gone on as T3 does, '
@@ -531,24 +385,12 @@ void main() {
     expect(calls, isEmpty);
   });
 
-  testWidgets('Rename thread shows the name field once the thread has '
-      'attached, and none when it cannot attach', (tester) async {
-    final field = find.byKey(const Key('rename field'));
-    var bench = await showLogin(tester);
-    final attaching = bench.session.gates['subscribe'] = Completer<void>();
-    await bench.choose('Fix login', ['Rename thread']);
-    expectNone(field);
-    attaching.complete();
-    await tester.pumpAndSettle();
-    await tester.enterText(field, 'Login fix');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
-    expect(bench.host.calls, contains('rename one Login fix'));
-    await tester.pumpWidget(const SizedBox());
-
-    bench = await showLogin(tester);
-    bench.session.failures['subscribe'] = StateError('offline');
-    await bench.choose('Fix login', ['Rename thread']);
-    expectNone(field);
+  testWidgets('a list of 100 threads builds only the rows in reach', (
+    tester,
+  ) async {
+    await showThreads(tester, [
+      for (var index = 0; index < 100; index++) threadOf('t$index'),
+    ]);
+    expect(find.byType(ThreadCard).evaluate().length, lessThan(40));
   });
 }

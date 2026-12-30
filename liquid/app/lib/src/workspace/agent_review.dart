@@ -15,7 +15,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'history_dialog.dart' show agentName, whenOf;
 import 'reread.dart';
-import 'revert_work.dart';
 import 'workspace_state.dart';
 
 typedef _Place = ({
@@ -581,11 +580,8 @@ class const ReviewBanner({super.key, required final PageReview review})
                 SecondaryButton(
                   key: const Key('review banner revert'),
                   label: 'Revert',
-                  onPressed: () => unawaited(
-                    revertAsking(context, review.state, [
-                      created.action,
-                    ], by: review.nameOf(created.actor)),
-                  ),
+                  onPressed: () =>
+                      unawaited(review.state.revertChanges([created.action])),
                 ),
                 PrimaryButton(
                   key: const Key('review banner keep'),
@@ -790,9 +786,7 @@ class const ReviewBar({
         keepFocus: keepFocus,
         revert: () => unawaited(
           revert?.call(shown.action) ??
-              revertAsking(context, review.state, [
-                shown.action,
-              ], by: review.nameOf(shown.actor)),
+              review.state.revertChanges([shown.action]),
         ),
         keep: () => unawaited(
           keep?.call(shown.action) ?? review.state.keep([shown.action]),

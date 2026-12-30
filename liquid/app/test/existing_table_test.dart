@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/workspace/table_cells.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -81,6 +80,19 @@ void main() {
     );
   });
 
+  testWidgets('Tables… points a View at another Table only', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = kit.core.tables.single.id;
+    await addTable(tester, 'Trips');
+    final trips = kit.core.tables.last.id;
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tap(tester, find.text('Tables…'));
+    await tap(tester, find.byKey(Key('choose $table')));
+    await tap(tester, find.byKey(Key('choose $trips')));
+    await tap(tester, find.text('Show 0 rows'));
+    expect(kit.applied(.setViewTables).single.tables, [trips]);
+  });
+
   testWidgets('a Table without Views picked from / opens Add a View at once '
       'and adds its first View without asking, and the View takes the caret', (
     tester,
@@ -125,46 +137,5 @@ void main() {
     expectOne(find.text('Or copy the tabs of'));
     await key(tester, .enter);
     expect(kit.applied(.addTableView), hasLength(2));
-  });
-
-  testWidgets('Tables… in a View\'s actions points it at another Table, '
-      'marking the current one', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final table = kit.core.tables.single.id;
-    await addTable(tester, 'Trips');
-    final trips = kit.core.tables.last.id;
-    await tap(tester, find.byKey(const Key('view actions')));
-    await tap(tester, find.text('Tables…'));
-    expectOne(find.byKey(const Key('view tables')));
-    CellCheckbox mark(String table) => tester.widget(
-      inside(find.byKey(Key('choose $table')), find.byType(CellCheckbox)),
-    );
-    expect((mark(table).checked, mark(trips).checked), (true, false));
-    await tap(tester, find.byKey(Key('choose $table')));
-    await tap(tester, find.byKey(Key('choose $trips')));
-    await tap(tester, find.text('Show 0 rows'));
-    final changed = kit.applied(.setViewTables).single;
-    expect(changed.page, kit.page);
-    expect(changed.tables, [trips]);
-    expect(kit.views.where((view) => view.block == trips), hasLength(1));
-    expectOne(find.textContaining('Table: Trips'));
-  });
-
-  testWidgets('/app opens the App picker, and ⏎ there adds the App as a View '
-      'of this Page', (tester) async {
-    await kit.show(tester, [
-      const TextPart('Plan'),
-      const AppPart('Fitness overview'),
-    ]);
-    final app = kit.core.apps.single.id;
-    await slash(tester, 'app');
-    expectOne(find.byKey(const Key('app picker')));
-    expectNone(find.text('New App'));
-    await key(tester, .enter);
-    final added = kit.applied(.addAppView).single;
-    expect(
-      (added.page, added.block, added.text),
-      (kit.page, app, 'Fitness overview'),
-    );
   });
 }

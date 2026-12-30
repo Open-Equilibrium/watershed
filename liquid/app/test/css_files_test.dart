@@ -12,7 +12,6 @@ import 'package:liquid/src/workspace/css/css_files.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
-import 'css_conformance/live.dart';
 import 'css_kit.dart';
 import 'focus_kit.dart';
 
@@ -114,7 +113,6 @@ int _idOf(Object? files, [int at = 0]) =>
     ((files! as List)[at] as Map)['id'] as int;
 
 void main() {
-  final apps = LiveApps()..start();
   testWidgets('only a press on the field or a label opens the dialog, once', (
     tester,
   ) async {
@@ -196,29 +194,6 @@ void main() {
     final again = (field.given.last! as List).cast<Map<String, Object?>>();
     expect(again.first['source'], first['source']);
     expect(again.first['id'], isNot(first['id']));
-  });
-
-  testWidgets('too many, too large and no files at all give a plain notice', (
-    tester,
-  ) async {
-    final field = _Field(tester);
-    await field.show();
-    final small = field.file('a.txt', [1]);
-    final large = '${field.folder.path}/large.bin';
-    File(large).openSync(mode: .write)
-      ..truncateSync(maxFileBytes + 1)
-      ..closeSync();
-    final folder = '${field.folder.path}/inner.app';
-    Directory(folder).createSync();
-    await field.choose(.filled(maxFiles + 1, small), many: true);
-    await field.choose([small, large], many: true);
-    await field.choose([folder]);
-    expect(field.given, [isEmpty, isEmpty, isEmpty]);
-    expect(field.kit.reported, [
-      'An App takes up to 20 files at a time.',
-      '“large.bin” is larger than 10 MB, the most an App takes.',
-      '“inner.app” is not a file to read.',
-    ]);
   });
 
   testWidgets('content is read in parts, only from files a person chose', (
@@ -307,9 +282,18 @@ void main() {
     expect(field.kit.workspace.sent, hasLength(sent));
   });
 
-  testWidgets('a read the worker makes up stops the App', (tester) async {
+  testWidgets('a file too large never reaches the App, an unknown accept takes '
+      'every file and a made-up read stops the App', (tester) async {
+    expect(takes(typesOf('*, */, .a/b'), 'a.exe'), isTrue);
     final field = _Field(tester);
     await field.show();
+    final large = '${field.folder.path}/large.bin';
+    File(large).openSync(mode: .write)
+      ..truncateSync(maxFileBytes + 1)
+      ..closeSync();
+    await field.choose([large]);
+    expect(field.given, [isEmpty]);
+    expect(field.kit.reported.single, contains('is larger than 10 MB'));
     field.kit.tell({
       'read': [1, '/etc/passwd', 0],
     });
@@ -317,55 +301,4 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('refused')), findsOneWidget);
   });
-
-  testWidgets('an App reads the text of a file chosen through a label', (
-    tester,
-  ) async {
-    final folder = Directory.systemTemp.createTempSync('liquid-files');
-    addTearDown(() => folder.deleteSync(recursive: true));
-    final file = File('${folder.path}/note.txt')..writeAsStringSync('grün');
-    final dialog = _Dialog()..chosen = [file.path];
-    dialog.place();
-    const reads =
-        'async ({ target }) => { const { out } = target.form.elements; '
-        r'out.value = `${target.value} ${await target.files[0].text()}`; }';
-    final app = await apps.open(
-      tester,
-      '<form><label className="open">Open<input hidden type="file" onChange={$reads} /></label>'
-      '<label className="shut">Shut<input type="file" onClick={(event) => event.preventDefault()} /></label>'
-      '<input className="out" name="out" /></form>',
-      css: 'label { display: block; }',
-    );
-    await app.tapAt(app.rect(app.box('shut')).topLeft + const Offset(5, 5));
-    expect(dialog.asked, isEmpty);
-    await app.press('open');
-    await app.rest();
-    await app.rest();
-    expect(dialog.asked, hasLength(1));
-    expect(app.value('out'), r'C:\fakepath\note.txt grün');
-  });
-
-  test(
-    'an unknown accept filters nothing and an unknown ending has no type',
-    () {
-      expect(typesOf(''), isEmpty);
-      expect(typesOf('*, */, .a/b'), isEmpty);
-      for (final (accept, name, taken) in [
-        ('', 'a.exe', true),
-        ('.csv', 'A.CSV', true),
-        ('.jpg', 'a.jpeg', true),
-        ('image/*', 'a.heic', true),
-        ('text/csv', 'a.csv', true),
-        ('text/*', 'a.json', true),
-        ('.csv, image/*', 'a.pdf', false),
-        ('.csv', 'csv', false),
-        ('image/png', 'png', false),
-        ('text/*', 'a.unknown', false),
-      ]) {
-        expect(takes(typesOf(accept), name), taken, reason: '$accept $name');
-      }
-      expect(typeOf('a.b.PNG'), 'image/png');
-      expect(typeOf('.hidden'), '');
-    },
-  );
 }

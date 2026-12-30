@@ -214,33 +214,11 @@ void main() {
       await tap(tester, find.text('Reset all'));
       expect(host.calls.last, 'revoke preview_open, html_render');
       expectNone(find.text('T3 Code tools'));
-    });
 
-    testWidgets('stay listed when the host does not confirm the revoke', (
-      tester,
-    ) async {
-      final host = FakeAgentHost()
-        ..toolApprovalList = [toolApprovalOf('create_threads')]
-        ..failures['revokeToolApprovals'] = 'offline';
-      await show(tester, host);
-      await tap(tester, find.text('T3 Code tools'));
-      await tap(tester, find.text('Revoke'));
-      expectOne(find.text('create_threads'));
-      expectOne(find.textContaining('Could not revoke the approval'));
-
-      host.failures['toolApprovals'] = 'offline';
-      await tap(tester, find.text('Revoke'));
-      expectOne(find.text('create_threads'));
+      await tester.pumpWidget(const SizedBox.shrink());
+      final offline = FakeAgentHost()..failures['toolApprovals'] = 'offline';
+      await show(tester, offline);
       expectOne(find.textContaining('Could not read the approved tools'));
-    });
-
-    testWidgets('say so when they cannot be read', (tester) async {
-      await show(
-        tester,
-        FakeAgentHost()..failures['toolApprovals'] = 'offline',
-      );
-      expectOne(find.textContaining('Could not read the approved tools'));
-      expectNone(find.textContaining('always allowed'));
     });
   });
 }

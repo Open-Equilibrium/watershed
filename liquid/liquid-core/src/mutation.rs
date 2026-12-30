@@ -220,1041 +220,904 @@ impl<T> Place<T> {
 
 pub(crate) type Cells = Vec<(FieldId, Cell)>;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Mutation {
-    CreateArea {
-        name: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<AreaId>,
-    },
-    RenameArea {
-        area: AreaId,
-        name: String,
-    },
-    RenameWorkspace {
-        name: String,
-    },
-    SetWorkspaceIcon {
-        icon: String,
-    },
-    CreatePage {
-        area: AreaId,
-        parent: Option<PageId>,
-        title: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<PageId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        table: Option<ViewId>,
-    },
-    RenamePage {
-        page: PageId,
-        title: String,
-    },
-    SetPageIcon {
-        page: PageId,
-        icon: String,
-    },
-    AddSource {
-        area: AreaId,
-        parent: Option<PageId>,
-        name: String,
-        kind: crate::SourceKind,
-    },
-    RenameSource {
-        source: crate::SourceId,
-        name: String,
-    },
-    RemoveSource {
-        source: crate::SourceId,
-    },
-    MoveSource {
-        source: crate::SourceId,
-        parent: Option<PageId>,
-        place: Place<crate::SourceId>,
-    },
-    AddRepositories {
-        area: AreaId,
-        parent: Option<PageId>,
-        repositories: Vec<crate::Repository>,
-    },
-    ChangeRepository {
-        source: crate::SourceId,
-        repository: crate::Repository,
-    },
-    FollowRepositoryRename {
-        source: crate::SourceId,
-        repository: crate::Repository,
-    },
-    AddSourceTab {
-        source: crate::SourceId,
-        after: Option<crate::SourceTabId>,
-        list: crate::SourceList,
-        name: String,
-        setup: crate::SourceTabSetup,
-    },
-    UpdateSourceTab {
-        source: crate::SourceId,
-        tab: crate::SourceTabId,
-        name: String,
-        setup: crate::SourceTabSetup,
-    },
-    MoveSourceTab {
-        source: crate::SourceId,
-        tab: crate::SourceTabId,
-        place: Place<crate::SourceTabId>,
-    },
-    RemoveSourceTab {
-        source: crate::SourceId,
-        tab: crate::SourceTabId,
-    },
-    ImportMarkdown {
-        area: AreaId,
-        parent: Option<PageId>,
-        files: Vec<crate::MarkdownFile>,
-        images: Vec<crate::MarkdownImage>,
-    },
-    AddSection {
-        page: PageId,
-        after: Option<ViewId>,
-        text: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    EditSection {
-        page: PageId,
-        block: BlockId,
-        edits: Vec<crate::SectionEdit>,
-    },
-    BreakSection {
-        page: PageId,
-        view: ViewId,
-        at: usize,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    JoinSection {
-        page: PageId,
-        view: ViewId,
-    },
-    EditText {
-        page: PageId,
-        block: BlockId,
-        at: usize,
-        delete: usize,
-        insert: String,
-    },
-    RemoveView {
-        page: PageId,
-        view: ViewId,
-    },
-    RemoveViews {
-        page: PageId,
-        first: ViewId,
-        last: ViewId,
-    },
-    SetTile {
-        page: PageId,
-        view: ViewId,
-        tile: Option<crate::Tile>,
-    },
-    MoveViews {
-        page: PageId,
-        first: ViewId,
-        last: ViewId,
-        after: Option<ViewId>,
-    },
-    AddTab {
-        page: PageId,
-        view: ViewId,
-        after: Option<TabId>,
-        setup: Box<TabSetup>,
-    },
-    RenameTab {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        name: String,
-    },
-    SetTabLayout {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        layout: Layout,
-    },
-    SetTab {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        change: Box<crate::TabChange>,
-    },
-    SetTabGroup {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        group: Option<FieldId>,
-    },
-    SetTabGroupUnit {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        unit: crate::GroupUnit,
-    },
-    SetTabWeek {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        week: bool,
-    },
-    SetTabCards {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        cards: Option<Vec<FieldId>>,
-    },
-    SetTabDate {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        date: Option<FieldId>,
-    },
-    SetTabSort {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        sorts: Vec<crate::Sort>,
-    },
-    SetTabFilter {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        filters: Vec<crate::Filter>,
-    },
-    SetTabTotal {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        field: FieldId,
-        total: Option<crate::Total>,
-    },
-    SetTabFolded {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        folded: Vec<Cell>,
-    },
-    SetTabSubGroup {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        group: Option<FieldId>,
-    },
-    SetTabSubFolded {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        folded: Vec<Cell>,
-    },
-    SetTabLimit {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        field: FieldId,
-        value: Cell,
-        rows: Option<u32>,
-    },
-    SetTabEmptyGroups {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        field: FieldId,
-        shown: bool,
-    },
-    SetTabHidden {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        field: FieldId,
-        value: Cell,
-        hidden: bool,
-    },
-    MoveTab {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-        after: Option<TabId>,
-    },
-    RemoveTab {
-        page: PageId,
-        view: ViewId,
-        tab: TabId,
-    },
-    TurnIntoCode {
-        page: PageId,
-        view: ViewId,
-        at: usize,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    TurnIntoText {
-        page: PageId,
-        block: BlockId,
-    },
-    TurnIntoMath {
-        page: PageId,
-        view: ViewId,
-        at: usize,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    DuplicatePage {
-        page: PageId,
-        template: bool,
-        with: crate::Copied,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<PageId>,
-    },
-    DeletePage {
-        page: PageId,
-    },
-    MovePage {
-        page: PageId,
-        parent: Option<PageId>,
-        place: Place<PageId>,
-    },
-    CreatePageFrom {
-        area: AreaId,
-        parent: Option<PageId>,
-        template: PageId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        title: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<PageId>,
-    },
-    InsertTemplate {
-        page: PageId,
-        after: Option<ViewId>,
-        template: PageId,
-    },
-    CopyBlock {
-        page: PageId,
-        after: Option<ViewId>,
-        source: PageId,
-        view: ViewId,
-    },
-    PasteMarkdown {
-        page: PageId,
-        view: ViewId,
-        at: usize,
-        delete: usize,
-        text: String,
-    },
-    EditPage {
-        page: PageId,
-        read: ActionId,
-        passages: Vec<crate::Passage>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        hidden: Vec<String>,
-    },
-    SetCodeLanguage {
-        page: PageId,
-        block: BlockId,
-        language: String,
-    },
-    AddMediaBlock {
-        page: PageId,
-        after: Option<ViewId>,
-        name: String,
-        media_type: String,
-        attachment: AttachmentId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    AddWhiteboardBlock {
-        page: PageId,
-        after: Option<ViewId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    AddCalculationBlock {
-        page: PageId,
-        after: Option<ViewId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    AddChartBlock {
-        page: PageId,
-        after: Option<ViewId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    SetChart {
-        page: PageId,
-        block: BlockId,
-        setup: crate::ChartSetup,
-    },
-    AddConversationBlock {
-        page: PageId,
-        after: Option<ViewId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        conversation: Option<crate::ConversationThread>,
-    },
-    SetConversation {
-        page: PageId,
-        block: BlockId,
-        conversation: crate::ConversationThread,
-    },
-    FollowConversationTitle {
-        page: PageId,
-        block: BlockId,
-        title: String,
-    },
-    SetConversationHeight {
-        page: PageId,
-        block: BlockId,
-        height: u16,
-    },
-    AddLine {
-        page: PageId,
-        block: BlockId,
-        after: Option<crate::LineId>,
-        line: crate::LineSetup,
-    },
-    SetLine {
-        page: PageId,
-        block: BlockId,
-        line: crate::LineId,
-        setup: crate::LineSetup,
-    },
-    RemoveLine {
-        page: PageId,
-        block: BlockId,
-        line: crate::LineId,
-    },
-    SetDrawingStyle {
-        page: PageId,
-        block: BlockId,
-        style: crate::DrawingStyle,
-    },
-    EditDrawing {
-        page: PageId,
-        block: BlockId,
-        add: Vec<crate::Element>,
-        change: Vec<crate::ElementChange>,
-        remove: Vec<crate::ElementId>,
-    },
-    CreateApp {
-        page: PageId,
-        after: Option<ViewId>,
-        name: String,
-        entry: String,
-        files: BTreeMap<String, String>,
-    },
-    AddAppView {
-        page: PageId,
-        after: Option<ViewId>,
-        app: BlockId,
-        title: String,
-    },
-    SetAppDraftFile {
-        page: PageId,
-        block: BlockId,
-        path: String,
-        text: String,
-    },
-    SetAppDraftAsset {
-        page: PageId,
-        block: BlockId,
-        path: String,
-        asset: crate::AppAsset,
-    },
-    RemoveAppDraftFile {
-        page: PageId,
-        block: BlockId,
-        path: String,
-    },
-    SetAppDraftCheck {
-        page: PageId,
-        block: BlockId,
-        summary: String,
-    },
-    SetAppDraftSummary {
-        page: PageId,
-        block: BlockId,
-        summary: String,
-    },
-    DiscardAppDraft {
-        page: PageId,
-        block: BlockId,
-    },
-    ApplyAppDraft {
-        page: PageId,
-        block: BlockId,
-        number: u32,
-        confirm: bool,
-    },
-    RestoreAppVersion {
-        page: PageId,
-        block: BlockId,
-        number: u32,
-        confirm: bool,
-    },
-    BindAppConnection {
-        page: PageId,
-        block: BlockId,
-        alias: String,
-        table: BlockId,
-    },
-    UnbindAppConnection {
-        page: PageId,
-        block: BlockId,
-        alias: String,
-    },
-    SetAppDraftConnection {
-        page: PageId,
-        block: BlockId,
-        alias: String,
-        table: BlockId,
-    },
-    RemoveAppDraftConnection {
-        page: PageId,
-        block: BlockId,
-        alias: String,
-    },
-    AddDatabaseBlock {
-        page: PageId,
-        after: Option<ViewId>,
-        name: String,
-        layout: Layout,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    ImportTables {
-        file: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        place: Option<crate::ImportPlace>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        made: Vec<(BlockId, String)>,
-        tables: Vec<crate::TableChange>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        starts: bool,
-    },
-    PasteTable {
-        page: PageId,
-        after: Option<ViewId>,
-        name: String,
-        change: crate::TableChange,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    DuplicateTable {
-        page: PageId,
-        after: Option<ViewId>,
-        table: BlockId,
-        name: String,
-        tabs: Vec<TabSetup>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
-    },
-    AddTableBlock {
-        page: PageId,
-        name: String,
-        fields: Vec<crate::FieldSetup>,
-    },
-    CreateTable {
-        area: AreaId,
-        name: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<BlockId>,
-    },
-    AddTableView {
-        page: PageId,
-        after: Option<ViewId>,
-        table: BlockId,
-        title: String,
-        tabs: Vec<TabSetup>,
-    },
-    RenameView {
-        page: PageId,
-        view: ViewId,
-        title: String,
-    },
-    SetViewTable {
-        page: PageId,
-        view: ViewId,
-        table: BlockId,
-    },
-    SetViewTables {
-        page: PageId,
-        view: ViewId,
-        tables: Vec<BlockId>,
-    },
-    JoinField {
-        page: PageId,
-        view: ViewId,
-        table: BlockId,
-        field: FieldId,
-        column: Option<FieldId>,
-    },
-    JoinValue {
-        page: PageId,
-        view: ViewId,
-        table: BlockId,
-        option: OptionId,
-        value: Option<OptionId>,
-    },
-    NameColumn {
-        page: PageId,
-        view: ViewId,
-        column: FieldId,
-        name: String,
-    },
-    ShowColumn {
-        page: PageId,
-        view: ViewId,
-        column: FieldId,
-        shown: bool,
-    },
-    OrderValues {
-        page: PageId,
-        view: ViewId,
-        column: FieldId,
-        values: Vec<OptionId>,
-    },
-    AddColumn {
-        page: PageId,
-        view: ViewId,
-        tables: Vec<BlockId>,
-        name: String,
-        kind: FieldKind,
-        column: Option<FieldId>,
-    },
-    AddViewRow {
-        page: PageId,
-        view: ViewId,
-        block: BlockId,
-        place: Place<crate::ViewRow>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        cells: Vec<(FieldId, Cell)>,
-    },
-    MoveViewRow {
-        page: PageId,
-        view: ViewId,
-        block: BlockId,
-        row: RowId,
-        place: Place<crate::ViewRow>,
-        group: Option<(FieldId, Cell)>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        from: Option<Cell>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        sub: Option<Box<Regroup>>,
-    },
-    DeleteTable {
-        block: BlockId,
-    },
-    RenameDatabase {
-        block: BlockId,
-        name: String,
-    },
-    SetTableIcon {
-        block: BlockId,
-        icon: String,
-    },
-    AddFields {
-        block: BlockId,
-        fields: Vec<crate::FieldSetup>,
-    },
-    AddField {
-        block: BlockId,
-        place: Place<FieldId>,
-        name: String,
-        kind: FieldKind,
-    },
-    AddIdField {
-        block: BlockId,
-        place: Place<FieldId>,
-        name: String,
-        prefix: String,
-        numbers: Option<FieldId>,
-    },
-    SetPrefix {
-        block: BlockId,
-        field: FieldId,
-        prefix: String,
-    },
-    RenameField {
-        block: BlockId,
-        field: FieldId,
-        name: String,
-    },
-    SetFieldFormula {
-        block: BlockId,
-        field: FieldId,
-        formula: String,
-    },
-    RemoveField {
-        block: BlockId,
-        field: FieldId,
-    },
-    SetFieldLink {
-        block: BlockId,
-        field: FieldId,
-        table: Option<BlockId>,
-    },
-    AddOption {
-        block: BlockId,
-        field: FieldId,
-        name: String,
-        color: u8,
-    },
-    SetOption {
-        block: BlockId,
-        field: FieldId,
-        option: OptionId,
-        name: String,
-        color: u8,
-    },
-    RemoveOption {
-        block: BlockId,
-        field: FieldId,
-        option: OptionId,
-    },
-    SetFieldKind {
-        block: BlockId,
-        field: FieldId,
-        kind: FieldKind,
-        several: bool,
-    },
-    SetFieldSeveral {
-        block: BlockId,
-        field: FieldId,
-        several: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        rest: Option<String>,
-    },
-    SetFieldAddress {
-        block: BlockId,
-        field: FieldId,
-        address: crate::AddressKind,
-    },
-    SetFieldFormat {
-        block: BlockId,
-        field: FieldId,
-        format: crate::NumberFormat,
-    },
-    AddRow {
-        block: BlockId,
-        place: Place<RowId>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        cells: Vec<(FieldId, Cell)>,
-    },
-    AddRows {
-        block: BlockId,
-        rows: Vec<Vec<(FieldId, Cell)>>,
-    },
-    RemoveRow {
-        block: BlockId,
-        row: RowId,
-    },
-    RemoveRows {
-        block: BlockId,
-        rows: Vec<RowId>,
-    },
-    MoveRows {
-        from: BlockId,
-        rows: Vec<RowId>,
-        to: BlockId,
-        fields: Vec<(FieldId, crate::FieldMove)>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        apart: bool,
-    },
-    MoveRow {
-        block: BlockId,
-        row: RowId,
-        place: Place<RowId>,
-        group: Option<(FieldId, Cell)>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        from: Option<Cell>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        sub: Option<Box<Regroup>>,
-    },
-    SetCell {
-        block: BlockId,
-        row: RowId,
-        field: FieldId,
-        value: Cell,
-    },
-    SetCells {
-        block: BlockId,
-        row: RowId,
-        cells: Vec<(FieldId, Cell)>,
-    },
-    ChangeValues {
-        block: BlockId,
-        row: RowId,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        cells: Vec<(FieldId, Cell)>,
-        values: Vec<ValueChange>,
-    },
-    ChangeTables {
-        tables: Vec<crate::TableChange>,
-    },
-    SetRows {
-        block: BlockId,
-        sets: Vec<(Vec<RowId>, Cells)>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        placed: Option<(Vec<RowId>, Place<RowId>)>,
-    },
-    SetFirstCell {
-        block: BlockId,
-        row: RowId,
-        field: FieldId,
-        kind: FieldKind,
-        value: Cell,
-    },
-    SetOutsideRow {
-        block: BlockId,
-        row: RowId,
-        state: crate::OutsideState,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        left_out: Vec<FieldId>,
-    },
-    CreateAutomation {
-        setup: Box<AutomationSetup>,
-    },
-    SetAutomation {
-        automation: AutomationId,
-        setup: Box<AutomationSetup>,
-    },
-    SetAutomationOn {
-        automation: AutomationId,
-        on: bool,
-    },
-    RemoveAutomation {
-        automation: AutomationId,
-    },
-    EditTemplate {
-        template: PageId,
-        area: AreaId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<PageId>,
-    },
-    SetTemplateTables {
-        page: PageId,
-        with: crate::Copied,
-    },
-    SetPageTemplate {
-        block: BlockId,
-        template: Option<PageId>,
-    },
-    SetTemplateRemoved {
-        template: PageId,
-        removed: bool,
-    },
-    LeaveAutomationsOff {
-        page: PageId,
-    },
-    SetAutomationRole {
-        automation: AutomationId,
-        role: crate::RoleId,
-    },
-    CreateRole {
-        setup: crate::RoleSetup,
-    },
-    SetRole {
-        role: crate::RoleId,
-        setup: crate::RoleSetup,
-    },
-    RemoveRole {
-        role: crate::RoleId,
-    },
-    SetAgentRole {
-        agent: AgentProfileId,
-        role: crate::RoleId,
-    },
-    ProtectTable {
-        table: BlockId,
-        roles: Vec<crate::RoleId>,
-    },
-    UnprotectTable {
-        table: BlockId,
-    },
-    ProtectPage {
-        page: PageId,
-        roles: Vec<crate::RoleId>,
-    },
-    UnprotectPage {
-        page: PageId,
-    },
-    AddComment {
-        page: PageId,
-        text: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        answers: Option<CommentId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<CommentId>,
-    },
-    EditComment {
-        page: PageId,
-        comment: CommentId,
-        text: String,
-    },
-    ResolveComment {
-        page: PageId,
-        comment: CommentId,
-        resolved: bool,
-    },
-    DeleteComment {
-        page: PageId,
-        comment: CommentId,
-    },
-    ProtectSource {
-        source: crate::SourceId,
-        roles: Vec<crate::RoleId>,
-    },
-    UnprotectSource {
-        source: crate::SourceId,
-    },
-    RequestAgentGrant {
-        host: String,
-        thread: String,
-        profile: AgentProfileId,
-    },
-    AllowAgentGrant {
-        host: String,
-        thread: String,
-        profile: AgentProfileId,
-        role: crate::RoleId,
-        area: Option<AreaId>,
-        expires: Option<i64>,
-    },
-    DenyAgentGrant {
-        host: String,
-        thread: String,
-    },
-    RevokeAgentGrant {
-        host: String,
-        thread: String,
-    },
-    UnlinkAgentGrants {
-        link: String,
-    },
-    CreateCapabilities {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<AreaId>,
-    },
-    NewInstruction {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<PageId>,
-    },
-    NewSkill {
-        name: String,
-        description: String,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        by_name: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<PageId>,
-    },
-    AddSkillFile {
-        skill: PageId,
-        path: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<PageId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        code: Option<BlockId>,
-    },
-    NewMcpServer {
-        name: String,
-        connects: crate::McpConnects,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<BlockId>,
-    },
-    RenameCapability {
-        item: crate::CapabilityRef,
-        name: String,
-    },
-    DeleteCapability {
-        item: crate::CapabilityRef,
-    },
-    SetCodeText {
-        code: BlockId,
-        text: String,
-    },
-    SetSkillDescription {
-        skill: PageId,
-        description: String,
-    },
-    SetSkillByName {
-        skill: PageId,
-        by_name: bool,
-    },
-    CreateSet {
-        name: String,
-        id: crate::SetId,
-    },
-    RenameSet {
-        set: crate::SetId,
-        name: String,
-    },
-    DeleteSet {
-        set: crate::SetId,
-    },
-    SwitchSetEntry {
-        set: crate::SetId,
-        entry: crate::CapabilityRef,
-        on: bool,
-    },
-    SetTools {
-        set: crate::SetId,
-        server: crate::BlockId,
-        tools: crate::ToolChoice,
-    },
-    SetDefaultSet {
-        set: Option<crate::SetId>,
-    },
-    NewCli {
-        name: String,
-        command: String,
-        description: String,
-        id: crate::CliId,
-    },
-    EditCli {
-        cli: crate::CliId,
-        name: String,
-        command: String,
-        description: String,
-    },
-    DeleteCli {
-        cli: crate::CliId,
-    },
-    NewFolder {
-        kind: crate::FolderKind,
-        name: String,
-    },
-    RenameFolder {
-        folder: crate::FolderId,
-        name: String,
-    },
-    DeleteFolder {
-        folder: crate::FolderId,
-    },
-    MoveToFolder {
-        item: crate::FolderItem,
-        folder: Option<crate::FolderId>,
-    },
-    SkipVersion {
-        server: BlockId,
-        version: String,
-    },
-    StartCapabilities,
-    TakeOver {
-        host: String,
-        instructions: BTreeMap<String, Option<String>>,
-        skills: BTreeMap<String, Option<BTreeMap<String, String>>>,
-        mcp_servers: BTreeMap<String, Option<String>>,
-        sets: crate::TakenSets,
-    },
+pub(crate) enum At<'a> {
+    Workspace,
+    Area(&'a AreaId),
+    Source(&'a crate::SourceId),
+    Page(&'a PageId),
+    Comment(&'a PageId),
+    App(&'a PageId),
+    Table(&'a BlockId),
+    Field(&'a BlockId, &'a FieldId),
+    Row(&'a BlockId, &'a RowId),
+    Unscoped,
+}
+
+macro_rules! mutations {
+    (
+        workspace { $($workspace:ident { $($of_workspace:tt)* })* }
+        area { $($area:ident { $($of_area:tt)* })* }
+        source { $($source:ident { $($of_source:tt)* })* }
+        page { $($page:ident { $($of_page:tt)* })* }
+        comment { $($comment:ident { $($of_comment:tt)* })* }
+        block { $($block:ident { $($of_block:tt)* })* }
+        view { $($view:ident { $($of_view:tt)* })* }
+        tab { $($tab:ident { $($of_tab:tt)* })* }
+        app { $($app:ident { $($of_app:tt)* })* }
+        table { $($table:ident { $($of_table:tt)* })* }
+        field { $($field:ident { $($of_field:tt)* })* }
+        row { $($row:ident { $($of_row:tt)* })* }
+        apart { $($apart:ident { $($of_apart:tt)* })* } at { $($change:pat => $at:expr,)* }
+        unscoped { $($unscoped:ident $({ $($of_unscoped:tt)* })?)* }
+    ) => {
+        #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+        pub enum Mutation {
+            $($workspace { $($of_workspace)* },)*
+            $($area { area: AreaId, $($of_area)* },)*
+            $($source { source: crate::SourceId, $($of_source)* },)*
+            $($page { page: PageId, $($of_page)* },)*
+            $($comment { page: PageId, $($of_comment)* },)*
+            $($block { page: PageId, block: BlockId, $($of_block)* },)*
+            $($view { page: PageId, view: ViewId, $($of_view)* },)*
+            $($tab { page: PageId, view: ViewId, tab: TabId, $($of_tab)* },)*
+            $($app { page: PageId, $($of_app)* },)*
+            $($table { block: BlockId, $($of_table)* },)*
+            $($field { block: BlockId, field: FieldId, $($of_field)* },)*
+            $($row { block: BlockId, row: RowId, $($of_row)* },)*
+            $($apart { $($of_apart)* },)*
+            $($unscoped $({ $($of_unscoped)* })?,)*
+        }
+
+        impl Mutation {
+            pub(crate) fn at(&self) -> At<'_> {
+                match self {
+                    $(Self::$workspace { .. } => At::Workspace,)*
+                    $(Self::$area { area, .. } => At::Area(area),)*
+                    $(Self::$source { source, .. } => At::Source(source),)*
+                    $(Self::$page { page, .. } => At::Page(page),)*
+                    $(Self::$comment { page, .. } => At::Comment(page),)*
+                    $(Self::$block { page, .. } => At::Page(page),)*
+                    $(Self::$view { page, .. } => At::Page(page),)*
+                    $(Self::$tab { page, .. } => At::Page(page),)*
+                    $(Self::$app { page, .. } => At::App(page),)*
+                    $(Self::$table { block, .. } => At::Table(block),)*
+                    $(Self::$field { block, field, .. } => At::Field(block, field),)*
+                    $(Self::$row { block, row, .. } => At::Row(block, row),)*
+                    $($change => $at,)*
+                    $(Self::$unscoped { .. } => At::Unscoped,)*
+                }
+            }
+        }
+    };
+}
+
+mutations! {
+    workspace {
+        CreateArea {
+            name: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<AreaId>,
+        }
+        RenameWorkspace {
+            name: String,
+        }
+        SetWorkspaceIcon {
+            icon: String,
+        }
+        CreateAutomation {
+            setup: Box<AutomationSetup>,
+        }
+        SetAutomation {
+            automation: AutomationId,
+            setup: Box<AutomationSetup>,
+        }
+        SetAutomationOn {
+            automation: AutomationId,
+            on: bool,
+        }
+        RemoveAutomation {
+            automation: AutomationId,
+        }
+        SetTemplateRemoved {
+            template: PageId,
+            removed: bool,
+        }
+        SetAutomationRole {
+            automation: AutomationId,
+            role: crate::RoleId,
+        }
+        CreateRole {
+            setup: crate::RoleSetup,
+        }
+        SetRole {
+            role: crate::RoleId,
+            setup: crate::RoleSetup,
+        }
+        RemoveRole {
+            role: crate::RoleId,
+        }
+        SetAgentRole {
+            agent: AgentProfileId,
+            role: crate::RoleId,
+        }
+    }
+    area {
+        RenameArea {
+            name: String,
+        }
+        CreatePage {
+            parent: Option<PageId>,
+            title: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<PageId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            table: Option<ViewId>,
+        }
+        AddRepositories {
+            parent: Option<PageId>,
+            repositories: Vec<crate::Repository>,
+        }
+        ImportMarkdown {
+            parent: Option<PageId>,
+            files: Vec<crate::MarkdownFile>,
+            images: Vec<crate::MarkdownImage>,
+        }
+        CreatePageFrom {
+            parent: Option<PageId>,
+            template: PageId,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            title: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<PageId>,
+        }
+        CreateTable {
+            name: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<BlockId>,
+        }
+    }
+    source {
+        RenameSource {
+            name: String,
+        }
+        RemoveSource {}
+        MoveSource {
+            parent: Option<PageId>,
+            place: Place<crate::SourceId>,
+        }
+        ChangeRepository {
+            repository: crate::Repository,
+        }
+        FollowRepositoryRename {
+            repository: crate::Repository,
+        }
+        AddSourceTab {
+            after: Option<crate::SourceTabId>,
+            list: crate::SourceList,
+            name: String,
+            setup: crate::SourceTabSetup,
+        }
+        UpdateSourceTab {
+            tab: crate::SourceTabId,
+            name: String,
+            setup: crate::SourceTabSetup,
+        }
+        MoveSourceTab {
+            tab: crate::SourceTabId,
+            place: Place<crate::SourceTabId>,
+        }
+        RemoveSourceTab {
+            tab: crate::SourceTabId,
+        }
+        ProtectSource {
+            roles: Vec<crate::RoleId>,
+        }
+        UnprotectSource {}
+    }
+    page {
+        RenamePage {
+            title: String,
+        }
+        SetPageIcon {
+            icon: String,
+        }
+        AddSection {
+            after: Option<ViewId>,
+            text: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        RemoveViews {
+            first: ViewId,
+            last: ViewId,
+        }
+        MoveViews {
+            first: ViewId,
+            last: ViewId,
+            after: Option<ViewId>,
+        }
+        DuplicatePage {
+            template: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<PageId>,
+        }
+        DeletePage {}
+        MovePage {
+            parent: Option<PageId>,
+            place: Place<PageId>,
+        }
+        InsertTemplate {
+            after: Option<ViewId>,
+            template: PageId,
+        }
+        CopyBlock {
+            after: Option<ViewId>,
+            source: PageId,
+            view: ViewId,
+        }
+        EditPage {
+            read: ActionId,
+            passages: Vec<crate::Passage>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            hidden: Vec<String>,
+        }
+        AddMediaBlock {
+            after: Option<ViewId>,
+            name: String,
+            media_type: String,
+            attachment: AttachmentId,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        AddWhiteboardBlock {
+            after: Option<ViewId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        AddCalculationBlock {
+            after: Option<ViewId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        AddChartBlock {
+            after: Option<ViewId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        AddConversationBlock {
+            after: Option<ViewId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            conversation: Option<crate::ConversationThread>,
+        }
+        AddAppView {
+            after: Option<ViewId>,
+            app: BlockId,
+            title: String,
+        }
+        AddDatabaseBlock {
+            after: Option<ViewId>,
+            name: String,
+            layout: Layout,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        PasteTable {
+            after: Option<ViewId>,
+            name: String,
+            change: crate::TableChange,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        DuplicateTable {
+            after: Option<ViewId>,
+            table: BlockId,
+            name: String,
+            tabs: Vec<TabSetup>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        AddTableBlock {
+            name: String,
+            fields: Vec<crate::FieldSetup>,
+        }
+        AddTableView {
+            after: Option<ViewId>,
+            table: BlockId,
+            title: String,
+            tabs: Vec<TabSetup>,
+        }
+        LeaveAutomationsOff {}
+        ProtectPage {
+            roles: Vec<crate::RoleId>,
+        }
+        UnprotectPage {}
+    }
+    comment {
+        AddComment {
+            text: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            answers: Option<CommentId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<CommentId>,
+        }
+        EditComment {
+            comment: CommentId,
+            text: String,
+        }
+        ResolveComment {
+            comment: CommentId,
+            resolved: bool,
+        }
+        DeleteComment {
+            comment: CommentId,
+        }
+    }
+    block {
+        EditSection {
+            edits: Vec<crate::SectionEdit>,
+        }
+        EditText {
+            at: usize,
+            delete: usize,
+            insert: String,
+        }
+        TurnIntoText {}
+        SetCodeLanguage {
+            language: String,
+        }
+        SetChart {
+            setup: crate::ChartSetup,
+        }
+        SetConversation {
+            conversation: crate::ConversationThread,
+        }
+        FollowConversationTitle {
+            title: String,
+        }
+        SetConversationHeight {
+            height: u16,
+        }
+        AddLine {
+            after: Option<crate::LineId>,
+            line: crate::LineSetup,
+        }
+        SetLine {
+            line: crate::LineId,
+            setup: crate::LineSetup,
+        }
+        RemoveLine {
+            line: crate::LineId,
+        }
+        SetDrawingStyle {
+            style: crate::DrawingStyle,
+        }
+        EditDrawing {
+            add: Vec<crate::Element>,
+            change: Vec<crate::ElementChange>,
+            remove: Vec<crate::ElementId>,
+        }
+    }
+    view {
+        BreakSection {
+            at: usize,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        JoinSection {}
+        RemoveView {}
+        SetTile {
+            tile: Option<crate::Tile>,
+        }
+        AddTab {
+            after: Option<TabId>,
+            setup: Box<TabSetup>,
+        }
+        TurnIntoCode {
+            at: usize,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        TurnIntoMath {
+            at: usize,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+        }
+        PasteMarkdown {
+            at: usize,
+            delete: usize,
+            text: String,
+        }
+        RenameView {
+            title: String,
+        }
+        SetViewTable {
+            table: BlockId,
+        }
+        SetViewTables {
+            tables: Vec<BlockId>,
+        }
+        JoinField {
+            table: BlockId,
+            field: FieldId,
+            column: Option<FieldId>,
+        }
+        JoinValue {
+            table: BlockId,
+            option: OptionId,
+            value: Option<OptionId>,
+        }
+        NameColumn {
+            column: FieldId,
+            name: String,
+        }
+        ShowColumn {
+            column: FieldId,
+            shown: bool,
+        }
+        OrderValues {
+            column: FieldId,
+            values: Vec<OptionId>,
+        }
+        AddColumn {
+            tables: Vec<BlockId>,
+            name: String,
+            kind: FieldKind,
+            column: Option<FieldId>,
+        }
+        AddViewRow {
+            block: BlockId,
+            place: Place<crate::ViewRow>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            cells: Vec<(FieldId, Cell)>,
+        }
+        MoveViewRow {
+            block: BlockId,
+            row: RowId,
+            place: Place<crate::ViewRow>,
+            group: Option<(FieldId, Cell)>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            from: Option<Cell>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            sub: Option<Box<Regroup>>,
+        }
+    }
+    tab {
+        RenameTab {
+            name: String,
+        }
+        SetTabLayout {
+            layout: Layout,
+        }
+        SetTab {
+            change: Box<crate::TabChange>,
+        }
+        SetTabGroup {
+            group: Option<FieldId>,
+        }
+        SetTabGroupUnit {
+            unit: crate::GroupUnit,
+        }
+        SetTabWeek {
+            week: bool,
+        }
+        SetTabCards {
+            cards: Option<Vec<FieldId>>,
+        }
+        SetTabDate {
+            date: Option<FieldId>,
+        }
+        SetTabSort {
+            sorts: Vec<crate::Sort>,
+        }
+        SetTabFilter {
+            filters: Vec<crate::Filter>,
+        }
+        SetTabTotal {
+            field: FieldId,
+            total: Option<crate::Total>,
+        }
+        SetTabFolded {
+            folded: Vec<Cell>,
+        }
+        SetTabSubGroup {
+            group: Option<FieldId>,
+        }
+        SetTabSubFolded {
+            folded: Vec<Cell>,
+        }
+        SetTabLimit {
+            field: FieldId,
+            value: Cell,
+            rows: Option<u32>,
+        }
+        SetTabEmptyGroups {
+            field: FieldId,
+            shown: bool,
+        }
+        SetTabHidden {
+            field: FieldId,
+            value: Cell,
+            hidden: bool,
+        }
+        MoveTab {
+            after: Option<TabId>,
+        }
+        RemoveTab {}
+    }
+    app {
+        CreateApp {
+            after: Option<ViewId>,
+            name: String,
+            entry: String,
+            files: BTreeMap<String, String>,
+        }
+        SetAppDraftFile {
+            block: BlockId,
+            path: String,
+            text: String,
+        }
+        SetAppDraftAsset {
+            block: BlockId,
+            path: String,
+            asset: crate::AppAsset,
+        }
+        RemoveAppDraftFile {
+            block: BlockId,
+            path: String,
+        }
+        SetAppDraftCheck {
+            block: BlockId,
+            summary: String,
+        }
+        SetAppDraftSummary {
+            block: BlockId,
+            summary: String,
+        }
+        DiscardAppDraft {
+            block: BlockId,
+        }
+        ApplyAppDraft {
+            block: BlockId,
+            number: u32,
+            confirm: bool,
+        }
+        RestoreAppVersion {
+            block: BlockId,
+            number: u32,
+            confirm: bool,
+        }
+        BindAppConnection {
+            block: BlockId,
+            alias: String,
+            table: BlockId,
+        }
+        UnbindAppConnection {
+            block: BlockId,
+            alias: String,
+        }
+        SetAppDraftConnection {
+            block: BlockId,
+            alias: String,
+            table: BlockId,
+        }
+        RemoveAppDraftConnection {
+            block: BlockId,
+            alias: String,
+        }
+    }
+    table {
+        DeleteTable {}
+        RenameDatabase {
+            name: String,
+        }
+        SetTableIcon {
+            icon: String,
+        }
+        AddFields {
+            fields: Vec<crate::FieldSetup>,
+        }
+        AddField {
+            place: Place<FieldId>,
+            name: String,
+            kind: FieldKind,
+        }
+        AddIdField {
+            place: Place<FieldId>,
+            name: String,
+            prefix: String,
+            numbers: Option<FieldId>,
+        }
+        AddRow {
+            place: Place<RowId>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            cells: Vec<(FieldId, Cell)>,
+        }
+        AddRows {
+            rows: Vec<Vec<(FieldId, Cell)>>,
+        }
+        RemoveRows {
+            rows: Vec<RowId>,
+        }
+        SetRows {
+            sets: Vec<(Vec<RowId>, Cells)>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            placed: Option<(Vec<RowId>, Place<RowId>)>,
+        }
+        SetPageTemplate {
+            template: Option<PageId>,
+        }
+    }
+    field {
+        SetPrefix {
+            prefix: String,
+        }
+        RenameField {
+            name: String,
+        }
+        SetFieldFormula {
+            formula: String,
+        }
+        RemoveField {}
+        SetFieldLink {
+            table: Option<BlockId>,
+        }
+        AddOption {
+            name: String,
+            color: u8,
+        }
+        SetOption {
+            option: OptionId,
+            name: String,
+            color: u8,
+        }
+        RemoveOption {
+            option: OptionId,
+        }
+        SetFieldKind {
+            kind: FieldKind,
+            several: bool,
+        }
+        SetFieldSeveral {
+            several: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            rest: Option<String>,
+        }
+        SetFieldAddress {
+            address: crate::AddressKind,
+        }
+        SetFieldFormat {
+            format: crate::NumberFormat,
+        }
+    }
+    row {
+        RemoveRow {}
+        MoveRow {
+            place: Place<RowId>,
+            group: Option<(FieldId, Cell)>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            from: Option<Cell>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            sub: Option<Box<Regroup>>,
+        }
+        SetCell {
+            field: FieldId,
+            value: Cell,
+        }
+        SetCells {
+            cells: Vec<(FieldId, Cell)>,
+        }
+        ChangeValues {
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            cells: Vec<(FieldId, Cell)>,
+            values: Vec<ValueChange>,
+        }
+        SetFirstCell {
+            field: FieldId,
+            kind: FieldKind,
+            value: Cell,
+        }
+        SetOutsideRow {
+            state: crate::OutsideState,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            left_out: Vec<FieldId>,
+        }
+    }
+    apart {
+        ImportTables {
+            file: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            place: Option<crate::ImportPlace>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            made: Vec<(BlockId, String)>,
+            tables: Vec<crate::TableChange>,
+        }
+        MoveRows {
+            from: BlockId,
+            rows: Vec<RowId>,
+            to: BlockId,
+            fields: Vec<(FieldId, crate::FieldMove)>,
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            apart: bool,
+        }
+        ChangeTables {
+            tables: Vec<crate::TableChange>,
+        }
+        EditTemplate {
+            template: PageId,
+            area: AreaId,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<PageId>,
+        }
+        ProtectTable {
+            table: BlockId,
+            roles: Vec<crate::RoleId>,
+        }
+        UnprotectTable {
+            table: BlockId,
+        }
+    } at {
+        Mutation::EditTemplate { area, .. } => At::Area(area),
+        Mutation::ProtectTable { table, .. } | Mutation::UnprotectTable { table } => At::Table(table),
+        Mutation::MoveRows { from, .. } => At::Table(from),
+        Mutation::ImportTables { place: Some(crate::ImportPlace::Area { area, .. }), .. } => {
+            At::Area(area)
+        },
+        Mutation::ImportTables { place: Some(crate::ImportPlace::Page { page, .. }), .. } => {
+            At::Page(page)
+        },
+        Mutation::ImportTables { place: None, tables, .. } | Mutation::ChangeTables { tables } => {
+            tables.first().map_or(At::Unscoped, |change| At::Table(&change.table))
+        },
+    }
+    unscoped {
+        AddSource {
+            area: AreaId,
+            parent: Option<PageId>,
+            name: String,
+            kind: crate::SourceKind,
+        }
+        RequestAgentGrant {
+            host: String,
+            thread: String,
+            profile: AgentProfileId,
+        }
+        AllowAgentGrant {
+            host: String,
+            thread: String,
+            profile: AgentProfileId,
+            role: crate::RoleId,
+            area: Option<AreaId>,
+            expires: Option<i64>,
+        }
+        DenyAgentGrant {
+            host: String,
+            thread: String,
+        }
+        RevokeAgentGrant {
+            host: String,
+            thread: String,
+        }
+        UnlinkAgentGrants {
+            link: String,
+        }
+        CreateCapabilities {
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<AreaId>,
+        }
+        NewInstruction {
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<PageId>,
+        }
+        NewSkill {
+            name: String,
+            description: String,
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            by_name: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<PageId>,
+        }
+        AddSkillFile {
+            skill: PageId,
+            path: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            page: Option<PageId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            code: Option<BlockId>,
+        }
+        NewMcpServer {
+            name: String,
+            connects: crate::McpConnects,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<BlockId>,
+        }
+        RenameCapability {
+            item: crate::CapabilityRef,
+            name: String,
+        }
+        DeleteCapability {
+            item: crate::CapabilityRef,
+        }
+        SetCodeText {
+            code: BlockId,
+            text: String,
+        }
+        SetSkillDescription {
+            skill: PageId,
+            description: String,
+        }
+        SetSkillByName {
+            skill: PageId,
+            by_name: bool,
+        }
+        CreateSet {
+            name: String,
+            id: crate::SetId,
+        }
+        RenameSet {
+            set: crate::SetId,
+            name: String,
+        }
+        DeleteSet {
+            set: crate::SetId,
+        }
+        SwitchSetEntry {
+            set: crate::SetId,
+            entry: crate::CapabilityRef,
+            on: bool,
+        }
+        SetTools {
+            set: crate::SetId,
+            server: crate::BlockId,
+            tools: crate::ToolChoice,
+        }
+        SetDefaultSet {
+            set: Option<crate::SetId>,
+        }
+        NewCli {
+            name: String,
+            command: String,
+            description: String,
+            id: crate::CliId,
+        }
+        EditCli {
+            cli: crate::CliId,
+            name: String,
+            command: String,
+            description: String,
+        }
+        DeleteCli {
+            cli: crate::CliId,
+        }
+        NewFolder {
+            kind: crate::FolderKind,
+            name: String,
+        }
+        RenameFolder {
+            folder: crate::FolderId,
+            name: String,
+        }
+        DeleteFolder {
+            folder: crate::FolderId,
+        }
+        MoveToFolder {
+            item: crate::FolderItem,
+            folder: Option<crate::FolderId>,
+        }
+        SkipVersion {
+            server: BlockId,
+            version: String,
+        }
+        StartCapabilities
+        TakeOver {
+            host: String,
+            instructions: BTreeMap<String, Option<String>>,
+            skills: BTreeMap<String, Option<BTreeMap<String, String>>>,
+            mcp_servers: BTreeMap<String, Option<String>>,
+            sets: crate::TakenSets,
+        }
+    }
 }
 
 fn unread(files: BTreeMap<String, String>) -> BTreeMap<String, String> {
@@ -1273,105 +1136,8 @@ fn unread_items(items: BTreeMap<String, Option<String>>) -> BTreeMap<String, Opt
 
 impl Mutation {
     pub(crate) fn page(&self) -> Option<&PageId> {
-        match self {
-            Self::RenamePage { page, .. }
-            | Self::SetPageIcon { page, .. }
-            | Self::AddSection { page, .. }
-            | Self::EditSection { page, .. }
-            | Self::BreakSection { page, .. }
-            | Self::JoinSection { page, .. }
-            | Self::EditText { page, .. }
-            | Self::RemoveView { page, .. }
-            | Self::RemoveViews { page, .. }
-            | Self::SetTile { page, .. }
-            | Self::MoveViews { page, .. }
-            | Self::AddTab { page, .. }
-            | Self::RenameTab { page, .. }
-            | Self::SetTabLayout { page, .. }
-            | Self::SetTab { page, .. }
-            | Self::SetTabGroup { page, .. }
-            | Self::SetTabGroupUnit { page, .. }
-            | Self::SetTabWeek { page, .. }
-            | Self::SetTabCards { page, .. }
-            | Self::SetTabDate { page, .. }
-            | Self::SetTabSort { page, .. }
-            | Self::SetTabFilter { page, .. }
-            | Self::SetTabTotal { page, .. }
-            | Self::SetTabFolded { page, .. }
-            | Self::SetTabSubGroup { page, .. }
-            | Self::SetTabSubFolded { page, .. }
-            | Self::SetTabLimit { page, .. }
-            | Self::SetTabEmptyGroups { page, .. }
-            | Self::SetTabHidden { page, .. }
-            | Self::MoveTab { page, .. }
-            | Self::RemoveTab { page, .. }
-            | Self::TurnIntoCode { page, .. }
-            | Self::TurnIntoText { page, .. }
-            | Self::TurnIntoMath { page, .. }
-            | Self::DuplicatePage { page, .. }
-            | Self::DeletePage { page, .. }
-            | Self::LeaveAutomationsOff { page }
-            | Self::SetTemplateTables { page, .. }
-            | Self::MovePage { page, .. }
-            | Self::InsertTemplate { page, .. }
-            | Self::CopyBlock { page, .. }
-            | Self::PasteMarkdown { page, .. }
-            | Self::EditPage { page, .. }
-            | Self::SetCodeLanguage { page, .. }
-            | Self::AddMediaBlock { page, .. }
-            | Self::AddWhiteboardBlock { page, .. }
-            | Self::AddCalculationBlock { page, .. }
-            | Self::AddChartBlock { page, .. }
-            | Self::SetChart { page, .. }
-            | Self::AddConversationBlock { page, .. }
-            | Self::SetConversation { page, .. }
-            | Self::FollowConversationTitle { page, .. }
-            | Self::SetConversationHeight { page, .. }
-            | Self::AddLine { page, .. }
-            | Self::SetLine { page, .. }
-            | Self::RemoveLine { page, .. }
-            | Self::SetDrawingStyle { page, .. }
-            | Self::EditDrawing { page, .. }
-            | Self::AddDatabaseBlock { page, .. }
-            | Self::AddTableBlock { page, .. }
-            | Self::DuplicateTable { page, .. }
-            | Self::PasteTable { page, .. }
-            | Self::ImportTables {
-                place: Some(crate::ImportPlace::Page { page, .. }),
-                ..
-            }
-            | Self::AddTableView { page, .. }
-            | Self::RenameView { page, .. }
-            | Self::SetViewTable { page, .. }
-            | Self::SetViewTables { page, .. }
-            | Self::JoinField { page, .. }
-            | Self::JoinValue { page, .. }
-            | Self::NameColumn { page, .. }
-            | Self::ShowColumn { page, .. }
-            | Self::OrderValues { page, .. }
-            | Self::AddColumn { page, .. }
-            | Self::AddViewRow { page, .. }
-            | Self::MoveViewRow { page, .. }
-            | Self::CreateApp { page, .. }
-            | Self::AddAppView { page, .. }
-            | Self::SetAppDraftFile { page, .. }
-            | Self::SetAppDraftAsset { page, .. }
-            | Self::RemoveAppDraftFile { page, .. }
-            | Self::SetAppDraftConnection { page, .. }
-            | Self::RemoveAppDraftConnection { page, .. }
-            | Self::SetAppDraftCheck { page, .. }
-            | Self::SetAppDraftSummary { page, .. }
-            | Self::DiscardAppDraft { page, .. }
-            | Self::ApplyAppDraft { page, .. }
-            | Self::RestoreAppVersion { page, .. }
-            | Self::BindAppConnection { page, .. }
-            | Self::UnbindAppConnection { page, .. }
-            | Self::ProtectPage { page, .. }
-            | Self::UnprotectPage { page }
-            | Self::AddComment { page, .. }
-            | Self::EditComment { page, .. }
-            | Self::ResolveComment { page, .. }
-            | Self::DeleteComment { page, .. } => Some(page),
+        match self.at() {
+            At::Page(page) | At::Comment(page) | At::App(page) => Some(page),
             _ => None,
         }
     }
@@ -1409,26 +1175,9 @@ impl Mutation {
         }
     }
 
-    pub(crate) fn comments(&self) -> bool {
-        matches!(
-            self,
-            Self::AddComment { .. }
-                | Self::EditComment { .. }
-                | Self::ResolveComment { .. }
-                | Self::DeleteComment { .. }
-        )
-    }
-
     pub(crate) fn rows(&self) -> Option<(&BlockId, Vec<&RowId>)> {
         match self {
-            Self::SetCell { block, row, .. }
-            | Self::SetCells { block, row, .. }
-            | Self::ChangeValues { block, row, .. }
-            | Self::SetFirstCell { block, row, .. }
-            | Self::MoveRow { block, row, .. }
-            | Self::MoveViewRow { block, row, .. }
-            | Self::SetOutsideRow { block, row, .. }
-            | Self::RemoveRow { block, row } => Some((block, vec![row])),
+            Self::MoveViewRow { block, row, .. } => Some((block, vec![row])),
             Self::SetRows {
                 block,
                 sets,
@@ -1442,7 +1191,10 @@ impl Mutation {
             | Self::MoveRows {
                 from: block, rows, ..
             } => Some((block, rows.iter().collect())),
-            _ => None,
+            _ => match self.at() {
+                At::Row(block, row) => Some((block, vec![row])),
+                _ => None,
+            },
         }
     }
 
@@ -1459,7 +1211,6 @@ impl Mutation {
                 place,
                 made,
                 tables,
-                starts,
             } => Self::ImportTables {
                 file,
                 place,
@@ -1468,7 +1219,6 @@ impl Mutation {
                     .into_iter()
                     .map(crate::TableChange::recorded)
                     .collect(),
-                starts,
             },
             Self::PasteTable {
                 page,
@@ -1651,6 +1401,7 @@ pub struct Applied {
     pub changed: Vec<Changed>,
     pub ran: Vec<crate::Ran>,
     pub left: Left,
+    pub went: Vec<crate::Went>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1662,6 +1413,7 @@ pub struct Left {
     pub purged: usize,
     pub views: usize,
     pub app_views: usize,
+    pub unnamed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

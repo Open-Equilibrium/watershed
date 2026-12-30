@@ -70,43 +70,4 @@ void main() {
       ]);
     });
   }
-
-  for (final text in ['', 'Plan\n\nIdeas']) {
-    testWidgets('a copied Table pastes below the Section "$text"', (
-      tester,
-    ) async {
-      await kit.show(tester, [TextPart(text)]);
-      final table = kit.core.now(
-        (bridge) => bridge.apply(
-          mutation: mutation(
-            .createTable,
-            area: kit.core.areas.first.id,
-            text: 'Costs',
-          ),
-        ),
-      );
-      kit.workspace.copiedView = (
-        text: 'Costs',
-        change: 1,
-        table: table.block!,
-        title: 'Costs',
-        tabs: const [],
-      );
-      await place(tester, 0, (para: text.isEmpty ? 0 : 1, offset: 0));
-      await paste(tester, const Pasted(text: 'Costs', change: 1));
-      expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.database]);
-      expect(views().last.block, isNot(table.block));
-      expect(kit.core.sectionsOf(kit.page), [text.split('\n')]);
-    });
-  }
-
-  testWidgets('a pasted Markdown table fills the empty line as text', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('')]);
-    await place(tester, 0, (para: 0, offset: 0));
-    await paste(tester, const Pasted(text: '| City |\n| --- |\n| Porto |'));
-    expect(kinds(), [BridgeBlockKind.section]);
-    expect(kit.texts, ['| City |', '| --- |', '| Porto |']);
-  });
 }

@@ -1,5 +1,7 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart';
 
 import 'css_conformance/live.dart';
 import 'css_restyle.dart';
@@ -228,5 +230,25 @@ void main() {
     input.focusOf(app.box('line')).requestFocus();
     await tester.pump();
     expect(input.focusOf(app.box('line')).hasPrimaryFocus, isFalse);
+  });
+
+  testWidgets('the open menu of a select closes when the select is hidden', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<main className={said}><select className="line"><option>May</option></select>'
+      '<button className="go" onClick={() => say("away")}>go</button></main>',
+      css: '.away .line { visibility: hidden; }',
+    );
+    final input = inputOf(tester);
+    input.focusOf(app.box('line')).requestFocus();
+    await tester.pump();
+    await app.keys([LogicalKeyboardKey.space]);
+    expect(find.byType(Menu), findsOneWidget);
+    input.press(app.box('go'));
+    await app.rest();
+    await tester.pump();
+    expect(find.byType(Menu), findsNothing);
   });
 }

@@ -38,6 +38,8 @@ impl<'a> Chosen<'a> {
 }
 
 pub(crate) fn path_to(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Option<Vec<Step>> {
+    #[cfg(test)]
+    crate::tests::worked(1);
     let parents = match heads {
         Some(heads) => doc.parents_at(map, heads),
         None => doc.parents(map),

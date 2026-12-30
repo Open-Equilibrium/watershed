@@ -210,6 +210,10 @@ fn heads_of(action: &Action, document: &Document) -> Option<Vec<ChangeHash>> {
     })
 }
 
+fn purges(action: &Action, page: &PageId) -> bool {
+    matches!(&action.operation, Operation::Purge { target: Purge::Page(purged) } if purged == page)
+}
+
 fn cell_of(row: &database::Indexed, field: &FieldId) -> Cell {
     let held = row.cells.get(field.as_str());
     held.cloned().unwrap_or(Cell::Empty)
@@ -371,10 +375,7 @@ impl<S: Store> Workspace<S> {
                 next.ended = true;
                 break;
             }
-            let last = matches!(
-                &action.operation,
-                Operation::Purge { target: Purge::Page(purged) } if *purged == walk.page
-            );
+            let last = purges(&action, &walk.page);
             let told = self.told(&next, action)?;
             next.take(told);
             if last {
@@ -475,11 +476,11 @@ impl<S: Store> Workspace<S> {
                 && !found.contains_key(&document)
             {
                 match self.row_then(page, to) {
-                    Ok(Some(_)) => {
+                    Ok(Some(_)) if !self.was_purged(page)? => {
                         let heads = self.unwritten_row_page(page)?.doc.get_heads();
                         found.insert(document, heads);
                     }
-                    Ok(None) | Err(Error::Purged) => {}
+                    Ok(_) | Err(Error::Purged) => {}
                     Err(error) => return Err(error),
                 }
             }
@@ -487,6 +488,23 @@ impl<S: Store> Workspace<S> {
         let held = documents.iter();
         let told = held.filter_map(|document| Some((document.clone(), found.remove(document)?)));
         Ok(told.collect())
+    }
+
+    fn was_purged(&mut self, page: &PageId) -> Result<bool, Error> {
+        let shown = [Document::Page(page.clone())];
+        let mut before = None;
+        loop {
+            let listed = self
+                .store
+                .history_of(&shown, before.as_ref(), HISTORY_BATCH)?;
+            let Some(last) = listed.last() else {
+                return Ok(false);
+            };
+            before = Some(last.id.clone());
+            if listed.iter().any(|action| purges(action, page)) {
+                return Ok(true);
+            }
+        }
     }
 
     fn row_then(&mut self, page: &PageId, to: &Action) -> Result<Option<(RowAt, Earlier)>, Error> {
@@ -842,6 +860,7 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
             left,
+            went: Vec::new(),
         })
     }
 
@@ -960,7 +979,7 @@ impl<S: Store> Workspace<S> {
                     (_, Some(heads)) if model::has_all(doc, heads) => {
                         model::only_until(doc, heads)?
                     }
-                    (Document::Page(_), Some(_)) => return Err(Error::Purged),
+                    (Document::Page(_), _) => return Err(Error::Purged),
                     _ => doc.fork(),
                 };
                 match &document {

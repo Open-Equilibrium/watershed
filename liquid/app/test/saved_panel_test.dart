@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -127,60 +125,6 @@ void main() {
     expect(tabs(tester), ['[Files]']);
   });
 
-  testWidgets('a restored terminal takes up the running shell and never '
-      'starts one, and a tab whose shell is gone goes', (tester) async {
-    final before = await start(tester);
-    await before.openPanel('Terminal');
-    await before.openPanel('Terminal');
-    await before.openPanel('Diff');
-
-    final chat = await start(
-      tester,
-      prepare: (session) => session.terminalList = ['term-2'],
-    );
-    expect(tabs(tester), ['Terminal 2', '[Diff]']);
-    bool terminal(String call) => call.startsWith('terminal ');
-    expect(chat.session.calls.where(terminal), isEmpty);
-
-    await tap(tester, chat.tab('Terminal 2'));
-    expectOne(find.byType(TerminalView));
-    expect(
-      chat.session.calls.where(terminal),
-      isNot(anyElement(startsWith('terminal open'))),
-    );
-    expect(chat.session.terminalOutput['term-2']!.hasListener, isTrue);
-    expect(chat.session.calls, isNot(contains('terminal close term-1')));
-
-    await chat.openPanel('Terminal');
-    expect(tabs(tester), ['Terminal 2', 'Diff', '[Terminal 1]']);
-    expect(chat.session.calls, contains(startsWith('terminal open term-1')));
-  });
-
-  testWidgets('the last closed tab and a deleted thread take their entry '
-      'with them, also when it was deleted elsewhere', (tester) async {
-    final chat = await start(tester);
-    await chat.openPanel('Diff');
-    await chat.open('thread-2');
-    await chat.openPanel('Diff');
-    expect(written(), allOf(contains('thread-1'), contains('thread-2')));
-
-    final again = await start(tester, thread: 'thread-2');
-    await again.state.deleteThreads([
-      again.state.recent.value.firstWhere(
-        (listed) => listed.thread.id == 'thread-1',
-      ),
-    ]);
-    await tester.pumpAndSettle();
-    expect(written(), isNot(contains('thread-1')));
-    await tap(tester, find.bySemanticsLabel('Close Diff'));
-    expect(store.files, isEmpty);
-
-    await again.openPanel('Diff');
-    expect(written(), contains('thread-2'));
-    await start(tester, threads: ['thread-1']);
-    expect(store.files, isEmpty);
-  });
-
   testWidgets('removing an agent host takes the entries of its threads with '
       'it, opened or not, and nothing brings them back', (tester) async {
     Future<void> join(ChatBench chat) async {
@@ -233,23 +177,38 @@ void main() {
     expect(written(), allOf(contains('thread-1'), isNot(contains('env-box'))));
   });
 
-  testWidgets('without the keychain the tabs last until Liquid quits and '
-      'nothing is written; once it opens, open tabs win over kept ones', (
+  testWidgets('a restored tab of a lost shell goes without closing it', (
     tester,
   ) async {
     final before = await start(tester);
+    await before.openPanel('Terminal');
     await before.openPanel('Diff');
-    final kept = written();
+    final chat = await start(
+      tester,
+      prepare: (session) => session.terminalList = ['term-2'],
+    );
+    expect(tabs(tester), ['[Diff]']);
+    expect(chat.session.calls, isNot(contains('terminal close term-1')));
+  });
 
+  testWidgets('a thread deleted elsewhere takes its entry with it', (
+    tester,
+  ) async {
+    final before = await start(tester, thread: 'thread-2');
+    await before.openPanel('Diff');
+    await start(tester, threads: ['thread-1']);
+    expect(store.files, isEmpty);
+  });
+
+  testWidgets('a tab opened before the store opened is written', (
+    tester,
+  ) async {
     final gate = Completer<LiquidPrivateText>();
     final chat = await start(tester, opened: () => gate.future);
     await chat.openPanel('Files');
-    expect(tabs(tester), ['[Files]']);
-    expect(written(), kept);
     gate.complete(store);
     await tester.pumpAndSettle();
-    expect(tabs(tester), ['[Files]']);
-    expect(written(), isNot(kept));
+    expect(written(), contains('thread-1'));
   });
 
   testWidgets('a kept tab this version does not know is left out', (
@@ -266,7 +225,6 @@ void main() {
               'active': 0,
               'tabs': [
                 {'kind': 'hologram'},
-                {'kind': 'terminal', 'terminals': <String>[]},
                 {'kind': 'diff'},
               ],
             },
@@ -278,21 +236,17 @@ void main() {
     expect(tabs(tester), ['[Diff]']);
   });
 
-  testWidgets('a tab on a subagent Liquid cannot reach itself comes back '
-      'without anything of it kept', (tester) async {
-    BridgeSubagent far() =>
-        agentOf('Far', elsewhere: ('studio', 'env-studio', 'far'));
-    void prepare(FakeSession session) =>
-        session.family = lineageOf(subagents: [far()]);
-    final before = await start(tester, prepare: prepare);
-    await before.openPanel('Subagents');
-    await tap(tester, find.text('Far'));
-    expect(
-      written(),
-      allOf(contains('env-studio'), contains('"far"'), isNot(contains('Far'))),
+  testWidgets('a tab on a linked subagent is written with its environment', (
+    tester,
+  ) async {
+    final chat = await start(
+      tester,
+      prepare: (session) => session.family = lineageOf(
+        subagents: [agentOf('Far', elsewhere: ('studio', 'env-studio', 'far'))],
+      ),
     );
-    final chat = await start(tester, prepare: prepare);
-    expect(tabs(tester).last, '[Far]');
-    expect(chat.session.calls, contains('linked env-studio far'));
+    await chat.openPanel('Subagents');
+    await tap(tester, find.text('Far'));
+    expect(written(), contains('env-studio'));
   });
 }

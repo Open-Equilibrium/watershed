@@ -14,7 +14,7 @@ RUST_TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
 DART_TEXT = re.compile(r"'((?:[^'\\\n]|\\.)*)'")
 WRAPPED = re.compile(r"\\\n\s*")
 SENTENCE = 25
-APP_PART_TO_COME = frozenset({"revert_all"})
+APP_PART_TO_COME: frozenset[str] = frozenset()
 
 
 def _line(text: str, position: int) -> int:
@@ -72,7 +72,7 @@ def problems(root: Path) -> list[str]:
     paths = [
         path
         for path in listed.stdout.split("\0")
-        if path.endswith((".rs", ".dart")) and "/third-party/" not in path and (root / path).exists()
+        if path.endswith((".rs", ".dart")) and (root / path).exists()
     ]
     sources = {path: (root / path).read_text(encoding="utf-8") for path in paths}
     return unused_bridge_functions(sources, APP_PART_TO_COME) + sentences_in_both(sources)

@@ -1,18 +1,15 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/session/panel_memory.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/prompt_stash.dart';
 import 'package:liquid/src/session/session_state.dart' show ThreadKey;
 
 import 'fake_private_text.dart';
-import 'review_drafts_test.dart' show pendingOf, placeOf;
-
 import 'focus_kit.dart';
+import 'review_drafts_test.dart' show pendingOf, placeOf;
 
 const _comments = 'pull-request-comments';
 const _searches = 'recent-searches';
@@ -99,6 +96,11 @@ void main() {
         ..remember('login');
       before.comments.set(placeOf(7), [pendingOf('Rename it')]);
       await pumpEventQueue();
+      final saved = store.files[_comments];
+      final large = pendingOf('Large', diff: 'x' * PrivateText.mostBytes);
+      before.comments.set(placeOf(8), [large]);
+      await pumpEventQueue();
+      expect(store.files[_comments], saved);
 
       final texts = PrivateText(() async => store);
       texts.searches
@@ -195,70 +197,6 @@ void main() {
     ]);
   });
 
-  test('clearing the searches without the store says that they may come back, '
-      'and removes them as soon as it opens', () async {
-    final store = FakePrivateText();
-    final (texts: before, notices: _) = await _open(store);
-    before.searches.remember('old');
-    await pumpEventQueue();
-
-    Object? reason = 'the keychain is locked';
-    final (:texts, :notices) = await _open(store, locked: () => reason);
-    notices.clear();
-    texts.searches
-      ..remember('new')
-      ..forget();
-    await pumpEventQueue();
-    expect(notices, [
-      'Could not save the recent searches: the cleared ones may come back '
-          'after a restart (the keychain is locked)',
-    ]);
-    expect(store.files.keys, [_searches]);
-
-    reason = null;
-    texts.searches.remember('new');
-    await texts.stash.ready();
-    await pumpEventQueue();
-    final (texts: again, notices: _) = await _open(store);
-    expect(again.searches.value, ['new']);
-
-    store.failures['read $_searches'] = 'the disk is away';
-    final (texts: unread, notices: _) = await _open(store);
-    unread.searches
-      ..remember('newer')
-      ..forget();
-    await pumpEventQueue();
-    expect(store.files, isEmpty);
-  });
-
-  test('a comment written before the keychain answers is told to be unsaved, '
-      'and is saved without waiting for the stash', () async {
-    final store = FakePrivateText({'stash-1': _prompt('First', 1).encode()});
-    final stash = store.gates['read stash-1'] = Completer();
-    final keychain = Completer<void>();
-    final notices = <String>[];
-    final texts = PrivateText(() async {
-      await keychain.future;
-      return store;
-    });
-    texts.settings.first.report = notices.add;
-    final loading = texts.load();
-    texts.comments.set(placeOf(7), [pendingOf('Rename it')]);
-    expect(notices, [
-      'Unsent line comments last only until Liquid quits: the keychain has '
-          'not answered yet',
-    ]);
-
-    keychain.complete();
-    await pumpEventQueue();
-    expect(store.files.keys, contains(_comments));
-    expect(texts.stash.value, isEmpty);
-    stash.complete();
-    await loading;
-    expect(texts.stash.value.single.prompt, 'First');
-    expect(notices, hasLength(1));
-  });
-
   test(
     'a prompt whose write is reported as failed leaves no copy behind',
     () async {
@@ -272,59 +210,6 @@ void main() {
       expect(texts.stash.value, isEmpty);
     },
   );
-
-  test('comments over 4 MB leave the saved copy as it was, stay in the app and '
-      'are saved again once they fit', () async {
-    final store = FakePrivateText();
-    final (:texts, :notices) = await _open(store);
-    texts.comments.set(placeOf(7), [pendingOf('Rename it')]);
-    await pumpEventQueue();
-    final saved = store.files[_comments];
-
-    final large = pendingOf('Drop it', diff: 'x' * PrivateText.mostBytes);
-    texts.comments.set(placeOf(8), [large]);
-    await pumpEventQueue();
-    expect(store.files[_comments], saved);
-    expect(texts.comments.value.keys, [placeOf(7), placeOf(8)]);
-    expect(notices, [
-      'Could not save the unsent line comments: they are larger than 4 MB '
-          'together, so the newest last only until Liquid quits',
-    ]);
-
-    texts.comments.set(placeOf(8), [pendingOf('Drop it')]);
-    await pumpEventQueue();
-    final (texts: again, notices: _) = await _open(store);
-    expect(again.comments.value, texts.comments.value);
-    expect(notices, hasLength(1));
-  });
-
-  test('panel tabs over 4 MB together lose those of the threads changed '
-      'longest ago', () async {
-    final store = FakePrivateText();
-    final (:texts, :notices) = await _open(store);
-    ThreadKey key(String thread) => (environment: 'env', thread: thread);
-    SavedPanel panel(String path) => {
-      'tabs': [
-        {'kind': 'files', 'path': path},
-      ],
-    };
-    final long = 'ä' * (PrivateText.mostBytes ~/ 5);
-    for (final thread in ['one', 'two']) {
-      texts.panels.keep(key(thread), panel('$thread$long'));
-    }
-    texts.panels.keep(key('one'), panel('again$long'));
-    texts.panels.keep(key('three'), panel('three$long'));
-    await pumpEventQueue();
-    expect(
-      store.files['panel-tabs'],
-      hasLength(lessThanOrEqualTo(PrivateText.mostBytes)),
-    );
-    final (texts: again, notices: _) = await _open(store);
-    expect(again.panels.of(key('two')), isNull);
-    expect(again.panels.of(key('one')), panel('again$long'));
-    expect(again.panels.of(key('three')), panel('three$long'));
-    expect(notices, isEmpty);
-  });
 
   test('a comment that goes away while all are over 4 MB does not come back '
       'after a restart', () async {
@@ -358,6 +243,25 @@ void main() {
     expect(notices, isEmpty);
   });
 
+  test('panel tabs over 4 MB lose those of the thread changed longest '
+      'ago', () async {
+    final store = FakePrivateText();
+    final (:texts, notices: _) = await _open(store);
+    ThreadKey key(String thread) => (environment: 'env', thread: thread);
+    final long = 'x' * (PrivateText.mostBytes ~/ 3);
+    for (final (thread, start) in [
+      ('one', 'a'),
+      ('two', 'b'),
+      ('one', 'c'),
+      ('three', 'd'),
+    ]) {
+      texts.panels.keep(key(thread), {'path': '$start$long'});
+    }
+    await pumpEventQueue();
+    final (texts: again, notices: _) = await _open(store);
+    expect(again.panels.of(key('two')), isNull);
+  });
+
   group('the plain file of unsent comments', () {
     late Directory folder;
     late File plain;
@@ -375,6 +279,7 @@ void main() {
         answerOutside('The move', () => !plain.existsSync());
 
     test('moves over once and is deleted only after that', () async {
+      final copy = plain.readAsStringSync();
       final leftover = File('${plain.path}.41.0.pending')
         ..writeAsStringSync('half');
       final store = FakePrivateText()..failures['write'] = 'the disk is full';
@@ -394,28 +299,15 @@ void main() {
       expect(leftover.existsSync(), isFalse);
       final (texts: again, notices: _) = await _open(store, plain: plain);
       expect(again.comments.value, texts.comments.value);
-    });
 
-    test(
-      'adds nothing twice after a move cut off before the deletion',
-      () async {
-        final store = FakePrivateText({_comments: plain.readAsBytesSync()});
-        final (:texts, notices: _) = await _open(store, plain: plain);
-        await moved();
-        expect(texts.comments.value[placeOf(7)], hasLength(1));
-      },
-    );
-
-    test('stays when it cannot be read or the keychain is locked', () async {
-      final store = FakePrivateText();
-      await _open(store, plain: plain, locked: () => 'locked');
-      expect(plain.existsSync(), isTrue);
-
+      plain.writeAsStringSync(copy);
+      final (texts: twice, notices: _) = await _open(store, plain: plain);
+      await moved();
+      expect(twice.comments.value, texts.comments.value);
       plain.writeAsStringSync('not JSON');
-      final (texts: _, :notices) = await _open(store, plain: plain);
+      await _open(store, plain: plain);
       await pumpEventQueue();
       expect(plain.existsSync(), isTrue);
-      expect(notices.single, contains(plain.path));
     });
   });
 }

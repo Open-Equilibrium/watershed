@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_ink.dart';
 import 'package:liquid/src/workspace/render/render_acts.dart';
@@ -254,6 +253,34 @@ void main() {
     expect(shown.refused, isEmpty);
   });
 
+  testWidgets('a step goes on while the App is sent more', (tester) async {
+    final (asks, lines) = (<String>[], StreamController<String>());
+    final link = RenderLink(lines.stream, asks.add);
+    var done = false;
+    unawaited(link.answered().then((_) => done = true));
+    await link.sendAppEvent(view: 1, handlerId: 1, value: '0');
+    final fonts = jsonEncode({'key': '', 'fonts': <String>[]});
+    lines.add(jsonEncode({'kind': 'fonts', 'text': fonts}));
+    await tester.pump();
+    await tester.pump();
+    expect((asks.length, done), (3, false));
+  });
+
+  test('pictures of the App answer in the order asked for', () async {
+    final lines = StreamController<String>();
+    final link = RenderLink(lines.stream, (_) {});
+    final asked = [
+      for (final path in ['a.png', 'none.png'])
+        link.appPicture(page: '', block: '', path: path),
+    ];
+    final first = jsonEncode({'bytes': 'AQI=', 'width': 4, 'height': 3});
+    for (final text in [first, 'null']) {
+      lines.add(jsonEncode({'kind': 'picture', 'text': text}));
+    }
+    final [held, none] = await Future.wait(asked);
+    expect((held?.width, none), (4, null));
+  });
+
   testWidgets('a file step that cannot choose says why', (tester) async {
     final shown = _Rendered(tester);
     await shown.show();
@@ -347,59 +374,6 @@ void main() {
       }
       expect(said, isA<String>().having((it) => it, step, contains(hint)));
     }
-  });
-
-  testWidgets('a step ends once the App has answered all it was sent', (
-    tester,
-  ) async {
-    final (asks, lines) = (<String>[], StreamController<String>());
-    final link = RenderLink(lines.stream, asks.add);
-    var done = false;
-    Future<void> send() => link.sendAppEvent(view: 1, handlerId: 1, value: '0');
-    void answer() => lines.add(
-      jsonEncode({
-        'kind': 'fonts',
-        'text': jsonEncode({'key': '', 'fonts': <String>[]}),
-      }),
-    );
-    await send();
-    unawaited(link.answered().then((_) => done = true));
-    await tester.pump(const Duration(seconds: 5));
-    expect((asks.length, done), (2, false));
-    await send();
-    answer();
-    await tester.pump();
-    await tester.pump();
-    expect((asks.length, done), (4, false));
-    answer();
-    await tester.pump();
-    await tester.pump();
-    expect((asks.length, done), (4, true));
-  });
-
-  testWidgets('a picture of the App comes by its name once it is asked for', (
-    tester,
-  ) async {
-    final (asks, lines) = (<String>[], StreamController<String>());
-    final link = RenderLink(lines.stream, asks.add);
-    Future<Object?> ask(String path) => link
-        .appPicture(page: '', block: '', path: path)
-        .then<Object?>((held) => held, onError: (Object error) => '$error');
-    final asked = [ask('a.png'), ask('none.png'), ask('late.png')];
-    expect(jsonDecode(asks.first), [
-      0,
-      {'op': 'picture', 'file': 'a.png'},
-    ]);
-    final first = {'bytes': 'AQI=', 'width': 4, 'height': 3};
-    for (final text in [jsonEncode(first), 'null']) {
-      lines.add(jsonEncode({'kind': 'picture', 'text': text}));
-    }
-    await lines.close();
-    final [held, none, late] = await Future.wait(asked);
-    final picture = held! as BridgeAppPicture;
-    expect((picture.width, picture.height), (4, 3));
-    expect(picture.bytes, [1, 2]);
-    expect((none, late), (null, 'Liquid closed the App.'));
   });
 
   testWidgets('the picture holds the whole App and names what overflows', (

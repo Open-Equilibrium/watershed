@@ -2,12 +2,8 @@ mod apps;
 mod automations;
 mod brought_rights;
 mod brought_templates;
-mod choices;
 mod copies;
 mod from_liquid;
-mod in_place;
-mod in_place_upkeep;
-mod later;
 mod leaving;
 mod liq;
 mod one_order;
@@ -15,14 +11,15 @@ mod own_tables;
 mod page_template;
 mod page_template_copies;
 mod rows;
+mod saving;
 mod wandering;
 
 use crate::common;
 use common::*;
 use liquid_core::{
-    Applied, AreaId, BlockId, BlockKind, Cell, ChartSource, ChartValue, Copied, CopiedPart,
-    Created, Error, FieldId, FieldKind as Kind, Layout, LineId, LineSetup, Mutation, Mutation::*,
-    PAGE_LINK, PageId, RowId, SectionEdit, TextMark, Trigger, ViewId,
+    Applied, AreaId, BlockId, BlockKind, Cell, ChartSource, ChartValue, Created, Error, FieldId,
+    FieldKind as Kind, Layout, LineId, LineSetup, Mutation, Mutation::*, PAGE_LINK, PageId, RowId,
+    SectionEdit, TextMark, Trigger, ViewId,
 };
 
 struct Board {
@@ -45,18 +42,22 @@ fn page_of(created: Created) -> PageId {
     }
 }
 
-fn copied(tables: &[(&BlockId, bool)], pages: bool) -> Copied {
-    Copied {
-        pages,
-        tables: tables
-            .iter()
-            .map(|(table, rows)| CopiedPart {
-                part: (*table).clone(),
-                rows: *rows,
-            })
-            .collect(),
-        apps: Vec::new(),
-    }
+fn as_template(w: &mut Workspace, page: &PageId) -> PageId {
+    let save = DuplicatePage {
+        id: None,
+        page: page.clone(),
+        template: true,
+    };
+    page_of(created(w, save))
+}
+
+fn doubled(w: &mut Workspace, template: &PageId) -> PageId {
+    let double = DuplicatePage {
+        id: None,
+        page: template.clone(),
+        template: false,
+    };
+    page_of(created(w, double))
 }
 
 fn show(w: &mut Workspace, page: &PageId, table: &BlockId) {
@@ -226,20 +227,56 @@ impl Board {
         }
     }
 
-    fn save(&mut self, with: Copied) -> PageId {
-        page_of(created(
-            &mut self.w,
-            DuplicatePage {
-                id: None,
-                page: self.page.clone(),
-                template: true,
-                with,
-            },
-        ))
+    fn save(&mut self) -> PageId {
+        as_template(&mut self.w, &self.page)
     }
 
-    fn whole(&self) -> Copied {
-        copied(&[(&self.tickets, true), (&self.epics, true)], true)
+    fn filled(&mut self) -> PageId {
+        let template = self.save();
+        let tickets = self.shown(&template, BlockKind::Database);
+        let epics = self.linked(&tickets).unwrap();
+        let name = self.w.database(&epics).unwrap().unwrap().fields[0]
+            .id
+            .clone();
+        let epic = common::row(&mut self.w, &epics);
+        let ticket = common::row(&mut self.w, &tickets);
+        let cells = [
+            (&epics, &epic, &name, Cell::Text("Exports".into())),
+            (
+                &tickets,
+                &ticket,
+                &self.title,
+                Cell::Text("CSV breaks".into()),
+            ),
+            (
+                &tickets,
+                &ticket,
+                &self.epic,
+                Cell::Links(vec![epic.clone()]),
+            ),
+        ];
+        for (table, row, field, cell) in cells {
+            set_cell(&mut self.w, table, row, field, cell);
+        }
+        template
+    }
+
+    fn share(&mut self, tables: &[&BlockId]) -> PageId {
+        let other = common::page(&mut self.w, &self.area, "Also here");
+        for table in tables {
+            show(&mut self.w, &other, table);
+        }
+        other
+    }
+
+    fn share_all(&mut self) -> PageId {
+        let (tickets, epics) = (self.tickets.clone(), self.epics.clone());
+        self.share(&[&tickets, &epics])
+    }
+
+    fn first_row(&mut self, table: &BlockId) -> RowId {
+        let rows = self.w.rows(table, &all()).unwrap().rows;
+        rows[0].id.clone()
     }
 
     fn from(&mut self, template: &PageId) -> PageId {

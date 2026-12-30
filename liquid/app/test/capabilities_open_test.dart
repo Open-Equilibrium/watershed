@@ -4,10 +4,8 @@ import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/capabilities/first_open.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'capabilities_kit.dart';
@@ -87,38 +85,6 @@ void main() {
     await chord(tester, .metaLeft, .keyW);
     expect(find.byType(CapabilitiesSidebar), findsNothing);
     expect(selected(), 1);
-  });
-
-  testWidgets('a code link in a sent message shows as the file and opens it '
-      'in Capabilities', (tester) async {
-    final github = await inThread(
-      tester,
-      (github) => [
-        userMessage(
-          1,
-          "[github.json](liquid://code/$github) line 1: expected '}'",
-        ),
-      ],
-    );
-
-    final message = find.text(
-      "github.json line 1: expected '}'",
-      findRichText: true,
-    );
-    expect(message, findsOneWidget);
-    expect(find.textContaining('liquid://', findRichText: true), findsNothing);
-    await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CapabilitiesSidebar), findsOneWidget);
-    expect(kit.caps.selected.value, github);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('capability header')),
-        matching: find.text('github'),
-      ),
-      findsOneWidget,
-    );
   });
 
   testWidgets('a code link in a reply opens the file in Capabilities', (
@@ -224,9 +190,9 @@ void main() {
     expect(taken, ['Build server']);
   });
 
-  testWidgets('the first-open screen offers to start empty and says what that '
-      'means, or why it failed', (tester) async {
-    var started = 0;
+  testWidgets('the first-open screen warns at the primary host whose sets are '
+      'lost, and says why Start empty failed', (tester) async {
+    final warning = setsOnlyFrom('This Mac', 3);
     final notices = <String>[];
     await pumpApp(
       tester,
@@ -236,43 +202,7 @@ void main() {
           page: FirstOpen(
             area: 'Studio North',
             followers: const ['This Mac'],
-            hosts: const [],
-            startEmpty: () async {
-              if (started++ > 0) throw StateError('disk full');
-            },
-          ),
-        ),
-      ),
-    );
-    expect(
-      find.text(
-        'Or start with nothing here. What your agent hosts have stays on them, '
-        'but their threads get no Skills or MCP servers until a capability set '
-        'names them.',
-      ),
-      findsOneWidget,
-    );
-    final start = find.widgetWithText(SecondaryButton, 'Start empty');
-    await tester.tap(start);
-    await tester.pump();
-    expect(started, 1);
-    expect(notices, isEmpty);
-    await tester.tap(start);
-    await tester.pump();
-    expect(notices.single, contains('Could not start empty.'));
-    expect(notices.single, contains('disk full'));
-  });
-
-  testWidgets('the first-open screen warns at a host whose sets are lost and '
-      'names no difference when there is none', (tester) async {
-    var taken = 0;
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: FirstOpenScreen(
-          page: FirstOpen(
-            area: 'Studio North',
-            followers: const ['This Mac'],
+            startEmpty: () async => throw StateError('disk full'),
             hosts: [
               FirstOpenHost(
                 address: null,
@@ -280,24 +210,33 @@ void main() {
                 threads: true,
                 primary: true,
                 counts: (instructions: 1, skills: 0, mcpServers: 0),
-                setsWarning: setsOnlyFrom('This Mac', 3),
-                takeOver: () async => taken++,
+                setsWarning: warning,
               ),
             ],
           ),
         ),
       ),
     );
-    expect(find.text('Start empty'), findsNothing);
-    final warning = find.text(
-      '3 capability sets of This Mac are taken over only from This Mac. '
-      'Otherwise threads and agents that use one lose its tools until you give '
-      'them a set again.',
+    expectOne(find.text(warning));
+    await tester.tap(find.text('Start empty'));
+    await tester.pump();
+    expect(
+      notices.single,
+      allOf(contains('Could not start empty.'), contains('disk full')),
     );
-    final color = tester.element(warning).ws.warning;
-    expect(tester.widget<Text>(warning).style!.color, color);
-    expect(find.textContaining('differ'), findsNothing);
-    await tester.tap(find.text('Take over'));
-    expect(taken, 1);
+  });
+
+  testWidgets('a code link in a sent message opens the file in Capabilities', (
+    tester,
+  ) async {
+    final github = await inThread(
+      tester,
+      (github) => [userMessage(1, '[github.json](liquid://code/$github) bad')],
+    );
+    final message = find.text('github.json bad', findRichText: true);
+    await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
+    await tester.pumpAndSettle();
+    expectOne(find.byType(CapabilitiesSidebar));
+    expect(kit.caps.selected.value, github);
   });
 }

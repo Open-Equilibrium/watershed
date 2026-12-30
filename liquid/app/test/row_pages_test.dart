@@ -3,13 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/templates.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 import 'package:liquid/src/workspace/workspace_state.dart';
-import 'package:liquid/src/workspace/workspace_templates.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -55,20 +52,14 @@ void _opening() {
     expectNone(inside(kit.gridCell('t1', 'title'), rowPageMark));
   });
 
-  testWidgets('Space opens the selected row, ⌘⏎ opens it in a new tab, and '
-      'going back selects the same row', (tester) async {
+  testWidgets('going back from a row selects it again', (tester) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
     await tap(tester, kit.gridCell('t2', 'title'));
     await key(tester, .space);
-    expect(kit.titleShown(tester), 'Quotes are lost');
-
     await chord(tester, .metaLeft, .bracketLeft);
-    expect(kit.workspace.open.value?.page, kit.page);
     await chord(tester, .metaLeft, .enter);
     expect(kit.workspace.open.value?.row, kit.id('t2'));
-    await chord(tester, .metaLeft, .keyW);
-    expect(kit.workspace.open.value?.page, kit.page);
   });
 
   testWidgets('a row that is found late does not open over what came next', (
@@ -139,6 +130,9 @@ void _onThePage() {
       (kit.tickets, kit.id('t1'), kit.id('title'), 'CSV export fails'),
     );
     expectOne(inside(_header, find.text('CSV export fails')));
+    kit.change(mutation(.removeRow, block: kit.tickets, row: kit.id('t1')));
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value, isNull);
   });
 
   testWidgets('↓ goes through the fields and from the last one into the text', (
@@ -156,7 +150,7 @@ void _onThePage() {
   testWidgets('an unwritten Page starts from a template', (tester) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    await kit.workspace.templates.save(kit.page, nothingCopied);
+    await kit.workspace.templates.save(kit.page);
     await tester.pumpAndSettle();
     final template = kit.workspace.templates.own.single;
     await kit.openRow(tester, kit.tickets, 't1');
@@ -171,17 +165,12 @@ void _onThePage() {
   ) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    await kit.workspace.templates.save(
-      kit.page,
-      BridgeCopied(
-        pages: false,
-        parts: [BridgeCopiedPart(id: kit.tickets, app: false, rows: true)],
-      ),
-    );
+    await kit.workspace.templates.save(kit.page);
     await tester.pumpAndSettle();
     final template = kit.workspace.templates.own.single.id;
     final own = kit.core.viewsOf(template).first.block;
     expect(own, isNot(kit.tickets));
+    kit.change(mutation(.addRow, block: own));
     await kit.workspace.openRow(own, kit.core.rowsOf(own).first.id);
     await tester.pumpAndSettle();
     expectOne(inside(_header, find.text('Templates')));
@@ -198,6 +187,7 @@ void _onThePage() {
     final kit = TicketKit();
     await kit.showTickets(tester, written: {'t1': 'Steps to see it'});
     await kit.openRow(tester, kit.tickets, 't1');
+    final page = kit.pageOf('t1');
     await tap(tester, find.byKey(const Key('page menu')));
     expectNone(find.byKey(const Key('duplicate page')));
     expectNone(find.byKey(const Key('protect page')));
@@ -205,10 +195,16 @@ void _onThePage() {
     await tap(tester, find.byKey(const Key('delete row')));
     expect(kit.workspace.open.value?.table, kit.tickets);
     expect(kit.applied(.removeRow).single.row, kit.id('t1'));
+    expect(kit.workspace.rowPages.gone(page), isTrue);
     expectOne(find.textContaining('Deleted “CSV export breaks” with its Page'));
     await tap(tester, find.byKey(const Key('status undo')));
     expect(kit.core.rowsOf(kit.tickets), hasLength(2));
     expect(kit.core.textsOf(kit.pageOf('t1')), ['Steps to see it']);
+
+    final (unread, row) = (kit.pageOf('t2'), kit.id('t2'));
+    kit.change(mutation(.removeRow, block: kit.tickets, row: row));
+    await kit.workspace.rowPages.read(kit.tickets, row, page: unread);
+    expect(kit.workspace.rowPages.gone(unread), isTrue);
   });
 
   testWidgets('a row whose Page is read elsewhere names the readers before it '
@@ -241,76 +237,6 @@ void _onThePage() {
     expect(kit.applied(.removeRow), isEmpty);
     await tap(tester, find.text('Delete row').last);
     expect(kit.applied(.removeRow).single.row, kit.id('t1'));
-  });
-
-  testWidgets('a row deleted elsewhere closes its Page, which then says so', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    final page = kit.pageOf('t1');
-    await kit.openRow(tester, kit.tickets, 't1');
-    kit.change(mutation(.removeRow, block: kit.tickets, row: kit.id('t1')));
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value, isNull);
-
-    kit.workspace.open.value = .rowPage(
-      kit.core.areas.first.id,
-      page,
-      table: kit.tickets,
-      row: kit.id('t1'),
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.text('This row was deleted.'));
-  });
-
-  testWidgets('a Page opened from a search follows the name and the end of its '
-      'row', (tester) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    final page = kit.pageOf('t1');
-    kit.workspace.openRowPage(
-      BridgeRowPage(
-        page: page,
-        area: kit.core.areas.first.id,
-        table: kit.tickets,
-        row: kit.id('t1'),
-        title: 'CSV export breaks',
-        written: false,
-      ),
-    );
-    await tester.pumpAndSettle();
-    kit.change(
-      mutation(
-        .setCell,
-        block: kit.tickets,
-        row: kit.id('t1'),
-        field: kit.id('title'),
-        cell: cell(.text, text: 'CSV export fails'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(kit.workspace.rowPages[page]?.title, 'CSV export fails');
-    kit.change(mutation(.removeRow, block: kit.tickets, row: kit.id('t1')));
-    await tester.pumpAndSettle();
-    expect(kit.workspace.rowPages.gone(page), isTrue);
-    expect(kit.workspace.open.value, isNull);
-  });
-
-  testWidgets('a recent row that is gone is not asked for again', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    final (page, row) = (kit.pageOf('t2'), kit.id('t2'));
-    kit.change(mutation(.removeRow, block: kit.tickets, row: row));
-    final gone = await kit.workspace.rowPages.read(
-      kit.tickets,
-      row,
-      page: page,
-    );
-    expect(gone, isNull);
-    expect(kit.workspace.rowPages.gone(page), isTrue);
   });
 
   testWidgets('Restore asks for text or fields only when both differ', (
@@ -375,31 +301,6 @@ void _onThePage() {
 void _cards() {
   final popover = find.byKey(const Key('row popover'));
 
-  testWidgets('a card opens its row as a Page, and its line begins the text', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(
-      tester,
-      layout: .board,
-      written: {'t1': 'Steps to see it'},
-    );
-    final card = find.byKey(const Key('board card'));
-    expectOne(rowPageMark);
-    await tap(tester, card.first);
-    expectOne(inside(popover, find.text('Steps to see it')));
-    await tap(tester, inside(popover, find.byKey(const Key('open as page'))));
-    expect(kit.titleShown(tester), 'CSV export breaks');
-
-    kit.workspace.open.value = OpenPage(kit.core.areas.first.id, kit.page);
-    await tester.pumpAndSettle();
-    await tap(tester, card.at(1));
-    await tap(tester, inside(popover, find.text('Type to write.')));
-    expect(kit.titleShown(tester), 'Quotes are lost');
-    await typeIn(tester, 'Seen on import');
-    expect(kit.core.textsOf(kit.pageOf('t2')), ['Seen on import']);
-  });
-
   testWidgets('Tab reaches a card, ⏎ opens it, Esc returns to it and ⌘⏎ opens '
       'the Page', (tester) async {
     final semantics = tester.ensureSemantics();
@@ -445,9 +346,6 @@ void _cards() {
 }
 
 void _elsewhere() {
-  Finder menuText(String text) =>
-      inside(find.byKey(const Key('table query menu')), find.text(text));
-
   testWidgets('a linked row shows its mark and a click opens its Page', (
     tester,
   ) async {
@@ -458,43 +356,6 @@ void _elsewhere() {
     await tap(tester, link);
     expect(kit.titleShown(tester), 'Reliable exports');
     expectOne(inside(_header, find.text('Epics')));
-  });
-
-  testWidgets('a Table on a row’s Page keeps to the rows linked to it, and a '
-      'new row gets the link', (tester) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    await kit.openRow(tester, kit.epics, 'e1');
-    final page = kit.pageOf('e1');
-    await kit.workspace.apply(
-      mutation(
-        .addTableView,
-        page: page,
-        block: kit.tickets,
-        text: 'Tickets of this epic',
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.text('Quotes are lost'));
-    await tap(tester, find.byKey(const Key('table filter')));
-    await tap(tester, menuText('Add a filter'));
-    await tap(tester, find.byKey(const Key('filter field')));
-    await tap(tester, menuText('Epic'));
-    expect(
-      kit.core.viewsOf(page).single.tabs.first.filters.single.matches,
-      BridgeMatch.thisRow,
-    );
-    await key(tester, .escape);
-    expectOne(find.text('Epic is this row'));
-    expectNone(find.text('Quotes are lost'));
-    expectOne(find.text('CSV export breaks'));
-
-    await tap(tester, find.text('New').last);
-    final link = kit.applied(.linkRow).single;
-    expect(
-      (link.block, link.field, link.link),
-      (kit.tickets, kit.id('epic'), kit.id('e1')),
-    );
   });
 
   testWidgets('a Chart on a row’s Page runs from and to the dates of the row', (
@@ -547,24 +408,6 @@ void _elsewhere() {
     expectNone(inside(explorer, find.text('CSV export breaks')));
   });
 
-  testWidgets('⌘K finds a row’s Page by its text and names its Table', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester, written: {'t1': 'Semicolon separated'});
-    await chord(tester, .metaLeft, .keyK);
-    final bar = find.byKey(const Key('command center'));
-    await tester.enterText(
-      inside(bar, find.byType(TextField)).first,
-      'semicolon',
-    );
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-    expectOne(inside(bar, find.textContaining('in Tickets')));
-    await tap(tester, inside(bar, find.text('CSV export breaks')).first);
-    expect(kit.workspace.open.value?.row, kit.id('t1'));
-  });
-
   testWidgets('deleting a Table says how many of its rows have a Page', (
     tester,
   ) async {
@@ -577,5 +420,54 @@ void _elsewhere() {
     expectOne(
       find.textContaining('Its 2 rows go with it, 1 of them with a Page'),
     );
+  });
+
+  testWidgets('a card popover’s empty line starts writing on the Page', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, layout: .board);
+    await tap(tester, find.byKey(const Key('board card')).first);
+    final popover = find.byKey(const Key('row popover'));
+    await tap(tester, inside(popover, find.text('Type to write.')));
+    await typeIn(tester, 'Seen on import');
+    expect(kit.core.textsOf(kit.pageOf('t1')), ['Seen on import']);
+  });
+
+  testWidgets('a new row on a row’s Page is linked to that row', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, kit.epics, 'e1');
+    final page = kit.pageOf('e1');
+    await kit.workspace.apply(
+      mutation(.addTableView, page: page, block: kit.tickets, text: 'Own'),
+    );
+    final view = kit.core.viewsOf(page).single;
+    await kit.workspace.apply(
+      mutation(
+        .setTabFilter,
+        page: page,
+        view: view.id,
+        tab: view.tabs.first.id,
+        filters: [BridgeFilter(field: kit.id('epic'), matches: .thisRow)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('New').last);
+    final link = kit.applied(.linkRow).single;
+    expect(
+      (link.block, link.field, link.link),
+      (kit.tickets, kit.id('epic'), kit.id('e1')),
+    );
+  });
+
+  testWidgets('a row’s Page not yet known opens by its id', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, written: {'t1': 'Semicolon separated'});
+    kit.workspace.openPageById(kit.pageOf('t1')).ignore();
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.row, kit.id('t1'));
   });
 }

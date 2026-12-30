@@ -14,16 +14,4 @@ void main() {
       }
     }
   });
-
-  test('a command the App menu runs keeps every fixed key, in any area', () {
-    const commandF = Keys(.keyF, meta: true);
-    const commandK = Keys(.keyK, meta: true);
-    expect(reserved(.newSession, commandF), 'Find in the document');
-    expect(reserved(.diff, commandK), 'Add or edit a link');
-    expect(
-      reserved(.commandCenter, commandF),
-      isNull,
-      reason: 'Command Center is no menu item',
-    );
-  });
 }

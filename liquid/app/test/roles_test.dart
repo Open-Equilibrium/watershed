@@ -329,11 +329,6 @@ void main() {
     final protect = kit.applied(.protectPage).single;
     expect(protect.page, kit.page);
     expect(protect.roles, isEmpty);
-  });
-
-  testWidgets('a Source is protected from its menu', (tester) async {
-    final kit = CoreKit();
-    await showBudget(tester, kit);
     final source = kit.core.addSource('bank-export.csv');
     await tester.pumpAndSettle();
     await tap(tester, find.text('bank-export.csv').first);

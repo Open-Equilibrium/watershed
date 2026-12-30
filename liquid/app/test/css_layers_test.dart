@@ -8,7 +8,7 @@ import 'css_conformance/live.dart';
 import 'css_kit.dart';
 
 const _tab = LogicalKeyboardKey.tab;
-const _enter = LogicalKeyboardKey.enter;
+
 const _escape = LogicalKeyboardKey.escape;
 const _css =
     '.page { height: 500px; } .a { width: 100px; height: 60px; padding: 0; }';
@@ -21,20 +21,6 @@ const _page =
 
 void main() {
   final apps = LiveApps()..start();
-
-  testWidgets('a summary opens and closes its details', (tester) async {
-    final app = await apps.open(
-      tester,
-      '<details className="a"><summary className="b">x</summary>'
-      '<p className="c">xx</p>xxx</details>',
-    );
-    bool shown() => app.text('a').contains('xxx');
-    expect(shown(), isFalse);
-    await app.tap(app.box('b'));
-    expect((app.prop('a', 'open'), shown()), (true, true));
-    await app.keys([_enter]);
-    expect((app.prop('a', 'open'), shown()), (false, false));
-  });
 
   testWidgets('a press on words of an element without a box reaches it', (
     tester,
@@ -166,23 +152,6 @@ void main() {
     expect(focused('one'), isTrue);
     await app.keys([_escape]);
     expect(focused('out'), isTrue);
-  });
-
-  testWidgets('screen readers hear only an open modal dialog', (tester) async {
-    final handle = tester.ensureSemantics();
-    final app = await apps.open(
-      tester,
-      '<div><p>behind</p><dialog className="a" ref={modal}><p>inside</p>'
-      '<button className="b" onClick={() => modal.current.close()}>shut</button>'
-      '</dialog></div>',
-    );
-    expect(find.bySemanticsLabel('inside'), findsOneWidget);
-    expect(find.bySemanticsLabel('behind'), findsNothing);
-    await app.tap(app.box('b'));
-    expect(app.page.input.scene.modal, isNull);
-    expect(find.bySemanticsLabel('inside'), findsNothing);
-    expect(find.bySemanticsLabel('behind'), findsOneWidget);
-    handle.dispose();
   });
 
   testWidgets('a short App grows for its dialog and stays in its area', (

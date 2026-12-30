@@ -1,10 +1,9 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -56,14 +55,10 @@ void main() {
     expect(titles(), isEmpty);
   });
 
-  testWidgets('the Page menu deletes the open Page after its divider', (
-    tester,
-  ) async {
+  testWidgets('a Page without subpages is deleted at once', (tester) async {
     await show(tester);
     await named(tester, 'Trip');
-    await tap(tester, find.byKey(const Key('page menu')));
-    await tap(tester, find.byKey(const Key('delete page')));
+    await rowMenu(tester, 'Trip', 'Delete');
     expect(titles(), isEmpty);
-    expect(kit.workspace.open.value, isNull);
   });
 }

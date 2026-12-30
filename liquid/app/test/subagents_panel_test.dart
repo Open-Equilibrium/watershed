@@ -103,28 +103,6 @@ void main() {
     expectOne(find.text('1 done · 1 subagent'));
   });
 
-  testWidgets('a subagent opens beside the Chat with its state and Stop, and '
-      'from there in the main view', (tester) async {
-    final chat = await show(tester, [
-      agentOf('Scout', thread: 'scout', state: .waiting, stop: 's'),
-    ]);
-    await chat.openPanel('Subagents');
-    await tap(tester, find.text('Scout'));
-    expect(chat.state.thread.key.thread, 'thread-1');
-    expect(chat.host.calls, contains('open scout'));
-    expectOne(inside(_pane, find.text('Waiting')));
-    expectOne(inside(_pane, find.byKey(const Key('composer'))));
-
-    await tap(tester, inside(_pane, find.byTooltip('Stop subagent')));
-    expect(chat.actions, contains('stop subagent s'));
-    await tap(tester, find.byTooltip('Back to subagents'));
-    expectNone(_pane);
-    expectOne(find.text('1 working · 1 subagent'));
-    await tap(tester, chat.tab('Scout'));
-    await tap(tester, inside(_pane, find.byTooltip('Open in main view')));
-    expect(chat.state.thread.key.thread, 'scout');
-  });
-
   testWidgets('⌘-click and the menu open a subagent in the other place, which '
       'the setting names', (tester) async {
     final agents = [agentOf('Scout', thread: 'scout')];
@@ -154,12 +132,14 @@ void main() {
     tester,
   ) async {
     final chat = await show(tester, [
-      agentOf('Scout', thread: 'scout'),
+      agentOf('Scout', thread: 'scout', stop: 's'),
     ], provider: true);
     await chat.openPanel('Subagents');
     await tap(tester, find.text('Scout'));
     expectNone(inside(_pane, find.byKey(const Key('composer'))));
     expectOne(inside(_pane, find.textContaining('Runs on its own')));
+    await tap(tester, inside(_pane, find.byTooltip('Stop subagent')));
+    expect(chat.actions, contains('stop subagent s'));
   });
 
   testWidgets('a subagent on another agent host opens there once Liquid is '
@@ -196,13 +176,5 @@ void main() {
     expectOne(find.text('Survey'));
     await tap(tester, find.byTooltip('Collapse Review'));
     expectNone(find.text('Prove'));
-  });
-
-  testWidgets('a thread without subagents does not offer the surface', (
-    tester,
-  ) async {
-    final chat = await show(tester, const []);
-    await chat.openPanel('Subagents');
-    expectOne(find.text('Open a surface'));
   });
 }

@@ -18,5 +18,10 @@ test-group = 't3-server'
 priority = 100
 
 [[profile.default.overrides]]
+filter = 'binary(windows_contract)'
+threads-required = "num-test-threads"
+priority = 100
+
+[[profile.default.overrides]]
 filter = 'package(liquid-core) & test(/^agent_grants::/)'
 priority = 90

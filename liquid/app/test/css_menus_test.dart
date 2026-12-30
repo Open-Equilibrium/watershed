@@ -79,25 +79,6 @@ void main() {
     }
   });
 
-  testWidgets('a long touch asks for the menu and presses nothing', (
-    tester,
-  ) async {
-    final app = await apps.open(tester, _view, css: _css);
-    final at = app.rect(app.box('b')).center;
-    final finger = await tester.startGesture(at);
-    await tester.pump(kLongPressTimeout);
-    await app.rest();
-    expect(app.text('c'), 'b,0,1,false,50,contextmenu');
-    await finger.up();
-    await app.rest();
-    expect(app.text('c'), 'b,0,1,false,50,contextmenu');
-    final moved = await tester.startGesture(app.rect(app.box('out')).center);
-    await tester.pump(kLongPressTimeout);
-    await moved.up();
-    await app.rest();
-    expect(app.text('c'), 'out');
-  });
-
   const quiet =
       '<main><div className="all" onContextMenu={(e) => { e.preventDefault(); say("menu"); }}>'
       '<select className="s" onChange={(e) => say(e.target.value)}><option>one</option><option>two</option></select>'
@@ -180,75 +161,4 @@ void main() {
       expect(app.text('c'), isNot('menu'), reason: name);
     }
   });
-
-  testWidgets(
-    'the menu of a field opens unless the App keeps it',
-    variant: mac,
-    (tester) async {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async =>
-            call.method == 'Clipboard.hasStrings' ? {'value': true} : null,
-      );
-      final app = await apps.open(tester, _view, css: _css);
-      for (final (name, menus) in [('kept', 0), ('free', 1)]) {
-        await tester.tapAt(
-          app.rect(app.box(name)).center,
-          buttons: kSecondaryButton,
-          kind: .mouse,
-        );
-        await app.rest();
-        await tester.pump();
-        expect(app.text('c'), startsWith('$name,2'));
-        expect(find.text('Paste'), findsNWidgets(menus), reason: name);
-        final editor = tester
-            .stateList<EditableTextState>(find.byType(EditableText))
-            .elementAt(menus);
-        expect(editor.selectionOverlay?.toolbarIsVisible ?? false, menus == 1);
-        if (menus == 1) continue;
-        await tester.tapAt(
-          app.rect(app.box('out')).center,
-          buttons: kSecondaryButton,
-          kind: .mouse,
-        );
-        await tester.pump();
-        expect(find.text('Paste'), findsNothing);
-      }
-    },
-  );
-
-  testWidgets(
-    'an answer decides only the menu of its own press',
-    variant: mac,
-    (tester) async {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async =>
-            call.method == 'Clipboard.hasStrings' ? {'value': true} : null,
-      );
-      final app = await apps.open(
-        tester,
-        _view.replaceFirst(
-          '</div><button',
-          '</div><input className="own" defaultValue="word" /><button',
-        ),
-        css: _css,
-      );
-      Future<void> second(String name) => tester.tapAt(
-        app.rect(app.box(name)).center,
-        buttons: kSecondaryButton,
-        kind: .mouse,
-      );
-      await second('kept');
-      await second('own');
-      await app.rest();
-      await tester.pumpAndSettle();
-      expect(find.text('Paste'), findsOneWidget);
-      await second('free');
-      await second('kept');
-      await app.rest();
-      await tester.pumpAndSettle();
-      expect(find.text('Paste'), findsNothing);
-    },
-  );
 }

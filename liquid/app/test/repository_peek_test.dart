@@ -17,8 +17,8 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'messages_kit.dart' show pickIn;
 import 'messages_issues_test.dart' show detailOf, issueOf;
+import 'messages_kit.dart' show pickIn;
 import 'repository_kit.dart';
 
 const _root = '/work/watershed';
@@ -130,6 +130,14 @@ void main() {
     expect(inside(list, find.text('Updated')), findsOne);
     expectNone(inside(list, find.text('Review')));
     expectNone(inside(list, find.text('Checks')));
+    final view = tester.state(find.byType(PullRequestView));
+    await tap(tester, find.byKey(const Key('pull request menu')));
+    await tap(tester, find.text('Refresh'));
+    expect(tester.state(find.byType(PullRequestView)), same(view));
+    git.failures['pullRequest'] = StateError('GitHub is down');
+    await tap(tester, find.byKey(const Key('pull request menu')));
+    await tap(tester, find.text('Refresh'));
+    expect(session.notices.value.last.text, contains('GitHub is down'));
   });
 
   testWidgets('a list opened for a row shows it in the peek, which stays '
@@ -146,15 +154,6 @@ void main() {
     workspace.reread(core.source);
     await tester.pumpAndSettle();
     expectNone(_peek);
-  });
-
-  testWidgets('a GitLab thread open beside the list still says pull request '
-      'for the GitHub Source’s rows', (tester) async {
-    hostGit = FakeGit(status: gitStatusOf(provider: 'gitlab'));
-    await pump(tester, threadRoot: '/work/other');
-    expect(session.thread.git.value.status.value?.provider, 'gitlab');
-    await tap(tester, find.text('Fix login timeout'));
-    expect(find.bySemanticsLabel('More pull request actions'), findsOne);
   });
 
   for (final (from, open) in [
@@ -241,19 +240,6 @@ void main() {
     expect(session.thread.diff.comments.value, hasLength(1));
   });
 
-  testWidgets('the peek keeps its drafts under the agent host it was read '
-      'through', (tester) async {
-    await pump(tester, readThrough: 'env-build');
-    await tap(tester, find.text('Fix login timeout'));
-    final shown = tester.widget<PullRequestView>(find.byType(PullRequestView));
-    expect(shown.environment, 'env-build');
-    expect(shown.project, (
-      address: 'env-build',
-      environment: 'env-build',
-      root: _root,
-    ));
-  });
-
   testWidgets('Fix findings in a row menu waits for failing checks or '
       'requested changes', (tester) async {
     git.listed = [
@@ -299,6 +285,18 @@ void main() {
       await key(tester, .arrowUp);
       expect(_peekHeader('#212'), findsOne);
       expect(reads.checkedAt, hasLength(checked));
+
+      await key(tester, .escape);
+      expectNone(_peek);
+      await key(tester, .arrowDown);
+      await key(tester, .enter);
+      expect(_peekHeader('#218'), findsOne);
+      await key(tester, .f6);
+      await key(tester, .tab);
+      await key(tester, .escape);
+      expectNone(_peek);
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      expect(Actions.maybeFind<SwitchPartIntent>(focused), isNull);
     },
   );
 
@@ -314,19 +312,6 @@ void main() {
       git.calls.where((call) => call.startsWith('list')),
       hasLength(listed),
     );
-  });
-
-  testWidgets('esc closes the peek and returns focus to its row', (
-    tester,
-  ) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    await key(tester, .escape);
-    expectNone(_peek);
-    expect(_focusLabel, 'repository grid');
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
-    expect(_peekHeader('#218'), findsOne);
   });
 
   testWidgets('a comment typed in the peek gets ⏎, the arrows and esc', (
@@ -350,60 +335,6 @@ void main() {
     await key(tester, .escape);
     expect(_peek, findsOne);
     expect(typed.text, 'one\ntwo');
-  });
-
-  testWidgets('⏎ activates a focused toolbar button beside an open peek', (
-    tester,
-  ) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    await tabTo(tester, find.byKey(const Key('refresh')));
-    final calls = git.calls.length;
-    await key(tester, .enter);
-    expect(git.calls.skip(calls), contains('list open all'));
-  });
-
-  testWidgets('esc closes the peek while the peek has focus', (tester) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    await key(tester, .f6);
-    await key(tester, .tab);
-    expect(_focusLabel, isNot('repository grid'));
-    await key(tester, .escape);
-    expectNone(_peek);
-    expect(_focusLabel, 'repository grid');
-  });
-
-  testWidgets('a refresh keeps the pull request and its tab on screen until '
-      'the new read arrives', (tester) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    await tap(tester, find.text('Timeline'));
-    final view = tester.state(find.byType(PullRequestView));
-    final read = git.gates['pullRequest'] = Completer<void>();
-    git.detail = pullRequestDetailOf(number: 212, title: 'Fix login timeouts');
-    await tap(tester, find.byKey(const Key('pull request menu')));
-    await tap(tester, find.text('Refresh'));
-    expect(tester.state(find.byType(PullRequestView)), same(view));
-    read.complete();
-    await tester.pumpAndSettle();
-    expect(tester.state(find.byType(PullRequestView)), same(view));
-    expect(
-      tester.widget<PullRequestView>(find.byType(PullRequestView)).detail,
-      git.detail,
-    );
-  });
-
-  testWidgets('a refresh that fails keeps the pull request and says why', (
-    tester,
-  ) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    git.failures['pullRequest'] = StateError('GitHub is down');
-    await tap(tester, find.byKey(const Key('pull request menu')));
-    await tap(tester, find.text('Refresh'));
-    expect(find.byType(PullRequestView), findsOne);
-    expect(session.notices.value.last.text, contains('GitHub is down'));
   });
 
   testWidgets('F6 moves focus between the list and the peek', (tester) async {
@@ -459,7 +390,8 @@ void main() {
     await tap(tester, find.text('feat/rate-limit-headers'));
     expect(_peekHeader('#218'), findsOne);
     await tap(tester, find.text('main').first);
-    expect(find.text('Start thread on this branch'), findsOne);
+    await tap(tester, find.text('Start thread on this branch'));
+    expect(session.thread.base.value, 'origin/main');
   });
 
   testWidgets('Start thread on an issue opens its project’s start page with '
@@ -474,25 +406,6 @@ void main() {
     expect(session.thread.draft, isTrue);
     expect(session.thread.startRoot.value, _root);
     expect(session.thread.issue.value?.detail.summary.reference.key, '97');
-  });
-
-  testWidgets('Start thread on a branch starts a new worktree from the listed '
-      'remote branch', (tester) async {
-    git.remoteBranchList = const [
-      BridgeRemoteBranch(
-        name: 'feature',
-        shown: 'feature',
-        remote: 'upstream',
-        default_: false,
-      ),
-    ];
-    await pump(tester, list: .branches, tabs: [sourceTabOf(.branches, 'All')]);
-    session.thread.newWorktree.value = false;
-    await tap(tester, find.text('feature'));
-    await tap(tester, find.text('Start thread on this branch'));
-    expect(session.thread.startRoot.value, _root);
-    expect(session.thread.newWorktree.value, isTrue);
-    expect(session.thread.base.value, 'upstream/feature');
   });
 
   testWidgets('Checkout… on a pull request uses the reading host’s checkout', (

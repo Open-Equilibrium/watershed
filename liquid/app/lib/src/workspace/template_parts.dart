@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
 import '../format.dart';
 import '../rust/api/templates.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
-import 'table_cells.dart';
-import 'table_tabs.dart';
 
 String _missing(BridgeMissing missing) => switch (missing) {
   .agent => 'an agent',
@@ -26,44 +23,18 @@ String _tables(List<BridgePreviewTable> tables) => [
       '${titled(table.name)} link to ${joinedWithAnd([...table.links.map(titled)])}.',
 ].join(' ');
 
-String _view(BridgePreviewView view) => switch (view) {
-  BridgePreviewView(layout: null, name: '', :final by?) => 'Chart by $by',
-  BridgePreviewView(layout: null, name: '') => 'Chart',
-  BridgePreviewView(layout: null, :final name) => name,
-  BridgePreviewView(:final layout?, :final name, :final by) =>
-    '${name.isEmpty ? layoutName(layout) : name}${by == null ? '' : ' by $by'}',
-};
+String _automations(List<String> automations) =>
+    '${automations.map(titled).join(', ')}. '
+    'Only you can switch ${automations.length == 1 ? 'it' : 'them'} on.';
 
-String _automations(
-  List<BridgePreviewAutomation> automations, {
-  required bool proposed,
-}) {
-  final names = '${automations.map((known) => titled(known.name)).join(', ')}.';
-  if (proposed) {
-    return '$names Only you can switch ${automations.length == 1 ? 'it' : 'them'} on.';
-  }
-  final needs = [
-    for (final known in automations)
-      if (known.missing.isNotEmpty)
-        automations.length == 1
-            ? 'Needs ${missingText(known.missing)}'
-            : '“${titled(known.name)}” needs ${missingText(known.missing)}',
-  ];
-  return needs.isEmpty
-      ? names
-      : '$names ${needs.join(', ')} before you can switch it on.';
-}
-
-class const TemplateParts(
-  final BridgeTemplatePreview preview, {
-  super.key,
-  final bool proposed = false,
-}) extends StatelessWidget {
+class const TemplateParts(final BridgeTemplatePreview preview, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final BridgeTemplatePreview(
       :pages,
       :tables,
+      :apps,
       :shared,
       :templates,
       :automations,
@@ -77,18 +48,18 @@ class const TemplateParts(
         ),
       if (tables.isNotEmpty)
         (LucideIcons.table, plural(tables.length, 'Table'), _tables(tables)),
+      if (apps.isNotEmpty)
+        (
+          LucideIcons.appWindow,
+          plural(apps.length, 'App'),
+          apps.map(titled).join(', '),
+        ),
       if (shared.isNotEmpty)
         (
           LucideIcons.link,
-          'The same ${shared.length == 1 ? 'Table' : 'Tables'}',
+          'Shared',
           '${shared.map(titled).join(', ')}. Nothing of '
               '${shared.length == 1 ? 'it' : 'them'} is copied.',
-        ),
-      if (!proposed && preview.views.isNotEmpty)
-        (
-          LucideIcons.kanban,
-          plural(preview.views.length, 'View'),
-          preview.views.map(_view).join(', '),
         ),
       if (templates.isNotEmpty)
         (
@@ -101,7 +72,7 @@ class const TemplateParts(
         (
           LucideIcons.zap,
           '${plural(automations.length, 'Automation')}, off',
-          _automations(automations, proposed: proposed),
+          _automations(automations),
         ),
     ];
     final ws = context.ws;
@@ -134,53 +105,6 @@ class const TemplateParts(
             ],
           ),
       ],
-    );
-  }
-}
-
-class const TemplateBoard(final List<BridgePreviewColumn> columns, {super.key})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return ExcludeSemantics(
-      child: SizedBox(
-        height: 138,
-        child: ListView.separated(
-          scrollDirection: .horizontal,
-          itemCount: columns.length,
-          separatorBuilder: (_, _) => const SizedBox(width: WsMetrics.space3),
-          itemBuilder: (context, index) => Container(
-            width: 134,
-            padding: const .all(WsMetrics.space2),
-            decoration: roundedBox(ws.subtle),
-            clipBehavior: .antiAlias,
-            child: OverflowBox(
-              alignment: .topCenter,
-              maxHeight: .infinity,
-              child: Column(
-                crossAxisAlignment: .stretch,
-                spacing: WsMetrics.space2,
-                children: [
-                  Align(
-                    alignment: .centerStart,
-                    child: OptionTag(columns[index].option),
-                  ),
-                  for (final card in columns[index].cards)
-                    Container(
-                      padding: const .symmetric(
-                        horizontal: WsMetrics.space3,
-                        vertical: WsMetrics.space2,
-                      ),
-                      decoration: roundedBox(ws.surface, border: ws.border),
-                      child: OneLine(titled(card), compactStyle(ws.text)),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

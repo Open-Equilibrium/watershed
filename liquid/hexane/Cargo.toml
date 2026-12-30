@@ -1,0 +1,15 @@
+[package]
+name = "hexane"
+description = "The published hexane with another store for the values of a document, for Automerge only (ADR-0409)."
+version = "1.0.0-alpha.6.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+published = { package = "hexane", version = "=1.0.0-alpha.6" }

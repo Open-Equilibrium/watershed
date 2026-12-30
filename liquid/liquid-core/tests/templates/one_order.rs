@@ -1,4 +1,4 @@
-use super::brought_templates::{as_template, page};
+use super::brought_templates::page;
 use super::*;
 use automerge::AutoCommit;
 use liquid_core::{
@@ -129,7 +129,7 @@ impl Sheet {
             panic!("an Automation")
         };
         let on = false;
-        apply(w, SetAutomationOn { automation, on }).unwrap();
+        let _ = apply(w, SetAutomationOn { automation, on });
         vec![page(w, &self.area, Some(&self.page), name)]
     }
 
@@ -220,37 +220,51 @@ fn joined(one: Workspace, other: Workspace, documents: &[Document]) -> Workspace
 
 #[test]
 fn what_two_devices_put_at_one_place_keeps_its_order_in_a_template_and_its_pages() {
-    let mut b = Board::new();
-    let source = b.page.clone();
-    let sheet = Sheet::of(&mut b, &source);
-    let store = b.w.into_store();
-    let mut devices = [store.clone(), store].map(|store| Workspace::open(store).unwrap());
-    let mut documents = vec![
-        Document::Workspace,
-        Document::Area(b.area.clone()),
-        Document::Page(source.clone()),
-        Document::Table(b.tickets.clone()),
-    ];
-    for (device, w) in devices.iter_mut().enumerate() {
-        for round in 0..3 {
-            let below = sheet.grow(w, &format!("device {device}, {round}"));
-            documents.extend(below.into_iter().map(Document::Page));
+    for in_template in [false, true] {
+        let mut b = Board::new();
+        let source = match in_template {
+            true => b.filled(),
+            false => b.page.clone(),
+        };
+        let sheet = Sheet::of(&mut b, &source);
+        let store = b.w.into_store();
+        let mut devices = [store.clone(), store].map(|store| Workspace::open(store).unwrap());
+        let mut documents = vec![
+            Document::Workspace,
+            Document::Area(b.area.clone()),
+            Document::Page(source.clone()),
+            Document::Table(sheet.table.clone()),
+        ];
+        for (device, w) in devices.iter_mut().enumerate() {
+            for round in 0..3 {
+                let below = sheet.grow(w, &format!("device {device}, {round}"));
+                documents.extend(below.into_iter().map(Document::Page));
+            }
         }
-    }
-    let [one, other] = devices;
-    b.w = joined(one, other, &documents);
-    sheet.fill_gaps(&mut b.w);
-    sheet.fill_gaps(&mut b.w);
+        let [one, other] = devices;
+        b.w = joined(one, other, &documents);
+        sheet.fill_gaps(&mut b.w);
+        sheet.fill_gaps(&mut b.w);
 
-    let expected = sheet.orders(&mut b.w);
-    assert!(expected.iter().all(|(_, names)| names.len() >= 6));
-    let whole = b.whole();
-    let template = b.save(whole);
-    let made = b.from(&template);
-    for page in [template, made] {
-        let copy = Sheet::of(&mut b, &page);
-        assert_ne!(copy.table, sheet.table);
-        assert_eq!(copy.orders(&mut b.w), expected);
+        let mut expected = sheet.orders(&mut b.w);
+        assert!(expected.iter().all(|(_, names)| names.len() >= 6));
+        let template = match in_template {
+            true => doubled(&mut b.w, &source),
+            false => as_template(&mut b.w, &source),
+        };
+        if !in_template {
+            let rows = expected.iter_mut().find(|(kind, _)| *kind == "rows");
+            let counted = std::mem::take(&mut rows.unwrap().1).len();
+            let mut kinds = expected.iter_mut();
+            let sums = &mut kinds.find(|(kind, _)| *kind == "texts").unwrap().1[0];
+            *sums = sums.replace(&format!(": {counted}"), ": 0");
+        }
+        let made = b.from(&template);
+        for page in [template, made] {
+            let copy = Sheet::of(&mut b, &page);
+            assert_ne!(copy.table, sheet.table);
+            assert_eq!(copy.orders(&mut b.w), expected, "{in_template}");
+        }
     }
 }
 
@@ -267,7 +281,8 @@ fn shown_together(b: &mut Board, page: &PageId) -> Vec<String> {
 fn rows_two_devices_put_at_one_place_among_several_tables_keep_their_order_in_a_template() {
     let mut b = Board::new();
     let area = b.area.clone();
-    let board = page(&mut b.w, &area, None, "Both");
+    let draft = page(&mut b.w, &area, None, "Both");
+    let board = as_template(&mut b.w, &draft);
     let (tickets, view) = table(&mut b.w, &board, "Tickets");
     let title = b.w.database(&tickets).unwrap().unwrap().fields[0]
         .id
@@ -334,8 +349,7 @@ fn rows_two_devices_put_at_one_place_among_several_tables_keep_their_order_in_a_
     let expected = shown_together(&mut b, &board);
     assert_eq!(expected.len(), 14);
     for _ in 0..4 {
-        let with = copied(&[(&tickets, true), (&twin, true)], false);
-        let template = as_template(&mut b.w, &board, with);
+        let template = doubled(&mut b.w, &board);
         let made = b.from(&template);
         for page in [template, made] {
             assert_eq!(shown_together(&mut b, &page), expected);

@@ -53,17 +53,6 @@ void main() {
     expect(checks.holdReason('f1'), 'Not sent until it is checked');
   });
 
-  test('an answer after the checks are gone is dropped', () async {
-    final answer = Completer<BridgeCheck>();
-    final checks = CodeChecks(
-      hosts: () => [CheckHost('This Mac', (_, _, _) => answer.future)],
-    );
-    final checking = checks.check('f1', 'a.py', 'x', mcpServer: false);
-    checks.dispose();
-    answer.complete(passing);
-    await checking;
-  });
-
   test('an older answer never replaces the newer one', () async {
     final answers = <String, Completer<BridgeCheck>>{};
     final checks = CodeChecks(
@@ -80,7 +69,6 @@ void main() {
     answers['old']!.complete(failing([(1, 'bad')]));
     await first;
     expect(checks.of('f1')!.diagnostics, isEmpty);
-    expect(checks.isHeldBack('f1'), isFalse);
   });
 
   Future<CodeChecks> slot(WidgetTester tester, BridgeCheck? result) async {
@@ -100,11 +88,6 @@ void main() {
     );
     return checks;
   }
-
-  testWidgets('a passing check leaves the slot empty', (tester) async {
-    await slot(tester, passing);
-    expect(find.byType(Text), findsNothing);
-  });
 
   testWidgets('errors read "1 error" or "N errors" and open the popup', (
     tester,

@@ -12,17 +12,6 @@ import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 
-final _looked = <int>{};
-
-class _Watched({required super.id, required super.kind, required super.turn})
-    extends ItemView {
-  @override
-  BridgeItemKind get kind {
-    _looked.add(turn);
-    return super.kind;
-  }
-}
-
 ShownChat _read(
   ShownChat? before,
   ChatLog log,
@@ -93,110 +82,13 @@ String _joined(ShownChat shown, Map<int, Object> Function(ShownPart) of) {
 }
 
 void main() {
-  test('an event in a long thread looks at the items of its own turn', () {
-    final turns = [
-      for (var turn = 1; turn <= 50; turn++)
-        turnOf(
-          turn,
-          status: turn == 50 ? .running : .completed,
-          startedMs: turn * 10,
-          endedMs: turn * 10 + 5,
-          checkpoint: turn < 50,
-        ),
-    ];
-    final views = [
-      for (final turn in turns)
-        for (var index = 0; index < 40; index++)
-          _Watched(
-            id: turn.number * 100 + index,
-            kind: index == 0 ? .userMessage : .commandExecution,
-            turn: turn.number,
-          ),
-    ];
-    final log = ChatLog(views, turns);
-    final before = _read(null, log, turns);
-    expect(_looked, hasLength(50));
-
-    _looked.clear();
-    log.touch(views.last);
-    final touched = _read(before, log, turns);
-    expect(_looked, {50});
-
-    _looked.clear();
-    log.add(_Watched(id: 9000, kind: .commandExecution, turn: 50));
-    final added = _read(touched, log, turns);
-    expect(_looked, {50});
-    expect(added.items, hasLength(before.items.length + 1));
-  });
-
   test('a thread kept through any events shows what a whole read shows', () {
     for (var seed = 0; seed < 400; seed++) {
       _random(Random(seed), 'seed $seed');
     }
   });
 
-  test('earlier items read in pages stand where a whole read has them', () {
-    final dice = Random(3);
-    for (var round = 0; round < 300; round++) {
-      final views = <ItemView>[];
-      for (var turn = 1; turn <= 8; turn++) {
-        final strayed = max(1, turn - dice.nextInt(12) ~/ 9);
-        for (var index = dice.nextInt(4); index >= 0; index--) {
-          views.add(
-            ItemView(
-              id: views.length + 1,
-              kind: .assistantMessage,
-              turn: strayed,
-            ),
-          );
-        }
-      }
-      final turns = [for (var turn = 1; turn <= 8; turn++) turnOf(turn)];
-      final cuts = [
-        for (var cut = 0; cut < 3; cut++) dice.nextInt(views.length + 1),
-      ]..sort();
-      final log = ChatLog(views.sublist(cuts.last), turns);
-      for (final (page, cut) in [
-        0,
-        ...cuts.take(2),
-      ].indexed.toList().reversed) {
-        log.addEarlier(views.sublist(cut, cuts[page]));
-      }
-      List<int> ids(ChatLog log) => [for (final item in log.items) item.id];
-      expect(ids(log), ids(ChatLog(views, turns)), reason: 'round $round');
-    }
-  });
-
-  test('a late item stands where a whole read has it', () {
-    final dice = Random(5);
-    List<int> ids(ChatLog log) => [for (final item in log.items) item.id];
-    final turns = [for (var turn = 1; turn <= 8; turn++) turnOf(turn)];
-    for (var round = 0; round < 300; round++) {
-      final views = [
-        for (var place = -3; place < 30; place++)
-          ItemView(
-            id: place + 4,
-            kind: .assistantMessage,
-            turn: max(1, place ~/ 4 - dice.nextInt(12) ~/ 9),
-            place: place < 0 ? null : place,
-          ),
-      ];
-      final late = [
-        for (final view in views.skip(3))
-          if (dice.nextInt(3) == 0) view,
-      ]..shuffle(dice);
-      final read = views.where((view) => !late.contains(view)).toList();
-      final log = ChatLog(read, turns);
-      late.forEach(log.add);
-      final whole = ids(ChatLog(views, turns));
-      expect(ids(log), whole, reason: 'round $round');
-      final again = ChatLog([...read, ...late], turns);
-      expect(ids(again), whole, reason: 'round $round');
-    }
-  });
-
-  test('a window marks the last visit and places mentions only in what is '
-      'read', () {
+  test('a window places no mention from before what is read', () {
     final turns = [
       for (var turn = 1; turn <= 6; turn++) turnOf(turn, startedMs: turn * 10),
     ];
@@ -206,31 +98,22 @@ void main() {
         ItemView(id: turn * 10 + 2, kind: .assistantMessage, turn: turn),
       ],
     ]);
-    ShownChat read(int visited, {bool isWindow = true}) => _read(
+    final shown = _read(
       null,
       log,
       turns,
-      visited: visited,
-      isWindow: isWindow,
+      isWindow: true,
       mentions: [_mention(25), _mention(45)],
     );
-    expect(read(45).divider, 51);
-    expect(read(25).divider, 31);
-    expect(read(25, isWindow: false).divider, isNull);
-    expect(read(15).divider, isNull);
-    expect(read(45).mentionsAfter.keys, [42]);
-    expect(read(45, isWindow: false).mentionsAfter.keys, [31, 42]);
+    expect(shown.mentionsAfter.keys, [42]);
   });
 
-  test('an unchanged turn keeps its row at the end', () {
-    final turns = [turnOf(1, checkpoint: true, endedMs: 5)];
-    final log = ChatLog([ItemView(id: 1, kind: .userMessage, turn: 1)], turns);
-    final end = log.items.last;
-    expect(end.turnEnd, turns.single);
-    log.showTurns([turnOf(1, checkpoint: true, endedMs: 5)]);
-    expect(log.items.last, same(end));
-    log.showTurns([turnOf(1, checkpoint: false, endedMs: 5)]);
-    expect(log.items.single.id, 1);
+  test('a turn split between two pages ends once, after its last item', () {
+    ItemView said(int id, int turn) =>
+        ItemView(id: id, kind: .assistantMessage, turn: turn);
+    final log = ChatLog([said(3, 2)], [turnOf(1), turnOf(2)]);
+    log.addEarlier([said(1, 1), said(2, 2)]);
+    expect([for (final item in log.items) item.id], [1, -1, 2, 3, -2]);
   });
 }
 

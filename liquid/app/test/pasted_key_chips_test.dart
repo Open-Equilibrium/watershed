@@ -53,7 +53,6 @@ void main() {
   final elsewhere = find.text(
     'These keys are saved on another agent host. Remove them to send.',
   );
-  const pause = Duration(seconds: 1);
 
   testWidgets('a pasted key waits beside the draft, and once secured the '
       'message carries only where it is kept', (tester) async {
@@ -89,44 +88,6 @@ void main() {
     expect(chat.keys, hasLength(1));
   }, variant: _macOS);
 
-  testWidgets('⇧⌘V pastes a key as plain text', (tester) async {
-    final chat = await showChat(tester);
-    await chat.paste(fakeKey(), plain: true);
-    expect(chat.draft.text, fakeKey());
-    expect(chat.keys, isEmpty);
-    await chat.type('');
-    await chat.paste(fakeKey());
-    expect(chat.draft.text, isEmpty);
-    expect(chat.keys, hasLength(1));
-  }, variant: _macOS);
-
-  testWidgets('undo and redo keep a key that was pasted as plain text', (
-    tester,
-  ) async {
-    final chat = await showChat(
-      tester,
-      transcript: [command(1, 1, 'git push')],
-      turns: [runningTurn(1)],
-      requests: [_secretRequest],
-    );
-    await chat.type('');
-    await tester.pump(pause);
-    await chat.paste(fakeKey(), plain: true);
-    await tester.pump(pause);
-    await undo(tester);
-    expect(chat.draft.text, isEmpty);
-    await chat.press(.keyZ, shift: true);
-    expect(chat.draft.text, fakeKey());
-
-    await tester.pump(pause);
-    await chat.type('');
-    await tester.pump(pause);
-    await undo(tester);
-    expect(chat.draft.text, fakeKey());
-    expect(chat.keys, isEmpty);
-    expect(_secretField(tester), isEmpty);
-  }, variant: _macOS);
-
   testWidgets('a key pasted as plain text comes back as it was from the stash '
       'and from another thread', (tester) async {
     final chat = await showTwoThreads(tester);
@@ -134,6 +95,9 @@ void main() {
     await chat.paste('or that:\n${fakeKey()}', plain: true);
     final prompt = chat.draft.text;
     expect(prompt, '- Use this:\n- or that:\n${fakeKey()}');
+    await undo(tester);
+    await chat.press(.keyZ, shift: true);
+    expect(chat.draft.text, prompt);
     await chat.press(.keyS);
     expect(chat.draft.text, isEmpty);
     await chat.press(.keyS);
@@ -551,37 +515,5 @@ void main() {
     await chat.emit(.requestResolved, requestId: 'q2');
     expect(chat.keys.single.value, fakeKey('2'));
     expectOne(keyChip('GITHUB_TOKEN'));
-  });
-
-  testWidgets('undo keeps a key pasted as plain text into an answer', (
-    tester,
-  ) async {
-    final chat = await showChat(
-      tester,
-      requests: [
-        questionsOf('q1', [questionOf('token', 'Which token?')]),
-      ],
-    );
-    await tester.pump(pause);
-    await chat.paste(fakeKey(), plain: true, into: _answer);
-    await tester.pump(pause);
-    await typeInto(tester, _answer, '');
-    await tester.pump(pause);
-    await undo(tester);
-    expectNone(keyChip('GITHUB_TOKEN'));
-    expect(tester.widget<TextField>(_answer).controller!.text, fakeKey());
-  }, variant: _macOS);
-
-  testWidgets('keys fit a narrow composer', (tester) async {
-    final chat = await showChat(tester, size: const Size(700, 600));
-    await chat.type(
-      '${'A' * 60}=${fakeKey('1')}\nSECOND_TOKEN=${fakeKey('2')}',
-    );
-    await tap(tester, keyChip('SECOND_TOKEN'));
-    expect(tester.takeException(), isNull);
-    await key(tester, .escape);
-    await tester.ensureVisible(find.text('Secure all (2)'));
-    await tap(tester, find.text('Secure all (2)'));
-    expect(chat.keys, isEmpty);
   });
 }

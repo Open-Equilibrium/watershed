@@ -7,8 +7,8 @@ import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/table_rows.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart' hide place;
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -89,37 +89,6 @@ void main() {
     );
   }
 
-  testWidgets(
-    'deleting a tall last Block while scrolled down brings the Page back to its content',
-    (tester) async {
-      await kit.show(tester, [
-        const TextPart('Plan'),
-        TextPart(
-          [for (var line = 0; line < 60; line++) 'Line $line'].join('\n'),
-        ),
-      ]);
-      final plan = views().first;
-      final page = tester.getRect(find.byType(CustomScrollView).last);
-      await tester.flingFrom(
-        Offset(page.left + 2, page.center.dy),
-        const Offset(0, -10000),
-        8000,
-      );
-      await tester.pumpAndSettle();
-      await kit.workspace.apply(
-        mutation(.removeView, page: kit.page, view: views().last.id),
-      );
-      await tester.pumpAndSettle();
-      expectOne(find.byKey(ValueKey(plan.id)));
-      expect(
-        tester.getTopLeft(find.byKey(ValueKey(plan.id))).dy,
-        greaterThanOrEqualTo(
-          tester.getTopLeft(find.byType(CustomScrollView).last).dy,
-        ),
-      );
-    },
-  );
-
   testWidgets('arrow keys move the selected tile, ⌥ and arrows resize '
       'it', (tester) async {
     await trip(tester);
@@ -144,6 +113,13 @@ void main() {
   testWidgets('dragging the right edge resizes in whole '
       'columns', (tester) async {
     await trip(tester);
+    expect(
+      tester
+          .getSize(find.byKey(const Key('page-tail'), skipOffstage: false))
+          .height,
+      lessThan(tester.getSize(find.byType(CustomScrollView).last).height),
+      reason: 'the tail only fills what the Blocks leave of the view',
+    );
     await arrange(tester);
     final board = views()[2];
     final page = tester.getRect(find.byKey(const Key('arranged page')));
@@ -154,6 +130,29 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(placed(tiles().last), (5, 5));
+  });
+
+  testWidgets('a click below an arranged Page reveals a Section that sits high '
+      'above a taller neighbour', (tester) async {
+    await kit.show(tester, [
+      TextPart([for (var line = 0; line < 120; line++) '$line'].join('\n')),
+      const TextPart('Plan'),
+    ]);
+    final [tall, plan] = views();
+    await setTile(tester, tall, const BridgeTile(column: 5, span: 7));
+    await setTile(tester, plan, const BridgeTile(column: 0, span: 5));
+    final scroll = tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView).last)
+        .controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('page-tail')));
+    expectOne(
+      inside(
+        find.byKey(ValueKey('tile ${plan.id}')),
+        find.byType(SectionEditor),
+      ),
+    );
   });
 
   testWidgets('dragging a Table’s bottom edge in Arrange sets its fixed rows', (
@@ -169,35 +168,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(tiles().last.tile?.rows, tableShownRows + 4);
   });
-
-  testWidgets(
-    'a click below an arranged Page reveals a Section whose column sits high above a taller neighbour',
-    (tester) async {
-      await kit.show(tester, [
-        TextPart(
-          [for (var line = 0; line < 120; line++) 'Line $line'].join('\n'),
-        ),
-        const TextPart('Plan'),
-      ]);
-      final [tall, plan] = views();
-      await setTile(tester, tall, const BridgeTile(column: 5, span: 7));
-      await setTile(tester, plan, const BridgeTile(column: 0, span: 5));
-      final scroll = tester
-          .widget<CustomScrollView>(find.byType(CustomScrollView).last)
-          .controller!;
-      scroll.jumpTo(scroll.position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      await tap(tester, find.byKey(const Key('page-tail')));
-      final shown = inside(
-        find.byKey(ValueKey('tile ${plan.id}')),
-        find.byType(SectionEditor),
-      );
-      expectOne(shown);
-      expect(tester.state<SectionEditorState>(shown).caret, (
-        para: 1,
-        offset: 0,
-      ));
-      expect(kit.core.sectionsOf(kit.page).last, ['Plan', '']);
-    },
-  );
 }

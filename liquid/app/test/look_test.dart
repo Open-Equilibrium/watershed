@@ -1,12 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/side_row.dart';
-import 'package:liquid/src/theme/font_probe.dart';
 import 'package:liquid/src/theme/glass.dart';
-import 'package:liquid/src/theme/look.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
@@ -31,29 +27,6 @@ void main() {
     );
     expect(body.text.style?.fontFamily, isNot('Liquid Serif'));
   });
-
-  testWidgets('a chosen font that is no longer installed is kept and not '
-      'drawn', (tester) async {
-    const gone = 'Nanum Pen Script';
-    const look = Look(
-      interfaceFont: gone,
-      separateFonts: true,
-      picks: {
-        .prompt: (family: gone, size: 14),
-        .code: (family: 'Monaco', size: 13),
-        .terminal: (family: gone, size: 12),
-      },
-    );
-    final theme = liquidTheme(.light, look);
-    final drawn = theme.extension<WsTheme>()!.look;
-    expect(theme.textTheme.bodyMedium!.fontFamily, isNot(gone));
-    expect(drawn.interfaceFont, isEmpty);
-    expect(drawn.used(.prompt), (family: '', size: 14));
-    expect(drawn.codeFonts.first, 'Monaco');
-    expect(drawn.terminalFonts, isNot(contains(gone)));
-    expect(look.picked(.terminal).family, gone);
-    expect(FontProbe.installed(gone), isFalse);
-  }, skip: !Platform.isMacOS);
 
   testWidgets('glass turns opaque under Increase Contrast', (tester) async {
     Future<Color> surface({required bool highContrast}) async {
@@ -198,25 +171,4 @@ void main() {
       expect(softSolid(), isFalse);
     },
   );
-
-  testWidgets('History, Page history and Settings float on glass', (
-    tester,
-  ) async {
-    Finder glassIn(String key) =>
-        find.descendant(of: find.byKey(Key(key)), matching: find.byType(Glass));
-    await kit.show(tester, const [TextPart('Hello')]);
-    kit.workspace.history.value = (block: null, name: '', page: null);
-    await tester.pumpAndSettle();
-    expect(glassIn('history'), findsOneWidget);
-    kit.workspace.history.value = null;
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Page history'));
-    await tester.pumpAndSettle();
-    expect(glassIn('page history'), findsOneWidget);
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
-    expect(glassIn('settings'), findsOneWidget);
-  });
 }

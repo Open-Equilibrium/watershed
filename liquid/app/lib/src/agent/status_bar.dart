@@ -37,6 +37,8 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
   void _toggle() {
     if (_list.isShowing) return _list.hide();
     _list.show();
+    widget.state.noticeRead();
+    if (widget.state.notice.value?.until != null) _fadeLater();
     afterBuild(() {
       if (_list.isShowing) _listFocus.requestFocus();
     });
@@ -59,9 +61,13 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
   void _noticed() {
     _fade?.cancel();
     final notice = widget.state.notice.value;
-    if (notice == null || notice.level == .error) return;
-    _fade = Timer(noticeFade, widget.state.dismissNotice);
+    if (notice == null || notice.level == .error || notice.until != null) {
+      return;
+    }
+    _fadeLater();
   }
+
+  void _fadeLater() => _fade = Timer(noticeFade, widget.state.dismissNotice);
 
   void _asked() {
     if (widget.state.thread.request.value != null) _list.hide();
@@ -100,102 +106,109 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
           final more = state.notices.value.length - 1;
           return Row(
             children: [
-              Flexible(
-                child: CompositedTransformTarget(
-                  link: _anchor,
-                  child: OverlayPortal(
-                    controller: _list,
-                    overlayChildBuilder: (context) => TapRegion(
-                      groupId: _list,
-                      onTapOutside: (_) => _list.hide(),
-                      child: _NoticeList(
-                        state: state,
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: CompositedTransformTarget(
                         link: _anchor,
-                        focus: _listFocus,
-                        onClose: _list.hide,
-                      ),
-                    ),
-                    child: TapRegion(
-                      groupId: _list,
-                      child: InkWell(
-                        onTap: _toggle,
-                        child: Row(
-                          mainAxisSize: .min,
-                          children: [
-                            if (notice != null) ...[
-                              Icon(
-                                _mark(notice.level),
-                                size: 13,
-                                color: _tone(context, notice.level),
-                              ),
-                              const SizedBox(width: WsMetrics.space2),
-                            ],
-                            Flexible(
-                              child: Text(
-                                notice?.text ?? cells ?? '● $label',
-                                key: const Key('status'),
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: text.copyWith(
-                                  color: notice == null
-                                      ? (cells == null ? color : ws.textMuted)
-                                      : _tone(context, notice.level),
-                                ),
+                        child: OverlayPortal(
+                          controller: _list,
+                          overlayChildBuilder: (context) => TapRegion(
+                            groupId: _list,
+                            onTapOutside: (_) => _list.hide(),
+                            child: _NoticeList(
+                              state: state,
+                              link: _anchor,
+                              focus: _listFocus,
+                              onClose: _list.hide,
+                            ),
+                          ),
+                          child: TapRegion(
+                            groupId: _list,
+                            child: InkWell(
+                              onTap: _toggle,
+                              child: Row(
+                                mainAxisSize: .min,
+                                children: [
+                                  if (notice != null) ...[
+                                    Icon(
+                                      _mark(notice.level),
+                                      size: 13,
+                                      color: _tone(context, notice.level),
+                                    ),
+                                    const SizedBox(width: WsMetrics.space2),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      notice?.text ?? cells ?? '● $label',
+                                      key: const Key('status'),
+                                      maxLines: 1,
+                                      overflow: .ellipsis,
+                                      style: text.copyWith(
+                                        color: notice == null
+                                            ? (cells == null
+                                                  ? color
+                                                  : ws.textMuted)
+                                            : _tone(context, notice.level),
+                                      ),
+                                    ),
+                                  ),
+                                  if (notice != null && more > 0) ...[
+                                    const SizedBox(width: WsMetrics.space2),
+                                    Text(
+                                      '· $more more',
+                                      style: text.copyWith(color: ws.textFaint),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
-                            if (notice != null && more > 0) ...[
-                              const SizedBox(width: WsMetrics.space2),
-                              Text(
-                                '· $more more',
-                                style: text.copyWith(color: ws.textFaint),
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    if (working?.cancel case final cancel?) ...[
+                      const SizedBox(width: WsMetrics.space3),
+                      InkWell(
+                        key: const Key('status cancel'),
+                        onTap: cancel,
+                        child: Text(
+                          'Cancel',
+                          style: text.copyWith(color: context.ws.accent),
+                        ),
+                      ),
+                    ],
+                    if (notice?.undo case final undo?) ...[
+                      const SizedBox(width: WsMetrics.space3),
+                      InkWell(
+                        key: const Key('status undo'),
+                        onTap: undo,
+                        child: Text(
+                          notice?.until == null ? 'Undo ⌘Z' : 'Undo',
+                          style: text.copyWith(color: context.ws.accent),
+                        ),
+                      ),
+                    ],
+                    if (notice?.open case final open?) ...[
+                      const SizedBox(width: WsMetrics.space3),
+                      InkWell(
+                        key: const Key('status open'),
+                        onTap: open,
+                        child: Text(
+                          notice?.openLabel ?? 'Open',
+                          style: text.copyWith(color: context.ws.accent),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: WsMetrics.space6),
+                    Text(
+                      '${formatTokens(totals.input)} in · ${formatTokens(totals.output)} out',
+                      style: text,
+                    ),
+                  ],
                 ),
               ),
-              if (working?.cancel case final cancel?) ...[
-                const SizedBox(width: WsMetrics.space3),
-                InkWell(
-                  key: const Key('status cancel'),
-                  onTap: cancel,
-                  child: Text(
-                    'Cancel',
-                    style: text.copyWith(color: context.ws.accent),
-                  ),
-                ),
-              ],
-              if (notice?.undo case final undo?) ...[
-                const SizedBox(width: WsMetrics.space3),
-                InkWell(
-                  key: const Key('status undo'),
-                  onTap: undo,
-                  child: Text(
-                    'Undo ⌘Z',
-                    style: text.copyWith(color: context.ws.accent),
-                  ),
-                ),
-              ],
-              if (notice?.open case final open?) ...[
-                const SizedBox(width: WsMetrics.space3),
-                InkWell(
-                  key: const Key('status open'),
-                  onTap: open,
-                  child: Text(
-                    notice?.openLabel ?? 'Open',
-                    style: text.copyWith(color: context.ws.accent),
-                  ),
-                ),
-              ],
-              const SizedBox(width: WsMetrics.space6),
-              Text(
-                '${formatTokens(totals.input)} in · ${formatTokens(totals.output)} out',
-                style: text,
-              ),
-              const Spacer(),
               if (ShortcutReveal.shown(context))
                 Text(widget.keys, style: text.copyWith(color: ws.textFaint)),
             ],
@@ -228,7 +241,10 @@ class const _NoticeList({
 }
 
 class _NoticeListState() extends State<_NoticeList> {
-  Notice? _open;
+  late Notice? _open = switch (widget.state.notice.value) {
+    final shown? when shown.until != null => shown,
+    _ => null,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -348,6 +364,15 @@ class _NoticeListState() extends State<_NoticeList> {
                                           context,
                                         ).copyWith(fontSize: WsMetrics.fsSmall),
                                       ),
+                                      if (notice case Notice(
+                                        until: _?,
+                                        :final undo?,
+                                      ))
+                                        GhostButton(
+                                          label: 'Undo',
+                                          focusable: true,
+                                          onPressed: undo,
+                                        ),
                                       if (notice.open case final open?)
                                         GhostButton(
                                           label: notice.openLabel ?? 'Open',
