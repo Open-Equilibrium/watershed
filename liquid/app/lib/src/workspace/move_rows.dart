@@ -114,7 +114,7 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
   late String _to = widget.first;
   _Loaded? _loaded;
   String? _problem;
-  final _chosen = <String, BridgeFieldMove>{};
+  var _chosen = <String, BridgeFieldMove>{};
   var _along = true;
   int _reads = 0;
   @override
@@ -149,11 +149,7 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
           offer: offer,
           numbered: database?.fields.any((field) => field.kind == .id) ?? false,
         );
-        _chosen
-          ..clear()
-          ..addAll({
-            for (final field in offer.fields) field.how.field: field.how,
-          });
+        _chosen = {for (final f in offer.fields) f.how.field: f.how};
       });
     } on Object catch (error) {
       if (mounted && read == _reads) setState(() => _problem = '$error');
@@ -171,15 +167,13 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
     await _read();
   }
 
-  void _choose(BridgeOfferedField field, BridgeFieldMove how) => setState(() {
+  void _choose(BridgeFieldMove how) => setState(() {
     if (how.into case final into?) {
-      for (final other in _chosen.values.toList()) {
-        if (other.into == into) {
-          _chosen[other.field] = _plain(other.field, .page);
-        }
-      }
+      _chosen.updateAll(
+        (id, other) => other.into == into ? _plain(id, .page) : other,
+      );
     }
-    _chosen[field.how.field] = how;
+    _chosen[how.field] = how;
   });
 
   void _close() => Navigator.of(context).pop();
@@ -193,14 +187,13 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
         table: widget.from,
         rows: widget.rows,
         to: _to,
-        moves: [for (final field in loaded.offer.fields) _howOf(field)],
+        moves: [
+          for (final f in loaded.offer.fields) _chosen[f.how.field] ?? f.how,
+        ],
         apart: loaded.offer.entersArea != null && !_along,
       ),
     );
   }
-
-  BridgeFieldMove _howOf(BridgeOfferedField field) =>
-      _chosen[field.how.field] ?? field.how;
 
   @override
   Widget build(BuildContext context) => framedDialog(
@@ -427,8 +420,8 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
 
   Widget _choice(BuildContext context, BridgeOfferedField field) {
     final ws = context.ws;
-    final how = _howOf(field);
     final id = field.how.field;
+    final how = _chosen[id] ?? field.how;
     final name = titled(field.name);
     final landing = field.into
         .where((landing) => how.how == .into && landing.field == how.into)
@@ -440,9 +433,6 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
       .page => (LucideIcons.fileText, _intoPage),
       .leaveOut => (LucideIcons.x, 'Leave out'),
     };
-    final BridgeLanding(:left, :lost) =
-        landing ??
-        const BridgeLanding(field: '', name: '', shown: '', left: '', lost: 0);
     return Column(
       crossAxisAlignment: .start,
       mainAxisSize: .min,
@@ -456,7 +446,7 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
                   checked: choice.how == how.how && choice.into == how.into,
                   onTap: () {
                     close();
-                    _choose(field, choice);
+                    _choose(choice);
                   },
                 );
             return Menu(
@@ -494,7 +484,8 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
             ],
           ),
         ),
-        if (lost > 0) _lost(context, left, lost),
+        if (landing case BridgeLanding(:final left, :final lost) when lost > 0)
+          _lost(context, left, lost),
       ],
     );
   }
