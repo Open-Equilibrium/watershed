@@ -301,6 +301,23 @@ pub(super) fn at_rest(
     Ok(rests.then_some(followed))
 }
 
+pub(super) fn besides_open(
+    seen: &[Value],
+    now: &[Value],
+    pending: &[Unreverted],
+) -> Result<Vec<Value>, String> {
+    let mut open = Vec::new();
+    for pending in pending {
+        open.extend(routine_of(&pending.change)?);
+    }
+    let is_open = |task: &&Value| open.iter().any(|open| open["id"] == task["id"]);
+    let settled = now.iter().filter(|task| !is_open(task));
+    Ok(settled
+        .chain(seen.iter().filter(is_open))
+        .cloned()
+        .collect())
+}
+
 pub(super) async fn reviewed(shared: &Shared, agent: &Agent) -> Result<bool, String> {
     let pending = !agents::unreverted(&shared.store.db(), &agent.id)?.is_empty();
     if arrival::open(&shared.store.db(), &agent.id)? {
@@ -368,6 +385,7 @@ pub(super) fn take_back_without_thread(shared: &Shared, agent: &Agent) -> Result
         };
         *listed = baseline(last, &held).routines;
     });
+    agents::forget_noticed(&shared.store.db(), &agent.id)?;
     agents::set_unreverted(&shared.store.db(), &agent.id, &[])?;
     announce(shared);
     Ok(())
@@ -384,15 +402,15 @@ pub(super) async fn notice(
         return Ok(());
     }
     let mut seen = agents::seen(&shared.store.db(), &agent.id)?;
+    let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
     if at_rest(&shared.store, &shared.agents, &agent.id, thread.id())?.is_some() {
-        seen.routines.clone_from(&now.routines);
+        seen.routines = besides_open(&seen.routines, &now.routines, &pending)?;
     } else {
         seen.routines.retain(|task| {
             !agents::expired(task, crate::store::now_ms())
                 || now.routines.iter().any(|now| now["id"] == task["id"])
         });
     }
-    let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
     let routine = turn.is_none() || unreviewed_run(shared, agent, thread)?;
     let mut review = review(agent, &seen, &now, &pending, routine, turn)?;
     let ceiling = thread
@@ -401,6 +419,7 @@ pub(super) async fn notice(
         .ok_or("Unknown thread permissions.");
     let mut failures = Vec::new();
     let mut held = Vec::new();
+    let mut open = Vec::new();
     if !review.held.is_empty() {
         cap(&mut review.held, &pending, ceiling?)?;
         let taken = persist(shared, agent, &mut review.held);
@@ -418,16 +437,26 @@ pub(super) async fn notice(
                     restore(shared, agent, Some(thread), id, kind, &after, &mut target).await
             {
                 failures.push(format!("Change {id}: {error}"));
+                if kind != AgentChangeKind::Instructions {
+                    open.push(pending.clone());
+                    continue;
+                }
             }
             held.push((kind, target, after));
         }
     }
-    if !failures.is_empty() {
+    if failures.len() > open.len() {
         announce(shared);
         return Err(failures.join(" "));
     }
-    let kept: Vec<_> = review.kept.into_iter().chain(review.beside).collect();
-    let changed = !held.is_empty() || !kept.is_empty();
+    let mut beside = Vec::new();
+    for change in review.beside {
+        if pending_for(&open, &change)?.is_none() {
+            beside.push(change);
+        }
+    }
+    let kept: Vec<_> = review.kept.into_iter().chain(beside).collect();
+    let changed = !held.is_empty() || !kept.is_empty() || !open.is_empty();
     for change in kept {
         if let (AgentChangeKind::Name, Some(name)) = (change.0, &change.2) {
             if agents::rename(&shared.store.db(), &agent.id, name).is_err() {
@@ -447,12 +476,19 @@ pub(super) async fn notice(
     if changed {
         announce(shared);
     }
+    let mut now = baseline(now, &held);
+    now.routines = besides_open(&seen.routines, &now.routines, &open)?;
     let mut db = shared.store.db();
     let tx = db.transaction().map_err(failed)?;
-    agents::set_seen(&tx, &agent.id, &baseline(now, &held))?;
+    agents::set_seen(&tx, &agent.id, &now)?;
     agents::note(&tx, &agent.id, thread.id(), turn)?;
-    agents::set_unreverted(&tx, &agent.id, &[])?;
-    tx.commit().map_err(failed)
+    agents::set_unreverted(&tx, &agent.id, &open)?;
+    tx.commit().map_err(failed)?;
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join(" "))
+    }
 }
 
 fn baseline(mut now: Snapshot, held: &[Found]) -> Snapshot {

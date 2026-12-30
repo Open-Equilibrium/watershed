@@ -597,15 +597,13 @@ async fn a_run_that_a_restart_cuts_off_is_reviewed_although_a_message_waits() {
     assert!(changes.iter().all(|change| change.held), "{changes:?}");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_routine_t3_has_again_is_recorded_after_a_restart_and_a_persons_edit_then_stays() {
-    let (_dir, service, home, direct, project, agent) = with_a_task_from_t3(true).await;
+async fn with_an_unrecorded_return() -> (tempdir::Dir, Service, PathBuf, Agent, &'static str) {
+    let (dir, service, home, direct, project, agent) = with_a_task_from_t3(true).await;
     let thread = project.open(&agent.thread).await.unwrap();
     let liquid = direct.clone().for_liquid();
     routine_added(&liquid, "remover", "remover", "instruct-and-remove-task").await;
-    let store = handoff::store(&home, ".");
     let cut = "UPDATE OF seen_routines ON agent_profile";
-    handoff::refuse(&store, cut, "cut");
+    handoff::refuse(&handoff::store(&home, "."), cut, "cut");
     let removed = task_with(&home, "title", "Outside").await.unwrap();
     run_live(&thread, "remover").await.unwrap();
     wait(&thread, completed(2)).await;
@@ -614,10 +612,83 @@ async fn a_routine_t3_has_again_is_recorded_after_a_restart_and_a_persons_edit_t
         (again["createdAt"] != removed["createdAt"]).then_some(())
     })
     .await;
+    (dir, service, home, agent, cut)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_returned_routine_a_person_edited_does_not_hold_edits_of_the_others() {
+    others_stay_a_persons(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_foreign_task_in_place_of_a_routine_does_not_hold_edits_of_the_others() {
+    others_stay_a_persons(true).await;
+}
+
+async fn others_stay_a_persons(foreign: bool) {
+    let (_dir, service, home, agent, cut) = with_an_unrecorded_return().await;
     service.stop().await;
+    let store = handoff::store(&home, ".");
+    let (_service, direct) = start_service(&home).await;
+    let mut outside = task_with(&home, "title", "Outside").await.unwrap();
+    let id = json!({"id": outside["id"]});
+    outside["prompt"] = json!("Written by somebody else.");
+    if foreign {
+        outside.as_object_mut().unwrap().remove("createdAt");
+        t3_call(&home, "scheduledTasks.delete", id.clone()).await;
+    }
+    t3_call(&home, "scheduledTasks.upsert", outside).await;
+    handoff::allow(&store, cut);
+    let compared = async |turn: u64| {
+        let expected = json!([agent.thread, turn]).to_string();
+        settle("the run counts as compared", async || {
+            let sql = "SELECT noticed FROM agent_profile";
+            let noticed: Option<String> = store.query_row(sql, [], |row| row.get(0)).ok()?;
+            (noticed? == expected).then_some(())
+        })
+        .await;
+    };
+    compared(2).await;
+
+    let mut own = task_with(&home, "id", "own").await.unwrap();
+    own["prompt"] = json!("append x");
+    t3_call(&home, "scheduledTasks.upsert", own).await;
+    settle("the edit is observed", async || {
+        let seen = agents::baseline_tasks(&home);
+        let edited = |task: &serde_json::Value| task["prompt"] == "append x";
+        seen.iter().any(edited).then_some(())
+    })
+    .await;
+    let project = direct.project(Path::new(&agent.root)).await.unwrap();
+    let thread = project.open(&agent.thread).await.unwrap();
+    run_live(&thread, "own").await.unwrap();
+    wait(&thread, completed(3)).await;
+    compared(3).await;
+    let own = task_with(&home, "id", "own").await.unwrap();
+    assert_eq!(own["prompt"], "append x");
+    let outside = task_with(&home, "title", "Outside").await.unwrap();
+    assert_eq!(outside["prompt"], "Written by somebody else.");
+    assert_eq!(handoff::count(&store, "agent_unreverted"), 1);
+
+    t3_call(&home, "scheduledTasks.delete", id).await;
+    settle("the removed routine is back", async || {
+        let back = task_with(&home, "title", "Outside").await?;
+        let ended = handoff::count(&store, "agent_unreverted") == 0;
+        (ended && back["prompt"] == "instruct").then_some(())
+    })
+    .await;
+    let changes = direct.agent_changes("news-bot").await.unwrap();
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    assert!(changes.iter().all(|change| change.held), "{changes:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_t3_has_again_is_recorded_after_a_restart_and_a_persons_edit_then_stays() {
+    let (_dir, service, home, agent, cut) = with_an_unrecorded_return().await;
+    service.stop().await;
+    let store = handoff::store(&home, ".");
     handoff::allow(&store, cut);
     let (service, direct_again) = start_service(&home).await;
-    drop((liquid, direct));
     settle("the review ends", async || {
         let changes = direct_again.agent_changes("news-bot").await.ok()?;
         let open = handoff::count(&store, "agent_unreverted");
