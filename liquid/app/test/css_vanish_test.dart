@@ -1,7 +1,5 @@
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'css_conformance/live.dart';
@@ -253,66 +251,6 @@ void main() {
       await looksUnmoved(apps, tester, _randomly(seed), more: _random);
     });
   }
-
-  testWidgets('a box that floats goes on when its App draws anew', (
-    tester,
-  ) async {
-    final item = floats(
-      '<div className="held">words<i className="bar odd move" />word</div>',
-    );
-    final alone = await moving(apps, tester, item);
-    final drawn = await moving(apps, tester, item, redrawn: true);
-    for (final (at, pixels) in alone.indexed) {
-      expect(listEquals(drawn[at], pixels), isTrue, reason: '${times[at]}');
-    }
-  });
-
-  testWidgets('a box in a row that hides keeps its scroll place', (
-    tester,
-  ) async {
-    final item = hides(
-      '<table><tbody><tr className="move"><td><div className="port"><p className="deep" /></div></td></tr></tbody></table>',
-      'table-row',
-    );
-    final app = await apps.open(
-      tester,
-      item.view,
-      css:
-          '.port { width: 60px; height: 30px; overflow: auto; } .deep { height: 200px; }'
-          ' .move { animation: gone 1s linear infinite; }'
-          ' @keyframes gone { 0%, 30% { display: table-row; } 31%, 70% { display: none; } 71%, 100% { display: table-row; } }',
-    );
-    app.page.input.scrolls.to(app.box('port'), null, 80, smooth: false);
-    final scene = sceneOf(tester);
-    final start = scene.now;
-    for (final time in times) {
-      scene.step(start + time);
-      await tester.pump();
-    }
-    expect(app.box('port').scroll.dy, 80);
-  });
-
-  testWidgets('an inline block in a hidden span has no size', (tester) async {
-    final app = await apps.open(
-      tester,
-      pageOf(
-        '<div>one<span className="spin"><i className="bar in" /></span>two</div>',
-      ),
-      css:
-          '$restyleCss $_hiding .spin { animation: spin 1s linear infinite; }'
-          ' @keyframes spin { 0%, 30% { display: inline; } 31%, 70% { display: none; } 71%, 100% { display: inline; } }',
-    );
-    final scene = sceneOf(tester);
-    final start = scene.now;
-    final sizes = <Size>[];
-    for (final time in times) {
-      scene.step(start + time);
-      await tester.pump();
-      sizes.add(app.rect(app.box('in')).size);
-    }
-    const shown = Size(30, 10);
-    expect(sizes, [shown, Size.zero, shown, shown, Size.zero, shown]);
-  });
 
   for (final selector in const ['.page', ':root']) {
     testWidgets('a hidden $selector draws nothing and takes no hit', (

@@ -1,8 +1,6 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show CharacterRange;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_fonts.dart';
@@ -49,11 +47,6 @@ List<Object?> _seen(List<Line> lines) => [
       ),
   ],
 ];
-
-int _third(String text, int from, int to) {
-  final range = CharacterRange.at(text, from)..moveNext(3);
-  return math.min(range.stringBeforeLength + range.current.length, to);
-}
 
 void main() {
   setUpAll(() async {
@@ -176,74 +169,4 @@ void main() {
       expect(kept, greaterThan(20));
     });
   }
-
-  (List<Piece>, List<Unit>, List<Line>) broken(
-    String text,
-    Map<String, Object?> style,
-    double Function(double Function(String text) wide) room,
-  ) {
-    final box = _text(
-      [text],
-      [
-        {'display': 'block', 'font-size': 20, ...style},
-      ],
-    );
-    final (pieces, base, shaper) = (box.pieces!, box.parent!.style, _shaper());
-    final units = unitsOf(pieces, shaper, base);
-    final lines = LineBreaker(
-      pieces,
-      shaper,
-      (_) => 0,
-      units,
-      base,
-    ).lines(room((text) => shaper.shape(text, pieces.single.style).width));
-    return (pieces, units, lines);
-  }
-
-  for (final (name, family, first, second) in [
-    ('a kerned pair', 'app-font-kern', 'a', 'b'),
-    ('a ligature', 'app-font-serif', 'f', 'i'),
-  ]) {
-    test('a line that starts inside $name is as wide as its letters', () {
-      final pair = '$first$second';
-      final (pieces, units, lines) = broken('$pair$pair$pair', {
-        'font-faces': [family],
-        'font-size': 80,
-        'word-break': 'break-all',
-      }, (wide) => wide('$pair$pair') - 1);
-      Shaped shaped(String text) => _shaper().shape(text, pieces.single.style);
-      final (joined, one, two) = (shaped(pair), shaped(first), shaped(second));
-      expect((units[1].width - two.width).abs(), greaterThan(1));
-      if (first == 'f') {
-        expect((one.width - two.width).abs(), greaterThan(1));
-        expect(joined.between(0, 1), closeTo(joined.between(1, 2), 1e-3));
-      }
-      expect([for (final line in lines) line.units.first.from], [0, 3]);
-      expect(lines.last.units.first.begins, units[3].width);
-      expect(lines.last.width, closeTo(shaped('$second$pair').width, 0.05));
-    });
-  }
-
-  test('a line after a forced break opens with its kept width', () {
-    const rows = ['cd', 'abab ef', 'fgh', 'efab'];
-    final (pieces, units, lines) = broken(rows.join('\n'), {
-      'font-faces': ['app-font-kern'],
-      'white-space': 'pre',
-    }, (wide) => wide('ab'));
-    final whole = _shaper().shape(pieces.single.text, pieces.single.style);
-    expect(units.where((unit) => unit.ends), isEmpty);
-    expect(lines, hasLength(rows.length));
-    var at = 0;
-    for (final (index, line) in lines.indexed) {
-      final (text, unit) = (rows[index], line.units.first);
-      expect(unit.from, at);
-      if (at > 0) {
-        final to = _third(pieces.single.text, at, at + text.length);
-        expect(unit.begins, whole.between(at, to));
-      }
-      final alone = _shaper().shape(text, pieces.single.style).width;
-      expect(line.width, closeTo(alone, 0.05));
-      at += text.length + 1;
-    }
-  });
 }

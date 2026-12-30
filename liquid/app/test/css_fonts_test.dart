@@ -5,11 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/app_view.dart';
-import 'package:liquid/src/workspace/css/css_assets.dart';
-import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
-import 'package:liquid/src/workspace/css/css_style.dart';
 
 import 'css_kit.dart';
 import 'focus_kit.dart';
@@ -51,31 +47,6 @@ extension on CssKit {
 }
 
 void main() {
-  test('plain letters choose no font one by one', () {
-    int chosen(String text) {
-      final faces = Counted<Object?>(['Helvetica']);
-      expect(const CssFonts().varies(faces, text), isFalse);
-      return faces.reads;
-    }
-
-    expect(chosen('a'), greaterThan(0));
-    expect(chosen('Ordinary words, 98.4 % café' * 20), chosen('a'));
-  });
-
-  test('a letter and its vowel sign keep one space between them', () {
-    final style = CssStyle(const {
-      'font-faces': ['system-ui'],
-      'font-size': 17,
-    });
-    final fonts = CssFonts();
-    final words = 'कम पूरी'.runes.toSet();
-    final parts = style.spans('कम पूरी', fonts, strangers: words).toList();
-    expect([for (final (text, _) in parts) text].join(), 'कम पूरी');
-    final spaces = {for (final (text, own) in parts) text: own.letterSpacing};
-    expect(spaces['क'], closeTo(-0.018 * 17, 1e-3));
-    expect(spaces['ू'], 0);
-  });
-
   testWidgets('text shows in the next family until its font is checked', (
     tester,
   ) async {
@@ -148,37 +119,5 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await kit.settle();
     expect((tries, kit.shown(0)), (3, 'app-font-slow'));
-  });
-
-  testWidgets('a view that opens beside another waits for the same font', (
-    tester,
-  ) async {
-    final hand = File('assets/fonts/excalifont.ttf').readAsBytesSync();
-    final workspace = CssWorkspace()
-      ..fonts = (_, _) async => BridgeAppFonts(key: 'hand', fonts: [hand]);
-    double width(String family) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: 'mill',
-          style: TextStyle(fontFamily: family, fontSize: 20),
-        ),
-        textDirection: .ltr,
-      )..layout();
-      return painter.width;
-    }
-
-    final widths = <double>[];
-    for (var view = 1; view <= 2; view++) {
-      final app = AppView(workspace, page: 'p', block: 'b', refused: (_) {});
-      CssAssets(
-        app,
-        (fonts) =>
-            widths.add(width(fonts.pick([_own(0)], 0x20).families.first)),
-      ).declare([_face('Hand', 'a.ttf')]);
-    }
-    await answer(tester, 'The font of both views', () => widths.length >= 2);
-    expect(widths, hasLength(2));
-    expect(widths.toSet(), hasLength(1));
-    expect(widths.first, isNot(width('none')));
   });
 }

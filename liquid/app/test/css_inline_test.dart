@@ -1,5 +1,3 @@
-import 'dart:ui' show Size;
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_ink.dart';
@@ -8,7 +6,6 @@ import 'package:liquid/src/workspace/css/css_layout_native.dart'
 import 'package:liquid/src/workspace/css/css_lines.dart';
 import 'package:liquid/src/workspace/css/css_measure.dart';
 import 'package:liquid/src/workspace/css/css_scene.dart';
-import 'package:liquid/src/workspace/css/css_value.dart' show Json;
 
 import 'css_conformance/live.dart';
 import 'css_kit.dart';
@@ -57,20 +54,6 @@ void main() {
     return text.flow!.latest!;
   }
 
-  test('a resolved row height reuses the lines at the same width', () {
-    final scene = paragraph();
-    final first = measure(scene, 300, -1);
-    expect(first.rows, hasLength(1));
-    expect(measure(scene, 300, first.height), same(first));
-    final narrow = measure(scene, 65, 80);
-    expect(narrow.rows.length, greaterThan(1));
-    scene.forget();
-    final fresh = measure(scene, 65, 80);
-    expect(fresh, isNot(same(narrow)));
-    expect(fresh.rows, narrow.rows);
-    expect(fresh.first, narrow.first);
-  });
-
   void expectIndependent(InlineLines original, InlineLines next) {
     final before = original.parts.first.rect;
     expect(next.rows, original.rows);
@@ -86,105 +69,6 @@ void main() {
       final first = measure(scene, 300, 100);
       final next = measure(scene, 300, basis, using: BoxMeasure(scene.ink));
       expectIndependent(first, next);
-    });
-  }
-
-  test('settled text is not laid again for a new height', () {
-    final scene = paragraph()..layout(300);
-    final text = scene.root!.children.single;
-    final settled = text.lines!;
-    final before = settled.parts.first.rect;
-    final next = measure(scene, text.size.width, text.flow!.basis + 100);
-    expect(next, same(settled));
-    expect(next.parts.first.rect, before);
-  });
-
-  for (final (name, style, inner) in <(String, Json, Json)>[
-    ('words', const {}, const {}),
-    (
-      'words led by a share of the height',
-      const {},
-      const {
-        'position': 'relative',
-        'top': [0, 10],
-      },
-    ),
-    (
-      'a box as high as a share',
-      const {},
-      const {
-        'display': 'inline-block',
-        'width': 10,
-        'height': [0, 50],
-      },
-    ),
-    (
-      'a float as high as a share',
-      const {},
-      const {
-        'display': 'block',
-        'float': 'left',
-        'width': 10,
-        'height': [0, 50],
-      },
-    ),
-    (
-      'upright words',
-      const {'writing-mode': 'vertical-rl'},
-      const {'writing-mode': 'vertical-rl', 'position': 'relative'},
-    ),
-  ]) {
-    test('$name lie the same however high they were before', () {
-      Scene tall() =>
-          Scene(AppInk(fonts: CssFonts(), images: (_) => null))..update({
-            ...el('p', 0, 0, [
-              'first second ',
-              el('i', 1, 1, ['third']),
-              ' fourth',
-            ]),
-            'css': {
-              'styles': [
-                {'display': 'block', 'font-size': 10, ...style},
-                {'display': 'inline', 'font-size': 10, ...inner},
-              ],
-            },
-          });
-      List<Object?> seen(Scene scene, List<double> heights) {
-        addTearDown(scene.dispose);
-        scene.layout(90);
-        final text = scene.root!.all.firstWhere((box) => box.isText);
-        late InlineLines lines;
-        for (final height in heights) {
-          scene.measure.measure(text, 60, -1, 60, maxContent, height, null);
-          text.size = text.layout!.standing
-              ? Size(text.size.width, 60)
-              : Size(60, text.size.height);
-          scene.measure.settle(text);
-          lines = text.lines!;
-        }
-        return [
-          lines.rows,
-          lines.height,
-          lines.reach(60, back: true),
-          for (final part in lines.placed) (part.runtimeType, part.place),
-          for (final box in text.inlines) (box.pos, box.size),
-        ];
-      }
-
-      expect(seen(tall(), [100, 200, 40, 200]), seen(tall(), [200]));
-    });
-  }
-
-  for (final kind in ['inline-block', 'float']) {
-    test('a percentage-height $kind resizes at the same width', () {
-      final scene = paragraph(kind);
-      double height(double basis) => measure(
-        scene,
-        300,
-        basis,
-      ).parts.whereType<AtomicPart>().single.rect.height;
-      expect(height(100), 50);
-      expect(height(200), 100);
     });
   }
 

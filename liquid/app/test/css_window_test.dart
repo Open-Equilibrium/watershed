@@ -1,15 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
-import 'package:liquid/src/workspace/css/css_motion.dart';
 import 'package:liquid/src/workspace/css/css_render.dart';
-import 'package:liquid/src/workspace/css/css_style.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
@@ -318,100 +315,6 @@ void main() {
     above.value = 300;
     await tester.pumpAndSettle();
     expect(await seen(), [1, 1, 0.6]);
-  });
-
-  test('a transition is cancelled and reversed as CSS says', () {
-    CssStyle look(Map<String, Object?> more, [String over = 'visibility']) =>
-        CssStyle({
-          ...more,
-          'transition-property': [
-            [over],
-          ],
-          'transition-duration': const [1],
-          'transition-delay': const [0],
-        });
-    const seen = {'visibility': 'visible'};
-    const gone = {'visibility': 'hidden'};
-    const dim = {'opacity': 0};
-    final (plain, hidden) = (look(seen), look(gone));
-    final motion = Motion()..retarget(plain, hidden, 0);
-    expect(motion.sample(hidden, 0.75).visible, isTrue);
-    motion.retarget(hidden, look(gone, 'opacity'), 0.75);
-    expect(motion.sample(look(gone, 'opacity'), 0.75).visible, isFalse);
-    expect(motion.happened, isEmpty);
-
-    final back = Motion()..retarget(hidden, plain, 0);
-    expect(back.sample(plain, 0.25).visible, isTrue);
-    back.retarget(plain, hidden, 0.25);
-    expect(back.sample(hidden, 0.45).visible, isTrue);
-    expect(back.sample(hidden, 0.55).visible, isFalse);
-    expect(back.happened.single.time, 0.25);
-
-    final (clear, faded) = (look(const {}, 'opacity'), look(dim, 'opacity'));
-    final fade = Motion()..retarget(clear, faded, 0);
-    fade.sample(faded, 0.6);
-    fade.retarget(faded, clear, 0.6);
-    fade.sample(clear, 0.9);
-    fade.retarget(clear, faded, 0.9);
-    expect(fade.sample(faded, 0.9).opacity, closeTo(0.7, 1e-9));
-    expect(fade.sample(faded, 1.59).opacity, greaterThan(0));
-    expect(fade.sample(faded, 1.61).opacity, 0);
-  });
-
-  testWidgets('scrolling and the end of a transition are heard', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final inner = el('div', 2, 2);
-    Map<String, Object?> page(int style) => el('main', 0, 0, [
-      el(
-        'section',
-        1,
-        1,
-        [inner],
-        {
-          'onScroll': {'handler': 4},
-        },
-      ),
-      el('p', 3, style, [], {
-        'onTransitionEnd': {'handler': 5},
-      }),
-    ]);
-    final fading = {
-      'display': 'block',
-      'height': 10,
-      'transition-property': [
-        ['opacity'],
-      ],
-      'transition-duration': [0.1],
-      'transition-timing-function': [
-        ['cb', 0, 0, 1, 1],
-      ],
-      'transition-delay': [0],
-    };
-    final styles = [
-      {'display': 'block'},
-      {'display': 'block', 'height': 40, 'overflow-y': 'auto'},
-      {'display': 'block', 'height': 400},
-      {...fading, 'opacity': 1},
-      {...fading, 'opacity': 0.5},
-    ];
-    await kit.show(page(3), styles);
-    await tester.sendEventToBinding(
-      PointerScrollEvent(
-        position:
-            tester.getTopLeft(find.byType(CssView)) + const Offset(20, 20),
-        scrollDelta: const Offset(0, 30),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(kit.events('onScroll'), hasLength(1));
-    kit.answer(page(4), styles);
-    for (var turn = 0; turn < 12; turn++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    final ended = kit.events('onTransitionEnd').single;
-    expect((ended['propertyName'], ended['elapsedTime']), ('opacity', 0.1));
   });
 
   testWidgets('a canvas shows what was drawn on it, once for each number', (

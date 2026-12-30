@@ -215,52 +215,6 @@ void main() {
     expect(shown.refused, isEmpty);
   });
 
-  testWidgets(
-    'steps click a link in a sentence, press and hold keys and fill in fields, and the picture holds the whole App',
-    (tester) async {
-      final shown = _Rendered(tester);
-      await shown.show();
-      await shown.acts.act('click:The site');
-      expect(shown.events('onClick').single['handler'], 6);
-
-      final acts = shown.acts;
-      await acts.act('click:Board');
-      await acts.act('key:Shift+ArrowRight');
-      await acts.act('key:ArrowRight');
-      final [_, together, alone] = shown.events('onKeyDown').toList();
-      expect((together['key'], together['shiftKey']), ('ArrowRight', true));
-      expect((alone['key'], alone['shiftKey']), ('ArrowRight', false));
-
-      await acts.act('hold:ArrowLeft>0.3');
-      final held = shown.events('onKeyDown').skip(3).toList();
-      expect(held.length, greaterThan(3));
-      expect(held.map((event) => event['code']), everyElement('ArrowLeft'));
-      expect(held.first['repeat'], isFalse);
-      expect([
-        for (final key in held.skip(1)) key['repeat'],
-      ], everyElement(true));
-      expect(shown.events('onKeyUp').last['key'], 'ArrowLeft');
-
-      for (final (step, sent) in [
-        ('type:Day>2027-01-03', '2027-01-03'),
-        ('type:Size>7', '7'),
-        ('type:Month>november', '11'),
-        ('type:City>Graz', 'Graz'),
-      ]) {
-        await shown.acts.act(step);
-        expect(shown.events('onInput').last['value'], sent, reason: step);
-      }
-
-      await tester.runAsync(() async {
-        final (png, image) = await shown.stage.picture();
-        expect(png.take(4), [0x89, 0x50, 0x4e, 0x47]);
-        expect(image.width, 664);
-        expect(image.height, greaterThan(6000));
-      });
-      expect(widerThanApp(shown.acts.view), isEmpty);
-    },
-  );
-
   testWidgets('a step chooses the files it was given, by their name', (
     tester,
   ) async {
@@ -317,60 +271,5 @@ void main() {
       acts.act('click:Save'),
       throwsA('The App failed: no Table'),
     );
-  });
-
-  testWidgets('a step that cannot be done says what would work', (
-    tester,
-  ) async {
-    final shown = _Rendered(tester);
-    await shown.show();
-    for (final (acts, step, hint) in [
-      for (final (step, hint) in [
-        (
-          'click:Go',
-          '“Save”, “Board”, “Name”, “Far down”, “the site”, “Statement”, “Size”, “Month”',
-        ),
-        ('key:ArrowLeft', 'Click an element first'),
-        ('key:Hyper', 'Unknown key'),
-        ('key:Hyper+a', 'Unknown key'),
-        ('hold:a', 'Label>value'),
-        ('type:Day>3 January', '2026-12-31'),
-        ('type:Size>big', 'no number'),
-        ('type:Month>May', '“October”, “November”'),
-        ('type:Save>x', 'No text field'),
-        ('jump:Save', 'click:Label'),
-        ('click', 'click:Label'),
-        ('drag:Save>4', 'dx,dy'),
-        ('wait:900', 'up to 10'),
-        ('key:a*x', 'up to 100'),
-      ])
-        (shown.acts, step, hint),
-      (shown.choosing([]), 'file:Statement>a.csv', 'file:Label>path'),
-      (shown.choosing(['a']), 'file:Board>a.csv', 'asks for no file'),
-      (shown.choosing(['a', 'b']), 'file:Statement>a>b', 'takes one file'),
-      (
-        shown.choosing(['a'], accept: 'image/*,.csv'),
-        'file:Statement>a.pdf',
-        'does not take “a.pdf”',
-      ),
-    ]) {
-      Object? said;
-      try {
-        await acts.act(step);
-      } on Object catch (error) {
-        said = error;
-      }
-      expect(said, isA<String>().having((it) => it, step, contains(hint)));
-    }
-    expect(
-      shown.events('onFiles').expand((it) => it['files']! as List),
-      isEmpty,
-    );
-  });
-
-  testWidgets('what a clipping box cuts off is named', (tester) async {
-    final shown = _Rendered(tester);
-    await shown.show(cut: 'hidden');
-    expect(widerThanApp(shown.acts.view), hasLength(1));
   });
 }

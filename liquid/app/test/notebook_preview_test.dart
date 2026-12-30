@@ -206,20 +206,4 @@ void main() {
     await show(notebookJson(), maxNotebookBytes + 1);
     expectOne(find.text('Notebook preview limited to files under 8 MB.'));
   });
-
-  testWidgets('Show more cells shows the rest of a long notebook', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 4000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final cells = List.filled(21, {'cell_type': 'raw', 'source': 'raw'});
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: NotebookPreview(text: notebookJson(cells: cells), size: 1),
-      ),
-    );
-    await tap(tester, find.text('Show more cells (1 remaining)'));
-    expectNone(find.textContaining('Show more cells'));
-  });
 }

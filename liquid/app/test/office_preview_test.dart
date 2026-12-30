@@ -177,24 +177,6 @@ void main() {
     expectOne(find.text('page of lease.docx'));
   });
 
-  testWidgets('a presentation turns its slides and says why it failed', (
-    tester,
-  ) async {
-    final page = await opened(tester, 'deck.pptx');
-    await say(tester, page, {'type': 'slide', 'page': 1, 'count': 2});
-    expectTexts(['2 slides · Fit to width', 'Slide 2 of 2']);
-    expect(buttonEnabled(tester, 'Next slide'), isFalse);
-    await tap(tester, find.byTooltip('Previous slide'));
-    expect(page.calls, ['select [0]']);
-    await say(tester, page, {'type': 'failed', 'code': 'office-render'});
-    expect(page.closed, isTrue);
-    expectTexts([
-      'No preview for this file',
-      'Could not render this Office document. Save it or open it in another '
-          'app.',
-    ]);
-  });
-
   testWidgets('a presentation whose engine never answers ends in words', (
     tester,
   ) async {

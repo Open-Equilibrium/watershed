@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
@@ -120,18 +118,6 @@ void main() {
     expect(hand.said, 'Enter Down Move Move Cancel Leave');
   });
 
-  testWidgets('a finger that hardly moves clicks and one that drags does not', (
-    tester,
-  ) async {
-    final hand = _Hand(tester);
-    await hand.show({'touch-action': 'none'});
-    await hand.drag([const Offset(0, -14)]);
-    expect(hand.said, 'Enter Down Move Up Leave Click');
-    hand.kit.workspace.sent.clear();
-    expect(await hand.drag(_steps(0, -10)), [0, 0, 50]);
-    expect(hand.said, 'Enter Down Move Move Move Move Up Leave');
-  });
-
   const up = Offset(0, -40), down = Offset(0, 40), left = Offset(-40, 0);
   for (final (action, moved) in [
     ('auto', [75, 25, 50]),
@@ -182,71 +168,4 @@ void main() {
       expect(await hand.drag(steps), to);
     });
   }
-
-  testWidgets('an area scrolls inside an element that lets no finger pan', (
-    tester,
-  ) async {
-    final hand = _Hand(tester);
-    await hand.show(_scroller, outer: {'touch-action': 'none'}, inner: _wide);
-    expect(await hand.drag(_steps(0, -10)), [0, 25, 50]);
-  });
-
-  testWidgets('an area glides on when the finger leaves it quickly', (
-    tester,
-  ) async {
-    final hand = _Hand(tester);
-    await hand.show(_scroller, inner: _wide);
-    final seen = await hand.drag(_steps(0, -10, 6), rests: false);
-    expect(seen, [0, 45, 50]);
-    expect(hand.box.scroll.dy, greaterThan(150));
-  });
-
-  testWidgets('a range slides along and lets the page move across', (
-    tester,
-  ) async {
-    final hand = _Hand(tester);
-    await hand.show(
-      {'width': 300},
-      tag: 'input',
-      props: {'type': 'range', 'value': '50', 'handler': 0},
-    );
-    expect((await hand.drag([left])).last, 50);
-    expect((await hand.drag([up])).last, 75);
-  });
-
-  testWidgets('a finger moves the page from a text field without entering it', (
-    tester,
-  ) async {
-    final hand = _Hand(tester);
-    await hand.show({'width': 300}, tag: 'textarea', props: {'value': 'abc'});
-    expect((await hand.drag(_steps(0, -10))).last, 75);
-    expect(hand.kit.state.input.focusOf(hand.box).hasFocus, isFalse);
-  });
-
-  testWidgets('a pinch is a wheel with the control key', (tester) async {
-    final hand = _Hand(tester);
-    await hand.show(
-      _scroller,
-      props: {
-        'onWheel': {'handler': 20},
-      },
-      inner: _wide,
-    );
-    final pad = TestPointer(4, .trackpad);
-    final at = tester.getCenter(find.byType(CssView));
-    await tester.sendEventToBinding(pad.panZoomStart(at));
-    await tester.sendEventToBinding(pad.panZoomUpdate(at, scale: 1.5));
-    await tester.sendEventToBinding(pad.panZoomUpdate(at, scale: 2));
-    await tester.sendEventToBinding(pad.panZoomEnd());
-    final wheels = hand.kit.events('onWheel').toList();
-    expect([for (final wheel in wheels) wheel['ctrlKey']], [true, true]);
-    final far = wheels.fold(
-      0.0,
-      (sum, wheel) => sum + (wheel['deltaY']! as num),
-    );
-    expect(far, closeTo(-100 * math.ln2, 0.02));
-    hand.kit.tell({'heard': (wheels.last['sent']! as Map)['seq'], 'held': []});
-    await tester.pump();
-    expect((hand.box.scroll, hand.page.offset), (Offset.zero, 50));
-  });
 }

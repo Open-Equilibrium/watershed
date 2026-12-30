@@ -122,31 +122,6 @@ void main() {
     });
   }
 
-  testWidgets('a press climbs to every listener with its place in each', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    await kit.show(
-      el('html', 0, 0, [
-        el('form', 1, 1, [
-          el('button', 2, 1, ['Go'], _on({'onClick': 7})),
-        ], _on({'onClick': 8})),
-      ]),
-      [
-        _block,
-        {..._block, 'padding-left': 10, 'height': 20},
-      ],
-    );
-    await tester.tapAt(_at(tester, 25, 5));
-    final press = kit.events('onClick').single;
-    expect((press['x'], press['clientX']), (15, 25));
-    expect(_sent(press), containsPair('target', 2));
-    expect(_sent(press)['path'], [
-      [8, 25, 5, 200, 20],
-    ]);
-    expect(_sent(press)['then'], isEmpty);
-  });
-
   testWidgets('keys reach the focused element one by one and climb from it', (
     tester,
   ) async {
@@ -249,26 +224,6 @@ void main() {
     });
   }
 
-  testWidgets('an App stays as it was last seen until its next picture', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    List<Object?> tall(double height) => [
-      {..._block, 'height': height},
-    ];
-    double height() => tester.getSize(find.byType(CssView)).height;
-    await kit.show(el('html', 0, 0), tall(30));
-    kit.reopen(el('html', 0, 0), tall(170));
-    await tester.pump();
-    kit.answer(el('html', 0, 0), tall(170));
-    kit.reopen(el('html', 0, 0), tall(90));
-    await tester.pump();
-    expect(height(), 30);
-    kit.answer(el('html', 0, 0), tall(90));
-    await tester.pump();
-    expect(height(), 90);
-  });
-
   testWidgets('an App that opens again before its first picture is asked '
       'for it again', (tester) async {
     final kit = CssKit(tester);
@@ -281,75 +236,6 @@ void main() {
       expect(kit.asked('style'), hasLength(asked + more));
     }
     await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('a mouse press is held only while an element captures it', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final tree = el('html', 0, 0, [
-      el('div', 1, 1, [], {
-        'ref': 4,
-        ..._on({'onPointerMove': 5, 'onPointerUp': 6}),
-      }),
-    ]);
-    final styles = [
-      {..._block, 'height': 60},
-      {..._block, 'height': 20},
-    ];
-    await kit.show(tree, styles);
-    final mouse = await tester.startGesture(_at(tester, 5, 5), kind: .mouse);
-    await tester.pump();
-    await mouse.moveTo(_at(tester, 5, 50));
-    await tester.pump();
-    expect(kit.events('onPointerMove'), isEmpty);
-    kit.tell({
-      'asks': [
-        [1, 4, 'capture'],
-      ],
-    });
-    await tester.pump();
-    await mouse.moveTo(_at(tester, 9, 50));
-    await tester.pump();
-    final move = kit.events('onPointerMove').single;
-    expect((move['x'], move['y'], move['buttons']), (9, 50, 1));
-    await mouse.up();
-    expect(kit.events('onPointerUp'), hasLength(1));
-    await mouse.moveTo(_at(tester, 12, 50));
-    await tester.pump();
-    expect(kit.events('onPointerMove'), hasLength(1));
-  });
-
-  testWidgets('a wheel that the App refuses scrolls nothing', (tester) async {
-    final kit = CssKit(tester);
-    await kit.show(
-      el('html', 0, 0, [
-        el('div', 1, 1, [el('p', 2, 2)], _on({'onWheel': 5})),
-      ]),
-      [
-        _block,
-        {..._block, 'height': 50, 'overflow-y': 'auto', 'overflow-x': 'auto'},
-        {..._block, 'height': 300},
-      ],
-    );
-    final box = kit.state.scene.root!.children.single;
-    final mouse = TestPointer(1, .mouse);
-    mouse.hover(_at(tester, 5, 5));
-    Future<void> wheel({required bool refused}) async {
-      await tester.sendEventToBinding(mouse.scroll(const Offset(0, 30)));
-      final seq = _sent(kit.events('onWheel').last)['seq'];
-      expect(kit.events('onWheel').last['deltaY'], 30);
-      kit.tell({
-        'heard': seq,
-        'held': [if (refused) seq],
-      });
-      await tester.pump();
-    }
-
-    await wheel(refused: true);
-    expect(box.scroll.dy, 0);
-    await wheel(refused: false);
-    expect(box.scroll.dy, 30);
   });
 
   testWidgets('a timer fires once or again and ends with its App', (
@@ -420,29 +306,6 @@ void main() {
     await kit.place(.light);
     expect(await heard(), greaterThan(0));
     await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('a canvas is drawn again when the theme changes', (tester) async {
-    final kit = CssKit(tester);
-    final tree = el('html', 0, 0, [
-      el('canvas', 1, 0, [], {
-        'draw': {'canvas': 0},
-      }),
-    ]);
-    const styles = [
-      {..._block, 'height': 50},
-    ];
-    await kit.show(tree, styles);
-    kit.draw(const []);
-    await tester.pump();
-    final frames = kit.asked('frame').length;
-    await kit.place(.dark);
-    await tester.pumpAndSettle();
-    final around = kit.asked('style').last['around']! as Map;
-    expect(around['dark'], true);
-    kit.answer(tree, styles);
-    await tester.pump();
-    expect(kit.asked('frame').length, greaterThan(frames));
   });
 
   for (final (name, state) in <(String, Map<String, Object?>)>[

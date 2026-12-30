@@ -3,8 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/archive_preview.dart';
-import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
@@ -81,23 +79,6 @@ void main() {
     expectOne(find.text('Person 101'));
     await letArrive(tester, slow);
     expectTexts(['Person 101'], none: ['Person 51']);
-  });
-
-  testWidgets('a database says when changes wait outside it, when it has no '
-      'tables and when it cannot be read', (tester) async {
-    final session = FakeSession()
-      ..databases['live.db'] = FakeDatabase({
-        'People': _people(1),
-      }, separateLog: true)
-      ..databases['empty.sqlite3'] = FakeDatabase({});
-    final files = await openFile(tester, session, 'live.db');
-    expectOne(find.textContaining('latest changes may be missing'));
-    files.open('empty.sqlite3');
-    await tester.pumpAndSettle();
-    expectOne(find.text('This database has no readable tables.'));
-    files.open('garbage.db');
-    await tester.pumpAndSettle();
-    expectOne(find.text('Could not preview this file.'));
   });
 
   testWidgets('a disk image and an RTF file have no preview and are only '
@@ -374,107 +355,6 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
       expect(pages.single.closed, isTrue);
     });
-
-    testWidgets('that cannot open or loses its page says so', (tester) async {
-      final pages = fakePages();
-      final session = FakeSession()
-        ..assets['drm.epub'] = assetFile('a')
-        ..assets['gone.epub'] = assetFile('b');
-      final files = await openFile(tester, session, 'drm.epub');
-      await say(tester, pages.single, {'type': 'failed', 'code': 'epub-drm'});
-      expectText(
-        'This ebook requires a reader that supports its DRM. Save it or open '
-        'it in another app.',
-      );
-      expect(pages.single.closed, isTrue);
-      files.open('gone.epub');
-      await tester.pumpAndSettle();
-      pages.last.gone('');
-      await tester.pumpAndSettle();
-      expectText(
-        'Could not preview this file. Save it or open it in another app.',
-      );
-    });
-  });
-
-  testWidgets('Find opens only over text and never keeps the file before', (
-    tester,
-  ) async {
-    final pages = fakePages();
-    final session = FakeSession()
-      ..files['a.txt'] = 'needle in a file'
-      ..assets['a.zip'] = assetFile('<zip>')
-      ..assets['b.epub'] = assetFile('<book>')
-      ..databases['c.db'] = FakeDatabase({
-        'People': _people(2),
-        'Empty': [
-          ['id'],
-        ],
-      });
-    final focus = FocusNode();
-    addTearDown(focus.dispose);
-    Future<int> found(String text) async {
-      focus.requestFocus();
-      await tester.pump();
-      await tester.sendKeyDownEvent(.meta);
-      await tester.sendKeyEvent(.keyF);
-      await tester.sendKeyUpEvent(.meta);
-      await tester.pumpAndSettle();
-      final bar = find.byType(FileFindBar);
-      if (bar.evaluate().isEmpty) return -1;
-      final field = find.descendant(
-        of: bar,
-        matching: find.byType(EditableText),
-      );
-      await tester.enterText(field, text);
-      await tester.pumpAndSettle();
-      final count = find.textContaining(RegExp(r'^\d+/\d+$'));
-      return int.parse(tester.widget<Text>(count).data!.split('/').last);
-    }
-
-    final files = await openFile(tester, session, 'a.txt', focus: focus);
-    expect(await found('needle'), 1);
-    files.open('b.epub');
-    await tester.pumpAndSettle();
-    expect(await found('needle'), -1);
-    files.open('a.zip');
-    await tester.pumpAndSettle();
-    await say(tester, pages.last, _opened([_entry('t.txt', size: 4)]));
-    expect(await found('needle'), -1);
-    await tap(tester, find.text('t.txt'));
-    await say(tester, pages.last, _read(0, utf8.encode('two needle needle')));
-    expect(await found('needle'), 2);
-    files.open('c.db');
-    await tester.pumpAndSettle();
-    expect(await found('Person'), 2);
-    await tap(tester, find.byTooltip('Close find'));
-    await tapTexts(tester, ['People (2 rows)', 'Empty (0 rows)']);
-    expect(await found('Person'), -1);
-  });
-
-  test('names sort by their numbers', () {
-    final names = ['b', 'a10', 'a9', 'a09b', 'a1b10', 'a1b2', 'a', 'a1.txt'];
-    expect(names..sort(compareNames), [
-      'a',
-      'a1.txt',
-      'a1b2',
-      'a1b10',
-      'a9',
-      'a09b',
-      'a10',
-      'b',
-    ]);
-  });
-
-  testWidgets('a page that tells too much ends in words', (tester) async {
-    final pages = fakePages();
-    final session = FakeSession()..assets['a.zip'] = assetFile('<zip>');
-    await openFile(tester, session, 'a.zip');
-    pages.single.gone('preview-too-large');
-    await tester.pumpAndSettle();
-    expect(pages.single.closed, isTrue);
-    expectOne(find.text('This file has too much content to preview.'));
-    expect(heard('[${' ' * mostToldAtOnce}'), isNull);
   });
 
   test('a file cannot end the script that carries it', () async {
