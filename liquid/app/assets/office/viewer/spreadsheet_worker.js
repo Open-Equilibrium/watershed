@@ -70,13 +70,13 @@ serveWorker({
     const drawn = chartFonts(frame, opened.view.themeFonts);
     await loadFonts(drawn.tiles.map((tile) => tile.list));
     const surface = opened.surface;
-    const width = Math.ceil(input.offset.x + drawn.viewport.width * input.ratio);
-    const height = Math.ceil(input.offset.y + drawn.viewport.height * input.ratio);
+    const width = Math.ceil(drawn.viewport.width * input.ratio);
+    const height = Math.ceil(drawn.viewport.height * input.ratio);
     if (surface.width !== width) surface.width = width;
     if (surface.height !== height) surface.height = height;
     const context = surface.getContext('2d');
     if (!context) return undefined;
-    paintFrame(context, drawn, { ratio: input.ratio, origin: input.offset });
+    paintFrame(context, drawn, input.ratio);
     const bitmap = surface.transferToImageBitmap();
     const grid = drawn.list.grid;
     const panes = frozenSize(grid, frozen);

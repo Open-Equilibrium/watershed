@@ -13,7 +13,6 @@ const WORD_LIMITS = {
   numberingReferences: 20_000,
   numberingBytes: 32 * 1024 * 1024,
   numberingMarkup: 400_000,
-  auxiliaryPartBytes: 8 * 1024 * 1024,
   auxiliaryMarkup: 1_000_000,
   expandedBytes: 64 * 1024 * 1024,
   expandedMarkup: 4_000_000,
@@ -28,7 +27,6 @@ function wordSections(source) {
   let tags = 0;
   let nextParagraph = false;
   let paragraphSection = false;
-  const escape = (value) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   parser.on('opentag', (tag) => {
     names.push(tag.local);
     namespaceScopes.push(tag.ns);
@@ -43,12 +41,10 @@ function wordSections(source) {
       const scope = Object.assign({}, ...namespaceScopes);
       for (const prefix in scope) {
         const name = prefix ? `xmlns:${prefix}` : 'xmlns';
-        if (prefix !== 'xml' && !tag.attributes[name]) namespaces += ` ${name}="${escape(scope[prefix])}"`;
+        if (prefix !== 'xml' && !tag.attributes[name]) namespaces += ` ${name}="${escapeHtml(scope[prefix])}"`;
       }
-      const start = source.lastIndexOf('<', parser.position - 1);
-      if (start < 0) refuse('word-section-markup');
       capture = {
-        start,
+        start: parser.start,
         insert: parser.position - (tag.isSelfClosing ? 2 : 1),
         namespaces,
         body,
@@ -201,15 +197,6 @@ function resolveWordTarget(folder, target) {
   }
   return segments.join('/');
 }
-function omitXmlRanges(xml, ranges) {
-  let kept = '';
-  let offset = 0;
-  for (const { start, end } of ranges) {
-    kept += xml.slice(offset, start);
-    offset = end;
-  }
-  return kept + xml.slice(offset);
-}
 function wordPartTypes() {
   const defaults = new Map();
   const overrides = new Map();
@@ -249,20 +236,17 @@ function wordPartTypes() {
       );
     },
     metadata(path, xml) {
-      const parser = xmlParser();
-      const removed = [];
-      let start = -1;
       const isRels = path.endsWith('.rels');
       const folder = !isRels || path === '_rels/.rels' ? '' : path.replace(/_rels\/[^/]+\.rels$/, '');
       const owner = !isRels || path === '_rels/.rels' ? '' : path.replace(/_rels\/([^/]+)\.rels$/, '$1');
-      parser.on('opentag', (tag) => {
+      return withoutTags(xml, (tag) => {
         const attr = (name) => tag.attributes[name]?.value ?? '';
         if (path === '[Content_Types].xml') {
           if (tag.local === 'Default') defaults.set(attr('Extension').toLowerCase(), attr('ContentType'));
           if (tag.local === 'Override')
             overrides.set(attr('PartName').replace(/^\//, ''), attr('ContentType'));
         }
-        if (tag.local !== 'Relationship' || !isRels) return;
+        if (tag.local !== 'Relationship' || !isRels) return false;
         const type = attr('Type');
         const role = type.slice(type.lastIndexOf('/') + 1);
         const rawTarget = attr('Target');
@@ -286,22 +270,8 @@ function wordPartTypes() {
         }
         if (!external && type === WORD_RELATIONSHIP + 'officeDocument' && target !== 'word/document.xml')
           refuse('word-limited-relationship');
-        if (
-          (external && !(role === 'hyperlink' && externalUrl(rawTarget))) ||
-          WORD_DISABLED_PARTS.has(role)
-        ) {
-          start = xml.lastIndexOf('<', parser.position - 1);
-        }
+        return (external && !(role === 'hyperlink' && externalUrl(rawTarget))) || WORD_DISABLED_PARTS.has(role);
       });
-      parser.on('closetag', (tag) => {
-        if (tag.local === 'Relationship' && start >= 0) {
-          removed.push({ start, end: parser.position });
-          start = -1;
-        }
-      });
-      parser.write(xml).close();
-      xml = omitXmlRanges(xml, removed);
-      return xml;
     },
   };
 }
@@ -310,11 +280,7 @@ function wordXmlCost(xml, roles) {
   let depth = 0;
   let markup = 0;
   const limit = Symbol('limit');
-  const exceeded = {
-    bytes: Infinity,
-    markup: Infinity,
-    pictures: [],
-  };
+  const exceeded = { bytes: Infinity, markup: Infinity };
   let styleCount = 0;
   let ownUnits = 0;
   const styles = new Map();
@@ -324,12 +290,10 @@ function wordXmlCost(xml, roles) {
   const references = [];
   let definition = null;
   let reference = null;
-  const pictures = [];
-  let picture = null;
   parser.on('opentag', (tag) => {
     if (++depth > 64) refuse('word-limited-xml-nesting');
     markup++;
-    const attr = (name) => Object.values(tag.attributes).find((a) => a.local === name)?.value ?? '';
+    const attr = (name) => attributeOf(tag, name) ?? '';
     names.push(tag.local === 'tblStylePr' ? `${tag.local}:${attr('type')}` : tag.local);
     if (roles?.has('styles') && (tag.local === 'style' || tag.local === 'docDefaults')) {
       if (++styleCount > WORD_LIMITS.styles || attr('styleId').length > 256) throw limit;
@@ -340,9 +304,7 @@ function wordXmlCost(xml, roles) {
       else if (tag.local === 'link') style.linked = attr('val');
       else if (names.length > 2 && tag.local !== 'name') {
         const key = names.slice(2).join('/');
-        const size = new TextEncoder().encode(
-          xml.slice(xml.lastIndexOf('<', parser.position - 1), parser.position),
-        ).length;
+        const size = new TextEncoder().encode(xml.slice(parser.start, parser.position)).length;
         if (++ownUnits > WORD_LIMITS.styleUnits) throw limit;
         style.properties.set(key, size);
       }
@@ -351,7 +313,7 @@ function wordXmlCost(xml, roles) {
       if (tag.local === 'abstractNum')
         definition = {
           id: attr('abstractNumId'),
-          start: xml.lastIndexOf('<', parser.position - 1),
+          start: parser.start,
           markup: markup - 1,
         };
       if (tag.local === 'num') {
@@ -361,14 +323,8 @@ function wordXmlCost(xml, roles) {
       }
       if (tag.local === 'abstractNumId' && reference) reference.id = attr('val');
     }
-    if (!picture && (tag.local === 'numPicBullet' || tag.local === 'lvlPicBulletId'))
-      picture = { start: xml.lastIndexOf('<', parser.position - 1), depth };
   });
   parser.on('closetag', (tag) => {
-    if (picture?.depth === depth) {
-      pictures.push({ start: picture.start, end: parser.position });
-      picture = null;
-    }
     if (definition && tag.local === 'abstractNum') {
       const previous = definitions.get(definition.id);
       definitions.set(definition.id, {
@@ -423,7 +379,7 @@ function wordXmlCost(xml, roles) {
         }
       }
     }
-    return { bytes, markup: expandedMarkup, pictures };
+    return { bytes, markup: expandedMarkup };
   }
   let bytes = rawBytes;
   if (roles?.has('numbering')) {
@@ -435,10 +391,9 @@ function wordXmlCost(xml, roles) {
       if (bytes > WORD_LIMITS.numberingBytes || markup > WORD_LIMITS.numberingMarkup) return exceeded;
     }
   }
-  return { bytes, markup, pictures };
+  return { bytes, markup };
 }
 function wordExpansion(archive, parts, mediaSizes, auxiliaryCosts, documents) {
-  const empty = () => ({ bytes: 0, markup: 0, media: 0, images: new Set() });
   const nodes = new Map();
   const optional = new Set();
   const noteParts = new Map();
@@ -463,8 +418,8 @@ function wordExpansion(archive, parts, mediaSizes, auxiliaryCosts, documents) {
           suffix = `</${tag.name}>`;
         }
         if (tag.local !== role.slice(0, -1)) return;
-        start = xml.lastIndexOf('<', parser.position - 1);
-        id = Object.values(tag.attributes).find((attr) => attr.local === 'id')?.value ?? '';
+        start = parser.start;
+        id = attributeOf(tag, 'id') ?? '';
       });
       parser.on('closetag', (tag) => {
         if (tag.local === role.slice(0, -1))
@@ -481,13 +436,13 @@ function wordExpansion(archive, parts, mediaSizes, auxiliaryCosts, documents) {
   const memo = new Map();
   let expandedXmlBytes = 0;
   const scan = (xml, path, chain, pages = 1, expand = true) => {
-    const cost = empty();
+    const cost = { ...wordXmlCost(xml), media: 0, images: new Set() };
     const refs = new Map();
     const headers = new Set();
     const parser = xmlParser();
     const add = (key) => refs.set(key, (refs.get(key) ?? 0) + 1);
     parser.on('opentag', (tag) => {
-      const attr = (name) => Object.values(tag.attributes).find((a) => a.local === name)?.value ?? '';
+      const attr = (name) => attributeOf(tag, name) ?? '';
       const note = /^(footnote|endnote|comment)Reference$/.exec(tag.local)?.[1];
       if (note && noteParts.has(note)) add(`${noteParts.get(note)}#${attr('id')}`);
       if (tag.local === 'headerReference' || tag.local === 'footerReference') {
@@ -525,10 +480,7 @@ function wordExpansion(archive, parts, mediaSizes, auxiliaryCosts, documents) {
           cost.bytes = Infinity;
           break;
         }
-        const own = wordXmlCost(node.xml, undefined);
         expanded = scan(node.xml, node.path, new Set([...chain, key]));
-        expanded.bytes += own.bytes;
-        expanded.markup += own.markup;
         memo.set(key, expanded);
       }
       cost.bytes += expanded.bytes * copies;
@@ -556,9 +508,8 @@ function wordExpansion(archive, parts, mediaSizes, auxiliaryCosts, documents) {
         ?.length ?? 0,
     );
     const expanded = scan(document, 'word/document.xml', new Set(), pages);
-    const body = wordXmlCost(document, undefined);
-    bytes += body.bytes + expanded.bytes;
-    markup += body.markup + expanded.markup;
+    bytes += expanded.bytes;
+    markup += expanded.markup;
     media += expanded.media;
     costs.set(document, expanded);
   }
@@ -581,24 +532,9 @@ function wordExpansion(archive, parts, mediaSizes, auxiliaryCosts, documents) {
     const ids = new Set([...refs].filter(([, path]) => omitted.has(path)).map(([id]) => id));
     if (ids.size === 0) continue;
     const relPath = owner ? owner.replace(/([^/]+)$/, '_rels/$1.rels') : '_rels/.rels';
-    let xml = partText(archive, relPath);
+    const xml = partText(archive, relPath);
     if (!xml) continue;
-    const removed = [];
-    const parser = xmlParser();
-    let start = -1;
-    parser.on('opentag', (tag) => {
-      if (tag.local === 'Relationship' && ids.has(tag.attributes.Id?.value ?? ''))
-        start = xml.lastIndexOf('<', parser.position - 1);
-    });
-    parser.on('closetag', (tag) => {
-      if (tag.local === 'Relationship' && start >= 0) {
-        removed.push({ start, end: parser.position });
-        start = -1;
-      }
-    });
-    parser.write(xml).close();
-    xml = omitXmlRanges(xml, removed);
-    archive.set(relPath, xml);
+    archive.set(relPath, withoutTags(xml, (tag) => tag.local === 'Relationship' && ids.has(tag.attributes.Id?.value ?? '')));
   }
   return { costs, truncated, omitted };
 }
@@ -619,11 +555,11 @@ function joinWordBatches(documents) {
         start = parser.position;
         if (!prefix) prefix = xml.slice(0, start);
       }
-      if (depth === 3 && tag.local === 'sectPr') sectionStart = xml.lastIndexOf('<', parser.position - 1);
+      if (depth === 3 && tag.local === 'sectPr') sectionStart = parser.start;
     });
     parser.on('closetag', (tag) => {
       if (depth === 2 && tag.local === 'body') {
-        end = xml.lastIndexOf('<', parser.position - 1);
+        end = parser.start;
         suffix = xml.slice(end);
       }
       depth--;

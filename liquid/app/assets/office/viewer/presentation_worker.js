@@ -6,7 +6,7 @@ import {
   presentationImageBlob,
 } from '@betteroffice/pptx';
 import { slideFonts } from './slide_fonts.js';
-import { cappedVectorSize, intrinsicTileScale, maxImageSide } from './vector_pictures.js';
+import { bitmapBytes, cappedVectorSize, covers, intrinsicTileScale, maxImageSide } from './vector_pictures.js';
 import { deckText } from './slide_text.js';
 import { officeImageBitmap } from './image_bitmap.js';
 import { serveWorker, Transfer } from './worker_calls.js';
@@ -25,7 +25,7 @@ serveWorker({
     const bytes = new Uint8Array(input.bytes);
     const handle = openPresentation(bytes);
     const snapshot = handle.snapshot();
-    const text = deckText(bytes, snapshot);
+    const text = deckText(input.view, snapshot);
     const fonts = slideFonts(handle, workerFonts());
     await fonts.load(text);
     state.deck = createDeck(handle, fonts.layout);
@@ -167,13 +167,13 @@ function createDeck(handle, layout) {
       [...drawn].reduce(
         (total, [asset, bitmap]) => {
           if (total <= pictureBudget) return total;
-          const freed = pixelBytes(bitmap);
+          const freed = bitmapBytes(bitmap);
           bitmap.close();
           drawn.delete(asset);
           pictures.delete(asset);
           return total - freed;
         },
-        [...drawn.values()].reduce((total, bitmap) => total + pixelBytes(bitmap), 0),
+        [...drawn.values()].reduce((total, bitmap) => total + bitmapBytes(bitmap), 0),
       );
     },
     vectors: (bitmaps) =>
@@ -182,7 +182,7 @@ function createDeck(handle, layout) {
           const found = await picture(entry.asset);
           if (found.kind !== 'vector') return entry.bitmap?.close();
           if (entry.size) found.size ??= entry.size;
-          if (found.bitmap && (!entry.bitmap || covers(found.bitmap, entry.bitmap)))
+          if (covers(found.bitmap, entry.bitmap))
             return entry.bitmap?.close();
           found.bitmap?.close();
           drawn.delete(entry.asset);
@@ -230,14 +230,6 @@ function vectorRequestFor(asset, blob, bitmap, intrinsic, need) {
 }
 function maxSize(a, b) {
   return a ? { width: Math.max(a.width, b.width), height: Math.max(a.height, b.height) } : b;
-}
-function pixelBytes(bitmap) {
-  return bitmap.width * bitmap.height * 4;
-}
-function covers(bitmap, need) {
-  if (!bitmap) return false;
-  if (!need) return true;
-  return bitmap.width >= need.width && bitmap.height >= need.height;
 }
 function fraction(value) {
   return value === undefined || !Number.isFinite(value) ? 0 : Math.min(Math.max(value, 0), 1);

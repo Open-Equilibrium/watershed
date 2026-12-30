@@ -75,6 +75,7 @@ function xmlParser(declared = 'office-xml-declarations') {
     if (tag.declaring) scopes.pop();
   };
   const parser = {
+    start: 0,
     position: 0,
     on(event, listener) {
       listeners[event] = listener;
@@ -123,6 +124,7 @@ function xmlParser(declared = 'office-xml-declarations') {
         if (next === '/') {
           const tag = open.at(-1);
           if (!tag || source.slice(start + 2, stop).trimEnd() !== tag.name) badXml();
+          parser.start = start;
           at = parser.position = stop + 1;
           closed(tag);
           continue;
@@ -131,6 +133,7 @@ function xmlParser(declared = 'office-xml-declarations') {
         rooted = true;
         const tag = opened(source, start);
         at = parser.position;
+        parser.start = start;
         open.push(tag);
         say('opentag', tag);
         if (tag.isSelfClosing) closed(tag);
@@ -142,6 +145,32 @@ function xmlParser(declared = 'office-xml-declarations') {
     },
   };
   return parser;
+}
+
+const escapeHtml = (value) =>
+  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+const attributeOf = (tag, local) => Object.values(tag.attributes).find((attribute) => attribute.local === local)?.value;
+
+function withoutTags(xml, unwanted) {
+  const parser = xmlParser();
+  let kept = '';
+  let offset = 0;
+  let depth = 0;
+  let within = 0;
+  parser.on('opentag', (tag) => {
+    depth++;
+    if (!unwanted(tag, depth) || within) return;
+    within = depth;
+    kept += xml.slice(offset, parser.start);
+  });
+  parser.on('closetag', () => {
+    if (depth-- !== within) return;
+    within = 0;
+    offset = parser.position;
+  });
+  parser.write(xml).close();
+  return kept + xml.slice(offset);
 }
 
 function xmlDecoder(bytes) {

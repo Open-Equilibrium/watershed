@@ -1,8 +1,8 @@
 import { PreviewError } from './failure.js';
 import { element, openPages } from './pages.js';
-import { rasterize } from './vector_pictures.js';
+import { present } from './vector_pictures.js';
 import { createWorkerClient } from './worker_calls.js';
-export function start({ bytes, worker, tell }) {
+export function start({ bytes, view, worker, tell }) {
   const engine = createWorkerClient(worker());
   let pages;
   let slides = [];
@@ -17,15 +17,7 @@ export function start({ bytes, worker, tell }) {
     if (signal.aborted || result.kind === 'cancelled') return result.bitmap?.close();
     cover(result.kind === 'failed');
     if (result.kind === 'failed') return;
-    canvas.width = result.bitmap.width;
-    canvas.height = result.bitmap.height;
-    canvas.getContext('bitmaprenderer').transferFromImageBitmap(result.bitmap);
-    if (again || !result.vectors.length) return;
-    const bitmaps = await Promise.all(result.vectors.map(rasterize));
-    if (signal.aborted) return bitmaps.forEach((value) => value.bitmap?.close());
-    const transfer = bitmaps.flatMap((value) => value.bitmap ?? []);
-    await engine.call('vectors', bitmaps, { transfer, signal });
-    if (!signal.aborted) await paint(index, canvas, scale, signal, cover, true);
+    await present(engine, canvas, result, signal, !again && (() => paint(index, canvas, scale, signal, cover, true)));
   };
   const cover = (index, failed) => [
     ...(slides[index].hidden ? [element('div', { class: 'faded' })] : []),
@@ -45,7 +37,7 @@ export function start({ bytes, worker, tell }) {
   };
   const source = bytes.slice().buffer;
   engine
-    .call('open', { bytes: source }, { transfer: [source] })
+    .call('open', { bytes: source, view }, { transfer: [source] })
     .then((opened) => {
       if (opened.length === 0 || opened.length > 500) throw new PreviewError('presentation-slides');
       slides = opened;

@@ -26,6 +26,16 @@ const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
   return value;
 });
 
+const joined = (...parts) => {
+  const bytes = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return bytes;
+};
+
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (let at = 0; at < bytes.length; at++) crc = CRC_TABLE[(crc ^ bytes[at]) & 255] ^ (crc >>> 8);
@@ -425,18 +435,30 @@ function unlockEntry(content, entry, password) {
   };
 }
 
-const SHA1_WORDS = new Int32Array(80);
-
-function sha1(bytes) {
-  const words = SHA1_WORDS;
-  const padded = new Uint8Array(((bytes.length + 72) >> 6) << 6);
+function hashBlocks(bytes, block) {
+  const tail = block / 8;
+  const padded = new Uint8Array(Math.ceil((bytes.length + 1 + tail) / block) * block);
   padded.set(bytes);
   padded[bytes.length] = 0x80;
   const view = viewOf(padded);
   view.setUint32(padded.length - 8, Math.floor(bytes.length / 0x20000000));
   view.setUint32(padded.length - 4, bytes.length << 3);
+  return view;
+}
+
+function wordsToBytes(words, length) {
+  const digest = new DataView(new ArrayBuffer(length));
+  for (let at = 0; at * 4 < length; at++) digest.setInt32(at * 4, words[at]);
+  return new Uint8Array(digest.buffer);
+}
+
+const SHA1_WORDS = new Int32Array(80);
+
+function sha1(bytes) {
+  const words = SHA1_WORDS;
+  const view = hashBlocks(bytes, 64);
   const state = new Int32Array([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0]);
-  for (let block = 0; block < padded.length; block += 64) {
+  for (let block = 0; block < view.byteLength; block += 64) {
     for (let at = 0; at < 80; at++) {
       if (at < 16) words[at] = view.getInt32(block + at * 4);
       else {
@@ -464,10 +486,7 @@ function sha1(bytes) {
     state[3] += d;
     state[4] += e;
   }
-  const digest = new Uint8Array(20);
-  const result = viewOf(digest);
-  for (let at = 0; at < 5; at++) result.setInt32(at * 4, state[at]);
-  return digest;
+  return wordsToBytes(state, 20);
 }
 
 function hmac(key, hash = sha1, size = 64) {
@@ -475,13 +494,7 @@ function hmac(key, hash = sha1, size = 64) {
   block.set(key.length > size ? hash(key) : key);
   const inner = block.map((byte) => byte ^ 0x36);
   const outer = block.map((byte) => byte ^ 0x5c);
-  const after = (pad, bytes) => {
-    const message = new Uint8Array(size + bytes.length);
-    message.set(pad);
-    message.set(bytes, size);
-    return hash(message);
-  };
-  return (bytes) => after(outer, after(inner, bytes));
+  return (bytes) => hash(joined(outer, hash(joined(inner, bytes))));
 }
 
 function deriveKeys(password, salt, length, rounds = 1000) {
@@ -614,14 +627,7 @@ function readGzip(bytes) {
     total += member.length;
     at = end + 8;
   }
-  if (members.length === 1) return { bytes: members[0], name };
-  const joined = new Uint8Array(total);
-  let at = 0;
-  for (const member of members) {
-    joined.set(member, at);
-    at += member.length;
-  }
-  return { bytes: joined, name };
+  return { bytes: members.length === 1 ? members[0] : joined(...members), name };
 }
 
 function tarText(bytes) {

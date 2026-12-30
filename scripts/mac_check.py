@@ -323,12 +323,6 @@ def request(root, job, base):
     return workflow, steps, asked
 
 
-def covers(result, asked):
-    everything = result["flutter"] in ([], ["test"])
-    return (result["tree"] == asked["tree"] and set(asked["selected"]) <= set(result["selected"])
-            and (everything or result["flutter"] == asked["flutter"]))
-
-
 def test_targets(run):
     if "TestConfigurations" in run:
         return [target for configuration in run["TestConfigurations"] for target in configuration["TestTargets"]]

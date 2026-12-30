@@ -14,7 +14,7 @@ import {
 import { createYrsPositionProjection, createYrsSession } from '@betteroffice/docx/yrs';
 import { loadFace, sheetFace, wordFonts } from './fonts.js';
 import { maxImageSide } from './vector_pictures.js';
-import { withWholeMissingGlyphs } from './word_glyphs.js';
+import { mapPrimitives, pagePrimitives, withWholeMissingGlyphs } from './word_glyphs.js';
 import { createBitmapImageResolver, intrinsicSource } from './word_images.js';
 import { layerFont } from './word_layer.js';
 import { pageText, positionTarget } from './word_text.js';
@@ -212,7 +212,7 @@ async function addCanvasFaces(fonts, requirements) {
   );
 }
 function mapTiledPictures(page, map) {
-  const visit = (primitives) =>
+  return mapPrimitives(page, (primitives) =>
     primitives.map((primitive) => {
       if (primitive.kind !== 'shape' || primitive.fillPaint?.kind !== 'picture') return primitive;
       const fill = primitive.fillPaint;
@@ -220,20 +220,8 @@ function mapTiledPictures(page, map) {
       if (fill.pictureFillMode !== 'tile' || !source) return primitive;
       const next = map(fill, source);
       return next ? { ...primitive, fillPaint: next } : primitive;
-    });
-  return {
-    ...page,
-    primitives: visit(page.primitives),
-    ...(page.header && { header: { ...page.header, primitives: visit(page.header.primitives) } }),
-    ...(page.footer && { footer: { ...page.footer, primitives: visit(page.footer.primitives) } }),
-    ...(page.noteAreas && {
-      noteAreas: page.noteAreas.map((area) => ({
-        ...area,
-        ...(area.separatorPrimitives && { separatorPrimitives: visit(area.separatorPrimitives) }),
-        ...(area.primitives && { primitives: visit(area.primitives) }),
-      })),
     }),
-  };
+  );
 }
 export function withIntrinsicTiles(page) {
   return mapTiledPictures(page, (fill, source) => ({
@@ -257,15 +245,6 @@ export function scaleTiledPictures(page, scaleFor) {
 }
 export function pictureSizes(page, density) {
   const sizes = new Map();
-  const primitives = [
-    ...page.primitives,
-    ...(page.header?.primitives ?? []),
-    ...(page.footer?.primitives ?? []),
-    ...(page.noteAreas ?? []).flatMap((area) => [
-      ...(area.separatorPrimitives ?? []),
-      ...(area.primitives ?? []),
-    ]),
-  ];
   const record = (source, drawnWidth, drawnHeight, crop) => {
     if (!source) return;
     const visibleX = 1 - finite(crop?.left) - finite(crop?.right);
@@ -281,7 +260,7 @@ export function pictureSizes(page, density) {
       height: Math.max(previous?.height ?? 1, Math.round(height * shrink)),
     });
   };
-  for (const primitive of primitives) {
+  for (const primitive of pagePrimitives(page)) {
     if (primitive.kind === 'image') {
       record(
         primitive.relId,

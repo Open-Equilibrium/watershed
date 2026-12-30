@@ -7,6 +7,7 @@ import {
   selectionKeyReducer,
 } from '@betteroffice/xlsx/headless';
 import { externalUrl } from '../../previews/external_url.js';
+import { element } from './pages.js';
 import {
   columnName,
   contains,
@@ -20,12 +21,6 @@ import {
 import { headerHeight, paintCells, paintHeaders, paintSelection, shiftGrid } from './sheet_paint.js';
 import { bufferedViewport, cachedViewport, retainCachedViewport } from './sheet_viewport.js';
 import { SupersededError } from './worker_calls.js';
-const element = (name, attributes = {}, ...children) => {
-  const made = document.createElement(name);
-  for (const [key, value] of Object.entries(attributes)) made.setAttribute(key, value);
-  made.append(...children);
-  return made;
-};
 export function openGrid({ engine, layout, initialCell, initialSelection, focused, onNavigate, tell }) {
   const target = element('canvas');
   const columns = element('div', { class: 'column-heads' });
@@ -146,7 +141,6 @@ export function openGrid({ engine, layout, initialCell, initialSelection, focuse
       y: top,
       ...size,
       ratio,
-      offset: { x: 0, y: 0 },
       wider: bufferedViewport(viewport),
     };
     const key = JSON.stringify(input);

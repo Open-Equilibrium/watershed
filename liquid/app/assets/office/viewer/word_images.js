@@ -1,5 +1,5 @@
 import { officeImageBitmap } from './image_bitmap.js';
-import { intrinsicTileScale } from './vector_pictures.js';
+import { bitmapBytes, covers, intrinsicTileScale } from './vector_pictures.js';
 const mediaToken = /^media:(0|[1-9]\d*)$/u;
 const intrinsicPrefix = 'intrinsic:';
 export function intrinsicSource(source) {
@@ -72,7 +72,7 @@ export function createBitmapImageResolver(media) {
           return entry.vector.intrinsic || entry.vector.intrinsicFailed
             ? []
             : [{ asset: key, blob: entry.vector.blob, size: undefined }];
-        if (entry.vector.failed || (entry.bitmap && (!size || covers(entry.bitmap, size)))) return [];
+        if (entry.vector.failed || covers(entry.bitmap, size)) return [];
         return [{ asset: source, blob: entry.vector.blob, size }];
       });
       drawn.clear();
@@ -101,7 +101,7 @@ export function createBitmapImageResolver(media) {
           entry.vector.intrinsicSize = size;
           continue;
         }
-        if (entry.bitmap && covers(entry.bitmap, bitmap)) {
+        if (covers(entry.bitmap, bitmap)) {
           bitmap.close();
           continue;
         }
@@ -129,12 +129,6 @@ export function createBitmapImageResolver(media) {
       );
     },
   };
-}
-function bitmapBytes(bitmap) {
-  return bitmap ? bitmap.width * bitmap.height * 4 : 0;
-}
-function covers(bitmap, size) {
-  return bitmap.width >= size.width && bitmap.height >= size.height;
 }
 function greyBox() {
   const canvas = new OffscreenCanvas(1, 1);

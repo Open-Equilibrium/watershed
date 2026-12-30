@@ -14,31 +14,25 @@ RUST_TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
 DART_TEXT = re.compile(r"'((?:[^'\\\n]|\\.)*)'")
 WRAPPED = re.compile(r"\\\n\s*")
 SENTENCE = 25
-APP_PART_TO_COME: frozenset[str] = frozenset()
 
 
 def _line(text: str, position: int) -> int:
     return text.count("\n", 0, position) + 1
 
 
-def unused_bridge_functions(sources: dict[str, str], to_come: frozenset[str] = frozenset()) -> list[str]:
+def unused_bridge_functions(sources: dict[str, str]) -> list[str]:
     app = {path: text for path, text in sources.items() if path.startswith(APP) and not path.startswith(GENERATED)}
     named = {word for text in app.values() for word in re.findall(r"\w+", text)}
     found = []
-    waiting = set()
     for path, text in sorted(sources.items()):
         if not path.startswith(BRIDGE_API):
             continue
         for function in BRIDGE_FUNCTION.finditer(text):
             first, *rest = function[2].split("_")
             name = first + "".join(word.capitalize() for word in rest)
-            if CALLED_BY_GENERATED_CODE.search(function[1]) or name in named:
-                continue
-            if function[2] in to_come:
-                waiting.add(function[2])
-            else:
+            if not CALLED_BY_GENERATED_CODE.search(function[1]) and name not in named:
                 found.append(f"{path}:{_line(text, function.start(2))}: the app never uses {function[2]}")
-    return found + [f"{name} no longer waits for its app part" for name in sorted(to_come - waiting)]
+    return found
 
 
 def _sentences(text: str, literal: re.Pattern[str]) -> dict[str, int]:
@@ -75,7 +69,7 @@ def problems(root: Path) -> list[str]:
         if path.endswith((".rs", ".dart")) and (root / path).exists()
     ]
     sources = {path: (root / path).read_text(encoding="utf-8") for path in paths}
-    return unused_bridge_functions(sources, APP_PART_TO_COME) + sentences_in_both(sources)
+    return unused_bridge_functions(sources) + sentences_in_both(sources)
 
 
 if __name__ == "__main__":
