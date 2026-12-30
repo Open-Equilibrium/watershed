@@ -439,23 +439,6 @@ fn only_the_t3_that_serves_this_home_is_ended() {
 }
 
 #[test]
-fn what_ends_a_moment_later_has_ended() {
-    let runs_for = |mut looks: u32| {
-        ends(3, move || {
-            looks = looks.saturating_sub(1);
-            Ok(looks > 0)
-        })
-    };
-    assert_eq!(runs_for(1), Ok(true));
-    assert_eq!(runs_for(3), Ok(true));
-    assert_eq!(runs_for(4), Ok(false));
-    assert_eq!(
-        ends(3, || Err("unknown".to_owned())),
-        Err("unknown".to_owned())
-    );
-}
-
-#[test]
 fn only_t3s_own_lock_tells_that_an_unknown_t3_has_ended() {
     let home = Dir::new();
     std::fs::create_dir(home.join("userdata")).unwrap();

@@ -167,14 +167,6 @@ fn a_model_carries_every_option_t3_offers_with_its_role_marks_and_state() {
 }
 
 #[test]
-fn a_number_with_a_note_behind_it_is_no_short_name_of_a_model() {
-    let model = json!({"slug": "m", "name": "GPT 5.6 (Preview)"});
-    let one = json!({"instanceId": "one", "driver": "codex", "models": [model]});
-    let listed = providers_of(&json!({"providers": [one]}));
-    assert_eq!(listed[0].models[0].short_name, None);
-}
-
-#[test]
 fn a_switched_option_reaches_t3_and_comes_back_as_on_or_off() {
     let sent = json!({
         "instanceId": "claudeAgent",

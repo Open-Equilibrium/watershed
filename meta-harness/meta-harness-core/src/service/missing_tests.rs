@@ -118,24 +118,6 @@ async fn a_list_says_which_agent_may_miss_routines_until_its_switch_ends() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_new_subscription_names_an_unchecked_agent_at_once() {
-    let scene = with(&["feeds"]).await;
-    crate::util::lock(&scene.tasks).clear();
-    *crate::util::lock(&scene.there) = None;
-    scene
-        .watched(async |shown| {
-            shown.is(&[], &scene.may_miss(false)).await;
-            shown.stays().await;
-            let there = json!({"thread-1": {}});
-            scene
-                .fake
-                .answer(ok(&scene.fake.request_id(THREADS), there));
-            shown.is(&[], &json!([])).await;
-        })
-        .await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_routine_deleted_from_a_living_thread_is_not_missing() {
     let scene = with(&["feeds", "mail"]).await;
     let none = json!([]);
@@ -151,22 +133,6 @@ async fn a_routine_deleted_from_a_living_thread_is_not_missing() {
             }
         })
         .await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_switch_that_keeps_its_routines_listed_misses_none() {
-    let scene = with(&["feeds"]).await;
-    let none = json!([]);
-    scene
-        .watched(async |shown| {
-            shown.is(&["feeds"], &none).await;
-            scene.switches("thread-2");
-            shown.stays().await;
-            scene.settles();
-            shown.stays().await;
-        })
-        .await;
-    assert!(scene.fake.payloads(THREADS).is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

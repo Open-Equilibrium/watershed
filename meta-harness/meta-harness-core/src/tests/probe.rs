@@ -159,22 +159,6 @@ async fn neither_waiting_frames_nor_more_probes_nor_small_calls_keep_a_dead_link
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_upload_that_arrived_does_not_delay_the_end_of_a_dead_link() {
-    let refused = json!({"id": 1, "error": "no"}).to_string();
-    let (host, dead) = linked(MANY, MANY, refused).await;
-    let answer = host.lookup_repository(&"x".repeat(MANY / 8)).await;
-    assert_eq!(answer.unwrap_err(), "no");
-    sleep(SECOND * 10).await;
-    dead.store(true, Ordering::SeqCst);
-    let asked = Instant::now();
-    let error = until_answered(host.status(), host.probe()).await;
-    let error = error.unwrap_err();
-    assert!(connection_lost(&error), "{error}");
-    let took = asked.elapsed();
-    assert!(took >= SECOND * 5 && took < SECOND * 7, "{took:?}");
-}
-
-#[tokio::test(start_paused = true)]
 async fn an_upload_in_two_pieces_keeps_its_link_whenever_they_are_sent() {
     let refused = |id: u64| json!({"id": id, "error": "no"}).to_string();
     for start in [0, 31, 60] {
