@@ -801,7 +801,8 @@ fn a_paste_writes_each_value_as_it_is_or_asks_about_just_that_value() {
             answers,
         };
         let (report, answered) = settled(random, |answers| {
-            let written = s.w.paste_cells(owner(), Origin::Ui, &paste(answers));
+            let written =
+                s.w.paste_cells_as(owner(), Origin::Ui, &paste(answers), false);
             written.unwrap_or_else(|error| panic!("{seed}: {error:?}"))
         });
         if report.names_skipped {

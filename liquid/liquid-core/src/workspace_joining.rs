@@ -549,17 +549,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn last_row(&mut self, page: &PageId, view: &ViewId) -> Result<Option<ViewRow>, Error> {
-        let every = RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: 0,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let every = RowQuery::with_limit(0);
         let plan = self.joined_plan(&Permission::Owner, page, view)?;
         let count = self.planned_rows(&plan, page, &every)?.count;
         let last = RowQuery {

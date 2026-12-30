@@ -1,5 +1,4 @@
 use super::*;
-use liquid_core::Shown;
 
 type Spot = (BlockId, RowId, FieldId);
 type Showing = fn(&mut Desk, &RowId) -> Spot;
@@ -172,12 +171,12 @@ fn a_row_leaves_the_group_once_what_it_shows_comes_from_outside() {
             }
             d.comes_from_outside(&from);
             if sent {
-                assert!(!d.w.send_starts(&ids, "t1", None).unwrap(), "{way}");
+                assert!(!d.w.send_order(&ids, "t1", None, None).unwrap(), "{way}");
             }
             let order = d.w.start_order(&ids[1], None).unwrap().unwrap();
             assert_eq!(order.rows.len(), 2, "{way}");
             assert!(!order.message.contains(STRANGER), "{way}");
-            assert!(d.w.send_starts(&ids[1..], "t1", None).unwrap());
+            assert!(d.w.send_order(&ids[1..], "t1", None, None).unwrap());
             assert!(d.waits(&rows[0]), "{way}");
             assert_eq!(d.start(&rows[0]).shows.as_deref(), Some(field), "{way}");
             assert!(!d.w.send_start(&ids[0], "t2", None).unwrap());
@@ -219,9 +218,7 @@ fn prices(
     let added =
         d.w.add_source(&owner(), &d.area, None, path.to_str().unwrap());
     let source = id_of!(Source, added.unwrap().created.unwrap());
-    let Shown::Table(csv) = d.w.source_file(&source, "").unwrap().shown else {
-        panic!("a table")
-    };
+    let csv = table_of(&d.w.source_root(&source).unwrap(), "");
     (source, csv)
 }
 

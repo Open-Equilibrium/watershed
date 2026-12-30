@@ -2282,21 +2282,22 @@ fn flagged(doc: &AutoCommit, entry: &ObjId) -> Result<bool, Error> {
     ))
 }
 
+pub(crate) fn date_shape(date: &str) -> bool {
+    let bytes = date.as_bytes();
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(at, byte)| at == 4 || at == 7 || byte.is_ascii_digit())
+}
+
 pub(crate) fn valid_date(date: &str) -> bool {
-    let number = |text: &str, digits: usize| {
-        (text.len() == digits && text.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| text.parse::<u32>().ok())
-            .flatten()
-    };
-    let mut parts = date.split('-');
-    let (Some(year), Some(month), Some(of_month), None) = (
-        parts.next().and_then(|part| number(part, 4)),
-        parts.next().and_then(|part| number(part, 2)),
-        parts.next().and_then(|part| number(part, 2)),
-        parts.next(),
-    ) else {
+    if !date_shape(date) {
         return false;
-    };
+    }
+    let (year, month, of_month) = crate::database_query::civil(date);
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     let days = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,

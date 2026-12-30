@@ -1081,26 +1081,7 @@ impl<S: Store> Workspace<S> {
         Ok(written())
     }
 
-    pub(crate) fn option_removed(
-        &mut self,
-        table: &BlockId,
-        field: &FieldId,
-        option: &OptionId,
-        written: &mut Written,
-    ) -> Result<(), Error> {
-        self.repair_automations(table, field, Some(option), written)
-    }
-
-    pub(crate) fn field_removed(
-        &mut self,
-        table: &BlockId,
-        field: &FieldId,
-        written: &mut Written,
-    ) -> Result<(), Error> {
-        self.repair_automations(table, field, None, written)
-    }
-
-    fn repair_automations(
+    pub(crate) fn repair_automations(
         &mut self,
         table: &BlockId,
         field: &FieldId,

@@ -15,7 +15,8 @@ async fn a_t3_command_that_never_finishes_gives_up() {
     let script = dir.join("t3");
     let script = super::fake_t3(&script, "exec sleep 600").await;
     tokio::time::pause();
-    let answer = tokio::time::timeout(GUARD, crate::t3::links(&script, &dir))
+    let t3 = crate::t3::Cli::new(script, dir.to_path_buf());
+    let answer = tokio::time::timeout(GUARD, t3.links())
         .await
         .expect("the command gives up");
     let error = answer.err().expect("it fails");

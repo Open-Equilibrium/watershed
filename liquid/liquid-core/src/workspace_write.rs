@@ -564,7 +564,7 @@ impl<S: Store> Workspace<S> {
             } => self.write_set_field_link(block, field, table.as_ref()),
             Mutation::RemoveField { block, field } => {
                 let mut written = table_changed(block, None);
-                self.field_removed(block, field, &mut written)?;
+                self.repair_automations(block, field, None, &mut written)?;
                 let doc = self.table_doc(block)?;
                 let shows_ids = database::field_kind(doc, block, field)? == crate::FieldKind::Id;
                 database::remove_field(doc, block, field)?;
@@ -606,7 +606,7 @@ impl<S: Store> Workspace<S> {
                 option,
             } => {
                 let mut written = table_changed(block, None);
-                self.option_removed(block, field, option, &mut written)?;
+                self.repair_automations(block, field, Some(option), &mut written)?;
                 let (doc, index) = self.table_index(block)?;
                 database::remove_option(doc, index, block, field, option)?;
                 Ok(written)

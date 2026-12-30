@@ -8,8 +8,8 @@ use liquid_core::{
     CellInput, Changed, Decided, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill,
     FillLimit, Found, MAX_FAILURES,
     Mutation::*,
-    Origin, OutsideState, Permission, RowId, RowsDeed, RowsShown, SectionEdit, StartFor,
-    StartState, Step, Task, Template, Trigger, Work,
+    Origin, OutsideState, RowId, RowsDeed, RowsShown, SectionEdit, StartFor, StartState, Step,
+    Task, Template, Trigger, Work,
 };
 use serde_json::json;
 
@@ -193,16 +193,17 @@ fn no_way_of_reading_shows_the_text_of_a_row_that_was_not_let_through() {
             let listed = found.get("rows").or(found.get("pages"));
             assert_eq!(listed, Some(&json!([])), "{command}");
         }
-        let scoped = d.w.export_markdown_as(&Permission::Owner, &page, true);
-        let scoped = scoped.unwrap();
-        assert!(format!("{:?}", scoped.files).contains("Mine"));
+        let args = json!({"page": page.to_string()});
+        let (read, _) = d.w.cli(owner(), "page read", args).unwrap();
+        let scoped = read["markdown"].as_str().unwrap();
+        assert!(scoped.contains("Mine"));
         let seen = [
             format!("{:?}", d.w.rows(&d.table, &all()).unwrap()),
             format!("{:?}", d.w.rows(&copied, &all()).unwrap()),
             format!("{:?}", d.w.rows(&linker, &all()).unwrap()),
             format!("{entries:?}{changes:?}"),
             format!("{:?}", d.w.search("mail keys", Found::Row, 10).unwrap()),
-            format!("{:?}", scoped.files),
+            scoped.to_owned(),
         ];
         for text in seen {
             assert!(

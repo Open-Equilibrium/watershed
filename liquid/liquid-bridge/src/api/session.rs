@@ -1637,7 +1637,7 @@ impl AgentSession {
         mime_type: String,
     ) -> Result<String, String> {
         let file = self.attachment_media(id, name.clone(), mime_type)?;
-        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        let downloads = download_dir()?;
         crate::api::files::save_in(&downloads, &name, &file.bytes)
             .map(|saved| visible_name(&saved.to_string_lossy()))
     }
@@ -1648,7 +1648,7 @@ impl AgentSession {
 
     pub fn file_media_save(&self, path: String) -> Result<String, String> {
         let file = self.file_media(path.clone())?;
-        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        let downloads = download_dir()?;
         crate::api::files::save_in(&downloads, &path, &file.bytes)
             .map(|saved| visible_name(&saved.to_string_lossy()))
     }
@@ -1665,7 +1665,7 @@ impl AgentSession {
         let file = self
             .files_read(path.clone())?
             .ok_or("The file was deleted.")?;
-        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        let downloads = download_dir()?;
         let name = path.rsplit('/').next().unwrap_or(&path);
         crate::api::files::save_contents(&downloads, name, &file)
             .map(|saved| saved.to_string_lossy().into_owned())
@@ -1694,7 +1694,7 @@ impl AgentSession {
     }
 
     pub fn export_record(&self, host: String, day: String) -> Result<String, String> {
-        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        let downloads = download_dir()?;
         self.export_record_to(&downloads, &host, &day)
             .map(|folder| folder.to_string_lossy().into_owned())
     }

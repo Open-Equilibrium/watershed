@@ -10,8 +10,7 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, AreaId, BlockId, Changed, ChartSource, Created, Document, Error, IndexEntry,
-    IndexWrite, Mutation, Origin, PageId, Place, Request, SourceFile, SourceId, Target, Workspace,
-    read_source,
+    IndexWrite, Mutation, Origin, PageId, Place, Request, SourceId, Target, Workspace,
 };
 
 const MAX_HOST: usize = 256;
@@ -227,10 +226,6 @@ impl<S: Store> Workspace<S> {
         self.area_of_source(source)?;
         let path = self.store.source_path(source)?.ok_or(Error::NotFound)?;
         Ok(PathBuf::from(path))
-    }
-
-    pub fn source_file(&mut self, source: &SourceId, inside: &str) -> Result<SourceFile, Error> {
-        read_source(&self.source_root(source)?, inside)
     }
 
     pub fn source_users(&mut self, source: &SourceId) -> Result<Vec<SourceUser>, Error> {

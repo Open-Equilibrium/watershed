@@ -190,10 +190,7 @@ impl Thread {
         if let Some(revision) = revision {
             input["ifRevisions"] = json!([revision]);
         }
-        self.client
-            .call("projects.writeFile", input)
-            .await
-            .map(drop)
+        self.client.tell("projects.writeFile", input).await
     }
 
     pub(crate) async fn search_files(&self, query: &ContentQuery) -> Result<ContentSearch, String> {

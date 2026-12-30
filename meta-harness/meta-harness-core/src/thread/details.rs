@@ -195,8 +195,9 @@ pub(crate) async fn checked_task_list(client: &Client) -> Result<Value, String> 
 }
 
 async fn delete_routine(client: &Client, id: &str) -> Result<(), String> {
-    let deleted = client.call("scheduledTasks.delete", json!({"id": id}));
-    deleted.await.map(|_| ())
+    client
+        .tell("scheduledTasks.delete", json!({"id": id}))
+        .await
 }
 
 fn continues(task: &Value) -> bool {
@@ -536,10 +537,7 @@ impl Thread {
         if reveal {
             payload["reveal"] = json!(true);
         }
-        self.client
-            .call("shell.openInEditor", payload)
-            .await
-            .map(|_| ())
+        self.client.tell("shell.openInEditor", payload).await
     }
 
     pub async fn usage_limits(&self) -> Result<Option<UsageLimits>, String> {

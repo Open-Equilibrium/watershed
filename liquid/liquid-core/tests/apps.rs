@@ -89,7 +89,9 @@ fn role_call(
 }
 
 fn query_value(w: &mut Workspace, page: &PageId, app: &BlockId, name: &str) -> Value {
-    w.run_query(page, app, &owner_call(), name).unwrap().value
+    w.run_query_with(page, app, &owner_call(), name, Value::Null)
+        .unwrap()
+        .value
 }
 
 fn app_error(result: Result<impl std::fmt::Debug, Error>) -> String {
@@ -127,10 +129,14 @@ fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alia
     let (app, _) = create_app(&mut w, &p, HABITS);
     let payroll = table(&mut w, &p, "Payroll").0;
     field(&mut w, &payroll, "title", FieldKind::Text);
-    let peek = |w: &mut Workspace, call: &AppCall| w.run_query(&p, &app, call, "peek");
+    let peek =
+        |w: &mut Workspace, call: &AppCall| w.run_query_with(&p, &app, call, "peek", Value::Null);
     assert!(app_error(peek(&mut w, &owner_call())).contains("tasks"));
     apply(&mut w, bind_app(&p, &app, "tasks", &payroll)).unwrap();
-    assert!(app_error(w.run_query(&p, &app, &owner_call(), "write")).contains("write"));
+    assert!(
+        app_error(w.run_query_with(&p, &app, &owner_call(), "write", Value::Null))
+            .contains("write")
+    );
     assert_eq!(query_value(&mut w, &p, &app, "names"), json!([]));
     let add = |w: &mut Workspace, call: &AppCall| {
         w.run_action(&p, &app, call, "addTask", json!({"title":"t"}))
@@ -194,7 +200,11 @@ fn an_app_reads_a_row_moved_out_of_its_reach_like_a_deleted_one() {
         permission: Permission::Role(role),
         ..owner_call()
     };
-    let read = |w: &mut Workspace| w.run_query(&p, &app, &call, "peek").unwrap().value;
+    let read = |w: &mut Workspace| {
+        w.run_query_with(&p, &app, &call, "peek", Value::Null)
+            .unwrap()
+            .value
+    };
     let before = read(&mut w);
     let moving = moved_rows(&tickets, vec![ticket.clone()], &requests);
     let action = apply(&mut w, moving).unwrap().action;
@@ -855,11 +865,14 @@ fn a_formula_of_an_apps_own_table_that_reads_a_table_the_caller_cannot_read_stay
     w.run_action(&page, &app, &owner_call(), "add", json!({}))
         .unwrap();
     let reader = role_call(&mut w, &app, None, Some(vec![]));
-    let rows = w.run_query(&page, &app, &reader, "rows").unwrap().value;
+    let rows = w
+        .run_query_with(&page, &app, &reader, "rows", Value::Null)
+        .unwrap()
+        .value;
     assert!(rows[0]["fields"]["double"].is_null(), "{rows}");
     assert_eq!(rows[0]["hidden"], json!(["double"]), "{rows}");
     assert_eq!(rows[0]["fields"]["title"], json!("a"), "{rows}");
-    let message = app_error(w.run_query(&page, &app, &reader, "sorted"));
+    let message = app_error(w.run_query_with(&page, &app, &reader, "sorted", Value::Null));
     assert!(message.contains("sorted or filtered"), "{message}");
 }
 
@@ -1155,7 +1168,7 @@ fn an_app_reads_and_writes_several_values_and_asks_before_it_keeps_only_one() {
     assert_eq!(all, json!([["Export", "Safari"], ["Export"], []]));
     assert_eq!(query_value(&mut w, &p, &app, "safari"), 1);
     assert_eq!(query_value(&mut w, &p, &app, "either"), 2);
-    let misfit = w.run_query(&p, &app, &owner_call(), "soon");
+    let misfit = w.run_query_with(&p, &app, &owner_call(), "soon", Value::Null);
     assert!(app_error(misfit).contains("due"));
 
     let one = LABELLED.replacen(",{several:true}", "", 1);

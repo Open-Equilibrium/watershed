@@ -610,39 +610,26 @@ impl<'w, S: Store> Values<'w, S> {
         }
     }
 
-    fn linked_values(&mut self, link: &Reference, field: &Reference) -> Operand {
+    fn linked_values(&mut self, link: &Reference, field: &Reference) -> Option<Rc<[Value]>> {
         let [field] = field.ids() else {
-            return Operand::Value(MISSING);
+            return None;
         };
-        let (table, link, row) = match link.ids() {
-            [link] => match self.context.clone() {
-                Some(Context::Row(table, row)) => (table, link.as_str(), Some(row)),
-                _ => return Operand::Value(MISSING),
-            },
-            [table, link] => match BlockId::parse(table) {
-                Some(table) => (table, link.as_str(), None),
-                None => return Operand::Value(MISSING),
-            },
-            _ => return Operand::Value(MISSING),
+        let (table, link, row) = match (link.ids(), &self.context) {
+            ([link], Some(Context::Row(table, row))) => (table.clone(), link, Some(row.clone())),
+            ([table, link], _) => (BlockId::parse(table)?, link, None),
+            _ => return None,
         };
-        let Some(link_field) = self.field(&table, link) else {
-            return Operand::Value(MISSING);
-        };
+        let link_field = self.field(&table, link)?;
         if link_field.kind != FieldKind::Link {
-            return Operand::Value(MISSING);
+            return None;
         }
         let Some(target) = link_field.link.as_ref() else {
-            return Operand::Range(Rc::from(Vec::new()));
+            return Some(Rc::default());
         };
-        let Some(target_field) = self.field(target, field) else {
-            return Operand::Value(MISSING);
-        };
+        let target_field = self.field(target, field)?;
         let rows = match row {
             Some(row) => vec![row],
-            None => match self.index(&table) {
-                Some(index) => index.row_ids(),
-                None => return Operand::Value(MISSING),
-            },
+            None => self.index(&table)?.row_ids(),
         };
         let mut values = Vec::new();
         for row in &rows {
@@ -661,7 +648,7 @@ impl<'w, S: Store> Values<'w, S> {
                 }
             }
         }
-        Operand::Range(Rc::from(values))
+        Some(Rc::from(values))
     }
 
     fn chart_name(&mut self, page: &PageId, chart: &BlockId) -> Option<String> {
@@ -1008,6 +995,7 @@ impl<S: Store> Resolve for Values<'_, S> {
 
     fn linked(&mut self, link: &Reference, field: &Reference) -> Operand {
         self.linked_values(link, field)
+            .map_or(Operand::Value(MISSING), Operand::Range)
     }
 
     fn settled(&self, column: &[String; 2]) -> bool {

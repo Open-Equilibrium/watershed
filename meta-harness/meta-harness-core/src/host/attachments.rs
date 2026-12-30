@@ -46,9 +46,8 @@ impl Host {
 
     pub async fn discard_attachment(&self, id: &str) -> Result<(), String> {
         self.client
-            .call("attachments.delete", json!({"attachmentId": id}))
+            .tell("attachments.delete", json!({"attachmentId": id}))
             .await
-            .map(drop)
     }
 }
 

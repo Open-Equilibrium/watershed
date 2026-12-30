@@ -3,7 +3,6 @@ use std::time::Duration;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tokio::sync::Mutex;
 
 use super::usage::{LimitsAccount, ProviderLimits, reset_credits};
 use super::{Host, each};
@@ -84,15 +83,49 @@ kind_alone_in_debug!(LimitSource, SavedLimitSource, NewLimitSource);
 
 impl Host {
     pub async fn limit_sources(&self) -> Result<Vec<SavedLimitSource>, String> {
-        saved(&self.client).await
+        let config = self.config().await?;
+        Ok(entries(&config)
+            .map(|(id, source)| SavedLimitSource {
+                id: id.clone(),
+                kind: LimitSourceKind::of(&source["kind"]),
+                label: trimmed(&source["label"]),
+                url: shown(&source["url"]),
+                enabled: source["enabled"] != false,
+            })
+            .collect())
     }
 
     pub async fn add_limit_source(&self, source: &NewLimitSource) -> Result<(), String> {
-        add(&self.client, &self.settings_edits, source).await
+        let (url, key) = (source.url.trim(), source.key.trim());
+        let host = checked(source.kind, url, key)?;
+        let _edit = self.settings_edits.lock().await;
+        let config = self.config().await?;
+        let id = id_for(&config, source.kind, url, &host);
+        let mut entry = json!({
+            "kind": source.kind.name(), "url": url, "managementKey": key, "enabled": true,
+        });
+        if let Some(label) = source.label.as_deref().map(str::trim)
+            && !label.is_empty()
+        {
+            entry["label"] = json!(label);
+        }
+        self.save_limit_source(id, entry).await.map_err(|error| {
+            if !key.is_empty() && echoes(&error, key) {
+                "T3 refused the key.".to_owned()
+            } else {
+                error
+            }
+        })
     }
 
     pub async fn remove_limit_source(&self, id: &str) -> Result<(), String> {
-        remove(&self.client, id).await
+        self.save_limit_source(id.to_owned(), Value::Null).await
+    }
+
+    async fn save_limit_source(&self, id: String, entry: Value) -> Result<(), String> {
+        let sources = Map::from_iter([(id, entry)]);
+        self.update_settings(json!({"usageLimitSources": sources}))
+            .await
     }
 }
 
@@ -101,61 +134,6 @@ fn entries(config: &Value) -> impl Iterator<Item = (&String, &Value)> {
         .as_object()
         .into_iter()
         .flatten()
-}
-
-pub(crate) async fn saved(client: &Client) -> Result<Vec<SavedLimitSource>, String> {
-    let config = client.call("server.getConfig", json!({})).await?;
-    Ok(entries(&config)
-        .map(|(id, source)| SavedLimitSource {
-            id: id.clone(),
-            kind: LimitSourceKind::of(&source["kind"]),
-            label: trimmed(&source["label"]),
-            url: shown(&source["url"]),
-            enabled: source["enabled"] != false,
-        })
-        .collect())
-}
-
-pub(crate) async fn add(
-    client: &Client,
-    edits: &Mutex<()>,
-    source: &NewLimitSource,
-) -> Result<(), String> {
-    let (url, key) = (source.url.trim(), source.key.trim());
-    let host = checked(source.kind, url, key)?;
-    let _edit = edits.lock().await;
-    let config = client.call("server.getConfig", json!({})).await?;
-    let id = id_for(&config, source.kind, url, &host);
-    let mut entry = json!({
-        "kind": source.kind.name(), "url": url, "managementKey": key, "enabled": true,
-    });
-    if let Some(label) = source.label.as_deref().map(str::trim)
-        && !label.is_empty()
-    {
-        entry["label"] = json!(label);
-    }
-    patch(client, id, entry).await.map_err(|error| {
-        if !key.is_empty() && echoes(&error, key) {
-            "T3 refused the key.".to_owned()
-        } else {
-            error
-        }
-    })
-}
-
-pub(crate) async fn remove(client: &Client, id: &str) -> Result<(), String> {
-    patch(client, id.to_owned(), Value::Null).await
-}
-
-async fn patch(client: &Client, id: String, entry: Value) -> Result<(), String> {
-    let sources = Map::from_iter([(id, entry)]);
-    client
-        .call(
-            "server.updateSettings",
-            json!({"patch": {"usageLimitSources": sources}}),
-        )
-        .await
-        .map(drop)
 }
 
 fn checked(kind: LimitSourceKind, url: &str, key: &str) -> Result<String, String> {

@@ -6,7 +6,7 @@ use super::fake_t3::{Fake, fail, ok};
 use super::until;
 use crate::host::usage::{
     ModelAlias, ModelPrice, ResetCreditUse, UsageAnswer, UsagePeriod, UsagePriceChange, UsageRead,
-    period, read, read_limits, read_prices, use_reset_credit, write_access, write_prices,
+    period, read_limits,
 };
 
 const NOW: u64 = 1_796_644_800_000;
@@ -58,9 +58,9 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let client = fake.client().await;
+    let host = fake.host().await;
     let day = period(1, NOW, "UTC").unwrap();
-    let first = read(&client, &day, UsageRead::Provisional).await.unwrap();
+    let first = host.usage(&day, UsageRead::Provisional).await.unwrap();
     assert!(first.chatgpt_sharing && first.access_requests.is_empty());
     assert_eq!(first.pricing_source.as_deref(), Some("LiteLLM"));
     let bucket = &first.buckets[0];
@@ -93,10 +93,10 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
     );
     assert!(source.refreshing && source.status == "partial");
 
-    let cached = read(&client, &day, UsageRead::Complete).await.unwrap();
+    let cached = host.usage(&day, UsageRead::Complete).await.unwrap();
     assert!(fake.payloads("server.refreshUsageRates").is_empty());
     let month = period(30, NOW, "UTC").unwrap();
-    let old = read(&client, &month, UsageRead::Refresh).await.unwrap();
+    let old = host.usage(&month, UsageRead::Refresh).await.unwrap();
     assert!(!first.prices_stale && cached.prices_stale && old.prices_stale);
     assert_eq!(old.priced_at_ms, Some(NOW - 3_600_000));
     assert_eq!(fake.payloads("server.refreshUsageRates").len(), 1);
@@ -127,7 +127,7 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
         since_time: None,
         ..day
     };
-    let refused = read(&client, &half, UsageRead::Provisional).await;
+    let refused = host.usage(&half, UsageRead::Provisional).await;
     assert!(refused.is_err());
 }
 
@@ -213,8 +213,8 @@ async fn custom_prices_are_read_and_written_as_t3_patches_them_and_never_logged(
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let client = fake.client().await;
-    let prices = read_prices(&client).await.unwrap();
+    let host = fake.host().await;
+    let prices = host.usage_prices().await.unwrap();
     let gpt = ModelPrice {
         model: "gpt".into(),
         input: 1.25,
@@ -231,18 +231,15 @@ async fn custom_prices_are_read_and_written_as_t3_patches_them_and_never_logged(
         }]
     );
     assert!(!format!("{prices:?}").contains("1.25"));
-    write_prices(
-        &client,
-        &[
-            UsagePriceChange::Price(gpt),
-            UsagePriceChange::RemovePrice("o3".into()),
-            UsagePriceChange::Alias(ModelAlias {
-                model: "a".into(),
-                counted_as: "b".into(),
-            }),
-            UsagePriceChange::RemoveAlias("old".into()),
-        ],
-    )
+    host.set_usage_prices(&[
+        UsagePriceChange::Price(gpt),
+        UsagePriceChange::RemovePrice("o3".into()),
+        UsagePriceChange::Alias(ModelAlias {
+            model: "a".into(),
+            counted_as: "b".into(),
+        }),
+        UsagePriceChange::RemoveAlias("old".into()),
+    ])
     .await
     .unwrap();
     assert_eq!(
@@ -268,8 +265,9 @@ async fn a_reset_credit_is_spent_once_and_a_lost_answer_is_not_sent_again() {
         _ => vec![ok(id, json!({"outcome": "nothingToReset"}))],
     })
     .await;
-    let client = fake.client().await;
-    let used = use_reset_credit(&client, "codex", Some("c2"), None)
+    let host = fake.host().await;
+    let used = host
+        .use_reset_credit("codex", Some("c2"), None)
         .await
         .unwrap();
     assert_eq!(
@@ -280,25 +278,23 @@ async fn a_reset_credit_is_spent_once_and_a_lost_answer_is_not_sent_again() {
         }
     );
     assert_eq!(
-        use_reset_credit(&client, "codex", None, None)
+        host.use_reset_credit("codex", None, None)
             .await
             .unwrap()
             .outcome,
         "nothingToReset"
     );
-    let (lost, ()) = tokio::join!(
-        use_reset_credit(&client, "codex", Some("lost"), None),
-        async {
-            fake.received("provider.consumeResetCredit", 3).await;
-            fake.drop_connection();
-        }
-    );
+    let (lost, ()) = tokio::join!(host.use_reset_credit("codex", Some("lost"), None), async {
+        fake.received("provider.consumeResetCredit", 3).await;
+        fake.drop_connection();
+    });
     lost.unwrap_err();
     fake.accepted(2).await;
-    until("the client reconnects".to_owned(), || client.connected()).await;
-    use_reset_credit(&client, "codex", None, None)
-        .await
-        .unwrap();
+    until("the client reconnects".to_owned(), || {
+        host.client.connected()
+    })
+    .await;
+    host.use_reset_credit("codex", None, None).await.unwrap();
     assert_eq!(
         fake.payloads("provider.consumeResetCredit"),
         [
@@ -335,8 +331,8 @@ async fn the_question_never_replaces_an_answer_that_is_already_stored() {
         )]
     })
     .await;
-    let client = fake.client().await;
-    let answer = async |instance: &str, how| write_access(&client, instance, true, how).await;
+    let host = fake.host().await;
+    let answer = async |instance: &str, how| host.set_usage_access(instance, true, how).await;
     assert!(!answer("claude-work", UsageAnswer::First).await.unwrap());
     assert!(fake.payloads("server.updateSettings").is_empty());
     assert!(answer("codex", UsageAnswer::First).await.unwrap());
@@ -365,14 +361,15 @@ async fn an_answer_keeps_the_rest_of_its_instance_and_never_revives_a_removed_on
         )]
     })
     .await;
-    let client = fake.client().await;
-    write_access(&client, "claudeAgent", false, UsageAnswer::Change)
+    let host = fake.host().await;
+    host.set_usage_access("claudeAgent", false, UsageAnswer::Change)
         .await
         .unwrap();
-    write_access(&client, "codex", true, UsageAnswer::Change)
+    host.set_usage_access("codex", true, UsageAnswer::Change)
         .await
         .unwrap();
-    let refused = write_access(&client, "gone", true, UsageAnswer::Change)
+    let refused = host
+        .set_usage_access("gone", true, UsageAnswer::Change)
         .await
         .unwrap_err();
     assert!(refused.contains("gone"), "{refused}");
@@ -433,10 +430,10 @@ async fn who_answered_is_checked_after_the_scan_and_its_failure_keeps_the_usage(
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let client = fake.client().await;
+    let host = fake.host().await;
     let day = period(1, NOW, "UTC").unwrap();
-    let answered = read(&client, &day, UsageRead::Provisional).await.unwrap();
+    let answered = host.usage(&day, UsageRead::Provisional).await.unwrap();
     assert!(answered.access_requests.is_empty());
-    let unchecked = read(&client, &day, UsageRead::Provisional).await.unwrap();
+    let unchecked = host.usage(&day, UsageRead::Provisional).await.unwrap();
     assert!(unchecked.access_problem.is_some());
 }

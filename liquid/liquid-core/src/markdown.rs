@@ -824,27 +824,17 @@ fn link_of(marks: &[TextMark]) -> Option<&str> {
 
 pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -> String {
     let mut out = String::new();
-    let mut index = 0;
     let mut blank = true;
     let shown = |(text, marks): &(String, Vec<TextMark>)| {
         let url = link_of(marks).map_or(0, dollars);
         dollars(&crate::section::shown_text(text, marks)) + url
     };
     let mut left: usize = runs.iter().map(shown).sum();
-    while index < runs.len() {
-        let url = link_of(&runs[index].1);
-        let mut end = index + 1;
-        while end < runs.len() && link_of(&runs[end].1) == url {
-            end += 1;
-        }
+    for group in runs.chunk_by(|a, b| link_of(&a.1) == link_of(&b.1)) {
+        let url = link_of(&group[0].1);
         let first = out.is_empty() || out.ends_with('\n');
-        let inner = wrapped(
-            &runs[index..end],
-            first && url.is_none(),
-            &mut blank,
-            &mut left,
-        );
-        left -= url.map_or(0, dollars) * (end - index);
+        let inner = wrapped(group, first && url.is_none(), &mut blank, &mut left);
+        left -= url.map_or(0, dollars) * group.len();
         match url {
             Some(url) => {
                 if out.ends_with('!') {
@@ -855,7 +845,6 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
             }
             None => out.push_str(&inner),
         }
-        index = end;
     }
     out
 }
@@ -870,29 +859,15 @@ fn listed(style: TextStyle) -> bool {
 struct Level {
     indent: u8,
     width: usize,
-    numbered: bool,
-    number: usize,
+    number: Option<usize>,
 }
 
 fn marker(style: TextStyle, indent: u8, levels: &mut Vec<Level>) -> (String, String) {
     while levels.last().is_some_and(|level| level.indent > indent) {
         levels.pop();
     }
-    let sibling = match levels.last() {
-        Some(level) if level.indent == indent => levels.pop(),
-        _ => None,
-    };
-    let number = match (style, sibling) {
-        (
-            TextStyle::Numbered,
-            Some(Level {
-                numbered: true,
-                number,
-                ..
-            }),
-        ) => number + 1,
-        _ => 1,
-    };
+    let sibling = levels.pop_if(|level| level.indent == indent);
+    let number = sibling.and_then(|level| level.number).map_or(1, |n| n + 1);
     let prefix = match style {
         TextStyle::Numbered => format!("{number}. "),
         TextStyle::Todo { done } => format!("- [{}] ", if done { "x" } else { " " }),
@@ -906,8 +881,7 @@ fn marker(style: TextStyle, indent: u8, levels: &mut Vec<Level>) -> (String, Str
     levels.push(Level {
         indent,
         width,
-        numbered: style == TextStyle::Numbered,
-        number,
+        number: (style == TextStyle::Numbered).then_some(number),
     });
     (
         format!("{}{prefix}", " ".repeat(pad)),

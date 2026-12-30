@@ -58,7 +58,10 @@ impl Desk {
                 .w
                 .add_source(&owner, &area, None, path.to_str().unwrap());
             let source = id_of!(Source, added.unwrap().created.unwrap());
-            let Shown::Table(csv) = desk.w.source_file(&source, "").unwrap().shown else {
+            let Shown::Table(csv) = crate::read_source(&desk.w.source_root(&source).unwrap(), "")
+                .unwrap()
+                .shown
+            else {
                 panic!("a table")
             };
             sums.push(format!("SUM({{{source}.{}}})", csv.columns[1].id));
@@ -129,7 +132,8 @@ fn a_missing_file_is_not_tried_again_by_every_section() {
     std::fs::remove_file(folder.file(1)).unwrap();
     let [there, missing] = [0, 1].map(|at| desk.sources[at].clone());
     let column = |desk: &mut Desk| {
-        let Shown::Table(csv) = desk.w.source_file(&there, "").unwrap().shown else {
+        let root = desk.w.source_root(&there).unwrap();
+        let Shown::Table(csv) = crate::read_source(&root, "").unwrap().shown else {
             panic!("a table")
         };
         csv.columns[1].id.clone()

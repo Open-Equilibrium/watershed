@@ -1,7 +1,7 @@
 use liquid_core::{
-    AreaId, BlockId, BlockKind, Document, Found, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine,
-    MemoryStore, Mutation, PageId, SectionEdit, Store, TextMark, TextStyle, ViewId, Write,
-    chat_task_markers,
+    AreaId, BlockId, BlockKind, Changed, Document, Found, LeftOut, MarkdownFile, MarkdownItem,
+    MarkdownLine, MemoryStore, Mutation, PageId, SectionEdit, Store, TextMark, TextStyle, ViewId,
+    Write, chat_task_markers,
 };
 
 use super::kinds;
@@ -82,6 +82,23 @@ fn imported_pages_follow_the_ones_under_the_same_parent_in_the_order_of_their_pa
     ]
     .concat();
     assert_eq!(titles, expected);
+}
+
+#[test]
+fn an_imported_table_announces_each_change_to_it() {
+    let mut workspace = workspace();
+    let import = Mutation::ImportMarkdown {
+        area: area(&mut workspace, "Private"),
+        parent: None,
+        files: vec![MarkdownFile {
+            path: "Trip.md".into(),
+            text: "| City | Days |\n| --- | --- |\n| Lisbon |  |\n| Porto | 2 |\n".into(),
+        }],
+        images: Vec::new(),
+    };
+    let changed = apply(&mut workspace, import).unwrap().changed;
+    let tables = changed.iter().filter(|at| matches!(at, Changed::Table(_)));
+    assert_eq!(tables.count(), 8);
 }
 
 #[test]

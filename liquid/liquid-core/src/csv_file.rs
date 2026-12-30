@@ -245,7 +245,7 @@ fn line_end(text: &str) -> Option<&str> {
         .find_map(|end| text.strip_prefix(end))
 }
 
-fn quoted(text: &str) -> Option<(String, &str)> {
+pub(crate) fn quoted(text: &str) -> Option<(String, &str)> {
     let mut rest = text.strip_prefix('"')?;
     let mut cell = String::new();
     loop {

@@ -8,8 +8,7 @@ use super::{assert_refused, until, within};
 use crate::Secret;
 use crate::api::HostCall;
 use crate::host::provider_setup::{
-    InstallPhase, PastedBack, SetupClient, SignInCode, SignInPhase, SignInStep, SignIns, accept,
-    cancel, cancel_install, finish, follow, install, replace, sign_out, start,
+    InstallPhase, PastedBack, SetupClient, SignInCode, SignInPhase, SignInStep, replace,
 };
 use crate::t3::SHELL;
 
@@ -79,24 +78,20 @@ async fn host_showing(state: Value) -> Fake {
 
 async fn step(state: Value, client: &SetupClient) -> Option<SignInStep> {
     let fake = host_showing(state).await;
-    let signs = SignIns::default();
-    signs.claim("codex", client);
-    let setup = follow(&fake.client().await, &signs, "codex", client)
-        .await
-        .unwrap();
+    let host = fake.host().await;
+    host.sign_ins.claim("codex", client);
+    let setup = host.provider_setup("codex", client).await.unwrap();
     setup.current().sign_in.unwrap().step
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_install_reports_its_progress_and_why_it_failed() {
     let fake = host_showing(auth("idle", Value::Null)).await;
-    let client = fake.client().await;
-    let mut setup = follow(&client, &SignIns::default(), "codex", &here("liquid"))
-        .await
-        .unwrap();
+    let host = fake.host().await;
+    let mut setup = host.provider_setup("codex", &here("liquid")).await.unwrap();
     let first = setup.current();
     assert_eq!(first.install.unwrap().phase, InstallPhase::Idle);
-    install(&client, "codex").await.unwrap();
+    host.install_provider("codex").await.unwrap();
     let mut running = idle_install();
     running["phase"] = json!("downloading");
     running["operationId"] = json!("op-1");
@@ -113,7 +108,7 @@ async fn an_install_reports_its_progress_and_why_it_failed() {
         ),
         (InstallPhase::Downloading, 5, Some(20))
     );
-    cancel_install(&client, "codex", progress.operation.as_deref().unwrap())
+    host.cancel_install("codex", progress.operation.as_deref().unwrap())
         .await
         .unwrap();
     let mut failed = idle_install();
@@ -225,10 +220,9 @@ async fn a_code_or_address_the_browser_shows_is_passed_once_to_the_waiting_sign_
         ),
     ] {
         let fake = host_showing(state.clone()).await;
-        let t3 = fake.client().await;
-        let signs = SignIns::default();
-        signs.claim("codex", &client);
-        let setup = follow(&t3, &signs, "codex", &client).await.unwrap();
+        let host = fake.host().await;
+        host.sign_ins.claim("codex", &client);
+        let setup = host.provider_setup("codex", &client).await.unwrap();
         let shown = setup.current().sign_in.unwrap().step;
         assert!(
             matches!(shown, Some(SignInStep::Browser { paste: Some(p), .. }) if p == kind),
@@ -248,11 +242,11 @@ async fn a_code_or_address_the_browser_shows_is_passed_once_to_the_waiting_sign_
             code("flow-1", "i-0", kind, "one-time"),
             code("flow-1", &id, other, "one-time"),
         ] {
-            let refused = finish(&t3, &signs, "codex", &refused, &client).await;
+            let refused = host.finish_sign_in("codex", &refused, &client).await;
             refused.unwrap_err();
         }
         let asked = code("flow-1", &id, kind, " one-time\n");
-        finish(&t3, &signs, "codex", &asked, &client).await.unwrap();
+        host.finish_sign_in("codex", &asked, &client).await.unwrap();
         let sent = if call == complete {
             json!({"instanceId": "codex", "flowId": "flow-1", "callbackUrl": "one-time"})
         } else {
@@ -289,16 +283,15 @@ async fn a_password_a_key_and_a_terminal_have_no_field() {
         auth("waiting", browser("https://auth.example/", json!({}))),
     ] {
         let fake = host_showing(state.clone()).await;
-        let t3 = fake.client().await;
-        let signs = SignIns::default();
-        signs.claim("codex", &client);
+        let host = fake.host().await;
+        host.sign_ins.claim("codex", &client);
         if state["interaction"]["type"] != "browser" {
-            let setup = follow(&t3, &signs, "codex", &client).await.unwrap();
+            let setup = host.provider_setup("codex", &client).await.unwrap();
             let shown = setup.current().sign_in.unwrap().step;
             assert_eq!(shown, Some(SignInStep::Typed), "{state}");
         }
         let asked = code("flow-1", "i-1", PastedBack::Code, "one-time");
-        let refused = finish(&t3, &signs, "codex", &asked, &client).await;
+        let refused = host.finish_sign_in("codex", &asked, &client).await;
         refused.unwrap_err();
         for call in ["provider.auth.complete", "provider.auth.respond"] {
             assert!(fake.payloads(call).is_empty(), "{state}");
@@ -318,8 +311,6 @@ async fn a_pasted_code_shows_in_no_error_and_no_debug_output() {
         })
     };
     let client = here("liquid");
-    let signs = SignIns::default();
-    signs.claim("codex", &client);
     let hash = "fake-one-time#fake-state";
     let slash = "4/fake-AbC+d%2fE";
     for (text, detail, shown) in [
@@ -360,8 +351,9 @@ async fn a_pasted_code_shows_in_no_error_and_no_debug_output() {
     ] {
         let one_time = code("flow-1", "i-1", PastedBack::Code, text);
         let fake = answers(detail).await;
-        let t3 = fake.client().await;
-        let refused = finish(&t3, &signs, "codex", &one_time, &client).await;
+        let host = fake.host().await;
+        host.sign_ins.claim("codex", &client);
+        let refused = host.finish_sign_in("codex", &one_time, &client).await;
         let error = refused.unwrap_err();
         let sent = fake.payloads("provider.auth.complete");
         assert_eq!(sent.len(), 1, "{detail}");
@@ -403,13 +395,12 @@ async fn a_sign_in_page_opens_over_https_only() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_way_to_sign_in_with_a_password_or_key_is_not_offered() {
     let fake = host_showing(auth("idle", Value::Null)).await;
-    let client = fake.client().await;
-    let (signs, liquid) = (SignIns::default(), here("liquid"));
-    let setup = follow(&client, &signs, "codex", &liquid).await.unwrap();
+    let (host, liquid) = (fake.host().await, here("liquid"));
+    let setup = host.provider_setup("codex", &liquid).await.unwrap();
     let methods = setup.current().sign_in.unwrap().methods;
     assert_eq!(methods.len(), 1);
     assert_eq!((&*methods[0].id, &*methods[0].name), ("chatgpt", "ChatGPT"));
-    let refused = start(&client, &signs, "codex", Some("apiKey"), &liquid).await;
+    let refused = host.start_sign_in("codex", Some("apiKey"), &liquid).await;
     assert!(refused.unwrap_err().contains("password or key"));
     assert!(fake.payloads("provider.auth.start").is_empty());
 }
@@ -417,12 +408,11 @@ async fn a_way_to_sign_in_with_a_password_or_key_is_not_offered() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sign_in_returns_to_this_machine_or_uses_a_code_for_a_paired_device() {
     let fake = host_showing(auth("idle", Value::Null)).await;
-    let client = fake.client().await;
-    let signs = SignIns::default();
-    start(&client, &signs, "codex", Some("chatgpt"), &here("liquid"))
+    let host = fake.host().await;
+    host.start_sign_in("codex", Some("chatgpt"), &here("liquid"))
         .await
         .unwrap();
-    start(&client, &signs, "codex", None, &away("ipad"))
+    host.start_sign_in("codex", None, &away("ipad"))
         .await
         .unwrap();
     assert_eq!(
@@ -442,11 +432,10 @@ async fn only_the_client_that_started_a_sign_in_sees_and_steers_it() {
         browser(page, json!({"requiresConsent": true})),
     ))
     .await;
-    let client = fake.client().await;
-    let (signs, liquid) = (SignIns::default(), here("liquid"));
-    signs.claim("codex", &liquid);
+    let (host, liquid) = (fake.host().await, here("liquid"));
+    host.sign_ins.claim("codex", &liquid);
     for other in [here("other"), away("liquid")] {
-        let shown = follow(&client, &signs, "codex", &other).await.unwrap();
+        let shown = host.provider_setup("codex", &other).await.unwrap();
         let sign_in = shown.current().sign_in.unwrap();
         assert_eq!(sign_in.phase, SignInPhase::Waiting);
         assert_eq!((sign_in.flow, sign_in.step), (None, None));
@@ -455,17 +444,17 @@ async fn only_the_client_that_started_a_sign_in_sees_and_steers_it() {
             Some("Sign-in is in progress in another client.")
         );
         for refused in [
-            start(&client, &signs, "codex", None, &other).await,
-            accept(&client, &signs, "codex", "flow-1", "i-1", &other).await,
-            cancel(&client, &signs, "codex", "flow-1", &other).await,
+            host.start_sign_in("codex", None, &other).await,
+            host.accept_sign_in("codex", "flow-1", "i-1", &other).await,
+            host.cancel_sign_in("codex", "flow-1", &other).await,
         ] {
             assert!(refused.unwrap_err().contains("another client"));
         }
     }
-    accept(&client, &signs, "codex", "flow-1", "i-1", &liquid)
+    host.accept_sign_in("codex", "flow-1", "i-1", &liquid)
         .await
         .unwrap();
-    cancel(&client, &signs, "codex", "flow-1", &liquid)
+    host.cancel_sign_in("codex", "flow-1", &liquid)
         .await
         .unwrap();
     assert_eq!(
@@ -488,12 +477,11 @@ async fn a_code_from_another_client_reaches_no_sign_in() {
     let page = auth("waiting", browser("https://claude.ai/oauth", accepts));
     for state in [page, code_login()] {
         let fake = host_showing(state).await;
-        let client = fake.client().await;
-        let signs = SignIns::default();
-        signs.claim("codex", &here("liquid"));
+        let host = fake.host().await;
+        host.sign_ins.claim("codex", &here("liquid"));
         let asked = code("flow-1", "i-1", PastedBack::Code, "one-time");
         for other in [here("other"), away("liquid")] {
-            let refused = finish(&client, &signs, "codex", &asked, &other).await;
+            let refused = host.finish_sign_in("codex", &asked, &other).await;
             assert!(refused.unwrap_err().contains("another client"));
         }
         for call in ["provider.auth.complete", "provider.auth.respond"] {
@@ -521,27 +509,25 @@ async fn a_started_sign_in_belongs_to_the_client_that_started_it() {
         }
     })
     .await;
-    let client = fake.client().await;
-    let (signs, liquid, other) = (SignIns::default(), here("liquid"), here("other"));
+    let host = fake.host().await;
+    let (liquid, other) = (here("liquid"), here("other"));
     let sign_in = async |who: &SetupClient| {
-        let setup = follow(&client, &signs, "codex", who).await.unwrap();
+        let setup = host.provider_setup("codex", who).await.unwrap();
         setup.current().sign_in.unwrap()
     };
     assert_eq!(sign_in(&liquid).await.phase, SignInPhase::Idle);
-    start(&client, &signs, "codex", None, &liquid)
-        .await
-        .unwrap();
+    host.start_sign_in("codex", None, &liquid).await.unwrap();
     assert!(started.load(Ordering::SeqCst));
     let shown = sign_in(&liquid).await;
     assert_eq!(shown.flow.as_deref(), Some("flow-1"));
     assert!(matches!(shown.step, Some(SignInStep::Browser { .. })));
     assert_eq!(sign_in(&other).await.step, None);
-    let refused = accept(&client, &signs, "codex", "flow-1", "i-1", &other).await;
+    let refused = host.accept_sign_in("codex", "flow-1", "i-1", &other).await;
     assert!(refused.unwrap_err().contains("another client"));
-    accept(&client, &signs, "codex", "flow-1", "i-1", &liquid)
+    host.accept_sign_in("codex", "flow-1", "i-1", &liquid)
         .await
         .unwrap();
-    cancel(&client, &signs, "codex", "flow-1", &liquid)
+    host.cancel_sign_in("codex", "flow-1", &liquid)
         .await
         .unwrap();
 }
@@ -549,15 +535,16 @@ async fn a_started_sign_in_belongs_to_the_client_that_started_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sign_out_waits_for_the_sign_in_of_another_client() {
     let fake = host_showing(auth("waiting", Value::Null)).await;
-    let client = fake.client().await;
-    let (signs, liquid) = (SignIns::default(), here("liquid"));
-    signs.claim("codex", &liquid);
-    let refused = sign_out(&client, &signs, "codex", &here("other")).await;
+    let (host, liquid) = (fake.host().await, here("liquid"));
+    host.sign_ins.claim("codex", &liquid);
+    let refused = host.sign_out("codex", &here("other")).await;
     assert!(refused.unwrap_err().contains("another client"));
     assert!(fake.payloads("provider.auth.logout").is_empty());
-    sign_out(&client, &signs, "codex", &liquid).await.unwrap();
+    host.sign_out("codex", &liquid).await.unwrap();
     let idle = host_showing(auth("idle", Value::Null)).await;
-    sign_out(&idle.client().await, &signs, "codex", &away("ipad"))
+    idle.host()
+        .await
+        .sign_out("codex", &away("ipad"))
         .await
         .unwrap();
     for fake in [fake, idle] {
@@ -575,7 +562,7 @@ fn loading() -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_home_is_not_replaced_when_a_sign_in_starts_while_its_ways_to_sign_in_load() {
     let fake = host_showing(loading()).await;
-    let (t3, signs) = (fake.client().await, SignIns::default());
+    let host = fake.host().await;
     let saved = AtomicBool::new(false);
     let save = async {
         saved.store(true, Ordering::SeqCst);
@@ -589,7 +576,10 @@ async fn a_home_is_not_replaced_when_a_sign_in_starts_while_its_ways_to_sign_in_
         fake.push(AUTH, vec![auth("starting", Value::Null)]);
     };
     let (replaced, ()) = within("the refusal", async {
-        tokio::join!(replace(&t3, &signs, "codex", None, save), begun)
+        tokio::join!(
+            replace(&host.client, &host.sign_ins, "codex", None, save),
+            begun
+        )
     })
     .await;
     assert_refused(replaced, "sign-in of codex is running");
@@ -599,7 +589,7 @@ async fn a_home_is_not_replaced_when_a_sign_in_starts_while_its_ways_to_sign_in_
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sign_in_starts_only_after_the_home_that_is_being_replaced() {
     let fake = host_showing(auth("idle", Value::Null)).await;
-    let (t3, signs) = (fake.client().await, SignIns::default());
+    let host = fake.host().await;
     let started = || fake.payloads("provider.auth.start").len();
     let save = async {
         until("the sign-in is read".to_owned(), || {
@@ -614,8 +604,8 @@ async fn a_sign_in_starts_only_after_the_home_that_is_being_replaced() {
     let client = here("Liquid");
     let (replaced, begun) = within("both", async {
         tokio::join!(
-            replace(&t3, &signs, "codex", None, save),
-            start(&t3, &signs, "codex", None, &client),
+            replace(&host.client, &host.sign_ins, "codex", None, save),
+            host.start_sign_in("codex", None, &client),
         )
     })
     .await;
@@ -638,27 +628,24 @@ async fn rebuilt_after(refusals: usize) -> Fake {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_setup_shows_what_t3_offers_and_waits_for_a_provider_it_rebuilds() {
-    let (signs, liquid) = (SignIns::default(), here("liquid"));
+    let liquid = here("liquid");
     let half = Fake::start(|tag, _, id| match tag {
         AUTH => vec![chunk(id, vec![auth_of("cursor", "idle", Value::Null)])],
         _ => vec![fail(id, refusal("cursor", "not available"))],
     })
     .await;
-    let setup = follow(&half.client().await, &signs, "cursor", &liquid)
-        .await
-        .unwrap();
+    let host = half.host().await;
+    let setup = host.provider_setup("cursor", &liquid).await.unwrap();
     assert!(setup.current().install.is_none());
 
     let soon = rebuilt_after(1).await;
-    let setup = follow(&soon.client().await, &signs, "codex", &liquid)
-        .await
-        .unwrap();
+    let host = soon.host().await;
+    let setup = host.provider_setup("codex", &liquid).await.unwrap();
     assert!(setup.current().sign_in.is_some());
 
     let late = rebuilt_after(8).await;
-    let mut setup = follow(&late.client().await, &signs, "codex", &liquid)
-        .await
-        .unwrap();
+    let host = late.host().await;
+    let mut setup = host.provider_setup("codex", &liquid).await.unwrap();
     assert!(setup.current().sign_in.is_none());
     let shown = within("the sign-in", setup.changed()).await.unwrap();
     assert_eq!(shown.sign_in.unwrap().phase, SignInPhase::Idle);

@@ -167,19 +167,21 @@ fn side<T>(size: &mut Size<T>, axis: usize) -> &mut T {
     }
 }
 
+fn ends(rect: &mut Rect<f32>, axis: usize, direction: Direction) -> [&mut f32; 2] {
+    match (axis, direction) {
+        (ACROSS, Direction::Rtl) => [&mut rect.right, &mut rect.left],
+        (ACROSS, _) => [&mut rect.left, &mut rect.right],
+        _ => [&mut rect.top, &mut rect.bottom],
+    }
+}
+
 fn free(style: &mut Style, axis: usize) {
-    let (size, limit) = (Dimension::auto(), LengthPercentageAuto::auto());
+    *side(&mut style.size, axis) = Dimension::auto();
+    *side(&mut style.min_size, axis) = LengthPercentageAuto::auto();
+    *side(&mut style.max_size, axis) = LengthPercentageAuto::auto();
     match axis {
-        ACROSS => {
-            style.size.width = size;
-            (style.min_size.width, style.max_size.width) = (limit, limit);
-            style.justify_self = Some(AlignItems::STRETCH);
-        }
-        _ => {
-            style.size.height = size;
-            (style.min_size.height, style.max_size.height) = (limit, limit);
-            style.align_self = Some(AlignItems::STRETCH);
-        }
+        ACROSS => style.justify_self = Some(AlignItems::STRETCH),
+        _ => style.align_self = Some(AlignItems::STRETCH),
     }
     style.aspect_ratio = None;
 }
@@ -396,14 +398,10 @@ impl Pass<'_, '_, '_> {
     fn rims(&self, id: NodeId, axis: usize, width: Option<f32>, direction: Direction) -> [f32; 2] {
         let style = &self.node(id).style;
         let calc = |handle, basis| self.tree.resolve(handle, basis);
-        let all = style.margin.resolve_or_zero(width, calc)
+        let mut all = style.margin.resolve_or_zero(width, calc)
             + style.border.resolve_or_zero(width, calc)
             + style.padding.resolve_or_zero(width, calc);
-        match (axis, direction) {
-            (ACROSS, Direction::Rtl) => [all.right, all.left],
-            (ACROSS, _) => [all.left, all.right],
-            _ => [all.top, all.bottom],
-        }
+        ends(&mut all, axis, direction).map(|edge| *edge)
     }
 
     fn gap(&self, id: NodeId, axis: usize, room: Option<f32>) -> f32 {
@@ -494,7 +492,7 @@ impl Pass<'_, '_, '_> {
     }
 
     fn dress(&mut self, id: NodeId, items: &[Item], counts: [Count; 2]) -> Vec<usize> {
-        let rtl = self.node(id).style.direction == Direction::Rtl;
+        let direction = self.node(id).style.direction;
         for item in items {
             let axes = self.follows(item.node.into());
             let mut guise = self.tree.nodes[item.node].seen(|seen| &seen.grid).clone();
@@ -514,24 +512,10 @@ impl Pass<'_, '_, '_> {
             guise.grid_row = counts[DOWN].lines(item.lines[DOWN]);
             if let Some((axis, extra)) = item.extra {
                 let calc = |handle, basis| self.tree.resolve(handle, basis);
-                let margin = guise.margin.resolve_or_zero(None, calc);
-                let margin = match axis {
-                    ACROSS if rtl => Rect {
-                        right: margin.right + extra[0],
-                        left: margin.left + extra[1],
-                        ..margin
-                    },
-                    ACROSS => Rect {
-                        left: margin.left + extra[0],
-                        right: margin.right + extra[1],
-                        ..margin
-                    },
-                    _ => Rect {
-                        top: margin.top + extra[0],
-                        bottom: margin.bottom + extra[1],
-                        ..margin
-                    },
-                };
+                let mut margin = guise.margin.resolve_or_zero(None, calc);
+                let [start, end] = ends(&mut margin, axis, direction);
+                *start += extra[0];
+                *end += extra[1];
                 guise.margin = margin.map(LengthPercentageAuto::length);
             }
             if let Some(layout) = item.width {

@@ -119,21 +119,7 @@ pub(crate) fn split_names(text: &str) -> Vec<String> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut rest = text.trim_start();
     while !rest.is_empty() {
-        let quoted = rest.strip_prefix('"').and_then(|inner| {
-            let mut name = String::new();
-            let mut left = inner;
-            loop {
-                let at = left.find('"')?;
-                name.push_str(&left[..at]);
-                left = &left[at + 1..];
-                match left.strip_prefix('"') {
-                    Some(more) => {
-                        name.push('"');
-                        left = more;
-                    }
-                    None => break,
-                }
-            }
+        let quoted = crate::csv_file::quoted(rest).and_then(|(name, left)| {
             let left = left.trim_start();
             (left.is_empty() || left.starts_with(',')).then_some((name, left))
         });

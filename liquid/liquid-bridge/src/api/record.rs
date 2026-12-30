@@ -22,8 +22,9 @@ pub(crate) const THREAD_FILE: &str = "thread.json";
 
 const TITLE_BYTES: usize = 200;
 
-pub(crate) fn download_dir() -> Option<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME")?);
+pub(crate) fn download_dir() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").ok_or("No Downloads folder was found.")?;
+    let home = PathBuf::from(home);
     let user_dirs = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(".config"))
@@ -31,7 +32,7 @@ pub(crate) fn download_dir() -> Option<PathBuf> {
     let text = cfg!(target_os = "linux")
         .then(|| std::fs::read_to_string(user_dirs).ok())
         .flatten();
-    Some(download_dir_in(&home, text.as_deref()))
+    Ok(download_dir_in(&home, text.as_deref()))
 }
 
 pub(crate) fn download_dir_in(home: &Path, user_dirs: Option<&str>) -> PathBuf {

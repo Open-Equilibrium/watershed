@@ -7,7 +7,7 @@ use liquid_core::{
     LineStyle::{self, *},
     MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
     Mutation::{self, *},
-    PageId, SectionEdit, Shown, Used,
+    PageId, SectionEdit, Used,
 };
 
 fn budget() -> (Workspace, PageId, PageId, BlockId, FieldId) {
@@ -504,9 +504,7 @@ fn a_chart_groups_csv_dates_in_order_and_releases_the_source_when_repointed() {
     .unwrap();
     let made = w.add_source(&owner(), &area, None, path.to_str().unwrap());
     let source = id_of!(Source, made.unwrap().created.unwrap());
-    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
-        panic!()
-    };
+    let csv = table_of(&w.source_root(&source).unwrap(), "");
     let input = ChartSource::Source(source.clone());
     let plot = chart(&mut w, &page, input.clone(), ChartValue::Count);
     let set = |value| Mutation::SetChart {

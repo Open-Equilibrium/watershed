@@ -561,65 +561,50 @@ impl<S: Store> Workspace<S> {
             written,
         )?;
         let mut rows = rows.into_iter();
-        let header = rows.next().unwrap_or_default();
+        let mut header = rows.next().unwrap_or_default().into_iter();
         let first = self
             .database(&table)?
             .and_then(|database| database.fields.first().map(|field| field.id.clone()))
             .ok_or(Error::NotFound)?;
-        let mut fields = vec![first.clone()];
-        for (index, name) in header.iter().enumerate() {
-            if index == 0 {
-                if !name.is_empty() {
-                    self.step(
-                        &Mutation::RenameField {
-                            block: table.clone(),
-                            field: first.clone(),
-                            name: name.clone(),
-                        },
-                        written,
-                    )?;
-                }
-                continue;
-            }
-            let Some(Created::Field(field)) = self.step(
-                &Mutation::AddField {
-                    block: table.clone(),
-                    place: Place::Last,
-                    name: name.clone(),
-                    kind: FieldKind::Text,
-                },
-                written,
-            )?
+        let mut step = |change| self.step(&change, written);
+        if let Some(name) = header.next().filter(|name| !name.is_empty()) {
+            step(Mutation::RenameField {
+                block: table.clone(),
+                field: first.clone(),
+                name,
+            })?;
+        }
+        let mut fields = vec![first];
+        for name in header {
+            let Some(Created::Field(field)) = step(Mutation::AddField {
+                block: table.clone(),
+                place: Place::Last,
+                name,
+                kind: FieldKind::Text,
+            })?
             else {
                 return Err(Error::NotFound);
             };
             fields.push(field);
         }
         for cells in rows {
-            let Some(Created::Row(row)) = self.step(
-                &Mutation::AddRow {
-                    block: table.clone(),
-                    place: Place::Last,
-                    cells: Vec::new(),
-                },
-                written,
-            )?
+            let Some(Created::Row(row)) = step(Mutation::AddRow {
+                block: table.clone(),
+                place: Place::Last,
+                cells: Vec::new(),
+            })?
             else {
                 return Err(Error::NotFound);
             };
             for (field, text) in fields.iter().zip(cells) {
-                if text.is_empty() {
-                    continue;
-                }
-                self.step(
-                    &Mutation::SetCell {
+                if !text.is_empty() {
+                    step(Mutation::SetCell {
                         block: table.clone(),
                         row: row.clone(),
                         field: field.clone(),
                         value: Cell::Text(text),
-                    },
-                    written,
-                )?;
+                    })?;
+                }
             }
         }
         Ok(view)
@@ -653,37 +638,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn export_markdown(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
+        self.scanning(|w| w.export_of(page, subpages))
+    }
+
+    fn export_of(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
         let reader = Reader {
             by: &Permission::Owner,
             held: true,
         };
-        self.export_for(reader, page, subpages)
-    }
-
-    pub fn export_markdown_as(
-        &mut self,
-        by: &Permission,
-        page: &PageId,
-        subpages: bool,
-    ) -> Result<Export, Error> {
-        self.export_for(by.into(), page, subpages)
-    }
-
-    fn export_for(
-        &mut self,
-        reader: Reader,
-        page: &PageId,
-        subpages: bool,
-    ) -> Result<Export, Error> {
-        self.scanning(|w| w.export_of(reader, page, subpages))
-    }
-
-    fn export_of(
-        &mut self,
-        reader: Reader,
-        page: &PageId,
-        subpages: bool,
-    ) -> Result<Export, Error> {
         let area = self.area_of(page)?;
         let all = self.pages(&area)?;
         let title = match all.iter().find(|entry| &entry.id == page) {
@@ -746,9 +708,7 @@ impl<S: Store> Workspace<S> {
                 items.extend(w.items_for(id, reader, left_out)?);
                 Ok::<_, Error>(items)
             })?;
-            if matches!(reader.by, Permission::Owner) {
-                items.extend(comment::items(&self.comments(id)?));
-            }
+            items.extend(comment::items(&self.comments(id)?));
             for target in linked_pages(&items) {
                 if !exported.contains_key(target)
                     && !places.contains_key(target)
@@ -1020,17 +980,7 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|column| column.shown)
             .collect();
-        let all = crate::RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let all = crate::RowQuery::with_limit(usize::MAX);
         let read = self.planned_rows(&plan, page, &all)?;
         let mut rows = vec![
             columns
@@ -1065,17 +1015,7 @@ impl<S: Store> Workspace<S> {
             None => Vec::new(),
         };
         let fields = database.map(|database| database.fields).unwrap_or_default();
-        let query = crate::RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let query = crate::RowQuery::with_limit(usize::MAX);
         let held = match reader.held {
             true => self.held_rows(&Actor::Person(self.owner().clone()), table)?,
             false => Vec::new(),

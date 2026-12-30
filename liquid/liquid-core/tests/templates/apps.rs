@@ -1,7 +1,7 @@
 use super::rows::links;
 use super::*;
 use liquid_core::{AgentProfileId, AppCall, Document, Origin, Permission, Template as Role};
-use serde_json::json;
+use serde_json::{Value, json};
 
 pub(super) const HABITS: &str = r#"import { app, query, action, table, text } from "liquid:app";
 
@@ -44,7 +44,9 @@ fn an_app_comes_along_with_tables_of_its_own() {
     assert_eq!(w.tables().unwrap().len(), 1);
     let names = |w: &mut Workspace, page: &PageId| {
         let app = shown(w, page);
-        w.run_query(page, &app, &call(), "names").unwrap().value
+        w.run_query_with(page, &app, &call(), "names", Value::Null)
+            .unwrap()
+            .value
     };
     let held = shown(&mut w, &template);
     for (at, brought) in [json!([]), json!(["Swim"])].into_iter().enumerate() {

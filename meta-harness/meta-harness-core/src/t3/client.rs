@@ -258,6 +258,10 @@ impl Client {
         answer.await.map_err(|_| LOST_CALL.to_owned())?
     }
 
+    pub async fn tell(&self, tag: &str, payload: Value) -> Result<(), String> {
+        self.call(tag, payload).await.map(drop)
+    }
+
     pub async fn command(&self, tag: &str, payload: Value) -> Result<Value, String> {
         self.call(tag, with_id(payload)).await
     }

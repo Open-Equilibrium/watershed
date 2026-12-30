@@ -93,12 +93,11 @@ pub(crate) async fn save_instance(
         mutation["instance"] = entry;
     }
     client
-        .call(
+        .tell(
             "server.updateSettings",
             json!({"patch": patch, "providerInstanceMutation": mutation}),
         )
         .await
-        .map(|_| ())
 }
 
 pub(super) fn removable(stored: &Value, instance: &str) -> bool {

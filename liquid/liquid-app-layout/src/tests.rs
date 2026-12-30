@@ -478,6 +478,19 @@ fn grids_that_share_tracks_follow_the_outermost_grid_or_are_given_up() {
 }
 
 #[test]
+fn a_right_to_left_grid_that_shares_tracks_adds_its_edges_on_the_side_they_are_on() {
+    let mut nodes = sharing(1);
+    for at in [0, 1] {
+        nodes[at]["s"]["direction"] = json!("rtl");
+    }
+    nodes[1]["s"]["padding-right"] = json!(7);
+    nodes[2]["s"] = json!({"height": 5, "margin-right": 3});
+    let placed = boxes(nodes, 200.0);
+    assert_eq!(placed[2][1..], [160.0, 0.0, 30.0, 5.0]);
+    assert_eq!(placed[3][1..], [1.0, 0.0, 149.0, 5.0]);
+}
+
+#[test]
 fn a_grid_that_stops_sharing_gets_its_own_tracks_back() {
     let mut tree = LayoutTree::new(&sharing(1)).unwrap();
     place(&mut tree, 200.0).unwrap();

@@ -670,12 +670,11 @@ impl Thread {
         if !record["workflow"].is_null() {
             return self
                 .client
-                .call(
+                .tell(
                     "orchestration.stopWorkflow",
                     json!({"threadId": self.id, "subagentId": subagent}),
                 )
-                .await
-                .map(|_| ());
+                .await;
         }
         let stop = |run: &Value| {
             json!({

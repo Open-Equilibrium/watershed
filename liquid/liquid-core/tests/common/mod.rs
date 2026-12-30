@@ -32,6 +32,16 @@ pub(crate) use id_of;
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
 
+pub trait SendStart {
+    fn send_start(&mut self, id: &str, thread: &str, over: Option<&str>) -> Result<bool, Error>;
+}
+
+impl<S: Store> SendStart for liquid_core::Workspace<S> {
+    fn send_start(&mut self, id: &str, thread: &str, over: Option<&str>) -> Result<bool, Error> {
+        self.send_order(&[id.to_owned()], thread, over, None)
+    }
+}
+
 pub fn owner() -> Actor {
     Actor::Person(PersonId::new("benni"))
 }
@@ -558,6 +568,14 @@ pub fn png(width: u32, height: u32, more: &[u8]) -> Vec<u8> {
 pub fn asset(w: &mut Workspace, path: &str, bytes: &[u8]) -> AppAsset {
     let facts = w.app_runtime().unwrap().inspect(path, bytes).unwrap();
     w.keep_asset(facts, bytes).unwrap()
+}
+
+pub fn table_of(root: &std::path::Path, name: &str) -> liquid_core::SourceTable {
+    let file = liquid_core::read_source(root, name).unwrap();
+    let liquid_core::Shown::Table(table) = file.shown else {
+        panic!("a table")
+    };
+    table
 }
 
 pub struct Folder(pub PathBuf);
