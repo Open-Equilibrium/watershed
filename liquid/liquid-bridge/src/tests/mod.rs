@@ -65,7 +65,6 @@ mod test_entry;
 mod tidy;
 mod typing;
 mod typing_model;
-mod typing_templates;
 mod values;
 mod waiting;
 mod workspace;

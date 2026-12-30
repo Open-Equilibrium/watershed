@@ -15,9 +15,8 @@ use crate::root_map;
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::template::{
-    AppPart, Copied, Definition, Kept, Names, PagePart, Renamed, RowPart, Staying, TablePart,
+    AppPart, Copied, Definition, Kept, Names, PagePart, Renamed, RowPart, TablePart,
 };
-use crate::template_automation::Stays;
 use crate::template_brought::{Becomes, Node, Nodes, Plan};
 use crate::workspace::Workspace;
 use crate::{BlockId, BlockKind, Document, Error, PageEntry, PageId, RowId, View, ViewId, patch};
@@ -99,11 +98,10 @@ struct RowShown {
     views: Vec<View>,
 }
 
-fn name_views(names: &mut Names, views: &[View], stay: bool) -> Result<(), Error> {
+fn name_views(names: &mut Names, views: &[View]) -> Result<(), Error> {
     for view in views {
         match view.kind {
             BlockKind::Database | BlockKind::App => {}
-            _ if stay => names.keep(view.block.as_str()),
             _ => names.block(&view.block)?,
         }
     }
@@ -131,7 +129,6 @@ struct Group {
     with: Copied,
     brought: HashMap<PageId, PageId>,
     far: HashSet<PageId>,
-    stays: HashSet<String>,
     rows: Vec<Vec<RowShown>>,
     row_ids: Vec<Vec<RowId>>,
 }
@@ -265,15 +262,23 @@ impl<S: Store> Workspace<S> {
         id: PageId,
         becomes: &Becomes,
     ) -> Result<Definition, Error> {
-        let (plan, shown) = self.planned(root, with, becomes)?;
+        let (plan, shown) = self.planned(root, with, becomes, false)?;
         let mut ids = vec![id];
-        for page in &plan.pages[1..] {
-            ids.push(match becomes {
-                Becomes::Same(_) => page.clone(),
-                _ => PageId::new()?,
-            });
+        for _ in &plan.pages[1..] {
+            ids.push(PageId::new()?);
         }
         self.read_plan(&plan, shown, threads, &ids)
+    }
+
+    pub(crate) fn read_sketch(
+        &mut self,
+        root: &PageId,
+        mut with: Copied,
+        becomes: &Becomes,
+    ) -> Result<Definition, Error> {
+        with.leave_rows();
+        let (plan, shown) = self.planned(root, &with, becomes, true)?;
+        self.read_plan(&plan, shown, Threads::LeftOut, &plan.pages)
     }
 
     pub(crate) fn outside(
@@ -297,8 +302,11 @@ impl<S: Store> Workspace<S> {
         root: &PageId,
         with: &Copied,
         becomes: &Becomes,
+        rowless: bool,
     ) -> Result<(Plan, Vec<Vec<View>>), Error> {
-        let plan = self.plan(root, with, becomes, &mut Nodes::default())?;
+        let mut nodes = Nodes::default();
+        nodes.rowless = rowless;
+        let plan = self.plan(root, with, becomes, &mut nodes)?;
         let mut shown = Vec::new();
         for page in &plan.pages {
             shown.push(self.views(page, 0, usize::MAX)?);
@@ -333,7 +341,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Definition, Error> {
         let mut with = Copied::default();
         if view.kind == BlockKind::App {
-            with.apps.push(crate::CopiedPart {
+            with.apps.push(crate::template::CopiedPart {
                 part: view.block.clone(),
                 rows: true,
             });
@@ -411,15 +419,6 @@ impl<S: Store> Workspace<S> {
             }
             self.bring(&mut main, node, &mut names)?;
         }
-        if let Some(stays) = &plan.stays {
-            let own = self.copied_tables(stays)?.into_iter();
-            let own = own.map(|(table, _)| table.to_string());
-            main.stays.extend(own);
-            let apps = stays.apps.iter().map(|app| app.part.to_string());
-            main.stays.extend(apps);
-            main.stays.extend(plan.pages.iter().map(PageId::to_string));
-            main.stays.iter().for_each(|part| names.keep(part));
-        }
         let chosen = self.chosen(root, &main.with)?;
         self.name(&mut main, &chosen, &mut names)?;
         let own = self.template_of(root)?;
@@ -473,7 +472,7 @@ impl<S: Store> Workspace<S> {
         with: &Copied,
         becomes: &Becomes,
     ) -> Result<Uses, Error> {
-        let (plan, shown) = self.planned(root, with, becomes)?;
+        let (plan, shown) = self.planned(root, with, becomes, false)?;
         let mut ids = Vec::new();
         for _ in &plan.pages {
             ids.push(PageId::new()?);
@@ -512,8 +511,8 @@ impl<S: Store> Workspace<S> {
     }
 
     fn name(&mut self, group: &mut Group, chosen: &Chosen, names: &mut Names) -> Result<(), Error> {
-        for (page, views) in group.pages.iter().zip(&group.shown) {
-            name_views(names, views, group.stays.contains(page.as_str()))?;
+        for views in &group.shown {
+            name_views(names, views)?;
         }
         for app in &group.with.apps {
             names.block(&app.part)?;
@@ -548,7 +547,7 @@ impl<S: Store> Workspace<S> {
             names.set(id_of(table, row).as_str(), id_of(&copy, row).as_str());
         }
         for shown in shown {
-            name_views(names, &shown.views, copy == *table)?;
+            name_views(names, &shown.views)?;
         }
         Ok(rows)
     }
@@ -562,13 +561,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         let (group, chosen) = (&named.group, &named.chosen);
         let root = &group.pages[0];
-        let stays = |part: &str| group.stays.contains(part);
-        let mut staying = Staying::default();
         for (page, views) in group.pages.iter().zip(&group.shown) {
-            if stays(page.as_str()) {
-                staying.pages.push(page.clone());
-                continue;
-            }
             let entry = match self.row_page_title(page)? {
                 Some(title) => PageEntry {
                     id: page.clone(),
@@ -610,16 +603,6 @@ impl<S: Store> Workspace<S> {
                 let copy = named.names.template(&plan.meant(&page, near || beside));
                 shows = Some(copy).filter(|copy| *copy != page);
             }
-            if stays(table.as_str()) {
-                staying
-                    .shows
-                    .extend(shows.map(|copy| (table.clone(), copy)));
-                staying.tables.push(table.clone());
-                staying
-                    .pages
-                    .extend(rows.iter().map(|row| row.page.clone()));
-                continue;
-            }
             let names = named.names(near);
             let with = match near {
                 true => &chosen.own,
@@ -652,23 +635,11 @@ impl<S: Store> Workspace<S> {
             parts.tables.push(part);
         }
         for app in &group.with.apps {
-            if stays(app.part.as_str()) {
-                staying.apps.push(app.part.clone());
-                continue;
-            }
             let near = named.near(self.app_template(&app.part)?.as_ref());
             let names = named.names(near);
             parts.apps.push(self.app_part(&app.part, names)?);
         }
-        for (automation, left) in self.automations_copied(chosen)? {
-            let own = automation.template.as_ref();
-            let own = own.is_some_and(|own| stays(own.as_str()));
-            if let Some(left) = left {
-                if own && matches!(left, Stays::RowsStay(_)) {
-                    staying.automations.push((automation.id, None));
-                }
-                continue;
-            }
+        for automation in self.automations_copied(chosen)? {
             let near = named.near(automation.template.as_ref());
             let names = named.names(near);
             let top = |page: &PageId| group.brought.get(page);
@@ -682,26 +653,10 @@ impl<S: Store> Workspace<S> {
                 }
             }
             let area = self.area_of(automation.template.as_ref().unwrap_or(root))?;
-            if own {
-                parts.outside.extend(names.outside());
-                let kept = self.without_left_rows(automation.setup.clone(), names)?;
-                let setup = kept.clone().renamed(names, &made)?;
-                let setup = setup.beside_parents(&kept, &area);
-                let named = names.outside();
-                if setup != automation.setup {
-                    parts.outside.extend(named);
-                    staying.automations.push((automation.id, Some(setup)));
-                }
-                continue;
-            }
             parts.automations.push(automation.part(area, names, &made)?);
         }
         parts.outside.extend(named.names.outside());
         parts.outside.extend(named.origin_names.outside());
-        if !staying.pages.is_empty() {
-            staying.names = named.names;
-            parts.stays = staying;
-        }
         Ok(())
     }
 

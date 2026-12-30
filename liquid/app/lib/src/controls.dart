@@ -510,6 +510,7 @@ class const ActionDialog({
                         PrimaryButton(
                           label: dismiss ?? 'Cancel',
                           focusNode: dismissFocus,
+                          focusable: true,
                           onPressed: () => Navigator.of(context).pop(cancelled),
                         )
                       else

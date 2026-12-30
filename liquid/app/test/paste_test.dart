@@ -152,7 +152,7 @@ void main() {
     await kit.show(tester, [const TextPart('Open:'), const TextPart('After')]);
     clipboard = const Pasted(text: 'Name\tAmount\nAster\t415\nBirch\t20\n');
     final told = <(String, VoidCallback?)>[];
-    kit.workspace.notify = (_, text, {undo, open, openLabel}) =>
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
         told.add((text, open));
     await paste(tester, 0, 5);
     expect(kinds(), [

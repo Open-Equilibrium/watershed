@@ -6,10 +6,9 @@ use crate::app_files::AppFiles;
 use crate::told_name::ToldName;
 use crate::workspace::{Loaded, Written};
 use crate::{
-    Allows, AreaId, AutomationId, AutomationSetup, BlockId, CapabilityRef, Cell, Copied,
-    CopiedPart, Created, FieldId, FieldKind, Filter, Grant, Match, MemoryStore, Mutation, PageId,
-    Permission, PersonId, Place, RoleId, RoleSetup, RowId, SourceId, SourceKind, Step, Target,
-    Trigger, Workspace,
+    Allows, AreaId, AutomationId, AutomationSetup, BlockId, CapabilityRef, Cell, Created, FieldId,
+    FieldKind, Filter, Grant, Match, MemoryStore, Mutation, PageId, Permission, PersonId, Place,
+    RoleId, RoleSetup, RowId, SourceId, SourceKind, Step, Target, Trigger, Workspace,
 };
 
 const SECRET: &str = "Secret” under “Team\u{202e}\n";
@@ -137,14 +136,6 @@ impl Named {
         let template = Mutation::DuplicatePage {
             page: page.clone(),
             template: true,
-            with: Copied {
-                pages: true,
-                tables: vec![CopiedPart {
-                    part: table.clone(),
-                    rows: true,
-                }],
-                apps: Vec::new(),
-            },
             id: None,
         };
         let template = made!(&mut w, Page, template);

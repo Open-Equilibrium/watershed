@@ -1,6 +1,6 @@
 use liquid_core::{
     ActionId, Actor, BlockId, Cell, Created, FieldId, FieldKind, Mutation, OptionId, Origin,
-    PageId, Place, Request, RowId, Template, WorkTaken,
+    PageId, Place, Request, RowId, Template,
 };
 
 use super::*;
@@ -93,11 +93,6 @@ impl Desk {
     pub fn fields(&mut self) -> Vec<String> {
         let read = self.w.database(&self.table).unwrap().unwrap();
         read.fields.into_iter().map(|field| field.name).collect()
-    }
-
-    pub fn work(&mut self, id: &ActionId) -> Option<WorkTaken> {
-        let ids = std::slice::from_ref(id);
-        self.w.work_reverted_with(ids).unwrap()
     }
 
     pub fn pending(&mut self) -> Vec<ActionId> {

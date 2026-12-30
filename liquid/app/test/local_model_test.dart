@@ -199,9 +199,9 @@ void main() {
     tester,
   ) async {
     for (final (changed, said) in [
-      (0, <String>[]),
-      (1, ['1 value was changed since and stays.']),
-      (2, ['2 values were changed since and stay.']),
+      (0, 'Reverted.'),
+      (1, 'Reverted. 1 value was changed since and stays.'),
+      (2, 'Reverted. 2 values were changed since and stay.'),
     ]) {
       final kit = await _open(tester, rows: 4);
       final told = <String>[];
@@ -211,6 +211,7 @@ void main() {
         undo,
         open,
         openLabel,
+        until,
       }) => told.add('${level.name}: $text');
       kit.fillEmpty(kit.automate(sorting(kit)));
       await tester.pump();
@@ -229,7 +230,7 @@ void main() {
       }
       await kit.workspace.revertChanges(run.actions);
       await tester.pump();
-      expect(told, [for (final text in said) 'info: $text']);
+      expect(told, ['info: $said']);
       expect(
         [for (var at = 0; at < 4; at++) kit.categoryOf('r$at')],
         [for (var at = 0; at < 4; at++) at < changed ? 'food' : null],
@@ -272,6 +273,7 @@ void main() {
       undo,
       open,
       openLabel,
+      until,
     }) => told.add(text);
     final offers = kit.workspace.localModel.offers..hide(.table);
     expect(offers.allows(.table), false);

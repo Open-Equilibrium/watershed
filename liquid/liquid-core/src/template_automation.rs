@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
@@ -19,12 +19,6 @@ use crate::{
     Changed, Document, Error, FieldId, Match, ModelPick, Mutation, NamedAgent, NewThread, PageId,
     Place, Step, Template, ThreadPermissions,
 };
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Stays {
-    TableStays(String),
-    RowsStay(String),
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {
@@ -218,18 +212,6 @@ impl AutomationSetup {
         Ok(renamed)
     }
 
-    pub(crate) fn beside_parents(mut self, before: &Self, home: &AreaId) -> Self {
-        for (step, known) in self.steps.iter_mut().zip(&before.steps) {
-            if let (Step::CreatePage { area, parent, .. }, Step::CreatePage { parent: old, .. }) =
-                (&mut step.act, &known.act)
-                && parent != old
-            {
-                area.clone_from(home);
-            }
-        }
-        self
-    }
-
     fn moved(&mut self, from: &AreaId, to: &AreaId) {
         for step in &mut self.steps {
             if let Step::CreatePage { area, parent, .. } = &mut step.act
@@ -275,55 +257,31 @@ pub(crate) fn insert(
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn stays(
+    fn comes_along(
         &mut self,
         setup: &AutomationSetup,
         copied: &[(BlockId, Kept)],
-    ) -> Result<Option<Stays>, Error> {
-        for table in setup.tables() {
-            if Kept::of(copied, table).is_none() {
-                let name = self.table_name(table)?.unwrap_or_default();
-                return Ok(Some(Stays::TableStays(name)));
-            }
+    ) -> Result<bool, Error> {
+        if setup
+            .tables()
+            .any(|table| Kept::of(copied, table).is_none())
+        {
+            return Ok(false);
         }
         for (table, field, cell) in setup.cells() {
             let Cell::Links(rows) = cell else { continue };
             let database = self.database(table)?.ok_or(Error::NotFound)?;
             let known = database.fields.into_iter().find(|known| known.id == *field);
-            let Some(target) = known.and_then(|known| known.link) else {
-                continue;
-            };
-            if Kept::of(copied, &target).is_some_and(|kept| !rows.iter().all(|row| kept.keeps(row)))
-            {
-                let name = self.table_name(&target)?.unwrap_or_default();
-                return Ok(Some(Stays::RowsStay(name)));
+            let target = known.and_then(|known| known.link);
+            let kept = target.and_then(|target| Kept::of(copied, &target));
+            if kept.is_some_and(|kept| !rows.iter().all(|row| kept.keeps(row))) {
+                return Ok(false);
             }
         }
-        Ok(None)
+        Ok(true)
     }
 
-    pub(crate) fn without_left_rows(
-        &mut self,
-        mut setup: AutomationSetup,
-        names: &Names,
-    ) -> Result<AutomationSetup, Error> {
-        let mut left = HashSet::new();
-        for page in setup.parents() {
-            if let Some((table, row)) = self.row_of(page)? {
-                let (table, _) = self.living(&table, &row)?;
-                if !names.keeps_rows(table.as_str()) {
-                    left.insert(page.clone());
-                }
-            }
-        }
-        setup.keep_parents(|page| !left.contains(page));
-        Ok(setup)
-    }
-
-    pub(crate) fn automations_copied(
-        &mut self,
-        chosen: &Chosen,
-    ) -> Result<Vec<(Automation, Option<Stays>)>, Error> {
+    pub(crate) fn automations_copied(&mut self, chosen: &Chosen) -> Result<Vec<Automation>, Error> {
         let mut found = Vec::new();
         for automation in read(self.doc(&Document::Workspace)?) {
             let copied = match automation.template {
@@ -333,9 +291,11 @@ impl<S: Store> Workspace<S> {
             let trigger = automation.setup.trigger.as_ref().map(crate::Trigger::table);
             let starts = trigger.is_some_and(|table| Kept::of(copied, table).is_some());
             let uses = |(table, _): &_| automation.setup.tables().any(|used| used == table);
-            if starts && chosen.tables.iter().any(uses) {
-                let stays = self.stays(&automation.setup, copied)?;
-                found.push((automation, stays));
+            if starts
+                && chosen.tables.iter().any(uses)
+                && self.comes_along(&automation.setup, copied)?
+            {
+                found.push(automation);
             }
         }
         Ok(found)
@@ -405,41 +365,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn rename_automations(
-        &mut self,
-        staying: &[(AutomationId, Option<AutomationSetup>)],
-    ) -> Result<Written, Error> {
-        if staying.is_empty() {
-            return Ok(Written::default());
-        }
-        let doc = self.doc(&Document::Workspace)?;
-        for (automation, setup) in staying {
-            let entry =
-                model::live(doc, AUTOMATIONS, automation.as_str()).ok_or(Error::NotFound)?;
-            match setup {
-                Some(setup) => doc.put(&entry, SETUP, encode(setup)?)?,
-                None => model::mark_deleted(doc, &entry)?,
-            }
-        }
-        Ok(Written::new(Document::Workspace, Changed::Automations))
-    }
-
     pub(crate) fn copies(&mut self, mutation: &Mutation) -> Result<Option<Copying>, Error> {
         Ok(match mutation {
-            Mutation::DuplicatePage {
-                page,
-                template,
-                with,
-                ..
-            } => {
-                let (with, becomes) = self.duplicated(page, *template, with)?;
+            Mutation::DuplicatePage { page, template, .. } => {
+                let (with, becomes) = self.duplicated(page, *template)?;
                 Some(Copying::Page(page.clone(), with, becomes))
-            }
-            Mutation::SetTemplateTables { page, with } => {
-                let mut all = self.brought(page)?;
-                all.add(with);
-                let becomes = Becomes::Same(page.clone());
-                Some(Copying::Page(page.clone(), all, becomes))
             }
             Mutation::CreatePageFrom {
                 template, parent, ..

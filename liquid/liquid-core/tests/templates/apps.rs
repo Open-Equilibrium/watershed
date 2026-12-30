@@ -1,7 +1,8 @@
 use super::rows::links;
 use super::*;
 use liquid_core::{
-    AgentProfileId, AppCall, AutomationSetup, Origin, Permission, Request, Step, Template as Role,
+    AgentProfileId, AppCall, AutomationSetup, Document, Origin, Permission, Request, Step,
+    Template as Role,
 };
 use serde_json::json;
 
@@ -20,11 +21,6 @@ export default app({
 });
 "#;
 
-pub(super) const PLAIN: &str = r#"import { app } from "liquid:app";
-
-export default app({ queries: {}, actions: {} });
-"#;
-
 fn call() -> AppCall {
     AppCall {
         actor: owner(),
@@ -38,27 +34,6 @@ fn shown(w: &mut Workspace, page: &PageId) -> BlockId {
     views[0].block.clone()
 }
 
-pub(super) fn with(app: &BlockId, rows: bool) -> Copied {
-    Copied {
-        pages: false,
-        tables: Vec::new(),
-        apps: vec![CopiedPart {
-            part: app.clone(),
-            rows,
-        }],
-    }
-}
-
-fn save(w: &mut Workspace, page: &PageId, with: Copied) -> PageId {
-    let save = DuplicatePage {
-        id: None,
-        page: page.clone(),
-        template: true,
-        with,
-    };
-    page_of(created(w, save))
-}
-
 #[test]
 fn an_app_comes_along_with_tables_of_its_own() {
     let (mut w, area, page) = app_workspace();
@@ -68,20 +43,17 @@ fn an_app_comes_along_with_tables_of_its_own() {
             .unwrap();
     };
     add(&mut w, &page, &app, "Run");
-    let choices = w.template_choices(&page).unwrap().parts;
-    assert_eq!(
-        (choices.len(), choices[0].app, choices[0].rows),
-        (1, true, 1)
-    );
-    let empty = save(&mut w, &page, with(&app, false));
-    let filled = save(&mut w, &page, with(&app, true));
-    assert_eq!(w.template_choices(&filled).unwrap().parts, []);
+    let template = as_template(&mut w, &page);
     assert_eq!(w.tables().unwrap().len(), 1);
     let names = |w: &mut Workspace, page: &PageId| {
         let app = shown(w, page);
         w.run_query(page, &app, &call(), "names").unwrap().value
     };
-    for (template, brought) in [(empty, json!([])), (filled, json!(["Run"]))] {
+    let held = shown(&mut w, &template);
+    for (at, brought) in [json!([]), json!(["Swim"])].into_iter().enumerate() {
+        if at == 1 {
+            add(&mut w, &template, &held, "Swim");
+        }
         let from = CreatePageFrom {
             title: None,
             id: None,
@@ -92,8 +64,7 @@ fn an_app_comes_along_with_tables_of_its_own() {
         let made = page_of(created(&mut w, from));
         assert_eq!(names(&mut w, &made), brought);
         let own = shown(&mut w, &made);
-        assert_ne!(own, app);
-        assert_ne!(own, shown(&mut w, &template));
+        assert!(own != app && own != held);
         add(&mut w, &made, &own, "Walk");
         assert_eq!(names(&mut w, &template), brought);
     }
@@ -114,7 +85,7 @@ fn a_copied_block_brings_no_template_an_agent_may_not_read() {
         title: String::new(),
     };
     apply(&mut w, show).unwrap();
-    let hidden = save(&mut w, &draft, Copied::default());
+    let hidden = as_template(&mut w, &draft);
     let step = Step::CreatePage {
         template: hidden,
         area: here.clone(),
@@ -167,7 +138,7 @@ fn an_app_on_a_template_and_on_one_below_it_belongs_to_the_outer_one() {
         title: String::new(),
     };
     apply(&mut w, show).unwrap();
-    let report = save(&mut w, &draft, Copied::default());
+    let report = as_template(&mut w, &draft);
     apply(&mut w, DeletePage { page: draft }).unwrap();
     let step = Step::CreatePage {
         template: report,
@@ -184,7 +155,7 @@ fn an_app_on_a_template_and_on_one_below_it_belongs_to_the_outer_one() {
         steps: vec![step.into()],
     });
     apply(&mut w, CreateAutomation { setup }).unwrap();
-    let template = save(&mut w, &page, with(&app, true));
+    let template = as_template(&mut w, &page);
     let own = shown(&mut w, &template);
     let pages = w.pages(&here).unwrap();
     let below = pages
@@ -205,7 +176,7 @@ fn an_app_on_a_template_and_on_one_below_it_belongs_to_the_outer_one() {
     assert!(made != own && made != app);
 }
 
-pub(super) fn app_on(w: &mut Workspace, page: &PageId) -> BlockId {
+fn app_on(w: &mut Workspace, page: &PageId) -> BlockId {
     let views = w.views(page, 0, usize::MAX).unwrap().into_iter();
     let mut apps = views.filter(|view| view.kind == BlockKind::App);
     apps.next().unwrap().block
@@ -217,7 +188,38 @@ fn own_table(w: &mut Workspace, template: &PageId, name: &str) -> BlockId {
     own.find(|table| table.name == name).unwrap().id
 }
 
-pub(super) fn show_app(w: &mut Workspace, page: &PageId, app: &BlockId) {
+#[test]
+fn an_app_two_devices_took_off_its_pages_hinders_no_list_of_apps() {
+    let (mut w, here, first) = app_workspace();
+    let (gone, _) = create_app(&mut w, &first, HABITS);
+    let second = common::page(&mut w, &here, "Second");
+    show_app(&mut w, &second, &gone);
+    let (kept, _) = create_app(&mut w, &second, HABITS);
+    let store = w.into_store();
+    let [mut desk, mut laptop] =
+        [store.clone(), store].map(|store| Workspace::open(store).unwrap());
+    for (w, page) in [(&mut desk, &first), (&mut laptop, &second)] {
+        let mut views = w.views(page, 0, usize::MAX).unwrap().into_iter();
+        let view = views.find(|view| view.block == gone).unwrap().id;
+        let page = page.clone();
+        apply(w, RemoveView { page, view }).unwrap();
+    }
+    for document in [
+        Document::Workspace,
+        Document::Page(first),
+        Document::Page(second),
+        Document::App(gone),
+    ] {
+        receive(&mut desk, &mut laptop, &document);
+    }
+    let agent = scribe(&mut desk, Role::CanEdit);
+    let (listed, _) = desk.cli(agent, "apps", json!({})).unwrap();
+    let ids: Vec<_> = listed.as_array().unwrap().iter().collect();
+    assert_eq!(ids.len(), 1);
+    assert_eq!(ids[0]["id"], kept.as_str());
+}
+
+fn show_app(w: &mut Workspace, page: &PageId, app: &BlockId) {
     let show = AddAppView {
         page: page.clone(),
         after: None,
@@ -255,14 +257,11 @@ fn titled(w: &mut Workspace, area: &AreaId, title: &str) -> PageId {
 fn a_template_that_shows_the_first_app_comes_along_with_the_copy() {
     let (mut w, here, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, HABITS);
-    let (tasks, _) = table(&mut w, &page, "Tasks");
-    let mut whole = with(&app, true);
-    whole.pages = true;
-    whole.tables = copied(&[(&tasks, true)], true).tables;
-    let template = save(&mut w, &page, whole);
+    table(&mut w, &page, "Tasks");
+    let template = as_template(&mut w, &page);
     let draft = common::page(&mut w, &here, "Report");
     show_app(&mut w, &draft, &app);
-    let report = save(&mut w, &draft, Copied::default());
+    let report = as_template(&mut w, &draft);
     let own = own_table(&mut w, &template, "Tasks");
     on_new_row(&mut w, own, &report, &here);
     let from = CreatePageFrom {
@@ -276,82 +275,6 @@ fn a_template_that_shows_the_first_app_comes_along_with_the_copy() {
     let brought = titled(&mut w, &here, "Report 2");
     assert_eq!(app_on(&mut w, &brought), app_on(&mut w, &made));
     assert_eq!(app_on(&mut w, &report), app);
-}
-
-#[test]
-fn an_app_that_a_template_takes_in_again_still_stands_for_the_first_one() {
-    let (mut w, here, page) = app_workspace();
-    let (app, _) = create_app(&mut w, &page, PLAIN);
-    let (tasks, _) = table(&mut w, &page, "Tasks");
-    let mut whole = with(&app, true);
-    whole.pages = true;
-    let template = save(&mut w, &page, whole);
-    let copy = app_on(&mut w, &template);
-    let draft = common::page(&mut w, &here, "Draft");
-    show_app(&mut w, &draft, &app);
-    let report = save(&mut w, &draft, Copied::default());
-    let elsewhere = common::page(&mut w, &here, "Elsewhere");
-    show_app(&mut w, &elsewhere, &copy);
-    on_new_row(&mut w, tasks.clone(), &report, &here);
-    let mut later = with(&copy, true);
-    later.tables = copied(&[(&tasks, true)], true).tables;
-    let along = w.template_along(&template, &later).unwrap();
-    assert_eq!(along.templates, ["Draft"]);
-    let set = SetTemplateTables {
-        page: template.clone(),
-        with: later,
-    };
-    apply(&mut w, set).unwrap();
-    let below = w.pages(&here).unwrap().into_iter();
-    let mut brought = below.filter(|entry| entry.parent.as_ref() == Some(&template));
-    let brought = brought.next().expect("the template comes along").id;
-    let own = app_on(&mut w, &template);
-    assert_ne!(own, copy);
-    assert_eq!(app_on(&mut w, &brought), own);
-}
-
-#[test]
-fn a_table_that_a_template_takes_in_again_stands_for_the_one_taken_last() {
-    for _ in 0..8 {
-        let (mut w, here, page) = app_workspace();
-        let (app, _) = create_app(&mut w, &page, HABITS);
-        let habits = common::table_id(&mut w, "Habits");
-        let draft = common::page(&mut w, &here, "Report");
-        super::show(&mut w, &draft, &habits);
-        let report = save(&mut w, &draft, Copied::default());
-        let board = common::page(&mut w, &here, "Board");
-        super::show(&mut w, &board, &habits);
-        let template = save(&mut w, &board, copied(&[(&habits, true)], true));
-        show_app(&mut w, &template, &app);
-        let set = SetTemplateTables {
-            page: template.clone(),
-            with: with(&app, true),
-        };
-        apply(&mut w, set).unwrap();
-        let views = w.views(&template, 0, usize::MAX).unwrap().into_iter();
-        let mut first = views.filter(|view| view.kind == BlockKind::Database);
-        let first = first.next().unwrap().block;
-        let rename = RenameDatabase {
-            block: first.clone(),
-            name: "First".into(),
-        };
-        apply(&mut w, rename).unwrap();
-        on_new_row(&mut w, first, &report, &here);
-        let create = CreatePageFrom {
-            area: here.clone(),
-            parent: None,
-            template,
-            title: None,
-            id: None,
-        };
-        created(&mut w, create);
-        let brought = titled(&mut w, &here, "Report 2");
-        let shown = shown(&mut w, &brought);
-        let mut tables = w.every_table().unwrap().into_iter();
-        let shown = tables.find(|table| table.id == shown).unwrap();
-        assert_eq!(shown.name, "Habits");
-        assert_ne!(shown.id, habits);
-    }
 }
 
 fn two_copies(
@@ -369,15 +292,12 @@ fn two_copies(
     let daily = page_of(created(&mut w, below));
     let (app, _) = create_app(&mut w, &daily, HABITS);
     let (moods, _) = table(&mut w, &daily, "Moods");
+    let template = as_template(&mut w, &board);
     let draft = common::page(&mut w, &here, "Report");
-    let (notes, _) = table(&mut w, &draft, "Notes");
+    table(&mut w, &draft, "Notes");
     super::show(&mut w, &draft, &tasks);
     shows(&mut w, &draft, &app, &moods);
-    let report = save(&mut w, &draft, copied(&[(&notes, true)], true));
-    let mut whole = with(&app, true);
-    whole.pages = true;
-    whole.tables = copied(&[(&tasks, true), (&moods, true)], true).tables;
-    let template = save(&mut w, &board, whole);
+    let report = as_template(&mut w, &draft);
     let own = own_table(&mut w, &template, "Tasks");
     on_new_row(&mut w, own, &report, &here);
     let own = own_table(&mut w, &report, "Notes");
@@ -443,37 +363,27 @@ fn row_page(w: &mut Workspace, table: &BlockId) -> PageId {
 }
 
 #[test]
-fn a_link_to_a_row_leads_to_the_copy_that_has_it() {
-    let (mut w, report, board) = two_copies(|w, draft, _, moods| {
-        common::row(w, moods);
-        let row = row_page(w, moods);
-        super::link_to(w, draft, &row);
-    });
-    let moods = own_table(&mut w, &board, "Moods");
-    let row = row_page(&mut w, &moods);
-    assert_eq!(links(&mut w, &report), [row.to_string()]);
-}
-
-#[test]
 fn a_template_that_links_to_a_row_a_template_inside_copied_comes_along() {
     let (mut w, here, board) = app_workspace();
     let (tasks, _) = table(&mut w, &board, "Tasks");
     let draft = common::page(&mut w, &here, "Report");
-    let (moods, _) = table(&mut w, &draft, "Moods");
-    common::row(&mut w, &moods);
+    table(&mut w, &draft, "Moods");
     super::show(&mut w, &draft, &tasks);
-    let report = save(&mut w, &draft, copied(&[(&moods, true)], true));
+    let report = as_template(&mut w, &draft);
+    apply(&mut w, DeletePage { page: draft }).unwrap();
     let moods = own_table(&mut w, &report, "Moods");
+    common::row(&mut w, &moods);
     on_new_row(&mut w, tasks.clone(), &report, &here);
-    let template = save(&mut w, &board, copied(&[(&tasks, true)], true));
+    let template = as_template(&mut w, &board);
     let below = w.pages(&here).unwrap().into_iter();
     let mut inside = below.filter(|entry| entry.parent.as_ref() == Some(&template));
     let inside = inside.next().expect("the template comes along").id;
     let weekly = common::page(&mut w, &here, "Weekly");
-    let row = row_page(&mut w, &moods);
-    super::link_to(&mut w, &weekly, &row);
-    let weekly = save(&mut w, &weekly, Copied::default());
     let own = own_table(&mut w, &inside, "Moods");
+    common::row(&mut w, &own);
+    let row = row_page(&mut w, &own);
+    super::link_to(&mut w, &weekly, &row);
+    let weekly = as_template(&mut w, &weekly);
     on_new_row(&mut w, own, &weekly, &here);
     let create = CreatePageFrom {
         area: here.clone(),
@@ -495,21 +405,22 @@ fn a_table_that_comes_along_in_another_template_is_not_shown_elsewhere() {
     let (mut w, here, board) = app_workspace();
     let (tasks, _) = table(&mut w, &board, "Tasks");
     let draft = common::page(&mut w, &here, "Daily");
-    let (steps, _) = table(&mut w, &draft, "Steps");
-    common::row(&mut w, &steps);
+    table(&mut w, &draft, "Steps");
     super::show(&mut w, &draft, &tasks);
-    let daily = save(&mut w, &draft, copied(&[(&steps, true)], true));
+    let daily = as_template(&mut w, &draft);
+    apply(&mut w, DeletePage { page: draft }).unwrap();
     on_new_row(&mut w, tasks.clone(), &daily, &here);
-    let template = save(&mut w, &board, copied(&[(&tasks, true)], true));
+    let template = as_template(&mut w, &board);
     let below = w.pages(&here).unwrap().into_iter();
     let mut inside = below.filter(|entry| entry.parent.as_ref() == Some(&template));
     let inside = inside.next().expect("the template comes along").id;
     let steps = own_table(&mut w, &inside, "Steps");
+    common::row(&mut w, &steps);
     let draft = common::page(&mut w, &here, "Weekly");
-    let (notes, _) = table(&mut w, &draft, "Notes");
+    table(&mut w, &draft, "Notes");
     let row = row_page(&mut w, &steps);
     super::link_to(&mut w, &draft, &row);
-    let weekly = save(&mut w, &draft, copied(&[(&notes, true)], true));
+    let weekly = as_template(&mut w, &draft);
     let notes = own_table(&mut w, &weekly, "Notes");
     on_new_row(&mut w, notes, &template, &here);
     on_new_row(&mut w, steps, &weekly, &here);

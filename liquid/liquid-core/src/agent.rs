@@ -6,10 +6,10 @@ use automerge::transaction::Transactable;
 use crate::assign::known;
 use crate::formula::Formula;
 use crate::model::{self, NAME};
+use crate::mutation::At;
 use crate::role::{Allows, Scope};
 use crate::store::Store;
 use crate::template_automation::Copying;
-use crate::template_brought::Becomes;
 use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, AutomationSetup, BlockId, Capability, Changed, ChartEdge,
@@ -32,95 +32,13 @@ pub(crate) enum Gate {
 }
 
 pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
-    Some(match mutation {
-        Mutation::CreateArea { .. }
-        | Mutation::RenameWorkspace { .. }
-        | Mutation::SetWorkspaceIcon { .. }
-        | Mutation::CreateAutomation { .. }
-        | Mutation::SetAutomation { .. }
-        | Mutation::SetAutomationOn { .. }
-        | Mutation::RemoveAutomation { .. }
-        | Mutation::SetAutomationRole { .. }
-        | Mutation::CreateRole { .. }
-        | Mutation::SetRole { .. }
-        | Mutation::RemoveRole { .. }
-        | Mutation::SetTemplateRemoved { .. }
-        | Mutation::SetAgentRole { .. } => Scope::Workspace,
-        Mutation::RenameArea { area, .. }
-        | Mutation::CreatePage { area, .. }
-        | Mutation::CreatePageFrom { area, .. }
-        | Mutation::ImportMarkdown { area, .. }
-        | Mutation::CreateTable { area, .. }
-        | Mutation::EditTemplate { area, .. }
-        | Mutation::AddRepositories { area, .. } => Scope::Area(area.clone()),
-        Mutation::RenameSource { source, .. }
-        | Mutation::RemoveSource { source }
-        | Mutation::MoveSource { source, .. }
-        | Mutation::ProtectSource { source, .. }
-        | Mutation::UnprotectSource { source }
-        | Mutation::ChangeRepository { source, .. }
-        | Mutation::FollowRepositoryRename { source, .. }
-        | Mutation::AddSourceTab { source, .. }
-        | Mutation::UpdateSourceTab { source, .. }
-        | Mutation::MoveSourceTab { source, .. }
-        | Mutation::RemoveSourceTab { source, .. } => Scope::Source(source.clone()),
-        Mutation::DeleteTable { block: table }
-        | Mutation::RenameDatabase { block: table, .. }
-        | Mutation::SetTableIcon { block: table, .. }
-        | Mutation::SetPageTemplate { block: table, .. }
-        | Mutation::AddField { block: table, .. }
-        | Mutation::AddFields { block: table, .. }
-        | Mutation::AddIdField { block: table, .. }
-        | Mutation::SetPrefix { block: table, .. }
-        | Mutation::RenameField { block: table, .. }
-        | Mutation::SetFieldFormula { block: table, .. }
-        | Mutation::RemoveField { block: table, .. }
-        | Mutation::SetFieldLink { block: table, .. }
-        | Mutation::AddOption { block: table, .. }
-        | Mutation::SetOption { block: table, .. }
-        | Mutation::RemoveOption { block: table, .. }
-        | Mutation::SetFieldKind { block: table, .. }
-        | Mutation::SetFieldAddress { block: table, .. }
-        | Mutation::SetFieldFormat { block: table, .. }
-        | Mutation::AddRow { block: table, .. }
-        | Mutation::AddRows { block: table, .. }
-        | Mutation::RemoveRow { block: table, .. }
-        | Mutation::MoveRows { from: table, .. }
-        | Mutation::RemoveRows { block: table, .. }
-        | Mutation::SetRows { block: table, .. }
-        | Mutation::MoveRow { block: table, .. }
-        | Mutation::SetCell { block: table, .. }
-        | Mutation::SetCells { block: table, .. }
-        | Mutation::ChangeValues { block: table, .. }
-        | Mutation::SetFieldSeveral { block: table, .. }
-        | Mutation::SetFirstCell { block: table, .. }
-        | Mutation::SetOutsideRow { block: table, .. }
-        | Mutation::ProtectTable { table, .. }
-        | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
-        Mutation::ImportTables {
-            place: Some(crate::ImportPlace::Area { area, .. }),
-            ..
-        } => Scope::Area(area.clone()),
-        Mutation::ChangeTables { tables }
-        | Mutation::ImportTables {
-            place: None,
-            tables,
-            ..
-        } => Scope::Table(tables.first()?.table.clone()),
-        Mutation::CreateApp { .. }
-        | Mutation::SetAppDraftFile { .. }
-        | Mutation::SetAppDraftAsset { .. }
-        | Mutation::RemoveAppDraftFile { .. }
-        | Mutation::SetAppDraftConnection { .. }
-        | Mutation::RemoveAppDraftConnection { .. }
-        | Mutation::SetAppDraftCheck { .. }
-        | Mutation::SetAppDraftSummary { .. }
-        | Mutation::DiscardAppDraft { .. }
-        | Mutation::ApplyAppDraft { .. }
-        | Mutation::RestoreAppVersion { .. }
-        | Mutation::BindAppConnection { .. }
-        | Mutation::UnbindAppConnection { .. } => return None,
-        _ => return mutation.page().cloned().map(Scope::Page),
+    Some(match mutation.at() {
+        At::Workspace => Scope::Workspace,
+        At::Area(area) => Scope::Area(area.clone()),
+        At::Source(source) => Scope::Source(source.clone()),
+        At::Page(page) | At::Comment(page) => Scope::Page(page.clone()),
+        At::Table(table) | At::Field(table, _) | At::Row(table, _) => Scope::Table(table.clone()),
+        At::App(_) | At::Unscoped => return None,
     })
 }
 
@@ -332,18 +250,6 @@ impl<S: Store> Workspace<S> {
                 let given = table.iter().cloned().map(Root::Table);
                 return self.walk(given.chain([known]).collect());
             }
-            Mutation::SetPrefix { block, field, .. }
-            | Mutation::RenameField { block, field, .. }
-            | Mutation::RemoveField { block, field }
-            | Mutation::AddOption { block, field, .. }
-            | Mutation::SetOption { block, field, .. }
-            | Mutation::RemoveOption { block, field, .. }
-            | Mutation::SetFieldKind { block, field, .. }
-            | Mutation::SetFieldAddress { block, field, .. }
-            | Mutation::SetFieldSeveral { block, field, .. }
-            | Mutation::SetFieldFormat { block, field, .. } => {
-                Root::Field(block.clone(), field.clone())
-            }
             Mutation::AddTableBlock { fields, .. } => {
                 let targets = fields.iter().filter_map(|field| field.table.clone());
                 return self.walk(targets.map(Root::Table).collect());
@@ -395,7 +301,10 @@ impl<S: Store> Workspace<S> {
                 }
                 return self.walk(roots);
             }
-            _ => return Ok(Walk::default()),
+            _ => match mutation.at() {
+                At::Field(block, field) => Root::Field(block.clone(), field.clone()),
+                _ => return Ok(Walk::default()),
+            },
         };
         self.walk(vec![root])
     }
@@ -788,7 +697,7 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         mutation: &Mutation,
     ) -> Result<Gate, Error> {
-        if let (true, Some(page)) = (mutation.comments(), mutation.page()) {
+        if let At::Comment(page) = mutation.at() {
             return self.comment_gate(permission, mutation, page);
         }
         let scopes = self.scopes_of(mutation)?;
@@ -971,12 +880,6 @@ impl<S: Store> Workspace<S> {
             Copying::File(file) => return Ok(file.brings_automations()),
             Copying::Page(page, with, becomes) => (page, with, becomes),
         };
-        let mut proposes = false;
-        if let Becomes::Same(template) = &becomes {
-            for scope in self.staying_scopes(template)? {
-                proposes |= self.scope_gate(permission, &scope)? == Gate::Propose;
-            }
-        }
         let mut scopes = vec![Scope::Page(page.clone())];
         if with.pages {
             let area = self.area_of(&page)?;
@@ -991,13 +894,7 @@ impl<S: Store> Workspace<S> {
             PageId::new()?,
             &becomes,
         )?;
-        let stays = parts.stays.automations.iter();
-        let stays = stays.filter_map(|(_, setup)| setup.as_ref());
-        let named = parts
-            .automations
-            .iter()
-            .map(|part| &part.setup)
-            .chain(stays);
+        let named = parts.automations.iter().map(|part| &part.setup);
         let named = named.flat_map(crate::AutomationSetup::templates);
         let named = named.map(PageId::to_string).collect::<Vec<_>>();
         for id in parts.outside.iter().chain(&parts.sources).chain(&named) {
@@ -1013,18 +910,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         self.all_stay_in_template(&parts.outside, becomes.within())?;
-        proposes |= !parts.automations.is_empty() || !parts.stays.automations.is_empty();
-        proposes |= self.sensitive_in(permission, Sensitive::Deletion)?
-            && !self.apps_without_view(&parts.stays)?.is_empty();
-        Ok(proposes)
-    }
-
-    fn staying_scopes(&mut self, template: &PageId) -> Result<Vec<Scope>, Error> {
-        let own = self.brought(template)?;
-        let pages = self.pages_copied(template, &own)?.into_iter();
-        let tables = self.copied_tables(&own)?.into_iter();
-        let tables = tables.map(|(table, _)| Scope::Table(table));
-        Ok(pages.map(Scope::Page).chain(tables).collect())
+        Ok(!parts.automations.is_empty())
     }
 
     fn scope_named(&mut self, id: &str) -> Result<Option<Scope>, Error> {

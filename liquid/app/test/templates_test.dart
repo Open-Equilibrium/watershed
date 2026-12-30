@@ -1,7 +1,9 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -50,6 +52,7 @@ void main() {
     );
     expect(kit.workspace.open.value?.page, template.id);
     expectOne(find.byKey(const Key('template line')));
+    expectOne(find.text('Saved “Weekly review” as a template'));
 
     await tap(tester, find.byKey(const Key('use template')));
     final made = kit.core.pagesOf(area).last;
@@ -59,7 +62,6 @@ void main() {
     await areaMenu(tester);
     await tap(tester, find.byKey(const Key('from template')));
     await tap(tester, find.byKey(ValueKey('pick ${template.id}')));
-    await tap(tester, find.byKey(const Key('make from template')));
     final again = kit.core.pagesOf(area).last;
     expect(again.id, isNot(made.id));
     expect(
@@ -68,6 +70,18 @@ void main() {
           .map((m) => (m.area, m.template)),
       [(area, template.id), (area, template.id)],
     );
+  });
+
+  testWidgets('a long notice takes the free width of the status bar', (
+    tester,
+  ) async {
+    await titled(tester, 'Weekly review');
+    kit.workspace.inform('Saved. ' * 10);
+    await tester.pumpAndSettle();
+    final said = inside(find.byKey(const Key('status')), find.byType(RichText));
+    final shown = tester.renderObject<RenderParagraph>(said);
+    expect(shown.didExceedMaxLines, isFalse);
+    await tester.pump(noticeFade);
   });
 
   testWidgets('/ and a template’s name put its Blocks into the Page', (

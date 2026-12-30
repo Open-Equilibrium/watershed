@@ -169,7 +169,6 @@ fn a_refused_draft_connection_leaves_running_checks_alone() {
     let save = Mutation::DuplicatePage {
         page: notes,
         template: true,
-        with: Default::default(),
         id: None,
     };
     let Created::Page(template) = created(&mut s.w, save) else {

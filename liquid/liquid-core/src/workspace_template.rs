@@ -132,22 +132,17 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         template: bool,
-        with: &Copied,
     ) -> Result<(Copied, Becomes), Error> {
         Ok(match self.template_of(page)? {
-            Some(own) if own == *page => {
+            Some(own) if own == *page && !template => {
                 let area = self.area_of(page)?;
                 let doc = self.doc(&Document::Area(area))?;
                 let parent = model::page(doc, page.as_str()).and_then(|entry| entry.parent);
                 let within = self.template_above(parent.as_ref())?;
                 (self.brought(page)?, Becomes::Template(within))
             }
-            Some(_) if template => {
-                let with = self.with_template_parts(page, with, false, None)?;
-                (with, Becomes::Template(None))
-            }
-            _ if template => (with.clone(), Becomes::Template(None)),
-            within => (with.clone(), Becomes::Page(within)),
+            _ if template => (self.saved_with(page)?, Becomes::Saved),
+            within => (Copied::default(), Becomes::Page(within)),
         })
     }
 
@@ -249,13 +244,12 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         template: bool,
-        with: &Copied,
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
         let id = id.map_or_else(PageId::new, |id| Ok(id.clone()))?;
-        let doubled = self.template_of(page)?.as_ref() == Some(page);
-        let (own, becomes) = self.duplicated(page, template, with)?;
+        let doubled = !template && self.template_of(page)?.as_ref() == Some(page);
+        let (own, becomes) = self.duplicated(page, template)?;
         let template = template || doubled;
         let threads = match template {
             true => Threads::LeftOut,
@@ -301,40 +295,6 @@ impl<S: Store> Workspace<S> {
             template: false,
         };
         self.write_definition(parts, spot)
-    }
-
-    pub(crate) fn write_template_tables(
-        &mut self,
-        template: &PageId,
-        with: &Copied,
-    ) -> Result<Written, Error> {
-        if self.template_of(template)?.as_ref() != Some(template) {
-            return Err(Error::NotAllowed);
-        }
-        if with.tables.is_empty() && with.apps.is_empty() {
-            return Err(Error::NoChange);
-        }
-        for table in &with.tables {
-            if self.table_template(&table.part)?.is_some() {
-                return Err(Error::NotAllowed);
-            }
-        }
-        let mut all = self.brought(template)?;
-        if with
-            .apps
-            .iter()
-            .any(|app| all.apps.iter().any(|own| own.part == app.part))
-        {
-            return Err(Error::NotAllowed);
-        }
-        all.add(with);
-        let becomes = Becomes::Same(template.clone());
-        let id = template.clone();
-        let mut parts = self.read_definition(template, &all, Threads::LeftOut, id, &becomes)?;
-        let stays = std::mem::take(&mut parts.stays);
-        let mut written = self.write_definition(parts, Spot::InPlace { template })?;
-        written.absorb(self.rename_staying(&stays)?);
-        Ok(written)
     }
 
     pub(crate) fn write_insert_template(

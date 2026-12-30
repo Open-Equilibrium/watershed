@@ -5,8 +5,8 @@ use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 
 use crate::database::{CELLS, FIELDS, OPTIONS, ROWS};
 use crate::model::{self, BLOCKS, DELETED, NAME, PAGES, SORT, TEXT, VIEWS};
+use crate::mutation::At;
 use crate::review_text::TouchedIn;
-use crate::review_uses::Mentions;
 use crate::review_work::shown_by;
 use crate::revision::{Known, undone};
 use crate::revision_changes::{object, places};
@@ -224,11 +224,10 @@ pub(crate) struct Compared {
 #[derive(Default)]
 pub(crate) struct Reviewed {
     actions: HashMap<ActionId, Arc<Action>>,
-    compared: HashMap<ChangeHash, Arc<Compared>>,
+    pub(crate) compared: HashMap<ChangeHash, Arc<Compared>>,
     touches: HashMap<ChangeHash, Arc<Vec<Touch>>>,
     pub(crate) texts: HashMap<ChangeHash, Option<Arc<TouchedIn>>>,
     lines: HashMap<ChangeHash, u32>,
-    pub(crate) mentions: Mentions,
 }
 
 impl Reviewed {
@@ -275,7 +274,7 @@ pub(crate) fn awaits_review(action: &Action) -> bool {
     by_agent(&action.actor)
         && action.approver.is_none()
         && match &action.operation {
-            Operation::Mutation(mutation) => !mutation.comments(),
+            Operation::Mutation(mutation) => !matches!(mutation.at(), At::Comment(_)),
             Operation::App { .. } => true,
             _ => false,
         }
@@ -360,9 +359,6 @@ impl<S: Store> Workspace<S> {
         let changes: usize = changes.map(|action| action.changes.len()).sum();
         if self.reviewed.actions.len() > ids.len() || self.reviewed.compared.len() > changes {
             self.reviewed.keep_only(&ids);
-        }
-        if ids.is_empty() {
-            self.reviewed.mentions = Mentions::default();
         }
         let actions = &self.reviewed.actions;
         Ok(ids
@@ -637,6 +633,7 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
             left: crate::Left::default(),
+            went: Vec::new(),
         })
     }
 }

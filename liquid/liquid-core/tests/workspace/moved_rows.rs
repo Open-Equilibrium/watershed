@@ -1,10 +1,10 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, Allows, AreaId, BlockId, Cell, Changed, ChartSetup, ChartSource, Copied, CopiedPart,
-    Created, Error, FieldId, FieldKind, FieldMove, Filter, Found, Grant, Match, Mutation, Origin,
-    PageId, Permission, Place, ProposalId, Request, RoleId, RowId, Since, StaysBehind, Target,
-    Template, ValueChange,
+    Actor, Allows, AreaId, BlockId, Cell, Changed, ChartSetup, ChartSource, Created, Error,
+    FieldId, FieldKind, FieldMove, Filter, Found, Grant, Match, Mutation, Origin, PageId,
+    Permission, Place, ProposalId, Request, RoleId, RowId, Since, StaysBehind, Target, Template,
+    ValueChange,
 };
 
 use crate::common::*;
@@ -1153,18 +1153,10 @@ fn a_link_to_a_moved_row_stays_when_another_is_taken_out_or_only_one_may_stay() 
 #[test]
 fn rows_of_a_template_stay_in_it() {
     let mut s = support();
-    named(&mut s.w, &s.tickets, "CSV export breaks");
     let save = Mutation::DuplicatePage {
         id: None,
         page: s.page.clone(),
         template: true,
-        with: Copied {
-            tables: vec![CopiedPart {
-                part: s.tickets.clone(),
-                rows: true,
-            }],
-            ..Copied::default()
-        },
     };
     let Created::Page(template) = created(&mut s.w, save) else {
         panic!("a template")
@@ -1173,7 +1165,7 @@ fn rows_of_a_template_stay_in_it() {
     let known = [&s.tickets, &s.requests];
     let copied = views.iter().find(|view| !known.contains(&&view.block));
     let copy = copied.unwrap().block.clone();
-    let row = s.w.rows(&copy, &all()).unwrap().rows[0].id.clone();
+    let row = named(&mut s.w, &copy, "CSV export breaks");
 
     let out = moving(&copy, from_ref(&row), &s.requests, Vec::new());
     assert_eq!(apply(&mut s.w, out).unwrap_err(), Error::NotAllowed);

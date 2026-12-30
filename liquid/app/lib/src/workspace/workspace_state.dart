@@ -16,7 +16,6 @@ import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
 import '../rust/api/section.dart';
 import '../rust/api/source.dart';
-import '../rust/api/templates.dart';
 import '../settings_file.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/history.dart';
@@ -54,7 +53,13 @@ typedef NoticeSink = void Function(
   VoidCallback? undo,
   VoidCallback? open,
   String? openLabel,
+  Future<void>? until,
 });
+
+class _Reverted(final String text) {
+  Completer<void>? told;
+  String? again;
+}
 
 typedef HistoryShown = ({String? block, String name, String? page});
 
@@ -122,7 +127,6 @@ BridgeMutation mutation(
   BridgeRoleSetup? roleSetup,
   List<String> roles = const [],
   String? template,
-  BridgeCopied? copied,
   String? source,
   String? table,
   String? prefix,
@@ -191,7 +195,6 @@ BridgeMutation mutation(
   roleSetup: roleSetup,
   roles: roles,
   template: template,
-  copied: copied,
   source: source,
   table: table,
   prefix: prefix,
@@ -556,46 +559,81 @@ class WorkspaceState(
     }
   }
 
-  Future<({BridgeWorkTaken? taken})?> workRevertedWith(
-    List<String> actions,
-  ) async {
-    await settled;
-    try {
-      return (taken: await workspace.workRevertedWith(actions: actions));
-    } on Object catch (error) {
-      report('Liquid did not revert this: $error');
-      return null;
-    }
-  }
-
   Future<BridgeReverted?> revertChanges(
     List<String> actions, {
-    String? told,
     bool explain = true,
-  }) => track(_revertChanges(actions, told, explain));
+    bool undoes = false,
+  }) => track(_revertChanges(actions, explain, undoes));
 
   Future<BridgeReverted?> _revertChanges(
     List<String> actions,
-    String? told,
     bool explain,
+    bool undoes,
   ) async {
     await settled;
     final BridgeReverted reverted;
     try {
-      reverted = await edited(workspace.revert(actions: actions, told: told));
+      reverted = await edited(workspace.revert(actions: actions));
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
+      await _tellReverts();
       return null;
     }
     if (reverted.purged) {
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.refused && explain) {
       reportConflict(reverted);
-    } else if (!reverted.refused && reverted.work == null) {
+    } else if (!reverted.refused) {
+      final BridgeReverted(:action, :left, :went) = reverted;
+      if (action != null &&
+          left != null &&
+          (!undoes || went.isNotEmpty || undoNotice(left) != null)) {
+        _reverts[action] = _Reverted(undoNotice(left, went: went)!);
+      }
+      await _tellReverts(action);
       rowAgents?.reverted(actions);
-      tellLeft(reverted.left);
     }
     return reverted;
+  }
+
+  final _reverts = <String, _Reverted>{};
+
+  Future<void> _tellReverts([String? now]) async {
+    if (_reverts.isEmpty) return;
+    final List<String> undone;
+    try {
+      undone = await workspace.undone(actions: [..._reverts.keys]);
+    } on Object catch (error) {
+      return report('Liquid could not check what is still reverted: $error');
+    }
+    for (final MapEntry(key: action, value: revert) in _reverts.entries) {
+      final told = revert.told;
+      if (undone.contains(action)) {
+        told?.complete();
+        revert.told = null;
+      } else if (told == null) {
+        if (action != now && _reverts.containsKey(now)) revert.again = now;
+        if (revert.again case final again? when !undone.contains(again)) {
+          continue;
+        }
+        final gone = revert.told = Completer();
+        var undoing = false;
+        _notify(
+          .info,
+          revert.text,
+          undo: () {
+            if (undoing) return;
+            undoing = true;
+            unawaited(
+              revertChanges([
+                action,
+              ], undoes: true).whenComplete(() => undoing = false),
+            );
+          },
+          until: gone.future,
+        );
+      }
+    }
   }
 
   void tellLeft(BridgeLeft? left) {
@@ -682,6 +720,7 @@ class WorkspaceState(
   Future<void> _revised(Future<BridgeLeft?> Function() revise) async {
     try {
       tellLeft(await revise());
+      await _tellReverts();
     } finally {
       revised++;
     }
@@ -1329,8 +1368,9 @@ class WorkspaceState(
     }
     final BridgePage(:title, :template) = tree[at];
     final what = template ? 'template' : 'Page';
+    final BridgeApplied deleted;
     try {
-      await apply(mutation(.deletePage, page: page));
+      deleted = await apply(mutation(.deletePage, page: page));
     } on Object catch (error) {
       report('Liquid did not delete this $what: $error');
       return;
@@ -1338,7 +1378,7 @@ class WorkspaceState(
     _notify(
       .info,
       'Deleted the $what “${title.isEmpty ? 'Untitled' : title}”',
-      undo: () => unawaited(undo()),
+      undo: () => unawaited(revertChanges([deleted.action])),
     );
   }
 
@@ -1379,6 +1419,7 @@ class WorkspaceState(
     VoidCallback? undo,
     VoidCallback? open,
     String? openLabel,
+    Future<void>? until,
   }) {
     if (_disposed) return;
     final sink = _sink;
@@ -1386,7 +1427,14 @@ class WorkspaceState(
       _queued.add((level, text));
       return;
     }
-    sink(level, text, undo: undo, open: open, openLabel: openLabel);
+    sink(
+      level,
+      text,
+      undo: undo,
+      open: open,
+      openLabel: openLabel,
+      until: until,
+    );
   }
 
   void report(String problem) => _notify(.error, problem);
@@ -1592,7 +1640,7 @@ class WorkspaceState(
       linked != null &&
       (rowPages[page]?.table == linked || templates.holdingPage(page) == page);
 
-  Future<bool> makePage(
+  Future<BridgeApplied?> makePage(
     String area,
     BridgeMutation Function(String id) change, {
     required String refused,
@@ -1601,11 +1649,10 @@ class WorkspaceState(
     final made = created(id, change(id), shouldReport: unreported);
     openNew(() => open.value = OpenPage(area, id));
     try {
-      await made;
-      return true;
+      return await made;
     } on Object catch (error) {
       report('$refused: $error');
-      return false;
+      return null;
     }
   }
 
@@ -1614,12 +1661,7 @@ class WorkspaceState(
     if (area == null) return;
     await makePage(
       area,
-      (id) => mutation(
-        .duplicatePage,
-        page: page,
-        on: templates.holding(area, page) == page,
-        id: id,
-      ),
+      (id) => mutation(.duplicatePage, page: page, on: false, id: id),
       refused: 'Liquid did not duplicate this Page',
     );
   }
@@ -1803,7 +1845,9 @@ class WorkspaceState(
           '${counted(left, 'row')} left the View in the meantime and stayed as '
               '${left == 1 ? 'it was' : 'they were'}',
       ].join('. '),
-      undo: actions.isEmpty ? null : () => unawaited(revertChanges(actions)),
+      undo: actions.isEmpty
+          ? null
+          : () => unawaited(revertChanges(actions, undoes: true)),
     );
   }
 

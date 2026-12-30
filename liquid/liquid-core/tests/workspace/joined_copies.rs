@@ -1,6 +1,6 @@
 use liquid_core::{
-    BlockId, BlockKind, Cell, Copied, CopiedPart, Created, Document, Error, FieldKind, Found,
-    GroupLimit, HiddenGroup, Mutation, PageId, Permission, Place, View,
+    BlockId, BlockKind, Cell, Created, Document, Error, FieldKind, Found, GroupLimit, HiddenGroup,
+    Mutation, PageId, Permission, Place, View,
 };
 
 use super::joined::Desk;
@@ -14,21 +14,30 @@ fn made_page(w: &mut Workspace, make: Mutation) -> PageId {
     }
 }
 
-fn save(w: &mut Workspace, page: &PageId, tables: &[(&BlockId, bool)]) -> PageId {
-    let tables = tables.iter().map(|(table, rows)| CopiedPart {
-        part: (*table).clone(),
-        rows: *rows,
-    });
-    let save = Mutation::DuplicatePage {
+fn copied(w: &mut Workspace, page: &PageId, template: bool) -> PageId {
+    let copy = Mutation::DuplicatePage {
         id: None,
         page: page.clone(),
-        template: true,
-        with: Copied {
-            tables: tables.collect(),
-            ..Copied::default()
-        },
+        template,
     };
-    made_page(w, save)
+    made_page(w, copy)
+}
+
+fn save(w: &mut Workspace, page: &PageId) -> PageId {
+    copied(w, page, true)
+}
+
+fn share(w: &mut Workspace, table: &BlockId) {
+    let area = w.areas().unwrap()[0].id.clone();
+    let other = super::common::page(w, &area, "Also here");
+    let show = Mutation::AddTableView {
+        page: other,
+        after: None,
+        table: table.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(w, show).unwrap();
 }
 
 fn from(w: &mut Workspace, template: &PageId) -> PageId {
@@ -54,6 +63,35 @@ fn only_view(w: &mut Workspace, page: &PageId) -> View {
 type Named = (Option<String>, Vec<String>);
 
 impl Desk {
+    fn in_template() -> Self {
+        let mut desk = Self::new();
+        let page = desk.page.clone();
+        let from = [desk.tickets.id.clone(), desk.requests.id.clone()];
+        let template = save(&mut desk.w, &page);
+        let own = desk.look_at(&template);
+        for (at, (from, own)) in from.iter().zip(&own).enumerate() {
+            let rows = desk.w.rows(from, &all()).unwrap().rows.into_iter();
+            let rows: Vec<_> = rows.map(|row| row.cells).collect();
+            let mut made = Vec::new();
+            for cells in rows {
+                let add = Mutation::AddRow {
+                    block: own.clone(),
+                    place: Place::Last,
+                    cells,
+                };
+                let Created::Row(row) = created(&mut desk.w, add) else {
+                    panic!("a row")
+                };
+                made.push(row);
+            }
+            match at {
+                0 => desk.tickets.rows = made,
+                _ => desk.requests.rows = made,
+            }
+        }
+        desk
+    }
+
     fn set_up(&mut self) {
         let status = self.column("Status").field;
         let name = Mutation::NameColumn {
@@ -130,7 +168,7 @@ impl Desk {
 
 #[test]
 fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
-    let mut desk = Desk::new();
+    let mut desk = Desk::in_template();
     desk.set_up();
     let view = only_view(&mut desk.w, &desk.page);
     let empty = Mutation::SetTabEmptyGroups {
@@ -145,7 +183,7 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
     assert_eq!(order[0], "Refund");
     let first = [desk.tickets.id.clone(), desk.requests.id.clone()];
     let page = desk.page.clone();
-    let template = save(&mut desk.w, &page, &[(&first[0], true), (&first[1], true)]);
+    let template = copied(&mut desk.w, &page, false);
     let second = desk.look_at(&template);
     assert_eq!(
         (desk.told(), desk.names(&all())),
@@ -171,7 +209,7 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
 #[test]
 fn rows_two_devices_place_at_once_take_another_between_them_and_copies_keep_that() {
     for _ in 0..4 {
-        let mut desk = Desk::new();
+        let mut desk = Desk::in_template();
         let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
         let [login, dark, someday] = [0, 1, 2].map(|row| at(&tickets, &desk.tickets.rows[row]));
         let refund = at(&requests, &desk.requests.rows[1]);
@@ -202,7 +240,7 @@ fn rows_two_devices_place_at_once_take_another_between_them_and_copies_keep_that
         ];
         assert_eq!(desk.names(&all()), shown);
         let page = desk.page.clone();
-        let copy = save(&mut desk.w, &page, &[(&tickets, true), (&requests, true)]);
+        let copy = copied(&mut desk.w, &page, false);
         desk.look_at(&copy);
         assert_eq!(desk.names(&all()), shown);
     }
@@ -241,11 +279,7 @@ fn a_limited_and_hidden_group_by_table_follows_the_copy_of_the_table() {
         desk.page.clone(),
         [desk.tickets.id.clone(), desk.requests.id.clone()],
     );
-    let template = save(
-        &mut desk.w,
-        &page,
-        &[(&tables[0], true), (&tables[1], true)],
-    );
+    let template = save(&mut desk.w, &page);
     let copies = desk.look_at(&template);
     assert_ne!(copies[1], tables[1]);
     let (_, value) = requests(&mut desk);
@@ -267,27 +301,28 @@ fn a_limited_and_hidden_group_by_table_follows_the_copy_of_the_table() {
 fn a_table_that_stays_shared_stays_in_the_copied_view() {
     let mut desk = Desk::new();
     desk.set_up();
-    let told = desk.told();
+    let (told, _) = desk.told();
     let (page, shared) = (desk.page.clone(), desk.requests.id.clone());
     let own = desk.tickets.id.clone();
-    let template = save(&mut desk.w, &page, &[(&own, true)]);
+    share(&mut desk.w, &shared);
+    let template = save(&mut desk.w, &page);
     let page = from(&mut desk.w, &template);
     let tables = desk.look_at(&page);
     assert_ne!(tables[0], own);
     assert_eq!(tables[1], shared);
-    assert_eq!(desk.told(), told);
+    assert_eq!(desk.told().0, told);
     let preview = desk.w.template_preview(&template).unwrap();
     assert_eq!(preview.shared, ["Requests"]);
-    assert_eq!(preview.views[0].by.as_deref(), Some("State"));
 }
 
 #[test]
 fn without_its_rows_a_table_leaves_no_place_of_a_row_in_the_view() {
     let mut desk = Desk::new();
     desk.set_up();
-    let (page, own) = (desk.page.clone(), desk.requests.id.clone());
+    let (page, shared) = (desk.page.clone(), desk.tickets.id.clone());
+    share(&mut desk.w, &shared);
     let refund = desk.requests.rows[1].clone();
-    let template = save(&mut desk.w, &page, &[(&own, false)]);
+    let template = save(&mut desk.w, &page);
     desk.look_at(&template);
     assert_eq!(desk.names(&all()), ["Login fails", "Dark mode", "Someday"]);
     let view = only_view(&mut desk.w, &template);
@@ -297,20 +332,10 @@ fn without_its_rows_a_table_leaves_no_place_of_a_row_in_the_view() {
 }
 
 #[test]
-fn every_table_of_a_view_is_offered_for_its_template() {
+fn a_view_over_several_tables_elsewhere_keeps_every_table_of_it_shared() {
     let mut desk = Desk::new();
     let page = desk.page.clone();
-    let told = |desk: &mut Desk| {
-        let choices = desk.w.template_choices(&page).unwrap().parts;
-        let told = choices.into_iter();
-        told.map(|part| (part.name, part.own, part.elsewhere))
-            .collect::<Vec<_>>()
-    };
-    let named = |name: &str, own, elsewhere| (name.to_owned(), own, elsewhere);
-    assert_eq!(
-        told(&mut desk),
-        [named("Tickets", true, 0), named("Requests", true, 0)]
-    );
+    let tables = vec![desk.tickets.id.clone(), desk.requests.id.clone()];
     let home = desk.home();
     let notes = super::common::page(&mut desk.w, &home, "Notes");
     let copy = Mutation::CopyBlock {
@@ -320,18 +345,17 @@ fn every_table_of_a_view_is_offered_for_its_template() {
         view: desk.view.clone(),
     };
     apply(&mut desk.w, copy).unwrap();
-    assert_eq!(
-        told(&mut desk),
-        [named("Tickets", false, 1), named("Requests", false, 1)]
-    );
+    let template = save(&mut desk.w, &page);
+    assert_eq!(desk.look_at(&template), tables);
 }
 
 #[test]
 fn a_view_elsewhere_takes_no_table_of_a_template() {
     let mut desk = Desk::new();
     let (page, view) = (desk.page.clone(), desk.view.clone());
-    let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
-    let template = save(&mut desk.w, &page, &[(&requests, true)]);
+    let tickets = desk.tickets.id.clone();
+    share(&mut desk.w, &tickets);
+    let template = save(&mut desk.w, &page);
     let own = desk.look_at(&template)[1].clone();
     let choose = |page: &PageId, view: &View, tables: [&BlockId; 2]| Mutation::SetViewTables {
         page: page.clone(),
@@ -365,9 +389,10 @@ fn ids_of_a_template_name_only_the_rows_of_its_pages() {
     };
     row(&mut w, &requests);
     apply(&mut w, ids).unwrap();
-    let kept = save(&mut w, &page, &[(&requests, true)]);
-    let empty = save(&mut w, &page, &[(&requests, false)]);
+    let kept = save(&mut w, &page);
+    let empty = save(&mut w, &page);
     let own = only_view(&mut w, &kept).block;
+    row(&mut w, &own);
     let prefix = |w: &mut Workspace, table: &BlockId| {
         let fields = w.database(table).unwrap().unwrap().fields;
         let field = fields.into_iter().find(|field| field.kind == FieldKind::Id);
@@ -395,22 +420,4 @@ fn ids_of_a_template_name_only_the_rows_of_its_pages() {
         assert_eq!(shown, format!("{}-{number}", prefixes.last().unwrap()));
     }
     assert_eq!(prefixes, ["REQ2", "REQ3", "REQ4"]);
-    let shared = save(&mut w, &page, &[]);
-    let change = Mutation::SetTemplateTables {
-        page: shared.clone(),
-        with: Copied {
-            tables: vec![CopiedPart {
-                part: requests.clone(),
-                rows: false,
-            }],
-            ..Copied::default()
-        },
-    };
-    let changed = apply(&mut w, change).unwrap();
-    let own = only_view(&mut w, &shared).block;
-    assert_ne!(own, requests);
-    assert_eq!(prefix(&mut w, &own), "REQ");
-    w.revert(&owner(), &[changed.action]).unwrap();
-    assert_eq!(only_view(&mut w, &shared).block, requests);
-    assert_eq!(prefix(&mut w, &requests), "REQ");
 }

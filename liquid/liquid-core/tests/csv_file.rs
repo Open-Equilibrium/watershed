@@ -73,6 +73,15 @@ fn quotes_hold_separators_lines_and_quotes_and_an_open_one_is_just_a_sign() {
         ["last", "1"],
     ];
     assert_eq!(texts(&file), rows);
+    assert_eq!(file.unclosed, Some(4));
+    for (text, line) in [
+        ("\"a\" b,c\n1,2\n", None),
+        ("a,b\r\n\r\n1,\"x", Some(3)),
+        ("\"say \"\"hi", Some(1)),
+        ("sep=;\na;\"b\nc\"\n\"d", Some(4)),
+    ] {
+        assert_eq!(read(text).unclosed, line, "{text}");
+    }
 }
 
 #[test]

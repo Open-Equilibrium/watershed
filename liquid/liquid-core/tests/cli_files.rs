@@ -34,8 +34,8 @@ impl Desk {
             name: (*name).into(),
             bytes: text.as_bytes().to_vec(),
         });
-        let mut import = TableImport::of(files.collect()).unwrap();
-        (self.w).agent_import(&self.agent, &args, &mut import, &mut Vec::new())
+        let import = TableImport::of(files.collect()).unwrap();
+        (self.w).agent_import(&self.agent, &args, &import, &mut Vec::new())
     }
 
     fn rows(&mut self, table: &str) -> Vec<Value> {
@@ -166,7 +166,10 @@ fn an_import_an_agent_words_wrongly_is_refused_and_writes_nothing() {
     let before = desk.actions();
     type Files<'a> = &'a [(&'a str, &'a str)];
     let short = [("a.csv", "Amount\n1\n")];
-    let cases: [(Files, Value, &str); 11] = [
+    let cut = [("a.csv", "Amount\n\"1")];
+    let cases: [(Files, Value, &str); 13] = [
+        (&cut, json!({"into": "Costs"}), "refused"),
+        (&cut, json!({"dry-run": true}), "refused"),
         (&one, json!({"into": "Nope"}), "not_found"),
         (&one, json!({"into": "Costs", "under": "Office"}), "usage"),
         (&one, json!({"same": "Amount"}), "usage"),

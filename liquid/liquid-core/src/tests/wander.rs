@@ -22,8 +22,8 @@ impl Dice {
 pub(super) struct Known {
     pub(super) pages: Vec<PageId>,
     pub(super) tables: Vec<BlockId>,
-    area: AreaId,
-    scribe: Actor,
+    pub(super) area: AreaId,
+    pub(super) scribe: Actor,
     writes: bool,
 }
 
@@ -45,7 +45,7 @@ pub(super) struct Wander {
     done: Done,
 }
 
-fn person() -> Actor {
+pub(super) fn person() -> Actor {
     Actor::Person(PersonId::new("benni"))
 }
 
@@ -222,7 +222,7 @@ pub(super) fn joined_by(
 }
 
 impl Known {
-    fn change(&mut self, workspace: &mut Workspace<Flaky>, dice: &mut Dice) {
+    pub(super) fn change(&mut self, workspace: &mut Workspace<Flaky>, dice: &mut Dice) {
         let Some(mutation) = change(workspace, dice, self) else {
             return;
         };

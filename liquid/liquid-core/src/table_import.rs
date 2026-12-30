@@ -26,8 +26,6 @@ pub(crate) struct Sheet {
     pub(crate) rows: Vec<RowId>,
     pub(crate) fields: Vec<[FieldId; 2]>,
     pub(crate) read: CsvFile,
-    bytes: Vec<u8>,
-    separator: Option<char>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
@@ -45,32 +43,21 @@ pub enum ImportPlace {
 #[derive(Clone, Debug, Default)]
 pub struct ImportChoices {
     pub sheets: Vec<SheetChoices>,
-    pub starts: bool,
+    pub by_name: bool,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct SheetChoices {
-    pub skip: bool,
-    pub separator: Option<char>,
-    pub named: Option<bool>,
     pub into: Option<BlockId>,
     pub same: Option<SameRows>,
-    pub columns: Vec<ColumnChoice>,
+    pub columns: Vec<Option<ColumnTo>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SameRows {
     AddAll,
+    ById,
     By(FieldId),
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct ColumnChoice {
-    pub to: Option<ColumnTo>,
-    pub name: Option<String>,
-    pub kind: Option<FoundKind>,
-    pub turned: bool,
-    pub misfits: Option<ImportMisfit>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -89,18 +76,9 @@ pub enum ImportMisfit {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ImportCheck {
-    pub digest: String,
     pub sheets: Vec<SheetCheck>,
-    pub rows: usize,
     pub fits: bool,
-    pub automations: Vec<WouldStart>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct WouldStart {
-    pub name: String,
-    pub rows: usize,
-    pub at_most: bool,
+    pub automations: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -109,12 +87,12 @@ pub struct SheetCheck {
     pub file: String,
     pub total: usize,
     pub rows: usize,
-    pub skip: bool,
     pub named: bool,
     pub separator: Option<char>,
     pub others: Vec<char>,
+    pub unclosed: Option<usize>,
     pub into: Option<BlockId>,
-    pub id: String,
+    pub unmatched: bool,
     pub table: String,
     pub columns: Vec<ColumnCheck>,
     pub same_by: Option<FieldId>,
@@ -122,6 +100,10 @@ pub struct SheetCheck {
     pub changed: usize,
     pub same: usize,
     pub unnamed: usize,
+    pub unknown: usize,
+    pub unknowns: Vec<String>,
+    pub doubled: usize,
+    pub doubles: Vec<String>,
     pub left: usize,
     pub twice: Vec<String>,
     pub several: Vec<String>,
@@ -133,6 +115,9 @@ pub struct SheetCheck {
 pub struct ColumnCheck {
     pub name: String,
     pub samples: Vec<String>,
+    pub filled: usize,
+    pub alike: usize,
+    pub cut: bool,
     pub to: ColumnTo,
     pub field: String,
     pub kind: FoundKind,
@@ -170,12 +155,10 @@ pub struct ImportedCell {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Imported {
-    Changed(Box<ImportCheck>),
-    Done {
-        applied: Applied,
-        tables: Vec<ImportedTable>,
-    },
+pub struct Imported {
+    pub check: ImportCheck,
+    pub applied: Option<Applied>,
+    pub tables: Vec<ImportedTable>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -184,6 +167,7 @@ pub struct ImportedTable {
     pub name: String,
     pub added: usize,
     pub changed: usize,
+    pub values: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -235,25 +219,37 @@ impl TableImport {
             if bytes.len() as u64 > MAX_SOURCE_FILE {
                 return Err(Error::TooLarge);
             }
+            let read = read_csv(&bytes, None, MAX_IMPORTED_ROWS + 1);
+            let width = read.rows.first().map_or(0, Vec::len).min(MAX_FIELDS);
+            let fields = (0..width).map(|_| Ok([FieldId::new()?, FieldId::new()?]));
             sheets.push(Sheet {
                 name: plain_name(&name),
                 file: name,
                 table: BlockId::new()?,
-                rows: Vec::new(),
-                fields: Vec::new(),
-                read: read_csv(&bytes, None, MAX_IMPORTED_ROWS + 1),
-                bytes,
-                separator: None,
+                rows: (read.rows.iter().map(|_| RowId::new())).collect::<Result<_, _>>()?,
+                fields: fields.collect::<Result<_, Error>>()?,
+                read,
             });
         }
         Ok(Self { sheets })
     }
 
-    pub(crate) fn fits(&self, choices: &ImportChoices) -> bool {
-        let sheets = self.sheets.iter().enumerate();
-        let taken = sheets.filter(|(at, _)| !choices.sheet(*at).is_some_and(|it| it.skip));
+    #[must_use]
+    pub fn by_name(&self, into: Option<BlockId>) -> ImportChoices {
+        let sheet = SheetChoices {
+            into,
+            same: Some(SameRows::ById),
+            ..SheetChoices::default()
+        };
+        ImportChoices {
+            sheets: vec![sheet; self.sheets.len()],
+            by_name: true,
+        }
+    }
+
+    pub(crate) fn fits(&self) -> bool {
         let (mut rows, mut cells) = (0, 0);
-        for (_, sheet) in taken {
+        for sheet in &self.sheets {
             let width = sheet.read.rows.first().map_or(0, Vec::len);
             if width > MAX_FIELDS {
                 return false;
@@ -262,28 +258,5 @@ impl TableImport {
             cells += sheet.read.total.saturating_sub(1) * width;
         }
         rows <= MAX_IMPORTED_ROWS && cells <= MAX_IMPORTED_CELLS
-    }
-}
-
-impl ImportChoices {
-    pub(crate) fn sheet(&self, at: usize) -> Option<&SheetChoices> {
-        self.sheets.get(at)
-    }
-}
-
-impl Sheet {
-    pub(crate) fn follow(&mut self, separator: Option<char>) -> Result<(), Error> {
-        if separator != self.separator {
-            self.read = read_csv(&self.bytes, separator, MAX_IMPORTED_ROWS + 1);
-            self.separator = separator;
-        }
-        while self.rows.len() < self.read.rows.len() {
-            self.rows.push(RowId::new()?);
-        }
-        let width = self.read.rows.first().map_or(0, Vec::len).min(MAX_FIELDS);
-        while self.fields.len() < width {
-            self.fields.push([FieldId::new()?, FieldId::new()?]);
-        }
-        Ok(())
     }
 }

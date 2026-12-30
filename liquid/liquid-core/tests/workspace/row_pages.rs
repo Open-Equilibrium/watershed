@@ -1,7 +1,7 @@
 use liquid_core::{
     ActionId, AgentProfileId, AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
-    ChartValue, Copied, Dependent, Document, EntryQuery, Error, FieldId, FieldKind, Filter, Found,
-    Grant, Match, MemoryStore, Mutation, Origin, PageId, Permission, Place, Purge, Request, RowId,
+    ChartValue, Dependent, Document, EntryQuery, Error, FieldId, FieldKind, Filter, Found, Grant,
+    Match, MemoryStore, Mutation, Origin, PageId, Permission, Place, Purge, Request, RowId,
     RowPlace, RowVersion, Store, Target, Template, Write,
 };
 
@@ -219,7 +219,6 @@ fn a_row_page_cannot_be_treated_as_a_page_of_the_explorer() {
             id: None,
             page: page.clone(),
             template: false,
-            with: Copied::default(),
         },
         Mutation::ProtectPage {
             page: page.clone(),
@@ -532,7 +531,6 @@ fn a_row_page_saved_as_a_template_takes_the_name_of_the_row() {
         id: None,
         page,
         template: true,
-        with: Copied::default(),
     };
     apply(&mut t.w, template).unwrap();
     let made =

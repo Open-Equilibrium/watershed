@@ -19,7 +19,7 @@ mod search;
 use records::{Changing, Records, newest_first, pack_next, seq_of};
 use search::write_index;
 
-const VERSION: i64 = 9;
+const VERSION: i64 = 10;
 
 const PAGE: u64 = 4096;
 

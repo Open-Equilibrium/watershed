@@ -5,10 +5,11 @@ use crate::cli::{Answer, Call, answer, missing, usage};
 use crate::cli_table::{field_named, split};
 use crate::csv_file::MAX_IMPORTED_ROWS;
 use crate::store::Store;
+use crate::told_name::quoted;
 use crate::{
-    Actor, AreaId, BlockId, Changed, ColumnCheck, ColumnChoice, ColumnTo, Error, FieldId,
-    ImportCheck, ImportChoices, ImportMisfit, ImportPlace, Imported, Origin, Region, SameRows,
-    SheetCheck, SheetChoices, TableImport, Workspace, clipboard_cells,
+    Actor, AreaId, BlockId, Changed, ColumnCheck, ColumnTo, Error, FieldId, ImportCheck,
+    ImportChoices, ImportMisfit, ImportPlace, Origin, Region, SameRows, SheetCheck, SheetChoices,
+    TableImport, Workspace, clipboard_cells,
 };
 
 const SHOWN: usize = 20;
@@ -54,7 +55,8 @@ fn column_json(column: &ColumnCheck) -> Value {
     if let Some(misfit) = &column.misfit {
         let done = match (misfit.answer, &misfit.as_text) {
             (ImportMisfit::AsText, Some(field)) => format!("text in {field}"),
-            (ImportMisfit::AddRows, _) => "new rows".into(),
+            (ImportMisfit::AddRows, Some(field)) => format!("new rows, the rest text in {field}"),
+            (ImportMisfit::AddRows, None) => "new rows".into(),
             _ => "left empty".into(),
         };
         told["misfits"] =
@@ -102,7 +104,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actor: &Actor,
         args: &Value,
-        import: &mut TableImport,
+        import: &TableImport,
         changed: &mut Vec<Changed>,
     ) -> Answer {
         let call = &mut Call {
@@ -129,6 +131,12 @@ impl<S: Store> Workspace<S> {
         let mut choices = self.sheet_choices(call, into.as_ref(), import.sheets.len())?;
         let place = place.as_ref();
         let mut check = self.check_import(import, place, &choices, &region)?;
+        let mut sheets = check.sheets.iter();
+        if let Some((line, file)) = sheets.find_map(|it| Some((it.unclosed?, &it.file))) {
+            let file = quoted(file);
+            let told = format!("{file} ends inside a quoted text that opens in line {line}.");
+            return Err(Error::Refused(told).into());
+        }
         if self.columns_chosen(call, (into.as_ref(), &check), &mut choices)? {
             check = self.check_import(import, place, &choices, &region)?;
         }
@@ -147,14 +155,12 @@ impl<S: Store> Workspace<S> {
             (actor.clone(), Origin::Cli),
             import,
             (place, &choices),
-            (&region, &check.digest),
+            &region,
             None,
         )?;
-        let Imported::Done { applied, tables } = done else {
-            return Err(Error::Changed.into());
-        };
+        let applied = done.applied.ok_or(Error::NoChange)?;
         call.changed.extend(applied.changed.iter().cloned());
-        let made = tables.iter().map(|table| {
+        let made = done.tables.iter().map(|table| {
             json!({
                 "id": table.table.to_string(),
                 "name": table.name,
@@ -199,7 +205,7 @@ impl<S: Store> Workspace<S> {
         };
         Ok(ImportChoices {
             sheets: vec![sheet; sheets],
-            starts: false,
+            by_name: false,
         })
     }
 
@@ -223,10 +229,10 @@ impl<S: Store> Workspace<S> {
             let mut found = false;
             for (sheet, choices) in check.sheets.iter().zip(&mut choices.sheets) {
                 let columns = &mut choices.columns;
-                columns.resize_with(sheet.columns.len(), ColumnChoice::default);
+                columns.resize(sheet.columns.len(), None);
                 for (column, choice) in sheet.columns.iter().zip(columns) {
                     if column.name == *name {
-                        choice.to = Some(to.clone());
+                        *choice = Some(to.clone());
                         found = true;
                     }
                 }

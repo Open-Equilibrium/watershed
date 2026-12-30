@@ -21,11 +21,13 @@ function dartTests(paths) {
   return refs.status === 1 ? paths.map(p => p.slice(app.length)).sort() : ["test"];
 }
 
+const members = () => JSON.parse(cargo("metadata", "--locked", "--format-version=1", "--no-deps")).packages;
+
 export function select(paths) {
   const sources = paths.filter(p => classify([p]).rust);
   const selected = new Set();
   if (sources.length) {
-    const { packages } = JSON.parse(cargo("metadata", "--locked", "--format-version=1", "--no-deps"));
+    const packages = members();
     for (const path of sources) {
       const owner = packages.find(pkg => path.startsWith(relative(root, dirname(pkg.manifest_path)).split(sep).join("/") + "/"));
       const found = [...(owner ? [owner.name] : []), ...readers(path)];
@@ -214,7 +216,7 @@ async function main([mode, arg, extra]) {
   const python = (!ci || suite === "python") && plan.python &&
     test("node", "scripts/run-python.mjs", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py");
   if (rust) await test(...nextest, ...(ci ? [] : ["--profile", "local"]),
-    ...packages.flatMap(name => ["-p", name]), ...(windows ? [] : ["--all-features"]));
+    ...members().filter(({ name }) => packages.includes(name)).flatMap(({ name, version }) => ["-p", `${name}@${version}`]), ...(windows ? [] : ["--all-features"]));
   await python;
   if (!ci && plan.flutter.length) {
     run("flutter", "pub", "get", "--enforce-lockfile");

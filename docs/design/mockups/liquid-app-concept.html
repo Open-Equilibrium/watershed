@@ -74,22 +74,8 @@
 .menu div.on{background:var(--ws-hover)}
 .menu .r{margin-left:auto;color:var(--ws-text-faint);font-size:12px}
 .menu hr{border:0;height:1px;background:var(--ws-border);margin:4px 2px}
-.dlg{position:absolute;z-index:3;left:50%;top:70px;transform:translateX(-50%);width:520px;border-radius:12px;background:var(--ws-surface);box-shadow:var(--ws-shadow);padding:18px 20px;display:flex;flex-direction:column;gap:12px;font-size:14px}
-.dlg h4{margin:0;font-size:16px;font-weight:600}
-.dlg .row{display:flex;align-items:center;gap:10px}
-.dlg .slot{border-radius:8px;box-shadow:0 0 0 1px var(--ws-border-strong);padding:8px 10px;display:flex;align-items:center;gap:10px}
-.dlg .sel2{border-radius:6px;box-shadow:inset 0 0 0 1px var(--ws-border-strong);padding:4px 8px;margin-left:auto}
 .it2 .acts{display:flex;gap:6px;align-items:center;margin-left:auto}
 .ghost{color:var(--ws-text-muted);font-size:12.5px;padding:3px 8px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--ws-border)}
-.tpl{position:absolute;z-index:3;left:24px;right:24px;top:24px;bottom:24px;border-radius:12px;background:var(--ws-card);box-shadow:var(--ws-shadow);display:flex;flex-direction:column;overflow:hidden}
-.tpl .th{height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--ws-border);font-size:14px}
-.tpl .tb2{flex:1;display:flex;min-height:0}
-.tpl .pv{flex:1;overflow:hidden;padding:20px 28px;background:var(--ws-subtle)}
-.tpl .pv .paper{background:var(--ws-card);border-radius:10px;box-shadow:0 0 0 1px var(--ws-border);padding:22px 26px}
-.tpl .opts{width:300px;flex:none;box-shadow:inset 1px 0 0 var(--ws-border);padding:14px 16px;display:flex;flex-direction:column;gap:12px;font-size:13.5px}
-.tpl .opt{display:flex;flex-direction:column;gap:6px;padding-bottom:12px;box-shadow:inset 0 -1px 0 var(--ws-border)}
-.tpl .opt b{font-weight:500;display:flex;align-items:center;gap:8px}
-.tpl .slotm{outline:2px dashed var(--ws-accent);outline-offset:3px;border-radius:10px}
 .grp2{font-size:12px;font-weight:600;color:var(--ws-text-faint);margin:6px 2px 0;text-transform:none}
 .due{font-size:12px;color:var(--ws-text-muted);white-space:nowrap}
 .due.now{color:var(--ws-warning);font-weight:500}
@@ -125,22 +111,17 @@
     <div class="stage"><div class="scaler"><div class="win" id="w-split" data-w="1240"></div></div></div>
   </section>
   <section>
-    <h3 class="sec">4 · A Chat Block in Arrange mode, saved as a Template</h3>
-    <p class="sub">A Chat is a Block: its tile keeps a fixed height and its messages scroll inside, the composer always visible. Arrange mode's bar offers <b>Save as Template</b>, which opens the Template at once as an editable copy of the Page: the person removes or changes headings, text, icons and tiles right there, so there are no checkboxes for what to keep. On the right, each Block that holds data says what happens when a Page is made from the Template: a Chat <b>asks each time</b>, starts a new Chat or always shows the same one; a Database starts empty, keeps its rows or shows the same Database; an Automation is copied, paused or left out. The dashed outline marks the Block whose options show.</p>
+    <h3 class="sec">4 · A Chat Block in Arrange mode</h3>
+    <p class="sub">A Chat is a Block: its tile keeps a fixed height and its messages scroll inside, the composer always visible. Arrange mode's bar offers <b>Save as Template</b>, which asks nothing (ADR-0441).</p>
     <div class="stage"><div class="scaler"><div class="win" id="w-tpl" data-w="1240"></div></div></div>
   </section>
   <section>
-    <h3 class="sec">5 · A new Page from a Template</h3>
-    <p class="sub">"New Page from Template" (the area's <b>+</b>, ⇧⌘N's menu or the Command Center) lists the Workspace's Templates. A Template with slots asks for them first, here only the Chat: an existing one, a new one with chosen people and agents, or none. The Page then opens arranged, with the Template's headings and icons.</p>
-    <div class="stage"><div class="scaler"><div class="win" id="w-new" data-w="1240"></div></div></div>
-  </section>
-  <section>
-    <h3 class="sec">6 · Inbox: everything that waits for you</h3>
+    <h3 class="sec">5 · Inbox: everything that waits for you</h3>
     <p class="sub">The Inbox gathers what needs the person, wherever it lives: the approvals and questions agents' harnesses ask (ADR-0252), mentions and replies, direct messages from people, tasks assigned to you that are due soon, and, once calendars exist, events about to start. Tasks are rows of a Database as in Notion, with a person and a date; the Inbox finds them in any Database. Each item opens where it lives; Snooze and Settle work as in Chats. The list is ordered by when things are due: what blocks an agent now comes first, since an agent waits for it, then overdue, today, tomorrow and later, each by its time; items without a date, such as mentions, follow by arrival. The sidebar's views select from it: <b>Waiting</b> (all of it), <b>Due</b> (only items with a date, as an agenda), <b>Mentions</b>, <b>Snoozed</b> and <b>Settled</b>. The rail's badge turns amber while an approval waits.</p>
     <div class="stage"><div class="scaler"><div class="win" id="w-inbox" data-w="1240"></div></div></div>
   </section>
   <section>
-    <h3 class="sec">7 · On a phone</h3>
+    <h3 class="sec">6 · On a phone</h3>
     <p class="sub">The rail becomes the tab bar: Inbox, Pages, Chats and Search; the Workspace switcher sits at the top of Pages (ADR-0310).</p>
     <div class="stage"><div class="scaler"><div class="win bare" id="w-phone" data-w="1240"></div></div></div>
   </section>
@@ -156,7 +137,6 @@
     <h4 class="qh">Approved after the last review (2026-11-03)</h4>
     <ol class="qs">
       <li>One count only, on the Inbox: what needs you, direct messages from people included; Chats shows a quiet dot while something is unread, without a number.</li>
-      <li>Save as Template opens the Template as an editable copy in a large window, with each data-holding Block's options on the right (a Chat: ask each time, a new Chat, or always the same).</li>
       <li>The Inbox ordered by when things are due, agents waiting first, items without a date last; sidebar views Waiting, Due, Mentions, Snoozed and Settled, with the next due items below.</li>
     </ol>
     <h4 class="qh">Decided with the mockup review (2026-11-03)</h4>
@@ -253,27 +233,10 @@ const besideChat=`<div class="chead" style="padding-left:14px">${avatar('ag','�
 <div class="msgs" style="flex:1;justify-content:flex-end;padding:14px 16px">${msg('',avatar('me','B'),'Add a day trip if the weather holds.',{mine:1,t:'09:12'})}${msg('Planner',AG,'Added “Day trip to Sintra” under Ideas, 9:11 from Rossio.',{t:'09:15',extra:`<div class="turn"><span class="chip">1 change · Undo</span></div>`})}</div><div class="comp2" style="margin:0 14px 14px">Message…</div>`;
 shell('w-split',{h:560,rail:'pages',side:tree('trip'),main:`<div class="split"><div class="group">${tabs([[em(E.trip),'Trip to Lisbon',1],[em(E.budget),'Household budget']])}${pageHead()}<div class="pg"><div class="col" style="width:460px!important"><div class="ttl" style="font-size:var(--ws-fs-h1);line-height:var(--ws-lh-h1)"><span class="tic">🧳</span>Trip to Lisbon</div><div class="prose"><h2>Ideas</h2><p style="background:var(--ws-accent-subtle);border-radius:4px;padding:0 4px">Day trip to Sintra, 9:11 from Rossio.</p></div></div></div></div><span class="grip"></span><div class="group" style="flex:none;width:420px">${tabs([[avatar('ag','🧳').replace('class="av','class="av sm'),'Trip to Lisbon · Chat',1],[AG.replace('class="av','class="av sm'),'Coder']])}${besideChat}</div></div>`});
 const tl=(span,body,o={})=>`<div class="tile ${o.sel?'sel':''}" style="grid-column:span ${span};${o.style||''}">${o.h?'<span class="mv">• • •</span><span class="rs"></span>':''}${o.sp?`<span class="span">${o.sp}</span>`:''}${body}</div>`;
-const saveDlg=`<div class="scrim"></div><div class="tpl"><div class="th">${I.tpl}<b style="font-weight:600">New Template</b><span class="sel2" style="margin-left:6px">Trip plan</span><span class="cap">from 🧳 Trip to Lisbon · edit it here; the Page stays as it is</span><span class="end" style="margin-left:auto;display:flex;gap:8px"><span class="btn">Cancel</span><span class="btn pri">Save Template</span></span></div>
-<div class="tb2"><div class="pv"><div class="paper"><div class="ttl" style="font-size:30px;line-height:38px">🧳 <span style="color:var(--ws-text-faint)">Trip to …</span><span class="caret" style="height:28px;margin-left:2px"></span></div>
-<div class="grid12" style="margin-top:12px"><div class="tile" style="grid-column:1/7"><div class="prose" style="font-size:15px;line-height:22px"><b>Plan</b><br><span style="color:var(--ws-text-faint)">Dates, flights, where to stay</span><br><b>Ideas</b></div></div>
-<div class="tile slotm" style="grid-column:7/13;grid-row:1/3;padding:0">${chatBlock(250)}</div>
-<div class="tile" style="grid-column:1/7"><div class="bh">${I.db}<b>Packing list</b><span class="cap" style="margin-left:auto">Database</span></div><div class="cap" style="padding:6px 0">Item · Packed · Who</div></div></div></div></div>
-<div class="opts"><div class="cap">When a Page is made from this Template</div>
-<div class="opt"><b>${avatar('grp','👥')} Chat</b><span class="sel2" style="margin-left:0">Ask each time ⌄</span><span class="cap">or: a new Chat with chosen people and agents · always “Lisbon trip”</span></div>
-<div class="opt"><b>${I.db} Packing list</b><span class="sel2" style="margin-left:0">Start empty ⌄</span><span class="cap">or: keep its rows · show the same Database</span></div>
-<div class="opt"><b>${I.zap} Remind me a day before</b><span class="sel2" style="margin-left:0">Copy, paused ⌄</span><span class="cap">or: copy, on · leave out</span></div>
-<div class="cap">Headings, text, the icon and the arrangement are kept as they show on the left.</div></div></div></div>`;
 shell('w-tpl',{h:660,rail:'pages',side:tree('trip'),main:`<div class="armode"><b>${I.grid}</b><b>Arranging Trip to Lisbon</b><span class="end"><span class="btn">${I.tpl} Save as Template</span><span class="btn pri">Done <kbd>esc</kbd></span></span></div><div class="pg" style="padding:24px 28px 0"><div style="max-width:1120px;margin:0 auto"><div class="ttl" style="font-size:30px;line-height:38px">🧳 Trip to Lisbon</div><div class="grid12 lines" style="margin-top:14px">
 ${tl(6,`<div class="prose" style="font-size:15px;line-height:22px"><b>Plan</b><br>Five days in Lisbon, one in Porto.<br><b>Porto</b><br>Trains on the 15th: 9:09 and 13:39.</div>`,{style:'grid-column:1/7;grid-row:1'})}
 ${tl(6,chatBlock(300),{sel:1,h:1,sp:'6 of 12 · 300 px',style:'grid-column:7/13;grid-row:1/3;padding:0'})}
-${tl(6,`<div class="img" style="height:120px"></div>`,{style:'grid-column:1/7;grid-row:2'})}</div></div></div>`,over:saveDlg});
-const newDlg=`<div class="scrim"></div><div class="dlg"><h4>New Page from “Trip plan”</h4><div class="cap">Arranged in two columns, with headings Plan, Porto and Ideas, and a Chat.</div>
-<div class="row" style="font-weight:500">Which Chat should this Page show?</div>
-<div class="slot" style="box-shadow:0 0 0 2px var(--ws-accent)">${avatar('grp','👥')}<span><b style="font-weight:500">Lisbon trip</b><br><span class="cap">You, Ana, Planner</span></span><span class="sel2">Existing Chat ⌄</span></div>
-<div class="slot">${avatar('ag','✦')}<span><b style="font-weight:500">A new Chat</b><br><span class="cap">with people and agents you choose</span></span></div>
-<div class="slot"><span style="width:22px"></span><span>None for now</span></div>
-<div class="row" style="justify-content:flex-end"><span class="btn">Back</span><span class="btn pri">Create Page</span></div></div>`;
-shell('w-new',{h:560,rail:'pages',side:tree(''),main:tabs([[em(E.budget),'Household budget',1]])+`<div class="pg"><div class="col"><div class="ttl">💰 Household budget</div></div></div>`,over:newDlg});
+${tl(6,`<div class="img" style="height:120px"></div>`,{style:'grid-column:1/7;grid-row:2'})}</div></div></div>`});
 const inbox=`<div class="side2"><div class="ttl2">Inbox</div>${nav(0,R.inbox,'Waiting',{on:1,r:'5'})}${nav(0,R.cal,'Due',{r:'2'})}${nav(0,'@','Mentions',{r:'1'})}${nav(0,I.clock,'Snoozed',{r:'2'})}${nav(0,R.task,'Settled')}
 <h6>Due next</h6>${nav(0,R.cal,'Flat viewing',{r:'11:00'})}${nav(0,R.task,'Renew passport',{r:'Wed'})}</div>`;
 const item=(av,title,body,where,o={})=>`<div class="it2 ${o.w?'w':''}">${av}<div style="flex:1"><b style="font-weight:500">${title}</b>${o.due?` <span class="due ${o.now?'now':''}">· ${o.due}</span>`:''}${body?`<div>${body}</div>`:''}<div class="cap">${where}</div></div><span class="acts">${o.open?`<span class="btn">${o.open}</span>`:''}<span class="ghost">Snooze</span><span class="ghost">Settle</span></span></div>`;

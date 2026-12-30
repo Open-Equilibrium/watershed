@@ -2,14 +2,9 @@ use super::*;
 use liquid_core::{AutomationSetup, Found, Step};
 
 impl Board {
-    fn ticket(&mut self) -> RowId {
-        let tickets = self.tickets.clone();
-        self.w.rows(&tickets, &all()).unwrap().rows[0].id.clone()
-    }
-
-    fn written_ticket(&mut self) -> (RowId, PageId) {
-        let ticket = self.ticket();
-        let page = self.w.row_page(&self.tickets, &ticket).unwrap();
+    fn written_ticket(&mut self, tickets: &BlockId) -> (RowId, PageId) {
+        let ticket = self.first_row(tickets);
+        let page = self.w.row_page(tickets, &ticket).unwrap();
         section(&mut self.w, &page, None, "Fields with commas");
         (ticket, page)
     }
@@ -39,15 +34,16 @@ pub(super) fn links(w: &mut Workspace, page: &PageId) -> Vec<String> {
 #[test]
 fn the_pages_of_the_rows_come_along_and_point_at_what_is_new() {
     let mut b = Board::new();
-    let (ticket, about) = b.written_ticket();
-    let (tickets, epics) = (b.tickets.clone(), b.epics.clone());
-    let exports = b.w.row_page(&epics, &b.first_epic).unwrap();
+    let template = b.filled();
+    let tickets = b.shown(&template, BlockKind::Database);
+    let epics = b.linked(&tickets).unwrap();
+    let (ticket, about) = b.written_ticket(&tickets);
+    let first_epic = b.first_row(&epics);
+    let exports = b.w.row_page(&epics, &first_epic).unwrap();
     link_to(&mut b.w, &exports, &about);
     show(&mut b.w, &about, &epics);
-    let page = b.page.clone();
-    link_to(&mut b.w, &page, &about);
+    link_to(&mut b.w, &template, &about);
 
-    let template = b.save(b.whole());
     let before = b.w.search("commas", Found::Text, 9).unwrap().len();
     let page = b.from(&template);
     let own = b.shown(&page, BlockKind::Database);
@@ -60,44 +56,40 @@ fn the_pages_of_the_rows_come_along_and_point_at_what_is_new() {
     let shown = b.w.table_views(&own_epics).unwrap();
     assert!(shown.iter().any(|(shown, _)| *shown == new));
     assert!(b.links(&page).contains(&new.to_string()));
-    let exports = b.w.row_page(&own_epics, &b.first_epic).unwrap();
+    let exports = b.w.row_page(&own_epics, &first_epic).unwrap();
     assert_eq!(b.links(&exports), [new.to_string()]);
     let found = b.w.search("commas", Found::Text, 9).unwrap().len();
     assert_eq!(found, before + 1);
 
     section(&mut b.w, &new, None, "Only here");
     assert_eq!(texts(&mut b.w, &about).concat().len(), 2);
-    let own = b.shown(&template, BlockKind::Database);
-    let kept = b.w.row_page(&own, &ticket).unwrap();
-    assert_eq!(texts(&mut b.w, &kept).concat().len(), 2);
-    assert!(kept != about && kept != new);
+    assert_ne!(about, new);
     assert_eq!(b.w.written_row_pages(&tickets).unwrap(), [about]);
 }
 
 #[test]
 fn a_link_to_a_row_nobody_wrote_about_leads_to_the_row_of_the_copy() {
     let mut b = Board::new();
-    let ticket = b.ticket();
-    let about = b.w.row_page(&b.tickets, &ticket).unwrap();
-    let page = b.page.clone();
-    link_to(&mut b.w, &page, &about);
-    let template = b.save(b.whole());
+    let template = b.filled();
+    let tickets = b.shown(&template, BlockKind::Database);
+    let ticket = b.first_row(&tickets);
+    let about = b.w.row_page(&tickets, &ticket).unwrap();
+    link_to(&mut b.w, &template, &about);
     let made = b.from(&template);
-    for copy in [template, made] {
-        let own = b.shown(&copy, BlockKind::Database);
-        let row = b.w.row_page(&own, &ticket).unwrap();
-        let links = b.links(&copy);
-        assert!(links.contains(&row.to_string()));
-        assert!(!links.contains(&about.to_string()));
-        assert!(b.w.written_row_pages(&own).unwrap().is_empty());
-    }
+    let own = b.shown(&made, BlockKind::Database);
+    let row = b.w.row_page(&own, &ticket).unwrap();
+    let links = b.links(&made);
+    assert!(links.contains(&row.to_string()));
+    assert!(!links.contains(&about.to_string()));
+    assert!(b.w.written_row_pages(&own).unwrap().is_empty());
 }
 
 #[test]
 fn rows_that_stay_out_leave_their_pages_out() {
     let mut b = Board::new();
-    b.written_ticket();
-    let template = b.save(copied(&[(&b.tickets, false)], true));
+    let tickets = b.tickets.clone();
+    b.written_ticket(&tickets);
+    let template = b.save();
     let own = b.shown(&template, BlockKind::Database);
     assert_eq!(b.w.written_row_pages(&own).unwrap(), []);
     assert_eq!(b.w.search("commas", Found::Text, 9).unwrap().len(), 1);
@@ -106,9 +98,9 @@ fn rows_that_stay_out_leave_their_pages_out() {
 #[test]
 fn the_page_of_a_row_in_a_template_is_part_of_it() {
     let mut b = Board::new();
-    let ticket = b.ticket();
-    let template = b.save(b.whole());
+    let template = b.filled();
     let own = b.shown(&template, BlockKind::Database);
+    let ticket = b.first_row(&own);
     let page = b.w.row_page(&own, &ticket).unwrap();
     b.w = Workspace::open(b.w.into_store()).unwrap();
     let place = (own.clone(), ticket.clone());
@@ -119,13 +111,7 @@ fn the_page_of_a_row_in_a_template_is_part_of_it() {
     let listed = b.w.tables().unwrap();
     assert!(listed.iter().all(|table| table.id != inner));
 
-    let nested = DuplicatePage {
-        id: None,
-        page: page.clone(),
-        template: true,
-        with: copied(&[], true),
-    };
-    let nested = page_of(created(&mut b.w, nested));
+    let nested = as_template(&mut b.w, &page);
     let pages = b.w.pages(&b.area).unwrap();
     let entry = pages.iter().find(|entry| entry.id == nested).unwrap();
     assert!(entry.template);
@@ -145,11 +131,12 @@ fn the_page_of_a_row_in_a_template_is_part_of_it() {
 #[test]
 fn a_step_that_makes_a_page_marks_the_rows_that_have_one() {
     let mut b = Board::new();
-    let (ticket, about) = b.written_ticket();
+    let template = b.filled();
+    let tickets = b.shown(&template, BlockKind::Database);
+    let (ticket, about) = b.written_ticket(&tickets);
     let elsewhere = area(&mut b.w, "Sales");
     let customers = table_in_area(&mut b.w, &elsewhere, "Customers");
     show(&mut b.w, &about, &customers);
-    let template = b.save(b.whole());
     let step = Step::CreatePage {
         template,
         area: b.area.clone(),
@@ -186,49 +173,10 @@ fn a_step_that_makes_a_page_marks_the_rows_that_have_one() {
 }
 
 #[test]
-fn what_the_pages_of_the_rows_show_is_offered_too() {
-    let mut b = Board::new();
-    let (_, about) = b.written_ticket();
-    let area = b.area.clone();
-    let comments = table_in_area(&mut b.w, &area, "Comments");
-    let link = field(&mut b.w, &comments, "Ticket", Kind::Link);
-    let set = SetFieldLink {
-        block: comments.clone(),
-        field: link,
-        table: Some(b.tickets.clone()),
-    };
-    apply(&mut b.w, set).unwrap();
-    show(&mut b.w, &about, &comments);
-    let tickets = b.tickets.clone();
-    show(&mut b.w, &about, &tickets);
-    let page = b.page.clone();
-    let told = |b: &mut Board| {
-        let parts = b.w.template_choices(&page).unwrap().parts;
-        let part = |part: liquid_core::TemplateChoice| (part.name, part.own, part.elsewhere);
-        parts.into_iter().map(part).collect::<Vec<_>>()
-    };
-    let known = |name: &str, own, elsewhere| (name.to_owned(), own, elsewhere);
-    let own = [
-        known("Tickets", true, 0),
-        known("Epics", true, 0),
-        known("Comments", true, 0),
-    ];
-    assert_eq!(told(&mut b), own);
-    let notes = common::page(&mut b.w, &area, "Notes");
-    show(&mut b.w, &notes, &tickets);
-    let shared = [
-        known("Tickets", false, 1),
-        known("Epics", false, 0),
-        known("Comments", false, 1),
-    ];
-    assert_eq!(told(&mut b), shared);
-}
-
-#[test]
 fn a_row_page_takes_what_a_template_shows_but_no_pages_below_it() {
     let mut b = Board::new();
     let area = b.area.clone();
-    let brief = b.save(b.whole());
+    let brief = b.filled();
     let below = b.children(&brief)[0].0.clone();
     table(&mut b.w, &below, "Only below");
     let ideas = table_in_area(&mut b.w, &area, "Ideas");
