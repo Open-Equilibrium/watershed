@@ -9,6 +9,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/theme/theme.dart';
 
+import 'chat_kit.dart';
 import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart' show key, tap;
@@ -21,9 +22,15 @@ List<String> _untold() => [
 
 String? _missing(SemanticsData told) {
   final flags = told.flagsCollection;
-  if (flags.isHidden) return null;
   final field = flags.isTextField;
-  if (!field && !told.hasAction(.tap)) return null;
+  final tapped = told.hasAction(.tap);
+  final shownText = field && flags.isReadOnly && told.value.isNotEmpty;
+  if (flags.isHidden || shownText || told.label == 'Dismiss') return null;
+  if (flags.isExpanded != .none && !tapped) return 'open or closed, no action';
+  if (flags.isButton && !tapped && flags.isEnabled != .isFalse) {
+    return 'button, no action';
+  }
+  if (!field && !tapped && flags.isSelected == .none) return null;
   final named = [
     told.label,
     told.tooltip,
@@ -37,14 +44,15 @@ String? _missing(SemanticsData told) {
       flags.isSlider ||
       flags.isChecked != .none ||
       flags.isToggled != .none;
-  return named && role
+  return named && (role || !tapped && !field)
       ? null
       : '${named ? '' : 'no name '}${role ? '' : 'no role'}';
 }
 
 void main() {
   testWidgets('a screen reader hears role and name of every control of a Page '
-      'with a Table, Messages and Settings', (tester) async {
+      'with a Table, Messages, Settings and an open thread', (tester) async {
+    readPlainMarkdown();
     final speech = tester.ensureSemantics();
     final kit = CoreKit();
     final session = SessionState(FakeAgentHost());
@@ -80,6 +88,13 @@ void main() {
     for (final section in SettingsSection.values) {
       final row = find.byKey(Key('settings ${section.name}'));
       if (row.evaluate().isNotEmpty) await see(section.name, row);
+      if (section == .general) {
+        expect(told('More actions'), isSemantics(isButton: true));
+        expect(told('Workspace name'), isSemantics(isTextField: true));
+      }
+      if (section == .threads) {
+        expect(told('Snooze option 1'), isSemantics(isTextField: true));
+      }
       if (section == .worktrees) {
         expect(
           told('Semantic prefix'),
@@ -87,7 +102,57 @@ void main() {
         );
       }
     }
-    expect(untold.length, greaterThan(15));
+
+    final chat = await showChat(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix login'),
+        chatItem(
+          item(13, .taskList, steps: [step('Explore', .running)]),
+          1,
+          '',
+        ),
+        reply(1, 'Done.'),
+        userMessage(2, 'Again'),
+        command(22, 2, 'pwd'),
+        command(23, 2, 'ls'),
+      ],
+      turns: [
+        turnOf(1, prompt: 'Fix login', endedMs: 5000),
+        runningTurn(2, prompt: 'Again'),
+      ],
+      prepare: (host) => host.session.files['lib/main.dart'] = '',
+    );
+    untold['thread'] = _untold();
+    expect(
+      tester.getSemantics(find.byKey(const Key('status'))).label,
+      isNot(contains(' out')),
+    );
+    expect(told('Move section'), isSemantics(isButton: true));
+    expect(told('Running command'), isSemantics(isExpanded: false));
+    await see('steps', find.byKey(const Key('tool group')));
+    await chat.press(.keyM, shift: true);
+    expect(find.byKey(const Key('model picker')), findsOneWidget);
+    untold['models'] = _untold();
+    await key(tester, .escape);
+    await chat.openPanel('Files');
+    await see('folder', find.text('lib'));
+    await chat.togglePanel();
+    await chat.emit(
+      .requestOpened,
+      request: questionsOf('q', [
+        questionOf('which', 'Which one?', options: ['A', 'B']),
+      ]),
+    );
+    untold['question'] = _untold();
+    expect(
+      told('A'),
+      isSemantics(isChecked: false, isInMutuallyExclusiveGroup: true),
+    );
+    await see('branches', find.byKey(const Key('branch-row')));
+    expect(told('main\ncurrent'), isSemantics(isSelected: true));
+    await key(tester, .escape);
+    expect(untold.length, greaterThan(20));
     expect({
       for (final MapEntry(:key, :value) in untold.entries)
         if (value.isNotEmpty) key: value,

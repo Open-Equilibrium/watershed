@@ -38,12 +38,14 @@ class const _NewRow({required final VoidCallback onTap})
 
 class const _ColumnMenuButton({
   required final bool shown,
+  required final bool open,
   required final VoidCallback onTap,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TapButton(
     key: const Key('column menu'),
     label: 'Column menu',
+    expanded: open,
     onTap: onTap,
     child: SizedBox(
       width: 18,
@@ -425,7 +427,7 @@ extension _TableBlockGrid on _TableBlockState {
             excludeFromSemantics: index >= fields.length,
             button: !(checks?.call(index) ?? false),
             label: named?.call(index),
-            selected: chosen?.call(index),
+            selected: index < fields.length ? chosen?.call(index) : null,
             onTap: () => onTap(index),
             onSecondaryTap: onMenu == null ? null : () => onMenu(index),
             onSecondaryTapUp: onCellMenu == null
@@ -574,6 +576,7 @@ extension _TableBlockGrid on _TableBlockState {
                                   ),
                                 ],
                                 _ColumnMenuButton(
+                                  open: fields[index].id == _fieldMenus.open,
                                   shown:
                                       _headerHovered ||
                                       touchFirst ||
@@ -717,7 +720,7 @@ extension _TableBlockGrid on _TableBlockState {
                               index < fields.length &&
                               fields[index].kind == .checkbox,
                           chosen: (index) =>
-                              _cells.selected == (rowIndex, index),
+                              range?.holds(rowIndex, index) ?? false,
                           fill: (index) => absent(index) ? ws.recess : null,
                           explained: (index) =>
                               row != null &&

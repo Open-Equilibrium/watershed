@@ -300,7 +300,7 @@ class _HostPressureRowState() extends State<HostPressureRow> {
 
   Widget _link(String label, Color color, VoidCallback? onTap) {
     final text = OneLine(label, smallStyle(color));
-    return onTap == null ? text : InkWell(onTap: onTap, child: text);
+    return onTap == null ? text : InkButton(onTap: onTap, child: text);
   }
 }
 

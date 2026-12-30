@@ -167,6 +167,7 @@ void main() {
     await show(tester);
     await drag(tester, at(tester, 0, 0), at(tester, 2, 1));
     expect(status(tester), '6 cells · Sum 60 · Average 20');
+    expect(tester.getSemantics(find.text('20')), isSemantics(isSelected: true));
     await click(tester, 1, 1);
     expect(status(tester), startsWith('●'));
     await shiftClick(tester, 3, 1);

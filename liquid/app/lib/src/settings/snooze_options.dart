@@ -297,7 +297,11 @@ class const _SnoozeOptionRow({
         _WhenMenu(preset: preset, onChanged: onChanged),
         const SizedBox(width: WsMetrics.space2),
         if (preset.kind == .after)
-          _DurationFields(preset: preset, onChanged: onChanged)
+          _DurationFields(
+            name: 'Snooze option ${index + 1}',
+            preset: preset,
+            onChanged: onChanged,
+          )
         else ...[
           Text('at', style: smallStyle(ws.textMuted)),
           const SizedBox(width: WsMetrics.space2),
@@ -305,6 +309,7 @@ class const _SnoozeOptionRow({
             width: 72,
             child: CommitTextField(
               key: Key('snooze-time-$index'),
+              name: 'Snooze option ${index + 1}',
               value: preset.time,
               hint: 'HH:MM',
               validate: (text) =>
@@ -386,6 +391,7 @@ class const _WhenMenu({
 }
 
 class const _DurationFields({
+  required final String name,
   required final BridgeSnoozePreset preset,
   required final ValueChanged<BridgeSnoozePreset> onChanged,
 }) extends StatelessWidget {
@@ -407,6 +413,7 @@ class const _DurationFields({
           width: 72,
           child: CommitTextField(
             key: const Key('snooze-amount'),
+            name: name,
             value: '$amount',
             validate: (text) =>
                 int.tryParse(text) == null ? 'Enter a number' : null,

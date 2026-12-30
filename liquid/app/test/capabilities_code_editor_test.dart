@@ -148,8 +148,6 @@ void main() {
   ) async {
     final checks = await show(tester, text: script, result: error);
     expect(checks.holdReason('f1'), 'Not sent until the error is fixed');
-    final marker = find.bySemanticsLabel("Syntax error, line 6: expected ':'");
-    expect(marker, findsOneWidget);
 
     final marks = linesIn(tester, code).widget.marks;
     expect(
@@ -163,8 +161,7 @@ void main() {
     );
     semantics.dispose();
 
-    await tester.tap(marker);
-    await tester.pumpAndSettle();
+    await pressTold(tester, "Syntax error, line 6: expected ':'");
     expect(find.byKey(const Key('error popup')), findsOneWidget);
     expect(find.text("expected ':'"), findsOneWidget);
     await tester.sendKeyEvent(.escape);
@@ -306,8 +303,7 @@ void main() {
     writeClipboard = (text) async => copied.add(text);
     addTearDown(() => writeClipboard = writing);
     await showGithub(tester);
-    await tester.tap(find.text('not set'));
-    await tester.pumpAndSettle();
+    await pressTold(tester, 'value not set on any agent host');
     expect(
       find.text('GITHUB_HOST has no value on any agent host'),
       findsOneWidget,

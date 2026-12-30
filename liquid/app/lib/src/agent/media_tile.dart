@@ -118,15 +118,11 @@ class _MediaTileState() extends State<MediaTile> {
     );
   }
 
-  Widget _button({required Widget child}) => Semantics(
-    button: true,
+  Widget _button({required Widget child}) => InkButton(
     label: 'Play ${widget.name}',
-    excludeSemantics: true,
-    child: InkWell(
-      borderRadius: .circular(WsMetrics.radius),
-      onTap: _play,
-      child: child,
-    ),
+    borderRadius: .circular(WsMetrics.radius),
+    onTap: _play,
+    child: ExcludeSemantics(child: child),
   );
 
   @override

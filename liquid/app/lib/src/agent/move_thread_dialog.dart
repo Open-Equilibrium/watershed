@@ -92,7 +92,8 @@ class _MoveThreadDialogState() extends State<_MoveThreadDialog> {
         shortcuts: activateKeys,
         child: Material(
           type: .transparency,
-          child: InkWell(
+          child: InkButton(
+            selected: picked,
             onTap: () => setState(() => _picked = value),
             borderRadius: .circular(WsMetrics.radius),
             child: Container(

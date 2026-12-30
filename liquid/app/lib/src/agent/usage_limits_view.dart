@@ -108,13 +108,10 @@ class _HiddenAddressState() extends State<HiddenAddress> {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: 'Click to ${_revealed ? 'hide' : 'reveal'} ${widget.noun}',
-    child: InkWell(
+    child: InkButton(
+      label: 'Toggle account ${widget.what} visibility',
       onTap: () => setState(() => _revealed = !_revealed),
-      child: Semantics(
-        button: true,
-        label: 'Toggle account ${widget.what} visibility',
-        child: Text(_revealed ? widget.address : '•' * 12, style: widget.style),
-      ),
+      child: Text(_revealed ? widget.address : '•' * 12, style: widget.style),
     ),
   );
 }

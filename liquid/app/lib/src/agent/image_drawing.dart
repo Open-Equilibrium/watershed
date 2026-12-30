@@ -312,28 +312,26 @@ class const DrawingToolbar({
                   onPressed: () => drawing.choose(tool),
                 ),
               for (final (color, name) in _colors)
-                Semantics(
-                  selected: color == drawing.picked,
-                  child: Tooltip(
-                    message: name,
-                    child: InkWell(
-                      borderRadius: .circular(WsMetrics.radius),
-                      onTap: () => drawing.pickColor(color),
+                Tooltip(
+                  message: name,
+                  child: InkButton(
+                    selected: color == drawing.picked,
+                    borderRadius: .circular(WsMetrics.radius),
+                    onTap: () => drawing.pickColor(color),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      alignment: .center,
+                      decoration: roundedBox(
+                        color == drawing.picked ? ws.selected : null,
+                      ),
                       child: Container(
-                        width: 28,
-                        height: 28,
-                        alignment: .center,
-                        decoration: roundedBox(
-                          color == drawing.picked ? ws.selected : null,
-                        ),
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            shape: .circle,
-                            color: color ?? drawing.themeColor,
-                            border: .all(color: ws.borderStrong),
-                          ),
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          shape: .circle,
+                          color: color ?? drawing.themeColor,
+                          border: .all(color: ws.borderStrong),
                         ),
                       ),
                     ),

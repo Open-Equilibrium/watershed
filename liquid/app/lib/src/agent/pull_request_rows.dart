@@ -184,20 +184,17 @@ class _PullRequestRowState() extends State<_PullRequestRow> {
     final link = widget.watch;
     final listed = widget.state.thread.listed;
     if (link == null || listed == null || state != 'open') return null;
-    return Semantics(
-      button: true,
-      label: 'Stop watching #${widget.pr.number}',
-      child: Tooltip(
-        message:
-            'Watching: the agent wakes when checks finish, someone comments, '
-            'or the branch conflicts. Click to stop.',
-        child: InkWell(
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: () => unawaited(
-            widget.state.watchPullRequest(listed, link, watching: false),
-          ),
-          child: SmallIcon(LucideIcons.eye, context.ws.textMuted),
+    return Tooltip(
+      message:
+          'Watching: the agent wakes when checks finish, someone comments, '
+          'or the branch conflicts. Click to stop.',
+      child: InkButton(
+        label: 'Stop watching #${widget.pr.number}',
+        borderRadius: .circular(WsMetrics.radius),
+        onTap: () => unawaited(
+          widget.state.watchPullRequest(listed, link, watching: false),
         ),
+        child: SmallIcon(LucideIcons.eye, context.ws.textMuted),
       ),
     );
   }
@@ -243,7 +240,7 @@ class _PullRequestRowState() extends State<_PullRequestRow> {
       children: [
         Tooltip(
           message: tooltip,
-          child: InkWell(
+          child: InkButton(
             borderRadius: .circular(WsMetrics.radius),
             hoverColor: ws.hover,
             highlightColor: Colors.transparent,
@@ -314,7 +311,7 @@ class const _TrailingButton({
     final tone = action.destructive ? ws.danger : ws.accent;
     return Tooltip(
       message: action.tooltip,
-      child: InkWell(
+      child: InkButton(
         borderRadius: .circular(WsMetrics.radius),
         onTap: busy ? null : action.run,
         child: Padding(
@@ -357,13 +354,11 @@ class const _ChecksBadge({
     return MenuButton<void>(
       width: 360 + 2 * WsMetrics.space1,
       entries: (_) => [MenuWidget(_ChecksBody(state: state, detail: detail))],
-      trigger: (open) => Semantics(
-        button: true,
+      trigger: (open) => InkButton(
         label: 'Open checks: ${detail.checksSummary}',
-        excludeSemantics: true,
-        child: InkWell(
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: open,
+        borderRadius: .circular(WsMetrics.radius),
+        onTap: open,
+        child: ExcludeSemantics(
           child: Row(
             mainAxisSize: .min,
             spacing: 4,
@@ -426,7 +421,8 @@ class _ChecksBodyState() extends State<_ChecksBody> {
           ])
             PullRequestCheckRow(state: widget.state, check: check),
           if (collapsible)
-            InkWell(
+            InkButton(
+              expanded: _showAll,
               borderRadius: .circular(WsMetrics.radius),
               onTap: () => setState(() => _showAll = !_showAll),
               child: Padding(

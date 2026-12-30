@@ -199,14 +199,11 @@ class _WorkspaceGeneralPaneState()
             SizedBox(width: 160, child: Text('Workspace name', style: label)),
             SizedBox(
               width: 320,
-              child: Semantics(
-                label: 'Workspace name',
-                child: TextField(
-                  key: const Key('settings workspace name'),
-                  controller: name.controller,
-                  focusNode: nameFocus,
-                  onSubmitted: (_) => name.write(),
-                ),
+              child: TextField(
+                key: const Key('settings workspace name'),
+                controller: name.controller,
+                focusNode: nameFocus,
+                onSubmitted: (_) => name.write(),
               ),
             ),
           ],
@@ -290,21 +287,25 @@ class const _AreaRow({
               '${_count(state.sources(area.id).value.length, 'Source')}',
               style: compactStyle(ws.textMuted),
             ),
-            MenuButton<VoidCallback>(
-              key: Key('area menu ${area.id}'),
-              tooltip: 'More actions',
-              icon: LucideIcons.ellipsis,
-              end: true,
-              onSelected: (run) => run(),
-              entries: (choose) => [
-                MenuRow(
-                  key: Key('rename ${area.id}'),
-                  icon: LucideIcons.pencil,
-                  label: 'Rename…',
-                  onTap: () =>
-                      choose(() => unawaited(renameArea(context, state, area))),
-                ),
-              ],
+            Semantics(
+              container: true,
+              child: MenuButton<VoidCallback>(
+                key: Key('area menu ${area.id}'),
+                tooltip: 'More actions',
+                icon: LucideIcons.ellipsis,
+                end: true,
+                onSelected: (run) => run(),
+                entries: (choose) => [
+                  MenuRow(
+                    key: Key('rename ${area.id}'),
+                    icon: LucideIcons.pencil,
+                    label: 'Rename…',
+                    onTap: () => choose(
+                      () => unawaited(renameArea(context, state, area)),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

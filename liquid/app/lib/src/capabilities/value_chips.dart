@@ -311,13 +311,14 @@ class ValueChipState() extends State<ValueChip> {
         container: true,
         button: true,
         label: semantics,
-        excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             key: Key('value chip ${widget.slot.key}'),
             onTap: open,
-            child: notSet ? chip : Tooltip(message: tooltip, child: chip),
+            child: ExcludeSemantics(
+              child: notSet ? chip : Tooltip(message: tooltip, child: chip),
+            ),
           ),
         ),
       ),

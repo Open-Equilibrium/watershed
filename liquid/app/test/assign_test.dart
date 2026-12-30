@@ -600,7 +600,7 @@ void main() {
     expectOne(_inCell('Waiting for This Mac'));
     expectNone(find.byType(CellButton));
 
-    await tap(tester, _inCell('Thread'));
+    await pressTold(tester, 'Agent: thread, Waiting for This Mac');
     await tap(tester, find.text('Cancel start'));
     expect(desk.tickets.starts, isEmpty);
     expectOne(find.byType(CellButton));
@@ -1110,7 +1110,10 @@ void main() {
     );
     expectNone(listed);
     for (final target in [chip, find.textContaining('Row data, not')]) {
-      final box = find.ancestor(of: target, matching: find.byType(InkWell));
+      final box = find.ancestor(
+        of: target,
+        matching: find.bySubtype<InkWell>(),
+      );
       expect(tester.getSize(box.first).height, touchTarget);
     }
 

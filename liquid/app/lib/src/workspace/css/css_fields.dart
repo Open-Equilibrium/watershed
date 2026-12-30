@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../controls.dart';
 import '../../menu.dart';
 import 'css_area_lines.dart';
 import 'css_box.dart';
@@ -60,22 +61,25 @@ class const CssField({
       onSelected: (choice) => input.changed(box, {'value': choice}),
       trigger: (open) {
         input.openers[box.token] = open;
-        return Semantics(
-          container: true,
-          button: true,
-          enabled: open != null,
-          label: name,
-          value: labelOfChoice(box),
-          onTap: open,
-          child: Focus(
-            focusNode: input.focusOf(box),
-            canRequestFocus: open != null,
-            onFocusChange: (on) => input.focused(box, on: on),
-            child: GestureDetector(
-              behavior: .opaque,
-              excludeFromSemantics: true,
-              onTap: open == null ? null : () => input.menus.once(open),
-              child: const SizedBox.expand(),
+        return Builder(
+          builder: (context) => Semantics(
+            container: true,
+            expanded: open == null ? null : MenuOpen.of(context),
+            button: true,
+            enabled: open != null,
+            label: name,
+            value: labelOfChoice(box),
+            onTap: open,
+            child: Focus(
+              focusNode: input.focusOf(box),
+              canRequestFocus: open != null,
+              onFocusChange: (on) => input.focused(box, on: on),
+              child: GestureDetector(
+                behavior: .opaque,
+                excludeFromSemantics: true,
+                onTap: open == null ? null : () => input.menus.once(open),
+                child: const SizedBox.expand(),
+              ),
             ),
           ),
         );

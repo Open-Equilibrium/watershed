@@ -354,28 +354,29 @@ class _PullRequestCodeState()
     );
     return Padding(
       padding: const .only(left: WsMetrics.space3),
-      child: InkWell(
-        key: Key('viewed ${change.path}'),
-        onTap: () => unawaited(_tick(change.path)),
-        child: Row(
-          mainAxisSize: .min,
-          spacing: WsMetrics.space1,
-          children: [
-            Checkbox(
-              value: state == 'viewed',
-              visualDensity: .compact,
-              materialTapTargetSize: .shrinkWrap,
-              onChanged: (_) => unawaited(_tick(change.path)),
-            ),
-            if (changed)
-              Tooltip(
-                message:
-                    'This file has been pushed to since you marked it viewed.',
-                child: label,
-              )
-            else
-              label,
-          ],
+      child: MergeSemantics(
+        child: InkWell(
+          key: Key('viewed ${change.path}'),
+          onTap: () => unawaited(_tick(change.path)),
+          child: Row(
+            mainAxisSize: .min,
+            spacing: WsMetrics.space1,
+            children: [
+              Checkbox(
+                value: state == 'viewed',
+                visualDensity: .compact,
+                materialTapTargetSize: .shrinkWrap,
+                onChanged: (_) => unawaited(_tick(change.path)),
+              ),
+              if (changed)
+                Tooltip(
+                  message: 'This file has been pushed to since you marked it viewed.',
+                  child: label,
+                )
+              else
+                label,
+            ],
+          ),
         ),
       ),
     );
@@ -623,7 +624,7 @@ class _PullRequestCodeState()
               collapseToggle(stackedFiles),
               ?testsToggle(shown: 'Show test files'),
               if (settings.hideTestFiles && testCount > 0)
-                InkWell(
+                InkButton(
                   onTap: () =>
                       changeDiff(settings.copyWith(hideTestFiles: false)),
                   child: Text(

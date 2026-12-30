@@ -157,7 +157,7 @@ class const _Line({
                 if (onRemove case final remove?)
                   Tooltip(
                     message: 'Remove',
-                    child: InkWell(
+                    child: InkButton(
                       key: Key(removeKey ?? 'remove'),
                       borderRadius: .circular(WsMetrics.radius),
                       onTap: remove,

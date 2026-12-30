@@ -454,6 +454,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     }
   }
 
+  VoidCallback? get _write =>
+      _views.arranging.value || widget.closed ? null : _tailTapped;
+
   void _tailTapped() {
     final count = _views.count ?? 0;
     if (count == 0) {
@@ -1035,10 +1038,8 @@ class _WorkspacePageState() extends State<WorkspacePage> {
             SliverToBoxAdapter(
               child: TapButton(
                 key: const Key('page end'),
-                label: 'Write at the end',
-                onTap: _views.arranging.value || widget.closed
-                    ? null
-                    : _tailTapped,
+                label: _write == null ? null : 'Write at the end',
+                onTap: _write,
                 child: const SizedBox(height: _beforeComments),
               ),
             ),
@@ -1058,10 +1059,8 @@ class _WorkspacePageState() extends State<WorkspacePage> {
             builder: (context, constraints) => SliverToBoxAdapter(
               child: TapButton(
                 key: const Key('page-tail'),
-                label: 'Write at the end',
-                onTap: _views.arranging.value || widget.closed
-                    ? null
-                    : _tailTapped,
+                label: _write == null ? null : 'Write at the end',
+                onTap: _write,
                 child: SizedBox(
                   width: .infinity,
                   height: math.max(

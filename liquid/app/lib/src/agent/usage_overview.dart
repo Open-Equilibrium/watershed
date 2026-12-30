@@ -280,54 +280,51 @@ class _UsageOverviewState() extends State<UsageOverview> {
         ], widths),
         if (models.isEmpty) _noActivity(head),
         for (final (index, model) in models.indexed)
-          Semantics(
-            button: true,
-            child: InkWell(
-              onTap: () => widget.onModel(model),
-              child: _figures(
-                _cells([
-                  Text('${index + 1}', style: head),
-                  Column(
-                    crossAxisAlignment: .start,
-                    spacing: WsMetrics.space1,
-                    children: [
-                      Row(
-                        spacing: WsMetrics.space2,
-                        children: [
-                          ColourDot(providerColor(context, model.provider)),
-                          Expanded(child: OneLine(model.model, cell.mono)),
-                        ],
-                      ),
-                      if (peak > 0 && _value(model) > 0)
-                        FractionallySizedBox(
-                          widthFactor: math.max(0.03, _value(model) / peak),
-                          child: SegmentBar(
-                            height: 2,
-                            segments: [
-                              BarSegment(
-                                1,
-                                providerColor(context, model.provider),
-                              ),
-                            ],
-                          ),
+          InkButton(
+            onTap: () => widget.onModel(model),
+            child: _figures(
+              _cells([
+                Text('${index + 1}', style: head),
+                Column(
+                  crossAxisAlignment: .start,
+                  spacing: WsMetrics.space1,
+                  children: [
+                    Row(
+                      spacing: WsMetrics.space2,
+                      children: [
+                        ColourDot(providerColor(context, model.provider)),
+                        Expanded(child: OneLine(model.model, cell.mono)),
+                      ],
+                    ),
+                    if (peak > 0 && _value(model) > 0)
+                      FractionallySizedBox(
+                        widthFactor: math.max(0.03, _value(model) / peak),
+                        child: SegmentBar(
+                          height: 2,
+                          segments: [
+                            BarSegment(
+                              1,
+                              providerColor(context, model.provider),
+                            ),
+                          ],
                         ),
-                    ],
-                  ),
-                  Text(
-                    model.costUnknown ? 'Unpriced' : formatUsd(model.cost),
-                    style: cell,
-                  ),
-                  Text(
-                    _cost
-                        ? model.costUnknown
-                              ? ''
-                              : formatUsageShare(_merged.costShare(model))
-                        : formatUsageShare(_merged.tokenShare(model)),
-                    style: head,
-                  ),
-                  Text(formatTokens(model.tokens), style: cell),
-                ], widths),
-              ),
+                      ),
+                  ],
+                ),
+                Text(
+                  model.costUnknown ? 'Unpriced' : formatUsd(model.cost),
+                  style: cell,
+                ),
+                Text(
+                  _cost
+                      ? model.costUnknown
+                            ? ''
+                            : formatUsageShare(_merged.costShare(model))
+                      : formatUsageShare(_merged.tokenShare(model)),
+                  style: head,
+                ),
+                Text(formatTokens(model.tokens), style: cell),
+              ], widths),
             ),
           ),
       ],
