@@ -68,6 +68,8 @@ class const SectionEditor({
   final void Function(int by)? onExtend,
   final bool Function(Offset global)? onDragOut,
   final void Function()? onMove,
+  final void Function(LinkRun link, String paragraph)? onOpenHere,
+  final Widget? Function(String paragraph)? under,
   final String? placeholder,
 }) extends StatefulWidget {
   @override
@@ -540,6 +542,16 @@ class SectionEditorState() extends State<SectionEditor> {
     }
   }
 
+  VoidCallback? _openHere(LinkRun run) {
+    final id = model.paras[run.para].id;
+    final open = widget.onOpenHere;
+    if (open == null || id.isEmpty || !isWebAddress(run.url)) return null;
+    return () {
+      _hover(null);
+      open(run, id);
+    };
+  }
+
   void _leaveLink() {
     _unhover?.cancel();
     if (!mounted) return;
@@ -580,6 +592,15 @@ class SectionEditorState() extends State<SectionEditor> {
           onTap: () => choose(_pastePlain),
         ),
         const MenuDivider(),
+        if (run != null) ...[
+          MenuRow(
+            label: 'Open link',
+            onTap: () => choose(() => widget.onLink?.call(run.url)),
+          ),
+          if (_openHere(run) case final open?)
+            MenuRow(label: 'Open here', onTap: () => choose(open)),
+          const MenuDivider(),
+        ],
         MenuRow(
           label: run != null ? 'Edit link…' : 'Add link…',
           detail: shownKeys('⌘K'),
@@ -588,6 +609,11 @@ class SectionEditorState() extends State<SectionEditor> {
               : null,
           disabledReason: selected || run != null ? null : none,
         ),
+        if (run != null)
+          MenuRow(
+            label: 'Copy link',
+            onTap: () => choose(() => writeClipboard(run.url)),
+          ),
         MenuRow(
           label: 'Clear formatting',
           detail: shownKeys('⌘\\'),
@@ -823,6 +849,7 @@ class SectionEditorState() extends State<SectionEditor> {
           child: LinkCard(
             url: run.url,
             onEdit: () => unawaited(editLink(run)),
+            onOpenHere: _openHere(run),
             onEnter: () => _hover((run, rect)),
             onExit: _leaveLink,
           ),
@@ -848,6 +875,9 @@ class SectionEditorState() extends State<SectionEditor> {
               history: _history,
               look: _look.of,
               box: _look.box,
+              row: (_, line) => line < model.paras.length
+                  ? widget.under?.call(model.paras[line].id)
+                  : null,
               onEdit: _edited,
               onHover: _pointed,
               onTag: _tapped,

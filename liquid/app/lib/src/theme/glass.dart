@@ -14,6 +14,7 @@ enum GlassRim() {
 
 final reduceTransparency = ValueNotifier(false);
 final increaseContrast = ValueNotifier(false);
+final webPagesShown = ValueNotifier(0);
 
 const _accessibility = MethodChannel('liquid/accessibility');
 
@@ -45,11 +46,12 @@ class const Glass({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([reduceTransparency, increaseContrast]),
+    listenable: .merge([reduceTransparency, increaseContrast, webPagesShown]),
     builder: (context, _) => _pane(
       context,
       reduceTransparency.value ||
           increaseContrast.value ||
+          webPagesShown.value > 0 ||
           MediaQuery.highContrastOf(context),
     ),
   );
