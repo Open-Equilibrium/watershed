@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+double get windowButtonsRoom => defaultTargetPlatform == .macOS ? 41 : 0;
 
 class const TitleBar({super.key}) extends StatelessWidget {
   static const _window = MethodChannel('liquid/window');
