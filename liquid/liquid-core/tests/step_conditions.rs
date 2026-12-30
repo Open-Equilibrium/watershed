@@ -5,7 +5,8 @@ use liquid_core::{
     ActionId, Allows, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
     AutomationStep, BlockId,
     Cell::{self, *},
-    CellInput, Created, Entry, Error, FieldId, FieldKind as Kind, Filter, Grant, MAX_CONDITIONS,
+    CellChange, CellInput, ChangeRows, Created, Entry, Error, FieldId, FieldKind as Kind, Filter,
+    Grant, MAX_CONDITIONS,
     Match::{self, Above, AllOf, AnyOf, Below, Between, Contains, Is, IsNot, NoneOf, NotEmpty},
     ModelPick,
     Mutation::{self, *},
@@ -482,6 +483,66 @@ fn a_condition_on_something_deleted_stops_the_whole_run_and_says_so() {
         "the condition of step 2 uses a field that was deleted"
     );
     assert_eq!(d.cell(&d.priority.clone()), Empty);
+}
+
+#[test]
+fn a_condition_on_a_linked_row_that_is_gone_stops_the_whole_run_and_says_so() {
+    let gone = "a row in “Customer” that was deleted or that its Role may not read";
+    for (moved, several) in [(false, false), (false, true), (true, false)] {
+        for place in ["its condition", "the condition of step 1", "step 1"] {
+            let mut d = Desk::new();
+            let table = d.table.clone();
+            let customers = table_in_area(&mut d.w, &d.area, "Customers");
+            let (lost, kept) = (row(&mut d.w, &customers), row(&mut d.w, &customers));
+            let customer = field(&mut d.w, &table, "Customer", Kind::Link);
+            set_field_link(&mut d.w, &table, &customer, &customers);
+            let matches = match several {
+                true => NoneOf(Links(vec![kept, lost.clone()])),
+                false => NoneOf(Links(vec![lost.clone()])),
+            };
+            let steps = vec![notify("Yes").into()];
+            d.save(steps.clone()).unwrap();
+            match place {
+                "its condition" => d.top(&customer, matches, steps),
+                "step 1" => {
+                    let set = CellChange::Set(CellInput::Value(Text("Met".into())));
+                    let change = Step::ChangeRows(Box::new(ChangeRows {
+                        table,
+                        filters: vec![Filter {
+                            field: customer,
+                            matches,
+                        }],
+                        cells: vec![(d.name.clone(), set)],
+                    }));
+                    d.save(vec![change.into(), notify("Yes").into()]).unwrap();
+                }
+                _ => d
+                    .save(vec![only_if(notify("Yes"), &customer, matches)])
+                    .unwrap(),
+            }
+            let role = d.only_here();
+            let automation = d.automation.clone().unwrap();
+            apply(&mut d.w, SetAutomationRole { automation, role }).unwrap();
+            assert_eq!(d.press().notices, ["Yes"]);
+
+            if moved {
+                let private = area(&mut d.w, "Private");
+                let to = table_in_area(&mut d.w, &private, "Customers");
+                let away = MoveRows {
+                    from: customers,
+                    rows: vec![lost],
+                    to,
+                    fields: Vec::new(),
+                    apart: true,
+                };
+                apply(&mut d.w, away).unwrap();
+            } else {
+                remove_row(&mut d.w, &customers, &lost);
+            }
+            let ran = d.press();
+            d.stops(ran, &format!("{place} uses {gone}"));
+        }
+    }
 }
 
 #[test]

@@ -2,10 +2,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::automation::check_condition;
 use crate::database_query::trimmed;
+use crate::role::Scope;
 use crate::step_condition::{SHORT, field_name, known, reads};
 use crate::store::Store;
 use crate::values::count;
-use crate::{Automation, BlockId, Error, Field, FieldId, Filter, Permission, Step, Workspace};
+use crate::{
+    Automation, BlockId, Cell, Database, Error, Field, FieldId, Filter, Match, Permission, Step,
+    Workspace, database,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Part {
@@ -22,6 +26,7 @@ pub enum Problem {
     OptionDeleted(FieldId),
     TypeChanged(FieldId),
     Hidden(FieldId),
+    RowGone(FieldId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +55,10 @@ impl Broken {
             Problem::Hidden(field) => {
                 format!("{}, which its Role may not read", named(field))
             }
+            Problem::RowGone(field) => format!(
+                "a row in {} that was deleted or that its Role may not read",
+                named(field)
+            ),
         };
         format!("{part} uses {problem}")
     }
@@ -168,6 +177,9 @@ impl<S: Store> Workspace<S> {
                 let live = trimmed(&database, condition);
                 let left = live.matches.values().is_none_or(|left| count(left) > 0);
                 match check_condition(&database, if left { &live } else { condition }) {
+                    Ok(()) if self.gone_row(automation, &database, condition)? => {
+                        Problem::RowGone(field)
+                    }
                     Ok(()) => continue,
                     Err(Error::NotFound) => Problem::OptionDeleted(field),
                     Err(Error::WrongKind) => Problem::TypeChanged(field),
@@ -181,5 +193,35 @@ impl<S: Store> Workspace<S> {
             }));
         }
         Ok(None)
+    }
+
+    pub(crate) fn gone_row(
+        &mut self,
+        automation: &Automation,
+        database: &Database,
+        condition: &Filter,
+    ) -> Result<bool, Error> {
+        let (Match::Is(Cell::Links(rows))
+        | Match::IsNot(Cell::Links(rows))
+        | Match::AnyOf(Cell::Links(rows))
+        | Match::AllOf(Cell::Links(rows))
+        | Match::NoneOf(Cell::Links(rows))) = &condition.matches
+        else {
+            return Ok(false);
+        };
+        let Some(target) = &database.field(&condition.field)?.link else {
+            return Ok(true);
+        };
+        let role = Permission::Role(automation.role.clone());
+        for row in rows {
+            let (table, row) = self.living(target, row)?;
+            if self.table_name(&table)?.is_none()
+                || !self.reads_scope(&role, &Scope::Table(table.clone()))?
+                || database::row_exists(self.table_doc(&table)?, &table, &row).is_err()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }

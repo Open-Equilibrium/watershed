@@ -411,10 +411,10 @@ impl<S: Store> Workspace<S> {
         (table, step): (&BlockId, usize),
         change: &ChangeRows,
     ) -> Result<Option<Broken>, Error> {
-        let broken = |table: &BlockId, field: &FieldId| Broken {
+        let broken = |table: &BlockId, problem: Problem| Broken {
             table: table.clone(),
             part: Part::Step(step),
-            problem: Problem::Hidden(field.clone()),
+            problem,
         };
         let asked = |field: &FieldId| change.filters.iter().any(|filter| filter.field == *field);
         let role = Permission::Role(automation.role.clone());
@@ -424,11 +424,20 @@ impl<S: Store> Workspace<S> {
         }
         let hidden = self.hidden_among(automation, &change.table, asked)?;
         if let Some(field) = hidden.first() {
-            return Ok(Some(broken(&change.table, field)));
+            return Ok(Some(broken(&change.table, Problem::Hidden(field.clone()))));
+        }
+        let database = self.database(&change.table)?.ok_or(Error::NotFound)?;
+        for filter in &change.filters {
+            let known = database.field(&filter.field).is_ok();
+            if known && self.gone_row(automation, &database, filter)? {
+                let gone = Problem::RowGone(filter.field.clone());
+                return Ok(Some(broken(&change.table, gone)));
+            }
         }
         let read = |field: &FieldId| change.reads().any(|read| read == field);
         let hidden = self.hidden_among(automation, table, read)?;
-        Ok(hidden.first().map(|field| broken(table, field)))
+        let hidden = hidden.first();
+        Ok(hidden.map(|field| broken(table, Problem::Hidden(field.clone()))))
     }
 
     fn rows_to_change(
