@@ -21,6 +21,7 @@ import 'src/launch.dart';
 import 'src/links/incoming_links.dart';
 import 'src/notifications/notification_settings.dart';
 import 'src/notifications/system_notifications.dart';
+import 'src/overlay_semantics.dart';
 import 'src/session/git_hosts.dart';
 import 'src/session/private_text.dart';
 import 'src/session/projects.dart';
@@ -33,7 +34,7 @@ import 'src/theme/glass.dart';
 
 Future<void> main(List<String> args) async {
   if (args.contains(renderFlag)) return renderApp();
-  WidgetsFlutterBinding.ensureInitialized();
+  LiquidBinding();
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(

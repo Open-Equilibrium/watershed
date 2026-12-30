@@ -6,6 +6,7 @@ import 'css_kinds.dart';
 import 'css_fields.dart';
 import 'css_input.dart';
 import 'css_layers.dart';
+import 'css_names.dart';
 import 'css_notes.dart';
 import 'css_pickers.dart';
 import 'css_render.dart';
@@ -17,10 +18,12 @@ import 'css_words.dart';
 
 final class SceneParts(final Scene scene, final CssInput input) {
   final _order = Map<Box, int>.identity();
+  Names? _names;
 
   List<Widget> build() {
     final all = scene.root!.all.toList();
     final semantics = SemanticsBinding.instance.semanticsEnabled;
+    final names = _names = semantics ? Names(scene.root!.origin, all) : null;
     _order
       ..clear()
       ..addEntries([
@@ -39,6 +42,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
               note: input.note,
               child: CssField(
                 box: box,
+                name: names?.of(box),
                 input: input,
                 shaper: scene.measure.shaper,
               ),
@@ -47,7 +51,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
         ),
       for (final box in all)
         if (input.focusable(box) && !box.isField) _focusTarget(box),
-      if (semantics) ..._spoken(),
+      if (names != null) ..._spoken(names),
     ];
   }
 
@@ -72,7 +76,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
     child: child,
   );
 
-  List<Widget> _spoken() {
+  List<Widget> _spoken(Names names) {
     final parts = <Widget>[];
     GridCell? last;
     void say(Box box, Widget words) => parts.add(
@@ -86,9 +90,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
     void visit(Box box) {
       if (unspoken(box)) return;
       final seen = box.visible;
-      final named = seen
-          ? box.props['aria-label'] ?? box.props['alt'] ?? titleOf(box)
-          : null;
+      final named = seen ? names.called(box) : null;
       if (input.focusable(box) && isRegion(box)) {
         box.children.forEach(visit);
         return;
@@ -113,7 +115,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
             Semantics(
               image: pictured,
               container: true,
-              label: '$named',
+              label: named,
               value: box.tag == 'progress' ? '${box.props['value']}' : null,
             ),
           );
@@ -156,9 +158,9 @@ final class SceneParts(final Scene scene, final CssInput input) {
 
   Widget _focusTarget(Box box) {
     final region = isRegion(box);
-    final name = region
-        ? '${box.props['aria-label'] ?? box.props['title'] ?? ''}'
-        : labelOf(box);
+    final name =
+        (region ? _names?.called(box) ?? box.word('title') : _names?.of(box)) ??
+        '';
     final silent = region && name.isEmpty;
     final focus = Focus(
       focusNode: input.focusOf(box),

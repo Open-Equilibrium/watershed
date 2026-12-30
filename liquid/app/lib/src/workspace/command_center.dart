@@ -893,9 +893,7 @@ class _CommandCenterState() extends State<CommandCenter> {
       bindings: {const SingleActivator(.escape): _close},
       child: Stack(
         children: [
-          Positioned.fill(
-            child: GestureDetector(behavior: .opaque, onTap: _close),
-          ),
+          Positioned.fill(child: CloseArea(onClose: _close)),
           Align(
             alignment: .topCenter,
             child: Padding(

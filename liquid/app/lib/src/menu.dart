@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
+import 'app_locale.dart';
 import 'controls.dart';
 import 'kept_looks.dart';
 import 'owned_subtree.dart';
@@ -490,9 +491,16 @@ class _MenuState() extends State<Menu> {
         ),
       ),
     );
-    return reason == null || enabled
-        ? shown
-        : Tooltip(message: reason, child: shown);
+    return Semantics(
+      container: true,
+      button: enabled || reason != null,
+      enabled: enabled || reason == null ? null : false,
+      selected: row.checked ? true : null,
+      expanded: submenu == null ? null : open,
+      child: reason == null || enabled
+          ? shown
+          : Tooltip(message: reason, child: shown),
+    );
   }
 
   Widget _chevron(
@@ -737,7 +745,7 @@ class _MenuRoute<T>({
   bool get barrierDismissible => true;
 
   @override
-  String? get barrierLabel => null;
+  String get barrierLabel => closeArea;
 
   @override
   Duration get transitionDuration => .zero;
@@ -815,6 +823,15 @@ class MenuButtonState<T>() extends State<MenuButton<T>> {
   FocusNode? _returnTo;
 
   OverlayPortalController get _menu => widget.controller ?? _own;
+
+  @override
+  void didUpdateWidget(MenuButton<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.enabled || !_menu.isShowing) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.enabled && _menu.isShowing) hide();
+    });
+  }
 
   @override
   void dispose() {
