@@ -941,6 +941,10 @@ pub(crate) fn note(
     set(db, id, "noticed", Some(&json(&(thread, turn))))
 }
 
+pub(crate) fn forget_noticed(db: &Connection, id: &str) -> Result<(), String> {
+    set(db, id, "noticed", None)
+}
+
 pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {
     check_icon(icon)?;
     set(db, id, "icon", Some(icon))
