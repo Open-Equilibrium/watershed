@@ -5,7 +5,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 ## Dependency follow-ups
 
 - Before Android Liquid builds, add keyring-core with platform stores.
-- Before Windows or Linux Liquid shows agent threads, choose the system web engine for HTML renders there. They stay interactive pages under the same [isolation](SECURITY.md#liquid-html-renders) as on macOS, never pictures or a conversion to App CSS.
+- Choose the web engine for HTML renders and other web views on Linux and Windows; until then Liquid names the gap there. Renders stay interactive pages under the same [isolation](SECURITY.md#liquid-html-renders) as on macOS, never pictures or a conversion to App CSS.
 - Before Windows ARM64 or Android Liquid builds, provide clang in CI for aws-lc-sys.
 - Before each product's first release, include third-party notices for SQLCipher, OpenSSL and linked Rust crates in every applicable bundle.
 
@@ -110,8 +110,9 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### After M3a
 
-- Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
-- Before Linux, Windows or Android builds, name the serif face that draws Chinese in slides and sheets there; macOS uses its own Songti.
+- Complete [Linux](liquid/README.md#linux), in this order: verification on a user's machine and under Wayland; pasted pictures, files, HTML and link titles; notifications; `liquid` links; shrinking large pictures; the font list; reconnecting after sleep or a network change. PDFs need a renderer: PDFium proposed, as Poppler's GPL would bind Liquid. Mock up Liquid's own title bar.
+- Bring Windows and Android clients with native keystores, Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer).
+- Name the serif face that draws Chinese in slides and sheets on Linux, Windows and Android; macOS uses its own Songti.
 - Remove `overlay_semantics.dart` once the pinned Flutter keeps every open overlay in the screen reader's tree ([flutter#197102](https://github.com/flutter/flutter/issues/197102)); its test then passes without it.
 - On macOS a screen reader hears no text field's name, in Liquid and in its Apps, until the pinned Flutter passes it on ([flutter#197101](https://github.com/flutter/flutter/issues/197101)).
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Calls and meetings follow core functionality.
