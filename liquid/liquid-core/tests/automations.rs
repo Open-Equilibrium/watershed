@@ -296,6 +296,9 @@ fn removed_fields_and_options_disable_only_dependent_steps_and_allow_repair() {
             .find(|a| a.id == id)
             .unwrap();
     assert!(!broken.on && broken.setup.conditions.is_empty());
+    assert!(
+        matches!(&broken.attention, Some(Attention::FieldRemoved { field, .. }) if field == "Amount")
+    );
     assert_eq!(broken.setup.steps, [notify("{Amount} spent").into()]);
     assert_eq!(apply(&mut b.w, on.clone()), Err(Error::NotAllowed));
     broken.setup.trigger = Some(b.changed(&b.name));
