@@ -406,7 +406,7 @@ class LineFieldState()
     if (EditableText.debugDeterministicCursor) return;
     _blinking = Timer.periodic(_blink, (_) {
       _lit = !_lit;
-      _ink.tick();
+      _texts[_ids[_caretLine]]?.markNeedsPaint();
     });
   }
 
