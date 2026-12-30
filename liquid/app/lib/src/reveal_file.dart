@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 abstract final class SystemOpener() {
   static Future<ProcessResult> Function(String program, List<String> arguments)
   run = Process.run;
@@ -17,9 +19,16 @@ Future<String?> runOpener((String, List<String>) command) async {
   }
 }
 
-Future<String?> revealFile(String path) =>
-    runOpener(switch (Platform.operatingSystem) {
-      'macos' => ('open', ['-R', path]),
-      'windows' => ('explorer', ['/select,$path']),
-      _ => ('xdg-open', [File(path).parent.path]),
-    });
+Future<String?> revealFile(String path) async {
+  if (Platform.isLinux) {
+    final selected = await const MethodChannel('liquid/window')
+        .invokeMethod<bool>('showFile', path)
+        .catchError((Object _) => false);
+    if (selected ?? false) return null;
+  }
+  return runOpener(switch (Platform.operatingSystem) {
+    'macos' => ('open', ['-R', path]),
+    'windows' => ('explorer', ['/select,$path']),
+    _ => ('xdg-open', [File(path).parent.path]),
+  });
+}

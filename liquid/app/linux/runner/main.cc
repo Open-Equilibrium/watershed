@@ -4,9 +4,31 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+static void answer_shown_file(GObject* bus, GAsyncResult* result, gpointer data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
+  g_autoptr(GVariant) reply =
+      g_dbus_connection_call_finish(G_DBUS_CONNECTION(bus), result, nullptr);
+  g_autoptr(FlValue) shown = fl_value_new_bool(reply != nullptr);
+  fl_method_call_respond_success(call, shown, nullptr);
+}
+
+static void show_file(GtkWindow* window, FlMethodCall* call) {
+  GDBusConnection* bus =
+      g_application_get_dbus_connection(G_APPLICATION(gtk_window_get_application(window)));
+  g_autofree gchar* uri =
+      g_filename_to_uri(fl_value_get_string(fl_method_call_get_args(call)), nullptr, nullptr);
+  const gchar* uris[] = {uri, nullptr};
+  constexpr char kFiles[] = "org.freedesktop.FileManager1";
+  if (!bus || !uri) return (void)fl_method_call_respond_not_implemented(call, nullptr);
+  g_dbus_connection_call(bus, kFiles, "/org/freedesktop/FileManager1", kFiles, "ShowItems",
+                         g_variant_new("(^ass)", uris, ""), nullptr, G_DBUS_CALL_FLAGS_NONE, 5000,
+                         nullptr, answer_shown_file, g_object_ref(call));
+}
+
 static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   GtkWindow* window = GTK_WINDOW(data);
   const gchar* name = fl_method_call_get_name(call);
+  if (g_strcmp0(name, "showFile") == 0) return show_file(window, call);
   const gboolean closes = g_strcmp0(name, "close") == 0;
   const gboolean fills = g_strcmp0(name, "fullScreen") == 0;
   g_autoptr(GError) error = nullptr;
