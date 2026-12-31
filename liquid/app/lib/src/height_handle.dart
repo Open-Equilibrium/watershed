@@ -15,6 +15,7 @@ class const HeightHandle({
   final VoidCallback? onReset,
   final double step = 16,
   final bool focusable = false,
+  final bool horizontal = false,
 }) extends StatefulWidget {
   @override
   State<HeightHandle> createState() => _HeightHandleState();
@@ -30,7 +31,9 @@ class _HeightHandleState() extends State<HeightHandle> {
   void _resize(double height) => widget.onResize(_bounded(height));
 
   void _drag(DragUpdateDetails details) {
-    final dragged = (_dragged ?? widget.height) + details.delta.dy;
+    final dragged =
+        (_dragged ?? widget.height) +
+        (widget.horizontal ? details.delta.dx : details.delta.dy);
     _dragged = dragged;
     (widget.onDrag ?? widget.onResize)(_bounded(dragged));
   }
@@ -49,9 +52,11 @@ class _HeightHandleState() extends State<HeightHandle> {
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent) return .ignored;
     switch (event.logicalKey) {
-      case .arrowUp:
+      case .arrowLeft when widget.horizontal:
+      case .arrowUp when !widget.horizontal:
         _resize(widget.height - widget.step);
-      case .arrowDown:
+      case .arrowRight when widget.horizontal:
+      case .arrowDown when !widget.horizontal:
         _resize(widget.height + widget.step);
       case .home:
         _resize(widget.min);
@@ -70,27 +75,35 @@ class _HeightHandleState() extends State<HeightHandle> {
     final ws = context.ws;
     String heard(double height) => '${_bounded(height).round()}';
     final grip = MouseRegion(
-      cursor: SystemMouseCursors.resizeUpDown,
+      cursor: widget.horizontal
+          ? SystemMouseCursors.resizeLeftRight
+          : SystemMouseCursors.resizeUpDown,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: .opaque,
         excludeFromSemantics: true,
-        onVerticalDragUpdate: _drag,
-        onVerticalDragEnd: _dragEnd,
-        onVerticalDragCancel: _dragCancel,
+        onVerticalDragUpdate: widget.horizontal ? null : _drag,
+        onVerticalDragEnd: widget.horizontal ? null : _dragEnd,
+        onVerticalDragCancel: widget.horizontal ? null : _dragCancel,
+        onHorizontalDragUpdate: widget.horizontal ? _drag : null,
+        onHorizontalDragEnd: widget.horizontal ? _dragEnd : null,
+        onHorizontalDragCancel: widget.horizontal ? _dragCancel : null,
         onDoubleTap: widget.onReset,
         child: SizedBox(
-          height: WsMetrics.space3,
+          width: widget.horizontal ? WsMetrics.space3 : null,
+          height: widget.horizontal ? null : WsMetrics.space3,
           child: Center(
             child: Container(
-              width: 32,
-              height: 3,
+              width: widget.horizontal ? 3 : 32,
+              height: widget.horizontal ? 32 : 3,
               decoration: roundedBox(
                 _focused
                     ? ws.focus
                     : _hovered
                     ? ws.textMuted
+                    : widget.horizontal
+                    ? Colors.transparent
                     : ws.borderStrong,
               ),
             ),

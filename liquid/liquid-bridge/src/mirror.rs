@@ -30,7 +30,7 @@ mod timeline;
 mod visible;
 mod workspace;
 
-pub(crate) use workspace::applied;
+pub(crate) use workspace::{applied, told};
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

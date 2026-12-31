@@ -2,26 +2,40 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
 import '../format.dart';
 import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'lookup.dart';
+import 'page_delete.dart' show askToDelete;
 import 'row_picks.dart' show NowShown;
 import 'table_data.dart';
-import 'table_view_parts.dart';
 import 'workspace_state.dart';
 
 Future<void> deleteRow(
   BuildContext context,
   TableWriter table,
   BridgeRow row,
-) => row.page
-    ? deleteRowWithPage(context, table.views.state, table.block, row.id)
-    : table
-          .write(table.change(.removeRow, row: row.id))
-          .then<void>((_) {}, onError: (Object _) {});
+) async {
+  final overlay = Navigator.of(context, rootNavigator: true).overlay!;
+  if (!row.page) {
+    try {
+      final result = await table.write(
+        mutation(.removeRow, block: table.block, row: row.id, named: const []),
+      );
+      if (result.action.isNotEmpty) return;
+    } on Object {
+      return;
+    }
+  }
+  if (!overlay.mounted) return;
+  await deleteRowWithPage(
+    overlay.context,
+    table.views.state,
+    table.block,
+    row.id,
+  );
+}
 
 Future<void> deleteRowWithPage(
   BuildContext context,
@@ -29,40 +43,32 @@ Future<void> deleteRowWithPage(
   String table,
   String row,
 ) async {
-  final load = _reading(state, table, row);
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (_) => LoadedDialog(
-      onError: (error) =>
-          state.report('Liquid did not delete this row: $error'),
-      title: 'Delete this row?',
-      load: load,
-      settle: (read) =>
-          read.place != null && read.dependents.isNotEmpty ? null : true,
-      builder: (context, read) => DangerDialog(
-        title: 'Delete the row “${titled(read.place?.title)}”?',
-        action: 'Delete row',
-        children: [
-          Text('Its Page goes with it.', style: DangerDialog.text(context)),
-          DependentsList(read.dependents, deleting: 'the row'),
-        ],
-      ),
+  await askToDelete<({BridgeRowPage? place, List<BridgeDependent> dependents})>(
+    context,
+    title: (read) => read == null
+        ? 'Delete this row?'
+        : 'Delete the row “${titled(read.place?.title)}”?',
+    action: 'Delete row',
+    what: 'the row',
+    onError: (error) => state.report('Liquid did not delete this row: $error'),
+    read: () async => (
+      place: await state.rowPages.read(table, row),
+      dependents: (await state.read(
+        query(.tableDependents, block: table, row: row),
+      )).dependents,
     ),
+    asks: (read) => read.place != null && read.dependents.isNotEmpty,
+    lines: (_) => ['Its Page goes with it.'],
+    uses: (read) => read.dependents,
+    delete: (read) async =>
+        read.place == null ||
+        await state.removeRow(read.place!, _tablesOf(read.dependents)),
   );
-  if (confirmed != true) return;
-  if ((await load).place case final place?) await state.removeRow(place);
 }
 
-Future<({BridgeRowPage? place, List<BridgeDependent> dependents})> _reading(
-  WorkspaceState state,
-  String table,
-  String row,
-) async => (
-  place: await state.rowPages.read(table, row),
-  dependents: (await state.read(
-    query(.tableDependents, block: table, row: row),
-  )).dependents,
-);
+List<String> _tablesOf(List<BridgeDependent> dependents) => [
+  for (final dependent in dependents) ?dependent.table,
+];
 
 typedef _Removable = ({
   BridgeCellRange range,
@@ -108,69 +114,68 @@ Future<bool> removeRows(
   final named = counted(count, 'row');
   void failed(Object error) =>
       state.report('Liquid did not delete the rows: $error');
-  Future<_Removable> read() async {
-    await state.settled;
-    final cells = await range();
-    return (
-      range: cells,
-      dependents: await state.workspace.rowsDependents(range: cells),
-    );
+  var deleted = false;
+  Future<bool> delete(_Removable? read) async {
+    try {
+      final (rows, left, applied) = await state.inTurn('Deleting…', (
+        write,
+      ) async {
+        final cells = read?.range ?? await range();
+        final named = _tablesOf(read?.dependents ?? const []);
+        final rows = {for (final row in cells.rows) (row.table, row.row)}
+            .length;
+        if (picked == null) {
+          final applied = await write(
+            (workspace) => workspace.removeRows(range: cells, named: named),
+            (applied) => applied,
+          );
+          return (rows, 0, applied.action.isEmpty ? null : applied);
+        }
+        final done = await write(
+          (workspace) => workspace.removePicked(
+            named: named,
+            table: picked.table,
+            rows: [for (final row in cells.rows) row.row],
+            shown: picked.shown(),
+          ),
+          (done) => done.applied,
+        );
+        return (rows - done.leftOut, done.leftOut, done.applied);
+      });
+      if (applied == null && rows > 0) return false;
+      state.tellRows(
+        (rows) => 'Deleted $rows',
+        rows: rows,
+        left: left,
+        actions: [?applied?.action],
+      );
+      deleted = true;
+    } on Object catch (error) {
+      failed(error);
+    }
+    return true;
   }
 
-  final load = reads ? read() : null;
-  if (load != null) {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => LoadedDialog(
-        title: 'Delete $named?',
-        load: load,
-        onError: failed,
-        settle: (read) => asks || read.dependents.isNotEmpty ? null : true,
-        builder: (context, read) => DangerDialog(
-          title: 'Delete $named?',
-          action: 'Delete $named',
-          children: [
-            if (note != null) Text(note, style: DangerDialog.text(context)),
-            if (read.dependents.isNotEmpty)
-              DependentsList(read.dependents, deleting: 'the rows'),
-          ],
-        ),
-      ),
-    );
-    if (!(confirmed ?? false)) return false;
-  }
-  try {
-    final (rows, left, applied) = await state.inTurn('Deleting…', (
-      write,
-    ) async {
-      final cells = (await load)?.range ?? await range();
-      final rows = {for (final row in cells.rows) (row.table, row.row)}.length;
-      if (picked == null) {
-        final applied = await write(
-          (workspace) => workspace.removeRows(range: cells),
-          (applied) => applied,
-        );
-        return (rows, 0, applied);
-      }
-      final done = await write(
-        (workspace) => workspace.removePicked(
-          table: picked.table,
-          rows: [for (final row in cells.rows) row.row],
-          shown: picked.shown(),
-        ),
-        (done) => done.applied,
+  final overlay = Navigator.of(context, rootNavigator: true).overlay!;
+  if (!reads && await delete(null) || !overlay.mounted) return deleted;
+  await askToDelete<_Removable>(
+    overlay.context,
+    title: (_) => 'Delete $named?',
+    action: 'Delete $named',
+    what: 'the rows',
+    onError: failed,
+    read: () async {
+      await state.settled;
+      final cells = await range();
+      return (
+        range: cells,
+        dependents: await state.workspace.rowsDependents(range: cells),
       );
-      return (rows - done.leftOut, done.leftOut, done.applied);
-    });
-    state.tellRows(
-      (rows) => 'Deleted $rows',
-      rows: rows,
-      left: left,
-      actions: [?applied?.action],
-    );
-    return true;
-  } on Object catch (error) {
-    failed(error);
-    return false;
-  }
+    },
+    asks: (read) => asks || read.dependents.isNotEmpty,
+    lines: (_) => [?note],
+    uses: (read) => read.dependents,
+    delete: delete,
+  );
+  return deleted;
 }

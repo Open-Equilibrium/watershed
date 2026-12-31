@@ -82,6 +82,7 @@ Future<String?> pickTarget(
       for (final table in tables)
         if (table.id != from && table.area != area) table,
     ],
+    detail: (table) => state.tablePath(table, area: false),
     label: (table) => [
       titled(table?.name),
       if (table?.area != area)

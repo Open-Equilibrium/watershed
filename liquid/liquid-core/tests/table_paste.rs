@@ -842,7 +842,7 @@ fn selected_cells_are_summed_and_their_rows_go_and_come_back_in_one_step() {
     let range = s.target(0, 0).range;
     let summary = s.w.range_summary(&range).unwrap();
     assert_eq!((summary.sum, summary.average), (Some(3.0), Some(3.0)));
-    s.w.remove_rows(owner(), liquid_core::Origin::Ui, &range)
+    s.w.remove_rows(owner(), liquid_core::Origin::Ui, &range, &[])
         .unwrap();
     s.w.undo(&owner()).unwrap().unwrap();
     assert_eq!(s.texts().len(), 2);

@@ -4,8 +4,7 @@ use crate::table_import::{
     ImportChoices, ImportPlace, ImportProgress, Imported, ImportedTable, TableImport,
 };
 use crate::told_name::{ToldName, quoted};
-use crate::workspace::{Loaded, Workspace, Written};
-use crate::workspace_index::page_entry;
+use crate::workspace::{Workspace, Written};
 use crate::{
     Actor, BlockId, Changed, Document, Error, Mutation, Origin, Region, Request, RowCount,
     TableChange, model,
@@ -119,7 +118,6 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let mut written = Written::default();
         let mut created = None;
-        let mut last = model::LastKeys::new();
         let mut below = match place {
             Some(ImportPlace::Page { after, .. }) => after.clone(),
             _ => None,
@@ -127,13 +125,12 @@ impl<S: Store> Workspace<S> {
         for (table, name) in made {
             let mut new = match place.ok_or(Error::NotFound)? {
                 ImportPlace::Area { area, parent } => {
-                    let (page, doc, mut new) =
-                        self.new_last_page(area, parent.as_ref(), name, &mut last)?;
-                    let document = Document::Page(page.clone());
-                    self.docs.insert(document, Loaded::new(doc, 0));
-                    created.get_or_insert(new.created.clone());
-                    new.index.push(page_entry(&page, name));
-                    new.absorb(self.write_named_table((&page, None), (name, ""), table, None)?);
+                    model::live_parent(self.doc(&Document::Area(area.clone()))?, parent.as_ref())?;
+                    let owner = self.template_above(parent.as_ref())?;
+                    let part = self.empty_table(name, Some(table))?;
+                    let (id, new) =
+                        self.write_new_table(area, part, owner.as_ref(), parent.as_ref())?;
+                    created.get_or_insert(Some(crate::Created::Table(id)));
                     new
                 }
                 ImportPlace::Page { page, .. } => {

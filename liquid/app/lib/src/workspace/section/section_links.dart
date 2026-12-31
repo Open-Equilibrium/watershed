@@ -15,6 +15,7 @@ import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
 import '../paste.dart' show writeClipboard;
 
+const tableLink = 'liquid://table/';
 const pageLink = 'liquid://page/';
 
 ({String page, String? block})? liquidReference(String url) {
@@ -80,6 +81,7 @@ String? pastedAddress(String text) {
   final mail = uri.scheme == 'mailto' && uri.path.contains('@');
   return web ||
           mail ||
+          trimmed.startsWith(tableLink) ||
           trimmed.startsWith(pageLink) ||
           trimmed.startsWith(sourceLink) ||
           parseThreadLink(trimmed) != null
@@ -134,6 +136,7 @@ abstract final class Links() {
 
   static Future<void> Function(String url) browse = (url) async {
     if (pastedAddress(url) == null ||
+        url.startsWith(tableLink) ||
         url.startsWith(pageLink) ||
         url.startsWith(sourceLink) ||
         url.startsWith(threadLink)) {

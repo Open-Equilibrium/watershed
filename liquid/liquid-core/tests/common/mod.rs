@@ -122,6 +122,18 @@ pub fn set_formula(w: &mut Workspace, table: &BlockId, field: &FieldId, formula:
     apply(w, set).unwrap().action
 }
 
+pub fn devices(w: Workspace) -> [Workspace; 2] {
+    let store = w.into_store();
+    [store.clone(), store].map(|store| Workspace::open(store).unwrap())
+}
+
+pub fn exchange(a: &mut Workspace, b: &mut Workspace, docs: impl IntoIterator<Item = Document>) {
+    for doc in docs {
+        receive(a, b, &doc);
+        receive(b, a, &doc);
+    }
+}
+
 pub fn receive(w: &mut Workspace, other: &mut Workspace, document: &Document) {
     let chunks = |w: &mut Workspace| {
         let mut store = w.replace_store(MemoryStore::default());
@@ -634,6 +646,18 @@ pub fn duplicate_table(page: &PageId, table: &BlockId, name: &str) -> Mutation {
         name: name.into(),
         tabs: Vec::new(),
     }
+}
+
+pub fn move_to_area(w: &mut Workspace, table: &BlockId) {
+    apply(
+        w,
+        Mutation::MoveTable {
+            block: table.clone(),
+            parent: None,
+            place: liquid_core::Place::Last,
+        },
+    )
+    .unwrap();
 }
 
 pub fn table_in_area(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {

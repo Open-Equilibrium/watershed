@@ -1188,6 +1188,7 @@ pub(crate) fn shape(doc: &AutoCommit, block: &BlockId, field: &FieldId) -> Resul
 
 pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error> {
     let entry = model::insert(doc, BLOCKS, block.as_str(), &[(KIND, DATABASE)])?;
+    crate::tab::keep(doc, &entry, block.as_str())?;
     let fields = doc.put_object(&entry, FIELDS, ObjType::Map)?;
     doc.put_object(&entry, ROWS, ObjType::Map)?;
     add_field_to(
@@ -2759,6 +2760,11 @@ pub(crate) fn copy(
     if let Some(template) = crate::page_template::setting(from, from_block) {
         crate::page_template::set(to, to_block, &template)?;
     }
+    let tabs = crate::tab::begin(to, &copied)?;
+    if let Some(original) = model::child(from, &source, crate::tab::TABS) {
+        crate::patch::copy(from, &original, to, &tabs, names)?;
+    }
+    crate::tab::keep(to, &copied, to_block.as_str())?;
     let fields = to.put_object(&copied, FIELDS, ObjType::Map)?;
     let rows = to.put_object(&copied, ROWS, ObjType::Map)?;
     let mut linked = HashMap::new();

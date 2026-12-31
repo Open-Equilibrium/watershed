@@ -86,8 +86,7 @@ impl Lists {
                 line: line("Rent"),
             },
             List::Tabs => Mutation::AddTab {
-                page,
-                view: self.view.clone(),
+                target: (page, self.view.clone()).into(),
                 after: after.map(|id| TabId::parse(id).unwrap()),
                 setup: Box::new(TabSetup::of(Layout::Table)),
             },
@@ -125,7 +124,7 @@ impl Lists {
             List::Pages => Mutation::MovePage {
                 page: page(id),
                 parent: None,
-                place: place(after, page),
+                place: place(after, |id| liquid_core::LibraryItem::Page(page(id))),
             },
             _ => place_row(&self.table, &row(id), place(after, row)),
         };

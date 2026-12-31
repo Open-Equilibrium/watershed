@@ -49,6 +49,7 @@ import 'stored_name.dart';
 import 'table_block.dart';
 import 'section_block.dart';
 import 'section/section_spelling.dart';
+import '../agent/session_menus.dart' show menuEntries;
 import 'section/outline_view.dart';
 import 'section/page_outline.dart';
 import 'wheel_latch.dart';
@@ -1284,9 +1285,16 @@ class const _Breadcrumb({
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: share),
                       child: OneLine(
-                        state.templates.holding(open.area, open.page) == null
+                        state.templates.holding(open.area, open.page) != null
+                            ? 'Templates'
+                            : table == null
                             ? state.areaName(open.area)
-                            : 'Templates',
+                            : state.tablePath(
+                                table,
+                                area:
+                                    !narrow ||
+                                    state.placement(table)?.parent == null,
+                              ),
                         TextStyle(color: ws.textMuted),
                       ),
                     ),
@@ -1325,6 +1333,10 @@ class const _Breadcrumb({
                         icon: LucideIcons.ellipsis,
                         onSelected: (run) => run(),
                         entries: (choose) => [
+                          if (state.favorites.accepts(open))
+                            ...menuEntries([
+                              state.favorites.action(open),
+                            ], (action) => choose(action.onSelected)),
                           if (outline.headings.isNotEmpty)
                             MenuRow.submenu(
                               label: 'Outline',

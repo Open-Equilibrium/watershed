@@ -46,7 +46,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await rowMenu(tester, 'Trip', 'Delete');
-    expectOne(find.text('Its 2 subpages go with it. Undo brings them back.'));
+    expectOne(find.text('Its 2 subpages go with it.'));
+    expectOne(find.text('Undo or History brings everything back.'));
     await tap(tester, find.text('Cancel'));
     expect(titles(), ['Trip', '', '']);
 

@@ -71,7 +71,11 @@ class _LinkMenuState() extends State<LinkMenu> {
             for (final known in _offered(
               (await widget.data.read(query(.tables))).tables,
             ))
-              (id: known.id, name: known.name, shownId: null),
+              (
+                id: known.id,
+                name: known.name,
+                shownId: widget.data.views.state.tablePath(known),
+              ),
           ]
         : await linkChoices(widget.data, table, _search);
     for (final choice in choices) {

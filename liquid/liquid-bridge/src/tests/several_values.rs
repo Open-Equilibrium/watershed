@@ -188,7 +188,7 @@ fn remove_picked_rechecks_group_visibility_without_picking_new_rows() {
     );
     let new = space.row(&sheet.table);
     let done = space
-        .remove_picked(sheet.table.clone(), picked, shown)
+        .remove_picked(sheet.table.clone(), picked, shown, vec![])
         .unwrap();
     assert_eq!((done.applied.is_some(), done.left_out), (true, 1));
     let left = space.rows_shown(every(&sheet.table)).unwrap();

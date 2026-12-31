@@ -156,6 +156,23 @@ fn undo_and_redo_work_beside_an_area_that_cannot_be_read() {
 }
 
 #[test]
+fn undo_reads_only_the_comment_it_can_take_back() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (broken, away) = new_page(&mut w);
+    let (_, here) = new_page(&mut w);
+    w.mention(&owner(), &away, "Earlier", None, &[], None)
+        .unwrap();
+    let text = format!("See liquid://page/{away}");
+    w.mention(&owner(), &here, &text, None, &[], None).unwrap();
+    let mut w = without(w, &broken);
+    w.undo(&owner()).unwrap().unwrap();
+    assert!(w.comments(&here).unwrap().is_empty());
+    assert_eq!(w.undo(&owner()), unreadable());
+    w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(w.comments(&here).unwrap()[0].text, text);
+}
+
+#[test]
 fn an_undo_in_an_area_that_cannot_be_read_says_so_and_takes_nothing_else_back() {
     let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let area = work(&mut w);

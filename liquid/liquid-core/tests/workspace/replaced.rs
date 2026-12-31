@@ -138,8 +138,7 @@ impl Kept {
             (
                 "View layout",
                 [Layout::Board, Layout::Calendar, Layout::Table].map(|layout| Mutation::SetTab {
-                    page: page.clone(),
-                    view: view.clone(),
+                    target: (page.clone(), view.clone()).into(),
                     tab: tab.clone(),
                     change: tab_change(|it| it.layout = Some(layout)),
                 }),
@@ -152,8 +151,7 @@ impl Kept {
                     (&self.place, false),
                 ]
                 .map(|(field, descending)| Mutation::SetTab {
-                    page: page.clone(),
-                    view: view.clone(),
+                    target: (page.clone(), view.clone()).into(),
                     tab: tab.clone(),
                     change: tab_change(|it| it.sorts = Some(vec![sorted_by(field, descending)])),
                 }),

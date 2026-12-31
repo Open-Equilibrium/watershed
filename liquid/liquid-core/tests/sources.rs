@@ -2,8 +2,9 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Actor, Document, Error, Found, MAX_FIELDS, MAX_SOURCE_FILE, Mutation, PageId, PersonId, Purge,
-    Shown, SourceId, SourceKind, Store, list_source, read_source,
+    Actor, Document, Error, Found, ListedFile, MAX_FIELDS, MAX_SOURCE_FILE, Mutation, PageId,
+    PersonId, Purge, Shown, SourceFileEntry, SourceId, SourceKind, Store, list_files, list_source,
+    read_source,
 };
 
 const BANK: &str = "Date,Text,Amount\n\
@@ -135,7 +136,7 @@ fn a_folder_source_shows_its_files_and_nothing_outside_it() {
 
     let root = w.source_root(&source).unwrap();
     let names = |inside: &str| -> Vec<(String, bool)> {
-        let entries = list_source(&root, inside).unwrap().into_iter();
+        let entries = list_source(&root, inside).unwrap().entries.into_iter();
         entries.map(|entry| (entry.name, entry.folder)).collect()
     };
     let expected = [
@@ -165,6 +166,142 @@ fn a_folder_source_shows_its_files_and_nothing_outside_it() {
         let refused = read_source(&root, outside).unwrap_err();
         assert_eq!(refused, Error::NotFound, "{outside}");
     }
+}
+
+#[test]
+fn what_a_gitignore_leaves_out_is_named_but_neither_listed_nor_read() {
+    let folder = Folder::new("ignored-source");
+    for (name, text) in [
+        (".gitignore", "drafts/\n"),
+        ("shop/.gitignore", "\u{feff}# built\ndist/\n.env\n*.log\n"),
+        ("shop/.env", "TOKEN"),
+        ("shop/.hidden", ""),
+        ("shop/dist/app.js", ""),
+        ("shop/Colors.json", ""),
+        ("shop/drafts/idea.md", ""),
+        ("shop/web/.gitignore", "!keep.log\n[\n"),
+        ("shop/web/keep.log", ""),
+        ("shop/web/run.log", ""),
+        ("shop/web/zebra.md", ""),
+        ("shop/web/dist/deep/x.js", ""),
+        ("prices.csv", BANK),
+    ] {
+        write(&folder, name, text);
+    }
+    std::fs::create_dir_all(folder.0.join("shop/odd/.gitignore")).unwrap();
+    write(&folder, "shop/odd/seen.md", "");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(&folder.0, folder.0.join("shop/web/out")).unwrap();
+        symlink("dist/app.js", folder.0.join("shop/link.js")).unwrap();
+        write(&folder, "shop/linked/seen.txt", "");
+        write(&folder, "rules", "seen.txt\n");
+        symlink("../../rules", folder.0.join("shop/linked/.gitignore")).unwrap();
+    }
+    #[cfg(not(unix))]
+    write(&folder, "shop/linked/seen.txt", "");
+    let (mut w, area, page) = private_page("Household budget");
+    let shop = add(&mut w, &page, folder.0.join("shop").to_str().unwrap());
+    let prices = add(&mut w, &page, folder.0.join("prices.csv").to_str().unwrap());
+    let root = w.source_root(&shop).unwrap();
+    let left_out = |inside: &str| -> Vec<String> {
+        let ignored = list_source(&root, inside).unwrap().ignored.into_iter();
+        ignored.map(|entry| entry.name).collect()
+    };
+    assert_eq!(left_out(""), ["dist", ".env"]);
+    assert_eq!(left_out("web"), ["dist", "run.log"]);
+    assert_eq!(list_source(&root, "dist").unwrap_err(), Error::NotFound);
+    for ignored in [".env", "dist/app.js", "web/dist/deep/x.js", "link.js"] {
+        let refused = read_source(&root, ignored).unwrap_err();
+        assert_eq!(refused, Error::NotFound, "{ignored}");
+    }
+
+    let roots = w.listed_roots(&area).unwrap();
+    let file = |source: &SourceId, path: &str| ListedFile {
+        source: source.clone(),
+        path: path.into(),
+    };
+    let opened = [
+        file(&shop, "web/zebra.md"),
+        file(&shop, "gone.md"),
+        file(&prices, ""),
+    ];
+    let listed = list_files(&roots, &opened, || true).unwrap();
+    assert!(!listed.more);
+    let expected = [
+        file(&shop, "web/zebra.md"),
+        file(&prices, ""),
+        file(&shop, "Colors.json"),
+        file(&shop, "drafts/idea.md"),
+        file(&shop, "web/keep.log"),
+        file(&shop, "odd/seen.md"),
+        file(&shop, "linked/seen.txt"),
+    ];
+    assert_eq!(listed.files, expected);
+    let mut asked = 0;
+    let stopped = list_files(&roots, &opened, || {
+        asked += 1;
+        asked < 3
+    });
+    assert_eq!((stopped, asked), (None, 3));
+}
+
+#[test]
+fn a_gitignore_holds_with_braces_and_with_thousands_of_rules() {
+    let folder = Folder::new("many-rules");
+    let many = |at| format!("*a{at}*b*c*d*e*f*{}{at}*\n", "x".repeat(60));
+    let many: String = (0..9_000).map(many).collect();
+    let rules = format!("secret.txt\nkept.md\n{many}{{{{name}}}}/\n*.{{log,tmp}}\n!kept.md\n");
+    write(&folder, ".gitignore", &rules);
+    write(&folder, "{{name}}/a.md", "");
+    for name in ["secret.txt", "kept.md", "a.log", "b.{log,tmp}"] {
+        write(&folder, name, "");
+    }
+    let listed = list_source(&folder.0, "").unwrap();
+    let names = |entries: Vec<SourceFileEntry>| -> Vec<String> {
+        entries.into_iter().map(|entry| entry.name).collect()
+    };
+    assert_eq!(
+        names(listed.ignored),
+        ["{{name}}", "b.{log,tmp}", "secret.txt"]
+    );
+    assert_eq!(names(listed.entries), ["a.log", "kept.md"]);
+}
+
+#[test]
+fn a_rule_holds_for_a_name_whose_accents_are_stored_apart() {
+    let folder = Folder::new("accents");
+    write(
+        &folder,
+        "Bu\u{308}ro/.gitignore",
+        "Geha\u{308}lter.csv\nEntw\u{fc}rfe/\n",
+    );
+    write(&folder, "Bu\u{308}ro/Geh\u{e4}lter.csv", BANK);
+    write(&folder, "Bu\u{308}ro/Entwu\u{308}rfe/a.md", "");
+    let left_out = list_source(&folder.0, "Bu\u{308}ro").unwrap().ignored;
+    assert_eq!(left_out.len(), 2);
+    let inside = "Bu\u{308}ro/Entwu\u{308}rfe/a.md";
+    let refused = read_source(&folder.0, inside).unwrap_err();
+    assert_eq!(refused, Error::NotFound);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_rule_for_folders_leaves_a_link_to_a_folder_readable() {
+    let folder = Folder::new("linked-folder");
+    write(&folder, ".gitignore", "dist/\n");
+    write(&folder, "build/a.md", "");
+    std::os::unix::fs::symlink("build", folder.0.join("dist")).unwrap();
+    let names = |inside: &str| -> Vec<String> {
+        let listed = list_source(&folder.0, inside).unwrap().entries;
+        listed.into_iter().map(|entry| entry.name).collect()
+    };
+    assert_eq!(
+        (names(""), names("dist")),
+        (vec!["build".into(), "dist".into()], vec!["a.md".into()])
+    );
+    assert!(read_source(&folder.0, "dist/a.md").is_ok());
 }
 
 #[test]

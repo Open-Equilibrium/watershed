@@ -3,7 +3,7 @@ part of 'table_block.dart';
 extension _TableBlockData on _TableBlockState {
   RowsSetup get _rowsSetup => (
     tab: _tab,
-    sorts: widget.fullPage ? _pageSorts : _tab.sorts,
+    sorts: _tab.sorts,
     filters: _tab.filters,
     search: _search.isEmpty ? null : _search,
     grouped: _grouping,
@@ -30,9 +30,7 @@ extension _TableBlockData on _TableBlockState {
       };
 
   BridgeField? get _grouping => switch (_database) {
-    final database? when !widget.fullPage && _tab.layout == .table => _groupOf(
-      database,
-    ),
+    final database? when _tab.layout == .table => _groupOf(database),
     _ => null,
   };
 
@@ -166,6 +164,7 @@ extension _TableBlockData on _TableBlockState {
       _report(error);
       return;
     }
+    if (_database == null) return;
     unawaited(_readHeld());
     await _rows.reread();
     if (mounted && _rowAdded && _rowsWriting == 0 && read > _readsAtRowAdd) {

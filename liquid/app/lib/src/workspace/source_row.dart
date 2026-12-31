@@ -4,15 +4,16 @@ class const _SourceRow({
   super.key,
   required final String name,
   required final IconData icon,
-  required final int depth,
-  required final bool folder,
-  required final bool expanded,
-  required final bool selected,
+  final int depth = 0,
+  final bool folder = false,
+  final bool expanded = false,
+  final bool selected = false,
   required final VoidCallback? onOpen,
-  required final VoidCallback onToggle,
+  final VoidCallback onToggle = _noAction,
   final _RowDrag? drag,
   final ValueChanged<_RowDrag>? onDropped,
   final String? note,
+  final String? place,
   final String? kind,
   final Widget? menu,
 }) extends StatelessWidget {
@@ -20,41 +21,41 @@ class const _SourceRow({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final kind = this.kind;
+    final drag = this.drag;
     Widget row = _RowShell(
       selected: selected,
       onOpen: onOpen,
       depth: depth,
+      place: place,
+      expanded: folder ? expanded : null,
+      onToggle: onToggle,
+      kind: drag == null ? null : "Source",
+      title: name,
+      source: true,
+      icon: Stack(
+        clipBehavior: .none,
+        children: [
+          Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
+          if (drag != null)
+            Positioned(
+              right: -1,
+              bottom: -2,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: .circle,
+                  color: ws.textMuted,
+                  border: Border.all(color: ws.chrome),
+                ),
+                child: Icon(
+                  LucideIcons.arrowUpRight,
+                  size: 9,
+                  color: ws.onAccent,
+                ),
+              ),
+            ),
+        ],
+      ),
       children: [
-        SizedBox(
-          width: 12,
-          child: folder
-              ? InkButton(
-                  key: const Key('source disclosure'),
-                  label: expanded ? 'Collapse' : 'Expand',
-                  onTap: onToggle,
-                  borderRadius: .circular(WsMetrics.radius),
-                  child: Icon(
-                    expanded
-                        ? LucideIcons.chevronDown
-                        : LucideIcons.chevronRight,
-                    size: 11,
-                    color: ws.textFaint,
-                  ),
-                )
-              : null,
-        ),
-        const SizedBox(width: WsMetrics.space2),
-        SizedBox(
-          width: 18,
-          child: Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
-        ),
-        const SizedBox(width: WsMetrics.space3),
-        Expanded(
-          child: ExcludeSemantics(
-            excluding: kind != null,
-            child: OneLine(name, _rowText(context, selected: selected)),
-          ),
-        ),
         if (note case final note?)
           Flexible(
             child: ExcludeSemantics(
@@ -78,12 +79,16 @@ class const _SourceRow({
         child: row,
       );
     }
-    final drag = this.drag;
     final onDropped = this.onDropped;
-    if (drag == null || onDropped == null) return row;
+    if (drag == null || onDropped == null || place != null) return row;
     return _DropTarget(
       inside: false,
-      accepts: (dragged) => !dragged.page && dragged.id != drag.id,
+      refusal: "Nothing can go inside a Source.",
+      accepts: (dragged) =>
+          !dragged.favorite &&
+          dragged.area == drag.area &&
+          dragged.kind == .source &&
+          dragged.id != drag.id,
       onDropped: onDropped,
       child: Draggable<_RowDrag>(
         data: drag,
@@ -101,6 +106,10 @@ class const _RepositorySourceRow({
   required final SessionState? sessions,
   required final String area,
   required final BridgeSource source,
+  required final List<RowAction> moves,
+  required final _RowDrag drag,
+  required final ValueChanged<_RowDrag> onDropped,
+  required final String? place,
   required final int depth,
   required final bool expanded,
   required final VoidCallback onToggle,
@@ -144,6 +153,7 @@ class _RepositorySourceRowState() extends State<_RepositorySourceRow> {
     final open = OpenPage.ofSource(widget.area, source.id, source.kind);
     final hosts = _hosts;
     return [
+      ...widget.moves,
       RowAction('Refresh', () {
         widget.state.reread(source.id);
         unawaited(widget.state.repositoryLists.refresh(source.id));
@@ -203,16 +213,24 @@ class _RepositorySourceRowState() extends State<_RepositorySourceRow> {
       if (shown && _hosts == null) unawaited(_load());
       return _SourceRow(
         name: widget.source.name,
+        drag: widget.drag,
+        onDropped: widget.onDropped,
+        place: widget.place,
         icon: LucideIcons.folderGit,
         depth: widget.depth,
-        folder: true,
+        folder: widget.place == null,
         expanded: widget.expanded,
-        selected: false,
         note: widget.state.repositoryLists.stuck(widget.source.id)
             ? 'Can’t refresh'
             : null,
         kind: 'GitHub repository',
-        onOpen: widget.onToggle,
+        onOpen: widget.place == null
+            ? widget.onToggle
+            : () => widget.state.open.value = OpenPage.ofSource(
+                widget.area,
+                widget.source.id,
+                widget.source.kind,
+              ),
         onToggle: widget.onToggle,
         menu: menu,
       );
@@ -235,10 +253,7 @@ List<Widget> repositoryListRows({
       name: sourceListName(list),
       icon: sourceListIcon(list),
       depth: depth,
-      folder: false,
-      expanded: false,
       selected: opened?.source == source.id && opened?.list == list,
       onOpen: () => open(.repository(area, source.id, list)),
-      onToggle: () {},
     ),
 ];

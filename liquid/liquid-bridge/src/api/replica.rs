@@ -15,7 +15,7 @@ use crate::frb_generated::StreamSink;
 use crate::given::given;
 use crate::keys::REPLICA_KEYS;
 use crate::message::message;
-use crate::mirror::{Mirror, applied};
+use crate::mirror::{Mirror, applied, told};
 use crate::pieces::Pieces;
 use crate::state::Inner;
 use crate::stream::attach_results;
@@ -96,6 +96,19 @@ impl LiquidWorkspace {
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
         if mutation.kind == BridgeMutationKind::LinkRow {
             return self.link_row(&mutation).map(Mirror::mirror);
+        }
+        if let Some(named) = &mutation.named {
+            let change = mutation.to_core()?;
+            return self
+                .change_maybe(|workspace, owner| {
+                    let request = liquid_core::Request {
+                        actor: owner.clone(),
+                        origin: liquid_core::Origin::Ui,
+                        mutation: change,
+                    };
+                    workspace.apply_named(request, named).map(Some)
+                })
+                .map(told);
         }
         let edits = mutation.kind == BridgeMutationKind::EditSection;
         match self.mutate(mutation.to_core()?) {
@@ -189,6 +202,14 @@ impl LiquidWorkspace {
 
     pub fn remember(&self, key: String, value: Option<String>) -> Result<(), String> {
         self.ask(|workspace| workspace.remember(&key, value.as_deref()))
+    }
+
+    pub fn favorites(&self) -> Result<Vec<String>, String> {
+        self.ask(|workspace| workspace.favorites())
+    }
+
+    pub fn keep_favorite(&self, id: String, value: Option<String>) -> Result<(), String> {
+        self.ask(|workspace| workspace.keep_favorite(id, value))
     }
 
     pub fn day_began(&self) -> Result<(), String> {

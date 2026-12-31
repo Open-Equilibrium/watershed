@@ -42,8 +42,10 @@ void main() {
     kit.core.applied.clear();
   }
 
-  Future<void> add(WidgetTester tester) =>
-      tap(tester, inside(heading, find.byTooltip('New Page')));
+  Future<void> add(WidgetTester tester) async {
+    await tap(tester, inside(heading, find.byTooltip('Add to Area')));
+    await tap(tester, find.byKey(const Key('new page')));
+  }
 
   testWidgets('a Source takes over the tab of a stored Page that is empty, and '
       'the Page stays in the Area', (tester) async {

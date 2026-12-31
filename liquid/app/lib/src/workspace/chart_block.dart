@@ -196,7 +196,11 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       setState(
         () => _sources = [
           for (final table in tables)
-            ChartSourceChoice(table.name, 'Table', table: table.id),
+            ChartSourceChoice(
+              table.name,
+              'Table · ${_state.tablePath(table)}',
+              table: table.id,
+            ),
           for (final (page, view) in views)
             if (view.kind == .calculation)
               ChartSourceChoice(

@@ -162,20 +162,24 @@ extension _SentenceEditing on _AutomationEditorState {
     String? table,
     ValueChanged<String> pick, {
     bool reference = true,
-  }) => Token(
-    name: name,
-    label: table == null ? 'a Table' : tableName(_state, table),
-    reference: reference,
-    danger: table != null && _state.tables.value.byId(table) == null,
-    choices: _choices(
-      _state.tables.value.where(
-        (known) => known.template == _automation?.template,
+  }) {
+    final tables = _state.tables.value.where(
+      (known) => known.template == _automation?.template,
+    );
+    return Token(
+      name: name,
+      label: table == null ? 'a Table' : tableName(_state, table),
+      reference: reference,
+      danger: table != null && _state.tables.value.byId(table) == null,
+      choices: _choices(
+        tables,
+        (known) => (titled(known.name), known.id),
+        table,
+        (known) => pick(known.id),
       ),
-      (known) => (titled(known.name), known.id),
-      table,
-      (known) => pick(known.id),
-    ),
-  );
+      means: tables.map(_state.tablePath).toList(),
+    );
+  }
 
   Token _fieldToken(
     String name,

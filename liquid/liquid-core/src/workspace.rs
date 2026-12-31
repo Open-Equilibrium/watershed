@@ -15,7 +15,7 @@ use crate::order::Order;
 use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
-use crate::store::{Store, Write};
+use crate::store::{KeptKind, Store, Write};
 use crate::typing::{Held, Typing};
 use crate::workspace_commit::holds_large_change;
 use crate::zone::Moment;
@@ -393,6 +393,19 @@ impl<S: Store> Workspace<S> {
             return Err(Error::TooLong);
         }
         self.store.remember(key, value, MAX_DEVICE_VALUES)
+    }
+
+    pub fn favorites(&mut self) -> Result<Vec<String>, Error> {
+        let kept = self.store.kept_under(KeptKind::Favorite, "")?;
+        Ok(kept.into_iter().map(|(_, value)| value).collect())
+    }
+
+    pub fn keep_favorite(&mut self, id: String, value: Option<String>) -> Result<(), Error> {
+        self.store.migrate(&[Write::Keep {
+            kind: KeptKind::Favorite,
+            id,
+            value,
+        }])
     }
 
     pub(crate) fn table_name(&mut self, table: &BlockId) -> Result<Option<String>, Error> {

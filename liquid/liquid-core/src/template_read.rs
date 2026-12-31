@@ -292,7 +292,7 @@ impl<S: Store> Workspace<S> {
         let mut shown = Vec::new();
         let mut ids = Vec::new();
         for page in pages {
-            shown.push(self.views(page, 0, usize::MAX)?);
+            shown.push(self.copyable_views(page)?);
             ids.push(PageId::new()?);
         }
         Ok(self.read_plan(&plan, shown, threads, &ids)?.outside)
@@ -310,7 +310,7 @@ impl<S: Store> Workspace<S> {
         let plan = self.plan(root, with, becomes, &mut nodes)?;
         let mut shown = Vec::new();
         for page in &plan.pages {
-            shown.push(self.views(page, 0, usize::MAX)?);
+            shown.push(self.copyable_views(page)?);
         }
         Ok((plan, shown))
     }
@@ -352,7 +352,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn read_page(&mut self, page: &PageId, id: &PageId) -> Result<Definition, Error> {
-        let shown = vec![self.views(page, 0, usize::MAX)?];
+        let shown = vec![self.copyable_views(page)?];
         let plan = Plan::alone(vec![page.clone()], Copied::default());
         self.read_plan(&plan, shown, Threads::Kept, std::slice::from_ref(id))
     }
@@ -504,7 +504,7 @@ impl<S: Store> Workspace<S> {
     fn bring(&mut self, group: &mut Group, node: &Node, names: &mut Names) -> Result<(), Error> {
         for page in &node.pages {
             names.set(page.as_str(), PageId::new()?.as_str());
-            group.shown.push(self.views(page, 0, usize::MAX)?);
+            group.shown.push(self.copyable_views(page)?);
             group.pages.push(page.clone());
             group.brought.insert(page.clone(), node.root.clone());
         }
@@ -668,10 +668,21 @@ impl<S: Store> Workspace<S> {
         let mut shown = Vec::new();
         for row in rows {
             let page = self.row_page(table, &row)?;
-            let views = self.views(&page, 0, usize::MAX)?;
+            let views = self.copyable_views(&page)?;
             shown.push(RowShown { row, page, views });
         }
         Ok(shown)
+    }
+
+    pub(crate) fn copyable_views(&mut self, page: &PageId) -> Result<Vec<View>, Error> {
+        let mut views = self.views(page, 0, usize::MAX)?;
+        let doc = self.doc(&Document::Workspace)?;
+        views.retain(|v| {
+            v.kind != BlockKind::Database
+                || v.joined.is_some()
+                || model::shown(doc, model::TABLES, v.block.as_str()).is_some()
+        });
+        Ok(views)
     }
 
     pub(crate) fn page_part(

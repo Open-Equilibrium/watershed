@@ -39,6 +39,24 @@ Future<bool> storeAreaName(
   }
 }
 
+Future<void> renameTable(
+  BuildContext context,
+  WorkspaceState state,
+  BridgeTable table,
+) async {
+  final name = (await _askName(
+    context,
+    state,
+    'Rename Table',
+    table.name,
+  ))?.trim();
+  if (name != null && name.isNotEmpty && name != table.name) {
+    state
+        .apply(mutation(.renameDatabase, block: table.id, text: name))
+        .ignore();
+  }
+}
+
 Future<void> renamePage(
   BuildContext context,
   WorkspaceState state,

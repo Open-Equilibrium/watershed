@@ -35,6 +35,8 @@ flutter_rust_bridge = "=2.13.0"
 # Never called directly: named beside automerge, it is taken before the patch below, which would otherwise shut out the published hexane under it (ADR-0409).
 hexane = { path = "liquid/hexane", version = "=1.0.0-alpha.6.1" }
 getrandom = { version = "=0.4.4", default-features = false, features = ["std"] }
+icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
+ignore = "=0.4.35"
 jiff = "=1.1.1"
 # write-fonts takes CFF curves as kurbo paths; App fonts are rebuilt only in the App worker.
 kurbo = { version = "=0.13.2", default-features = false }

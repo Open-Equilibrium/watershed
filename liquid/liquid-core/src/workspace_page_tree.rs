@@ -54,12 +54,7 @@ impl<S: Store> Workspace<S> {
             written.index.extend(self.uncommented(id)?);
         }
         self.delete_template_automations(&pages, &mut written)?;
-        for table in self.every_table()? {
-            let own = table.template.is_some_and(|own| pages.contains(&own));
-            if own && self.table_name(&table.id)?.is_some() {
-                written.absorb(self.write_delete_table(&table.id)?);
-            }
-        }
+        self.delete_under(&area, &pages, &mut written)?;
         self.template_deleted(&templates, &mut written)?;
         for key in from_liquid {
             if self.changed_template(&key)?.is_none() {
@@ -105,7 +100,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         parent: Option<&PageId>,
-        place: Place<&PageId>,
+        place: Place<&crate::LibraryItem>,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
         if let Some(parent) = parent {
@@ -117,10 +112,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let from = self.template_of(page)?;
-        let to = match parent {
-            Some(parent) => self.template_of(parent)?,
-            None => None,
-        };
+        let to = self.template_above(parent)?;
         if from.as_ref() == Some(page) {
             let doc = self.doc(&Document::Area(area.clone()))?;
             let under = model::page(doc, page.as_str()).and_then(|entry| entry.parent);
@@ -133,7 +125,9 @@ impl<S: Store> Workspace<S> {
                 ..Copied::default()
             };
             let pages = self.pages_copied(page, &below)?;
-            let outside = self.outside(&pages, &below, Threads::Kept)?;
+            let mut outside = self.outside(&pages, &below, Threads::Kept)?;
+            let placed = self.under_pages(&area, &pages.into_iter().collect())?;
+            outside.extend(placed.iter().map(ToString::to_string));
             if self.all_stay_in_template(&outside, to.as_ref()).is_err() {
                 return Err(Error::Refused(
                     "this Page or one below it uses a Table of its template".into(),
@@ -143,7 +137,13 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&Document::Area(area.clone()))?;
         let map = model::top(doc, PAGES)?;
         let parent = parent.map(PageId::as_str);
-        model::move_under(doc, &map, page.as_str(), parent, place.map(PageId::as_str))?;
+        model::move_under(
+            doc,
+            &map,
+            page.as_str(),
+            parent,
+            place.map(crate::LibraryItem::id),
+        )?;
         Ok(Written::pages(&area))
     }
 

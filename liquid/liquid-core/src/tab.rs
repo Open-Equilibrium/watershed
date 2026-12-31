@@ -391,6 +391,22 @@ pub(crate) fn start(
     write(doc, &entry, None, setup)
 }
 
+pub(crate) fn inherit(doc: &mut AutoCommit, entry: &ObjId, tabs: &[Tab]) -> Result<(), Error> {
+    let map = begin(doc, entry)?;
+    for old in model::sorted_in(doc, &map) {
+        let held = model::live_in(doc, &map, &old.id).ok_or(Error::NotFound)?;
+        model::mark_deleted(doc, &held)?;
+    }
+    let mut previous = None;
+    for tab in tabs {
+        let sort = crate::sort_key::between(previous.as_deref(), None)?;
+        let held = model::insert_in(doc, &map, tab.id.as_str(), &[(SORT, &sort)])?;
+        write(doc, &held, None, &tab.setup)?;
+        previous = Some(sort);
+    }
+    Ok(())
+}
+
 pub(crate) fn keep(doc: &mut AutoCommit, view: &ObjId, id: &str) -> Result<(), Error> {
     if model::child(doc, view, TABS).is_some_and(|tabs| !model::sorted_in(doc, &tabs).is_empty()) {
         return Ok(());

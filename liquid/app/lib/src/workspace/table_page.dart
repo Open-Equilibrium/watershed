@@ -14,14 +14,15 @@ import 'import_files.dart';
 import 'lookup.dart';
 import 'moved_rows.dart' show staysBehindText;
 import 'page_icon.dart';
+import 'page_delete.dart';
 import 'page_template.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
 import 'table_export_dialog.dart';
-import 'table_tabs.dart';
 import 'roles.dart' show ProtectedMark, protectTable;
 import 'table_view_parts.dart';
+import 'template_lines.dart';
 import 'workspace_state.dart';
 
 class const TablePage({
@@ -39,7 +40,9 @@ class const TablePage({
 typedef _Shown = ({String area, String page, String pageTitle, String title});
 
 class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
-  late final _views = PageViews(widget.state, '');
+  late var _views = PageViews(widget.state, '');
+  BridgeView? _opened;
+  StreamSubscription<BridgeChange>? _parent;
   var _titleHovered = false;
   @override
   WorkspaceState get nameOwner => widget.state;
@@ -78,6 +81,7 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
   void _tablesChanged() {
     if (!mounted) return;
     showName();
+    unawaited(_readShown());
     setState(() {});
   }
 
@@ -86,6 +90,10 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
     try {
       await widget.state.pageWork(widget.table)?.catchError((_) {});
       if (!mounted) return;
+      final database = await widget.state.read(
+        query(.database, block: widget.table),
+      );
+      if (!mounted || read != _reads || database.database == null) return;
       final answer = await widget.state.read(
         query(.tableViews, block: widget.table),
       );
@@ -100,11 +108,21 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
           title: at.title,
         ));
       }
-      final database = await widget.state.read(
-        query(.database, block: widget.table),
-      );
       if (!mounted || read != _reads) return;
+      final page = answer.follows.firstOrNull?.page ?? '';
+      if (_views.page != page) {
+        unawaited(_parent?.cancel());
+        _views.dispose();
+        _views = PageViews(widget.state, page);
+        _parent = page.isEmpty
+            ? null
+            : follow(widget.state.workspace, answer.follows.single).listen(
+                (_) => unawaited(_readShown()),
+                onError: widget.state.readFailed,
+              );
+      }
       setState(() {
+        _opened = answer.views.single;
         _shown = shown;
         _pageTemplate = database.database?.pageTemplate;
       });
@@ -146,64 +164,18 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
     await widget.state.purge('the earlier versions', table: widget.table);
   }
 
-  Future<({int rows, int pages, List<BridgeDependent> dependents})>
-  _counts() async {
-    final dependents = await widget.state.read(
-      query(.tableDependents, block: widget.table),
-    );
-    return (
-      rows: (await widget.state.read(
-        query(.rows, block: widget.table, limit: 0),
-      )).count,
-      pages: dependents.count,
-      dependents: dependents.dependents,
-    );
-  }
-
-  String _going(int rows, int pages) => switch (pages) {
-    0 => 'Its ${rowCount(rows)} go with it',
-    _ => 'Its ${rowCount(rows)} go with it, $pages of them with a Page',
-  };
-
-  Future<void> _delete() async {
-    final title = 'Delete the Table “${titled(_table?.name ?? '')}”?';
-    final pages = {for (final shown in _shown) titled(shown.pageTitle)};
-    final views = _shown.length;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => LoadedDialog(
-        onError: widget.state.readFailed,
-        title: title,
-        load: _counts(),
-        builder: (_, counts) => DangerDialog(
-          title: title,
-          action: 'Delete Table',
-          children: [
-            Text(
-              views == 0
-                  ? '${_going(counts.rows, counts.pages)}.'
-                  : '${_going(counts.rows, counts.pages)}, and so do its '
-                        '$views ${views == 1 ? 'View' : 'Views'} on '
-                        '${_list(pages.toList())}.',
-              style: DangerDialog.text(context),
-            ),
-            if (counts.dependents.isNotEmpty) DependentsList(counts.dependents),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    await widget.state.deleteTable(widget.table);
-  }
-
   @override
   void dispose() {
     widget.state.tables.removeListener(_tablesChanged);
     unawaited(_followed?.cancel());
+    unawaited(_parent?.cancel());
     _nameHint.dispose();
     _views.dispose();
     super.dispose();
   }
+
+  String? _template(BridgeTable table) =>
+      widget.state.templates.around(table.area, table.template).lastOrNull;
 
   Widget _titleBlock(BridgeTable table) {
     final ws = context.ws;
@@ -295,6 +267,26 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                   : Column(
                       crossAxisAlignment: .stretch,
                       children: [
+                        if (_template(table) case final template?)
+                          TemplatePartLine(
+                            state: widget.state,
+                            area: table.area,
+                            template: template,
+                            open: table.id,
+                            what: 'Table',
+                          ),
+                        ListenableBuilder(
+                          listenable: .merge([
+                            widget.state.areas,
+                            widget.state.pages(table.area),
+                            widget.state.rowPages,
+                          ]),
+                          builder: (context, _) => OneLine(
+                            '${widget.state.tablePath(table)} › ${titled(table.name)}',
+                            smallStyle(context.ws.textMuted),
+                          ),
+                        ),
+                        const SizedBox(height: WsMetrics.space3),
                         Row(
                           crossAxisAlignment: .start,
                           children: [
@@ -368,7 +360,18 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                                   'Delete earlier versions…',
                                   () => unawaited(_purge()),
                                 ),
-                                (LucideIcons.trash, 'Delete Table…', _delete),
+                                if (table.app == null)
+                                  (
+                                    LucideIcons.trash,
+                                    'Delete Table…',
+                                    () => unawaited(
+                                      deleteTableAsked(
+                                        context,
+                                        widget.state,
+                                        table,
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                           ],
@@ -383,24 +386,20 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                           ),
                           const SizedBox(height: WsMetrics.space4),
                         ],
-                        TableBlock(
-                          views: _views,
-                          fullPage: true,
-                          row: widget.row,
-                          rowReveal: widget.rowReveal,
-                          view: BridgeView(
-                            id: 'table ${widget.table}',
-                            block: widget.table,
-                            title: table.name,
-                            kind: .database,
-                            tabs: [
-                              copiedTab(
-                                tabOfLayout(.table),
-                                filters: [?widget.filter],
-                              ),
-                            ],
+                        if (_opened case final opened?)
+                          TableBlock(
+                            key: ValueKey((
+                              _views.page,
+                              opened.id,
+                              widget.filter,
+                            )),
+                            linkedFilter: widget.filter,
+                            views: _views,
+                            fullPage: true,
+                            row: widget.row,
+                            rowReveal: widget.rowReveal,
+                            view: opened,
                           ),
-                        ),
                       ],
                     ),
             ),
@@ -411,12 +410,6 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
   }
 }
 
-String _list(List<String> names) => switch (names) {
-  [] => '',
-  [final one] => one,
-  [...final rest, final last] => '${rest.join(', ')} and $last',
-};
-
 class const _ShownIn({
   required final List<_Shown> shown,
   required final void Function(_Shown shown) onOpen,
@@ -424,45 +417,17 @@ class const _ShownIn({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Container(
+    return Wrap(
       key: const Key('shown in'),
-      padding: const .all(WsMetrics.space2),
-      decoration: roundedBox(ws.subtle),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Padding(
-            padding: const .symmetric(
-              horizontal: WsMetrics.space2,
-              vertical: WsMetrics.space1,
-            ),
-            child: Text('Shown in', style: smallStyle(ws.textFaint)),
+      spacing: WsMetrics.space2,
+      children: [
+        Text('Shown on', style: smallStyle(ws.textFaint)),
+        for (final at in {for (final view in shown) view.page: view}.values)
+          InkButton(
+            onTap: () => onOpen(at),
+            child: OneLine(titled(at.pageTitle), smallStyle(ws.text)),
           ),
-          for (final at in shown)
-            InkButton(
-              borderRadius: .circular(WsMetrics.radius),
-              onTap: () => onOpen(at),
-              child: Container(
-                height: 32,
-                padding: const .symmetric(horizontal: WsMetrics.space2),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OneLine(titled(at.title), compactStyle(ws.text)),
-                    ),
-                    const SizedBox(width: WsMetrics.space3),
-                    Flexible(
-                      child: OneLine(
-                        titled(at.pageTitle),
-                        smallStyle(ws.textFaint),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

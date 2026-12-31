@@ -110,7 +110,7 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     assert_eq!(one.unwrap()[0].row, rows[1]);
     let one = space.row_ids(query!(Rows, block = &table, row = &rows[1]));
     assert_eq!(one.unwrap().len(), 1);
-    space.remove_rows(whole()).unwrap();
+    space.remove_rows(whole(), vec![]).unwrap();
     assert_eq!(ids(), before[3..]);
 }
 
@@ -203,7 +203,9 @@ fn a_call_about_cells_ends_typing_first() {
         ("dependents", &|| {
             assert!(space.rows_dependents(whole()).unwrap().is_empty());
         }),
-        ("delete rows", &|| drop(space.remove_rows(whole()).unwrap())),
+        ("delete rows", &|| {
+            drop(space.remove_rows(whole(), vec![]).unwrap())
+        }),
     ];
     each_ends_typing(&space, &calls);
 

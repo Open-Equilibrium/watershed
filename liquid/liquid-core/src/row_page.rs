@@ -218,19 +218,37 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
     ) -> Result<Vec<Dependent>, Error> {
+        let change = Mutation::RemoveRow {
+            block: table.clone(),
+            row: row.clone(),
+        };
         let page = self.row_page(table, row)?;
+        self.lost_with(&change, &[page])
+    }
+
+    pub(crate) fn lost_with(
+        &mut self,
+        change: &Mutation,
+        pages: &[PageId],
+    ) -> Result<Vec<Dependent>, Error> {
+        let mut found = Vec::new();
+        for taken in self.tables_taken(change)? {
+            let name = self.table_name(&taken)?;
+            found.extend(name.map(|name| Dependent::Table(taken, name)));
+        }
         let mut users = Vec::new();
-        for view in self.views(&page, 0, usize::MAX)? {
-            if view.kind == BlockKind::Chart {
-                users.extend(chart::users(self, &page, &view.block)?);
+        for page in pages {
+            for view in self.views(page, 0, usize::MAX)? {
+                if view.kind == BlockKind::Chart {
+                    users.extend(chart::users(self, page, &view.block)?);
+                }
             }
         }
         users.sort();
         users.dedup();
-        let mut found = Vec::new();
         for user in users {
             let name = match user {
-                Used::Block(reader, _) if reader == page => continue,
+                Used::Block(reader, _) if pages.contains(&reader) => continue,
                 Used::Block(reader, block) => self
                     .views(&reader, 0, usize::MAX)?
                     .into_iter()
@@ -507,7 +525,16 @@ impl<S: Store> Workspace<S> {
             let Some((table, row)) = self.row_of(&page)? else {
                 continue;
             };
-            let holds = self.holds_content(&page)?;
+            let holds = self.holds_content(&page)?
+                || match self
+                    .live_table_area(&table)
+                    .and_then(|area| self.under_pages(&area, &HashSet::from([page.clone()])))
+                {
+                    Ok(placed) => !placed.is_empty(),
+                    Err(Error::NotFound) => false,
+                    Err(Error::Document(_) | Error::Storage(_)) => continue,
+                    Err(error) => return Err(error),
+                };
             let (doc, index) = match self.database_index(&table) {
                 Ok(found) => found,
                 Err(Error::NotFound) => continue,

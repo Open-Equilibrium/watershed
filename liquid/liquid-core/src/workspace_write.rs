@@ -25,6 +25,15 @@ fn checked_icon(icon: &str) -> Result<&str, Error> {
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn write(&mut self, mutation: &Mutation, by_person: bool) -> Result<Written, Error> {
+        self.write_for(mutation, by_person, None)
+    }
+
+    pub(crate) fn write_for(
+        &mut self,
+        mutation: &Mutation,
+        by_person: bool,
+        actor: Option<&crate::Actor>,
+    ) -> Result<Written, Error> {
         self.refuse_outside_view(mutation)?;
         match mutation {
             Mutation::CreateArea { name, id } => self.write_create_area(name, id.as_ref()),
@@ -542,7 +551,15 @@ impl<S: Store> Workspace<S> {
                 let drags = (mutation.regrouped(), by_person);
                 self.write_move_view_row(page, view, (block, row), place, drags)
             }
-            Mutation::DeleteTable { block } => self.write_delete_table(block),
+            Mutation::DeleteTable { block } => {
+                self.independent_table(block)?;
+                self.write_delete_table(block)
+            }
+            Mutation::MoveTable {
+                block,
+                parent,
+                place,
+            } => self.write_move_table(block, parent.as_ref(), place.as_ref()),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {
                 self.write_table_field(block, ICON, checked_icon(icon)?)
@@ -552,11 +569,10 @@ impl<S: Store> Workspace<S> {
             }
             Mutation::AddFields { block, fields } => self.write_add_fields(block, fields),
             Mutation::SetTab {
-                page,
-                view,
+                target,
                 tab,
                 change,
-            } => self.write_set_tab(page, view, tab, change),
+            } => self.write_set_tab(target, tab, change),
             Mutation::SetPageTemplate { block, template } => {
                 self.write_page_template(block, template.as_ref())
             }
@@ -792,9 +808,9 @@ impl<S: Store> Workspace<S> {
                 value,
             } => self.write_set_cell(block, row, field, value, by_person),
             Mutation::SetFirstCell { .. } => Err(Error::WrongKind),
-            Mutation::RemoveView { page, view } => self.write_remove_views(page, view, view),
+            Mutation::RemoveView { page, view } => self.write_remove_views(page, view, view, actor),
             Mutation::RemoveViews { page, first, last } => {
-                self.write_remove_views(page, first, last)
+                self.write_remove_views(page, first, last, actor)
             }
             Mutation::SetTile { page, view, tile } => self.write_tile(page, view, *tile),
             Mutation::MoveViews {
@@ -804,20 +820,14 @@ impl<S: Store> Workspace<S> {
                 after,
             } => self.write_move_views(page, first, last, after.as_ref()),
             Mutation::AddTab {
-                page,
-                view,
+                target,
                 after,
                 setup,
-            } => self.write_add_tab(page, view, after.as_ref(), setup),
-            Mutation::MoveTab {
-                page,
-                view,
-                tab,
-                after,
-            } => self.write_tabs(page, view, |doc, entry| {
+            } => self.write_add_tab(target, after.as_ref(), setup),
+            Mutation::MoveTab { target, tab, after } => self.edit_tabs(target, |doc, entry| {
                 tab::move_after(doc, entry, tab, after.as_ref()).map(|()| None)
             }),
-            Mutation::RemoveTab { page, view, tab } => self.write_tabs(page, view, |doc, entry| {
+            Mutation::RemoveTab { target, tab } => self.edit_tabs(target, |doc, entry| {
                 tab::remove(doc, entry, tab).map(|()| None)
             }),
             Mutation::CreateAutomation { setup } => self.write_create_automation(setup),

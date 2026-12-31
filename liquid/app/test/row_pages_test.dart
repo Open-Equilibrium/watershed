@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/section.dart' show BridgeMark;
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
@@ -347,10 +348,24 @@ void _elsewhere() {
   ) async {
     final kit = TicketKit();
     await kit.showTickets(tester, written: {'t1': 'Steps to see it'});
+    await kit.workspace.rename(kit.page, 'Support');
+    await kit.workspace.apply(
+      mutation(.addDatabaseBlock, page: kit.pageOf('t1'), text: 'Checklist'),
+    );
+    await tester.pumpAndSettle();
+    final tree = find.byType(Explorer);
+    await tap(tester, inside(tree, find.byKey(const Key('disclosure'))));
+    expectNone(inside(tree, find.text('Checklist')));
+    final filter = inside(tree, find.text('Tables'));
+    await tap(tester, filter);
+    expectOne(inside(tree, find.text('Checklist')));
+    expectOne(inside(tree, find.text('Support › Tickets › CSV export breaks')));
+    await tap(tester, filter);
     kit.workspace.openTable(kit.tickets);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
+    expectTextWith('Checklist goes with it');
     expectTextWith('Its 2 rows go with it, 1 of them with a Page');
   });
 

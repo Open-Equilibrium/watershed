@@ -32,11 +32,14 @@ void main() {
     await tap(tester, find.text(kind).last);
   }
 
+  Finder expensesChoice() =>
+      find.text('Expenses · Table · ${kit.core.areas.single.name} › Untitled');
+
   Future<void> ofExpenses(WidgetTester tester) async {
     await kit.show(tester, [TablePart(expenses), ChartPart(barCount)]);
     await tap(tester, find.byKey(const Key('chart data')));
     await tap(tester, find.byKey(const Key('chart Rows from')));
-    await tap(tester, find.text('Expenses · Table').last);
+    await tap(tester, expensesChoice().last);
   }
 
   Future<void> choose(WidgetTester tester, String field, String choice) async {
@@ -93,7 +96,7 @@ void main() {
     await tap(tester, find.byKey(const Key('chart data')));
     expectOne(inPanel(find.text('Used by')));
     await tap(tester, find.byKey(const Key('chart Rows from')));
-    await tap(tester, find.text('Expenses · Table'));
+    await tap(tester, expensesChoice());
     final table = kit.views.first.block;
     expect(lastSet().table, table);
     expect(inPanel(find.text('Table')), findsWidgets, reason: 'Uses');
@@ -148,7 +151,7 @@ void main() {
     await kit.show(tester, [TablePart(expenses), const ChartPart(barCount)]);
     await tap(tester, find.byKey(const Key('chart data')));
     await tap(tester, find.byKey(const Key('chart Rows from')));
-    await tap(tester, find.text('Expenses · Table').last);
+    await tap(tester, expensesChoice().last);
     final gate = kit.core.gate = Completer();
     await tap(tester, find.byKey(const Key('chart Group by')));
     await tap(tester, find.text('Category').last);

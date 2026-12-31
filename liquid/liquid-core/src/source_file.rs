@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 
 use crate::csv_file::{Records, decode};
+use crate::source_listing::Rules;
 use crate::{Error, FieldId, MAX_FIELDS};
 
 pub const MAX_SOURCE_FILE: u64 = 50 * 1024 * 1024;
@@ -31,6 +32,12 @@ pub struct SourceFileEntry {
     pub folder: bool,
     pub size: u64,
     pub modified: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderEntries {
+    pub entries: Vec<SourceFileEntry>,
+    pub ignored: Vec<SourceFileEntry>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -275,7 +282,7 @@ fn missing(_: std::io::Error) -> Error {
     Error::NotFound
 }
 
-fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
+pub(crate) fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
     #[cfg(test)]
     count(0);
     let mut options = std::fs::OpenOptions::new();
@@ -325,9 +332,9 @@ fn shown(path: &Path) -> Result<Shown, Error> {
     })
 }
 
-fn within(root: &Path, inside: &str) -> Result<PathBuf, Error> {
+fn within(root: &Path, inside: &str) -> Result<(PathBuf, Rules), Error> {
     if inside.is_empty() {
-        return Ok(root.to_path_buf());
+        return Ok((root.to_path_buf(), Rules::default().in_folder(root)));
     }
     let relative = Path::new(inside);
     let plain = |component| matches!(component, Component::Normal(_));
@@ -336,41 +343,47 @@ fn within(root: &Path, inside: &str) -> Result<PathBuf, Error> {
     }
     let base = root.canonicalize().map_err(missing)?;
     let path = base.join(relative).canonicalize().map_err(missing)?;
-    if !path.starts_with(&base) {
-        return Err(Error::NotFound);
+    let resolved = path.strip_prefix(&base).map_err(|_| Error::NotFound)?;
+    let rules = Rules::along(&base, resolved)?;
+    if resolved != relative {
+        Rules::along(&base, relative)?;
     }
-    Ok(path)
+    Ok((path, rules))
 }
 
-pub fn list_source(root: &Path, inside: &str) -> Result<Vec<SourceFileEntry>, Error> {
-    let folder = within(root, inside)?;
-    let mut listed = Vec::new();
+pub fn list_source(root: &Path, inside: &str) -> Result<FolderEntries, Error> {
+    let (folder, rules) = within(root, inside)?;
+    let mut listed = FolderEntries::default();
     for item in std::fs::read_dir(&folder).map_err(missing)? {
         let Ok(item) = item else { continue };
         let name = item.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
-        }
         let Ok(metadata) = item.metadata() else {
             continue;
         };
-        listed.push(SourceFileEntry {
+        let ignored = name != ".git" && rules.leave_out(&item.path(), metadata.is_dir());
+        if name.starts_with('.') && !ignored {
+            continue;
+        }
+        let into = if ignored {
+            &mut listed.ignored
+        } else {
+            &mut listed.entries
+        };
+        into.push(SourceFileEntry {
             folder: metadata.is_dir(),
             size: if metadata.is_dir() { 0 } else { metadata.len() },
             modified: modified(&metadata),
             name,
         });
     }
-    listed.sort_by(|a, b| {
-        b.folder
-            .cmp(&a.folder)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
+    for part in [&mut listed.entries, &mut listed.ignored] {
+        part.sort_by_cached_key(|entry| (!entry.folder, entry.name.to_lowercase()));
+    }
     Ok(listed)
 }
 
 pub fn read_source(root: &Path, inside: &str) -> Result<SourceFile, Error> {
-    let path = within(root, inside)?;
+    let (path, _) = within(root, inside)?;
     let metadata = std::fs::metadata(&path).map_err(missing)?;
     if !metadata.is_file() {
         return Err(Error::WrongKind);

@@ -139,6 +139,7 @@ pub enum BridgeMutationKind {
     LeaveAutomationsOff,
     DeletePage,
     MovePage,
+    MoveTable,
     CopyBlock,
     BindAppConnection,
     UnbindAppConnection,
@@ -177,6 +178,7 @@ pub enum BridgeTextStyle {
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeMutation {
+    pub named: Option<Vec<String>>,
     pub kind: BridgeMutationKind,
     pub area: Option<String>,
     pub page: Option<String>,
@@ -293,6 +295,8 @@ pub enum BridgeQueryKind {
     Formulas,
     BlockMarkdown,
     TableDependents,
+    Library,
+    TablesTaken,
     RowPage,
     App,
     Apps,
@@ -310,6 +314,9 @@ pub enum BridgeQueryKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeDependentKind {
+    Table,
+    Link,
+    Formula,
     Chart,
     Calculation,
     View,
@@ -318,7 +325,24 @@ pub enum BridgeDependentKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeDeletion {
+    pub pages: Vec<String>,
+    pub tables: Vec<BridgeTableLoss>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTableLoss {
+    pub id: String,
+    pub name: String,
+    pub rows: i64,
+    pub written: i64,
+    pub shown: Vec<String>,
+    pub dependents: Vec<BridgeDependent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeDependent {
+    pub table: Option<String>,
     pub kind: BridgeDependentKind,
     pub name: String,
 }
@@ -430,7 +454,15 @@ pub struct BridgeAgentGrant {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePlacement {
+    pub id: String,
+    pub parent: Option<String>,
+    pub row: Option<BridgeRowPage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTable {
+    pub app: Option<String>,
     pub id: String,
     pub area: String,
     pub name: String,
@@ -600,6 +632,9 @@ pub struct BridgeHeading {
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnswer {
+    pub deletion: Option<BridgeDeletion>,
+    #[frb(default = "const []")]
+    pub library: Vec<BridgePlacement>,
     pub formulas: Vec<BridgeComputed>,
     pub areas: Vec<BridgeArea>,
     pub pages: Vec<BridgePage>,

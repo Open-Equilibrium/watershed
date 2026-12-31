@@ -27,7 +27,7 @@ Future<FormulaReferences> loadFormulaReferences(
     for (final field in database?.fields ?? const []) {
       final name = '${table.name}.${field.name}';
       final token = '{${table.id}.${field.id}}';
-      found.add(suggestReference(name, 'Field', token));
+      found.add(suggestReference(name, state.tablePath(table), token));
       final target = field.link;
       if (field.kind != FieldKind.link || target == null) continue;
       final shown = (await state.read(query(.database, block: target)))

@@ -32,6 +32,7 @@ pub(crate) const LANGUAGE: &str = "language";
 pub(crate) const TYPE: &str = "type";
 pub(crate) const ATTACHMENT: &str = "attachment";
 pub(crate) const SIZE: &str = "size";
+pub(crate) const PLACES: &str = "tablePlaces";
 pub(crate) const TABLES: &str = "tables";
 pub(crate) const APPS: &str = "apps";
 pub(crate) const TABLE: &str = "table";
@@ -86,6 +87,7 @@ pub struct PageEntry {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableEntry {
+    pub app: Option<BlockId>,
     pub id: BlockId,
     pub area: AreaId,
     pub name: String,
@@ -431,8 +433,12 @@ pub(crate) struct Siblings {
 
 impl Siblings {
     pub(crate) fn read(doc: &AutoCommit, map: &ObjId, among: impl Fn(&Entry) -> bool) -> Self {
+        Self::collect(every(doc, map).filter(among))
+    }
+
+    fn collect(entries: impl Iterator<Item = Entry>) -> Self {
         let (mut living, mut gone) = (Vec::new(), Vec::new());
-        for entry in every(doc, map).filter(among) {
+        for entry in entries {
             match entry.is_live() {
                 true => living.push(entry),
                 false => gone.extend(entry.gone()),
@@ -561,8 +567,29 @@ pub(crate) fn revive(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
     Ok(doc.put(obj, DELETED, false)?)
 }
 
-fn siblings(doc: &AutoCommit, map: &ObjId, parent: Option<&str>) -> Siblings {
-    Siblings::read(doc, map, |entry| parent_of(doc, entry) == parent)
+fn siblings(
+    doc: &AutoCommit,
+    map: &ObjId,
+    parent: Option<&str>,
+    id: &str,
+    place: &Place<&str>,
+) -> Siblings {
+    let pages = child(doc, &ROOT, PAGES);
+    let places = child(doc, &ROOT, PLACES);
+    if pages.as_ref() != Some(map) && places.as_ref() != Some(map) {
+        return Siblings::read(doc, map, |entry| {
+            entry.id != id && parent_of(doc, entry) == parent
+        });
+    }
+    let maps = pages.iter().chain(&places);
+    let entries = maps.flat_map(|map| every(doc, map)).filter(|entry| {
+        entry.id != id
+            && (entry.get(PARENT) == parent || parent.is_none() && parent_of(doc, entry).is_none())
+    });
+    if *place == Place::Last {
+        return Siblings::collect(entries.max_by(order).into_iter());
+    }
+    Siblings::collect(entries)
 }
 
 pub(crate) fn parent_of<'a>(doc: &AutoCommit, entry: &'a Entry) -> Option<&'a str> {
@@ -602,7 +629,8 @@ pub(crate) fn insert_under(
     place: Place<&str>,
     fields: &[(&str, &str)],
 ) -> Result<ObjId, Error> {
-    let entry = insert_at(doc, map, &siblings(doc, map, parent), place, id, fields)?;
+    let siblings = siblings(doc, map, parent, id, &place);
+    let entry = insert_at(doc, map, &siblings, place, id, fields)?;
     if let Some(parent) = parent {
         doc.put(&entry, PARENT, parent)?;
     }
@@ -622,7 +650,7 @@ pub(crate) fn insert_last(
     let above = parent.map(str::to_string);
     let sort = match last.get(&above) {
         Some(key) => crate::sort_key::between(key.as_deref(), None)?,
-        None => siblings(doc, map, parent).key(Place::Last)?,
+        None => siblings(doc, map, parent, id, &Place::Last).key(Place::Last)?,
     };
     let entry = insert_in(doc, map, id, fields)?;
     doc.put(&entry, SORT, sort.as_str())?;
@@ -642,9 +670,7 @@ pub(crate) fn move_under(
     place: Place<&str>,
 ) -> Result<(), Error> {
     let entry = live_in(doc, map, id).ok_or(Error::NotFound)?;
-    let mut siblings = siblings(doc, map, parent);
-    siblings.living.retain(|known| known.id != id);
-    let sort = siblings.key(place)?;
+    let sort = siblings(doc, map, parent, id, &place).key(place)?;
     match parent {
         Some(parent) => doc.put(&entry, PARENT, parent)?,
         None if doc.get(&entry, PARENT)?.is_some() => doc.delete(&entry, PARENT)?,
@@ -682,6 +708,7 @@ pub(crate) fn tables(doc: &AutoCommit) -> Vec<TableEntry> {
         .into_iter()
         .filter(within)
         .map(|entry| TableEntry {
+            app: entry.get(crate::app::OWNING_APP).map(BlockId::stored),
             id: BlockId::stored(&entry.id),
             area: AreaId::stored(entry.get(AREA).unwrap_or_default()),
             name: entry.get(NAME).unwrap_or_default().to_string(),
@@ -715,7 +742,10 @@ pub(crate) fn any_page(doc: &AutoCommit, page: &PageId) -> Option<PageEntry> {
 }
 
 pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
-    let entries = sorted(doc, PAGES);
+    page_tree(&sorted(doc, PAGES))
+}
+
+pub(crate) fn page_tree(entries: &[Entry]) -> Vec<PageEntry> {
     let known: HashSet<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
     let parent = |entry| Entry::get(entry, PARENT).filter(|parent| known.contains(parent));
     let entries = entries.iter().map(|entry| page_of(entry, parent(entry)));

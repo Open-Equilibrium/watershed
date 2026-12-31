@@ -517,7 +517,7 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
 }
 
 #[test]
-fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
+fn deleting_a_table_leaves_its_view_on_another_page_until_removed() {
     let space = Space::new("table-views");
     let (page, area) = (&space.page, &space.area);
     let table = space.table("Expenses");
@@ -585,8 +585,10 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
     assert_eq!(tables().len(), 3);
     space.make(mutation!(DeleteTable, block = &table));
     assert_eq!(tables().len(), 2);
-    assert!(space.views().iter().all(|view| view.block != table));
+    assert_eq!(shown(&space, &table).id, views[0]);
     assert_eq!(space.find(query!(Views, page = &review)).count, 2);
+    space.make(mutation!(RemoveView, page = &space.page, view = &views[0]));
+    assert!(space.views().iter().all(|view| view.block != table));
 }
 
 #[test]

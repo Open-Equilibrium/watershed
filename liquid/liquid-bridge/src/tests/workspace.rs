@@ -48,6 +48,7 @@ pub(super) fn open_keyed(name: &str, keys: &Memory) -> (Folder, LiquidWorkspace)
 
 pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
     BridgeMutation {
+        named: None,
         id: None,
         kind,
         address: None,

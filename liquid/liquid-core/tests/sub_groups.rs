@@ -92,8 +92,7 @@ impl Board {
         let mut now = was.clone();
         change(&mut now);
         let set = Mutation::SetTab {
-            page: self.page.clone(),
-            view: self.view.clone(),
+            target: (self.page.clone(), self.view.clone()).into(),
             tab: self.tab.clone(),
             change: Box::new(TabChange::between(&was, &now)),
         };

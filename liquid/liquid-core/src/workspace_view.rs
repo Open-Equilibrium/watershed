@@ -11,7 +11,7 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Changed, Created, Document, Error, Layout, Mutation, Operation, PageId,
-    Place, TabChange, TabId, TabSetup, Tile, View, ViewId, tab,
+    Place, TabChange, TabId, TabSetup, TabTarget, Tile, View, ViewId, tab,
 };
 
 type Removed = (Vec<Document>, Vec<Changed>, Option<BlockId>);
@@ -215,6 +215,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         first: &ViewId,
         last: &ViewId,
+        actor: Option<&crate::Actor>,
     ) -> Result<Written, Error> {
         let views = self.views(page, 0, usize::MAX)?;
         let from = views
@@ -228,6 +229,7 @@ impl<S: Store> Workspace<S> {
         if from > to {
             return Err(Error::OutOfRange);
         }
+        let area = self.area_of(page)?;
         let run = &views[from..=to];
         let above = views[..from]
             .last()
@@ -235,7 +237,32 @@ impl<S: Store> Workspace<S> {
             .map(|view| view.id.clone());
         let mut written = Written::views(page);
         let mut apps = Vec::new();
+        let permission = actor.map(|a| self.proposer_rights(a)).transpose()?;
         for view in run.iter().rev() {
+            if view.kind == BlockKind::Database
+                && view.joined.is_none()
+                && self.table_name(&view.block)?.is_some()
+                && let Some(by) = &permission
+                && self
+                    .permission_allows(by, &crate::role::Scope::Table(view.block.clone()))?
+                    .apply
+                && self.parent_in(&view.block, &area)?.as_ref() == Some(page)
+                && self
+                    .home_view(page, &view.block)?
+                    .is_some_and(|home| home.id == view.id)
+            {
+                let doc = self.table_doc(&view.block)?;
+                let entry = crate::database::entry(doc, &view.block)?;
+                let own = tab::read(doc, &entry, view.block.as_str());
+                if let [only] = own.as_slice()
+                    && only.id.as_str() == view.block.as_str()
+                    && only.setup == TabSetup::of(Layout::Table)
+                {
+                    tab::inherit(doc, &entry, &view.tabs)?;
+                    written.touched.push(Document::Table(view.block.clone()));
+                    written.changed.push(Changed::Table(view.block.clone()));
+                }
+            }
             let (touched, changed, app) = self.remove_view(page, &view.id)?;
             written.touched.extend(touched);
             written.changed.extend(changed);
@@ -390,19 +417,105 @@ impl<S: Store> Workspace<S> {
         Ok(Written::views(page))
     }
 
+    pub(crate) fn own_tabs(&mut self, block: &BlockId) -> Result<Vec<crate::Tab>, Error> {
+        let doc = self.table_doc(block)?;
+        let entry = crate::database::entry(doc, block)?;
+        Ok(tab::read(doc, &entry, block.as_str()))
+    }
+
+    fn home_view(&mut self, page: &PageId, block: &BlockId) -> Result<Option<View>, Error> {
+        let order = match self.page(page) {
+            Ok((_, order)) => order,
+            Err(Error::NotFound) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Ok(order
+            .placed_views()
+            .find(|view| {
+                view.kind == BlockKind::Database && view.joined.is_none() && view.block == *block
+            })
+            .cloned())
+    }
+
+    pub fn table_view(
+        &mut self,
+        permission: &crate::Permission,
+        block: &BlockId,
+    ) -> Result<(Option<PageId>, View), Error> {
+        use crate::role::Scope;
+        if !self.reads_scope(permission, &Scope::Table(block.clone()))? {
+            return Err(Error::NotFound);
+        }
+        let area = self.live_table_area(block)?;
+        let tabs = match self.parent_in(block, &area)? {
+            Some(page) if !self.reads_scope(permission, &Scope::Page(page.clone()))? => {
+                vec![crate::Tab {
+                    id: TabId::stored(block.as_str()),
+                    setup: TabSetup::of(Layout::Table),
+                }]
+            }
+            Some(page) => {
+                if let Some(view) = self.home_view(&page, block)? {
+                    return Ok((Some(page), view));
+                }
+                self.own_tabs(block)?
+            }
+            None => self.own_tabs(block)?,
+        };
+        Ok((
+            None,
+            View {
+                id: ViewId::stored(block.as_str()),
+                block: block.clone(),
+                kind: BlockKind::Database,
+                title: String::new(),
+                tabs,
+                tile: None,
+                joined: None,
+            },
+        ))
+    }
+
+    fn tabs_database(&mut self, target: &TabTarget) -> Result<crate::Database, Error> {
+        match target {
+            TabTarget::View { page, view } => {
+                let table = table_of(self.page(page)?.1, view)?;
+                self.view_database(page, view, &table)
+            }
+            TabTarget::Table { block } => self.database(block)?.ok_or(Error::NotFound),
+        }
+    }
+
+    pub(crate) fn edit_tabs(
+        &mut self,
+        target: &TabTarget,
+        change: impl FnOnce(&mut AutoCommit, &automerge::ObjId) -> Result<Option<TabId>, Error>,
+    ) -> Result<Written, Error> {
+        match target {
+            TabTarget::View { page, view } => self.write_tabs(page, view, change),
+            TabTarget::Table { block } => {
+                let doc = self.table_doc(block)?;
+                let entry = crate::database::entry(doc, block)?;
+                tab::keep(doc, &entry, block.as_str())?;
+                let created = change(doc, &entry)?.map(Created::Tab);
+                Ok(crate::workspace_table::table_changed(block, created))
+            }
+        }
+    }
+
     pub(crate) fn write_add_tab(
         &mut self,
-        page: &PageId,
-        view: &ViewId,
+        target: &TabTarget,
         after: Option<&TabId>,
         setup: &TabSetup,
     ) -> Result<Written, Error> {
-        let table = table_of(self.page(page)?.1, view)?;
-        let database = self.view_database(page, view, &table)?;
+        let database = self.tabs_database(target)?;
         let setup = tab::live(&database, setup);
         tab::check(&database, None, &setup)?;
-        self.settle_joined(page, view)?;
-        self.write_tabs(page, view, |doc, entry| {
+        if let TabTarget::View { page, view } = target {
+            self.settle_joined(page, view)?;
+        }
+        self.edit_tabs(target, |doc, entry| {
             let place = after.map_or(Place::First, Place::After);
             tab::add(doc, entry, place, &setup).map(Some)
         })
@@ -410,20 +523,20 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_set_tab(
         &mut self,
-        page: &PageId,
-        view: &ViewId,
+        target: &TabTarget,
         tab: &TabId,
         change: &TabChange,
     ) -> Result<Written, Error> {
-        let order = self.page(page)?.1;
-        let table = table_of(order, view)?;
-        let before = order
-            .view(view)
-            .and_then(|shown| shown.tabs.iter().find(|shown| &shown.id == tab))
+        let database = self.tabs_database(target)?;
+        let tabs = match target {
+            TabTarget::View { page, view } => self.view(page, view)?.ok_or(Error::NotFound)?.tabs,
+            TabTarget::Table { block } => self.own_tabs(block)?,
+        };
+        let before = tabs
+            .into_iter()
+            .find(|shown| &shown.id == tab)
             .ok_or(Error::NotFound)?
-            .setup
-            .clone();
-        let database = self.view_database(page, view, &table)?;
+            .setup;
         let mut change = change.clone();
         if let Some(filters) = &mut change.filters {
             database_query::numbered(&database, filters)?;
@@ -431,8 +544,10 @@ impl<S: Store> Workspace<S> {
         let mut after = before.clone();
         change.onto(&mut after);
         tab::check(&database, Some(&before), &after)?;
-        self.settle_joined(page, view)?;
-        self.write_tabs(page, view, |doc, entry| {
+        if let TabTarget::View { page, view } = target {
+            self.settle_joined(page, view)?;
+        }
+        self.edit_tabs(target, |doc, entry| {
             tab::set(doc, entry, tab, &before, &after).map(|()| None)
         })
     }

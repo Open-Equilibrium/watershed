@@ -161,6 +161,10 @@ fn what_is_put_back_under_a_deleted_page_stands_at_the_top_level() {
     work.reverts(&moved);
     work.reverts(&sourced);
     assert_eq!(work.sources()[0].parent, None);
-    let beside = place(&ideas, None, Place::After(notes));
+    let beside = place(
+        &ideas,
+        None,
+        Place::After(liquid_core::LibraryItem::Page(notes)),
+    );
     apply(&mut work.w, beside).unwrap();
 }

@@ -429,6 +429,7 @@ fn value(w: &mut Workspace, page: &PageId, formula: &str) -> BlockId {
 #[test]
 fn what_is_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
     let (mut w, page, other, table, amount) = budget();
+    move_to_area(&mut w, &table);
     let source = ChartSource::Table(table.clone());
     let value_of = ChartValue::Sum(amount.clone());
     let own = chart(&mut w, &page, source.clone(), value_of.clone());

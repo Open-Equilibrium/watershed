@@ -460,7 +460,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let Some(first) = left.first().cloned() else {
-            return self.write_remove_views(page, view, view);
+            return self.write_remove_views(page, view, view, None);
         };
         if left.len() == 1 {
             return self.write_view_of_one(page, view, &first);

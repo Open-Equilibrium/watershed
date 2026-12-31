@@ -386,6 +386,16 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.text('Delete 2 rows'));
       expectOne(find.text('Chart “Calls”, shows no data'));
+      if (answer != 'Cancel') {
+        kit.core.answers.remove('rows_dependents');
+        await kit.workspace.apply(
+          mutation(.addDatabaseBlock, page: place.page, text: 'Late table'),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, find.text(answer));
+        expect(stored(), hasLength(4));
+        expectOne(find.text('Table “Late table”, deleted'));
+      }
       await tap(tester, find.text(answer));
     }
 

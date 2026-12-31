@@ -41,9 +41,8 @@ class TableNote extends StatelessWidget {
           : 'Choose the Tables: $names',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
+        child: InkWell(
           key: const Key('table note'),
-          behavior: .opaque,
           onTap: onOpen,
           child: ExcludeSemantics(
             child: Text.rich(
@@ -216,45 +215,6 @@ class _MoreMenuState() extends State<MoreMenu> {
   }
 }
 
-enum LastView() {
-  view,
-  table,
-}
-
-class const LastViewDialog({
-  super.key,
-  required final String name,
-  required final int rows,
-  required final List<BridgeDependent> dependents,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final named = titled(name);
-    return ActionDialog(
-      title: 'Delete the last View of “$named”?',
-      actions: [
-        DangerButton(
-          label: 'Delete View',
-          onPressed: () => Navigator.of(context).pop(LastView.view),
-        ),
-        SecondaryButton(
-          label: 'Delete Table too',
-          color: context.ws.danger,
-          onPressed: () => Navigator.of(context).pop(LastView.table),
-        ),
-      ],
-      children: [
-        Text(
-          'The Table and its ${rowCount(rows)} stay in Tables, unless you '
-          'delete them too.',
-          style: DangerDialog.text(context),
-        ),
-        if (dependents.isNotEmpty) DependentsList(dependents),
-      ],
-    );
-  }
-}
-
 class const DependentsList(
   final List<BridgeDependent> dependents, {
   super.key,
@@ -285,6 +245,9 @@ class const DependentsList(
   static String dependentLine(BridgeDependent dependent) {
     final name = titled(dependent.name);
     return switch (dependent.kind) {
+      .table => 'Table “$name”, deleted',
+      .formula => 'Formula “$name”, shows an error',
+      .link => 'Links in “$name” lose their targets',
       .chart => 'Chart “$name”, shows no data',
       .view => 'View “$name”, loses its rows',
       .calculation => 'Calculation “$name”, shows an error',

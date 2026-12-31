@@ -10,47 +10,7 @@ extension _TableBlockTitle on _TableBlockState {
 
   void _openTable() => _state.openTable(_block);
 
-  Future<({bool isLast, List<BridgeDependent> dependents})> _lastView() async {
-    final shown = await _state.read(
-      query(.tableViews, block: _block, limit: 2),
-    );
-    if (shown.count > 1) {
-      return (isLast: false, dependents: const <BridgeDependent>[]);
-    }
-    final dependents = await _state.read(
-      query(.tableDependents, block: _block),
-    );
-    return (isLast: true, dependents: dependents.dependents);
-  }
-
-  Future<void> _deleteView() async {
-    if (_overTables || _tableDeleted) {
-      return widget.views.removeBlock(widget.view);
-    }
-    final view = titled(widget.view.title);
-    final chosen = await showDialog<LastView>(
-      context: context,
-      builder: (_) => LoadedDialog(
-        onError: _state.readFailed,
-        title: 'Delete the View “$view”?',
-        load: _lastView(),
-        settle: (last) => last.isLast ? null : LastView.view,
-        builder: (context, last) => LastViewDialog(
-          name: _database?.name ?? '',
-          rows: _rows.allRows ?? _rows.count ?? 0,
-          dependents: last.dependents,
-        ),
-      ),
-    );
-    if (!mounted || chosen == null) return;
-    unawaited(
-      _write(
-        chosen == .table
-            ? mutation(.deleteTable, block: _block)
-            : mutation(.removeView, page: _page, view: widget.view.id),
-      ),
-    );
-  }
+  Future<void> _deleteView() => widget.views.removeBlock(widget.view);
 
   List<(IconData, String, VoidCallback)> get _viewActions => [
     (LucideIcons.copy, 'Duplicate', _duplicate),

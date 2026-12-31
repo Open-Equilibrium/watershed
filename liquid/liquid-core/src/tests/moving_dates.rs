@@ -255,8 +255,7 @@ fn a_tab_keeps_the_words_and_liq_names_the_days_they_meant() {
     };
     let filters = vec![moving(&plans.due, MovingDate::NextSevenDays)];
     let set = Mutation::SetTab {
-        page: page.clone(),
-        view: view.clone(),
+        target: (page.clone(), view.clone()).into(),
         tab: tab(&mut plans.shown.workspace).id,
         change: Box::new(TabChange {
             filters: Some(filters.clone()),

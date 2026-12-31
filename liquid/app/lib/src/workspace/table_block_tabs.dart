@@ -27,6 +27,7 @@ extension _TableBlockTabs on _TableBlockState {
   );
 
   BridgeTab get _tab {
+    if (_linkedTab case final tab?) return tab;
     final tabs = widget.view.tabs;
     final tab = tabs.byId(_tabId) ?? tabs.firstOrNull;
     return tab == null ? tabOfLayout(.table) : _shown(tab);
@@ -39,6 +40,12 @@ extension _TableBlockTabs on _TableBlockState {
   PendingSetup<BridgeTab> _pendingTab(BridgeTab tab) {
     final (state, page, view) = (_state, _page, widget.view.id);
     return PendingSetup(state, 'tab/$view/${tab.id}', tab, tab, () async {
+      if (page.isEmpty) {
+        final read = await state.read(query(.tableViews, block: view));
+        final opened = read.views.single;
+        if (opened.id != view) throw 'its tab is gone';
+        return opened.tabs.byId(tab.id) ?? (throw 'its tab is gone');
+      }
       for (var start = 0; ; start += window) {
         final read = await state.read(query(.views, page: page, start: start));
         final found = read.views.where((kept) => kept.id == view).firstOrNull;
@@ -49,6 +56,11 @@ extension _TableBlockTabs on _TableBlockState {
   }
 
   void _edit(BridgeTab Function(BridgeTab now) change, {String? tab}) {
+    if (_linkedTab case final local?) {
+      _linkedTab = change(local);
+      _setupChanged();
+      return;
+    }
     final shown = widget.view.tabs.byId(tab ?? _tab.id);
     if (shown == null) return;
     final was = _shown(shown);
@@ -117,8 +129,9 @@ extension _TableBlockTabs on _TableBlockState {
     List<BridgeTab> tabs = const [],
   }) => mutation(
     kind,
-    page: _page,
-    view: widget.view.id,
+    page: _table.onPage,
+    block: _page.isEmpty ? _block : null,
+    view: _page.isEmpty ? null : widget.view.id,
     tab: tab ?? _tab.id,
     after: after,
     tabs: tabs,

@@ -114,6 +114,8 @@ class _AreaHeadingState() extends State<AreaHeading> {
     final shift = HardwareKeyboard.instance.isShiftPressed;
     final VoidCallback? run = switch (event.logicalKey) {
       .enter || .numpadEnter || .space => _fold,
+      .arrowLeft when !widget.folded => _fold,
+      .arrowRight when widget.folded => _fold,
       .f2 => _rename,
       .f10 when shift => _menuBelow,
       .contextMenu => _menuBelow,
@@ -145,6 +147,13 @@ class _AreaHeadingState() extends State<AreaHeading> {
           label: 'New Page',
           trailing: keys(Keymap.of(context).label(.newPage)),
           onTap: () => choose(() async => widget.onNewPage()),
+        ),
+        MenuRow(
+          icon: LucideIcons.table,
+          label: 'New Table',
+          onTap: () => choose(
+            () => adds.state.newTable(widget.area.id).catchError((_) {}),
+          ),
         ),
         MenuRow(
           key: const Key('from template'),
@@ -225,9 +234,9 @@ class _AreaHeadingState() extends State<AreaHeading> {
       SizedBox(
         width: 24,
         child: HeadingButton(
-          tooltip: 'New Page',
+          tooltip: 'Add to Area',
           shown: _hovered,
-          onPressed: widget.onNewPage,
+          onPressed: _menuBelow,
         ),
       ),
     ],
@@ -235,6 +244,7 @@ class _AreaHeadingState() extends State<AreaHeading> {
 
   Widget _nameAndFold(WsPalette ws) => Semantics(
     button: true,
+    expanded: !widget.folded,
     label: '${widget.folded ? 'Unfold' : 'Fold'} $_shown',
     onTap: _fold,
     customSemanticsActions: {

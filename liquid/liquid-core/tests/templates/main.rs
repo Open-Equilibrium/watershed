@@ -104,8 +104,7 @@ impl Board {
         apply(
             &mut w,
             SetTab {
-                page: page.clone(),
-                view: view.clone(),
+                target: (page.clone(), view.clone()).into(),
                 tab: tab.clone(),
                 change: tab_change(|it| it.layout = Some(Layout::Board)),
             },
@@ -114,8 +113,7 @@ impl Board {
         apply(
             &mut w,
             SetTab {
-                page: page.clone(),
-                view: view.clone(),
+                target: (page.clone(), view.clone()).into(),
                 tab,
                 change: tab_change(|it| it.group = Some(Some(status.clone()))),
             },

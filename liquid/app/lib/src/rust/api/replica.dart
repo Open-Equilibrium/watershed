@@ -377,6 +377,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required bool subpages,
   });
 
+  Future<List<String>> favorites();
+
   Future<BridgePastedCells> fillCells({
     required BridgeCellFill fill,
     required BridgeRegion region,
@@ -427,6 +429,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> keep({required List<String> actions});
 
+  Future<void> keepFavorite({required String id, String? value});
+
   Future<void> knowAgents({required BridgeKnownAgents agents});
 
   Future<BridgeKnownAgents?> knownAgents();
@@ -441,6 +445,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<String?> liqNotice();
+
+  Stream<BridgeListed> listedFiles({
+    required String area,
+    required List<BridgeListedFile> opened,
+  });
 
   Future<void> loadModel();
 
@@ -579,9 +588,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String table,
     required List<String> rows,
     required BridgeRowsShown shown,
+    required List<String> named,
   });
 
-  Future<BridgeApplied> removeRows({required BridgeCellRange range});
+  Future<BridgeApplied> removeRows({
+    required BridgeCellRange range,
+    required List<String> named,
+  });
 
   Future<void> removeSource({required String sourceId});
 

@@ -7,8 +7,8 @@ use crate::store::Store;
 use crate::typed_text::serial;
 use crate::{
     Actor, Applied, BlockId, Cell, Database, Dependent, Error, Field, FieldId, FieldKind, Given,
-    NumberFormat, Origin, Outside, Permission, Region, Row, RowChange, RowId, TableChange, Value,
-    Workspace, database, database_query,
+    Mutation, NumberFormat, Origin, Outside, Permission, Region, Request, Row, RowChange, RowId,
+    TableChange, Value, Workspace, database, database_query,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,12 +111,20 @@ impl CellRange {
         }
     }
 
-    fn check_rows(&self) -> Result<(), Error> {
+    fn removal(&self) -> Result<Vec<TableChange>, Error> {
         one_change(self.rows.len(), 0)?;
-        match self.names_tables() {
-            true => Ok(()),
-            false => Err(Error::OutOfRange),
+        if !self.names_tables() {
+            return Err(Error::OutOfRange);
         }
+        let distinct = self.distinct();
+        let tables = self.tables.iter().enumerate().map(|(at, it)| {
+            let rows = distinct.iter().filter(|row| row.table == at);
+            TableChange {
+                removed: rows.map(|row| row.row.clone()).collect(),
+                ..TableChange::of(it.table.clone())
+            }
+        });
+        Ok(tables.filter(|change| !change.removed.is_empty()).collect())
     }
 
     fn names_tables(&self) -> bool {
@@ -272,37 +280,30 @@ impl<S: Store> Workspace<S> {
         actor: Actor,
         origin: Origin,
         range: &CellRange,
+        named: &[String],
     ) -> Result<Applied, Error> {
-        range.check_rows()?;
-        let distinct = range.distinct();
-        let tables = range.tables.iter().enumerate().map(|(at, it)| {
-            let rows = distinct.iter().filter(|row| row.table == at);
-            TableChange {
-                removed: rows.map(|row| row.row.clone()).collect(),
-                ..TableChange::of(it.table.clone())
-            }
-        });
-        let tables = tables.filter(|change| !change.removed.is_empty());
-        self.change_tables(actor, origin, tables.collect())
+        let mutation = Mutation::ChangeTables {
+            tables: range.removal()?,
+        };
+        let request = Request {
+            actor,
+            origin,
+            mutation,
+        };
+        self.apply_named(request, named)
     }
 
     pub fn rows_dependents(&mut self, range: &CellRange) -> Result<Vec<Dependent>, Error> {
-        range.check_rows()?;
-        let mut found = Vec::new();
-        for (at, RangeTable { table, .. }) in range.tables.iter().enumerate() {
+        let tables = range.removal()?;
+        let mut pages = Vec::new();
+        for TableChange { table, removed, .. } in &tables {
             let (_, index) = self.table_index(table)?;
             let written: HashSet<RowId> = index.written_rows().cloned().collect();
-            for RangeRow { row, .. } in range.distinct().into_iter().filter(|row| row.table == at) {
-                if written.contains(row) {
-                    for dependent in self.row_dependents(table, row)? {
-                        if !found.contains(&dependent) {
-                            found.push(dependent);
-                        }
-                    }
-                }
+            for row in removed.iter().filter(|row| written.contains(row)) {
+                pages.push(self.row_page(table, row)?);
             }
         }
-        Ok(found)
+        self.lost_with(&Mutation::ChangeTables { tables }, &pages)
     }
 
     pub fn range_summary(&mut self, range: &CellRange) -> Result<RangeSummary, Error> {

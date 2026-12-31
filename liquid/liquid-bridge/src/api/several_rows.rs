@@ -174,10 +174,12 @@ impl LiquidWorkspace {
         table: String,
         rows: Vec<String>,
         shown: BridgeRowsShown,
+        named: Vec<String>,
     ) -> Result<BridgeRowsDone, String> {
         let deed = RowsDeed::Remove {
             table: given(&table, "table")?,
             rows: each_given(&rows, "row")?,
+            named,
         };
         self.change_rows(deed, &shown, &AgentsAnswer::default())
     }

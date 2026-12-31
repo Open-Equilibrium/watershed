@@ -1,14 +1,18 @@
+use std::time::{Duration, Instant};
+
 use liquid_core::{
-    Actor, Changed, Created, Error, Mutation, Place, SourceId, SourceUser, Workspace,
+    Actor, Changed, Created, Error, ListedFile, Mutation, Place, SourceId, SourceUser, Workspace,
 };
 
 use super::replica::LiquidWorkspace;
+use crate::frb_generated::StreamSink;
 use crate::given::{after_or, given};
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::mirror::source::unread;
 use crate::replica_store::Replica;
 use crate::state::Inner;
+use crate::stream::attach;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSourceKind {
@@ -83,6 +87,19 @@ pub struct BridgeFileEntry {
 pub struct BridgeFolder {
     pub read: BridgeRead,
     pub entries: Vec<BridgeFileEntry>,
+    pub ignored: Vec<BridgeFileEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeListedFile {
+    pub source: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeListed {
+    pub files: Vec<BridgeListedFile>,
+    pub more: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +133,8 @@ pub struct BridgeSourceFile {
 }
 
 const TAB: &str = "View tab";
+const LISTED_AT_ONCE: usize = 1_000;
+const ASK_AGAIN: Duration = Duration::from_millis(50);
 
 impl LiquidWorkspace {
     pub fn sources(&self, area: String) -> Result<Vec<BridgeSource>, String> {
@@ -341,11 +360,62 @@ impl LiquidWorkspace {
         let source = given(&source_id, "source")?;
         let root = self.state()?.workspace.source_root(&source);
         let listed = root.and_then(|root| liquid_core::list_source(&root, &inside));
-        let (read, entries) = match listed {
-            Ok(entries) => (BridgeRead::Read, entries.mirror()),
-            Err(error) => (unread(&error).ok_or_else(|| message(error))?, Vec::new()),
+        let (read, folder) = match listed {
+            Ok(folder) => (BridgeRead::Read, folder),
+            Err(error) => (
+                unread(&error).ok_or_else(|| message(error))?,
+                Default::default(),
+            ),
         };
-        Ok(BridgeFolder { read, entries })
+        Ok(BridgeFolder {
+            read,
+            entries: folder.entries.mirror(),
+            ignored: folder.ignored.mirror(),
+        })
+    }
+
+    pub fn listed_files(
+        &self,
+        area: String,
+        opened: Vec<BridgeListedFile>,
+        sink: StreamSink<BridgeListed>,
+    ) -> Result<(), String> {
+        attach(sink, |deliver| self.listed_with(&area, &opened, deliver))
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn listed_with(
+        &self,
+        area: &String,
+        opened: &[BridgeListedFile],
+        mut deliver: impl FnMut(BridgeListed) -> bool + Send + 'static,
+    ) -> Result<(), String> {
+        let area = given(area, "area")?;
+        let roots = self.ask(|workspace| workspace.listed_roots(&area))?;
+        let known = opened.iter().filter_map(|file| {
+            let (source, path) = (SourceId::parse(&file.source)?, file.path.clone());
+            Some(ListedFile { path, source })
+        });
+        let known: Vec<_> = known.collect();
+        std::thread::spawn(move || {
+            let mut part = |files, more| deliver(BridgeListed { files, more });
+            let mut asked = Instant::now();
+            let listed = liquid_core::list_files(&roots, &known, || {
+                if asked.elapsed() < ASK_AGAIN {
+                    return true;
+                }
+                asked = Instant::now();
+                part(Vec::new(), false)
+            });
+            let Some(listed) = listed else { return };
+            for files in listed.files.chunks(LISTED_AT_ONCE) {
+                if !part(files.to_vec().mirror(), false) {
+                    return;
+                }
+            }
+            part(Vec::new(), listed.more);
+        });
+        Ok(())
     }
 
     pub fn source_file(

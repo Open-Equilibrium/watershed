@@ -162,8 +162,7 @@ impl<S: Store> Workspace<S> {
         let mut setup = self.started(call, &shown)?;
         setup.name = call.required("name")?.to_owned();
         let add = Mutation::AddTab {
-            page,
-            view,
+            target: (page, view).into(),
             after: tabs.into_iter().next_back().map(|tab| tab.id),
             setup: Box::new(setup),
         };
@@ -208,8 +207,7 @@ impl<S: Store> Workspace<S> {
             ..TabChange::default()
         };
         let set = Mutation::SetTab {
-            page,
-            view,
+            target: (page, view).into(),
             tab,
             change: Box::new(change),
         };

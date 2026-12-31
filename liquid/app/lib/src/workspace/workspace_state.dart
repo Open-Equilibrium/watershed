@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -22,12 +23,14 @@ import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
+import '../under_key.dart';
 import 'web/web_embeds.dart';
 import 'agent_work.dart';
 import 'finishing.dart';
 import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';
+import 'favorites.dart';
 import 'local_model.dart';
 import 'lookup.dart';
 import 'page_views.dart';
@@ -78,6 +81,7 @@ String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
+  List<String>? named,
   String? area,
   String? page,
   String? parent,
@@ -141,6 +145,7 @@ BridgeMutation mutation(
   BridgeRegroup? sub,
 }) => BridgeMutation(
   kind: kind,
+  named: named,
   area: area,
   page: page,
   parent: parent,
@@ -778,6 +783,7 @@ class WorkspaceState(
   late final unsaved = UnsavedPages(this);
 
   late final keptTabs = KeptTabs(workspace);
+  late final favorites = Favorites(this);
 
   late final seamLights = SeamLights(
     read: () => workspace.remembered(key: _seenChanges),
@@ -830,17 +836,72 @@ class WorkspaceState(
   }
 
   Future<void> _loadRecent() async {
-    try {
-      final kept = await workspace.remembered(key: 'recent');
-      if (kept != null && kept.isNotEmpty) {
-        recent.value = [
-          for (final entry in kept.split(',')) _recentPage(entry),
-        ];
-      }
-    } on Object {
-      recent.value = const [];
-    }
+    await _loadKept('recent', (kept) {
+      recent.value = [for (final entry in kept.split(',')) _recentPage(entry)];
+    });
+    await _loadKept(_filesKey, (kept) {
+      recentFiles = [
+        for (final entry in jsonDecode(kept) as List)
+          if (entry case [final String source, final String path])
+            BridgeListedFile(source: source, path: path),
+      ];
+    });
     open.addListener(_opened);
+  }
+
+  Future<void> _loadKept(String key, void Function(String kept) read) async {
+    try {
+      final kept = await workspace.remembered(key: key);
+      if (kept != null && kept.isNotEmpty) read(kept);
+    } on Object {
+      return;
+    }
+  }
+
+  void _remember(String key, String value) => unawaited(
+    workspace
+        .remember(key: key, value: value)
+        .then((_) {}, onError: (Object _) {}),
+  );
+
+  static List<T> _latest<T>(T opened, List<T> before) => [
+    opened,
+    for (final kept in before)
+      if (kept != opened) kept,
+  ].take(_recentKept).toList();
+
+  static const _filesKey = 'recent files';
+  static const _filesBytes = 4096;
+
+  var recentFiles = const <BridgeListedFile>[];
+
+  void openedFile(String source, String path) => _keepFiles(
+    _latest(BridgeListedFile(source: source, path: path), recentFiles),
+  );
+
+  void _keepFiles(List<BridgeListedFile> files) {
+    String value() => jsonEncode([
+      for (final file in files) [file.source, file.path],
+    ]);
+    while (utf8.encode(value()).length > _filesBytes) {
+      files.removeLast();
+    }
+    recentFiles = files;
+    _remember(_filesKey, value());
+  }
+
+  void _forgetFiles() {
+    final read = areas.value.every((area) => _places.containsKey(area.id));
+    if (!read) return;
+    final here = {
+      for (final area in areas.value)
+        for (final source in sources(area.id).value) source.id,
+    };
+    final left = [
+      for (final file in recentFiles)
+        if (here.contains(file.source)) file,
+    ];
+    if (left.length < recentFiles.length) _keepFiles(left);
   }
 
   String _recentPage(String entry) {
@@ -887,24 +948,16 @@ class WorkspaceState(
 
   void visited(String page) {
     if (recent.value.firstOrNull == page) return;
-    recent.value = [
-      page,
-      for (final kept in recent.value)
-        if (kept != page) kept,
-    ].take(_recentKept).toList();
-    unawaited(
-      workspace
-          .remember(
-            key: 'recent',
-            value: [
-              for (final page in recent.value)
-                switch (_recentRows[page]) {
-                  (:final table, :final row) => '$page/$table/$row',
-                  null => page,
-                },
-            ].join(','),
-          )
-          .then((_) {}, onError: (Object _) {}),
+    recent.value = _latest(page, recent.value);
+    _remember(
+      'recent',
+      [
+        for (final page in recent.value)
+          switch (_recentRows[page]) {
+            (:final table, :final row) => '$page/$table/$row',
+            null => page,
+          },
+      ].join(','),
     );
   }
 
@@ -927,6 +980,47 @@ class WorkspaceState(
   Future<void> Function(String request)? askTide;
 
   final problem = ValueNotifier<String?>(null);
+
+  final _places = <String, Map<String, BridgePlacement>>{};
+
+  Iterable<BridgePlacement> placements(String area) =>
+      _places[area]?.values ?? const [];
+
+  BridgePlacement? placement(BridgeTable table) =>
+      _places[table.area]?[table.id];
+
+  String tablePath(BridgeTable table, {bool area = true}) {
+    var place = placement(table);
+    final names = <String>[];
+    final seen = <String>{table.id};
+    while (place?.row != null) {
+      final row = place!.row!;
+      final owner = tables.value.byId(row.table);
+      if (owner == null || !seen.add(owner.id)) break;
+      names.addAll([titled(row.title), titled(owner.name)]);
+      place = placement(owner);
+    }
+    return pagePath(table.area, place?.parent, includeArea: area, names: names);
+  }
+
+  String pagePath(
+    String id,
+    String? parent, {
+    bool includeArea = true,
+    List<String>? names,
+  }) {
+    names ??= [];
+    final tree = pages(id).value;
+    for (
+      var page = tree.byId(parent);
+      page != null;
+      page = tree.byId(page.parent)
+    ) {
+      names.add(titled(page.title));
+    }
+    if (includeArea) names.add(areaName(id));
+    return names.reversed.join(' › ');
+  }
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, Reread>{};
@@ -1296,65 +1390,93 @@ class WorkspaceState(
     return branch;
   }
 
-  Future<void> deletePage(String area, String page) async {
+  Future<bool> deletePage(
+    String area,
+    String page, [
+    List<String>? named,
+  ]) async {
     final tree = pages(area).value;
     final at = tree.indexWhere((known) => known.id == page);
-    if (at < 0) return;
+    if (at < 0) return true;
     final visible = visiblePages(area);
     final above = visible.indexWhere((known) => known.id == page);
     final branch = branchOf(area, page);
     final next = above > 0
         ? visible[above - 1]
         : visible.where((known) => !branch.contains(known.id)).firstOrNull;
-    final opened = open.value;
-    if (opened != null && opened.area == area && branch.contains(opened.page)) {
-      _leave(next == null ? null : OpenPage(area, next.id));
-    }
     final BridgePage(:title, :template) = tree[at];
     final what = template ? 'template' : 'Page';
     final BridgeApplied deleted;
     try {
-      deleted = await apply(mutation(.deletePage, page: page));
+      deleted = await apply(mutation(.deletePage, page: page, named: named));
     } on Object catch (error) {
       report('Liquid did not delete this $what: $error');
-      return;
+      return true;
     }
+    if (deleted.action.isEmpty) return false;
+    underKey(
+      true,
+      now: () => branch.contains(open.value?.page),
+      write: () => _leave(next == null ? null : OpenPage(area, next.id)),
+    );
     _notify(
       .info,
       'Deleted the $what “${title.isEmpty ? 'Untitled' : title}”',
-      undo: () => unawaited(revertChanges([deleted.action])),
+      undo: undoFor(deleted),
     );
+    return true;
   }
 
-  Future<void> removeRow(BridgeRowPage place) async {
-    if (open.value?.page == place.page) {
-      _leave(.table(place.table));
-    }
+  Future<bool> removeRow(BridgeRowPage place, List<String> named) async {
     final title = place.title.isEmpty ? 'Untitled' : place.title;
     final BridgeApplied deleted;
     try {
       deleted = await apply(
-        mutation(.removeRow, block: place.table, row: place.row),
+        mutation(.removeRow, block: place.table, row: place.row, named: named),
         shouldReport: unreported,
+      );
+      if (deleted.action.isEmpty) return false;
+      underKey(
+        place.page,
+        now: () => open.value?.page,
+        write: () => _leave(.table(place.table)),
       );
     } on Object catch (error) {
       report('Liquid did not delete this row: $error');
-      return;
+      return true;
     }
     _notify(
       .info,
       place.written ? 'Deleted “$title” with its Page' : 'Deleted “$title”',
       undo: undoFor(deleted),
     );
+    return true;
   }
 
-  Future<void> movePage(String page, {String? parent, String? after}) async {
+  Future<void> moveEntry(
+    String id, {
+    String? parent,
+    String? after,
+    String? afterTable,
+    bool table = false,
+    bool first = false,
+  }) async {
     try {
       await track(
-        apply(mutation(.movePage, page: page, parent: parent, after: after)),
+        apply(
+          mutation(
+            table ? .moveTable : .movePage,
+            page: table ? null : id,
+            block: table ? id : null,
+            parent: parent,
+            after: after,
+            afterTable: afterTable,
+            last: !first,
+          ),
+        ),
       );
     } on Object catch (error) {
-      report('Liquid did not move this Page: $error');
+      report('Liquid did not move this ${table ? 'Table' : 'Page'}: $error');
     }
   }
 
@@ -1383,6 +1505,12 @@ class WorkspaceState(
   }
 
   void report(String problem) => _notify(.error, problem);
+
+  Future<void> told(Future<String?> opening) async {
+    if (await opening case final failure?) {
+      report('Liquid could not open it: $failure');
+    }
+  }
 
   void readFailed(Object error) => _show(
     'Liquid could not read the Workspace, so what shows may be out of date: $error',
@@ -1527,7 +1655,7 @@ class WorkspaceState(
   Future<OpenPage?> start({bool show = true}) async {
     await _loadLayout();
     await _loadRecent();
-    await keptTabs.load();
+    await Future.wait([keptTabs.load(), favorites.load()]);
     unawaited(seamLights.load());
     await agentWork.start();
     final areas = Reread(_readAreas);
@@ -1635,9 +1763,15 @@ class WorkspaceState(
     );
   }
 
-  Future<void> deleteTable(String table) async {
-    if (open.value?.table == table) _leave(_back);
-    await apply(mutation(.deleteTable, block: table));
+  Future<bool> deleteTable(String table, List<String> named) async {
+    final name = titled(tables.value.byId(table)?.name);
+    final deleted = await apply(
+      mutation(.deleteTable, block: table, named: named),
+    );
+    if (deleted.action.isEmpty) return false;
+    underKey(table, now: () => open.value?.table, write: () => _leave(_back));
+    _notify(.info, 'Deleted the Table “$name”', undo: undoFor(deleted));
+    return true;
   }
 
   Future<void> _readNamed() async {
@@ -1910,8 +2044,22 @@ class WorkspaceState(
     );
     final read = await kept();
     readSucceeded();
+    final places = <String, BridgePlacement>{};
+    var start = 0;
+    while (true) {
+      final answer = await this.read(
+        query(.library_, area: area, start: start),
+      );
+      for (final place in answer.library_) {
+        places[place.id] = place;
+        if (place.row case final row?) rowPages.learn(row);
+      }
+      start += answer.library_.length;
+      if (start >= answer.count || answer.library_.isEmpty) break;
+    }
     final placed = await workspace.sources(area: area);
     if (_disposed) return;
+    _places[area] = places;
     _trees[area]!.value = [
       for (final page in read) _heldTitle(area, page, since),
     ];
@@ -1928,6 +2076,7 @@ class WorkspaceState(
           if (source.gone) source.id,
     };
     if (!setEquals(gone, goneSources.value)) goneSources.value = gone;
+    _forgetFiles();
   }
 
   final finishing = Finishing();
@@ -1997,6 +2146,7 @@ class WorkspaceState(
     working.dispose();
     reviews.dispose();
     named.dispose();
+    favorites.dispose();
     folded.dispose();
     open.dispose();
     problem.dispose();

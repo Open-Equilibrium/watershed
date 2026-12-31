@@ -17,6 +17,7 @@ import '../capabilities/sidebar.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
 import '../settings/spelling_settings.dart';
+import '../height_handle.dart';
 import '../rust/api/hosts.dart' show savedPairing;
 import '../rust/api/moving.dart' show BridgeMovedSince;
 import '../rust/api/replica.dart' show BridgeUnopened;
@@ -149,8 +150,6 @@ const _toggleStart =
     WsMetrics.space3 +
     WsMetrics.widthCommandEntry +
     WsMetrics.space2;
-
-const _cardStart = railWidth + WsMetrics.widthSide + WsMetrics.space3;
 
 const _toggleEnd = _toggleStart + WsMetrics.sizeButton + WsMetrics.space3;
 
@@ -1054,6 +1053,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     .toggleSidebar: _toggleSidebar,
   };
 
+  late double _width = _layout.value.width;
   late var _sidebarShown = _layout.value.sidebar;
 
   late final _railItems = [
@@ -1111,7 +1111,9 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   }
 
   void _saveLayout() => unawaited(
-    _layout.change(LayoutSettings(rail: _rail, sidebar: _sidebarShown)),
+    _layout.change(
+      LayoutSettings(rail: _rail, sidebar: _sidebarShown, width: _width),
+    ),
   );
 
   final _commandCenter = ValueNotifier(false);
@@ -1257,10 +1259,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                                         child: FocusTraversalGroup(
                                           child: OpensAside(
                                             aside: _tabs.aside,
-                                            child: _areas.around(
-                                              .sidebar,
-                                              _sidebar(),
-                                            ),
+                                            child: _sidebar(),
                                           ),
                                         ),
                                       ),
@@ -1314,7 +1313,9 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                               ),
                               PositionedDirectional(
                                 start:
-                                    (_sidebarShown ? _cardStart : _toggleEnd) +
+                                    (_sidebarShown
+                                        ? railWidth + _width + WsMetrics.space3
+                                        : _toggleEnd) +
                                     WsMetrics.space3,
                                 top: 0,
                                 end: WsMetrics.space3,
@@ -1355,7 +1356,36 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     ),
   );
 
-  Widget _sidebar() => Sidebar(
+  Widget _sidebar() => SizedBox(
+    width: _width,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        FocusTraversalGroup(child: _areas.around(.sidebar, _sidebarContent())),
+        PositionedDirectional(
+          top: WsMetrics.rowHeader,
+          bottom: 0,
+          end: 0,
+          child: HeightHandle(
+            label: 'Sidebar width',
+            height: _width,
+            min: 236,
+            max: 400,
+            focusable: true,
+            horizontal: true,
+            onDrag: (width) =>
+                setState(() => _width = width ?? _layout.value.width),
+            onResize: (width) {
+              setState(() => _width = width);
+              _saveLayout();
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _sidebarContent() => Sidebar(
     section: _section,
     state: widget.state,
     workspace: widget.workspace,

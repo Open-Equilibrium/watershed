@@ -22,9 +22,8 @@ use crate::{
     RowId, Sensitive, Worker, Workspace,
 };
 
-const CHANGED_SINCE: &str = "This was proposed before an update, or the Automation or something \
-                             it uses changed or was deleted since. Deny it and let the agent \
-                             propose it again.";
+const CHANGED_SINCE: &str =
+    "This change no longer matches the Proposal. Deny it and let the agent propose it again.";
 pub(crate) const PROPOSALS: &str = "proposals";
 const ACTOR: &str = "actor";
 const AT: &str = "at";
@@ -347,6 +346,12 @@ impl<S: Store> Workspace<S> {
         for step in steps {
             let operation = Operation::Mutation(step.mutation.clone());
             summary.push(self.nameless_title(&operation, &mut Known::default()));
+            for table in self.tables_taken(&step.mutation)? {
+                summary.push(format!(
+                    "Deleted the Table {}",
+                    ToldName::Table(table).later()
+                ));
+            }
         }
         let mut summary = summary.join("; ");
         for step in steps {
@@ -555,21 +560,50 @@ impl<S: Store> Workspace<S> {
             ));
         }
         let missing = missing(&stored.steps);
+        let mut check_description = false;
         for step in &stored.steps {
             self.authorize(approver, by, &step.mutation)
                 .and_then(|()| self.check_still_named(&stored.actor, &step.mutation))
                 .map_err(|error| gone(error, &missing))?;
+            if matches!(
+                step.mutation,
+                Mutation::DeletePage { .. }
+                    | Mutation::DeleteTable { .. }
+                    | Mutation::RemoveRow { .. }
+                    | Mutation::RemoveRows { .. }
+                    | Mutation::RemoveView { .. }
+                    | Mutation::RemoveViews { .. }
+                    | Mutation::ChangeTables { .. }
+                    | Mutation::ImportTables { .. }
+            ) {
+                check_description = true;
+                let tables = self
+                    .tables_taken(&step.mutation)
+                    .map_err(|error| gone(error, &missing))?;
+                if !tables.is_empty() {
+                    let proposer = self.proposer_rights(&stored.actor)?;
+                    for table in tables {
+                        self.scope_gate(&proposer, &Scope::Table(table))?;
+                    }
+                }
+            }
             if step.mutation.sets_automation() {
-                let now = self.described(&stored.steps, stored.run.as_ref());
-                let now = now.map_err(|error| gone(error, &missing))?;
-                if now != stored.description
-                    || self
-                        .automation_told(by, &step.mutation, None, false)?
-                        .is_none()
+                check_description = true;
+                if self
+                    .automation_told(by, &step.mutation, None, false)?
+                    .is_none()
                 {
                     return Err(Error::Refused(CHANGED_SINCE.into()));
                 }
             }
+        }
+        if check_description
+            && self
+                .described(&stored.steps, stored.run.as_ref())
+                .map_err(|error| gone(error, &missing))?
+                != stored.description
+        {
+            return Err(Error::Refused(CHANGED_SINCE.into()));
         }
         if let Some(loss) = self.proposed_loss(&stored)?
             && told != Some(loss.mark.as_str())

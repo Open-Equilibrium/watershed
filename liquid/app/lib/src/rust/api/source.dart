@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `compute_values`, `edit`, `set_up`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `compute_values`, `edit`, `listed_with`, `set_up`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeColumn {
   final String id;
@@ -67,11 +67,16 @@ enum BridgeFileView { table, text, image, pdf, other }
 class BridgeFolder {
   final BridgeRead read;
   final List<BridgeFileEntry> entries;
+  final List<BridgeFileEntry> ignored;
 
-  const BridgeFolder({required this.read, required this.entries});
+  const BridgeFolder({
+    required this.read,
+    required this.entries,
+    required this.ignored,
+  });
 
   @override
-  int get hashCode => read.hashCode ^ entries.hashCode;
+  int get hashCode => read.hashCode ^ entries.hashCode ^ ignored.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -79,7 +84,44 @@ class BridgeFolder {
       other is BridgeFolder &&
           runtimeType == other.runtimeType &&
           read == other.read &&
-          entries == other.entries;
+          entries == other.entries &&
+          ignored == other.ignored;
+}
+
+class BridgeListed {
+  final List<BridgeListedFile> files;
+  final bool more;
+
+  const BridgeListed({required this.files, required this.more});
+
+  @override
+  int get hashCode => files.hashCode ^ more.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeListed &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          more == other.more;
+}
+
+class BridgeListedFile {
+  final String source;
+  final String path;
+
+  const BridgeListedFile({required this.source, required this.path});
+
+  @override
+  int get hashCode => source.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeListedFile &&
+          runtimeType == other.runtimeType &&
+          source == other.source &&
+          path == other.path;
 }
 
 enum BridgeRead { read, missing, tooLarge, unreadable }

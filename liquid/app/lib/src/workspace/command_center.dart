@@ -316,6 +316,14 @@ class _CommandCenterState() extends State<CommandCenter> {
         keys: Keymap.of(context).label(.newPage),
         run: () async => widget.onNewPage(),
       ),
+      if (_state.open.value case final open?
+          when _state.favorites.accepts(open))
+        CommandItem(
+          group: 'This Page',
+          icon: LucideIcons.star,
+          label: _state.favorites.action(open).label,
+          run: () async => _state.favorites.action(open).onSelected(),
+        ),
       if (views != null && _state.rowPages[views.page] == null)
         CommandItem(
           group: 'This Page',
@@ -676,7 +684,9 @@ class _CommandCenterState() extends State<CommandCenter> {
                   _ => LucideIcons.table,
                 },
                 label: titled(hit.text),
-                detail: 'Table',
+                detail: tables[hit.id] == null
+                    ? ''
+                    : _state.tablePath(tables[hit.id]!),
                 run: () async {
                   if (tables.containsKey(hit.id)) _state.openTable(hit.id);
                 },

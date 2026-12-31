@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/workspace/same_content.dart';
 import 'package:liquid/src/workspace/table_tabs.dart';
 
 import 'core_kit.dart';
@@ -192,41 +193,19 @@ void main() {
     });
   }
 
-  testWidgets('Delete View… opens at once and asks about the last View when '
-      'the Table answers', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    kit.core.deferReads(.tableViews);
-    await tap(tester, find.byKey(const Key('view actions')));
-    await tapAndPump(tester, find.text('Delete View…'));
-    expectOne(find.textContaining('Delete the View'));
-    expectNone(find.text('Delete the last View of “Expenses”?'));
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Delete the last View of “Expenses”?'));
-  });
-
-  testWidgets('dismissing Delete View… on a View that is not the last while it '
-      'loads keeps the View', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    final table = view().block;
-    await kit.workspace.apply(
-      mutation(
-        .addTableView,
-        page: kit.page,
-        block: table,
-        text: 'Big costs',
-        tabs: [tabOf(.table, name: 'By amount')],
-      ),
-    );
-    kit.core.deferReads(.tableViews);
-    await tap(tester, find.byKey(const Key('view actions')));
-    await tapAndPump(tester, find.text('Delete View…'));
-    await key(tester, .escape);
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('view actions')), findsNWidgets(2));
-    expect(viewsOf(table), hasLength(2));
-  });
+  testWidgets(
+    'removing the last View keeps its Table and Undo restores the View',
+    (tester) async {
+      await kit.show(tester, [TablePart(rows)]);
+      final table = view().block;
+      await deleteView(tester);
+      expect(viewsOf(table), isEmpty);
+      expect(kit.core.tables.single.id, table);
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(viewsOf(table), hasLength(1));
+    },
+  );
 
   testWidgets('Delete View… on a View that is not the last keeps the Table', (
     tester,
@@ -237,20 +216,160 @@ void main() {
     expect(kit.core.tables.map((table) => table.id), [table]);
   });
 
-  testWidgets('the last View lists what deleting the Table too takes or '
+  testWidgets(
+    'dismissing Delete Table while checking its uses keeps the Table',
+    (tester) async {
+      await kit.show(tester, [TablePart(rows)]);
+      final table = view().block;
+      kit.workspace.openTable(table);
+      await tester.pumpAndSettle();
+      kit.core.deferReads(.tablesTaken);
+      await tap(tester, find.byKey(const Key('table actions')));
+      await tester.tap(find.text('Delete Table…'));
+      await tester.pump();
+      expectOne(find.text('Delete the Table “Expenses”?'));
+      await key(tester, .escape);
+      kit.core.resumeReads();
+      await tester.pumpAndSettle();
+      expect(kit.core.tables.single.id, table);
+      await tap(tester, find.byKey(const Key('table actions')));
+      await tap(tester, find.text('Delete Table…'));
+      expect(kit.core.tables, isEmpty);
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(viewsOf(table), hasLength(1));
+    },
+  );
+
+  testWidgets('deleting the Table lists what it takes or '
       'changes', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     final table = view().block;
     addDependents(table);
-    await deleteView(tester);
+    kit.workspace.openTable(table);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('table actions')));
+    await tap(tester, find.text('Delete Table…'));
     expectOne(find.text('Deleting the Table also removes or changes:'));
     expectOne(find.text('Chart “Spending”, shows no data'));
     expectOne(find.text('Calculation “Left”, shows an error'));
     expectOne(find.text('Automation “Flag”, deleted'));
     expectOne(find.text('Automation “Summary”, turned off, needs attention'));
-    await tap(tester, find.text('Delete View'));
+    await tap(tester, find.text('Cancel'));
     expect(kit.core.tables.map((table) => table.id), contains(table));
   });
+
+  testWidgets(
+    'clearing Linked from keeps local search and sort off the saved tab',
+    (tester) async {
+      await kit.show(tester, [TablePart(rows)]);
+      final name = kit.id('name');
+      kit.retab(
+        (tab) => copiedTab(
+          tab,
+          filters: [BridgeFilter(field: name, matches: .empty)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final saved = view();
+      kit.workspace.openTable(
+        saved.block,
+        filter: BridgeFilter(
+          field: name,
+          matches: .is_,
+          value: cell(.text, text: 'Groceries'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(names(tester), ['Groceries']);
+      await tap(tester, find.text('Amount'));
+      final search = find.byKey(const Key('table search field'));
+      await tester.enterText(search, 'e');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      await tap(tester, find.bySemanticsLabel('Remove filter'));
+      expect(tester.widget<TextField>(search).controller!.text, 'e');
+      expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
+      expect(sameContent(view().tabs, saved.tabs), isTrue);
+      kit.workspace.openTable(saved.block);
+      await tester.pumpAndSettle();
+      expectNone(find.text('Groceries'));
+    },
+  );
+
+  testWidgets('a found row opens a Table tab or explains the filter', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [BridgeFilter(field: kit.id('name'), matches: .empty)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final table = view().block;
+    final row = kit.id('r1');
+    final notices = <String>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+        notices.add(text);
+    kit.workspace.openTable(table, row: row);
+    await tester.pumpAndSettle();
+    expect(notices, contains('A filter hides this row.'));
+    await kit.workspace.apply(
+      mutation(
+        .addTab,
+        page: kit.page,
+        view: view().id,
+        tabs: [tabOf(.table, name: 'All')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    kit.workspace.openTable(table, row: row);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Groceries'));
+  });
+
+  testWidgets(
+    'the Table shares its parent View and keeps its tabs after removal',
+    (tester) async {
+      await kit.show(tester, [TablePart(rows)]);
+      final shown = view();
+      final table = shown.block;
+      await kit.workspace.apply(
+        mutation(
+          .addTab,
+          page: kit.page,
+          view: shown.id,
+          after: shown.tabs.first.id,
+          tabs: [tabOf(.table, name: 'By amount')],
+        ),
+      );
+      kit.workspace.openTable(table);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('By amount'));
+      await tap(tester, sortButton);
+      await tap(tester, menuText('Amount'));
+      await key(tester, .escape);
+      expect(view().tabs.last.sorts.single.field, kit.id('amount'));
+      await kit.workspace.apply(
+        mutation(.removeView, page: kit.page, view: shown.id),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('By amount'));
+      expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
+      await tap(tester, sortButton);
+      await tap(tester, menuText('Amount'));
+      await key(tester, .escape);
+      expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(view().tabs.last.sorts.single.descending, isFalse);
+    },
+  );
 
   testWidgets('a sort is kept on the View and orders the rows', (tester) async {
     await kit.show(tester, [TablePart(rows)]);

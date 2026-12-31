@@ -110,6 +110,15 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
     apply(&mut workspace, remove_view(&review, &shown)).unwrap();
     assert_eq!(workspace.tables().unwrap()[0].name, "Expenses");
     assert!(workspace.table_views(&expenses).unwrap().is_empty());
+    apply(
+        &mut workspace,
+        Mutation::MoveTable {
+            block: expenses.clone(),
+            parent: Some(page.clone()),
+            place: liquid_core::Place::Last,
+        },
+    )
+    .unwrap();
     let (_, above) = section(&mut workspace, &page, None, "Plan");
     let show = Mutation::AddTableView {
         page: page.clone(),
@@ -328,14 +337,12 @@ fn a_view_keeps_between_one_and_max_tabs() {
         .id
         .clone();
     let remove = Mutation::RemoveTab {
-        page: page.clone(),
-        view: view.clone(),
+        target: (page.clone(), view.clone()).into(),
         tab: only,
     };
     assert_eq!(apply(&mut workspace, remove), Err(Error::NotAllowed));
     let add = || Mutation::AddTab {
-        page: page.clone(),
-        view: view.clone(),
+        target: (page.clone(), view.clone()).into(),
         after: None,
         setup: Box::new(TabSetup::of(Layout::Board)),
     };

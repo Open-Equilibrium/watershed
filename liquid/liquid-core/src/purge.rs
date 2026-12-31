@@ -414,7 +414,12 @@ impl<S: Store> Workspace<S> {
         self.store.clear_log()
     }
 
-    fn removed_under(&mut self, page: &PageId) -> Result<Vec<SourceId>, Error> {
+    fn removed_under(
+        &mut self,
+        page: &PageId,
+        tables: &mut Vec<BlockId>,
+        rows: &mut Vec<Document>,
+    ) -> Result<Vec<SourceId>, Error> {
         if self.page_lives(page)? {
             return Ok(Vec::new());
         }
@@ -443,7 +448,7 @@ impl<S: Store> Workspace<S> {
                     .map(|(id, _, _)| id.clone()),
             );
         }
-        Ok(model::placements(doc, SOURCES)
+        let sources = model::placements(doc, SOURCES)
             .into_iter()
             .filter(|(_, parent, deleted)| {
                 *deleted && parent.as_ref().is_some_and(|parent| under.contains(parent))
@@ -451,7 +456,32 @@ impl<S: Store> Workspace<S> {
             .map(|(id, _, _)| id)
             .filter(|id| !model::is_purged(doc, SOURCES, id))
             .map(|id| SourceId::stored(&id))
-            .collect())
+            .collect();
+
+        let mut children = HashMap::<String, Vec<BlockId>>::new();
+        for (id, parent, deleted) in model::placements(doc, model::PLACES) {
+            if let (true, Some(page)) = (deleted, parent) {
+                children.entry(page).or_default().push(BlockId::stored(&id));
+            }
+        }
+        while let Some(page) = under.pop() {
+            for table in children.remove(&page).unwrap_or_default() {
+                let doc = self.doc(&Document::Workspace)?;
+                if model::live(doc, TABLES, table.as_str()).is_some()
+                    || model::is_purged(doc, TABLES, table.as_str())
+                {
+                    continue;
+                }
+                let gone = self.documents_of_gone_rows(&table)?;
+                under.extend(gone.iter().filter_map(|doc| match doc {
+                    Document::Page(page) => Some(page.to_string()),
+                    _ => None,
+                }));
+                rows.extend(gone);
+                tables.push(table);
+            }
+        }
+        Ok(sources)
     }
 
     fn redacting(
@@ -586,8 +616,19 @@ impl<S: Store> Workspace<S> {
                 (Document::App(app.clone()), true)
             }
         };
+        let mut owned = match target {
+            Purge::App(app) => self.app_tables(app)?,
+            _ => Vec::new(),
+        };
+        let mut rows = Vec::new();
+        for table in owned.iter().chain(match target {
+            Purge::Table(table) => Some(table),
+            _ => None,
+        }) {
+            rows.extend(self.documents_of_gone_rows(table)?);
+        }
         let sources = match target {
-            Purge::Page(page) => self.removed_under(page)?,
+            Purge::Page(page) => self.removed_under(page, &mut owned, &mut rows)?,
             Purge::Source(source) => vec![source.clone()],
             Purge::Table(_) | Purge::App(_) => Vec::new(),
         };
@@ -608,17 +649,6 @@ impl<S: Store> Workspace<S> {
             quiet: false,
         };
         let message = header(&action);
-        let owned = match target {
-            Purge::App(app) => self.app_tables(app)?,
-            _ => Vec::new(),
-        };
-        let mut rows = Vec::new();
-        for table in owned.iter().chain(match target {
-            Purge::Table(table) => Some(table),
-            _ => None,
-        }) {
-            rows.extend(self.documents_of_gone_rows(table)?);
-        }
         let mut under = Vec::new();
         for table in owned.iter().cloned().map(Document::Table) {
             if self.held(&table)?.is_some() {
@@ -656,9 +686,7 @@ impl<S: Store> Workspace<S> {
                 ..Marks::default()
             },
             Purge::App(app) => Marks {
-                anywhere: std::iter::once(app.as_str())
-                    .chain(owned.iter().map(BlockId::as_str))
-                    .collect(),
+                anywhere: vec![app.as_str()],
                 ..Marks::default()
             },
             Purge::Table(_) | Purge::Source(_) => Marks::default(),
@@ -667,6 +695,7 @@ impl<S: Store> Workspace<S> {
                 ..Marks::default()
             },
         };
+        marks.anywhere.extend(owned.iter().map(BlockId::as_str));
         marks.anywhere.extend(sources.iter().map(SourceId::as_str));
         let ids: Vec<&str> = marks.anywhere.iter().chain(&marks.pages).copied().collect();
         let own: Vec<&str> = rows.iter().filter_map(Document::id).collect();
@@ -676,7 +705,7 @@ impl<S: Store> Workspace<S> {
                 let both = [document.clone(), Document::Workspace];
                 Some(both.into_iter().chain(under.iter().cloned()).collect())
             }
-            Purge::Page(page) if sources.is_empty() => {
+            Purge::Page(page) if sources.is_empty() && owned.is_empty() => {
                 let mut scanned = vec![document.clone()];
                 scanned.extend(comments.clone());
                 let area = self.area_with(page)?;
@@ -727,16 +756,21 @@ impl<S: Store> Workspace<S> {
             Purge::App(app) => {
                 let doc = self.doc(&Document::Workspace)?;
                 bury(doc, APPS, app.as_str(), NAME)?;
-                for table in &owned {
-                    bury(doc, TABLES, table.as_str(), NAME)?;
-                }
                 touched.push(Document::Workspace);
             }
             Purge::Source(_) => {}
         }
-        if removed && matches!(target, Purge::Table(_) | Purge::App(_)) {
+        if !owned.is_empty() {
+            let doc = self.doc(&Document::Workspace)?;
+            for table in &owned {
+                bury(doc, TABLES, table.as_str(), NAME)?;
+            }
+            touched.push(Document::Workspace);
+        }
+        if removed {
             let holders = tables.iter().cloned().map(Document::Table);
-            for holder in holders.chain([document.clone()]) {
+            let app = matches!(target, Purge::App(_)).then(|| document.clone());
+            for holder in holders.chain(app) {
                 for page in self.shown_on(&holder)? {
                     let within = Document::Page(page.clone());
                     let turns = match self.turned_views(&page) {
@@ -842,8 +876,8 @@ impl<S: Store> Workspace<S> {
         if let Purge::App(app) = target {
             changed.push(Changed::Apps);
             changed.push(Changed::App(app.clone()));
-            changed.extend(owned.iter().cloned().map(Changed::Table));
         }
+        changed.extend(owned.iter().cloned().map(Changed::Table));
         self.record_with(action, &[], Vec::new(), index, recorded, &mut changed)?;
         for gone in &doomed {
             self.docs.remove(gone);

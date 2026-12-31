@@ -1016,6 +1016,15 @@ class SectionBlockState()
       unawaited(_openPage(page));
       return;
     }
+    if (url.startsWith(tableLink)) {
+      final id = url.substring(tableLink.length);
+      if (_state.tables.value.any((table) => table.id == id)) {
+        _state.openTable(id);
+      } else {
+        _state.report('This Table is no longer in the Workspace.');
+      }
+      return;
+    }
     if (sourceReference(url) case (:final source, :final list, :final tab)) {
       if (!_state.openSourceTab(source, list, tab)) {
         _state.report('This Source is no longer in the Workspace.');

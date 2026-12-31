@@ -52,7 +52,8 @@ pub(crate) fn spot(document: &Document, path: &[String]) -> Option<Spot> {
     let entry = match (document, &keys[..]) {
         (Document::Area(_), [PAGES, page, ..]) => Document::Page(PageId::stored(page)),
         (Document::Area(_), [SOURCES, source, ..]) => Document::Source(SourceId::stored(source)),
-        (Document::Workspace, [TABLES, table, ..]) => Document::Table(BlockId::stored(table)),
+        (Document::Area(_), [model::PLACES, table, ..])
+        | (Document::Workspace, [TABLES, table, ..]) => Document::Table(BlockId::stored(table)),
         (Document::Workspace, [APPS, app, ..]) => Document::App(BlockId::stored(app)),
         (Document::Workspace, [AREAS, area, ..]) => Document::Area(AreaId::stored(area)),
         (Document::Workspace | Document::Area(_), _) => return None,

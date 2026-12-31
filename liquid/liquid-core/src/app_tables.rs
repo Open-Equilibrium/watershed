@@ -64,7 +64,7 @@ impl<S: Store> Workspace<S> {
             }
             let mut part = self.empty_table(&known.name, None)?;
             part.app = Some(app.clone());
-            let (table, mut created) = self.write_new_table(area, part, template)?;
+            let (table, mut created) = self.write_new_table(area, part, template, None)?;
             let (_, doc) = created.new.pop().ok_or(Error::NotFound)?;
             written.absorb(created);
             ids.insert(known.name.clone(), table.clone());
@@ -104,7 +104,7 @@ impl<S: Store> Workspace<S> {
         self.release_app(app);
         let mut written = Written::default();
         for (table, _) in self.owned_tables(app)? {
-            written.absorb(self.write_delete_table(&table)?);
+            written.absorb(self.remove_table(&table, false)?);
         }
         written.absorb(self.unregister_app(app)?);
         Ok(written)

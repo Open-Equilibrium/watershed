@@ -73,7 +73,7 @@ impl<S: Store> Workspace<S> {
         let mut shown = Vec::new();
         let mut of_this_row = HashSet::new();
         for page in &pages {
-            for view in self.views(page, 0, usize::MAX)? {
+            for view in self.copyable_views(page)? {
                 if view.kind == BlockKind::App {
                     shown.push((view.block, true));
                 } else {

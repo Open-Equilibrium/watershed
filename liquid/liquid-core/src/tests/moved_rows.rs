@@ -841,8 +841,7 @@ impl World {
         let filter = matches.map(|matches| filter(&field, matches));
         for step in [
             Mutation::SetTab {
-                page: page.clone(),
-                view: view.clone(),
+                target: (page.clone(), view.clone()).into(),
                 tab: tab.clone(),
                 change: Box::new(TabChange {
                     layout: Some(Layout::Board),
@@ -850,8 +849,7 @@ impl World {
                 }),
             },
             Mutation::SetTab {
-                page: page.clone(),
-                view: view.clone(),
+                target: (page.clone(), view.clone()).into(),
                 tab: tab.clone(),
                 change: Box::new(TabChange {
                     group: Some(Some(field)),
@@ -859,8 +857,7 @@ impl World {
                 }),
             },
             Mutation::SetTab {
-                page,
-                view,
+                target: (page, view).into(),
                 tab,
                 change: Box::new(TabChange {
                     filters: Some(filter.into_iter().collect()),

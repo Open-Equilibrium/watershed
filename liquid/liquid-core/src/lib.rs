@@ -88,6 +88,7 @@ mod inverse_shown;
 mod inverse_staying;
 mod joined;
 mod joined_query;
+mod library;
 mod link_index;
 mod linked_from;
 pub use linked_from::{LinkKind, LinkSource, LinkedFrom};
@@ -162,6 +163,7 @@ mod skipped_step;
 mod sort_key;
 mod source;
 mod source_file;
+mod source_listing;
 mod source_read;
 mod source_repository;
 mod source_tab;
@@ -305,6 +307,7 @@ pub use joined::{
     ViewRow,
 };
 pub use joined_query::{JoinedRow, JoinedRows};
+pub use library::LibraryItem;
 pub use local_model::{
     Answer, Ask, Example, LocalModel, ModelFailure, ModelInfo, ModelState, Progress, Question,
 };
@@ -322,7 +325,7 @@ pub use model::{
 pub use moving_date::{MeantDays, MovingDate};
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
-    Regroup, Request, TextStyle, Unopened, ValueChange,
+    Regroup, Request, TabTarget, TextStyle, Unopened, ValueChange,
 };
 pub use new_row::values_that_stay;
 pub use numbering::IdOffer;
@@ -368,9 +371,10 @@ pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
-    Column, MAX_SOURCE_FILE, Shown, SourceFile, SourceFileEntry, SourceTable, list_source,
-    read_source,
+    Column, FolderEntries, MAX_SOURCE_FILE, Shown, SourceFile, SourceFileEntry, SourceTable,
+    list_source, read_source,
 };
+pub use source_listing::{Listed, ListedFile, MAX_LISTED, list_files};
 pub use source_repository::SourceRepository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartFor, StartState};
@@ -407,7 +411,7 @@ pub use workspace_markdown::{
     Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, SOURCE_LINK, SourceLink,
     resolve as resolve_markdown_path, source_link, source_reference,
 };
-pub use workspace_table::Dependent;
+pub use workspace_table::{Dependent, TableLoss};
 
 pub mod shared_types {
     pub use crate::{

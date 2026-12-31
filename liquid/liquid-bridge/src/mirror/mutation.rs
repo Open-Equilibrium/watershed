@@ -57,6 +57,18 @@ impl BridgeMutation {
         let tabs = || each(&self.tabs, BridgeTab::to_core);
         let tab =
             || -> Result<TabSetup, String> { self.tabs.first().ok_or("tabs is empty")?.to_core() };
+        let target = || -> Result<liquid_core::TabTarget, String> {
+            Ok(if self.page.is_none() && self.block.is_some() {
+                liquid_core::TabTarget::Table {
+                    block: given(&self.block, "block")?,
+                }
+            } else {
+                liquid_core::TabTarget::View {
+                    page: given(&self.page, "page")?,
+                    view: given(&self.view, "view")?,
+                }
+            })
+        };
         let tab_change = || -> Result<TabChange, String> {
             let [was, now] = self.tabs.as_slice() else {
                 return Err("tabs are not the tab before and after".into());
@@ -83,6 +95,19 @@ impl BridgeMutation {
                 Ok((given(&cell.field, "field")?, cell.value.to_core()?))
             })
         };
+        let library_place = || {
+            if let Some(table) = &self.after_table {
+                return Ok::<_, String>(Place::After(liquid_core::LibraryItem::Table(given(
+                    table,
+                    "after table",
+                )?)));
+            }
+            after_or(
+                if self.last { Place::Last } else { Place::First },
+                &self.after,
+                "after",
+            )
+        };
         let view_place = || -> Result<Place<ViewRow>, String> {
             Ok(match place::<RowId>(self.last, &self.after)? {
                 Place::First => Place::First,
@@ -104,7 +129,8 @@ impl BridgeMutation {
             EditTemplate { template, area, id }
             SetTemplateRemoved { template, removed: self.on }
             LeaveAutomationsOff { page }
-            MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
+            MovePage { page, parent, place: library_place()? }
+            MoveTable { block, parent, place: library_place()? }
             CreatePageFrom { area, parent, template, title: None, id }
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }
@@ -124,10 +150,10 @@ impl BridgeMutation {
             MoveViews { page, first = view, last: last()?, after }
             RenameView { page, view, title = text }
             SetTile { page, view, tile: self.tile }
-            AddTab { page, view, after, setup: Box::new(tab()?) }
-            SetTab { page, view, tab, change: Box::new(tab_change()?) }
-            MoveTab { page, view, tab, after }
-            RemoveTab { page, view, tab }
+            AddTab { target: target()?, after, setup: Box::new(tab()?) }
+            SetTab { target: target()?, tab, change: Box::new(tab_change()?) }
+            MoveTab { target: target()?, tab, after }
+            RemoveTab { target: target()?, tab }
             TurnIntoCode { page, view, at: at()?, id }
             TurnIntoMath { page, view, at: at()?, id }
             TurnIntoText { page, block }
