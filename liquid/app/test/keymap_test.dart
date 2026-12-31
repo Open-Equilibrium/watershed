@@ -5,6 +5,29 @@ import 'package:liquid/src/settings/shortcut_groups.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 
 void main() {
+  testWidgets(
+    'a key that types with AltGr on Windows is never a shortcut',
+    variant: TargetPlatformVariant.only(.windows),
+    (tester) async {
+      await tester.sendKeyDownEvent(.controlLeft);
+      await tester.sendKeyDownEvent(.altRight);
+      final braces = Fixed.switchWorkspace.keys[6].activator;
+      bool runs(String? typed) => braces.accepts(
+        KeyDownEvent(
+          logicalKey: .digit7,
+          physicalKey: .digit7,
+          character: typed,
+          timeStamp: .zero,
+        ),
+        .instance,
+      );
+      expect(runs(null), isTrue);
+      expect(runs('{'), isFalse);
+      await tester.sendKeyUpEvent(.altRight);
+      await tester.sendKeyUpEvent(.controlLeft);
+    },
+  );
+
   test('no default key is kept for a fixed key', () {
     final kept = [for (final fixed in Fixed.values) fixed.label];
     for (final command in Command.values) {

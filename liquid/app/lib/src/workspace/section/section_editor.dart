@@ -857,7 +857,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
         ],
         MenuRow(
           label: 'Clear formatting',
-          detail: shownKeys('⌘\\'),
+          detail: Keymap.of(context).label(.clearFormatting),
           onTap: selected ? () => choose(clearMarks) : null,
           disabledReason: selected ? null : none,
         ),
@@ -1100,6 +1100,10 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     final keys = HardwareKeyboard.instance;
     final shift = keys.isShiftPressed;
     final key = event.logicalKey;
+    if (Keymap.of(context).pressed(event, .clearFormatting)) {
+      clearMarks();
+      return .handled;
+    }
     if (keys.isAltPressed) return .ignored;
     if (keys.isMetaPressed || keys.isControlPressed) {
       switch (key) {
@@ -1116,8 +1120,6 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
           toggle(.code);
         case .keyK when !shift && !collapsed:
           unawaited(editLink());
-        case .backslash:
-          clearMarks();
         case .keyC:
           unawaited(_copy());
         case .keyX when !shift:
