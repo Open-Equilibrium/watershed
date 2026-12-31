@@ -71,6 +71,11 @@ struct Areas {
     for (auto& [id, area] : areas) {
       auto view = GTK_WIDGET(web->pages.at(id));
       auto box = area.page;
+      if (id < 0 && (!area.hole.width || !area.hole.height)) {
+        gtk_layout_move(layout, view, gtk_widget_get_allocated_width(events) + 1, 0);
+        gtk_widget_show(view);
+        continue;
+      }
       gtk_widget_set_size_request(view, box.width, box.height);
       gtk_layout_move(layout, view, box.x, box.y);
       gtk_widget_set_visible(view, area.hole.width > 0 && area.hole.height > 0);
@@ -107,6 +112,33 @@ thread_local Areas* active;
 GdkRectangle box(FlValue* args, const char* key) {
   auto value = fl_value_get_int32_list(fl_value_lookup_string(args, key));
   return {value[0], value[1], value[2], value[3]};
+}
+
+void snapshot(GObject* source, GAsyncResult* result, gpointer data) {
+  auto call = FL_METHOD_CALL(data);
+  auto image = webkit_web_view_get_snapshot_finish(WEBKIT_WEB_VIEW(source), result, nullptr);
+  g_autoptr(FlValue) answer = nullptr;
+  if (image && cairo_surface_get_type(image) == CAIRO_SURFACE_TYPE_IMAGE) {
+    int width = cairo_image_surface_get_width(image);
+    int height = cairo_image_surface_get_height(image);
+    if (width > 1 && height > 1 && int64_t(width) * height <= 4000000) {
+      auto frame = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+      auto brush = cairo_create(frame);
+      cairo_set_source_surface(brush, image, 0, 0);
+      cairo_paint(brush);
+      cairo_destroy(brush);
+      cairo_surface_flush(frame);
+      answer = fl_value_new_map();
+      fl_value_set_string_take(answer, "width", fl_value_new_int(width));
+      fl_value_set_string_take(answer, "height", fl_value_new_int(height));
+      fl_value_set_string_take(answer, "bytes", fl_value_new_uint8_list(
+          cairo_image_surface_get_data(frame), cairo_image_surface_get_stride(frame) * height));
+      cairo_surface_destroy(frame);
+    }
+  }
+  if (image) cairo_surface_destroy(image);
+  fl_method_call_respond_success(call, answer, nullptr);
+  g_object_unref(call);
 }
 
 void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
@@ -160,6 +192,10 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
       int width = fl_value_get_int(fl_value_lookup_string(args, "width"));
       int height = fl_value_get_int(fl_value_lookup_string(args, "height"));
       gtk_widget_set_size_request(GTK_WIDGET(view), width, std::min(height, 2048));
+    } else if (id < 0 && method == "appPicture") {
+      webkit_web_view_get_snapshot(view, WEBKIT_SNAPSHOT_REGION_VISIBLE,
+          WEBKIT_SNAPSHOT_OPTIONS_TRANSPARENT_BACKGROUND, nullptr, snapshot, g_object_ref(call));
+      return;
     } else if (id < 0 && method == "endRenderer") {
       webkit_web_view_terminate_web_process(view);
     } else if (id < 0 && method == "appBlur") {

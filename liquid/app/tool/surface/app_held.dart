@@ -236,6 +236,7 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
   }
 
   Future<void> snap() async {
+    if ((height ?? 0) > 2048 && surfaces.covers) return;
     final on = surface;
     note('picture asked');
     final taken = await on?.picture();
@@ -265,7 +266,7 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
       const Duration(milliseconds: 500),
       onTimeout: () => null,
     );
-    if (surfaces.moving || focused || distance == 0) return;
+    if (gone || surfaces.moving || focused || distance == 0) return;
     final old = surface;
     surface = null;
     _away.reset();
@@ -401,7 +402,7 @@ final class AppSurfaces({
     if (!moving) {
       moving = true;
       for (final app in _apps) {
-        if (covers && app.live && app.distance < near && !app.showsPicture) {
+        if (covers && app.live && !app.focused && app.distance < near && !app.showsPicture) {
           unawaited(app._cover());
         }
       }

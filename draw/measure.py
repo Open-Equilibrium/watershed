@@ -9,7 +9,7 @@ windows = platform == 'windows'
 suffix = '.exe' if windows else ''
 lab = Path('target/release/examples/app_lab'+suffix).resolve()
 worker = Path('target/release/liquid-app-worker'+suffix).resolve()
-env = dict(os.environ, APP_LAB=str(lab), APP_WORKER=str(worker), TRIAL_GUESS='400', TRIAL_RULES='1', TRIAL_SPARES='0', TRIAL_EAGER='2', TRIAL_TICKS='1')
+env = dict(os.environ, APP_LAB=str(lab), APP_WORKER=str(worker), TRIAL_GUESS='400', TRIAL_RULES='1', TRIAL_SPARES='0', TRIAL_EAGER='1' if platform=='linux' else '2', TRIAL_TICKS='1')
 pause = time.sleep
 clock = time.perf_counter
 def log(**fields):
