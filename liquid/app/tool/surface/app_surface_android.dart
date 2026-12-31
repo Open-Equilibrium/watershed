@@ -94,7 +94,15 @@ final class AndroidSurface implements AppSurface {
   void size(Size size) => input({'op': 'size', 'w': size.width, 'h': size.height.clamp(1,2048)});
 
   @override
-  bool key(KeyEvent event) => false;
+  bool key(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.tab) return false;
+    input({
+      'op': 'tab',
+      'down': event is! KeyUpEvent,
+      'shift': HardwareKeyboard.instance.isShiftPressed,
+    });
+    return true;
+  }
 
   @override
   Future<void> focus({required bool on}) async => input({'op': 'focus', 'on': on});

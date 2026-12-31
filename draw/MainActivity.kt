@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.*
@@ -156,6 +157,14 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
 
     fun act(ask: JSONObject): Any? {
         when (ask.getString("op")) {
+            "tab" -> {
+                val now = android.os.SystemClock.uptimeMillis()
+                val action = if (ask.getBoolean("down")) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
+                val modifiers = if (ask.getBoolean("shift")) KeyEvent.META_SHIFT_ON else 0
+                if (view.isShown && (view.hasFocus() || view.requestFocus())) {
+                    view.dispatchKeyEvent(KeyEvent(now, now, action, KeyEvent.KEYCODE_TAB, 0, modifiers))
+                }
+            }
             "tell" -> reply?.postMessage(ask.getString("text"))
 
             "size" -> size(ask.getDouble("w"), ask.getDouble("h"))
@@ -184,6 +193,17 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
 
 class MainActivity : FlutterActivity() {
     private val pages = HashMap<Int, Page>()
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_TAB) {
+            val page = pages.values.singleOrNull { it.view.isShown && it.view.hasFocus() }
+            if (page != null) {
+                page.view.dispatchKeyEvent(event)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onDestroy() {
         pages.values.forEach { it.close() }
         pages.clear()
