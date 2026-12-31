@@ -1,13 +1,15 @@
 import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
-import 'css_shape.dart';
+import 'css_geometry.dart';
+import 'css_kinds.dart';
+import 'css_scene.dart';
 import 'css_svg_effects.dart';
 import 'css_svg_place.dart';
 import 'css_svg_shape.dart';
 import 'css_svg_text.dart';
 
-Iterable<(Box, SvgSpan)> chartText(Box svg, TextShaper shaper) sync* {
+Iterable<(Box, SvgSpan)> chartText(Box svg, Scene scene) sync* {
   Iterable<(Box, SvgSpan)> visit(
     Box parent,
     Rect view,
@@ -34,7 +36,7 @@ Iterable<(Box, SvgSpan)> chartText(Box svg, TextShaper shaper) sync* {
           final label = child.shapeCache;
           final text = label is SvgText
               ? label
-              : SvgText(shaper, child, view.size);
+              : SvgText(scene.measure.shaper, child, view.size);
           for (final span in text.spans(next, clip)) {
             yield (child, span);
           }
@@ -42,7 +44,22 @@ Iterable<(Box, SvgSpan)> chartText(Box svg, TextShaper shaper) sync* {
     }
   }
 
-  if (!SvgEffects.on(svg)) {
-    yield* visit(svg, viewOf(svg), svgMatrix(svg, svg.contentRect), svg.rect);
+  if (svg.chain.any(SvgEffects.on)) return;
+  final root = scene.root!;
+  final inverse = Matrix4.tryInvert(placeOf(root, svg));
+  if (inverse == null) return;
+  Rect window() {
+    var visible = placed(root, svg, svg.rect);
+    for (var up = svg.anchor; up != null; up = up.anchor) {
+      if (!up.clips) continue;
+      if (up.style.scrollsX || up.style.scrollsY) return visible;
+      visible = visible.intersect(placed(root, up, up.inner));
+    }
+    return visible.intersect(scene.whole);
   }
+
+  final visible = window();
+  if (visible.isEmpty) return;
+  final clip = svg.rect.intersect(MatrixUtils.transformRect(inverse, visible));
+  yield* visit(svg, viewOf(svg), svgMatrix(svg, svg.contentRect), clip);
 }

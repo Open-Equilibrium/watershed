@@ -83,13 +83,15 @@ final class CssSelection(final CssInput input) {
     }
 
     void visit(Box box) {
-      if (box.gone || box.acts && box.tag != 'button' || undrawn(box)) return;
+      if (box.gone ||
+          box.tag == 'img' ||
+          box.acts && box.tag != 'button' ||
+          undrawn(box)) {
+        return;
+      }
       final before = text.length;
       if (box.tag == 'svg') {
-        for (final (label, span) in chartText(
-          box,
-          input.scene.measure.shaper,
-        )) {
+        for (final (label, span) in chartText(box, input.scene)) {
           if (!_allowed(span.owner) ||
               seenArea(
                 box,

@@ -73,8 +73,9 @@ void main() {
             '<text x="198" y="26">Clipped</text><text fill="none" y="26">Clear</text>'
             '<defs><path id="line" d="M5 36 H195"/></defs>'
             '<text><textPath href="#line">On path</textPath></text></svg>'
+            '<div className="crop"><svg width="200" height="20"><text y="12">VisibleHidden</text></svg></div>'
             '<div className="b">After</div>',
-        '.pass { pointer-events:none } .skip { user-select:none }',
+        '.pass { pointer-events:none } .skip { user-select:none } .crop { width:70px; overflow:hidden }',
       );
       final first = app.rect(app.box('chart')).topLeft + const Offset(11, 16);
       final second = first.translate(160, 0);
@@ -96,10 +97,10 @@ void main() {
       await app.tapAt(app.at('b', 60));
       await tester.sendKeyUpEvent(.shiftLeft);
       await app.lead(.keyC);
-      expect(copied(), 'First Second\nOn path\nAfter');
+      expect(copied(), 'First Second\nOn path\nVisible\nAfter');
       await (await app.drag(app.at('a', 1), app.at('b', 60))).up();
       await app.lead(.keyC);
-      expect(copied(), 'Before\nFirst Second\nOn path\nAfter');
+      expect(copied(), 'Before\nFirst Second\nOn path\nVisible\nAfter');
     },
   );
 
