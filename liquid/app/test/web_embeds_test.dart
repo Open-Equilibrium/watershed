@@ -647,6 +647,31 @@ void main() {
     expect(find.text('Open in browser'), findsOne);
   });
 
+  testWidgets('a website that moves its own name inside gains nothing', (
+    tester,
+  ) async {
+    const stock = 'http://192.168.1.20/stock';
+    const site = 'https://news.example/';
+    await kit.show(tester, const [TextPart('Sales')]);
+    final mine = await add(tester, stock);
+    var id = await load(tester);
+    expect(await may(tester, id, stock), false);
+    id = await load(tester);
+    expect(await may(tester, id, stock), true);
+    kit.change(mutation(.removeView, page: kit.page, view: mine.view));
+    await add(tester, site);
+    id = await load(tester);
+    expect(await may(tester, id, site), true);
+    await say(tester, 'at', id, {'url': site});
+    lookUp = (host) async => [
+      InternetAddress(host == 'news.example' ? '10.0.0.9' : host),
+    ];
+    expect(await may(tester, id, '$stock/frame', main: false), false);
+    expect(await may(tester, id, stock), false);
+    expect(await may(tester, id, 'http://192.168.1.21/'), false);
+    expect(find.textContaining('in the network you are in now'), findsNothing);
+  });
+
   testWidgets('a public address never leads into the own network', (
     tester,
   ) async {

@@ -34,6 +34,7 @@ class WebEmbed(
   bool refused = false;
   Uri? _asked;
   Uri? _upgraded;
+  final _public = <String>{};
   String? note;
   String? elsewhere;
   final focus = FocusNode(debugLabel: 'Web embed');
@@ -41,6 +42,11 @@ class WebEmbed(
   bool get kept => _paragraph == null;
 
   Uri get shown => asks ?? at ?? _asked ?? address;
+
+  Future<bool> _inside(Uri? page) async =>
+      page != null &&
+      !_public.contains(page.host) &&
+      await reachOf(page.host) == .own;
 
   void _tell(void Function() change) {
     change();
@@ -125,6 +131,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     }
     final id = ++_last;
     _running[id] = (this, embed);
+    embed._public.clear();
     WebEngine.listen(_told);
     embed._tell(() {
       embed
@@ -341,16 +348,16 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     if (main && embed._asked == null) embed._tell(() => embed._asked = url);
     final reach = await reachOf(url.host);
     if (embed.id != id) return false;
+    if (reach == .internet) embed._public.add(url.host);
     if (reach == .internet && url.isScheme('https')) return true;
     final entered =
-        reach == .own &&
-        embed._mine &&
-        await reachOf(embed.address.host) == .own;
+        reach == .own && embed._mine && await embed._inside(embed.address);
     final loads =
-        entered && await _state.workspace.remembered(key: _loads(url)) != null;
-    final inside = main || await reachOf(embed.at?.host ?? 'localhost') == .own;
+        entered &&
+        await _state.workspace.remembered(key: _loads(url)) != null &&
+        (main || await embed._inside(embed.at));
     if (embed.id != id) return false;
-    if (loads && inside) return true;
+    if (loads) return true;
     if (!main && (!pressed || embed.at == null)) return false;
     if (main && entered) {
       unawaited(end(embed));
