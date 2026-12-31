@@ -12,6 +12,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'narrow_window.dart';
 import 'panel_tabs.dart';
 import 'tabs/sliding_tabs.dart';
 
@@ -48,15 +49,16 @@ class const RightPanel({
 
   static const double chatMinWidth = 360;
 
-  static const double chatStrip = 48;
-
   static double widthOf(
     double? chosen, {
     required double viewport,
     required double container,
     required bool over,
   }) => over
-      ? math.min(chosen ?? defaultWidth, container - chatStrip)
+      ? math.min(
+          math.max(minWidth, chosen ?? defaultWidth),
+          container - sheetGap,
+        )
       : (chosen ?? defaultWidth).clamp(
           minWidth,
           math.max(

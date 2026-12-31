@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/rail.dart';
+import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'capabilities_kit.dart';
@@ -44,7 +47,7 @@ void main() {
     expectNone(_sidebar);
     final card = tester.getRect(_card);
     expect(card.left, railWidth + WsMetrics.space3);
-    await tap(tester, chat.composer);
+    await chat.type('draft');
 
     await tap(tester, find.byTooltip('Show sidebar'));
     expectOne(_sidebar);
@@ -52,7 +55,12 @@ void main() {
     expect(chat.composerFocused, isFalse);
     expect(find.semantics.byLabel('Attach files or a folder'), findsNothing);
 
+    await tap(tester, find.byTooltip('Settings'));
     await key(tester, .escape);
+    expectNone(find.byKey(const Key('settings')));
+    expectOne(_sidebar);
+    await key(tester, .escape);
+    expect(chat.draft.text, 'draft');
     expectNone(_sidebar);
     expect(chat.composerFocused, isTrue);
 
@@ -91,6 +99,10 @@ void main() {
     expectNone(_panel);
     expect(chat.composerFocused, isTrue);
     await chat.togglePanel();
+    await tap(tester, find.byKey(const Key('add panel surface')));
+    await key(tester, .escape);
+    expectNone(find.byKey(const Key('add Terminal')));
+    expectOne(_panel);
     await key(tester, .escape);
     expectNone(_panel);
     expect(chat.composerFocused, isTrue);
@@ -111,5 +123,113 @@ void main() {
     }
     await key(tester, .escape);
     await tap(tester, find.byTooltip('Settings'));
+    await tester.sendKeyDownEvent(.controlLeft);
+    await chat.press(.keyS);
+    await tester.sendKeyUpEvent(.controlLeft);
+    expectNone(find.byType(Sidebar));
+  });
+
+  testWidgets(
+    'the terminal yields Escape to a sheet and thread search uncovers chat',
+    (tester) async {
+      final chat = await show(tester, _third);
+      await chat.openPanel('Terminal');
+      await key(tester, .escape);
+      expectNone(_panel);
+      expect(chat.composerFocused, isTrue);
+      await chat.openPanel('Files');
+      await chat.press(.keyF);
+      expectNone(_panel);
+      expectOne(find.text('Find in thread'));
+    },
+  );
+
+  testWidgets('a panel cannot be dragged past its minimum', (tester) async {
+    final chat = await show(tester, const Size(940, 640));
+    await chat.openPanel('Files');
+    await tester.drag(
+      find.byKey(const Key('panel resize')),
+      const Offset(700, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_panel).width, 360);
+  });
+
+  testWidgets('a sheet never passes file drops to the chat underneath', (
+    tester,
+  ) async {
+    final chat = await show(tester, _third);
+    final attach = find.text('Drop files to attach');
+    await tap(tester, find.byTooltip('Show sidebar'));
+    await dragFilesTo(tester, tester.getCenter(_sidebar));
+    expectOne(find.text('Drop folders to add projects'));
+    expectNone(attach);
+    await nativeDrop(tester, 'exited', null);
+    await key(tester, .escape);
+    await resize(tester, _wide);
+    await chat.openPanel('Files');
+    await dragFilesTo(tester, tester.getCenter(find.byType(ChatView)));
+    expectOne(attach);
+    await resize(tester, _third);
+    expectNone(attach);
+    await nativeDrop(tester, 'exited', null);
+    await dragFilesTo(tester, tester.getCenter(_panel));
+    expectNone(attach);
+    await nativeDrop(tester, 'exited', null);
+  });
+
+  testWidgets('a wide saved sidebar leaves room to dismiss it at the minimum', (
+    tester,
+  ) async {
+    final chat = await showChat(tester);
+    final layout = LayoutSettingsController(const LayoutSettings(width: 400));
+    await tester.pumpWidget(const SizedBox());
+    await pumpApp(
+      tester,
+      AgentShell(state: chat.state, layout: layout),
+      size: _smallest,
+    );
+    await tap(tester, find.byTooltip('Show sidebar'));
+    final sidebar = find.byType(Sidebar);
+    expectOne(sidebar);
+    expect(
+      _smallest.width - tester.getRect(sidebar).right,
+      greaterThanOrEqualTo(48),
+    );
+    await tester.tapAt(const Offset(380, 240));
+    await tester.pumpAndSettle();
+    expectNone(sidebar);
+    await resize(tester, _wide);
+    expect(tester.getSize(sidebar).width, 400);
+  });
+
+  testWidgets('empty repository lists fit at the minimum window size', (
+    tester,
+  ) async {
+    await showChat(tester, size: _smallest);
+    for (final name in ['issues', 'pull requests']) {
+      await tap(tester, find.byTooltip('Show sidebar'));
+      await tap(tester, find.byKey(Key('sidebar $name')));
+      expectOne(find.byKey(const Key('repository list')));
+      expectOne(find.text('No $name yet.').hitTestable());
+      expectNone(find.byType(Sidebar));
+    }
+  });
+
+  testWidgets('the sidebar leaves the rail clear in RTL', (tester) async {
+    final chat = await showChat(tester);
+    await pumpApp(
+      tester,
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: AgentShell(state: chat.state),
+      ),
+      size: _third,
+    );
+    await tap(tester, find.byTooltip('Show sidebar'));
+    expect(
+      tester.getRect(find.byType(Sidebar)).right,
+      tester.getRect(find.byType(Rail)).left,
+    );
   });
 }

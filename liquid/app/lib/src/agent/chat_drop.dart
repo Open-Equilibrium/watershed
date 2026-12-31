@@ -1,6 +1,7 @@
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
+import '../drop_hint.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -50,14 +51,11 @@ class _ChatDropState() extends State<ChatDrop> {
 
   @override
   Widget build(BuildContext context) {
-    final enabled =
-        widget.enabled &&
-        Visibility.of(context) &&
-        (ModalRoute.isCurrentOf(context) ?? true);
+    final enabled = widget.enabled && DropScope.accepts(context);
     return DropTarget(
       enable: enabled,
       onDragEntered: (_) => _hover(true),
-      onDragExited: (_) => _hover(false),
+      onDragExited: (_) => DropScope.exit(context, () => _hover(false)),
       onDragDone: (details) =>
           widget.onPaths([for (final item in details.files) item.path]),
       child: Stack(

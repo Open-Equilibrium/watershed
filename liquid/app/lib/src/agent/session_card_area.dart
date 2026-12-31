@@ -94,7 +94,7 @@ class const SessionCardArea({
   final Widget? panel,
   final bool maximized = false,
 }) extends StatelessWidget {
-  bool get _over => panel != null && !maximized && panelOver;
+  bool get over => panel != null && !maximized && panelOver;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -105,7 +105,7 @@ class const SessionCardArea({
         shown: visibility.shown,
         hasPanel: panel != null,
         maximized: maximized,
-        over: _over,
+        over: over,
         panelWidth: diffSettings.value.width,
         viewportWidth: viewportWidth,
         visibility: visibility,
@@ -114,11 +114,11 @@ class const SessionCardArea({
       children: [
         LayoutId(
           id: _Area.chat,
-          child: Covered(covered: maximized || _over, child: child),
+          child: Covered(covered: maximized || over, child: child),
         ),
         if (visibility.shown && !maximized)
           LayoutId(id: _Area.card, child: _card()),
-        if (_over)
+        if (over)
           LayoutId(
             id: _Area.scrim,
             child: CloseArea(onClose: onPanelDismiss, colour: context.ws.scrim),
@@ -128,7 +128,7 @@ class const SessionCardArea({
             id: _Area.panel,
             child: CallbackShortcuts(
               bindings: {
-                if (_over) const Keys(.escape).activator: onPanelDismiss,
+                if (over) const Keys(.escape).activator: onPanelDismiss,
               },
               child: ColoredBox(color: context.ws.card, child: panel),
             ),

@@ -374,7 +374,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
         }
       });
       listen(state.findAsked, () {
-        if (state.findAsked.value != null) _finding.value = true;
+        if (state.findAsked.value != null) _findInThread();
       });
       if (widget.notifications case final settings?) {
         _notifications = ThreadNotifications(
@@ -448,13 +448,23 @@ class _AgentShellState() extends State<AgentShell> with Listening {
 
   void _toggleSettings() {
     _settings.value = _settings.value == null ? _firstSection : null;
-    if (_settings.value == null) _focus.requestFocus();
+    if (_settings.value != null) return;
+    if (_sidebarOver) return afterBuild(() => _areas.enter(.sidebar));
+    if (_panelOver && _panels?.tabs.shown == true && _threadShows()) {
+      return _panels!.takeFocus();
+    }
+    _focus.requestFocus();
   }
 
   SettingsSection get _firstSection =>
       widget.appearance != null ? .appearance : .shortcuts;
 
   void _composerChanged() => setState(() {});
+
+  void _findInThread() {
+    if (_panelOver) _panels?.hide();
+    _finding.value = true;
+  }
 
   void _closeOtherFind() {
     final state = widget.state!;
@@ -1012,7 +1022,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
       .findInThread: () {
         if (!_tabs.showsThread) return;
         _showThread();
-        _finding.value = true;
+        _findInThread();
       },
       .focusInput: () {
         final focused = FocusManager.instance.primaryFocus?.context;
@@ -1137,7 +1147,10 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     setState(() => _section = item);
   }
 
-  void _toggleSidebar() => _showSidebar(!_sidebarVisible);
+  void _toggleSidebar() {
+    if (_narrow && _settings.value != null) return;
+    _showSidebar(!_sidebarVisible);
+  }
 
   void _saveLayout() => unawaited(
     _layout.change(
@@ -1221,20 +1234,28 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   void _dropPendingPlacements() => widget.workspace?.dropPendingPlacements();
 
   @override
-  Widget build(BuildContext context) => WindowRoomBuilder(
-    builder: (room) {
-      _narrow = !room.sidebar;
-      _panelOver = !room.panel;
-      if (!_narrow) _sidebarOver = false;
-      return Keymap(
-        notifier: _shortcuts,
-        child: ValueListenableBuilder(
-          valueListenable: _shortcuts,
-          builder: (context, keys, _) => _build(context, keys),
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    Widget? shell;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final narrow = box.maxWidth < sidebarBesideFrom;
+        final panelOver = box.maxWidth < panelBesideFrom;
+        if (shell != null && narrow == _narrow && panelOver == _panelOver) {
+          return shell!;
+        }
+        _narrow = narrow;
+        _panelOver = panelOver;
+        if (!_narrow) _sidebarOver = false;
+        return shell = Keymap(
+          notifier: _shortcuts,
+          child: ValueListenableBuilder(
+            valueListenable: _shortcuts,
+            builder: (context, keys, _) => _build(context, keys),
+          ),
+        );
+      },
+    );
+  }
 
   Widget _build(BuildContext context, ShortcutSettings keys) {
     final ws = context.ws;
@@ -1314,9 +1335,11 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                                 ),
                               ),
                               if (_sidebarOver)
-                                Positioned.fill(
+                                PositionedDirectional(
                                   key: const Key('sidebar over'),
-                                  left: railWidth,
+                                  start: railWidth,
+                                  end: 0,
+                                  bottom: 0,
                                   top: WsMetrics.rowHeader,
                                   child: SidebarOver(
                                     onClose: _dismissSidebar,
@@ -1968,7 +1991,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
           onDetails: _toggleCard,
           panels: panels,
           onPanel: _togglePanel,
-          onFind: () => _finding.value = true,
+          onFind: _findInThread,
           onNewThread: _composerFocus.requestFocus,
           onMove: _continueElsewhere,
           onProjectSettings: _showProjectSettings,

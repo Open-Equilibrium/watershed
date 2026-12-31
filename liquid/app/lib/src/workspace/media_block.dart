@@ -586,12 +586,12 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
     final ws = context.ws;
     final above = _above;
     return DropTarget(
-      enable: ModalRoute.isCurrentOf(context) ?? true,
+      enable: DropScope.accepts(context),
       onDragEntered: (details) =>
           _at(details.localPosition, details.globalPosition),
       onDragUpdated: (details) =>
           _at(details.localPosition, details.globalPosition),
-      onDragExited: (_) => _leave(),
+      onDragExited: (_) => DropScope.exit(context, _leave),
       onDragDone: (details) => unawaited(_drop(details)),
       child: Stack(
         clipBehavior: .none,
