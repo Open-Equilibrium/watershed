@@ -199,7 +199,7 @@ void _onThePage() {
     expectNone(find.byKey(const Key('delete page')));
     await tap(tester, find.byKey(const Key('delete row')));
     expect(kit.workspace.open.value?.table, kit.tickets);
-    expect(kit.applied(.removeRow).single.row, kit.id('t1'));
+    expect(kit.core.rowsOf(kit.tickets).single.id, kit.id('t2'));
     expect(kit.workspace.rowPages.gone(page), isTrue);
     expectOne(find.textContaining('Deleted “CSV export breaks” with its Page'));
     final later = kit.change(mutation(.addRow, block: kit.epics)).row;
@@ -241,9 +241,10 @@ void _onThePage() {
     await tap(tester, find.byKey(const Key('page menu')));
     await tap(tester, find.byKey(const Key('delete row')));
     expectOne(find.textContaining('Costs'));
-    expect(kit.applied(.removeRow), isEmpty);
+    expectOne(find.text('Delete the row “CSV export breaks”?'));
+    expect(kit.core.rowsOf(kit.tickets), hasLength(2));
     await tap(tester, find.text('Delete row').last);
-    expect(kit.applied(.removeRow).single.row, kit.id('t1'));
+    expect(kit.core.rowsOf(kit.tickets).single.id, kit.id('t2'));
   });
 
   testWidgets('Restore asks for text or fields only when both differ', (

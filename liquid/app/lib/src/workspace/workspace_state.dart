@@ -1428,30 +1428,18 @@ class WorkspaceState(
     return true;
   }
 
-  Future<bool> removeRow(BridgeRowPage place, List<String> named) async {
+  void deletedRow(BridgeRowPage place, BridgeApplied deleted) {
     final title = place.title.isEmpty ? 'Untitled' : place.title;
-    final BridgeApplied deleted;
-    try {
-      deleted = await apply(
-        mutation(.removeRow, block: place.table, row: place.row, named: named),
-        shouldReport: unreported,
-      );
-      if (deleted.action.isEmpty) return false;
-      underKey(
-        place.page,
-        now: () => open.value?.page,
-        write: () => _leave(.table(place.table)),
-      );
-    } on Object catch (error) {
-      report('Liquid did not delete this row: $error');
-      return true;
-    }
+    underKey(
+      place.page,
+      now: () => open.value?.page,
+      write: () => _leave(.table(place.table)),
+    );
     _notify(
       .info,
       place.written ? 'Deleted “$title” with its Page' : 'Deleted “$title”',
       undo: undoFor(deleted),
     );
-    return true;
   }
 
   Future<void> moveEntry(

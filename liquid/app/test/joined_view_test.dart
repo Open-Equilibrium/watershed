@@ -753,8 +753,8 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('row menu button')));
     await tap(tester, find.text('Delete row'));
-    final removed = kit.applied(.removeRow).single;
-    expect((removed.block, removed.row), (requests, kit.id('q1')));
+    expect(kit.core.rowsOf(requests).single.id, kit.id('q2'));
+    expectOne(find.text('Login fails'));
     expectNone(find.text('Refund'));
   });
 

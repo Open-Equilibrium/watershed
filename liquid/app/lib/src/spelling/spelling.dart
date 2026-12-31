@@ -162,10 +162,8 @@ class SpellingState() extends State<Spelling> {
   }
 
   void _reset() {
-    _paragraphs.clear();
     _cache.clear();
-    _clear();
-    _schedule();
+    _formatted();
   }
 
   void _focused() {
@@ -283,13 +281,13 @@ class SpellingState() extends State<Spelling> {
 
   Misspelling? get _here {
     final selection = _text.selection;
-    return _visible
-        .where(
-          (hit) =>
-              hit.range.start <= selection.start &&
-              selection.end <= hit.range.end,
-        )
-        .firstOrNull;
+    for (final hit in _visible) {
+      if (hit.range.start <= selection.start &&
+          selection.end <= hit.range.end) {
+        return hit;
+      }
+    }
+    return null;
   }
 
   void _select(TextRange range) {
@@ -340,19 +338,15 @@ class SpellingState() extends State<Spelling> {
   }
 
   Future<void> show(Offset at) async {
-    final hit = _here;
+    final hit = _active ? _here : null;
     final menu = widget.menu;
-    if (hit == null || !_active) {
+    if (hit == null) {
       if (menu == null) return _field?.showMenu(at);
-      await menu(at, (_) => []);
-      return;
+      return menu(at, (_) => []);
     }
     _select(hit.range);
-    final text = _text.text;
-    final word = hit.range.textInside(text);
-    final guesses = await checker.guesses(word, hit.language);
-    if (!mounted || !_active || _here != hit || text != _text.text) return;
-    final items = _buttons(hit, text, guesses);
+    final items = await _suggestions(hit).items;
+    if (items.isEmpty || !mounted || !_active || _here != hit) return;
     if (menu == null) {
       return underKey(
         hit,
@@ -364,7 +358,7 @@ class SpellingState() extends State<Spelling> {
     await menu(
       at,
       (choose) => [
-        for (final item in items.take(guesses.length))
+        for (final item in items.take(items.length - 1))
           MenuRow.custom(
             child: Text(
               item.label!,
@@ -373,7 +367,7 @@ class SpellingState() extends State<Spelling> {
             ),
             onTap: () => choose(item.onPressed!),
           ),
-        if (guesses.isNotEmpty) const MenuDivider(),
+        if (items.length > 1) const MenuDivider(),
         MenuRow(
           label: items.last.label!,
           onTap: () => choose(items.last.onPressed!),
@@ -388,10 +382,7 @@ class SpellingState() extends State<Spelling> {
   SpellCheckConfiguration? get configuration => _hits.isEmpty
       ? null
       : SpellCheckConfiguration(
-          spellCheckService: _Ranges(
-            _text.text,
-            _visible.map((hit) => hit.range).toList(),
-          ),
+          spellCheckService: _Ranges(_text.text, marks),
           misspelledTextStyle: TextStyle(
             decoration: TextDecoration.underline,
             decorationStyle: TextDecorationStyle.wavy,
@@ -408,20 +399,17 @@ class SpellingState() extends State<Spelling> {
         );
     final hit = _here;
     if (hit == null || !_active || editor.widget.readOnly) return menu([]);
-    final text = _text.text;
+    final (:learn, :items) = _suggestions(hit, editor);
     return FutureBuilder(
-      future: checker.guesses(hit.range.textInside(text), hit.language),
-      builder: (context, snapshot) =>
-          menu(_buttons(hit, text, snapshot.data ?? const [], editor)),
+      future: items,
+      builder: (context, snapshot) => menu(snapshot.data ?? [learn]),
     );
   }
 
-  List<ContextMenuButtonItem> _buttons(
-    Misspelling hit,
-    String text,
-    List<String> guesses, [
-    EditableTextState? editor,
-  ]) {
+  ({ContextMenuButtonItem learn, Future<List<ContextMenuButtonItem>> items})
+  _suggestions(Misspelling hit, [EditableTextState? editor]) {
+    final text = _text.text;
+    bool current() => mounted && _active && _text.text == text && _here == hit;
     final range = hit.range;
     void replace(String guess) {
       if (widget.correct case final correct?) return correct(range, guess);
@@ -446,16 +434,21 @@ class SpellingState() extends State<Spelling> {
             if (!mounted) return;
             editor?.hideToolbar();
             _field?.hideMenu();
-            if (_active && _text.text == text && _here == hit) run();
+            if (current()) run();
           },
         );
-    return [
-      for (final guess in guesses) item(guess, () => replace(guess)),
-      item(
-        'Learn word',
-        () => unawaited(checker.learn(range.textInside(text))),
-      ),
-    ];
+    final word = range.textInside(text);
+    final learn = item('Learn word', () => unawaited(checker.learn(word)));
+    Future<List<ContextMenuButtonItem>> items() async {
+      final guesses = await checker.guesses(word, hit.language);
+      if (!current()) return [];
+      return [
+        for (final guess in guesses) item(guess, () => replace(guess)),
+        learn,
+      ];
+    }
+
+    return (learn: learn, items: items());
   }
 
   EditableTextState? get _editable =>
@@ -478,16 +471,14 @@ class SpellingState() extends State<Spelling> {
         !Fixed.spellingMenu.keys.single.activator.accepts(event, keys)) {
       return .ignored;
     }
+    final word = _here;
+    if (word == null) return .ignored;
     if (_field?.caretRect case final rect?) {
-      final word = _here;
-      if (word == null) return .ignored;
       final anchor = _field?.rectOf(word.range) ?? rect;
       unawaited(show(anchor.bottomLeft + const Offset(0, 4)));
-    } else if (_here case final hit?) {
-      _select(hit.range);
-      _editable?.showToolbar();
     } else {
-      return .ignored;
+      _select(word.range);
+      _editable?.showToolbar();
     }
     return .handled;
   }
@@ -500,13 +491,13 @@ class SpellingState() extends State<Spelling> {
   );
 }
 
-class _Ranges(final String checked, final List<TextRange> ranges)
+class _Ranges(final String checked, final List<LineMark> marks)
     implements SpellCheckService {
   @override
   Future<List<SuggestionSpan>?> fetchSpellCheckSuggestions(
     Locale locale,
     String text,
   ) async => text == checked
-      ? [for (final range in ranges) SuggestionSpan(range, const [])]
+      ? [for (final mark in marks) SuggestionSpan(mark.range, const [])]
       : null;
 }
