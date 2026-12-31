@@ -35,8 +35,39 @@ func endPage(
   webView.loadHTMLString("", baseURL: nil)
 }
 
+final class PagePresses {
+  private weak var page: WKWebView?
+  private var at = -TimeInterval.infinity
+
+  func watch() {
+    _ = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { event in
+      self.saw(event)
+      return event
+    }
+  }
+
+  private func saw(_ event: NSEvent) {
+    let window = event.window
+    var view =
+      event.type == .keyDown
+      ? window?.firstResponder as? NSView
+      : window?.contentView?.hitTest(event.locationInWindow)
+    while let inner = view, !(inner is WKWebView) { view = inner.superview }
+    page = view as? WKWebView
+    at = event.timestamp
+  }
+
+  func took(_ asked: WKWebView) -> Bool {
+    guard asked === page, ProcessInfo.processInfo.systemUptime - at < 5 else { return false }
+    page = nil
+    return true
+  }
+}
+
 func pagesCall(of registry: FlutterPluginRegistry) -> FlutterMethodCallHandler {
-  { [weak registry] call, result in
+  let presses = PagePresses()
+  presses.watch()
+  return { [weak registry] call, result in
     guard let registry, let args = call.arguments as? [String: Any], let id = args["id"] as? Int64
     else { return result(FlutterMethodNotImplemented) }
     let page = { (id: Int64) in
@@ -51,6 +82,7 @@ func pagesCall(of registry: FlutterPluginRegistry) -> FlutterMethodCallHandler {
         result(failure.map { FlutterError(code: "rules", message: $0, details: nil) })
       }
     }
+    if call.method == "pressed" { return result(page(id).map(presses.took) ?? false) }
     guard call.method == "end", let open = args["open"] as? [Int64] else {
       return result(FlutterMethodNotImplemented)
     }

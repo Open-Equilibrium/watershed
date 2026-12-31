@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../pasted_keys/name_text.dart';
+
 import '../controls.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../dialog_form.dart';
@@ -284,18 +286,11 @@ Future<_ActionEdit?> _askAction(
           ],
         );
         return [
-          WithoutKeys(
-            builder: (keys) => TextField(
-              inputFormatters: [keys],
-              contextMenuBuilder: keys.menu,
-              key: const Key('action-name'),
-              controller: name,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'Name',
-                isDense: true,
-              ),
-            ),
+          NameText(
+            field: const Key('action-name'),
+            controller: name,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: 'Name', isDense: true),
           ),
           Segments<String>(
             dense: true,

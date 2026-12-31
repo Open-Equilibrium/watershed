@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../owns.dart';
-import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
 import '../workspace/tab_name.dart';
 
@@ -44,7 +43,6 @@ class _SessionTitleState() extends State<SessionTitle> with Owns {
         finishing: widget.state.finishing,
         onName: (title) => unawaited(_thread.renameSession(title)),
         onClose: ({required byKey}) => setState(() => _renaming = false),
-        onLeftOut: () => widget.state.notify(.warning, keyLeftOut),
         hint: 'Thread name',
         style: widget.style,
       );

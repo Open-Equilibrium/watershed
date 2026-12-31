@@ -273,12 +273,22 @@ pub trait Store {
         limit: usize,
     ) -> Result<Vec<(Found, IndexMatch)>, Error>;
     fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error>;
+    fn excerpt(
+        &mut self,
+        words: &[String],
+        found: Found,
+        texts: &[(String, String)],
+    ) -> Result<Option<String>, Error>;
+
     fn matched_text(
         &mut self,
         words: &[String],
         found: Found,
         id: &str,
-    ) -> Result<Option<String>, Error>;
+    ) -> Result<Option<String>, Error> {
+        let texts = self.indexed(found, id)?;
+        self.excerpt(words, found, &texts)
+    }
 }
 
 #[derive(Clone, Default)]
@@ -763,19 +773,17 @@ impl Store for MemoryStore {
             .collect())
     }
 
-    fn matched_text(
+    fn excerpt(
         &mut self,
         words: &[String],
-        found: Found,
-        id: &str,
+        _found: Found,
+        texts: &[(String, String)],
     ) -> Result<Option<String>, Error> {
-        let mut chunks = self.search.iter().filter(|(kind, row, entry)| {
-            *kind == found
-                && crate::search::is_chunk_of(row, id)
-                && words
-                    .iter()
-                    .any(|word| crate::search::matches(std::slice::from_ref(word), &entry.text))
-        });
-        Ok(chunks.next().map(|(_, _, entry)| entry.text.clone()))
+        let holds = |text: &str| {
+            let mut words = words.iter();
+            words.any(|word| crate::search::matches(std::slice::from_ref(word), text))
+        };
+        let held = texts.iter().map(|(_, text)| text).find(|text| holds(text));
+        Ok(held.cloned())
     }
 }

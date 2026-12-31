@@ -86,20 +86,16 @@ macro_rules! draft_command {
 impl<S: Store> Workspace<S> {
     fn app_pick(&mut self, call: &Call) -> Result<AppEntry, Failure> {
         let given = call.required("app")?;
-        let apps = self.apps()?;
+        let mut apps = Vec::new();
+        for app in self.apps()? {
+            if self.app_readable(call.permission, &app.id)? {
+                apps.push(app);
+            }
+        }
         let named = apps.iter().map(|app| (app.id.clone(), app.name.clone()));
         let chosen = pick(given, "App", named.collect())?;
-        let app = apps
-            .into_iter()
-            .find(|app| app.id == chosen)
-            .ok_or_else(|| missing("App"))?;
-        if !self.app_readable(call.permission, &chosen)? {
-            return Err(Failure::new(
-                "denied",
-                "The agent's Role does not allow reading that App.",
-            ));
-        }
-        Ok(app)
+        let app = apps.into_iter().find(|app| app.id == chosen);
+        app.ok_or_else(|| missing("App"))
     }
 
     fn app_call(call: &Call) -> AppCall {

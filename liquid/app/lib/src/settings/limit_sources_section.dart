@@ -95,6 +95,7 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
                   label: name,
                   hint: hint,
                   secret: secret,
+                  named: input == label,
                   autofocus: input == url,
                   onSubmitted: (_) => form.submit(),
                 ),

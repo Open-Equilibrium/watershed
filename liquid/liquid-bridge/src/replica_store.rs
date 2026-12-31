@@ -299,12 +299,12 @@ impl Store for Replica {
         each!(self, store => store.every_match(words, found))
     }
 
-    fn matched_text(
+    fn excerpt(
         &mut self,
         words: &[String],
         found: Found,
-        id: &str,
+        texts: &[(String, String)],
     ) -> Result<Option<String>, Error> {
-        each!(self, store => store.matched_text(words, found, id))
+        each!(self, store => store.excerpt(words, found, texts))
     }
 }

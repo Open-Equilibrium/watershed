@@ -926,17 +926,17 @@ impl Store for Sqlite {
         search::every_match(&self.connection, words, found)
     }
 
-    fn matched_text(
+    fn excerpt(
         &mut self,
         words: &[String],
         found: Found,
-        id: &str,
+        texts: &[(String, String)],
     ) -> Result<Option<String>, Error> {
         let excerpts = match &mut self.excerpts {
             Some(excerpts) => excerpts,
             none => none.insert(Box::new(search::excerpts(&self.connection)?)),
         };
-        search::matched_text(&self.connection, excerpts, words, found, id)
+        search::excerpt(excerpts, words, found, texts)
     }
 }
 

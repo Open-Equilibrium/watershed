@@ -289,8 +289,8 @@ class _NewNameFieldState() extends State<_NewNameField> {
       alignment: .centerLeft,
       child: Semantics(
         label: 'Field name',
-        child: TextField(
-          key: const Key('new field name'),
+        child: NameText(
+          field: const Key('new field name'),
           controller: widget.name,
           focusNode: widget.focus,
           style: compactStyle(ws.text),

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../pasted_keys/name_text.dart';
+
 import '../controls.dart';
 import '../dialog_form.dart';
 import '../menu.dart';
@@ -145,7 +147,7 @@ Future<bool?> askProvider(
             WarningNotice(
               'We do not recommend managing multiple ${driver.name} accounts.',
             ),
-          TextField(
+          NameText(
             controller: label,
             autofocus: true,
             decoration: const InputDecoration(
@@ -154,7 +156,7 @@ Future<bool?> askProvider(
               helperText: 'Shown in the provider list.',
             ),
           ),
-          TextField(
+          NameText(
             controller: instance,
             decoration: InputDecoration(
               labelText: 'Instance ID',

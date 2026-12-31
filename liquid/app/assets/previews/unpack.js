@@ -623,7 +623,7 @@ function readGzip(bytes) {
     if (end + 8 > bytes.length) refuse('damaged');
     const view = viewOf(bytes);
     if (view.getUint32(end, true) !== crc32(member) || view.getUint32(end + 4, true) !== member.length) refuse('damaged');
-    members.push(member);
+    members.push(member.slice());
     total += member.length;
     at = end + 8;
   }

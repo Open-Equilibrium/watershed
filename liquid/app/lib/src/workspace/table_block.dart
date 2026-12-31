@@ -15,6 +15,7 @@ import '../format.dart';
 import 'agent_cell.dart';
 import 'agent_review.dart';
 import '../menu.dart';
+import '../pasted_keys/name_text.dart';
 import '../text.dart';
 import '../rust/api/cells.dart';
 import '../rust/api/database.dart';

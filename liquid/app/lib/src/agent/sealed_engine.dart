@@ -32,6 +32,8 @@ abstract interface class SealedEngine() {
 
   void call(String name, List<Object?> arguments);
 
+  Future<bool> pressed();
+
   Widget view(String label);
 
   void close();
@@ -137,6 +139,9 @@ class _WebKitEngine(
   }
 
   void _run(String script) => unawaited(_controller.runJavaScript(script));
+
+  @override
+  Future<bool> pressed() => wasPressed(_controller);
 
   @override
   Widget view(String label) => Semantics(

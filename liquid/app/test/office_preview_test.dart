@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart' show ActionDialog;
+import 'package:liquid/src/workspace/app_address.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -143,15 +145,79 @@ void main() {
     }
     await tap(tester, find.text('Plan'));
     expect(page.calls, ['select [2]']);
-    final text = await copied(
-      tester,
-      () => say(tester, page, {'type': 'copy', 'text': 'a\tb'}),
-    );
-    expect(text, 'a\tb');
-    for (final url in ['tel:+4930901820', 'https://example.com/x']) {
+    Future<void> copy() => say(tester, page, {'type': 'copy', 'text': 'a\tb'});
+    page.presses = 1;
+    expect(await copied(tester, copy), 'a\tb');
+    expect(await copied(tester, copy), isNull);
+    Future<void> link(String url) =>
+        say(tester, page, {'type': 'link', 'url': url});
+    page.presses = 1;
+    await link('https://example.com/x');
+    expect(asked, ['browse https://example.com/x']);
+
+    final question = find.byType(ActionDialog);
+    for (final url in ['https://example.com/y', 'mailto:ada@example.com']) {
+      page.presses = 1;
+      await link('https://example.com/x');
+      await link(url);
+      expect(asked.last, 'browse https://example.com/x');
+      expectOne(question);
+      await tester.pump(openDelay);
+      await tap(tester, find.text('Open'));
+      expect(asked.last, 'browse $url');
+    }
+
+    page.presses = 1;
+    await link('tel:+4930901820');
+    await tap(tester, find.text('Close'));
+    expect(asked.last, 'browse mailto:ada@example.com');
+  });
+
+  testWidgets('a pressed link opens as in the rest of Liquid', (tester) async {
+    final asked = askedOfSystem();
+    final page = await opened(tester, 'lease.docx');
+    await say(tester, page, {'type': 'pages', 'count': 1, 'more': false});
+    final long = 'a' * maxAddress;
+    final urls = [
+      'https://example.com/$long',
+      'mailto:ada@example.com?body=$long',
+      'https://😀.example.com/',
+    ];
+    for (final url in urls) {
+      page.presses = 1;
       await say(tester, page, {'type': 'link', 'url': url});
     }
-    expect(asked, ['browse https://example.com/x']);
+    expect(asked, [for (final url in urls) 'browse $url']);
+  });
+
+  testWidgets('a file asks no more after Cancel until it is pressed again', (
+    tester,
+  ) async {
+    final asked = askedOfSystem();
+    final page = await opened(tester, 'lease.docx');
+    await say(tester, page, {'type': 'pages', 'count': 1, 'more': false});
+    final question = find.byType(ActionDialog);
+    Future<void> link(int at) =>
+        say(tester, page, {'type': 'link', 'url': 'https://example.com/$at'});
+    for (final at in [1, 4]) {
+      await link(at);
+      expectOne(question);
+      await tap(tester, find.text('Cancel'));
+      await link(at + 1);
+      expectNone(question);
+      page.presses = 1;
+      await link(at + 2);
+      expectNone(question);
+    }
+    for (final at in [7, 8]) {
+      await link(at);
+      expectOne(question);
+      await tester.pump(openDelay);
+      await tap(tester, find.text('Open'));
+    }
+    expect(asked, [
+      for (final at in [3, 6, 7, 8]) 'browse https://example.com/$at',
+    ]);
   });
 
   testWidgets('a Word document counts its pages while they are laid out and '

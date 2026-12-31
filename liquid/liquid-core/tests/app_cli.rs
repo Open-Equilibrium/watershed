@@ -203,7 +203,33 @@ export default () => {
     let office = area(&mut s.w, "Office");
     allow_grant(&mut s.w, "t", Template::CanManage, Some(office), None);
     let refused = s.w.app_render(&s.actor, &app).err().unwrap();
-    assert_eq!(refused.code, "denied");
+    assert_eq!(refused.code, "not_found");
+}
+
+#[test]
+fn an_agent_picks_only_among_the_apps_it_may_read() {
+    let mut s = Session::new();
+    let office = area(&mut s.w, "Office");
+    page(&mut s.w, &office, "Desk");
+    allow_grant(&mut s.w, "t", Template::CanManage, Some(office), None);
+    let app = s.app.to_string();
+    let read = |s: &mut Session, app: &str| {
+        let asked = json!({"app": app});
+        let read = s.w.cli(s.actor.clone(), "app read", asked);
+        read.map(|(read, _)| read["page"].clone())
+    };
+    let none = read(&mut s, "Nothing").unwrap_err();
+    for unseen in [&*app, "Habits"] {
+        let refused = read(&mut s, unseen).unwrap_err();
+        let told = refused.error.replace(unseen, "Nothing");
+        assert_eq!(
+            (refused.code, told),
+            (none.code.clone(), none.error.clone())
+        );
+    }
+    let own = json!({"page": "Desk", "name": "Habits"});
+    let (own, _) = s.w.cli(s.actor.clone(), "app new", own).unwrap();
+    assert_eq!(read(&mut s, "Habits").unwrap(), own["page"]);
 }
 
 #[test]

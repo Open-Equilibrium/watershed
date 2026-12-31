@@ -284,7 +284,7 @@ fn an_agent_reads_the_files_of_an_app_by_path_and_only_where_its_role_reads_the_
     let office = area(&mut shop.w, "Office");
     allow_grant(&mut shop.w, "t", Template::CanManage, Some(office), None);
     let hidden = read(&mut shop, &scribe, json!({"save": "logo.png"})).unwrap_err();
-    assert_eq!(hidden.code, "denied");
+    assert_eq!(hidden.code, "not_found");
     let target = json!({"app": app, "path": "logo.png"});
     assert!(shop.w.asset_target(&scribe, &target).is_err());
 }

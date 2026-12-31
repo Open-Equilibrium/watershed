@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../pasted_keys/name_text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -31,6 +32,7 @@ class const SecretBox(
   final String? hint,
   final String? prefix,
   final bool secret = true,
+  final bool named = false,
   final bool shown = false,
   final bool autofocus = false,
   final Widget? trailing,
@@ -40,6 +42,13 @@ class const SecretBox(
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final style = uiStyle(ws.text);
+    final decoration = InputDecoration(
+      isCollapsed: true,
+      border: .none,
+      hintText: hint,
+      hintStyle: uiStyle(ws.textPlaceholder),
+    );
     return Container(
       height: WsMetrics.sizeButton,
       decoration: roundedBox(ws.card, border: ws.borderStrong),
@@ -65,24 +74,29 @@ class const SecretBox(
               ),
               child: Semantics(
                 label: label,
-                child: TextField(
-                  controller: input.controller,
-                  focusNode: input.focus,
-                  autofocus: autofocus,
-                  obscureText: secret && !shown,
-                  enableSuggestions: !secret,
-                  autocorrect: false,
-                  textInputAction: .done,
-                  style: uiStyle(ws.text),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: .none,
-                    hintText: hint,
-                    hintStyle: uiStyle(ws.textPlaceholder),
-                  ),
-                  onChanged: onChanged,
-                  onSubmitted: onSubmitted,
-                ),
+                child: named && !secret
+                    ? NameText(
+                        controller: input.controller,
+                        focusNode: input.focus,
+                        autofocus: autofocus,
+                        style: style,
+                        decoration: decoration,
+                        onChanged: onChanged,
+                        onSubmitted: onSubmitted,
+                      )
+                    : TextField(
+                        controller: input.controller,
+                        focusNode: input.focus,
+                        autofocus: autofocus,
+                        obscureText: secret && !shown,
+                        enableSuggestions: !secret,
+                        autocorrect: false,
+                        textInputAction: .done,
+                        style: style,
+                        decoration: decoration,
+                        onChanged: onChanged,
+                        onSubmitted: onSubmitted,
+                      ),
               ),
             ),
           ),

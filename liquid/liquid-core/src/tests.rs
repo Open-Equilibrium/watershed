@@ -472,14 +472,14 @@ impl Store for Flaky {
         Ok(hits)
     }
 
-    fn matched_text(
+    fn excerpt(
         &mut self,
         words: &[String],
         found: Found,
-        id: &str,
+        texts: &[(String, String)],
     ) -> Result<Option<String>, Error> {
         self.texts_read += 1;
-        self.inner.matched_text(words, found, id)
+        self.inner.excerpt(words, found, texts)
     }
 }
 

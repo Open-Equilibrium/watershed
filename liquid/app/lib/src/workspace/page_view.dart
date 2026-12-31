@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../pasted_keys/name_text.dart';
 import '../controls.dart';
 import '../editing/spell_checker.dart';
 import '../spelling/spelling.dart';
@@ -1049,31 +1050,38 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                                       '${widget.state.areaName(widget.open.area)}. '
                                       'Title'
                                 : 'Title',
-                            child: Spelling(
-                              text: _title.controller,
-                              pageIndex: -1,
-                              focus: _titleFocus,
-                              builder: (spelling) => TextField(
-                                spellCheckConfiguration: spelling.configuration,
-                                contextMenuBuilder: spelling.toolbar,
-                                key: const Key('page-title'),
-                                controller: _title.controller,
-                                focusNode: _titleFocus,
-                                maxLines: null,
-                                readOnly:
-                                    widget.row != null &&
-                                    widget.row!.rename == null,
-                                keyboardType: .text,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.deny(
-                                    RegExp(r'[\n\r]'),
-                                    replacementString: ' ',
+                            child: NameKeys(
+                              builder: (keys) => Spelling(
+                                keys: keys,
+                                text: _title.controller,
+                                pageIndex: -1,
+                                focus: _titleFocus,
+                                builder: (spelling) => TextField(
+                                  spellCheckConfiguration:
+                                      spelling.configuration,
+                                  contextMenuBuilder: spelling.toolbar,
+                                  key: const Key('page-title'),
+                                  controller: _title.controller,
+                                  focusNode: _titleFocus,
+                                  maxLines: null,
+                                  readOnly:
+                                      widget.row != null &&
+                                      widget.row!.rename == null,
+                                  keyboardType: .text,
+                                  inputFormatters: [
+                                    keys,
+                                    FilteringTextInputFormatter.deny(
+                                      RegExp(r'[\n\r]'),
+                                      replacementString: ' ',
+                                    ),
+                                  ],
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .displaySmall,
+                                  decoration: .collapsed(
+                                    hintText: untitled,
+                                    hintStyle: TextStyle(color: ws.textFaint),
                                   ),
-                                ],
-                                style: Theme.of(context).textTheme.displaySmall,
-                                decoration: .collapsed(
-                                  hintText: untitled,
-                                  hintStyle: TextStyle(color: ws.textFaint),
                                 ),
                               ),
                             ),

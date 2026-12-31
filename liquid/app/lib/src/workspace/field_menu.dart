@@ -9,6 +9,7 @@ import '../confirm.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owns.dart';
+import '../pasted_keys/name_text.dart';
 import '../rust/api/database.dart';
 import '../text.dart';
 import '../theme/icons.dart';
@@ -216,8 +217,8 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
             ws,
             child: Semantics(
               label: 'Name',
-              child: TextField(
-                key: const Key('option name'),
+              child: NameText(
+                field: const Key('option name'),
                 controller: _optionName,
                 selectAllOnFocus: false,
                 style: uiStyle(ws.text),

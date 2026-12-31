@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../pasted_keys/name_text.dart';
 import '../text.dart';
 import 'explorer.dart' show untitled;
 import 'workspace_state.dart';
@@ -164,8 +165,8 @@ class _NameFieldState() extends State<NameField> {
   @override
   Widget build(BuildContext context) => Semantics(
     label: widget.label,
-    child: TextField(
-      key: widget.field,
+    child: NameText(
+      field: widget.field,
       controller: _name.controller,
       focusNode: _focus,
       enabled: widget.enabled,

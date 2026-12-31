@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../owns.dart';
 import '../menu.dart';
+import '../pasted_keys/name_text.dart';
 import '../rust/api/database.dart';
 import '../search_menu.dart';
 import '../session/thread_search.dart' show holdsWords, searchWords;
@@ -178,7 +179,7 @@ class _SelectPickerState() extends State<SelectPicker> with Owns {
             decoration: ruledBox(ws, ws.subtle),
             child: Semantics(
               label: 'Option',
-              child: TextField(
+              child: NameText(
                 controller: _text,
                 focusNode: _focus,
                 selectAllOnFocus: false,

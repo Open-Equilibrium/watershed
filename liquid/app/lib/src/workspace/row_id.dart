@@ -7,6 +7,7 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../format.dart';
+import '../pasted_keys/name_text.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
@@ -293,7 +294,7 @@ class _IdFormState() extends State<IdForm> with Waits, Owns {
                     focus: _nameFocus,
                     child: Semantics(
                       label: 'Name',
-                      child: TextField(
+                      child: NameText(
                         controller: _name,
                         focusNode: _nameFocus,
                         style: uiStyle(ws.text),

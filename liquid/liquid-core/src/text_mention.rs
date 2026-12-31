@@ -163,6 +163,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         paragraphs: &mut [Paragraph],
         hidden: &[String],
+        instead: &str,
     ) -> Result<(), Error> {
         for paragraph in paragraphs {
             for (index, run) in paragraph.runs.iter_mut().enumerate() {
@@ -180,7 +181,7 @@ impl<S: Store> Workspace<S> {
                         |(path, _)| format!("liquid://agent/{path}"),
                     )
                 } else {
-                    *shown = crate::section_value::HIDDEN.into();
+                    *shown = instead.into();
                     crate::value_link::opaque(&paragraph.id, index)
                 };
                 run.marks.retain(|mark| !matches!(mark, TextMark::Link(_)));

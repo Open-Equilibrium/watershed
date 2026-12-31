@@ -16,11 +16,15 @@ class FakePage(
   final ValueChanged<String> gone,
 ) implements SealedEngine {
   final calls = <String>[];
+  var presses = 0;
   var closed = false;
 
   @override
   void call(String name, List<Object?> arguments) =>
       calls.add('$name ${jsonEncode(arguments)}');
+
+  @override
+  Future<bool> pressed() async => presses > 0 && presses-- > 0;
 
   @override
   Widget view(String label) => Text('page of $label');

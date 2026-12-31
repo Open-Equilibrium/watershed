@@ -255,12 +255,22 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         hidden: &[String],
     ) -> Result<Vec<Paragraph>, Error> {
+        self.section_hiding(page, block, hidden, HIDDEN)
+    }
+
+    pub(crate) fn section_hiding(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        hidden: &[String],
+        instead: &str,
+    ) -> Result<Vec<Paragraph>, Error> {
         let mut paragraphs = self.section(page, block)?.unwrap_or_default();
         section::show_values(&mut paragraphs, |formula| {
             let hidden = hidden.iter().any(|known| known == formula);
-            hidden.then(|| HIDDEN.to_owned())
+            hidden.then(|| instead.to_owned())
         });
-        self.show_mentions(&mut paragraphs, hidden)?;
+        self.show_mentions(&mut paragraphs, hidden, instead)?;
         Ok(paragraphs)
     }
 

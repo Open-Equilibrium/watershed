@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
+import '../pasted_keys/name_text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -33,7 +34,7 @@ MenuWidget menuNameField(
     margin: const .all(WsMetrics.space1),
     child: Semantics(
       label: 'Name',
-      child: TextField(
+      child: NameText(
         controller: name,
         focusNode: focus,
         selectAllOnFocus: false,

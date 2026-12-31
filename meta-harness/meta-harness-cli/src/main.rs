@@ -110,8 +110,9 @@ usage: meta <command>
   service uninstall         stop and remove the login service
   uninstall                 remove the login service and this installation; data stays
 
-run, attach, sessions, schedule and metrics take --json for scripts. They and update refuse to run
-inside an agent's session or a thread's terminal.
+run, attach, sessions, schedule and metrics take --json for scripts. They, update, invite and what
+changes remote access, hosts or agents refuse to run inside an agent's session or a thread's
+terminal.
 Meta-Harness keeps its data in META_HARNESS_HOME, else ~/.meta-harness.";
 
 const CLIENT: &str = "meta";
@@ -162,23 +163,36 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         return Err(message.to_owned().into());
     }
     let home = default_home()?;
+    let open_to_agents = matches!(
+        args,
+        ["status"]
+            | [
+                "config",
+                "show" | "propose" | "revert" | "pending" | "log",
+                ..
+            ]
+            | ["remote", "status"]
+            | ["host" | "agent", "list"]
+            | ["price", ..]
+    );
+    let host = async || {
+        if open_to_agents {
+            connect(&home).await
+        } else {
+            guard::person(&home).await
+        }
+    };
     let mut out = std::io::stdout();
     match args {
         ["run", rest @ ..] => {
-            let host = guard::person(&home).await?;
-            return Ok(runs::run(&host, rest, &mut out).await?.into());
+            return Ok(runs::run(&host().await?, rest, &mut out).await?.into());
         }
         ["attach", rest @ ..] => {
-            let host = guard::person(&home).await?;
-            return Ok(runs::attach(&host, rest, &mut out).await?.into());
+            return Ok(runs::attach(&host().await?, rest, &mut out).await?.into());
         }
-        ["sessions", rest @ ..] => {
-            say(&sessions::sessions(&guard::person(&home).await?, rest).await?)
-        }
-        ["schedule", rest @ ..] => {
-            say(&schedule::schedule(&guard::person(&home).await?, rest).await?)
-        }
-        ["metrics", rest @ ..] => say(&metrics::metrics(&guard::person(&home).await?, rest).await?),
+        ["sessions", rest @ ..] => say(&sessions::sessions(&host().await?, rest).await?),
+        ["schedule", rest @ ..] => say(&schedule::schedule(&host().await?, rest).await?),
+        ["metrics", rest @ ..] => say(&metrics::metrics(&host().await?, rest).await?),
         ["update", rest @ ..] => update::update(&home, rest).await,
         ["serve"] => serve(home).await,
         [
@@ -199,19 +213,16 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
             }
         }
         ["status"] => {
-            let status = connect(&home).await?.status().await?;
+            let status = host().await?.status().await?;
             println!("{}", status_text(&status));
             Ok(())
         }
-        ["config", "approve" | "reject", ..] | ["config", "mcp", "set-env" | "set-header", ..] => {
-            config(&guard::person(&home).await?, &args[1..]).await
-        }
-        ["config", rest @ ..] => config(&connect(&home).await?, rest).await,
-        ["remote", rest @ ..] => hosts::remote(&connect(&home).await?, rest).await,
-        ["invite", rest @ ..] => hosts::invite(&connect(&home).await?, rest).await,
-        ["host", rest @ ..] => hosts::host(&connect(&home).await?, rest).await,
-        ["agent", rest @ ..] => agents::agent(&connect(&home).await?, rest).await,
-        ["price", rest @ ..] => say(&prices::price(&connect(&home).await?, rest).await?),
+        ["config", rest @ ..] => config(&host().await?, rest).await,
+        ["remote", rest @ ..] => hosts::remote(&host().await?, rest).await,
+        ["invite", rest @ ..] => hosts::invite(&host().await?, rest).await,
+        ["host", rest @ ..] => hosts::host(&host().await?, rest).await,
+        ["agent", rest @ ..] => agents::agent(&host().await?, rest).await,
+        ["price", rest @ ..] => say(&prices::price(&host().await?, rest).await?),
         ["service", "install"] => {
             install::install_service(home, None)?;
             Ok(())

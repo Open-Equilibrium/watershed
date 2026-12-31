@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../controls.dart';
 import '../dialog_form.dart';
 import '../workspace/choice_anchor.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/thread_tools.dart';
 import '../theme/icons.dart';
@@ -391,21 +392,27 @@ class const _TargetField({
       child: _Box(
         child: Semantics(
           label: url ? 'URL' : 'Command',
-          child: TextField(
-            key: const Key('server target'),
-            controller: controller,
-            focusNode: focus,
-            maxLines: null,
-            keyboardType: .text,
-            textInputAction: .done,
-            inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
-            onSubmitted: (_) => onDone(),
-            onTapOutside: (_) => focus.unfocus(),
-            style: mono.copyWith(color: ws.text),
-            decoration: .collapsed(
-              hintText: url
-                  ? 'https://mcp.example.com/'
-                  : 'npx -y package-name',
+          child: WithoutKeys(
+            builder: (keys) => TextField(
+              key: const Key('server target'),
+              controller: controller,
+              focusNode: focus,
+              maxLines: null,
+              keyboardType: .text,
+              textInputAction: .done,
+              inputFormatters: [
+                keys,
+                FilteringTextInputFormatter.singleLineFormatter,
+              ],
+              contextMenuBuilder: keys.menu,
+              onSubmitted: (_) => onDone(),
+              onTapOutside: (_) => focus.unfocus(),
+              style: mono.copyWith(color: ws.text),
+              decoration: .collapsed(
+                hintText: url
+                    ? 'https://mcp.example.com/'
+                    : 'npx -y package-name',
+              ),
             ),
           ),
         ),

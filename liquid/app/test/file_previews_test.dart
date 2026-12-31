@@ -329,7 +329,12 @@ void main() {
         'failed': true,
       });
       expectOne(find.text('Could not play narration.'));
-      await say(tester, page, {'type': 'link', 'url': 'https://example.com/x'});
+      page.presses = 1;
+      for (final to in ['x', 'y']) {
+        final url = 'https://example.com/$to';
+        await say(tester, page, {'type': 'link', 'url': url});
+      }
+      await tap(tester, find.text('Cancel'));
       expect(browsed, ['https://example.com/x']);
 
       await tap(tester, find.byTooltip('Next chapter'));
