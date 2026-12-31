@@ -88,6 +88,25 @@ void main() {
     },
   );
 
+  testWidgets('Tab stays in History', (tester) async {
+    final kit = CoreKit();
+    await kit.plan(tester);
+    await tap(tester, section(0));
+    final background = primaryFocus!;
+    await openHistory(tester);
+    background.requestFocus();
+    await tester.pumpAndSettle();
+    expect(background.hasFocus, isFalse);
+    for (var i = 0; i < 24; i++) {
+      await tester.sendKeyEvent(.tab);
+      await tester.pumpAndSettle();
+      expect(
+        inHistory(find.bySubtype<Focus>()).evaluate(),
+        contains(primaryFocus!.context),
+      );
+    }
+  });
+
   testWidgets('from a Page the window opens on it, shows quick changes as one '
       'line on the Page as it was then, and reverts them together', (
     tester,
