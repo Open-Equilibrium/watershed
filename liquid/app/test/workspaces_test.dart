@@ -200,6 +200,54 @@ void main() {
     expect(await listed(), left);
   });
 
+  for (final leaves in [true, false]) {
+    test('${leaves ? 'leaving a Workspace' : 'trying again'} never opens one '
+        'another Liquid purged', () async {
+      final workspaces = await load();
+      await workspaces.create();
+      await workspaces.saved;
+      final [purged, mine] = workspaces.entries;
+      await workspaces.current!.dispose();
+      workspaces.current!.workspace.dispose();
+      Future<void> listed(List<WorkspaceEntry> list) => file().save({
+        'open': leaves ? mine.dir : purged.dir,
+        'list': [
+          for (final entry in list) {'dir': entry.dir, 'name': '', 'icon': ''},
+        ],
+      });
+      final core = CoreLibrary.instance;
+      final paths = <String>[];
+      Future<WorkspaceOpened> real(String path) async {
+        paths.add(path.split('/').last);
+        if (paths.last == purged.dir) {
+          const missing = BridgeUnopened(
+            why: .missing,
+            text: 'replica.db',
+            untouched: false,
+          );
+          return (state: null, problem: null, unopened: missing);
+        }
+        await Directory(path).create();
+        final state = WorkspaceState(core.open(path, core.keychain));
+        state.open.value = await state.start();
+        await File('$path/replica.keyname').writeAsString(newId());
+        return (state: state, problem: null, unopened: null);
+      }
+
+      await listed([purged, mine]);
+      final spaces = await Workspaces.load(dir.path, real, file: file());
+      loaded.add(spaces);
+      expect(paths, [leaves ? mine.dir : purged.dir]);
+      paths.clear();
+      await listed([mine]);
+      await (leaves ? spaces.moveToTrash(mine.dir) : spaces.tryAgain());
+      await spaces.saved;
+      expect(paths, leaves ? isEmpty : [mine.dir]);
+      expect(spaces.selected?.dir, leaves ? null : mine.dir);
+      expect(told, ['Another open Liquid deleted this Workspace.']);
+    });
+  }
+
   test('an unreadable list still exposes a missing replica', () async {
     final made = 'Workspace-${newId()}';
     await replica('Workspace');

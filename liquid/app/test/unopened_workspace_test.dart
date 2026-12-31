@@ -217,7 +217,9 @@ void main() {
     File('$folder/replica.keyname').writeAsStringSync('0a' * 16);
     core.deleteOlder(folder);
     core.saveByAnotherLiquid(next, newer: false);
-    await tester.runAsync(workspaces.tryAgain);
+    var tried = false;
+    unawaited(workspaces.tryAgain().whenComplete(() => tried = true));
+    await answer(tester, 'The next try', () => tried);
     await tester.pumpAndSettle();
     expectOne(find.textContaining('began to delete it and did not finish'));
     expectNone(find.text(kept));

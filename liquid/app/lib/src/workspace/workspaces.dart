@@ -205,9 +205,9 @@ class Workspaces._(
     if (kept == null || !_listed.contains(entry.dir)) return false;
     final list = _listIn(kept);
     if (list.any((e) => e.dir == entry.dir)) return false;
-    final open = selected;
-    _entries = [..._entries]..remove(entry);
-    _at = open == null ? 0 : _entries.indexOf(open);
+    final at = _entries.indexOf(entry);
+    _entries = [..._entries]..removeAt(at);
+    _at = max(0, min(at < _at ? _at - 1 : _at, _entries.length - 1));
     _trashed.insertAll(
       0,
       list.where((e) => _trash.hasMatch(e.dir) && e.original == entry.dir),
@@ -215,6 +215,12 @@ class Workspaces._(
     _file?.told?.call('Another open Liquid deleted this Workspace.');
     notifyListeners();
     return true;
+  }
+
+  Future<void> _openNear() async {
+    _at = max(0, min(_at, _entries.length - 1));
+    while (selected != null && await _deletedElsewhere(selected!)) {}
+    await _openAt(_at);
   }
 
   Future<void>? _creating;
@@ -271,7 +277,7 @@ class Workspaces._(
   }
 
   Future<void> tryAgain() => _queued(() async {
-    if (_unopened != null) await _openAt(_at);
+    if (_unopened != null) await _openNear();
   });
 
   Future<void> chooseMissingFile() => _queued(() async {
@@ -310,7 +316,7 @@ class Workspaces._(
     }
     _entries.removeAt(_at);
     _trashed.insert(0, (dir: gone, name: entry.name, icon: entry.icon));
-    await _openAt(max(0, min(_at, _entries.length - 1)));
+    await _openNear();
   });
 
   Future<void> restore(WorkspaceEntry entry) => _queued(() async {
@@ -359,7 +365,7 @@ class Workspaces._(
     if (_entries.isEmpty) {
       _entries = [(dir: 'Workspace-${newId()}', name: '', icon: '')];
     }
-    await _openAt(_at = min(_at, _entries.length - 1));
+    await _openNear();
     if (!await _saving) return;
     try {
       for (final name in ['replica.deleting', 'replica.lock']) {
