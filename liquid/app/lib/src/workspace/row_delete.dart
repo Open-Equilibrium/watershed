@@ -103,7 +103,7 @@ Future<bool> removeRows(
           (done) => done.applied,
         );
         return (rows - done.leftOut, done.leftOut, done.applied);
-      });
+      }, cancel: state.workspace.stopChange);
       if (applied == null && rows > 0) return false;
       if (read?.place case final place?) {
         state.deletedRow(place, applied!);

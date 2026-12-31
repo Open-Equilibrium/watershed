@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::Key;
+use automerge::transaction::Transactable;
 
 use crate::ai_mark::beside_cell;
 use crate::database::{CELLS, Indexed, ROWS};
@@ -89,7 +90,11 @@ pub(crate) fn batch_after(read: usize) -> usize {
 
 pub(crate) enum Part {
     Texts(Vec<BlockId>),
-    Rows { rows: Vec<RowId>, named: bool },
+    Rows {
+        rows: Vec<RowId>,
+        named: bool,
+        read: std::cell::Cell<Option<(usize, usize, u64)>>,
+    },
     Entries(HashSet<String>),
 }
 
@@ -1560,7 +1565,11 @@ impl<S: Store> Workspace<S> {
                         }),
                         _ => true,
                     });
-                Some(Part::Rows { rows, named })
+                Some(Part::Rows {
+                    rows,
+                    named,
+                    read: Default::default(),
+                })
             }
             Document::App(_) | Document::Source(_) | Document::Code(_) | Document::Comments(_) => {
                 None
@@ -1653,9 +1662,13 @@ impl<S: Store> Workspace<S> {
         };
         match (part, document) {
             (Some(Part::Texts(_)), _) => {}
-            (Some(Part::Rows { rows, .. }), Document::Table(table)) => {
+            (Some(Part::Rows { rows, read, .. }), Document::Table(table)) => {
                 if let Some(known) = loaded.databases.get_mut(table) {
-                    known.reread(&loaded.doc, table, rows)?;
+                    let version = |stamp| (loaded.doc.pending_ops(), rows.len(), stamp);
+                    if read.get() != Some(version(known.stamp)) {
+                        known.reread(&loaded.doc, table, rows)?;
+                        read.set(Some(version(known.stamp)));
+                    }
                 }
             }
             _ => {
@@ -1837,7 +1850,7 @@ impl<S: Store> Workspace<S> {
             Document::Table(table) => {
                 changed.extend([Changed::Tables, Changed::Templates]);
                 changed.push(Changed::Table(table.clone()));
-                if let Some(Part::Rows { rows, named }) = part {
+                if let Some(Part::Rows { rows, named, .. }) = part {
                     index.extend(self.rows_reindexed(table, rows, *named)?);
                     return Ok(());
                 }

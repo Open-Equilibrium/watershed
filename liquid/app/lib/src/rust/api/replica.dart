@@ -737,6 +737,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeStaysBehind>> staysBehind({required String table});
 
+  Future<void> stopChange();
+
   Stream<BridgeChange> subscribe({
     required int subscription,
     required BridgeResource resource,

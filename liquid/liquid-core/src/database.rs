@@ -2122,6 +2122,23 @@ pub(crate) fn move_rows(
     Ok(())
 }
 
+pub(crate) fn remove_rows(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    rows: &[RowId],
+) -> Result<(), Error> {
+    if let [row] = rows {
+        return remove_row(doc, index, block, row);
+    }
+    for id in rows {
+        let entry = row(doc, block, id)?;
+        model::mark_deleted(doc, &entry)?;
+    }
+    index.unlinked.clear();
+    index.reread(doc, block, rows)
+}
+
 pub(crate) fn remove_row(
     doc: &mut AutoCommit,
     index: &mut Index,

@@ -199,7 +199,7 @@ impl ImportProgress {
         self.goes_on()
     }
 
-    pub(crate) fn goes_on(&self) -> Result<(), Error> {
+    pub fn goes_on(&self) -> Result<(), Error> {
         match self.0.canceled.load(Ordering::Relaxed) {
             true => Err(Error::Canceled),
             false => Ok(()),
@@ -213,6 +213,13 @@ fn plain_name(file: &str) -> String {
 }
 
 impl TableImport {
+    pub fn rows(&self) -> usize {
+        self.sheets
+            .iter()
+            .map(|s| s.read.total.saturating_sub(1))
+            .sum()
+    }
+
     pub fn of(files: Vec<ImportedFile>) -> Result<Self, Error> {
         let mut sheets = Vec::with_capacity(files.len());
         for ImportedFile { name, bytes } in files {

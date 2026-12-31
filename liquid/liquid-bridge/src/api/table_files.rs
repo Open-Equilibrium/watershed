@@ -4,6 +4,7 @@ use liquid_core::{FieldKind, ImportMisfit, ImportProgress, Origin, Permission, T
 use super::cells::{BridgeCellRange, BridgePasteMisfit, BridgeRegion};
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeApplied;
+use crate::beside::if_large;
 use crate::given::given;
 use crate::import::table_files;
 use crate::mirror::Mirror;
@@ -155,16 +156,20 @@ impl LiquidWorkspace {
     ) -> Result<BridgeImported, String> {
         let place = place.map(|place| place.to_core()).transpose()?;
         let choices = files.import.by_name(given(&into, "table")?);
-        self.change_with(|workspace, owner| {
-            let imported = workspace.import_tables(
-                (owner.clone(), Origin::Ui),
-                &files.import,
-                (place.as_ref(), &choices),
-                &region.mirror(),
-                Some(&files.progress),
-            )?;
-            Ok((imported.applied.clone(), imported.mirror()))
-        })
+        let region = region.mirror();
+        self.large_with(
+            if_large(files.import.rows()).map(|_| files.progress.clone()),
+            |workspace, owner| {
+                let imported = workspace.import_tables(
+                    (owner.clone(), Origin::Ui),
+                    &files.import,
+                    (place.as_ref(), &choices),
+                    &region,
+                    Some(&files.progress),
+                )?;
+                Ok((imported.applied.clone(), imported.mirror()))
+            },
+        )
     }
 
     pub fn whole_table(&self, table: String) -> Result<BridgeNamedRange, String> {

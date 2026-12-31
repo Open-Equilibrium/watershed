@@ -47,6 +47,12 @@ type Turned = Vec<(ObjId, bool)>;
 type TakenIn = (Vec<Document>, Taken);
 type OpenIn = (Document, Open);
 
+pub struct Revision {
+    kind: RevertKind,
+    ids: Vec<ActionId>,
+    pub writes: usize,
+}
+
 #[derive(Default)]
 struct Past {
     restore_at: Option<crate::Trashed>,
@@ -1571,19 +1577,87 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub fn undo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
+    pub fn choose_revision(
+        &mut self,
+        actor: &Actor,
+        kind: RevertKind,
+        ids: &[ActionId],
+    ) -> Result<Revision, Error> {
+        self.permit(actor)?;
+        let group = match kind {
+            RevertKind::Revert => self.store.actions(ids)?,
+            _ => self.newest_to_revise(actor, kind, &mut Past::default())?,
+        };
+        let ids = match kind {
+            RevertKind::Revert => ids.to_vec(),
+            _ => group.iter().map(|action| action.id.clone()).collect(),
+        };
+        let mut writes = 0;
+        for (document, hash) in group.iter().flat_map(|action| &action.changes) {
+            if let Ok(Some(doc)) = self.held(document)
+                && let Some(change) = doc.get_change_meta_by_hash(hash)
+            {
+                writes += (change.max_op.saturating_sub(change.start_op) + 1) as usize;
+            }
+        }
+        Ok(Revision { kind, ids, writes })
+    }
+
+    pub fn revise(&mut self, actor: &Actor, chosen: &Revision) -> Result<Option<Applied>, Error> {
+        let Revision { kind, ids, .. } = chosen;
+        if *kind == RevertKind::Revert {
+            return self.revert(actor, ids).map(Some);
+        }
         self.permit(actor)?;
         self.not_held()?;
+        if ids.is_empty() {
+            return Ok(None);
+        }
         let mut past = Past::default();
+        self.reach(&mut past, ids)?;
+        let mut group = past.chosen(ids)?;
+        while past.actions[past.at..]
+            .iter()
+            .any(|action| ids.contains(&action.id))
+        {
+            self.next_own(actor, &mut past)?;
+            past.pass();
+        }
+        group.retain(|action| !past.done_with(&action.id));
         loop {
-            let group = self.newest_to_undo(actor, &mut past)?;
+            if group.is_empty() {
+                group = self.newest_to_revise(actor, *kind, &mut past)?;
+            }
             if group.is_empty() {
                 return Ok(None);
             }
-            match self.revert_actions(actor, &group, RevertKind::Undo, &mut past) {
+            match self.revert_actions(actor, &group, *kind, &mut past) {
                 Err(error) => self.pass(error, &group, &mut past)?,
                 Ok(applied) => return Ok(Some(applied)),
             }
+            group.clear();
+        }
+    }
+
+    pub fn undo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
+        let chosen = self.choose_revision(actor, RevertKind::Undo, &[])?;
+        self.revise(actor, &chosen)
+    }
+
+    pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
+        let chosen = self.choose_revision(actor, RevertKind::Redo, &[])?;
+        self.revise(actor, &chosen)
+    }
+
+    fn newest_to_revise(
+        &mut self,
+        actor: &Actor,
+        kind: RevertKind,
+        past: &mut Past,
+    ) -> Result<Vec<Action>, Error> {
+        match kind {
+            RevertKind::Redo => Ok(self.newest_to_redo(actor, past)?.into_iter().collect()),
+            _ => self.newest_to_undo(actor, past),
         }
     }
 
@@ -1660,20 +1734,6 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(group)
-    }
-
-    pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
-        self.permit(actor)?;
-        self.not_held()?;
-        let mut past = Past::default();
-        while let Some(undo) = self.newest_to_redo(actor, &mut past)? {
-            let group = [undo];
-            match self.revert_actions(actor, &group, RevertKind::Redo, &mut past) {
-                Err(error) => self.pass(error, &group, &mut past)?,
-                Ok(applied) => return Ok(Some(applied)),
-            }
-        }
-        Ok(None)
     }
 
     fn newest_to_redo(&mut self, actor: &Actor, past: &mut Past) -> Result<Option<Action>, Error> {

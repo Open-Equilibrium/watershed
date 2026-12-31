@@ -316,6 +316,22 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
+    fn start_at(&mut self, table: &BlockId, row: &RowId) -> Result<Option<Kept>, Error> {
+        let start = self.store.kept(KeptKind::Start, &place(table, row))?;
+        start
+            .map(|value| {
+                serde_json::from_str::<Kept>(&value)
+                    .ok()
+                    .filter(|start| {
+                        start
+                            .row()
+                            .is_some_and(|of| of.table == *table && of.row == *row)
+                    })
+                    .ok_or_else(|| Error::Refused(UNREADABLE.into()))
+            })
+            .transpose()
+    }
+
     fn current(&mut self, id: &str) -> Result<Option<Kept>, Error> {
         Ok(self.kept_starts()?.into_iter().find(|kept| kept.id == id))
     }
@@ -510,14 +526,9 @@ impl<S: Store> Workspace<S> {
         }
         let setup = fingerprint(automation)?;
         let title = known(self.title_for(&automation.role, table, row))?;
-        let known = self.kept_starts()?;
-        let of_row = |kept: &ForRow| kept.table == *table && kept.row == *row;
-        let earlier = known.iter().find(|kept| kept.row().is_some_and(of_row));
-        if earlier.is_none() && (self.store.kept(KeptKind::Start, &place(table, row))?).is_some() {
-            return Err(Error::Refused(UNREADABLE.into()));
-        }
+        let earlier = self.start_at(table, row)?;
         let foreign = self.foreign(Some(automation), (table, row), course.from)?;
-        let (sent, id, before) = match earlier.cloned() {
+        let (sent, id, before) = match earlier {
             Some(kept) if !matches!(kept.state, StartState::Refused(_)) => {
                 let title = self.shown_title(&Permission::Owner, table, row)?;
                 let busy = format!("{} is already being assigned", quoted(&title));
@@ -541,7 +552,11 @@ impl<S: Store> Workspace<S> {
         let brought = course.press.as_ref().or(course.cause.as_ref());
         let together = match assign.shares() && foreign == Foreign::No {
             true if before.is_some() => before,
-            true => Some(joined(&known, (&automation.id, &setup), brought)?),
+            true => Some(match &course.groups {
+                Some(groups) => groups.next(&automation.id, &setup)?,
+                None if brought.is_none() => ActionId::new()?.to_string(),
+                None => joined(&self.kept_starts()?, (&automation.id, &setup), brought)?,
+            }),
             false => None,
         };
         let unread = matches!(foreign, Foreign::Unread(_));
@@ -592,6 +607,8 @@ impl<S: Store> Workspace<S> {
         confirmed: &[String],
         declined: &[String],
     ) -> Result<(), Error> {
+        let confirmed: HashSet<_> = confirmed.iter().collect();
+        let declined: HashSet<_> = declined.iter().collect();
         let mut writes = Vec::new();
         for mut kept in self.kept_starts()? {
             if kept.state != StartState::Asked {
@@ -625,8 +642,12 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: Option<&RowId>,
     ) -> Result<Vec<(RowId, bool)>, Error> {
-        let kept = self.kept_starts()?.into_iter();
-        Ok(kept
+        let starts = match row {
+            Some(row) => self.start_at(table, row)?.into_iter().collect(),
+            None => self.kept_starts()?,
+        };
+        Ok(starts
+            .into_iter()
             .filter(|kept| kept.state != StartState::Canceled)
             .filter_map(|kept| {
                 Some((

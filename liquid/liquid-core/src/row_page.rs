@@ -625,7 +625,14 @@ impl<S: Store> Workspace<S> {
                 rows.push(row);
             } else if !documents.contains(&table) {
                 let rows = vec![row];
-                parts.insert(table, Part::Rows { rows, named: false });
+                parts.insert(
+                    table,
+                    Part::Rows {
+                        rows,
+                        named: false,
+                        read: Default::default(),
+                    },
+                );
             }
         }
         Ok(written
@@ -640,7 +647,11 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         written: &mut Written,
     ) -> Result<(), Error> {
-        match self.doc(&Document::Page(page.clone())) {
+        let document = Document::Page(page.clone());
+        if !self.docs.contains_key(&document) && !self.is_stored(&document)? {
+            return Ok(());
+        }
+        match self.doc(&document) {
             Ok(_) => self.leave_page(page, written),
             Err(Error::NotFound) => Ok(()),
             Err(error) => Err(error),

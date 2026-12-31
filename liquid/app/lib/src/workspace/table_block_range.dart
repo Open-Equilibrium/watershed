@@ -263,7 +263,7 @@ extension _TableBlockRange on _TableBlockState {
           (workspace) => sent(workspace, answers),
           (done) => done.report?.applied,
         );
-      });
+      }, cancel: _state.workspace.stopChange);
       final asked = done?.asked;
       if (asked == null) return done;
       if (!mounted) return null;
