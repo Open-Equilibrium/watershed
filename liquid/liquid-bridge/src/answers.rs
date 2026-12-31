@@ -403,6 +403,7 @@ impl<'a> Asked<'a> {
                 let at = |index| u32::try_from(index).unwrap_or(u32::MAX);
                 let pages = at(self.start)..at(self.start.saturating_add(self.limit));
                 let drawing = workspace.drawing(&self.page()?, &self.block()?, pages)?;
+                answer.count = drawing.as_ref().map_or(0, |read| read.until.into());
                 answer.drawing = drawing.mirror();
             }
             Kind::Calculation => {

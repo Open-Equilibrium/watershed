@@ -132,15 +132,11 @@ extension _BoardErase on BoardSurfaceState {
   void _endErase() {
     final pieces = [
       for (final piece in _pieces[''] ?? const <BridgeElement>[])
-        copyElement(piece, arrowhead: false, text: ''),
+        copyElement(piece, id: piece.id, arrowhead: false, text: ''),
     ];
     final removed = [..._erased];
     _erased.clear();
     _pieces.clear();
-    board.elements = [
-      for (final element in board.elements)
-        if (!(element.id?.startsWith(localPrefix) ?? false)) element,
-    ];
     unawaited(board.edit(add: pieces, remove: removed));
   }
 }

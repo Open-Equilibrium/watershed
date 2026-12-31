@@ -219,6 +219,25 @@ void main() {
     expect(lastEdit().remove, [kit.id('element 1')]);
   });
 
+  testWidgets('what the eraser leaves stays under a later stroke', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await draw(tester, across(100));
+    await draw(tester, across(200));
+    await key(tester, .keyE);
+    final gate = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.editDrawing};
+    await draw(tester, [const Offset(200, 80), const Offset(200, 120)]);
+    expect(kit.boardOf(tester).elements, hasLength(3));
+    expect(kit.boardOf(tester).elements.last.y, greaterThan(150));
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(kit.boardOf(tester).elements.map((e) => e.id), [
+      for (final element in stored()) element.id,
+    ]);
+  });
+
   testWidgets('drawing and holding still snaps the stroke into a shape', (
     tester,
   ) async {
@@ -325,6 +344,24 @@ void main() {
     },
   );
 
+  testWidgets('undo drops a loop that still waits for the lasso', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await draw(tester, across(100));
+    await draw(tester, [
+      for (var step = 0; step <= 24; step++)
+        const Offset(200, 220) + .fromDirection(step * math.pi / 12, 50),
+    ]);
+    final first = stored().single.id;
+    await undo(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(stored().single.id, first);
+    await undo(tester);
+    expect(stored(), isEmpty);
+  });
+
   testWidgets('quitting saves a focused note once', (tester) async {
     await showFocused(tester);
     boardTools.tool = .note;
@@ -421,6 +458,33 @@ void main() {
       expect(boardTools.tool, BoardTool.pen);
     },
   );
+
+  testWidgets('strokes on a blank Page wait for the Whiteboard in order', (
+    tester,
+  ) async {
+    await kit.show(tester, const []);
+    final gate = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.addWhiteboardBlock};
+    final start = tester.getCenter(find.byType(BlankLineInk));
+    Future<TestGesture> begin(double length) async {
+      final pen = await tester.startGesture(start, kind: .stylus);
+      await pen.moveTo(start + Offset(length, 4));
+      await tester.pump(const Duration(milliseconds: 16));
+      return pen;
+    }
+
+    await (await begin(30)).up();
+    await (await begin(60)).up();
+    final third = await begin(90);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(BlankLineInk), findsNothing);
+    await third.moveTo(start + const Offset(120, 4));
+    await third.up();
+    await tester.pumpAndSettle();
+    expect(kinds(), [BridgeBlockKind.whiteboard]);
+    expect(stored().map((stroke) => stroke.w), [30.0, 60.0, 120.0]);
+  });
 
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {
     await kit.show(tester, [

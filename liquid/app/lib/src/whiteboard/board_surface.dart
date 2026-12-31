@@ -364,14 +364,14 @@ class BoardSurfaceState() extends State<BoardSurface> {
     );
   }
 
-  void _settleLoop({bool select = false}) {
+  void _settleLoop({bool select = false, bool drop = false}) {
     final loop = _loop;
     if (loop == null) return;
     _loopTimer?.cancel();
     _loop = null;
     if (select) {
       _selectWithin([for (final point in loop) point.offset]);
-    } else {
+    } else if (!drop) {
       unawaited(board.edit(add: _strokesOf(loop)));
     }
     setState(() => _draft = Draft.none);
@@ -557,6 +557,8 @@ class BoardSurfaceState() extends State<BoardSurface> {
           for (final element in board.elements)
             if (isStored(element)) element.id!,
         });
+      case .keyZ when meta && !keys.isShiftPressed && _loop != null:
+        _settleLoop(drop: true);
       case .digit0 when meta:
         board.zoomTo(1, _size);
       case .digit1 when keys.isShiftPressed:

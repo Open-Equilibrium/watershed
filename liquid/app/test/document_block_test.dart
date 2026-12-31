@@ -217,6 +217,27 @@ void main() {
     expect(saved.single.$2.map((page) => page['index']), [1]);
   });
 
+
+  testWidgets('ink shows on every page of the window, however dense', (
+    tester,
+  ) async {
+    BridgeElement dense(int page, int points) => newElement(
+      .stroke,
+      frame: const .fromLTWH(10, 10, 100, 7),
+      color: InkName.text,
+      width: 1,
+      docPage: page,
+      points: packPoints([
+        for (var at = 0; at < points; at++) InkPoint(at % 100, at % 7),
+      ]),
+    );
+    await showPdf(
+      tester,
+      ink: [...List.filled(100, dense(0, 10000)), dense(1, 2)],
+    );
+    expect(board(tester).elements.map((e) => e.docPage).toSet(), {0, 1});
+  });
+
   testWidgets('ink lands on the page it is drawn on', (tester) async {
     await showPdf(tester);
     await focusPdf(tester);

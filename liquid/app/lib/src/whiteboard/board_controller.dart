@@ -108,6 +108,34 @@ class BoardTools() extends ChangeNotifier {
 
 final boardTools = BoardTools();
 
+Future<BridgeDrawing?> readDrawing(
+  PageViews views,
+  BridgeView view, [
+  int start = 0,
+  int end = 1,
+]) async {
+  final elements = <BridgeElement>[];
+  BridgeDrawing? drawing;
+  for (var next = start; next < end;) {
+    final answer = await views.state.read(
+      query(
+        .drawing,
+        page: views.page,
+        block: view.block,
+        start: next,
+        limit: end - next,
+      ),
+    );
+    drawing = answer.drawing;
+    if (drawing == null || answer.count <= next) break;
+    elements.addAll(drawing.elements);
+    next = answer.count;
+  }
+  return drawing == null
+      ? null
+      : BridgeDrawing(style: drawing.style, elements: elements);
+}
+
 class BoardController(final PageViews views, final BridgeView view)
     extends ChangeNotifier {
   this {
@@ -290,15 +318,7 @@ class BoardController(final PageViews views, final BridgeView view)
     final announced = _followed.seen.announced;
     try {
       final (start, count) = paged ? window : (0, 1);
-      final answer = await _state.read(
-        query(
-          .drawing,
-          page: views.page,
-          block: view.block,
-          start: start,
-          limit: count,
-        ),
-      );
+      final board = await readDrawing(views, view, start, start + count);
       if (_disposed || asked != _reads) return;
       final pending = views.pending(view.block) > 0;
       if (pending || sent != views.sent(view.block)) {
@@ -310,7 +330,6 @@ class BoardController(final PageViews views, final BridgeView view)
         _heldRead = true;
         return;
       }
-      final board = answer.drawing;
       if (board == null) {
         removed = true;
         notifyListeners();
@@ -371,19 +390,23 @@ class BoardController(final PageViews views, final BridgeView view)
         remove = [...remove, ...ids];
       }
     }
-    final placed = paged || add.any((element) => element.replaces != null);
     final removed = remove.toSet();
     final changes = {for (final changed in change) changed.id: changed};
     final pending = [for (final _ in add) '$pendingPrefix${_pending++}'];
+    final fresh = {
+      for (final (at, element) in add.indexed)
+        element.id ?? pending[at]: copyElement(element, id: pending[at]),
+    };
     _write([
       for (final element in _written)
-        if (!removed.contains(element.id))
+        if (fresh.remove(element.id) case final piece?)
+          piece
+        else if (!removed.contains(element.id))
           if (changes[element.id] case final changed?)
             _applied(element, changed)
           else
             element,
-      for (final (at, element) in add.indexed)
-        copyElement(element, id: pending[at]),
+      ...fresh.values,
     ]);
     selected = selected.difference(removed);
     notifyListeners();
@@ -400,7 +423,7 @@ class BoardController(final PageViews views, final BridgeView view)
           ),
         ),
         [view.block],
-        shownIn: placed ? null : _followed.seen,
+        shownIn: paged ? null : _followed.seen,
       );
       if (!_disposed) _stored(pending, applied.elements);
     } on Object catch (_) {}

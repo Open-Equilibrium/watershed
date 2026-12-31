@@ -147,6 +147,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
 
   final _choices = GlobalKey<StartChoicesState>(debugLabel: 'Start choices');
   var _inFirstLine = false;
+  var _penned = false;
   var _dropping = false;
 
   bool get _unsaved => widget.state.unsaved.holds(widget.open.page);
@@ -968,12 +969,13 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
               ),
             )
           : null;
+      final below = _inFirstLine && !_penned;
       return FocusTraversalGroup(
         policy: OrderedTraversalPolicy(),
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
-            if (!_inFirstLine) ?choices,
+            if (!below) ?choices,
             FocusTraversalOrder(
               key: const ValueKey('first line focus'),
               order: const NumericFocusOrder(2),
@@ -981,15 +983,18 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                 canRequestFocus: false,
                 skipTraversal: true,
                 includeSemantics: false,
-                onFocusChange: (inside) =>
-                    setState(() => _inFirstLine = inside),
+                onFocusChange: (inside) => setState(() {
+                  _inFirstLine = inside;
+                  _penned &= inside;
+                }),
                 child: BlankLineInk(
                   views: _views,
+                  onPen: () => setState(() => _penned |= !_inFirstLine),
                   child: _line(offers: choices != null),
                 ),
               ),
             ),
-            if (_inFirstLine) ?choices,
+            if (below) ?choices,
             ?widget.row?.start(context, _views),
           ],
         ),
