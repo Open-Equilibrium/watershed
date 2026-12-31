@@ -266,10 +266,11 @@ impl Pair<'_> {
             children.push(made);
         }
         close(&mut run, &mut children);
-        if same && self.alike(old, next) {
-            return None;
-        }
-        let mut made = own(next, self.next);
+        let mut made = match self.alike(old, next) {
+            true if same => return None,
+            true => Map::new(),
+            false => own(next, self.next),
+        };
         if next.get("children").is_some() {
             made.insert("children".into(), Value::Array(children));
         }
@@ -332,7 +333,8 @@ mod tests {
         }
 
         fn node(&self, old: &Value, given: &Value) -> Value {
-            let mut node = given.clone();
+            let kept = given.get("type").is_none();
+            let mut node = if kept { old } else { given }.clone();
             node.as_object_mut().expect("a node").remove("from");
             if let Some(children) = given["children"].as_array() {
                 let mut made = Vec::new();
@@ -501,6 +503,35 @@ mod tests {
     }
 
     #[test]
+    fn a_change_in_every_row_sends_no_unchanged_row_fields() {
+        let table = |turn: usize| {
+            let cell = |id: usize, word: Value| json!({"type": "td", "id": id, "s": 1, "props": {"class": "cell"}, "children": ["about ", word]});
+            let rows: Vec<_> = (0..20)
+                .map(|row| {
+                    let id = row * 3 + 1;
+                    json!({"type": "tr", "id": id, "s": 0, "props": {"key": row},
+                        "children": [cell(id + 1, json!(turn)), cell(id + 2, json!(turn.to_string()))]})
+                })
+                .collect();
+            Arc::new(
+                json!({"type": "table", "id": 0, "s": 0, "props": {}, "children": rows,
+                "css": {"styles": [{}, {"color": "red"}]}}),
+            )
+        };
+        let (mut sent, mut held) = (SentTree::default(), Held::default());
+        for turn in 0..3 {
+            let tree = table(turn);
+            let text = sent.text(&tree);
+            let given = serde_json::from_str(&text).expect("JSON");
+            assert_eq!(
+                held.take(&given),
+                shown(&tree, &[json!({}), json!({"color": "red"})])
+            );
+            assert_eq!(text.contains("props"), turn == 0, "{text}");
+        }
+    }
+
+    #[test]
     fn one_changed_field_sends_its_own_way_down_and_nothing_else() {
         let row = |at: usize, value: &str| {
             json!({"type": "tr", "id": at, "s": 1, "props": {"key": at % 499}, "children": [
@@ -576,8 +607,7 @@ mod tests {
         let next: Value = serde_json::from_str(&sent.text(&tree("b"))).expect("JSON");
         assert_eq!(
             next["root"],
-            json!({"type": "div", "id": null, "s": 0, "props": {}, "children": [
-            {"id": null}, {"type": "p", "id": null, "s": 0, "props": {}, "from": 1, "children": ["b"]}]})
+            json!({"children": [{"id": null}, {"from": 1, "children": ["b"]}]})
         );
     }
 
