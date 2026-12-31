@@ -1,6 +1,7 @@
 'use strict';
 function appPage(options, tell, kept) {
   const DRAWING = 'http://www.w3.org/2000/svg';
+  const MATH = new Set(['math', 'mfrac', 'mn', 'mo']);
   const DASHED = new Set('clipPath clipRule colorInterpolationFilters dominantBaseline fillOpacity fillRule floodColor floodOpacity fontFamily fontSize fontWeight letterSpacing markerEnd markerMid markerStart paintOrder shapeRendering stopColor stopOpacity strokeDasharray strokeDashoffset strokeLinecap strokeLinejoin strokeMiterlimit strokeOpacity strokeWidth textAnchor vectorEffect'.split(' '));
   const NAMES = { className: 'class', htmlFor: 'for' };
   const OWN = new Set('key ref style draw animate autoFocus defaultValue defaultChecked checked value open action formAction list multiple suppressHydrationWarning'.split(' '));
@@ -142,8 +143,10 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
 
   function made(given, inside) {
     const shape = inside ? given.type !== 'div' && SHAPES.has(given.type) : given.type === 'svg';
-    if (!(shape ? SHAPES : TAGS).has(given.type)) return null;
-    const dom = shape ? document.createElementNS(DRAWING, given.type) : document.createElement(given.type);
+    const math = !inside && MATH.has(given.type);
+    if (!math && !(shape ? SHAPES : TAGS).has(given.type)) return null;
+    const dom = math ? document.createElementNS('http://www.w3.org/1998/Math/MathML', given.type)
+      : shape ? document.createElementNS(DRAWING, given.type) : document.createElement(given.type);
     const node = { dom, shape, tag: given.type, props: {}, kids: [], id: 0, skip: 0, asked: 0 };
     shown.set(dom, node);
     return filled(node, given);
