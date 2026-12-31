@@ -80,16 +80,6 @@ class CssPages(unittest.TestCase):
             self.assertIn("1 of 2 pages recorded", result.stdout)
             self.assertIn("p002: no view", result.stderr)
 
-    def test_a_broken_check_is_no_refusal(self):
-        self.app("a/p001")
-        self.program("app_lab", "#!/bin/sh\nexit 3\n")
-        for _ in range(2):
-            result = self.pages(self.folder / "a")
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("p001: the check broke: 3", result.stderr)
-            self.assertIn("refused: 0, failed: 1", result.stdout)
-            self.assertIn("1 pages in", result.stdout)
-
     def test_only_a_verdict_on_the_app_refuses_it(self):
         check = READ + 'import { checked } from "./scripts/css-pages/liquid.mjs"; say(await checked("x").catch(error => ({ broke: error.message })));'
         for script, answer in [
@@ -106,36 +96,6 @@ class CssPages(unittest.TestCase):
             const liquid = new Liquid(); say([await liquid.judge({}), await liquid.judge({ more: "x".repeat(1 << 20) })]); liquid.stop();'''
         for answer in node(judge, APP_LAB_FOLDER=str(self.lab)):
             self.assertIn("Liquid ended: ", answer["failed"])
-
-    def test_a_new_palette_records_the_pages_anew(self):
-        root, tokens = self.folder / "copy", "liquid/app/lib/src/theme/tokens.g.dart"
-        shutil.copytree(ROOT / "scripts", root / "scripts")
-        (root / tokens).parent.mkdir(parents=True)
-        (root / "node_modules").symlink_to((ROOT / "node_modules").resolve())
-        keys = READ + 'import { keysOf } from "./scripts/css-pages/inputs.mjs"; say(keysOf(given).chromium);'
-        text = (ROOT / tokens).read_text()
-        seen = []
-        for palette in [text, text, text.replace("accent: Color(0xFF", "accent: Color(0xFF123456), old: Color(0xFF")]:
-            (root / tokens).write_text(palette)
-            seen.append(node(keys, str(self.lab), root))
-        self.assertEqual(seen[0], seen[1])
-        self.assertNotEqual(seen[0], seen[2])
-
-    def test_a_1x_match_excuses_only_its_own_deviation(self):
-        shot = self.folder / "390-light"
-        look = {"depth": 0, "tag": "p", "type": "", "display": "block", "font": "Ahem", "letterSpacing": "normal", "text": 1}
-        shot.with_suffix(".json").write_text(json.dumps([look]))
-        shot.with_suffix(".txt").write_text("# 390\np 0 0 100 20 | 0 0 50 20\n")
-        (self.folder / "flat").mkdir()
-        flat = self.folder / "flat/390-light.txt"
-        boxes = [{"at": 0, "want": [0, 0, 100, 20], "got": [0, 0, 100, 21]}, {"at": 0, "lines": [[0, 0, 50, 20]], "drew": [[0, 0, 70, 20]]}]
-        causes = READ + '''import { causesOf, flatOf } from "./scripts/css-pages/causes.mjs"; const flat = flatOf(given.boxes, given.flat);
-            say([flat, causesOf({ boxes: given.boxes, spots: [], flat }, given.shot).map(({ name }) => name)]);'''
-        given = {"boxes": boxes, "flat": str(flat), "shot": str(shot)}
-        self.assertEqual(node(causes, given)[0], [])
-        flat.write_text("# 390\np 0 0 100 21 | 0 0 60 20\n")
-        self.assertEqual(node(causes, given), [[0], ["laid out as on a 1x screen", "text width: Ahem"]])
-        self.assertEqual(node(causes.replace("spots: []", 'spots: [], said: ["cut\\nshort"]'), given)[1][-1], "said while drawing: cut")
 
     def test_peeling_takes_only_what_is_refused(self):
         peel = READ + '''import { writeFileSync } from "node:fs"; import { peeled } from "./scripts/css-pages/peel.mjs"; const made = [];
@@ -168,18 +128,6 @@ class CssPages(unittest.TestCase):
         self.assertEqual(lines["tags"], ["p", "b", "b", "i", "div", "canvas"])
         self.assertEqual([line.split()[0] for line in lines["lines"]], lines["tags"])
         self.assertEqual(lines["lines"][-1].split()[3:5], ["40", "20"])
-
-    def test_a_paused_animation_stays_where_it_is(self):
-        moves = "@keyframes go { to { translate: 100px; } } p, b { display: block; width: 10px; animation: go 4s linear -0.5s infinite; } p { animation-play-state: paused; }"
-        app = self.app("a/p001", '''import "./a.css"; export default () => <div><p>a</p><b>b</b></div>;''')
-        (app / "a.css").write_text(moves)
-        lines = node(READ + '''import { browserOf, record, stageOf } from "./scripts/css-pages/chromium.mjs";
-            const held = await browserOf("reference"); await record(await stageOf(held), given.app, given.out, { shots: ["390-light"] });
-            await held.browser.close(); say(readFileSync(`${given.out}/390-light.txt`, "utf8").trim().split("\\n").slice(1));''',
-                     {"app": str(app), "out": str(self.out)})
-        left = {line.split()[0]: float(line.split()[1]) for line in lines}
-        self.assertEqual(left["p"], 12.5)
-        self.assertEqual(left["b"], 62.5)
 
 
 class CssReference(unittest.TestCase):

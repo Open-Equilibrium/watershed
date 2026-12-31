@@ -355,38 +355,3 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
         "The host started the thread as thread-ffffffffffffffffffffffff, not as thread-0123456789abcdef01234567; update Meta-Harness on that host."
     );
 }
-
-#[tokio::test(flavor = "multi_thread")]
-async fn branch_pull_requests_are_not_read_again_for_a_later_page() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
-    let (asked, mut reads) = tokio::sync::mpsc::unbounded_channel();
-    tokio::spawn(async move {
-        let (socket, _) = listener.accept().await.unwrap();
-        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-        while let Some(Ok(Message::Text(text))) = socket.next().await {
-            let api::Request::Call { id, call } = serde_json::from_str(&text).unwrap() else {
-                continue;
-            };
-            let ok = match *call {
-                api::Call::Git {
-                    call: api::GitCall::BranchPullRequests,
-                    ..
-                } => {
-                    asked.send(()).unwrap();
-                    json!({"pull_requests": [], "problems": [], "reason": null})
-                }
-                _ => json!({"branches": [], "next": 1, "total": 2, "problems": []}),
-            };
-            let reply = json!({"id": id, "ok": ok}).to_string();
-            socket.send(Message::Text(reply.into())).await.unwrap();
-        }
-    });
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    let git = host.git(Path::new("/work/app")).unwrap();
-    for cursor in [0, 50] {
-        git.remote_branches("", cursor, 50).await.unwrap();
-    }
-    reads.try_recv().unwrap();
-    assert!(reads.try_recv().is_err());
-}

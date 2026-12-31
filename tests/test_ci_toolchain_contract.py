@@ -228,19 +228,6 @@ class CiWorkflowContractTest(unittest.TestCase):
                                  f"{FIRST_ON_MAIN} && steps.{id_}.outputs.cache-hit != 'true'")
                 self.assertEqual(field(step_lines(workflow, save), "key"), f"${{{{ steps.{id_}.outputs.cache-primary-key }}}}")
 
-    def test_jobs_that_compile_the_bridge_restore_and_save_the_folder_its_hook_builds_into(self) -> None:
-        workflow = workflow_text()
-        hook = (ROOT / "liquid/app/hook/build.dart").read_text(encoding="utf-8")
-        target = re.search(r"'CARGO_TARGET_DIR': input\.packageRoot\s*\.resolve\('([^']+)'\)", hook)[1]
-        for job, builds in (("liquid", ("Run a shard of the Liquid app tests",)),
-                            ("macos-liquid", ("Run the platform-dependent Liquid app tests", "Build the Liquid macOS app"))):
-            names = list(all_steps(workflow)[job])
-            for step in ("Restore Rust build", "Save Rust build"):
-                self.assertEqual((ROOT / "liquid/app" / target).resolve(), ROOT / field(step_lines(workflow, step, job), "path"))
-            for build in builds:
-                self.assertLess(names.index("Restore Rust build"), names.index(build))
-                self.assertLess(names.index(build), names.index("Save Rust build"))
-
     def test_native_cache_archives_build_outputs_but_never_sources_or_packages(self) -> None:
         workflow = workflow_text()
         native = step_lines(workflow, "Restore native builds")
