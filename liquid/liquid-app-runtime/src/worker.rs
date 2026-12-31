@@ -146,7 +146,7 @@ impl Session {
         let resets_app = matches!(request, Request::Load { .. } | Request::Call { .. });
         self.channel.borrow_mut().begin_call();
         let outcome = match request {
-            Request::Load { entry, app } => match self.load(entry, &app) {
+            Request::Load { entry, app, page } => match self.load(entry, &app, page) {
                 Ok((declaration, notes)) => return Response::Loaded { declaration, notes },
                 Err(error) => Err(error),
             },
@@ -156,7 +156,7 @@ impl Session {
                     .and_then(|mut engine| engine.call(&export, &args));
                 self.channel.borrow_mut().failure().map_or(outcome, Err)
             }
-            Request::OpenView { view, failed } => self.open(view, failed),
+            Request::OpenView { view, failed, page } => self.open(view, failed, page),
             Request::Render { view, method, args } => self.render(view, &method, args),
             Request::Review { view, files } => self.held(view).and_then(|held| held.review(&files)),
             Request::CloseView { view } => {
@@ -178,9 +178,17 @@ impl Session {
         }
     }
 
-    fn load(&mut self, entry: String, app: &AppSource) -> Result<(Value, Vec<String>), AppError> {
+    fn load(
+        &mut self,
+        entry: String,
+        app: &AppSource,
+        page: bool,
+    ) -> Result<(Value, Vec<String>), AppError> {
         let modules = transform::link(app, |name, source| self.cache.build(name, source))?;
-        let look = Rc::new(Look::new(app, &modules, UI_ENTRY)?);
+        let look = Rc::new(match page {
+            true => Look::bare(app, &modules, UI_ENTRY)?,
+            false => Look::new(app, &modules, UI_ENTRY)?,
+        });
         let program = Program::new(modules);
         let declaration = Engine::new(&program, &entry, self.channel.clone())?.declaration;
         let notes = look.notes().to_vec();
@@ -202,11 +210,11 @@ impl Session {
         Engine::new(&app.program, entry, self.channel.clone())
     }
 
-    fn open(&mut self, view: u64, failed: Option<String>) -> Result<Value, AppError> {
+    fn open(&mut self, view: u64, failed: Option<String>, page: bool) -> Result<Value, AppError> {
         let look = self.app.as_ref().map(|app| app.look.clone());
         let opened = self
             .engine(Some(UI_ENTRY))
-            .and_then(|engine| View::open(engine, look.unwrap_or_default(), failed));
+            .and_then(|engine| View::open(engine, look.unwrap_or_default(), failed, page));
         let (held, outcome) = match opened {
             Ok((opened, tree)) => (Ok(opened), Ok(tree)),
             Err(error) => (Err(error.clone()), Err(error)),

@@ -191,7 +191,10 @@ impl AppWorker {
         failed: Option<String>,
         host: &mut dyn Host,
     ) -> Result<Value, AppError> {
-        let tree = self.request(Request::OpenView { view, failed }, host)?;
+        let tree = {
+            let page = std::env::var_os("LIQUID_TRIAL_PAGE").is_some();
+            self.request(Request::OpenView { view, failed, page }, host)?
+        };
         self.views.insert(view);
         Ok(tree)
     }
@@ -301,7 +304,14 @@ impl AppWorker {
         if !self.running() {
             self.start()?;
         }
-        match self.exchange(&Request::Load { entry, app }, time.deadline())? {
+        match self.exchange(
+            &Request::Load {
+                entry,
+                app,
+                page: std::env::var_os("LIQUID_TRIAL_PAGE").is_some(),
+            },
+            time.deadline(),
+        )? {
             Response::Loaded { declaration, notes } => {
                 self.ready = true;
                 Ok(LoadReport { declaration, notes })

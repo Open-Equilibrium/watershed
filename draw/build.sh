@@ -1,0 +1,51 @@
+set -euo pipefail
+export PYTHONUTF8=1 CARGO_TERM_COLOR=never CARGO_PROFILE_DEV_DEBUG=0
+mkdir -p observations
+platform=$1
+case "$2" in
+  *-paired-*) ways=AB;;
+  *-system-*) ways=B;;
+  *) ways=A;;
+esac
+python draw/scenes.py
+if [[ $platform != linux ]]; then
+  flutter create --no-pub --project-name drawtrial --platforms="$platform" draw/shell
+fi
+python draw/prepare.py "$platform"
+features=worker
+case "$platform" in
+  linux)
+    library=libliquid_app_layout.so
+    shell=linux/x64/profile/bundle
+    rustc +stable --edition 2024 --test liquid/liquid-app-runtime/src/linux.rs -o "$RUNNER_TEMP/check"
+    "$RUNNER_TEMP/check";;
+  windows)
+    library=liquid_app_layout.dll
+    shell=windows/x64/runner/Profile
+    features=worker,unconfined-for-tests
+    python draw/win-trial.py;;
+  android)
+    library=libliquid_app_layout.so
+    rustup target add x86_64-linux-android
+    ndk=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -1)
+    export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ndk/x86_64-linux-android28-clang";;
+esac
+if [[ $platform = android ]]; then
+  cargo rustc --target x86_64-linux-android --locked -q -p liquid-app-layout --lib --crate-type cdylib
+  cp target/x86_64-linux-android/debug/"$library" liquid/app/
+  (cd liquid/app && flutter pub get && flutter build apk --profile --target-platform android-x64 -t tool/measure.dart)
+else
+  cargo rustc --locked -q -p liquid-app-layout --lib --crate-type cdylib
+  cp target/debug/"$library" liquid/app/
+  (cd liquid/app && flutter pub get && flutter build "$platform" --profile --no-pub -t tool/measure.dart)
+  cp -R "liquid/app/build/$shell" display
+fi
+cargo build -q --locked -p liquid-core --example app_lab
+cargo build -q --locked -p liquid-app-runtime --features "$features" --bin liquid-app-worker
+mkdir -p target/debug/examples/fixtures
+cp -R draw/{quiet,blink,big,compact,motion,controls,t[0-9]*} target/debug/examples/fixtures/
+case "$platform" in
+  linux) xvfb-run -a -s '-screen 0 1600x1000x24' python -u draw/measure.py linux "$ways";;
+  windows) python -u draw/measure.py windows "$ways";;
+  android) bash draw/emulator.sh "$ways";;
+esac

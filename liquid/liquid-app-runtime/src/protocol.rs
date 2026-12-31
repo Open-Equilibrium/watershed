@@ -14,6 +14,8 @@ use std::{
 pub enum Request {
     Load {
         entry: String,
+        #[serde(default)]
+        page: bool,
         #[serde(flatten)]
         app: AppSource,
     },
@@ -29,6 +31,8 @@ pub enum Request {
         view: u64,
         #[serde(default)]
         failed: Option<String>,
+        #[serde(default)]
+        page: bool,
     },
     Render {
         view: u64,
