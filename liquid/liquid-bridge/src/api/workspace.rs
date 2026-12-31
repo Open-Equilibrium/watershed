@@ -1,6 +1,6 @@
 use flutter_rust_bridge::frb;
 use liquid_core::{
-    AddressKind, AppAction, AppConnection, AppEntry, Conversation, ConversationThread,
+    AddressKind, AppAction, AppConnection, AppEntry, BlockTurn, Conversation, ConversationThread,
     DrawingStyle, Embed, FieldKind, LineSetup, LostValue, Tile,
 };
 
@@ -163,6 +163,7 @@ pub enum BridgeMutationKind {
     ResolveComment,
     DeleteComment,
     SetPageSpelling,
+    TurnBlocks,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +249,9 @@ pub struct BridgeMutation {
     pub rows: Vec<String>,
     #[frb(default = "const []")]
     pub moves: Vec<BridgeFieldMove>,
+    #[frb(default = "const []")]
+    pub views: Vec<String>,
+    pub turn: Option<BlockTurn>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

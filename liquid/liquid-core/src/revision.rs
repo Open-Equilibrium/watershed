@@ -963,6 +963,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetCodeLanguage { page: on, .. } => {
                     format!("Edited text on {}", page(on))
                 }
+                Mutation::TurnBlocks { page: on, turn, .. } => {
+                    format!("Turned Blocks on {} into {}", page(on), turn.name())
+                }
                 Mutation::RemoveView { page: on, .. } => {
                     format!("Removed a Block from {}", page(on))
                 }

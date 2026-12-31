@@ -9,10 +9,12 @@ import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
+import '../spelling/spelling.dart' show Choices;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'page_views.dart';
+import 'turn_into.dart';
 import 'workspace_state.dart' show mutation;
 
 class const BlockMenuScope({
@@ -138,11 +140,43 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
         .then<void>((_) {}, onError: (Object _) {}),
   );
 
-  void _delete() => _own()
-      .whereType<MenuRow>()
-      .lastWhere((row) => row.danger, orElse: () => const MenuRow(label: ''))
-      .onTap
-      ?.call();
+  void _delete() => _ranged
+      ? _views.state.track(_views.deleteRange())
+      : _own()
+            .whereType<MenuRow>()
+            .lastWhere(
+              (row) => row.danger,
+              orElse: () => const MenuRow(label: ''),
+            )
+            .onTap
+            ?.call();
+
+  bool get _ranged => _views.inRange(_view.id);
+
+  Choices? _turn;
+
+  Future<void> _readTurn() async {
+    final caret = !_selected && _focus.hasFocus;
+    const icon = LucideIcons.refreshCw;
+    _turn = await turnInto(_views, _view.id, icon: icon, caret: caret);
+  }
+
+  Future<void> _open(VoidCallback open) async {
+    await _readTurn();
+    if (mounted && _handle.isShowing) open();
+  }
+
+  Future<void> _keyboardMenu() async {
+    await _readTurn();
+    if (!mounted) return;
+    final box = context.findRenderObject()! as RenderBox;
+    final action = await showContextMenu<VoidCallback>(
+      context,
+      box.localToGlobal(Offset(0, _line)),
+      _menuEntries,
+    );
+    if (mounted) action?.call();
+  }
 
   void _opened() {
     _set(() => _menu = true);
@@ -155,6 +189,25 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
   }
 
   List<MenuEntry> _menuEntries(ValueChanged<VoidCallback> choose) => [
+    ...?_turn?.call(choose),
+    if (_ranged) ...[
+      MenuRow(
+        icon: LucideIcons.clipboardCopy,
+        label: 'Copy',
+        onTap: () => choose(() => _views.state.track(_views.copyRange())),
+      ),
+      const MenuDivider(),
+      MenuRow(
+        icon: LucideIcons.trash,
+        label: 'Delete',
+        danger: true,
+        onTap: () => choose(_delete),
+      ),
+    ] else
+      ..._ownEntries(choose),
+  ];
+
+  List<MenuEntry> _ownEntries(ValueChanged<VoidCallback> choose) => [
     arrangeRow(() => choose(() => _views.arrange(_view.id))),
     MenuRow(
       key: const Key('block history'),
@@ -328,7 +381,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
             size: _handleSize,
             tooltip: 'Drag to move, click to open the menu',
             on: _selected,
-            onPressed: open,
+            onPressed: open == null ? null : () => unawaited(_open(open)),
           ),
         ),
       ),
@@ -361,16 +414,20 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
     );
     final keys = Keymap.of(context);
     slot = CallbackShortcuts(
-      bindings: _selected
-          ? {
-              ...keys.bind({
-                .moveBlockUp: () => unawaited(_views.stepBlock(_view.id, -1)),
-                .moveBlockDown: () => unawaited(_views.stepBlock(_view.id, 1)),
-              }),
-              ...Fixed.deleteBlock.bind([_delete, _delete]),
-              const Keys(.escape).activator: () => _views.selected.value = null,
-            }
-          : const {},
+      bindings: {
+        if (_selected || _view.kind == .code || _view.kind == .math) ...{
+          const SingleActivator(.f10, shift: true): _keyboardMenu,
+          const SingleActivator(.contextMenu): _keyboardMenu,
+        },
+        if (_selected) ...{
+          ...keys.bind({
+            .moveBlockUp: () => unawaited(_views.stepBlock(_view.id, -1)),
+            .moveBlockDown: () => unawaited(_views.stepBlock(_view.id, 1)),
+          }),
+          ...Fixed.deleteBlock.bind([_delete, _delete]),
+          const Keys(.escape).activator: () => _views.selected.value = null,
+        },
+      },
       child: Focus(
         focusNode: _focus,
         child: DecoratedBox(
@@ -400,7 +457,13 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
             return Positioned(
               left: dx - _handleSize - _handleGap,
               top: dy - _handleSize / 2,
-              child: _handleButton(info.childSize),
+              child: Listener(
+                behavior: .translucent,
+                onPointerDown: (event) {
+                  if (_ranged) _views.rangePress = event.pointer;
+                },
+                child: _handleButton(info.childSize),
+              ),
             );
           },
           child: slot,

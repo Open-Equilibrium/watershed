@@ -11,6 +11,7 @@ import '../whiteboard/drawn_images.dart';
 import '../menu.dart';
 import 'follow.dart';
 import 'comments.dart';
+import 'section/section_editor.dart' show SectionMarkdown;
 import 'section/section_model.dart' show SectionModel;
 import 'section/page_outline.dart';
 import 'media_block.dart';
@@ -203,6 +204,7 @@ class PageViews(final WorkspaceState state, final String page)
 
   final tileTops = <String, double>{};
 
+  int? rangePress;
   final blockRange = ValueNotifier<BlockRange?>(null);
 
   final _blockBoxes = <String, RenderBox>{};
@@ -250,6 +252,27 @@ class PageViews(final WorkspaceState state, final String page)
         last != null &&
         first <= at &&
         at <= last;
+  }
+
+  Future<void> deleteRange() async {
+    final ends = rangeEnds();
+    if (ends == null) return;
+    blockRange.value = null;
+    await write(
+      mutation(.removeViews, page: page, view: ends.first, lastView: ends.last),
+      const [],
+    );
+  }
+
+  Future<void> copyRange() async {
+    final ends = rangeEnds();
+    if (ends == null) return;
+    final markdown = await state.workspace.markdownOfViews(
+      page: page,
+      first: ends.first,
+      last: ends.last,
+    );
+    await SectionMarkdown.copy(markdown);
   }
 
   final recentApps = <VoidCallback>{};

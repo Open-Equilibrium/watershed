@@ -554,6 +554,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackgroundTask dco_decode_background_task(dynamic raw);
 
   @protected
+  BlockTurn dco_decode_block_turn(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -573,6 +576,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AssignedRow dco_decode_box_autoadd_assigned_row(dynamic raw);
+
+  @protected
+  BlockTurn dco_decode_box_autoadd_block_turn(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -3857,6 +3863,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Reaction> dco_decode_list_reaction(dynamic raw);
 
   @protected
+  List<(BlockTurn, bool)> dco_decode_list_record_block_turn_bool(dynamic raw);
+
+  @protected
   List<(String, bool)> dco_decode_list_record_string_bool(dynamic raw);
 
   @protected
@@ -4040,6 +4049,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AssignedRow? dco_decode_opt_box_autoadd_assigned_row(dynamic raw);
+
+  @protected
+  BlockTurn? dco_decode_opt_box_autoadd_block_turn(dynamic raw);
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
@@ -4805,6 +4817,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem dco_decode_read_problem(dynamic raw);
 
   @protected
+  (BlockTurn, bool) dco_decode_record_block_turn_bool(dynamic raw);
+
+  @protected
   (BridgeRepeat, int) dco_decode_record_bridge_repeat_u_8(dynamic raw);
 
   @protected
@@ -5479,6 +5494,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackgroundTask sse_decode_background_task(SseDeserializer deserializer);
 
   @protected
+  BlockTurn sse_decode_block_turn(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -5502,6 +5520,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AssignedRow sse_decode_box_autoadd_assigned_row(SseDeserializer deserializer);
+
+  @protected
+  BlockTurn sse_decode_box_autoadd_block_turn(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
@@ -9854,6 +9875,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Reaction> sse_decode_list_reaction(SseDeserializer deserializer);
 
   @protected
+  List<(BlockTurn, bool)> sse_decode_list_record_block_turn_bool(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<(String, bool)> sse_decode_list_record_string_bool(
     SseDeserializer deserializer,
   );
@@ -10075,6 +10101,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AssignedRow? sse_decode_opt_box_autoadd_assigned_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BlockTurn? sse_decode_opt_box_autoadd_block_turn(
     SseDeserializer deserializer,
   );
 
@@ -11124,6 +11155,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem sse_decode_read_problem(SseDeserializer deserializer);
 
   @protected
+  (BlockTurn, bool) sse_decode_record_block_turn_bool(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   (BridgeRepeat, int) sse_decode_record_bridge_repeat_u_8(
     SseDeserializer deserializer,
   );
@@ -11916,6 +11952,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_block_turn(BlockTurn self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -11946,6 +11985,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_assigned_row(
     AssignedRow self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_block_turn(
+    BlockTurn self,
     SseSerializer serializer,
   );
 
@@ -17728,6 +17773,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_reaction(List<Reaction> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_record_block_turn_bool(
+    List<(BlockTurn, bool)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_record_string_bool(
     List<(String, bool)> self,
     SseSerializer serializer,
@@ -18007,6 +18058,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_assigned_row(
     AssignedRow? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_block_turn(
+    BlockTurn? self,
     SseSerializer serializer,
   );
 
@@ -19291,6 +19348,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_read_problem(ReadProblem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_block_turn_bool(
+    (BlockTurn, bool) self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_record_bridge_repeat_u_8(

@@ -27,6 +27,8 @@ import '../host_names.dart';
 import '../writing_mentions.dart';
 import '../paste.dart' show Pasted, readClipboard, writeClipboard;
 import '../workspace_state.dart';
+import '../slash_commands.dart' show SlashCommand;
+import '../turn_into.dart';
 import 'callout.dart';
 import 'section_links.dart';
 import 'section_model.dart';
@@ -732,7 +734,63 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     );
   }
 
-  Future<void> _menu(Offset at, Choices spelling) {
+  Choices _turnLines() {
+    final (a, b) = ordered;
+    final lines = model.paras.sublist(a.para, b.para + 1);
+    final done = lines.any((line) => line.style == .done);
+    bool plain(Para line) => switch (line.style) {
+      .done || .toggle || .folded => false,
+      _ => line.marks.isEmpty && line.indent == 0 && line.callout == null,
+    };
+    return (choose) => [
+      turnMenu(
+        choose,
+        current: (kind) => lines.every(
+          (line) =>
+              kind.block == null &&
+              kind.callout == (line.callout != null) &&
+              (kind.callout ||
+                  line.style == kind.style ||
+                  kind.style == .todo && line.style == .done),
+        ),
+        refused: (kind) => switch (kind) {
+          SlashCommand(block: _?) when lines.length > 1 =>
+            'Turns one paragraph at a time',
+          SlashCommand(block: _?) => plain(lines.single) ? null : losesBy(kind),
+          SlashCommand(callout: true) || SlashCommand(style: .todo) => null,
+          _ => done ? losesBy(kind) : null,
+        },
+        onTurn: _turnTo,
+      ),
+    ];
+  }
+
+  void _turnTo(SlashCommand kind) {
+    final (a, b) = ordered;
+    if (kind.block case final block?) {
+      return widget.onTurnInto?.call(a.para, block);
+    }
+    model.change(() {
+      for (var at = a.para; at <= b.para && !kind.callout; at++) {
+        if (model.paras[at].style != .done) model.restyle(at, kind.style!);
+      }
+      model.setCallout(
+        a.para,
+        b.para,
+        kind.callout ? BridgeCallout(kind: .note, id: randomHex(16)) : null,
+      );
+    });
+  }
+
+  Future<void> _menu(Offset at, Choices spelling) async {
+    final views = widget.workspace?.currentPage.value;
+    final id = widget.view?.call();
+    final (a, b) = ordered;
+    final whole = a.para == 0 && b.para == model.paras.length - 1;
+    final turn = views != null && id != null && (whole || views.inRange(id))
+        ? await turnInto(views, id, caret: true)
+        : _turnLines();
+    if (!mounted) return;
     final kinds = _kinds(caret.para);
     final selected = !collapsed;
     final run = _link;
@@ -750,6 +808,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
                 : 'Open Page',
             onTap: () => choose(() => _mentions.open(pos)),
           ),
+        ...?turn?.call(choose),
         MenuRow(
           label: 'Cut',
           detail: shownKeys('⌘X'),

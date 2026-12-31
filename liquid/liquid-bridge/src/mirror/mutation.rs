@@ -154,6 +154,7 @@ impl BridgeMutation {
             SetTab { target: target()?, tab, change: Box::new(tab_change()?) }
             MoveTab { target: target()?, tab, after }
             RemoveTab { target: target()?, tab }
+            TurnBlocks { page, views: each_given(&self.views, "view")?, turn: *needed(&self.turn, "turn")? }
             TurnIntoCode { page, view, at: at()?, id }
             TurnIntoMath { page, view, at: at()?, id }
             TurnIntoText { page, block }

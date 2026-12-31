@@ -237,6 +237,9 @@ impl<S: Store> Workspace<S> {
                 delete,
                 insert,
             } => self.write_edit_text(page, block, *at, *delete, insert),
+            Mutation::TurnBlocks { page, views, turn } => {
+                self.write_turn_blocks(page, views, *turn)
+            }
             Mutation::TurnIntoCode { page, view, at, id } => self.write_turn_paragraph_into(
                 page,
                 view,

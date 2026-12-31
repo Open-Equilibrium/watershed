@@ -1,17 +1,67 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/held_list.dart';
+import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';
 import 'core_kit.dart';
+import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
   setUp(readPlainMarkdown);
+
+  testWidgets('the active Page returns at its reading position after restart', (
+    tester,
+  ) async {
+    final core = CoreWorkspace();
+    Future<WorkspaceState> open() async {
+      final state = WorkspaceState(core.bridge);
+      state.open.value = await state.start();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(.light),
+          home: AgentShell(workspace: state),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return state;
+    }
+
+    final first = await open();
+    final page = first.open.value!.page;
+    await first.apply(
+      mutation(
+        .addSection,
+        page: page,
+        text: List.filled(80, 'Line').join('\n'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    ScrollPosition position() => tester
+        .stateList<ScrollableState>(
+          inside(find.byType(WorkspacePage), find.byType(Scrollable)),
+        )
+        .map((s) => s.position)
+        .firstWhere((p) => p.maxScrollExtent > 300);
+    position().jumpTo(300);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    var closed = false;
+    first.dispose().whenComplete(() => closed = true).ignore();
+    await answer(tester, "Closing", () => closed);
+    core.reopen();
+    final again = await open();
+    addTearDown(again.dispose);
+    expect(again.open.value?.page, page);
+    expect(position().pixels, closeTo(300, 1));
+  });
 
   FakeSession talk(String title, int messages) => FakeSession()
     ..sessionTitle = title

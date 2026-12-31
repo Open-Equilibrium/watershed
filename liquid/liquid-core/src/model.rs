@@ -827,14 +827,19 @@ pub(crate) fn section_text(doc: &AutoCommit, block: &str) -> Option<String> {
 pub(crate) fn code(doc: &AutoCommit, block: &str) -> Option<Code> {
     let entry = of_kind(doc, block, BlockKind::Code)?;
     Some(Code {
-        text: doc.text(&child(doc, &entry, TEXT)?).ok()?,
+        text: lines(doc, &entry)?,
         language: string(doc, &entry, LANGUAGE).unwrap_or_default(),
     })
 }
 
 pub(crate) fn math(doc: &AutoCommit, block: &str) -> Option<String> {
     let entry = of_kind(doc, block, BlockKind::Math)?;
-    doc.text(&child(doc, &entry, TEXT)?).ok()
+    lines(doc, &entry)
+}
+
+fn lines(doc: &AutoCommit, entry: &ObjId) -> Option<String> {
+    let text = doc.text(&child(doc, entry, TEXT)?).ok()?;
+    Some(text.replace(crate::section::VALUE, "\n"))
 }
 
 pub(crate) fn media(doc: &AutoCommit, block: &str) -> Option<Media> {
