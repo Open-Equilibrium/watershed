@@ -224,15 +224,17 @@ impl Pair<'_> {
                 })
     }
 
-    fn word<'a>(&self, old: &Value, next: &'a Value) -> Option<(usize, &'a str)> {
+    fn word<'a>(&self, old: &Value, next: &'a Value) -> Option<(usize, &'a Value)> {
         let (before, after) = (inside(old), inside(next));
         if before.len() != after.len() || next.get("same").is_some() {
             return None;
         }
         let mut change = None;
         for (index, (one, other)) in before.iter().zip(after).enumerate() {
-            let word = other.as_str()?;
-            if one.as_str()? != word && change.replace((index, word)).is_some() {
+            if !(one.is_string() || one.is_number()) || !(other.is_string() || other.is_number()) {
+                return None;
+            }
+            if one != other && change.replace((index, other)).is_some() {
                 return None;
             }
         }
@@ -528,10 +530,15 @@ mod tests {
     #[test]
     fn changing_every_label_sends_no_unchanged_row_properties() {
         let table = |turn: usize| {
+            let word = if turn == 1 {
+                json!(turn)
+            } else {
+                json!(turn.to_string())
+            };
             let rows: Vec<_> = (0..20)
                 .map(|id| {
-                    json!({"type":"p", "id":id+1, "s":0,
-                "props":{"key":id}, "children":["row ",id.to_string()," ",turn.to_string()]})
+                    json!({"type": "p", "id": id+1, "s": 0, "props": {"key": id},
+                        "children": ["row ", id, " ", word]})
                 })
                 .collect();
             Arc::new(json!({"type":"main","id":0,"s":0,"children":rows,"css":{"styles":[{}]}}))

@@ -36,7 +36,8 @@ final class AppTree() {
       switch (child) {
         case {'same': [final int from, final int count]}:
           made.addAll(before.getRange(from, from + count));
-        case {'same': [final int from, final int at, final String word]}:
+        case {'same': [final int from, final int at, final Object word]}
+            when word is String || word is num:
           final row = before[from]! as Json;
           final words = List.of(row['children']! as List<Object?>)..[at] = word;
           made.add({...row, 'children': words});
