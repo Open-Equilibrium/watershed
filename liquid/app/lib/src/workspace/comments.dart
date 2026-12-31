@@ -33,6 +33,14 @@ const _avatar = 28.0;
 const _answerIndent = 36.0;
 const _loadedAtOnce = 500;
 
+typedef CommentRequest = ({
+  String draft,
+  String initial,
+  Future<String?> denial,
+  (String, String, List<(String, bool)>) Function() quote,
+  bool Function() current,
+});
+
 class PageComments(
   final WorkspaceState state,
   final String page, {
@@ -56,8 +64,11 @@ class PageComments(
   }
 
   void Function(String view, String mark)? onQuote;
+  VoidCallback? onEnter;
+  CommentRequest? _question;
   final writing = FocusNode(debugLabel: 'Write a comment');
   final heading = GlobalKey(debugLabel: 'Comments');
+  final composer = GlobalKey(debugLabel: 'New comment');
 
   List<BridgeComment> _all = const [];
   int open = 0;
@@ -85,10 +96,23 @@ class PageComments(
   bool get _started => state.commentDrafts.containsKey(_draft);
   String get _draft => 'page $page';
 
-  void enter() {
+  void enter([CommentRequest? question]) {
+    _question = question;
     _entered = true;
     writing.requestFocus();
+    onEnter?.call();
     notifyListeners();
+  }
+
+  void _leave(CommentRequest? question, {bool back = true}) {
+    if (_disposed || question == null || _question != question) return;
+    _question = null;
+    _entered = false;
+    notifyListeners();
+    if (back) {
+      final (view, mark, _) = question.quote();
+      onQuote?.call(view, mark);
+    }
   }
 
   void attend({bool? focused, bool? pressed}) {
@@ -202,24 +226,28 @@ class PageComments(
     return stored;
   }
 
-  Future<bool> add(
-    String text, {
-    String? to,
-    (String, String, List<(String, bool)>)? quote,
-  }) => _write(() async {
-    if (mentionedNames(text: text).isNotEmpty) {
-      await state.rowAgents?.known.save();
-    }
-    if (state.unsaved.holds(page)) await state.unsaved.store(page);
-    return state.edited(
-      state.workspace.mention(
-        page: page,
-        text: text,
-        answers: to,
-        quote: quote,
-      ),
-    );
-  });
+  Future<bool> add(String text, {String? to}) async {
+    final question = to == null ? _question : null;
+    final sent = await _write(() async {
+      if (mentionedNames(text: text).isNotEmpty) {
+        await state.rowAgents?.known.save();
+      }
+      if (state.unsaved.holds(page)) await state.unsaved.store(page);
+      if (question != null && !question.current()) {
+        throw StateError('The name changed');
+      }
+      return state.edited(
+        state.workspace.mention(
+          page: page,
+          text: text,
+          answers: to,
+          quote: question?.quote(),
+        ),
+      );
+    });
+    if (sent) _leave(question);
+    return sent;
+  }
 
   bool answeredBy(String agent, BridgeComment comment) {
     final top = comment.answers ?? comment.id;
@@ -280,11 +308,8 @@ class const CommentCount(final int count, {super.key, final double size = 12})
   }
 }
 
-class const CommentsButton({
-  super.key,
-  required final PageComments comments,
-  required final VoidCallback onPressed,
-}) extends StatelessWidget {
+class const CommentsButton(final PageComments comments, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: comments,
@@ -300,7 +325,7 @@ class const CommentsButton({
           semanticsLabel: comments.open == 0
               ? null
               : 'Go to the comments, ${comments.open} open',
-          onPressed: onPressed,
+          onPressed: comments.enter,
         ),
         if (comments.open > 0)
           ExcludeSemantics(
@@ -313,6 +338,30 @@ class const CommentsButton({
       ],
     ),
   );
+}
+
+Widget _passage(
+  BuildContext context,
+  WorkspaceState state,
+  List<(String, bool)> runs,
+) {
+  final ws = context.ws;
+  String showPart((String, bool) run) {
+    final (text, page) = run;
+    if (!page) return text;
+    if (text.isEmpty) return 'hidden';
+    return state.areaOfPage(text) == null
+        ? 'deleted'
+        : titled(state.titleOf(text));
+  }
+
+  Widget show() {
+    final text = runs.map(showPart).join().characters.take(200);
+    return Text('“$text”', style: uiStyle(ws.textMuted));
+  }
+
+  if (!runs.any((r) => r.$2)) return show();
+  return withPageTitles(state, (_, _) => show());
 }
 
 class const CommentsSliver({
@@ -404,22 +453,62 @@ class const CommentsSliver({
           ),
           if (comments.visible && !comments.closed)
             SliverToBoxAdapter(
-              child: column(
-                CommentBox(
-                  key: const Key('write comment'),
-                  state: comments.state,
-                  draft: comments._draft,
-                  hint: 'Write a comment…',
-                  send: 'Comment',
-                  focusNode: comments.writing,
-                  onSend: comments.add,
-                ),
-              ),
+              key: comments.composer,
+              child: column(_composer()),
             ),
         ],
       );
     },
   );
+
+  Widget _composer() {
+    final question = comments._question;
+    final initial = question?.initial ?? '';
+    final draft = question?.draft ?? comments._draft;
+    return FutureBuilder(
+      key: ValueKey(draft),
+      future: question?.denial,
+      builder: (context, result) {
+        final reason = result.hasError
+            ? 'Could not check the Role'
+            : result.data;
+        final field = CommentBox(
+          key: const Key('write comment'),
+          state: comments.state,
+          draft: draft,
+          initial: initial,
+          hint: 'Write a comment…',
+          send: 'Comment',
+          focusNode: comments.writing,
+          onCancel: question == null ? null : () => comments._leave(question),
+          canSend: question == null
+              ? null
+              : (text) =>
+                    result.connectionState == ConnectionState.done &&
+                    reason == null &&
+                    text.startsWith(initial) &&
+                    text.length > initial.length,
+          onSend: comments.add,
+        );
+        if (question == null) return field;
+        final runs = question.quote().$3;
+        return TapRegion(
+          groupId: draft,
+          onTapOutside: (_) => comments._leave(question, back: false),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: WsMetrics.space1,
+            children: [
+              if (runs.isNotEmpty) _passage(context, comments.state, runs),
+              field,
+              if (reason != null)
+                Text(reason, style: smallStyle(context.ws.textMuted)),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class const _Heading({
@@ -510,24 +599,6 @@ class _CommentViewState() extends State<_CommentView> {
     final BridgeComment(:id, :author, :answers, :text) = widget.comment;
     final comments = widget.comments;
     final state = comments.state;
-    Widget passage(List<(String, bool)> runs) {
-      String showPart((String, bool) run) {
-        final (text, page) = run;
-        if (!page) return text;
-        return state.areaOfPage(text) == null
-            ? 'deleted'
-            : titled(state.titleOf(text));
-      }
-
-      Widget show() {
-        final text = runs.map(showPart).join().characters.take(200);
-        return Text('“$text”', style: uiStyle(ws.textMuted));
-      }
-
-      if (!runs.any((r) => r.$2)) return show();
-      return withPageTitles(state, (_, _) => show());
-    }
-
     final (name, color, icon) = switch (author.kind) {
       .person => ('You', ws.person, LucideIcons.user),
       .agent => (
@@ -631,7 +702,7 @@ class _CommentViewState() extends State<_CommentView> {
                     ))
                       InkWell(
                         onTap: () => comments.onQuote?.call(view, mark),
-                        child: passage(quote),
+                        child: _passage(context, state, quote),
                       ),
                     if (comments.edited == id)
                       CommentBox(
@@ -791,6 +862,9 @@ class _CommentBoxState() extends State<CommentBox> {
       draft: (widget.state.commentDrafts, widget.draft),
       initial: widget.initial,
       hint: widget.hint,
+      label: widget.canSend == null
+          ? null
+          : 'Comment to ${widget.initial.trim()}',
       send: widget.send,
       onSend: widget.onSend,
       lockedWhileSending: true,
@@ -843,7 +917,7 @@ class _CommentBoxState() extends State<CommentBox> {
                               state: widget.state,
                               text: text,
                               group: widget.draft,
-                              child: field,
+                              child: MergeSemantics(child: field),
                             ),
                     ),
                   ),
@@ -853,9 +927,6 @@ class _CommentBoxState() extends State<CommentBox> {
               ],
             ),
           ),
-          if (widget.canSend != null &&
-              text.text.trim() == widget.initial.trim())
-            Text('esc   Back to the text', style: smallStyle(ws.textMuted)),
           if (agents != null) UnknownAgent(known: agents.known, text: text),
         ],
       ),

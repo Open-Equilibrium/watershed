@@ -126,11 +126,7 @@ void main() {
     await key(tester, .enter);
     await tap(tester, find.text('Builder of exports').last);
     await tap(tester, find.text('Ask Builder of exports…'));
-    final input = find.descendant(
-      of: find.byKey(const Key('ask here')),
-      matching: find.byType(TextField),
-    );
-    await tester.enterText(input, '@builder check it');
+    await tester.enterText(_box, '@builder check it');
     await chord(tester, .metaLeft, .enter);
     expect(find.text('“Check Builder of exports Price list”'), findsOneWidget);
     await state.apply(mutation(.renamePage, page: page, text: 'Costs'));
@@ -147,16 +143,12 @@ void main() {
     final kit = _Asking();
     await kit.writeName(tester, 'Check with ');
     await key(tester, .enter);
-    final input = find.descendant(
-      of: find.byKey(const Key('ask here')),
-      matching: find.byType(TextField),
-    );
     for (final task in ['one', 'two']) {
       if (task == 'two') {
         await tap(tester, find.text('Builder of exports').first);
         await tap(tester, find.text('Ask Builder of exports…'));
       }
-      await tester.enterText(input, '@builder $task');
+      await tester.enterText(_box, '@builder $task');
       await chord(tester, .metaLeft, .enter);
     }
     await undo(tester);
@@ -193,10 +185,8 @@ void main() {
         mutation(.setAgentRole, agent: 'agent-builder', role: canView),
       );
       await key(tester, .enter);
-      final box = find.byKey(const Key('ask here'));
       expect(find.textContaining('its Role does not allow'), findsOneWidget);
-      final input = find.descendant(of: box, matching: find.byType(TextField));
-      await tester.enterText(input, '@builder do it');
+      await tester.enterText(_box, '@builder do it');
       await chord(tester, .metaLeft, .enter);
       expect(kit.commentsOn(kit.page), isEmpty);
       tester.testTextInput.updateEditingValue(
@@ -207,10 +197,10 @@ void main() {
         ),
       );
       await key(tester, .escape);
-      expect(box, findsOneWidget);
+      expect(_box, findsOneWidget);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      expect(box, findsNothing);
+      expect(_box, findsNothing);
       kit.host.agentList = [
         agentOf('builder', title: 'New name', thread: 'home'),
       ];
@@ -235,11 +225,7 @@ void main() {
     final kit = _Asking();
     await kit.writeName(tester, '');
     await key(tester, .tab);
-    final box = find.byKey(const Key('ask here'));
-    await tester.enterText(
-      find.descendant(of: box, matching: find.byType(TextField)),
-      '@builder check it',
-    );
+    await tester.enterText(_box, '@builder check it');
     await chord(tester, .metaLeft, .enter);
     expect(kit.commentsOn(kit.page).single.quote, isNull);
     await undo(tester);
@@ -251,7 +237,7 @@ void main() {
     await kit.workspace.redo();
     await tester.pumpAndSettle();
     expect(kit.core.sectionsOf(kit.page).single.single, '\uFFFC');
-    expect(box, findsNothing);
+    expect(tester.widget<TextField>(_box).controller!.text, isEmpty);
     expect(kit.sent, hasLength(1));
     final prior = writeClipboard;
     addTearDown(() => writeClipboard = prior);
@@ -290,6 +276,28 @@ void main() {
     expect(names.map((name) => name.key).toSet(), hasLength(2));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets('a quoted task and the Page draft stay separate at 400 × 360', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    await kit.writeName(tester, 'Check ');
+    await key(tester, .enter);
+    await key(tester, .escape);
+    await openComments(tester);
+    await tester.enterText(_box, 'For the team');
+    await tap(tester, find.text('Builder of exports').last);
+    await tap(tester, find.text('Ask Builder of exports…'));
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    expect(_box.hitTestable(), findsOneWidget);
+    expect(tester.getSemantics(_box).label, 'Comment to @builder');
+    await tester.enterText(_box, '@builder first');
+    await key(tester, .enter);
+    expect(kit.sent, isEmpty);
+    await key(tester, .escape);
+    expect(tester.widget<TextField>(_box).controller!.text, 'For the team');
+  });
+
   testWidgets('a name opens a draft and only the task names recipients', (
     tester,
   ) async {
@@ -297,19 +305,17 @@ void main() {
     const prefix = 'Check with @reviewer and ';
     await kit.writeName(tester, prefix);
     await tap(tester, find.text('Opens a comment'));
-    final box = find.descendant(
-      of: find.byKey(const Key('ask here')),
-      matching: find.byType(TextField),
-    );
-    TextField field() => tester.widget<TextField>(box);
+    expect(find.text('“${prefix}Builder of exports”'), findsOneWidget);
+    TextField field() => tester.widget<TextField>(_box);
     expect(field().focusNode!.hasFocus, isTrue);
     expect(field().controller!.text, '@builder ');
     expect(field().controller!.selection.extentOffset, 9);
     await chord(tester, .metaLeft, .enter);
     expect(kit.commentsOn(kit.page), isEmpty);
-    await tester.enterText(box, '@builder check it');
+    await tester.enterText(_box, '@builder check it');
     await key(tester, .escape);
-    expect(box, findsNothing);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    expect(_box, findsNothing);
     expect(kit.sent, isEmpty);
     await typeIn(tester, ' today');
     expect(kit.core.sectionsOf(kit.page).single.single, '$prefix\uFFFC today');
@@ -317,7 +323,7 @@ void main() {
     expect(find.text('Draft'), findsOneWidget);
     await tap(tester, find.text('Ask Builder of exports…'));
     expect(field().controller!.text, '@builder check it');
-    await chord(tester, .metaLeft, .enter);
+    await chord(tester, .controlLeft, .enter);
     expect(kit.commentsOn(kit.page).single.text, '@builder check it');
     expect(kit.sent, hasLength(1));
     expect(_asked('reviewer'), findsNothing);

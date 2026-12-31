@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import '../../after_build.dart';
 import '../../agent/agents_section.dart' show AgentIcon;
 import '../../agent/mention_menu.dart';
-import '../../controls.dart';
 import '../../editing/line_field.dart';
 import '../../editing/line_history.dart';
 import '../../editing/lines.dart';
@@ -21,8 +20,6 @@ import '../../rust/api/workspace.dart';
 import '../../rust/third_party/liquid_core.dart' show CalloutKind;
 import '../../shortcuts/keymap.dart';
 import '../../theme/theme.dart';
-import '../../theme/tokens.g.dart';
-import '../../under_key.dart';
 import '../assign_choices.dart';
 import '../comments.dart';
 import '../host_names.dart';
@@ -1145,11 +1142,7 @@ class SectionEditorState() extends State<SectionEditor> {
         : OverlayPortal.overlayChildLayoutBuilder(
             controller: mentions.menu,
             overlayChildBuilder: mentions.overlay,
-            child: OverlayPortal.overlayChildLayoutBuilder(
-              controller: mentions.asking,
-              overlayChildBuilder: mentions.box,
-              child: field,
-            ),
+            child: field,
           );
   }
 }

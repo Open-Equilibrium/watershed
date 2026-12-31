@@ -182,6 +182,8 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     _views.comments = _comments;
     _comments?.onQuote = (view, mark) =>
         _views.seekTo(Caret(view, 0, mention: mark));
+    _comments?.onEnter = () =>
+        afterBuild(() => unawaited(_showWriting(_comments)));
     _comments?.addListener(_showComment);
     widget.state.commentReveal.addListener(_showComment);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -423,19 +425,31 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     }
   }
 
-  Widget get _commentsButton =>
-      CommentsButton(comments: _comments!, onPressed: _toComments);
-
-  void _toComments() {
-    final comments = _comments!;
-    comments.enter();
-    afterBuild(() => unawaited(_showWriting(comments)));
-  }
+  Widget get _commentsButton => CommentsButton(_comments!);
 
   Future<void> _showWriting(PageComments comments) async {
-    if (!await _toHeading(comments)) return;
-    if (comments.writing.context case final box? when box.mounted) {
-      await Scrollable.ensureVisible(box, alignmentPolicy: .keepVisibleAtEnd);
+    if (await _toHeading(comments)) _keepWritingVisible();
+  }
+
+  Size? _viewport;
+
+  Widget _watchViewport(Widget child) => LayoutBuilder(
+    builder: (_, box) {
+      if (_viewport != box.biggest) {
+        _viewport = box.biggest;
+        final composer = _comments?.composer.currentContext?.findRenderObject();
+        if (composer is RenderSliver && composer.geometry?.visible == true) {
+          afterBuild(_keepWritingVisible);
+        }
+      }
+      return child;
+    },
+  );
+
+  void _keepWritingVisible() {
+    if (!(_comments?.writing.hasFocus ?? false)) return;
+    if (_comments?.composer.currentContext case final box? when box.mounted) {
+      unawaited(Scrollable.ensureVisible(box, alignment: 0.85));
     }
   }
 
@@ -822,7 +836,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                   scroll: _scroll,
                   child: ExcludeFocus(
                     excluding: widget.closed,
-                    child: _withDrop(_content(ws)),
+                    child: _watchViewport(_withDrop(_content(ws))),
                   ),
                 ),
               ),
