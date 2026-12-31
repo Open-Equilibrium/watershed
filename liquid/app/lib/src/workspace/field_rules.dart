@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
 import '../rust/third_party/liquid_core.dart';
-import 'lookup.dart';
 
 enum CellEntry() {
   typed,
@@ -18,26 +17,15 @@ class const FieldRules({
   final bool sorted = true,
   final bool grouped = true,
   final bool totalled = true,
-  final bool tested = true,
   final bool set = false,
   final bool copied = false,
-  final List<BridgeMatch> filters = const [.is_, .empty, .notEmpty],
   final List<BridgeMatch> tests = const [.empty, .notEmpty],
 });
 
-const _textTests = <BridgeMatch>[.is_, .isNot, .contains, .empty, .notEmpty];
-const _dateFilters = <BridgeMatch>[
-  .moving,
-  .is_,
-  .below,
-  .above,
-  .between,
-  .empty,
-  .notEmpty,
-];
+const _textTests = <BridgeMatch>[.contains, .is_, .isNot, .empty, .notEmpty];
 const _dateTests = <BridgeMatch>[
-  .is_,
   .moving,
+  .is_,
   .below,
   .above,
   .between,
@@ -60,7 +48,6 @@ extension RulesOfKind on FieldKind {
       width: 180,
       set: true,
       copied: true,
-      filters: [.contains, .is_, .empty, .notEmpty],
       tests: _textTests,
     ),
     .number => const FieldRules(
@@ -69,21 +56,19 @@ extension RulesOfKind on FieldKind {
       side: .centerRight,
       set: true,
       copied: true,
-      tests: [.is_, .isNot, .above, .below, .empty, .notEmpty],
+      tests: [.above, .below, .is_, .isNot, .empty, .notEmpty],
     ),
     .select => const FieldRules(
       entry: .picked,
       width: 128,
       set: true,
-      filters: [.is_, .isNot, .empty, .notEmpty],
-      tests: [.is_, .isNot, .empty, .notEmpty],
+      tests: [.is_, .isNot, .anyOf, .empty, .notEmpty],
     ),
     .date => const FieldRules(
       entry: .picked,
       width: 120,
       set: true,
       copied: true,
-      filters: _dateFilters,
       tests: _dateTests,
     ),
     .checkbox => const FieldRules(
@@ -99,7 +84,6 @@ extension RulesOfKind on FieldKind {
       width: 180,
       sorted: false,
       grouped: false,
-      filters: [.notEmpty, .empty],
     ),
     .formula => const FieldRules(entry: .shown, width: 120, side: .centerRight),
     .button => const FieldRules(
@@ -108,63 +92,39 @@ extension RulesOfKind on FieldKind {
       sorted: false,
       grouped: false,
       totalled: false,
-      tested: false,
-      filters: [],
+      tests: [],
     ),
-    .link => const FieldRules(entry: .picked, width: 180),
+    .link => const FieldRules(
+      entry: .picked,
+      width: 180,
+      tests: [.is_, .empty, .notEmpty],
+    ),
     .agent => const FieldRules(
       entry: .shown,
       width: 240,
       sorted: false,
       grouped: false,
-      tested: false,
-      filters: [],
+      tests: [],
     ),
     .id => const FieldRules(
       entry: .shown,
       width: 104,
       grouped: false,
       totalled: false,
-      tested: false,
-      filters: [.is_, .contains],
+      tests: [.is_, .contains],
     ),
     .createdTime || .editedTime => const FieldRules(
       entry: .shown,
       width: 152,
-      tested: false,
-      filters: _dateFilters,
       tests: _dateTests,
     ),
-    .createdBy || .editedBy => const FieldRules(
-      entry: .shown,
-      width: 152,
-      tested: false,
-      filters: [.contains, .is_, .empty, .notEmpty],
-      tests: _textTests,
-    ),
+    .createdBy ||
+    .editedBy => const FieldRules(entry: .shown, width: 152, tests: _textTests),
   };
 
   bool get typed => rules.entry == .typed;
   bool get picked => rules.entry == .picked;
 }
-
-String matchName(FieldKind kind, BridgeMatch match) => switch (match) {
-  .moving => 'is in',
-  .above when kind.valueKind == .date => 'is after',
-  .below when kind.valueKind == .date => 'is before',
-  .contains => 'contains',
-  .is_ => 'is',
-  .empty => 'is empty',
-  .notEmpty => 'is not empty',
-  .between => 'is between',
-  .isNot => 'is not',
-  .above => 'is more than',
-  .below => 'is less than',
-  .thisRow => 'is this row',
-  .anyOf => 'contains any of',
-  .allOf => 'contains all of',
-  .noneOf => 'contains none of',
-};
 
 bool needsValue(BridgeMatch match) => switch (match) {
   .empty || .notEmpty || .moving || .thisRow => false,

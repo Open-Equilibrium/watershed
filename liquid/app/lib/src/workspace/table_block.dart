@@ -35,6 +35,8 @@ import 'cell_fill.dart';
 import 'cell_face.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';
+import 'condition_editor.dart';
+import 'region.dart';
 import 'block_handle.dart';
 import 'block_title_field.dart';
 import 'board_layout.dart';
@@ -84,9 +86,9 @@ import 'several_values.dart';
 import 'paste.dart';
 import 'paste_questions.dart';
 import 'pending_setup.dart';
-import 'region.dart';
 import 'reread.dart';
 import 'same_content.dart';
+import 'unsaved_value.dart';
 import 'workspace_state.dart';
 
 part 'table_block_data.dart';
@@ -191,7 +193,6 @@ class _TableBlockState()
     reveal: _reveal,
     leave: _leave,
     report: (problem) => scheduleMicrotask(() => _state.report(problem)),
-    attach: (sources, progress) => attachAll(_state, sources, progress),
     save: (file) => saveCopy(_state, file),
     pressed: (event, command) => Keymap.of(context).pressed(event, command),
     insertBelow: (row) => unawaited(_insertRow(row)),
@@ -346,6 +347,13 @@ class _TableBlockState()
     redraw(() {});
   }
 
+  void _valuesChanged() {
+    if (!_showsTable) return;
+    final tables = [_block, ...widget.view.tables];
+    final touched = _state.pendingValues.touched;
+    if (touched.any((at) => tables.contains(at.table))) _point(() {});
+  }
+
   void _moved() {
     if (_scrollingItself) return;
     _fieldMenus.close();
@@ -446,11 +454,12 @@ class _TableBlockState()
       ..addListener(_scrolled);
     _down.addListener(_scrolled);
     _finished = [
-      _state.finishing.add(_cells.finish),
+      _state.finishing.addFitting(_cells.finish),
       _state.finishing.add(_fieldMenus.renameTyped),
       _state.finishing.add(_endNaming),
     ];
     _state.pendingPlacementsDropped.addListener(_forgetRow);
+    _state.pendingValues.addListener(_valuesChanged);
     _settled = widget.views.settled
         .where((settled) => settled == _block)
         .listen((_) => unawaited(_read()));
@@ -504,6 +513,7 @@ class _TableBlockState()
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
     _state.pendingPlacementsDropped.removeListener(_forgetRow);
+    _state.pendingValues.removeListener(_valuesChanged);
     _rows.dispose();
     _sideways.dispose();
     _down.dispose();
@@ -531,7 +541,9 @@ class _TableBlockState()
       ..removeListener(_rangeChanged)
       ..dispose();
     _cells.removeListener(_cellsChanged);
-    _cells.finish();
+    if (!_cells.finish()) {
+      _cells.report('${_cells.error} It was not kept, as the Table closed.');
+    }
     for (final finished in _finished) {
       finished();
     }
@@ -670,32 +682,14 @@ class _TableBlockState()
                       runSpacing: WsMetrics.space2,
                       children: [
                         SizedBox(width: 260, child: _searchField(boxed: true)),
-                        ChipRow(
-                          items: filters,
-                          label: (filter) =>
-                              filterLabel(
-                                filter,
-                                database.fields,
-                                numberFormat,
-                                shownDays(days),
-                              ) ??
-                              '1 filter',
-                          removeTooltip: 'Remove filter',
-                          onRemove: (_) => _setFilter(filters.length, 0, null),
-                        ),
+                        _filterControl(database),
                       ],
                     )
                   else if (database != null && database.fields.isNotEmpty)
                     _looks(
                       'setup',
                       0,
-                      (_) => _setupLine(
-                        database,
-                        sorts,
-                        filters,
-                        numberFormat,
-                        days,
-                      ),
+                      (_) => _setupLine(database, sorts, days),
                     ),
                   if (_rows.incomplete || (_joined?.incomplete ?? false))
                     const ClosedTablesNote(),
@@ -815,7 +809,7 @@ class _TableBlockState()
                   _belowCells(),
                   _foundChip(),
                   _pastedChip(),
-                  if (_cells.error case final error?)
+                  if (_cells.error case final error? when !_cells.picking)
                     Padding(
                       padding: const .only(top: WsMetrics.space2),
                       child: Text(error, style: smallStyle(ws.danger)),

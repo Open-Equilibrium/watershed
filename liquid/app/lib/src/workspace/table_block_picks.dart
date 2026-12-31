@@ -23,10 +23,13 @@ extension _TableBlockPicks on _TableBlockState {
   bool _isPicked(BridgeRow? row) =>
       row != null && _picks.active && _picks.holds(_pickedAs(row));
 
-  Future<List<PickedRow>> _listedRows([int start = 0, int? count]) async => [
-    for (final id in await _rows.ids(start, count ?? _rows.count ?? 0))
-      (table: id.table ?? _block, row: id.row),
-  ];
+  Future<List<PickedRow>> _listedRows([int start = 0, int? count]) async {
+    final block = _block;
+    return [
+      for (final id in await _rows.ids(start, count ?? _rows.count ?? 0))
+        (table: id.table ?? block, row: id.row),
+    ];
+  }
 
   BridgeRowsShown _rowsShown() {
     final (setup, lines) = (_rowsSetup, _rows.lines);

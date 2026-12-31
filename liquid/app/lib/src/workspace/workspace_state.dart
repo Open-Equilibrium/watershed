@@ -35,6 +35,7 @@ import 'local_model.dart';
 import 'lookup.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
+import 'pending_values.dart';
 import 'repository_rows.dart';
 import 'reread.dart';
 import 'row_agents.dart';
@@ -263,6 +264,8 @@ typedef CopiedBlock = ({String text, int? change, String page, String view});
 
 bool unreported(Object _) => false;
 
+const leaveUnsavedLabel = 'Leave without saving';
+
 class EditChain() {
   Object? refused;
 }
@@ -487,9 +490,8 @@ class WorkspaceState(
   Future<void> keep(List<String> actions) => track(_keep(actions));
 
   Future<void> _keep(List<String> actions) async {
-    await settled;
     try {
-      await workspace.keep(actions: actions);
+      await turn(() => workspace.keep(actions: actions));
     } on Object catch (error) {
       report('Liquid did not keep this: $error');
     }
@@ -506,10 +508,12 @@ class WorkspaceState(
     bool explain,
     bool undoes,
   ) async {
-    await settled;
     final BridgeReverted reverted;
     try {
-      reverted = await edited(workspace.revert(actions: actions));
+      reverted = await direct(
+        (workspace) => workspace.revert(actions: actions),
+        (_) => null,
+      );
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
       await _tellReverts();
@@ -641,22 +645,24 @@ class WorkspaceState(
   static const _quietly = Duration(milliseconds: 500);
 
   final working = ValueNotifier<Working?>(null);
-  var revising = false;
+  bool get revising => _revising != null;
+  Future<void>? _revising;
   var revised = 0;
 
   Future<void> _revise(
     Future<BridgeRevised?> Function() revise,
     String what,
   ) async {
-    if (revising) return;
-    revising = true;
+    if (identical(_revising, _applied)) return;
+    final doing = what == 'undo' ? 'Undoing…' : 'Redoing…';
+    final done = inTurn(doing, (_) => _revised(revise));
+    final place = _revising = _applied;
     try {
-      final doing = what == 'undo' ? 'Undoing…' : 'Redoing…';
-      await inTurn(doing, (_) => _revised(revise));
+      await done;
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
     } finally {
-      revising = false;
+      if (identical(_revising, place)) _revising = null;
     }
   }
 
@@ -788,9 +794,13 @@ class WorkspaceState(
     if (switchedOff(table, field) case final off?) {
       return showAutomation?.call(off);
     }
-    await settled;
     try {
-      ran(await edited(workspace.press(table: table, row: row, field: field)));
+      ran(
+        await direct(
+          (workspace) => workspace.press(table: table, row: row, field: field),
+          (_) => null,
+        ),
+      );
     } on Object catch (error) {
       report('Liquid did not run this button: $error');
     }
@@ -809,9 +819,8 @@ class WorkspaceState(
   }
 
   Future<void> choosePairing(String automation) => track(() async {
-    await settled;
     try {
-      await workspace.choosePairing(automation: automation);
+      await turn(() => workspace.choosePairing(automation: automation));
     } on Object catch (error) {
       report('Liquid did not save this: $error');
     }
@@ -821,9 +830,8 @@ class WorkspaceState(
       track(_tested(() => workspace.test(automation: automation)));
 
   Future<void> _tested(Future<BridgeRan> Function() test) async {
-    await settled;
     try {
-      ran([await test()]);
+      ran([await turn(test)]);
     } on Object catch (error) {
       report('Liquid did not test this Automation: $error');
     }
@@ -1580,8 +1588,11 @@ class WorkspaceState(
   Future<BridgeAnswer> read(BridgeQuery asked) async {
     final answer = await workspace.query(query: asked);
     readSucceeded();
+    pendingValues.read(answer);
     return answer;
   }
+
+  late final pendingValues = PendingValues(() => _closing, turn);
 
   final setups = <String, SetupQueue>{};
 
@@ -1601,17 +1612,12 @@ class WorkspaceState(
     problem.value = read;
   }
 
-  Future<void> _entering = Future.value();
-
-  Future<void> get settled => Future.wait([
-    _applied,
-    _entering,
-    for (final queue in setups.values) queue.done,
-  ]);
+  Future<void> get settled => _applied;
 
   Future<BridgeApplied> apply(
     BridgeMutation change, {
     EditChain? chain,
+    bool inTurn = false,
     bool Function(Object error)? shouldReport,
   }) {
     var stored = true;
@@ -1620,24 +1626,25 @@ class WorkspaceState(
         unsaved.store(page).then((_) {}, onError: (_) => stored = false),
       );
     }
-    final shown = _applied
-        .then((_) => _applyIn(chain, change))
-        .then(
-          (applied) {
-            _show(null);
-            ran(applied.ran);
-            return applied;
-          },
-          onError: (Object error) {
-            if (stored && (shouldReport?.call(error) ?? true)) {
-              report('Liquid did not save this change: $error');
-            }
-            throw error;
-          },
-        );
-    _applied = shown.then<void>((_) {}, onError: (_) {});
-    return shown;
+    Future<BridgeApplied> write() => _applyIn(chain, change);
+    return (inTurn ? write() : _enter(write)).then(
+      (applied) {
+        _show(null);
+        ran(applied.ran);
+        return applied;
+      },
+      onError: (Object error) {
+        if (stored && (shouldReport?.call(error) ?? true)) {
+          refused(error);
+        }
+        throw error;
+      },
+    );
   }
+
+  void refused(Object error) => _closing
+      ? _unsaved = '$error'
+      : report('Liquid did not save this change: $error');
 
   Future<BridgeApplied> _applyIn(
     EditChain? chain,
@@ -1657,11 +1664,22 @@ class WorkspaceState(
 
   Future<T> direct<T>(
     Future<T> Function(LiquidWorkspace workspace) change,
-    BridgeApplied? Function(T done) applied,
-  ) {
-    final done = _applied.then((_) => _written(change, applied));
-    _applied = done.then<void>((_) {}, onError: (_) {});
-    return track(done);
+    BridgeApplied? Function(T done) applied, {
+    bool inTurn = false,
+  }) => inTurn
+      ? _written(change, applied)
+      : turn(() => _written(change, applied));
+
+  Future<T> turn<T>(Future<T> Function() work) => track(_enter(work));
+
+  Future<T> _enter<T>(Future<T> Function() work) {
+    if (_ended) return .error('this Workspace is closed');
+    final done = _applied.then((_) => work());
+    _applied = done.then<void>(
+      (_) {},
+      onError: (Object error) => _unsaved ??= '$error',
+    );
+    return done;
   }
 
   Future<T> _written<T>(
@@ -1678,24 +1696,9 @@ class WorkspaceState(
     Future<T> Function(WriteInTurn write) work, {
     String Function()? told,
     VoidCallback? cancel,
-  }) {
-    Future<T> enter() {
-      final done = _applied.then(
-        (_) => _slowly(text, () => work(_written), told: told, cancel: cancel),
-      );
-      _applied = done.then<void>((_) {}, onError: (_) {});
-      return done;
-    }
-
-    final waited = [
-      for (final queue in setups.values)
-        if (queue.waiting > 0) queue.done,
-    ];
-    if (waited.isEmpty) return track(enter());
-    final done = Future.wait(waited).then((_) => enter());
-    _entering = done.then<void>((_) {}, onError: (_) {});
-    return track(done);
-  }
+  }) => turn(
+    () => _slowly(text, () => work(_written), told: told, cancel: cancel),
+  );
 
   Future<OpenPage?> start({bool show = true}) async {
     await _loadLayout();
@@ -2177,6 +2180,10 @@ class WorkspaceState(
 
   bool get quitting => _quitting;
   bool _quitting = false;
+  bool _closing = false;
+  bool _leaving = false;
+  bool _ended = false;
+  String? _unsaved;
 
   final _tracked = <Future<void>>{};
 
@@ -2201,17 +2208,49 @@ class WorkspaceState(
     return work;
   }
 
+  Future<bool> mayClose(VoidCallback leave) async {
+    if (_leaving) {
+      _leaving = false;
+      return true;
+    }
+    _quitting = _closing = true;
+    _unsaved = null;
+    final fits = finishing.run();
+    await _emptied();
+    _quitting = _closing = false;
+    final why = fits
+        ? _unsaved ?? pendingValues.refused
+        : 'a value you typed does not fit its field';
+    if (why == null) return true;
+    _notify(
+      .error,
+      'This Workspace stays open, as not everything is saved: $why',
+      open: () {
+        _leaving = true;
+        pendingValues.discard();
+        leave();
+      },
+      openLabel: leaveUnsavedLabel,
+    );
+    return false;
+  }
+
   Future<void> drain() async {
     _quitting = true;
     final model = localModel.close();
     finishing.run();
-    Future<void> last;
+    await model;
+    await _emptied(last: true);
+  }
+
+  Future<void> _emptied({bool last = false}) async {
+    Future<void> seen;
     do {
       await Future.wait([..._tracked]);
-      last = _applied;
-      await last;
-    } while (!identical(last, _applied) || _tracked.isNotEmpty);
-    await model;
+      seen = _applied;
+      await seen;
+    } while (!identical(seen, _applied) || _tracked.isNotEmpty);
+    _ended = last;
   }
 
   Future<void> dispose() async {
@@ -2236,6 +2275,7 @@ class WorkspaceState(
     pageHistory.dispose();
     history.dispose();
     edits.dispose();
+    pendingValues.dispose();
     selectedCells.dispose();
     working.dispose();
     reviews.dispose();

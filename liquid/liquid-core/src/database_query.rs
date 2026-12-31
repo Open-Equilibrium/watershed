@@ -142,6 +142,13 @@ impl Match {
         }
     }
 
+    pub(crate) fn named(&self) -> Option<&Cell> {
+        match self {
+            Self::Is(cell) | Self::IsNot(cell) => Some(cell),
+            other => other.values(),
+        }
+    }
+
     pub(crate) fn with_values(&self, change: impl FnOnce(&Cell) -> Cell) -> Self {
         match self {
             Self::AnyOf(cell) => Self::AnyOf(change(cell)),
@@ -215,20 +222,20 @@ pub(crate) struct Gone(Vec<(FieldId, Arc<HashSet<RowId>>)>);
 
 impl Gone {
     pub(crate) fn none(&self) -> bool {
-        self.0.iter().all(|(_, rows)| rows.is_empty())
+        self.0.iter().all(|(_, gone)| gone.is_empty())
     }
 
     pub(crate) fn knows(&self, field: &FieldId) -> bool {
         self.0.iter().any(|(known, _)| known == field)
     }
 
-    pub(crate) fn add(&mut self, field: FieldId, rows: Arc<HashSet<RowId>>) {
-        self.0.push((field, rows));
+    pub(crate) fn add(&mut self, field: FieldId, gone: Arc<HashSet<RowId>>) {
+        self.0.push((field, gone));
     }
 
     pub(crate) fn of(&self, database: &Database, filter: &Filter) -> Option<&HashSet<RowId>> {
-        let (_, rows) = self.0.iter().find(|(field, _)| *field == filter.field)?;
-        (asks_for_links(database, filter) && !rows.is_empty()).then_some(rows)
+        let (_, gone) = self.0.iter().find(|(field, _)| *field == filter.field)?;
+        (asks_for_links(database, filter) && !gone.is_empty()).then_some(gone)
     }
 }
 
@@ -238,16 +245,22 @@ pub(crate) fn fulfils(
     wanted: &Match,
     gone: Option<&HashSet<RowId>>,
 ) -> bool {
-    let cell = match gone {
-        Some(gone) if gone.contains(row.id()) => None,
-        _ => row.value(field),
-    };
+    if matches!(row.computed(field), Some(crate::Value::Error(_))) {
+        return false;
+    }
+    let cell = row.value(field);
+    if let (Some(gone), Some(Cell::Links(linked))) = (gone, cell.as_deref())
+        && linked.iter().any(|row| gone.contains(row))
+    {
+        let live = linked.iter().filter(|row| !gone.contains(*row));
+        let live = Cell::Links(live.cloned().collect());
+        return matches(Some(&live).filter(|live| values::count(live) > 0), wanted);
+    }
     matches(cell.as_deref(), wanted)
 }
 
 pub(crate) trait QueryRow {
     const COMPUTED: bool;
-    fn id(&self) -> &RowId;
     fn stored(&self, field: &FieldId) -> Option<&Cell>;
     fn computed(&self, field: &FieldId) -> Option<&crate::Value>;
 
@@ -266,10 +279,6 @@ pub(crate) trait QueryRow {
 impl<R: QueryRow> QueryRow for &R {
     const COMPUTED: bool = R::COMPUTED;
 
-    fn id(&self) -> &RowId {
-        (**self).id()
-    }
-
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         (**self).stored(field)
     }
@@ -282,10 +291,6 @@ impl<R: QueryRow> QueryRow for &R {
 impl QueryRow for Indexed {
     const COMPUTED: bool = false;
 
-    fn id(&self) -> &RowId {
-        &self.id
-    }
-
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         self.cells.get(field.as_str())
     }
@@ -297,10 +302,6 @@ impl QueryRow for Indexed {
 
 impl QueryRow for Row {
     const COMPUTED: bool = true;
-
-    fn id(&self) -> &RowId {
-        &self.id
-    }
 
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         self.cell(field)
@@ -423,21 +424,33 @@ fn spell(database: &Database, query: &mut RowQuery, today: Today) {
     moving_date::settle(query.filters.iter_mut().chain(&mut query.within), today);
 }
 
+pub(crate) fn in_force(database: &Database, filter: &Filter) -> Option<Filter> {
+    let mut filter = trimmed(database, filter);
+    numbered(database, std::slice::from_mut(&mut filter)).ok()?;
+    whole_id(database, &mut filter);
+    (check_filter(database, &filter) != Err(Error::WrongKind)).then_some(filter)
+}
+
+pub(crate) fn check_new(
+    database: &Database,
+    filters: &[Filter],
+    known: &[Filter],
+) -> Result<(), Error> {
+    if filters.len() > crate::MAX_FIELDS {
+        return Err(Error::TooMany);
+    }
+    let mut new = filters.iter().filter(|filter| !known.contains(filter));
+    new.try_for_each(|filter| check_filter(database, filter))
+}
+
 pub(crate) fn usable(database: &Database, query: RowQuery, today: Today) -> RowQuery {
     let mut kept = query;
-    for filter in kept
-        .filters
-        .iter_mut()
-        .filter(|filter| filter.matches.values().is_some())
-    {
-        *filter = trimmed(database, filter);
-    }
     kept.sorts
         .retain(|sort| check_sort(database, sort) != Err(Error::WrongKind));
-    kept.filters.retain_mut(|filter| {
-        numbered(database, std::slice::from_mut(filter)).is_ok()
-            && check_filter(database, filter) != Err(Error::WrongKind)
-    });
+    let filters = kept.filters.iter();
+    kept.filters = filters
+        .filter_map(|filter| in_force(database, filter))
+        .collect();
     spell(database, &mut kept, today);
     kept
 }
@@ -603,9 +616,10 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
         ) if field.prefix.is_empty() && !long(text) => Ok(()),
         (FieldKind::Date, Match::Moving(_)) => Ok(()),
         (FieldKind::Date, Match::Between(from, to)) if valid_date(from) && valid_date(to) => Ok(()),
-        (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_))) => {
-            Ok(())
-        }
+        (
+            FieldKind::Checkbox | FieldKind::Formula,
+            Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_)),
+        ) => Ok(()),
         (
             FieldKind::Select,
             Match::Is(Cell::Select(option)) | Match::IsNot(Cell::Select(option)),
@@ -666,7 +680,7 @@ pub(crate) fn computes(database: &Database, query: &RowQuery, grouped: &[&Field]
 }
 
 pub(crate) fn asks_for_links(database: &Database, filter: &Filter) -> bool {
-    matches!(filter.matches, Match::Empty | Match::NotEmpty)
+    filter.matches != Match::ThisRow
         && database
             .field(&filter.field)
             .is_ok_and(|field| field.kind == FieldKind::Link)

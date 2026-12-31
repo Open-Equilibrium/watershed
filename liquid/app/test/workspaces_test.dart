@@ -140,6 +140,25 @@ void main() {
     expect(kit.asks, hasLength(2), reason: 'nothing was filled in');
   });
 
+  test('a change refused on leaving keeps the Workspace open', () async {
+    final workspaces = await load();
+    await workspaces.create();
+    final state = workspaces.current!;
+    final core = opened[workspaces.entries.last.dir]!;
+    (String, void Function())? offer;
+    state.notify = (_, text, {undo, open, openLabel, until}) =>
+        offer = (openLabel!, open!);
+    core.refuseNext = 1;
+    final left = workspaces.switchTo(0);
+    state.renameWorkspace('Garden').ignore();
+    await left;
+    expect(workspaces.current, state);
+    expect(offer!.$1, leaveUnsavedLabel);
+    offer!.$2();
+    await workspaces.switchTo(0);
+    expect(workspaces.at, 0);
+  });
+
   test('choosing no file keeps the Workspace missing', () async {
     final pick = SourcePlatform.pick;
     addTearDown(() => SourcePlatform.pick = pick);

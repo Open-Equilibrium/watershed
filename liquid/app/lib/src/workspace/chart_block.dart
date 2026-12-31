@@ -1,3 +1,5 @@
+import 'table_cells.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -22,7 +24,6 @@ import 'lookup.dart';
 import 'page_block.dart';
 import 'pending_setup.dart';
 import 'source_kind.dart';
-import 'table_cells.dart';
 import 'time_chart.dart';
 import 'workspace_state.dart';
 
@@ -231,18 +232,18 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
     });
   }
 
-  void _set(ChartEdit edit) {
+  Future<void> _set(ChartEdit edit) {
     final saved = _pending.edit(
       edit,
-      (next) => widget.views.write(
+      (next) => widget.views.writing(
         mutation(.setChart, page: _page, block: _block, chart: next),
         [_block],
-        shouldReport: unreported,
       ),
     );
     void show() => mounted ? setState(() {}) : null;
     show();
     unawaited(saved.onError((Object _, _) {}).whenComplete(show));
+    return saved;
   }
 
   static Iterable<String> _notes(BridgeChart? chart) sync* {
@@ -311,9 +312,9 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
         usedBy: _users,
         onClose: _togglePanel,
         onEdit: _set,
-        numbers: numbers,
         locale: days,
-        offersThisRow: (field) => _state.offersThisRow(_page, field.link),
+        state: _state,
+        page: _page,
         rowDates: _rowDates,
       ),
       child: Column(

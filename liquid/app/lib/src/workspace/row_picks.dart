@@ -21,7 +21,7 @@ class const PickSource({
 
 typedef NowShown = BridgeRowsShown Function();
 
-typedef PickedRows = ({List<PickedRow> rows, NowShown shown});
+typedef PickedRows = ({Future<List<String>> rows, NowShown shown});
 
 class PicksOnPage() {
   RowPicks? _now;
@@ -42,7 +42,6 @@ class RowPicks({
   Object? anchor;
   Object? reach;
   int _turn = 0;
-  Future<void> _acting = Future.value();
   final _once = <Object>{};
   final tools = FocusNode(debugLabel: 'Selection tools', skipTraversal: true);
   FocusNode? _left;
@@ -125,27 +124,14 @@ class RowPicks({
     Object? once,
   }) {
     if (!active || once != null && !_once.add(once)) return Future.value();
-    final (rows, shown, listed) = (
-      _rows,
-      _from.shown(),
-      _from.rows()..ignore(),
-    );
-    final done = _acting
-        .then((_) async {
-          final picked = [
-            for (final row in {...await listed})
-              if (rows.contains(row)) row,
-          ];
-          if (picked.isNotEmpty) {
-            await run((
-              rows: picked,
-              shown: () => _disposed ? shown : _from.shown(),
-            ));
-          }
-        })
+    final (picked, shown) = (_rows, _from.shown());
+    final rows = _from.rows().then(
+      (listed) => [
+        for (final row in listed.toSet().intersection(picked)) row.row,
+      ],
+    )..ignore();
+    return run((rows: rows, shown: () => _disposed ? shown : _from.shown()))
         .whenComplete(() => _once.remove(once));
-    _acting = done.then((_) {}, onError: (_) {});
-    return done;
   }
 
   Future<void> _recheck() async {

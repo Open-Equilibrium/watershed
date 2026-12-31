@@ -204,8 +204,9 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
     let plan = space.test_plan(automation.clone()).unwrap();
     assert_eq!(plan.steps.len(), 2);
     assert!(plan.steps[0].skipped.is_none());
-    let reason = plan.steps[1].skipped.as_deref().unwrap();
-    assert!(reason.contains("Points") && reason.contains('5'));
+    let reason = plan.steps[1].skipped.clone().unwrap();
+    assert!(reason.iter().any(|said| said.text.contains("Points")));
+    assert!(reason.iter().any(|said| said.number == 5.0));
     assert_eq!(plan.failure, None);
 
     let ran = space
@@ -216,7 +217,7 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
     assert_eq!(listed().last.unwrap().skipped, 1);
     let run = space.history(every_entry()).unwrap().entries.remove(0);
     let skipped = &run.skipped[0];
-    assert_eq!((skipped.step, skipped.reason.as_str()), (2, reason));
+    assert_eq!((skipped.step, &skipped.reason), (2, &reason));
     assert_eq!(run.stopped, None);
 
     let mut enough = setup;

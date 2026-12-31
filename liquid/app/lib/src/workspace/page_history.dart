@@ -225,11 +225,12 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> with Owns {
       final fields = await _restoresFields(version);
       if (fields == null) return;
       final (page, to) = (widget.page, version.after);
-      final Future<BridgeLeft?> change = fields
-          ? _state
-                .edited(_state.workspace.restoreFields(page: page, to: to))
-                .then((_) => null)
-          : _state.edited(_state.workspace.restore(page: page, to: to));
+      final change = _state.direct<BridgeLeft?>(
+        (workspace) async => fields
+            ? workspace.restoreFields(page: page, to: to).then((_) => null)
+            : workspace.restore(page: page, to: to),
+        (_) => null,
+      );
       _restoring = change.then((_) {}, onError: (Object _) {});
       _state.tellLeft(await change);
     } on Object catch (error) {

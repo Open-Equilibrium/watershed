@@ -666,11 +666,15 @@ class PageViews(final WorkspaceState state, final String page)
     }
   }
 
+  Future<void> Function() writing(BridgeMutation change, List<String> blocks) =>
+      () => write(change, blocks, inTurn: true, shouldReport: unreported);
+
   Future<BridgeApplied> write(
     BridgeMutation change,
     List<String> blocks, {
     EditChain? chain,
     SeenChanges? shownIn,
+    bool inTurn = false,
     bool Function(Object error)? shouldReport,
   }) async {
     for (final block in blocks) {
@@ -681,6 +685,7 @@ class PageViews(final WorkspaceState state, final String page)
       final applied = await state.apply(
         change,
         chain: chain,
+        inTurn: inTurn,
         shouldReport: shouldReport,
       );
       shownIn?.wrote(applied);

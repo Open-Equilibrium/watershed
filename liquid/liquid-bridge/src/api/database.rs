@@ -91,6 +91,56 @@ pub struct BridgeFilter {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSaidKind {
+    Words,
+    Name,
+    Text,
+    Number,
+    Day,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeSaid {
+    pub kind: BridgeSaidKind,
+    pub text: String,
+    pub number: f64,
+    pub format: Option<BridgeNumberFormat>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeConditionSaid {
+    pub test: String,
+    pub value: Vec<BridgeSaid>,
+    pub in_force: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BridgeTypedNumber {
+    pub number: Option<f64>,
+    pub too_precise: bool,
+}
+
+#[frb(sync)]
+pub fn typed_number(
+    text: String,
+    signs: Vec<String>,
+    decimal: String,
+    group: String,
+    percent: bool,
+) -> BridgeTypedNumber {
+    crate::mirror::database::typed_number(&text, &signs, [&decimal, &group], percent)
+}
+
+#[frb(sync)]
+pub fn conditions_said(
+    field: Option<BridgeField>,
+    conditions: Vec<BridgeFilter>,
+    rule: bool,
+) -> Vec<BridgeConditionSaid> {
+    crate::mirror::database::conditions_said(field, &conditions, rule)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeGroupUnit {
     Day,
     Week,
@@ -233,6 +283,10 @@ pub struct BridgeField {
     pub several: bool,
     #[frb(default = false)]
     pub found: bool,
+    #[frb(default = "const []")]
+    pub former: Vec<String>,
+    #[frb(default = "const []")]
+    pub brought: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

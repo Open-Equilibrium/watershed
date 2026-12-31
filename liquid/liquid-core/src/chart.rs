@@ -11,7 +11,7 @@ use crate::chart_axis::{self, ChartAxis, ChartEdge};
 use crate::chart_past::{self, DrawnAt};
 use crate::chart_problem::ChartProblem;
 use crate::database::date_shape;
-use crate::database_query::{asks_for_links, check_filter, numbered, trimmed};
+use crate::database_query::{self, asks_for_links, check_filter};
 use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
@@ -227,13 +227,8 @@ pub(crate) fn set<S: Store>(
                 chart_past::check(&database, &setup)?;
             }
             if moved || setup.filters != before.filters {
-                if setup.filters.len() > crate::MAX_FIELDS {
-                    return Err(Error::TooMany);
-                }
-                numbered(&database, &mut setup.filters)?;
-                for filter in &setup.filters {
-                    check_filter(&database, filter)?;
-                }
+                database_query::numbered(&database, &mut setup.filters)?;
+                database_query::check_new(&database, &setup.filters, &before.filters)?;
             }
         }
         Some(ChartSource::Calculation { page, block }) => {
@@ -544,8 +539,9 @@ pub(crate) fn users<S: Store>(
 }
 
 fn answerable(database: &crate::Database, filters: &[Filter]) -> Vec<Filter> {
-    let filters = filters.iter().map(|filter| trimmed(database, filter));
     filters
+        .iter()
+        .filter_map(|filter| database_query::in_force(database, filter))
         .filter(|filter| check_filter(database, filter).is_ok())
         .collect()
 }

@@ -4,16 +4,19 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
 
 use liquid_core::{
-    Actor, AppCall, Applied, BlockId, Changed, Error, Lister, Mutation, Origin, PageId, Permission,
-    Ran, Request, RowsDone, Workspace,
+    Actor, AppCall, Applied, BlockId, Changed, Error, FieldId, Lister, Mutation, Origin, PageId,
+    Permission, Ran, Request, RowId, RowsDone, Workspace,
 };
 
+use crate::api::database::{BridgeCell, BridgeCellKind};
+use crate::api::media::BridgeMedia;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::workspace::BridgeMutation;
+use crate::api::workspace::{BridgeApplied, BridgeMutation};
 use crate::app_view::{ViewMsg, ViewThread};
-use crate::given::given;
+use crate::given::{each, given};
 use crate::linked::Answering;
 use crate::message::message;
+use crate::mirror::Mirror;
 use crate::opening::SessionLock;
 use crate::replica_store::Replica;
 use crate::subscriptions::Subscriptions;
@@ -23,7 +26,21 @@ use crate::tidy::Waker;
 pub(crate) const STOPPED: &str =
     "the Workspace stopped after an internal error; quit and reopen Liquid";
 
+const FILES_ALONE: &str =
+    "files are added, or one is removed, in one field and without other changes";
+
 pub(crate) const READ_ONLY: &str = "a version is read-only";
+
+fn cell_of(asked: &BridgeMutation) -> Result<(BlockId, RowId, FieldId), Error> {
+    let cell = || {
+        Ok((
+            given(&asked.block, "block")?,
+            given(&asked.row, "row")?,
+            given(&asked.field, "field")?,
+        ))
+    };
+    cell().map_err(Error::Refused)
+}
 
 pub(crate) struct Charted {
     pub(crate) page: PageId,
@@ -44,6 +61,7 @@ pub(crate) struct Inner {
     pub(crate) tidy: Option<Waker>,
     pub(crate) typing: Option<Waker>,
     pub(crate) closing: bool,
+    pub(crate) revision: i64,
     lock: Option<SessionLock>,
 }
 
@@ -61,6 +79,7 @@ impl Inner {
             tidy: None,
             typing: None,
             closing: false,
+            revision: 0,
             lock,
         }
     }
@@ -145,11 +164,28 @@ impl Inner {
         let outcome = self.said(outcome);
         self.announce_typing();
         if let Ok(done) = &outcome {
+            self.revision += 1;
             self.notify(&done.changes());
         }
         self.release_unfollowed();
         outcome
     }
+}
+
+pub(crate) type Stamped = (Applied, i64);
+
+pub(crate) fn stamped((applied, revision): Stamped) -> BridgeApplied {
+    BridgeApplied {
+        revision,
+        ..applied.mirror()
+    }
+}
+
+pub(crate) fn names_files(asked: &BridgeMutation) -> bool {
+    [&asked.cell, &asked.from]
+        .into_iter()
+        .flatten()
+        .any(|cell| cell.kind == BridgeCellKind::Files)
 }
 
 pub(crate) trait Settles {
@@ -292,10 +328,18 @@ impl LiquidWorkspace {
         &self,
         change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Applied, Error>,
     ) -> Result<Applied, Error> {
+        self.change_at(change).map(|(applied, _)| applied)
+    }
+
+    fn change_at(
+        &self,
+        change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Applied, Error>,
+    ) -> Result<Stamped, Error> {
         let mut inner = self.writable()?;
         let owner = inner.owner();
         let outcome = change(&mut inner.workspace, &owner);
-        inner.settle(outcome)
+        let applied = inner.settle(outcome)?;
+        Ok((applied, inner.revision))
     }
 
     pub(crate) fn change_with<T>(
@@ -337,17 +381,32 @@ impl LiquidWorkspace {
         self.mutate(mutation).map_err(message)
     }
 
-    pub(crate) fn link_row(&self, asked: &BridgeMutation) -> Result<Applied, String> {
-        let cell = (
-            given(&asked.block, "block")?,
-            given(&asked.row, "row")?,
-            given(&asked.field, "field")?,
-        );
-        let link = given(&asked.link, "link")?;
-        self.change(|workspace, owner| {
+    pub(crate) fn link_row(&self, asked: &BridgeMutation) -> Result<Stamped, Error> {
+        let link = given(&asked.link, "link").map_err(Error::Refused)?;
+        let cell = cell_of(asked)?;
+        self.change_at(|workspace, owner| {
             workspace.link_row(owner.clone(), Origin::Ui, cell, &link, asked.on)
         })
-        .map_err(message)
+    }
+
+    pub(crate) fn change_files(&self, asked: &BridgeMutation) -> Result<Stamped, Error> {
+        let not_alone = || Error::Refused(FILES_ALONE.into());
+        let files = |cell: &Option<BridgeCell>| match cell {
+            Some(cell) if cell.kind == BridgeCellKind::Files => {
+                each(&cell.files, BridgeMedia::to_core).map_err(Error::Refused)
+            }
+            Some(cell) if cell.kind != BridgeCellKind::Empty => Err(not_alone()),
+            _ => Ok(Vec::new()),
+        };
+        let (cell, add, remove) = (cell_of(asked)?, files(&asked.cell)?, files(&asked.from)?);
+        if !asked.cells.is_empty() || asked.sub.is_some() || remove.len() > 1 {
+            return Err(not_alone());
+        }
+        let equal_before = usize::try_from(asked.at).map_err(|_| not_alone())?;
+        let remove = remove.first().map(|gone| (gone, equal_before));
+        self.change_at(|workspace, owner| {
+            workspace.change_files(owner.clone(), Origin::Ui, cell, add, remove)
+        })
     }
 
     pub(crate) fn ensure(&self, mutation: Mutation) -> Result<(), String> {
@@ -358,6 +417,10 @@ impl LiquidWorkspace {
     }
 
     pub(crate) fn mutate(&self, mutation: Mutation) -> Result<Applied, Error> {
+        self.mutate_at(mutation).map(|(applied, _)| applied)
+    }
+
+    pub(crate) fn mutate_at(&self, mutation: Mutation) -> Result<Stamped, Error> {
         if self.read_only {
             return Err(Error::Refused(READ_ONLY.into()));
         }
@@ -376,7 +439,8 @@ impl LiquidWorkspace {
             Some(_) => {}
             None => drop(inner.finish_typing()),
         }
-        inner.settle(applied)
+        let applied = inner.settle(applied)?;
+        Ok((applied, inner.revision))
     }
 }
 

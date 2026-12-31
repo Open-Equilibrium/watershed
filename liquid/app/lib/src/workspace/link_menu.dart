@@ -4,32 +4,34 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../owns.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../search_menu.dart';
 import '../session/thread_search.dart' show holdsWords, searchWords;
 import '../theme/icons.dart';
 import 'lookup.dart';
-import 'pending_setup.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
 
 typedef LinkedTo = ({String id, String name, String? shownId});
 
 Future<List<LinkedTo>> linkedTo(
-  TableData data,
+  Future<BridgeAnswer> Function(BridgeQuery query) read,
   String table,
   String typed, {
   int start = 0,
+  String? row,
 }) async {
   final search = typed.trim();
-  final database = (await data.read(query(.database, block: table))).database;
-  final rows = (await data.read(
+  final database = (await read(query(.database, block: table))).database;
+  final rows = (await read(
     query(
       .rows,
       block: table,
       start: start,
       limit: linkPage,
+      row: row,
       search: search.isEmpty ? null : search,
     ),
   )).rows;
@@ -57,14 +59,19 @@ class const LinkMenu({
   State<LinkMenu> createState() => _LinkMenuState();
 }
 
-class _LinkMenuState() extends State<LinkMenu> {
+class _LinkMenuState() extends State<LinkMenu> with Owns {
   late String? _table = widget.field.link;
   var _reads = 0;
   ({String typed, List<LinkedTo> rows, bool more})? _read;
 
-  PendingSetup<BridgeCell?> get _cell =>
-      widget.data.cell(widget.row, widget.field.id);
-  List<BridgeLinkedRow> get _links => _cell.value?.links ?? const [];
+  List<BridgeLinkedRow> get _links =>
+      widget.data.shown(widget.row, widget.field.id)?.links ?? const [];
+
+  @override
+  void initState() {
+    super.initState();
+    listen(widget.data.views.state.pendingValues, () => setState(() {}));
+  }
 
   Future<Found> _tables(String typed) async {
     final words = searchWords(typed);
@@ -95,7 +102,7 @@ class _LinkMenuState() extends State<LinkMenu> {
   ]) async {
     final read = ++_reads;
     final rows = await linkedTo(
-      widget.data,
+      widget.data.read,
       table,
       typed,
       start: before.length,
@@ -157,39 +164,13 @@ class _LinkMenuState() extends State<LinkMenu> {
   }
 
   void _toggle(String id, String name, String? shownId) {
-    final (data, links) = (widget.data, _links);
-    final left = links.where((link) => link.id != id).toList();
-    final on = left.length == links.length;
-    final others = widget.field.several ? left : const <BridgeLinkedRow>[];
-    final change = data.change(
-      .linkRow,
-      row: widget.row.id,
-      field: widget.field.id,
-      link: id,
-      on: on,
+    widget.data.link(
+      widget.row,
+      widget.field,
+      BridgeLinkedRow(id: id, name: name, shownId: shownId),
+      on: !_links.any((link) => link.id == id),
     );
-    final shown = BridgeCell(
-      kind: .links,
-      number: 0,
-      checked: false,
-      files: const [],
-      links: [
-        ...others,
-        if (on) BridgeLinkedRow(id: id, name: name, shownId: shownId),
-      ],
-    );
-    _cell
-        .edit(
-          (_) => shown,
-          (_) => data.views.write(change, const [], shouldReport: unreported),
-        )
-        .onError((Object _, _) {})
-        .whenComplete(_changed);
-    widget.field.several ? _changed() : widget.done();
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
+    if (!widget.field.several) widget.done();
   }
 
   @override

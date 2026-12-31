@@ -197,7 +197,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
     if (read == null || read.typed != typed) {
       return .later(() async {
         final asked = ++_reads;
-        final rows = await linkedTo(_data, field.link!, typed);
+        final rows = await linkedTo(_data.read, field.link!, typed);
         if (asked != _reads) return const Found([]);
         _links = (typed: typed, rows: rows);
         return _linkRows(field, heading, typed);

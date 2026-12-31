@@ -146,7 +146,7 @@ void main() {
     final typed = find.byKey(const Key('set value'));
     await tester.enterText(typed, 'many');
     await pressDone(tester);
-    expectOne(find.text('“many” is no number.'));
+    expectOne(find.text('“many” is not a number.'));
     await tester.enterText(typed, '12');
     await pressDone(tester);
     expect(

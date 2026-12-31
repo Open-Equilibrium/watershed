@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-use crate::automation::check_condition;
-use crate::database_query::trimmed;
+use crate::database;
+use crate::database_query::check_filter;
 use crate::role::Scope;
 use crate::step_condition::{SHORT, field_name, known, reads};
 use crate::store::Store;
-use crate::values::count;
 use crate::{
-    Automation, BlockId, Cell, Database, Error, Field, FieldId, Filter, Match, Permission, Step,
-    Workspace, database,
+    Automation, BlockId, Cell, Database, Error, Field, FieldId, Filter, Permission, RowId, Step,
+    Workspace,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,9 +23,9 @@ pub enum Problem {
     Changed,
     FieldDeleted,
     OptionDeleted(FieldId),
+    RowGone(FieldId),
     TypeChanged(FieldId),
     Hidden(FieldId),
-    RowGone(FieldId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,14 +50,14 @@ impl Broken {
             Problem::OptionDeleted(field) => {
                 format!("an option of {} that was deleted", named(field))
             }
-            Problem::TypeChanged(field) => format!("{}, whose type was changed", named(field)),
-            Problem::Hidden(field) => {
-                format!("{}, which its Role may not read", named(field))
-            }
             Problem::RowGone(field) => format!(
                 "a row in {} that was deleted or that its Role may not read",
                 named(field)
             ),
+            Problem::TypeChanged(field) => format!("{}, whose type was changed", named(field)),
+            Problem::Hidden(field) => {
+                format!("{}, which its Role may not read", named(field))
+            }
         };
         format!("{part} uses {problem}")
     }
@@ -127,7 +126,8 @@ impl<S: Store> Workspace<S> {
                 return Ok(Some(Problem::Hidden(field.clone())));
             }
         }
-        match self.check_act(table, act) {
+        let role = Permission::Role(automation.role.clone());
+        match self.check_act(&role, table, act) {
             Ok(()) => Ok(None),
             Err(Error::NotFound) => Ok(Some(Problem::Deleted)),
             Err(Error::WrongKind) => Ok(Some(Problem::Changed)),
@@ -167,61 +167,78 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let used = |field: &FieldId| conditions.iter().any(|c| c.field == *field);
         let hidden = self.hidden_among(automation, table, used)?;
+        let role = Permission::Role(automation.role.clone());
         for condition in conditions {
-            let field = condition.field.clone();
-            let problem = if known(&database.fields, &field).is_none() {
-                Problem::FieldDeleted
-            } else if hidden.contains(&field) {
-                Problem::Hidden(field)
-            } else {
-                let live = trimmed(&database, condition);
-                let left = live.matches.values().is_none_or(|left| count(left) > 0);
-                match check_condition(&database, if left { &live } else { condition }) {
-                    Ok(()) if self.gone_row(automation, &database, condition)? => {
-                        Problem::RowGone(field)
-                    }
-                    Ok(()) => continue,
-                    Err(Error::NotFound) => Problem::OptionDeleted(field),
-                    Err(Error::WrongKind) => Problem::TypeChanged(field),
-                    Err(error) => return Err(error),
-                }
+            let problem = match hidden.contains(&condition.field) {
+                true => Some(Problem::Hidden(condition.field.clone())),
+                false => self.gone_in(&role, &database, condition)?,
             };
-            return Ok(Some(Broken {
-                table: table.clone(),
-                part,
-                problem,
-            }));
+            if let Some(problem) = problem {
+                return Ok(Some(Broken {
+                    table: table.clone(),
+                    part,
+                    problem,
+                }));
+            }
         }
         Ok(None)
     }
 
-    pub(crate) fn gone_row(
+    pub(crate) fn gone_in(
         &mut self,
-        automation: &Automation,
+        role: &Permission,
         database: &Database,
         condition: &Filter,
-    ) -> Result<bool, Error> {
-        let (Match::Is(Cell::Links(rows))
-        | Match::IsNot(Cell::Links(rows))
-        | Match::AnyOf(Cell::Links(rows))
-        | Match::AllOf(Cell::Links(rows))
-        | Match::NoneOf(Cell::Links(rows))) = &condition.matches
-        else {
-            return Ok(false);
+    ) -> Result<Option<Problem>, Error> {
+        let Some(field) = known(&database.fields, &condition.field) else {
+            return Ok(Some(Problem::FieldDeleted));
         };
-        let Some(target) = &database.field(&condition.field)?.link else {
-            return Ok(true);
+        match check_filter(database, condition) {
+            Ok(()) => {}
+            Err(Error::NotFound) => return Ok(Some(Problem::OptionDeleted(field.id.clone()))),
+            Err(Error::WrongKind) => return Ok(Some(Problem::TypeChanged(field.id.clone()))),
+            Err(error) => return Err(error),
+        }
+        let Some(Cell::Links(rows)) = condition.matches.named() else {
+            return Ok(None);
         };
-        let role = Permission::Role(automation.role.clone());
         for row in rows {
-            let (table, row) = self.living(target, row)?;
-            if self.table_name(&table)?.is_none()
-                || !self.reads_scope(&role, &Scope::Table(table.clone()))?
-                || database::row_exists(self.table_doc(&table)?, &table, &row).is_err()
-            {
-                return Ok(true);
+            let read = match &field.link {
+                Some(target) => self.reads_row(role, target, row)?,
+                None => false,
+            };
+            if !read {
+                return Ok(Some(Problem::RowGone(field.id.clone())));
             }
         }
-        Ok(false)
+        Ok(None)
+    }
+
+    fn reads_row(
+        &mut self,
+        role: &Permission,
+        target: &BlockId,
+        row: &RowId,
+    ) -> Result<bool, Error> {
+        let (table, row) = self.living(target, row)?;
+        if self.table_name(&table)?.is_none()
+            || !self.reads_scope(role, &Scope::Table(table.clone()))?
+        {
+            return Ok(false);
+        }
+        Ok(database::row_exists(self.table_doc(&table)?, &table, &row).is_ok())
+    }
+
+    pub(crate) fn check_condition(
+        &mut self,
+        role: &Permission,
+        database: &Database,
+        condition: &Filter,
+    ) -> Result<(), Error> {
+        match self.gone_in(role, database, condition)? {
+            None => Ok(()),
+            Some(Problem::TypeChanged(_)) => Err(Error::WrongKind),
+            Some(_) => Err(Error::NotFound),
+        }
     }
 }

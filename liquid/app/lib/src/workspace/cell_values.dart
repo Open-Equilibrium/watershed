@@ -78,25 +78,6 @@ bool matchesSeveral(BridgeMatch match) => switch (match) {
   _ => false,
 };
 
-String movingDateName(BridgeMovingDate moving) => switch (moving) {
-  .today => 'Today',
-  .tomorrow => 'Tomorrow',
-  .thisWeek => 'This week',
-  .nextSevenDays => 'Next 7 days',
-  .thisMonth => 'This month',
-  .pastSevenDays => 'Past 7 days',
-};
-
-BridgeFilter movingFilter(String field, BridgeMovingDate moving) =>
-    BridgeFilter(field: field, matches: .moving, moving: moving);
-
-BridgeMatch matchOf(BridgeField field, BridgeMatch match) => switch (match) {
-  _ when !field.several || field.kind != .select => match,
-  .is_ => .anyOf,
-  .isNot => .noneOf,
-  _ => match,
-};
-
 BridgeCell _cell(
   BridgeCellKind kind, {
   String? text,
@@ -117,10 +98,28 @@ BridgeCell _cell(
 
 DateFormat shownDays(String locale) => .yMMMd(locale);
 
+DateTime? civilDay(String? stored) => stored == null
+    ? null
+    : DateTime.tryParse('${stored.split('T').first}T00:00Z');
+
+String shownDay(String stored, String locale) => switch (civilDay(stored)) {
+  final day? => shownDays(locale).format(day),
+  null => stored,
+};
+
+BridgeCell? dayOrNull(String? stored) =>
+    stored == null || stored.isEmpty ? null : textValue(.date, stored);
+
+String steppedDay(String shown, int by, String locale) {
+  final now = DateTime.now();
+  final from = parseDay(shown, locale) ?? .utc(now.year, now.month, now.day);
+  return shownDays(locale).format(from.add(Duration(days: by)));
+}
+
 final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
 
 DateTime? parseDay(String typed, String locale) =>
-    DateTime.tryParse(dateInput(typed, locale)?.split('T').first ?? '');
+    civilDay(dateInput(typed, locale));
 
 String zonePlace(String zone) => zone.split('/').last.replaceAll('_', ' ');
 
@@ -178,5 +177,18 @@ BridgeCell? typedValue(
   }
 }
 
+bool fits(BridgeField field, BridgeCell? value) => switch (value?.kind) {
+  _ when field.kind == .formula => true,
+  null || .empty => true,
+  .text => field.kind.valueKind == .text || field.kind == .id,
+  .number => field.kind == .number || field.kind == .id,
+  .date => field.kind.valueKind == .date,
+  .checkbox => field.kind == .checkbox,
+  .select || .options => field.kind == .select,
+  .links => field.kind == .link,
+  .files => field.kind == .file,
+  .agent || .id => false,
+};
+
 String misfit(FieldKind kind, String typed) =>
-    '“$typed” is no ${kind == .date ? 'date' : 'number'}.';
+    '“$typed” is not a ${kind == .date ? 'date' : 'number'}.';

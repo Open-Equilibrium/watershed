@@ -1,3 +1,5 @@
+import 'table_cells.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -20,9 +22,9 @@ import 'page_view.dart';
 import 'page_views.dart';
 import 'row_fields.dart';
 import 'section_block.dart' show SectionDivider;
-import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
+import 'unsaved_value.dart';
 import 'workspace_state.dart';
 import '../owns.dart';
 
@@ -113,15 +115,18 @@ class _RowPageState() extends State<RowPage> with Owns {
     }
   }
 
-  Future<void> _rename(BridgeField first, String title) => _writer.write(
-    TableWriter(_writer, _table).change(
-      .setCell,
-      row: _rowId,
-      field: first.id,
-      cell: title.isEmpty ? emptyValue : textValue(.text, title),
-    ),
-    const [],
-  );
+  Future<void> _rename(BridgeField first, String title) =>
+      TableWriter(_writer, _table).setCell(
+        _rowId,
+        first.id,
+        title.isEmpty ? emptyValue : textValue(.text, title),
+      );
+
+  String? _unread(BridgeRow row, BridgeField first) =>
+      switch (_state.pendingValues.unread(_table, row, first.id)) {
+        final value? => value.cell?.text ?? '',
+        null => null,
+      };
 
   Widget _fields(
     BuildContext context,
@@ -241,6 +246,7 @@ class _RowPageState() extends State<RowPage> with Owns {
     row: (
       written: true,
       titled: (_, title) => title,
+      unread: () => null,
       fields: (_, _) => const SectionDivider(key: Key('row page rule')),
       start: (_, _) => null,
     ),
@@ -284,16 +290,26 @@ class _RowPageState() extends State<RowPage> with Owns {
         written: place.written,
         titled: (context, title) => first == null
             ? title
-            : reviewedCell(
-                context,
-                _table,
-                _rowId,
-                first.id,
-                title,
-                kind: first.kind,
-                value: null,
-                fills: true,
+            : ListenableBuilder(
+                listenable: _state.pendingValues,
+                builder: (context, _) => unsavedMarked(
+                  _state,
+                  _table,
+                  _rowId,
+                  first.id,
+                  reviewedCell(
+                    context,
+                    _table,
+                    _rowId,
+                    first.id,
+                    title,
+                    kind: first.kind,
+                    value: null,
+                    fills: true,
+                  ),
+                ),
               ),
+        unread: () => first == null ? null : _unread(row, first),
         fields: (context, intoText) =>
             _fields(context, database, row, intoText),
         start: _start,

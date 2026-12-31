@@ -1,7 +1,7 @@
 use super::space::{Space, cell, filter, links_to, mutation, number, query, written};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldTotal, BridgeFilter,
+    BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldCell, BridgeFieldTotal, BridgeFilter,
     BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeMatch,
     BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab,
     BridgeTotal, values_that_stay,
@@ -156,6 +156,67 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
     let options = &field(&category).options;
     assert_eq!(options.len(), 1);
     assert_eq!((options[0].name.as_str(), options[0].color), ("House", 2));
+}
+
+#[test]
+fn a_change_of_files_is_done_whole_or_not_at_all() {
+    let space = Space::new("files-alone");
+    let table = space.table("Expenses");
+    let (row, name) = (space.row(&table), first_field(&space, &table));
+    let receipt = space.field(&table, "Receipt", FieldKind::File);
+    let files = |names: &[&str]| BridgeCell {
+        files: names
+            .iter()
+            .map(|&name| BridgeMedia {
+                name: name.into(),
+                media_type: "text/plain".into(),
+                attachment: space.add_bytes(name.as_bytes().to_vec()).unwrap(),
+                size: 0,
+            })
+            .collect(),
+        ..cell(BridgeCellKind::Files)
+    };
+    let change = |add: BridgeCell, remove: BridgeCell| {
+        mutation!(
+            ChangeValues,
+            block = &table,
+            row = &row,
+            field = &receipt,
+            cell = add,
+            from = remove
+        )
+    };
+    let held = || {
+        let shown = space.find(query!(Rows, block = &table));
+        (shown.rows[0].cells.clone(), shown.revision)
+    };
+    let nothing = || cell(BridgeCellKind::Empty);
+    let mut with_text = change(files(&["a"]), nothing());
+    with_text.cells = vec![BridgeFieldCell {
+        field: name.clone(),
+        value: text("Rent"),
+    }];
+    let before = held();
+    for asked in [
+        with_text,
+        change(files(&["a"]), text("Rent")),
+        change(files(&[]), files(&["a", "b"])),
+    ] {
+        assert!(space.apply(asked).is_err());
+        assert_eq!(held(), before);
+    }
+    let added = space.make(change(files(&["a", "b", "a"]), nothing()));
+    let (cells, revision) = held();
+    assert!(before.1 < added.revision && added.revision <= revision);
+    let names = |cells: &[BridgeFieldCell]| -> Vec<String> {
+        let held = cells.iter().find(|cell| cell.field == receipt).unwrap();
+        held.value
+            .files
+            .iter()
+            .map(|file| file.name.clone())
+            .collect()
+    };
+    assert_eq!(names(&cells), ["a", "b", "a"]);
 }
 
 #[test]

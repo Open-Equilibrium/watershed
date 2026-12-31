@@ -55,27 +55,25 @@ extension _TableBlockTabs on _TableBlockState {
     });
   }
 
-  void _edit(BridgeTab Function(BridgeTab now) change, {String? tab}) {
+  Future<void> _edit(BridgeTab Function(BridgeTab now) change, {String? tab}) {
     if (_linkedTab case final local?) {
       _linkedTab = change(local);
       _setupChanged();
-      return;
+      return Future.value();
     }
     final shown = widget.view.tabs.byId(tab ?? _tab.id);
-    if (shown == null) return;
+    if (shown == null) return Future.value();
     final was = _shown(shown);
-    _pendingTab(shown)
-        .edit(
-          change,
-          (next) => widget.views.write(
-            _tabWrite(.setTab, tab: next.id, tabs: [was, next]),
-            const [],
-            shouldReport: unreported,
-          ),
-        )
-        .onError((Object _, _) {})
-        .whenComplete(_setupChanged);
+    final saved = _pendingTab(shown).edit(
+      change,
+      (next) => widget.views.writing(
+        _tabWrite(.setTab, tab: next.id, tabs: [was, next]),
+        const [],
+      ),
+    );
+    unawaited(saved.onError((Object _, _) {}).whenComplete(_setupChanged));
     _setupChanged();
+    return saved;
   }
 
   void _setupChanged() {
@@ -160,7 +158,7 @@ extension _TableBlockTabs on _TableBlockState {
       if (next != null) _select(next.id);
     }
     final remove = _tabWrite(.removeTab, tab: id);
-    unawaited(_state.settled.then((_) => _write(remove)));
+    unawaited(_write(remove));
   }
 
   Widget _tabStrip() => TabStrip(

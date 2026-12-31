@@ -58,7 +58,8 @@ Future<void> deletePicked(
 ) async {
   try {
     await picks.act(once: #delete, (picked) async {
-      final rows = [for (final row in picked.rows) row.row];
+      final rows = await picked.rows;
+      if (rows.isEmpty) return;
       final held = await state.workspace.heldInRows(table: table, rows: rows);
       if (!context.mounted) return;
       final deleted = await deleteRows(
@@ -169,37 +170,24 @@ class _RowPicksBarState() extends State<RowPicksBar> with Owns {
     }
   }
 
-  Future<void> _act(
-    Future<void> Function(List<String> rows, NowShown shown) run, {
-    Object? once,
-  }) async {
-    final state = _state;
-    try {
-      await _picks.act(
-        once: once,
-        (picked) => run([for (final row in picked.rows) row.row], picked.shown),
-      );
-    } on Object catch (error) {
-      state.report('Liquid could not read the selected rows: $error');
-    }
-  }
-
   void _set(SetInRows set) {
     final (state, table, owner) = (_state, _table, widget.owner);
     unawaited(
-      _act((rows, shown) async {
+      _picks.act((picked) async {
         await editRows(
           owner,
           state,
-          BridgeRowsEdit(
-            table: table,
-            rows: [
-              BridgeRowsChange(rows: rows, changes: [set.change]),
-            ],
-            placed: false,
-            carried: false,
+          picked.rows.then(
+            (rows) => BridgeRowsEdit(
+              table: table,
+              rows: [
+                BridgeRowsChange(rows: rows, changes: [set.change]),
+              ],
+              placed: false,
+              carried: false,
+            ),
           ),
-          shown,
+          picked.shown,
           told: (rows) => '${set.told} on $rows',
         );
       }),
@@ -223,20 +211,19 @@ class _RowPicksBarState() extends State<RowPicksBar> with Owns {
   Future<void> _press(BridgeField button) {
     final (state, table, owner) = (_state, _table, widget.owner);
     final busy = _assigns(button) ? _busy : const <String>{};
-    return _act(
-      (rows, shown) => pressRows(
+    return _picks.act(
+      (picked) => pressRows(
         owner,
         state,
-        BridgeRowsPress(
-          table: table,
-          rows: [
+        table,
+        button,
+        picked.rows.then(
+          (rows) => [
             for (final row in rows)
               if (!busy.contains(row)) row,
           ],
-          field: button.id,
         ),
-        shown,
-        button: button.name,
+        picked.shown,
       ),
     );
   }
@@ -254,13 +241,17 @@ class _RowPicksBarState() extends State<RowPicksBar> with Owns {
     return null;
   }
 
-  Future<void> _move() {
+  Future<void> _move() async {
     final (state, table, owner) = (_state, _table, widget.owner);
-    return _act(once: #move, (rows, shown) async {
-      if (owner.mounted) {
-        await moveRows(owner, state, table, rows, shown: shown);
-      }
-    });
+    try {
+      await _picks.act(once: #move, (picked) async {
+        final rows = await picked.rows;
+        if (rows.isEmpty || !owner.mounted) return;
+        await moveRows(owner, state, table, rows, shown: picked.shown);
+      });
+    } on Object catch (error) {
+      state.report('Liquid could not read the selected rows: $error');
+    }
   }
 
   Future<void> _delete() => deletePicked(widget.owner, _state, _table, _picks);

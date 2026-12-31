@@ -456,12 +456,21 @@ BridgeAiMark _markAt(BridgeAiMark mark, String computer) => BridgeAiMark(
   chances: mark.chances,
 );
 
+abstract class _Answer() extends Fake implements BridgeAnswer {
+  @override
+  int get revision => 0;
+  @override
+  List<BridgeRow> get rows => const [];
+  @override
+  List<BridgeGroup> get groups => const [];
+  @override
+  List<BridgeSubGroup> get subs => const [];
+}
+
 class _Unsaved(
   @override final String? text,
   @override final String? icon,
   @override final String? unsaved,
-) extends Fake implements BridgeAnswer;
+) extends _Answer;
 
-class _Joined(@override final BridgeJoinedTables joined)
-    extends Fake
-    implements BridgeAnswer;
+class _Joined(@override final BridgeJoinedTables joined) extends _Answer;

@@ -1,17 +1,6 @@
 part of 'automation_editor.dart';
 
-typedef _Test = (String label, BridgeMatch match, bool? checked);
-
 bool _holdsSeveral(BridgeField field) => field.several && field.kind == .select;
-
-List<_Test> _tests(FieldKind kind, List<BridgeMatch> matches) => [
-  for (final match in matches)
-    if (kind == .checkbox) ...[
-      ('is checked', match, true),
-      ('is not checked', match, false),
-    ] else
-      (matchName(kind, match), match, null),
-];
 
 BridgeCell? _firstValue(BridgeField field) => switch (field.kind.valueKind) {
   .number => numberValue(0),
@@ -25,41 +14,9 @@ BridgeCell? _firstValue(BridgeField field) => switch (field.kind.valueKind) {
   _ => textValue(.text, ''),
 };
 
-bool _fits(BridgeField field, BridgeCell? value) => switch (value?.kind) {
-  _ when field.kind == .formula => true,
-  null || .empty => true,
-  .text => field.kind.valueKind == .text,
-  .number => field.kind == .number,
-  .date => field.kind.valueKind == .date,
-  .checkbox => field.kind == .checkbox,
-  .select || .options => field.kind == .select,
-  .links => field.kind == .link,
-  .files => field.kind == .file,
-  .agent || .id => false,
-};
-
-BridgeFilter _firstCondition(BridgeField field) => field.kind == .checkbox
-    ? BridgeFilter(field: field.id, matches: .is_, value: checkedValue(true))
-    : BridgeFilter(field: field.id, matches: .notEmpty);
-
 BridgeStepCell _firstCell(BridgeField field) => field.kind == .link
     ? BridgeStepCell(field: field.id, fromRow: true)
     : BridgeStepCell(field: field.id, value: _firstValue(field) ?? emptyValue);
-
-BridgeField? _comparable(BridgeField? field, BridgeComputed? last) =>
-    field == null || field.kind != .formula
-    ? field
-    : BridgeField(
-        id: field.id,
-        name: field.name,
-        kind: switch (last?.kind) {
-          .text => .text,
-          .bool => .checkbox,
-          _ => .number,
-        },
-        options: const [],
-        formula: field.formula,
-      );
 
 final _braced = RegExp(r'\{([^{}]+)\}');
 

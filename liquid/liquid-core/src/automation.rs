@@ -13,13 +13,11 @@ use crate::Capability::{Apply, Read};
 use crate::agent_grant::{HostLink, Through};
 use crate::change_rows::{self, PlannedRow};
 use crate::clock;
-use crate::database::Database;
 use crate::database_query;
 use crate::fill::{Asked, Fill, Filled};
 use crate::local_model::Answer;
 use crate::model;
 use crate::role::Scope;
-use crate::step_condition::holds;
 use crate::store::Store;
 use crate::template_automation::Copying;
 use crate::values::{ids, without};
@@ -634,27 +632,6 @@ fn check_size(setup: &AutomationSetup) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn check_condition(database: &Database, condition: &Filter) -> Result<(), Error> {
-    if condition.matches == Match::ThisRow {
-        return Err(Error::WrongKind);
-    }
-    if database.field(&condition.field)?.kind != FieldKind::Formula {
-        return database_query::check_filter(database, condition);
-    }
-    match condition.matches {
-        Match::Between(..) | Match::Moving(_) => Err(Error::WrongKind),
-        Match::Is(Cell::Number(number))
-        | Match::IsNot(Cell::Number(number))
-        | Match::Above(Cell::Number(number))
-        | Match::Below(Cell::Number(number))
-            if !number.is_finite() =>
-        {
-            Err(Error::WrongKind)
-        }
-        _ => Ok(()),
-    }
-}
-
 #[derive(Default)]
 pub(crate) struct Triggered(HashMap<Trigger, Rc<[Automation]>>);
 
@@ -697,7 +674,12 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn check(&mut self, setup: &AutomationSetup) -> Result<(), Error> {
+    fn check(
+        &mut self,
+        role: &Permission,
+        setup: &AutomationSetup,
+        lost: &[Filter],
+    ) -> Result<(), Error> {
         check_size(setup)?;
         let Some(trigger) = &setup.trigger else {
             return match setup.conditions.is_empty() && setup.steps.is_empty() {
@@ -776,20 +758,28 @@ impl<S: Store> Workspace<S> {
             }
         }
         let database = self.tab_database(table)?;
-        for condition in setup.filters() {
-            check_condition(&database, condition)?;
+        for condition in setup.filters().filter(|filter| !lost.contains(filter)) {
+            if condition.matches == Match::ThisRow {
+                return Err(Error::WrongKind);
+            }
+            self.check_condition(role, &database, condition)?;
         }
         let assigning = |step: &&AutomationStep| matches!(step.act, Step::Assign(_));
         if setup.steps.iter().filter(assigning).count() > 1 {
             return Err(Error::TooMany);
         }
         for step in &setup.steps {
-            self.check_act(table, &step.act)?;
+            self.check_act(role, table, &step.act)?;
         }
         Ok(())
     }
 
-    pub(crate) fn check_act(&mut self, table: &BlockId, act: &Step) -> Result<(), Error> {
+    pub(crate) fn check_act(
+        &mut self,
+        role: &Permission,
+        table: &BlockId,
+        act: &Step,
+    ) -> Result<(), Error> {
         match act {
             Step::Set { field, value } => self.check_value(table, field, value)?,
             Step::Change { field, add, remove } => {
@@ -810,7 +800,7 @@ impl<S: Store> Workspace<S> {
                     self.check_input((table, input), (to, field))?;
                 }
             }
-            Step::ChangeRows(change) => self.check_change(table, change)?,
+            Step::ChangeRows(change) => self.check_change(role, table, change)?,
             Step::CreatePage {
                 template,
                 row: true,
@@ -938,7 +928,12 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub(crate) fn settled(&mut self, setup: &AutomationSetup) -> Result<AutomationSetup, Error> {
+    pub(crate) fn settled(
+        &mut self,
+        role: &Permission,
+        setup: &AutomationSetup,
+        lost: &[Filter],
+    ) -> Result<AutomationSetup, Error> {
         check_size(setup)?;
         let mut setup = setup.clone();
         if let Some(trigger) = &setup.trigger
@@ -955,7 +950,7 @@ impl<S: Store> Workspace<S> {
                 database_query::numbered(&database, &mut change.filters)?;
             }
         }
-        self.check(&setup)?;
+        self.check(role, &setup, lost)?;
         Ok(setup)
     }
 
@@ -963,7 +958,8 @@ impl<S: Store> Workspace<S> {
         &mut self,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        let setup = self.settled(setup)?;
+        let role = Permission::Role(crate::Template::CanEdit.id());
+        let setup = self.settled(&role, setup, &[])?;
         let mut written = written();
         let on = setup.trigger.is_some() && !setup.asks_first();
         let setup = self.with_agent_field(&setup, &mut written)?;
@@ -980,9 +976,31 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let stored = self.automation(automation)?;
         let mut setup = setup.clone();
-        let lost = self.take_lost(&mut setup, &stored.setup)?;
-        let changed = self.first_lost(&setup, &lost)?;
-        let mut setup = self.settled(&setup)?;
+        let role = Permission::Role(stored.role.clone());
+        let lost = self.take_lost(&role, &mut setup, &stored.setup)?;
+        let mut changed = self.first_lost(&setup, &lost)?;
+        let asked = stored.setup.trigger.as_ref().map(Trigger::table);
+        let database = asked
+            .map(|table| self.database(table))
+            .transpose()?
+            .flatten();
+        let mut broken = Vec::new();
+        for filter in stored.setup.filters() {
+            let sound = match &database {
+                Some(database) => self.gone_in(&role, database, filter)?.is_none(),
+                None => false,
+            };
+            if !sound {
+                broken.push(filter.clone());
+            }
+        }
+        let mut setup = self.settled(&role, &setup, &broken)?;
+        if let (Some(trigger), Some(left)) = (
+            &setup.trigger,
+            setup.filters().find(|filter| broken.contains(filter)),
+        ) {
+            changed = Some(self.field_changed(trigger.table(), &left.field)?);
+        }
         change_rows::put_back(&mut setup, lost);
         check_size(&setup)?;
         let mut written = written();
@@ -1013,8 +1031,14 @@ impl<S: Store> Workspace<S> {
             stored.check_runs()?;
             stored.setup.check_complete()?;
         }
-        if on && stored.attention.is_some() {
-            self.check(&stored.setup).map_err(|_| Error::NotAllowed)?;
+        let role = Permission::Role(stored.role.clone());
+        if on && self.check(&role, &stored.setup, &[]).is_err() {
+            if stored.attention.is_none()
+                && let Some(broken) = self.broken(&stored)?
+            {
+                return Err(Error::Refused(self.broken_text(&broken)?));
+            }
+            return Err(Error::NotAllowed);
         }
         let whole = match on {
             true => self.with_agent_field(&stored.setup, &mut written)?,
@@ -1303,7 +1327,7 @@ impl<S: Store> Workspace<S> {
             fired.iter().any(|(trigger, row)| {
                 known.by(self, trigger).iter().any(|automation| {
                     self.broken_condition(automation) == Ok(None)
-                        && self.meets(&automation.setup, row) == Ok(true)
+                        && self.meets(automation, row) == Ok(true)
                 })
             })
         }
@@ -1352,7 +1376,7 @@ impl<S: Store> Workspace<S> {
             self.reading_as(&reader, |w| {
                 let mut broken = w.broken_condition(automation);
                 if matches!(broken, Ok(None)) {
-                    match w.meets(&automation.setup, row) {
+                    match w.meets(automation, row) {
                         Ok(true) => broken = w.broken_step(automation),
                         Ok(false) => return,
                         Err(error) => {
@@ -1449,7 +1473,8 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn meets(&mut self, setup: &AutomationSetup, row: &RowId) -> Result<bool, Error> {
+    pub(crate) fn meets(&mut self, automation: &Automation, row: &RowId) -> Result<bool, Error> {
+        let setup = &automation.setup;
         let Some(trigger) = &setup.trigger else {
             return Ok(false);
         };
@@ -1463,15 +1488,8 @@ impl<S: Store> Workspace<S> {
         if index.cells(row).is_none() || index.outside(row).is_some_and(OutsideState::withheld) {
             return Ok(false);
         }
-        if setup.conditions.is_empty() {
-            return Ok(true);
-        }
-        let shown = self.calculated_row(trigger.table(), row)?;
-        let today = self.today();
-        Ok(setup
-            .conditions
-            .iter()
-            .all(|condition| holds(&shown, condition, today)))
+        let unmet = self.unmet(&automation.role, trigger.table(), row, &setup.conditions)?;
+        Ok(unmet.is_none())
     }
 
     pub fn press(
@@ -1512,7 +1530,7 @@ impl<S: Store> Workspace<S> {
             }
             let mut looked = false;
             for row in rows {
-                match self.meets(&automation.setup, row) {
+                match self.meets(&automation, row) {
                     Ok(true) => {}
                     Ok(false) => continue,
                     Err(error) => {
@@ -1763,7 +1781,9 @@ impl<S: Store> Workspace<S> {
                 }
                 return Ok(Some(Halt::Open(at, needs)));
             }
-            if !started && let Some(reason) = self.unmet(&table, row, &step.only_if)? {
+            if !started
+                && let Some(reason) = self.unmet(&automation.role, &table, row, &step.only_if)?
+            {
                 last.skipped += 1;
                 skipped.push(Skipped {
                     table: table.clone(),

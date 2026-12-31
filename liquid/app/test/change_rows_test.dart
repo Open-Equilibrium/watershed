@@ -8,6 +8,7 @@ import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/test_plan.dart';
 
 import 'automations_test.dart';
+import 'condition_kit.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -96,6 +97,8 @@ Future<void> _begin(WidgetTester tester) async {
   await choose(tester, 'row table 0', 'Tasks');
 }
 
+final _where = conditionsAt(1);
+
 List<String> _offered(WidgetTester tester, String name) => [
   for (final (label, _, _)
       in tester
@@ -117,11 +120,12 @@ void main() {
     await _begin(tester);
     expectOne(find.text('change every row in'));
 
-    await choose(tester, 'add where 0', 'For');
-    expectTexts(['is this row', 'change rows in']);
-    await choose(tester, 'add where 0', 'Status');
-    await choose(tester, 'test 0 where 1', 'is not');
-    await choose(tester, 'value 0 where 1', 'Done');
+    await addCondition(tester, 'For', _where);
+    expectOne(inConditions(find.text('is this row'), _where).first);
+    expectOne(find.text('change rows in'));
+    await addCondition(tester, 'Status', _where);
+    await pickTest(tester, 'is not');
+    await pickValue(tester, 'Done');
 
     await choose(tester, 'add cell 0', 'For');
     expect(_offered(tester, 'cell source 0 0'), ['empty', 'this row', 'Next']);
@@ -196,7 +200,8 @@ void main() {
       'every row', (tester) async {
     final kit = await _trips(tester);
     await _begin(tester);
-    await choose(tester, 'add where 0', 'For');
+    await addCondition(tester, 'For', _where);
+    await key(tester, .escape);
     kit.change(
       mutation(
         .addField,
@@ -215,7 +220,7 @@ void main() {
   testWidgets('one click changes the rows on the Page', (tester) async {
     final kit = await _trips(tester);
     await _begin(tester);
-    await choose(tester, 'add where 0', 'For');
+    await addCondition(tester, 'For', _where);
     await choose(tester, 'add cell 0', 'Status');
     await choose(tester, 'cell value 0 0', 'Done');
     await tap(tester, keyed('automation on'));
@@ -240,7 +245,8 @@ void main() {
   testWidgets('saving keeps a condition that lost its field', (tester) async {
     final kit = await _trips(tester);
     await _begin(tester);
-    await choose(tester, 'add where 0', 'Status');
+    await addCondition(tester, 'Status', _where);
+    await pickValue(tester, 'Done');
     await choose(tester, 'add cell 0', 'Task');
     kit.change(
       mutation(.removeField, block: kit.blockAt(1), field: kit.id('status')),

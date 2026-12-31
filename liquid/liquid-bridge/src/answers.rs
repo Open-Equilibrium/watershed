@@ -742,6 +742,7 @@ fn nothing() -> BridgeAnswer {
     BridgeAnswer {
         deletion: None,
         library: Vec::new(),
+        revision: 0,
         dependents: Vec::new(),
         apps: Vec::new(),
         app: None,

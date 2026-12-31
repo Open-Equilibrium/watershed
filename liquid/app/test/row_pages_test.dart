@@ -67,9 +67,9 @@ void _opening() {
     expectOne(kit.gridCell('t1', 'title'));
     expectNone(kit.gridCell('t2', 'title'));
     expectOne(find.text('Epic is Reliable exports'));
-    await tap(tester, find.bySemanticsLabel('Remove filter'));
+    await tap(tester, find.byKey(const Key('table filter')));
+    await tap(tester, find.byTooltip('Remove'));
     expectOne(kit.gridCell('t2', 'title'));
-    expectNone(find.bySemanticsLabel('Remove filter'));
   });
 
   testWidgets('Open on a row’s first cell shows its fields and writes nothing; '

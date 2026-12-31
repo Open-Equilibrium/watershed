@@ -18,10 +18,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
 import '../session/agents_state.dart' show HostAgent;
+import 'condition_text.dart';
 import 'host_names.dart';
 import 'lookup.dart';
 import 'moved_rows.dart';
 import 'page_icon.dart';
+import 'region.dart';
 import 'roles.dart' show otherAgents;
 import 'section/section_paragraph.dart' show markedStyle;
 import 'test_plan.dart' show skippedSteps;
@@ -556,7 +558,8 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
           'Skipped',
           [
             for (final skip in entry.skipped)
-              'Step ${skip.step}, ${skip.what}: ${skip.reason}',
+              'Step ${skip.step}, ${skip.what}: '
+                  '${saidText(skip.reason, numbersIn(context), daysIn(context))}',
           ].join('\n'),
         ),
       if (_review(entry) case final review?) ('Review', review),

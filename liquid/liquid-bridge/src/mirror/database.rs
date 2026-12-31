@@ -1,19 +1,20 @@
 use liquid_core::{
-    AiMark, Cell, Chance, Choice, Database, EmptyGroups, Field, FieldId, FieldTotal, Filter, Group,
-    GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, MarkState, Match, MovingDate,
-    NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort, SubCell, SubGroup, SubGrouping, Tab,
-    TabSetup, Total, Value,
+    AiMark, Cell, Chance, Choice, ConditionSaid, Database, EmptyGroups, Field, FieldId, FieldTotal,
+    Filter, Group, GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, MarkState,
+    Match, MovingDate, NumberFormat, NumberStyle, ReadNumber, Row, RowId, Said, SelectOption, Sort,
+    SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value, condition_said,
 };
 
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed, BridgeDatabase,
-    BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldTotal, BridgeFilter, BridgeGroup,
-    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
-    BridgeMarkState, BridgeMatch, BridgeMovingDate, BridgeNewValue, BridgeNumberFormat,
-    BridgeNumberStyle, BridgeOption, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup,
-    BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed, BridgeConditionSaid,
+    BridgeDatabase, BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldTotal,
+    BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout,
+    BridgeLinkedRow, BridgeMarkState, BridgeMatch, BridgeMovingDate, BridgeNewValue,
+    BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeRow, BridgeSaid, BridgeSaidKind,
+    BridgeSort, BridgeSubCell, BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeTypedNumber,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
@@ -30,9 +31,11 @@ mirrors! {
     (database: Database) -> BridgeDatabase { name, fields, page_template }
     (field: Field) -> BridgeField {
         address: field.format.address(),
-        id, name, kind, options, formula, format, link, prefix, several, found,
+        id, name, kind, options, formula, format, link, prefix, several, found, former,
+        brought,
     }
     (option: SelectOption) -> BridgeOption { id, name, color }
+    (said: ConditionSaid) -> BridgeConditionSaid { test: said.test.into(), value, in_force }
     (sort: Sort) -> BridgeSort { field, descending }
     (computed: (FieldId, Value)) -> BridgeComputed {
         field: computed.0.to_string(),
@@ -130,6 +133,28 @@ impl Mirror<Option<BridgeNumberFormat>> for NumberFormat {
             decimals: self.decimals,
             thousands: self.thousands,
         })
+    }
+}
+
+impl Mirror<BridgeSaid> for Said {
+    fn mirror(self) -> BridgeSaid {
+        let said = |kind, text| BridgeSaid {
+            kind,
+            text,
+            number: 0.0,
+            format: None,
+        };
+        match self {
+            Self::Words(text) => said(BridgeSaidKind::Words, text),
+            Self::Name(text) => said(BridgeSaidKind::Name, text),
+            Self::Text(text) => said(BridgeSaidKind::Text, text),
+            Self::Day(day) => said(BridgeSaidKind::Day, day),
+            Self::Number(number, format) => BridgeSaid {
+                number,
+                format: format.mirror(),
+                ..said(BridgeSaidKind::Number, String::new())
+            },
+        }
     }
 }
 
@@ -479,6 +504,72 @@ pub(crate) fn values_that_stay(asked: &[BridgeFilter], week_begins: i64) -> Vec<
         }
     });
     found.collect()
+}
+
+pub(crate) fn typed_number(
+    text: &str,
+    signs: &[String],
+    symbols: [&str; 2],
+    percent: bool,
+) -> BridgeTypedNumber {
+    let signs: Vec<&str> = signs.iter().map(String::as_str).collect();
+    let symbols = symbols.map(|symbol| symbol.chars().next().unwrap_or('.'));
+    let read = liquid_core::typed_number(text, &signs, symbols, percent);
+    BridgeTypedNumber {
+        number: match read {
+            ReadNumber::Number(number) => Some(number),
+            _ => None,
+        },
+        too_precise: read == ReadNumber::TooPrecise,
+    }
+}
+
+pub(crate) fn conditions_said(
+    field: Option<BridgeField>,
+    conditions: &[BridgeFilter],
+    rule: bool,
+) -> Vec<BridgeConditionSaid> {
+    let field = field.and_then(|field| {
+        let options = field.options.into_iter().filter_map(|option| {
+            Some(SelectOption {
+                id: given(&option.id, "option").ok()?,
+                name: option.name,
+                color: 0,
+            })
+        });
+        Some(Field {
+            id: given(&field.id, "field").ok()?,
+            name: field.name,
+            kind: field.kind.mirror(),
+            options: options.collect(),
+            formula: field.formula,
+            format: field.format.mirror().unwrap_or_default(),
+            link: None,
+            prefix: field.prefix,
+            former: field.former,
+            brought: field.brought,
+            several: field.several,
+            found: field.found,
+        })
+    });
+    let said = conditions.iter().filter_map(|condition| {
+        let said = |asked: &Filter| condition_said(field.as_ref(), asked, rule).mirror();
+        if let Ok(asked) = filter(condition) {
+            return Some(said(&asked));
+        }
+        let open = BridgeFilter {
+            value: Some(Cell::Text(String::new()).mirror()),
+            until: Some(String::new()),
+            moving: Some(BridgeMovingDate::ThisWeek),
+            ..condition.clone()
+        };
+        Some(BridgeConditionSaid {
+            value: Vec::new(),
+            in_force: false,
+            ..said(&filter(&open).ok()?)
+        })
+    });
+    said.collect()
 }
 
 pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {

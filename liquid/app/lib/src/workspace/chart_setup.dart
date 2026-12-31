@@ -131,7 +131,7 @@ List<BridgeField> chartFilterFields(
   required bool overTime,
 }) => [
   for (final field in fields)
-    if (field.kind.rules.filters.isNotEmpty && (!overTime || _stored(field)))
+    if (field.kind.rules.tests.isNotEmpty && (!overTime || _stored(field)))
       field,
 ];
 

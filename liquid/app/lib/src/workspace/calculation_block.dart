@@ -110,17 +110,17 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
     );
   }
 
-  Future<void> _set(String line, LineSetup setup) => widget.views.write(
-    mutation(
-      .setLine,
-      page: _page,
-      block: _block,
-      line: line,
-      lineSetup: setup,
-    ),
-    [_block],
-    shouldReport: unreported,
-  );
+  Future<void> Function() _set(String line, LineSetup setup) =>
+      widget.views.writing(
+        mutation(
+          .setLine,
+          page: _page,
+          block: _block,
+          line: line,
+          lineSetup: setup,
+        ),
+        [_block],
+      );
 
   void _forgetAdd() => _adding = null;
 
@@ -244,7 +244,7 @@ class const _Line({
   required final VoidCallback onEdit,
   required final VoidCallback onDone,
   required final VoidCallback onLabelled,
-  required final Future<void> Function(LineSetup setup) set,
+  required final Future<void> Function() Function(LineSetup setup) set,
   required final VoidCallback onSettled,
   required final VoidCallback remove,
 }) extends StatefulWidget {

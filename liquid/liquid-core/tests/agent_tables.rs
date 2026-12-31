@@ -4,8 +4,8 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AddressKind, Allows, AreaId, BlockId, Capability, Cell, ChartSource, ChartValue, Error,
-    FieldId, FieldKind, Filter, Grant, Layout, Match, Mutation, PageId, Permission, Proposal,
-    Purge, SectionEdit, Sensitive, Sort, Target, Template, Trigger,
+    FieldId, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId, Permission,
+    Proposal, Purge, SectionEdit, Sensitive, Sort, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -592,6 +592,20 @@ fn a_waiting_view_change_gives_every_part_it_names() {
             (Layout::Board, Some(state), sorts)
         );
     }
+}
+
+#[test]
+fn an_agent_adds_no_files_past_a_proposal_of_the_whole_cell() {
+    let mut desk = Desk::new(Template::CanSuggest);
+    let page = desk.page.clone();
+    let (tasks, _) = table(&mut desk.w, &page, "Tasks");
+    let files = field(&mut desk.w, &tasks, "Files", FieldKind::File);
+    let cell = (tasks.clone(), row(&mut desk.w, &tasks), files);
+    let asked = desk
+        .w
+        .change_files(desk.agent.clone(), Origin::Cli, cell, Vec::new(), None);
+    assert_eq!(asked.err(), Some(Error::NotAllowed));
+    assert_eq!(desk.w.proposals().unwrap(), []);
 }
 
 #[test]

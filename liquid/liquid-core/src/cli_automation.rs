@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use crate::cli::{Answer, Call, answer, missing, usage};
 use crate::store::Store;
 use crate::template_file::unknown_key;
-use crate::{Assign, Automation, AutomationSetup, Error, Mutation, Workspace};
+use crate::{Assign, Automation, AutomationSetup, Error, Mutation, Permission, Workspace};
 
 fn tasks(setup: &mut Value) -> impl Iterator<Item = &mut Value> {
     let steps = setup.get_mut("steps").and_then(Value::as_array_mut);
@@ -67,7 +67,11 @@ impl<S: Store> Workspace<S> {
         if !self.reads_automation(call.permission, &setup)? {
             return Err(Error::NotFound.into());
         }
-        let setup = Box::new(self.settled(&setup)?);
+        let role = match &known {
+            Some(known) => known.role.clone(),
+            None => crate::Template::CanEdit.id(),
+        };
+        let setup = Box::new(self.settled(&Permission::Role(role), &setup, &[])?);
         let mutation = match known {
             None => Mutation::CreateAutomation { setup },
             Some(Automation { id, .. }) => Mutation::SetAutomation {

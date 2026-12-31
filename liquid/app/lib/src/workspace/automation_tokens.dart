@@ -15,7 +15,8 @@ class const Token({
   super.key,
   required final String name,
   required final String label,
-  required final List<Choice> choices,
+  final List<Choice> choices = const [],
+  final VoidCallback? onTap,
   final List<String> means = const [],
   final bool reference = false,
   final bool danger = false,
@@ -40,7 +41,7 @@ class const Token({
       anchor: (toggle, _) => InkButton(
         key: Key('token $name'),
         borderRadius: .circular(WsMetrics.radius),
-        onTap: choices.isEmpty ? null : toggle,
+        onTap: onTap ?? (choices.isEmpty ? null : toggle),
         child: Container(
           height: tokenHeight,
           padding: const .symmetric(horizontal: WsMetrics.space4),

@@ -90,10 +90,12 @@ void main() {
     find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id('files')}')),
   );
 
-  String lastWrite() {
-    final set = kit.applied(.setCell).last;
-    return '${kit.nameOf(set.row)}: ${[for (final file in set.cell!.files) file.name].join(', ')}';
-  }
+  List<String> filesOf(String row) => [
+    for (final held in kit.core.rowsOf(kit.core.tables.single.id))
+      if (held.id == kit.id(row))
+        for (final cell in held.cells)
+          for (final file in cell.value.files) file.name,
+  ];
 
   testWidgets('⏎ opens a cell\'s files: Save as…, Remove and Add files…', (
     tester,
@@ -115,15 +117,15 @@ void main() {
 
     pick('CP ticket.pdf', 5);
     await tap(tester, find.byKey(const Key('add files')));
-    expect(
-      lastWrite(),
-      'r1: Hotel booking.eml, Invoice.pdf, CP ticket.pdf',
-      reason: 'after the files it holds',
-    );
+    expect(filesOf('r1'), [
+      'Hotel booking.eml',
+      'Invoice.pdf',
+      'CP ticket.pdf',
+    ], reason: 'after the files it holds');
 
     await tap(tester, fileCell('r1'));
     await pressKeys(tester, [.enter, .backspace]);
-    expect(lastWrite(), 'r1: Invoice.pdf, CP ticket.pdf');
+    expect(filesOf('r1'), ['Invoice.pdf', 'CP ticket.pdf']);
   });
 
   testWidgets('files dropped on a file cell go into it, not onto the Page', (
@@ -149,7 +151,7 @@ void main() {
     await native('performOperation', [path]);
     await tester.pumpAndSettle();
 
-    expect(lastWrite(), 'r2: CP ticket.pdf');
+    expect(filesOf('r2'), ['CP ticket.pdf']);
     expect(kit.views.where((view) => view.kind == .media), isEmpty);
   });
 
@@ -172,11 +174,8 @@ void main() {
       );
       await tester.pump();
       await letArrive(tester, gate);
-      final rows = {
-        for (final set in kit.applied(.setCell)) kit.nameOf(set.row),
-      };
-      expect(rows, {'r1'});
-      expect(lastWrite(), 'r1: A.pdf, B.pdf');
+      expect(filesOf('r1'), ['A.pdf', 'B.pdf']);
+      expect(filesOf('r2'), isEmpty);
     },
   );
 }

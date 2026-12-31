@@ -18,13 +18,15 @@ import 'media_block.dart';
 import 'moved_rows.dart' show MovedLinks;
 import 'row_id.dart';
 
-String numberText(NumberFormat format, double number) {
+String numberText(NumberFormat format, double number, {int shift = 0}) {
   if (!number.isFinite) return format.format(number);
   final [mantissa, ...exponent] = number.abs().toString().split('e');
   final [whole, ...fraction] = mantissa.split('.');
   var digits = whole + fraction.join();
   var point =
-      whole.length + (exponent.isEmpty ? 0 : int.parse(exponent.single));
+      whole.length +
+      (exponent.isEmpty ? 0 : int.parse(exponent.single)) +
+      shift;
   if (point <= 0) {
     digits = '0' * (1 - point) + digits;
     point = 1;
@@ -59,17 +61,22 @@ String typedText(BridgeField field, BridgeCell? cell, NumberFormat numbers) =>
 String fieldNumberText(
   BridgeNumberFormat? format,
   NumberFormat numbers,
-  double number,
-) {
+  double number, {
+  bool exact = false,
+  bool bare = false,
+}) {
   if (!number.isFinite) return numberText(numbers, number);
   final style = format?.style ?? .plain;
   final decimals = format?.decimals ?? (style == .currency ? 2 : null);
-  final scaled = style == .percent ? number * 100 : number;
-  final rounded = decimals == null
-      ? scaled
-      : double.parse(scaled.toStringAsFixed(decimals));
-  final magnitude = style == .currency ? rounded.abs() : rounded;
-  var text = numberText(numbers, magnitude);
+  final whole = exact || decimals == null;
+  final shift = style == .percent ? 2 : 0;
+  final rounded = whole
+      ? number
+      : double.parse(
+          (shift == 0 ? number : number * 100).toStringAsFixed(decimals),
+        );
+  final magnitude = style == .currency && !bare ? rounded.abs() : rounded;
+  var text = numberText(numbers, magnitude, shift: whole ? shift : 0);
   if (decimals != null) {
     final point = numbers.symbols.DECIMAL_SEP;
     final have = text.contains(point) ? text.split(point).last.length : 0;
@@ -81,13 +88,20 @@ String fieldNumberText(
     text = text.replaceAll(numbers.symbols.GROUP_SEP, '');
   }
   return switch (style) {
+    _ when bare => text,
     .plain => text,
     .percent => '$text%',
     .currency =>
       '${rounded < 0 ? '-' : ''}'
-          '${NumberFormat.simpleCurrency(locale: numbers.locale, name: format!.currency).currencySymbol}$text',
+          '${currencySign(format!, numbers)}$text',
   };
 }
+
+String currencySign(BridgeNumberFormat format, NumberFormat numbers) =>
+    NumberFormat.simpleCurrency(
+      locale: numbers.locale,
+      name: format.currency,
+    ).currencySymbol;
 
 String cellPlainText(
   BridgeField field,

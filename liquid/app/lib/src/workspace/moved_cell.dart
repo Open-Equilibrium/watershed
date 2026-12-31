@@ -20,10 +20,10 @@ String movedText(
   String held(BridgeCell cell) {
     final text = switch (cell.kind) {
       .links => cell.links.map(linkedTitle).join(', '),
-      .checkbox => cell.checked ? 'ticked' : 'not ticked',
+      .checkbox => cell.checked ? 'checked' : 'not checked',
       .files => 'a file',
       .agent => cell.worker?.agent?.name ?? 'Thread',
-      _ when field.kind == .checkbox => 'not ticked',
+      _ when field.kind == .checkbox => 'not checked',
       _ => cellPlainText(field, cell, numbers, shownDays(days)),
     };
     return text.isEmpty ? 'empty' : text;

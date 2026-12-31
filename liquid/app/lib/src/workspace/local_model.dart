@@ -350,8 +350,9 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
   }
 
   Future<void> fillEmptyRows(String automation) => _do(
-    () => _state.track(
-      _state.edited(_state.workspace.fillEmptyRows(automation: automation)),
+    () => _state.direct(
+      (workspace) => workspace.fillEmptyRows(automation: automation),
+      (_) => null,
     ),
   );
 }

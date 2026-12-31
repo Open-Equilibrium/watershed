@@ -2,6 +2,7 @@ use flutter_rust_bridge::frb;
 
 use liquid_core::{ActionId, Actor, Applied, Error, PageId, Purge, Workspace};
 
+use super::database::BridgeSaid;
 use super::moving::BridgeMovedSince;
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeResource;
@@ -87,15 +88,15 @@ pub struct BridgeProposedChanges {
     pub follows: Vec<BridgeResource>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeSkippedStep {
     pub step: i64,
     pub what: String,
-    pub reason: String,
+    pub reason: Vec<BridgeSaid>,
 }
 
 #[flutter_rust_bridge::frb]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeEntry {
     pub actions: Vec<String>,
     pub cursor: String,
@@ -162,7 +163,7 @@ pub struct BridgeReviewMarks {
     pub marks: Vec<BridgeReviewMark>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeHistory {
     pub entries: Vec<BridgeEntry>,
     pub more: bool,

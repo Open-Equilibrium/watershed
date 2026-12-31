@@ -10,8 +10,7 @@ extension _TableBlockEdits on _TableBlockState {
     if (_joinedNow case final data?) return _insertInto(data, after);
     final above = after == null ? null : _rowNamed(after)?.id ?? after;
     try {
-      final added = await _table.write(_table.change(.addRow, after: above));
-      await _takeFilterValue(added.row!);
+      await _filledRow(_table.change(.addRow, after: above));
     } on Object catch (_) {}
   }
 
@@ -33,12 +32,16 @@ extension _TableBlockEdits on _TableBlockState {
     };
     if (data.refusalOf(dragged, changes) != null) return;
     try {
-      final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
-      final stays = after != null && rowKey(after) == rowKey(dragged);
+      final above = rowIndex == 0 ? null : _rows.at(rowIndex - 1);
+      final stays = above != null && rowKey(above) == rowKey(dragged);
       if (_liveSorts.isNotEmpty || stays) {
         await data.regroup(dragged, changes);
       } else {
-        await data.move(dragged, after: after, changes: changes);
+        await data.move(
+          dragged,
+          after: rowIndex == 0 ? null : _rows.load(rowIndex - 1),
+          changes: changes,
+        );
       }
     } on Object catch (_) {}
   }
@@ -83,15 +86,17 @@ extension _TableBlockEdits on _TableBlockState {
     );
   }
 
-  Future<void> _takeFilterValue(String row) async {
-    for (final MapEntry(key: field, value: values)
-        in _state.newRowValues(_liveFilters).entries) {
-      final kind = _database?.fields.byId(field)?.kind;
-      if (kind == .id || (kind?.fromHistory ?? false)) continue;
-      await _table.setCell(row, field, values.first);
-    }
-    await _table.linkHere(row, _liveFilters);
-  }
+  Future<String> _filledRow(BridgeMutation add) => _table.addRow(
+    add,
+    cells: {
+      for (final MapEntry(key: field, value: values)
+          in _state.newRowValues(_liveFilters).entries)
+        if (_database?.fields.byId(field)?.kind case final kind
+            when kind != .id && !(kind?.fromHistory ?? false))
+          field: values.first,
+    },
+    filters: _liveFilters,
+  );
 
   Future<void> _addRow() async {
     if (_overTables) return _update(() => _entering = true);
@@ -99,10 +104,9 @@ extension _TableBlockEdits on _TableBlockState {
     final focus = FocusManager.instance;
     final from = focus.primaryFocus;
     try {
-      final added = await _table.write(_table.change(.addRow, last: true));
+      final row = await _filledRow(_table.change(.addRow, last: true));
       _rowAdded = true;
-      await _takeFilterValue(added.row!);
-      _pending = (row: added.row!, stays: () => focus.primaryFocus == from);
+      _pending = (row: row, stays: () => focus.primaryFocus == from);
     } on Object catch (_) {
     } finally {
       _rowsWriting--;

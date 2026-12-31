@@ -199,7 +199,7 @@ void main() {
       await tester.tapAt(const Offset(1300, 850));
       await tester.pumpAndSettle();
       expectNone(picker);
-      expectNone(kit.inTable(find.text('“soon” is no date.')));
+      expectNone(kit.inTable(find.text('“soon” is not a date.')));
       expect(written(), [('r1', '2026-10-15')]);
     });
   });
