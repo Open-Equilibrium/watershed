@@ -4,6 +4,8 @@ mod asset;
 #[cfg(feature = "worker")]
 mod bridge;
 #[cfg(feature = "worker")]
+mod builtin;
+#[cfg(feature = "worker")]
 mod cache;
 #[cfg(feature = "worker")]
 mod canvas;

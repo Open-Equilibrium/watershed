@@ -77,3 +77,6 @@ flate2.workspace = true
 liquid-app-runtime = { path = ".", features = ["worker", "unconfined-for-tests"] }
 read-fonts.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
+
+[build-dependencies]
+rquickjs = { workspace = true, optional = true }
