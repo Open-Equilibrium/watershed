@@ -7,6 +7,7 @@ import '../after_build.dart';
 import '../text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'linux_pages.dart';
 
 const _native = MethodChannel('liquid/pages');
 final _open = <int>{};
@@ -46,10 +47,15 @@ WebViewController openPage() {
 
 Future<void> keepEncrypted(WebViewController controller) async {
   final id = _identifier(controller);
-  if (id != null) await _native.invokeMethod<void>('encrypt', {'id': id});
+  if (controller.platform case final LinuxPage page) {
+    return page.keepEncrypted();
+  }
+  if (id == null) throw StateError('The page has no network rules.');
+  await _native.invokeMethod<void>('encrypt', {'id': id});
 }
 
 Future<bool> wasPressed(WebViewController controller) async {
+  if (controller.platform case final LinuxPage page) return page.pressed();
   final id = _identifier(controller);
   if (id == null) return false;
   return await _native.invokeMethod<bool>('pressed', {'id': id}) ?? false;
@@ -57,6 +63,7 @@ Future<bool> wasPressed(WebViewController controller) async {
 
 Future<void> endPage(WebViewController controller) async {
   final id = _identifier(controller);
+  if (controller.platform case final LinuxPage page) return page.close();
   if (id == null) return;
   _open.remove(id);
   await _native.invokeMethod<void>('end', {'id': id, 'open': _open.toList()});

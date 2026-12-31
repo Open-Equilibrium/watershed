@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'system_open.dart' show runProgram;
+
 abstract final class SystemOpener() {
   static Future<ProcessResult> Function(String program, List<String> arguments)
-  run = Process.run;
+  run = runProgram;
 }
 
 String get revealLabel =>

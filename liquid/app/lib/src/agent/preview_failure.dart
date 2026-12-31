@@ -1,3 +1,5 @@
+import '../text.dart';
+
 const previewFailed = 'Could not preview this file.';
 
 String previewFailure(String code) => _failures[code] ?? previewFailed;
@@ -5,6 +7,7 @@ String previewFailure(String code) => _failures[code] ?? previewFailed;
 Object previewProblem(Object error) => _failures[error] ?? error;
 
 const _failures = {
+  'wayland': waylandRequired,
   'preview-failed': previewFailed,
   'preview-too-slow':
       'This file took too long to preview. Close it and try again.',

@@ -1,14 +1,34 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'attachment_parts.dart';
 import 'pdf_notes.dart';
+import 'sealed_pdf.dart';
 
 class const PdfMatch(final int index, final ui.Rect rect);
 
 class const PdfText(final List<ui.Rect> rects, final String text);
+
+class PdfOpening() {
+  VoidCallback? _cancel;
+
+  void cancel() => _cancel?.call();
+
+  Future<PdfPages> open(FutureOr<Uint8List> Function() read) async {
+    final opener = PdfPages.opener;
+    if (opener != null || defaultTargetPlatform != TargetPlatform.linux) {
+      return (opener ?? _openThroughChannel)(await read());
+    }
+    try {
+      return await openSealedPdf(read, (cancel) => _cancel = cancel);
+    } finally {
+      _cancel = null;
+    }
+  }
+}
 
 class PdfPages(
   final List<ui.Size> sizes,
@@ -20,6 +40,8 @@ class PdfPages(
   Future<List<PdfMatch>> Function(String query)? find,
   Future<PdfText> Function(int index, ui.Offset from, ui.Offset to)? select,
   final bool pageByPage = false,
+  final bool inSealedPage = false,
+  final VoidCallback? cancelFind,
 }) {
   this
     : boxes = boxes ?? _unrotated(sizes),
@@ -27,16 +49,22 @@ class PdfPages(
       _find = find ?? _noMatches,
       _select = select ?? _noText;
 
-  static Future<PdfPages> open(Uint8List bytes) => opener(bytes);
+  static Future<PdfPages> open(Uint8List bytes) =>
+      PdfOpening().open(() => bytes);
 
-  static Future<PdfPages> Function(Uint8List bytes) opener =
-      _openThroughChannel;
+  static Future<PdfPages> Function(Uint8List bytes)? opener;
 
   static Future<PdfPages> openRanged(int size, AttachmentRead read) =>
       rangedOpener(size, read);
 
   static Future<PdfPages> Function(int size, AttachmentRead read) rangedOpener =
-      _openRangedThroughChannel;
+      (size, read) async {
+        if (defaultTargetPlatform == TargetPlatform.linux) throw largePdf;
+        return _openRangedThroughChannel(size, read);
+      };
+
+  ValueChanged<PdfUnreadable>? onFailure;
+  var incomplete = false;
 
   final List<PdfBox> boxes;
 
@@ -81,9 +109,11 @@ class PdfPages(
   ) async => const PdfText([], '');
 }
 
-class const PdfUnreadable() implements Exception {
+class const PdfUnreadable([
+  final String message = 'Liquid could not read this PDF.',
+]) implements Exception {
   @override
-  String toString() => 'PdfUnreadable';
+  String toString() => message;
 }
 
 class const PdfUnsupported() extends PdfUnreadable;

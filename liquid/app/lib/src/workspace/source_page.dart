@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../confirm.dart';
 import '../agent/bounded_picture.dart';
+import '../agent/file_preview.dart' show PdfPreview;
 import '../controls.dart';
 import '../menu.dart';
 import '../reveal_file.dart';
@@ -20,7 +21,6 @@ import 'source_cards.dart';
 import 'markdown_view.dart';
 import 'source_kind.dart';
 import 'source_listing.dart';
-import 'source_pdf.dart';
 import 'source_table.dart';
 import 'stored_name.dart';
 import 'roles.dart' show setProtection, sourceProtected;
@@ -445,11 +445,10 @@ class _SourcePageState() extends State<SourcePage> with Owns {
         errorBuilder: unshownPicture,
       ),
       (_, .pdf) => Expanded(
-        child: SourcePdf(
+        child: PdfPreview(
           key: ValueKey((shown.path, _generation)),
           bytes: shown.bytes!,
-          path: shown.path,
-          onOpen: launch,
+          sourceCard: card,
         ),
       ),
       (_, .other) => card('Liquid shows no preview for this kind of file.'),

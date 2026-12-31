@@ -1,21 +1,32 @@
 #include "web.h"
 
 #include <glib/gstdio.h>
+#include <gdk/gdkwayland.h>
 
+#include <filesystem>
 #include <set>
 #include <tuple>
 
 namespace {
 constexpr auto minimum = std::tuple{2u, 52u, 6u};
 
+bool prepared = false;
+
 bool sandbox() {
-  int status;
-  bool snap = g_getenv("SNAP") && g_getenv("SNAP_NAME") && g_getenv("SNAP_REVISION");
-  return !snap && !g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS) &&
-         g_spawn_command_line_sync(
-             "/usr/bin/bwrap --ro-bind / / --proc /proc --dev /dev --unshare-all /usr/bin/true", nullptr,
-             nullptr, &status, nullptr) &&
-         g_spawn_check_wait_status(status, nullptr);
+  if (!prepared || g_getenv("WEBKIT_INSPECTOR_SERVER") ||
+      g_getenv("WEBKIT_ENABLE_DEBUG_PERMISSIONS_IN_SANDBOX") ||
+      g_getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"))
+    return false;
+  if (std::tuple{webkit_get_major_version(), webkit_get_minor_version(), webkit_get_micro_version()} <
+      minimum)
+    return false;
+  if ((g_getenv("SNAP") && g_getenv("SNAP_NAME") && g_getenv("SNAP_REVISION")) ||
+      g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS))
+    return false;
+  g_autoptr(GSubprocess) probe =
+      g_subprocess_launcher_spawn(Web::launcher(), nullptr, "/usr/bin/bwrap", "--ro-bind", "/", "/", "--proc",
+                                  "/proc", "--dev", "/dev", "--unshare-all", "/usr/bin/true", nullptr);
+  return probe && g_subprocess_wait_check(probe, nullptr, nullptr);
 }
 
 bool window_key(GdkEventKey* key) {
@@ -38,6 +49,9 @@ struct Page {
   std::set<Page*> children;
   std::shared_ptr<bool> live = std::make_shared<bool>(true);
   std::string shown, target;
+  bool frames = false;
+  bool sealed() const { return id < 0; }
+  static void said(WebKitUserContentManager*, WebKitJavascriptResult*, Page*);
   gint64 escape = 0;
   guint32 began = 0, latest = 0;
   bool stopped = true, outside = false, fresh = true, forwarding = false;
@@ -65,8 +79,9 @@ struct Page {
   void at(const char* uri);
   void moved();
   void out(const char* url, const char* file = "") {
-    if (url && (g_str_has_prefix(url, "https://") || g_str_has_prefix(url, "http://") ||
-                g_str_has_prefix(url, "mailto:")))
+    if (!sealed() && url &&
+        (g_str_has_prefix(url, "https://") || g_str_has_prefix(url, "http://") ||
+         g_str_has_prefix(url, "mailto:")))
       web.tell({id, "out", url, "", file}, {});
   }
   static gboolean decide(WebKitWebView*, WebKitPolicyDecision*, WebKitPolicyDecisionType, Page*);
@@ -76,6 +91,7 @@ void Page::end() {
   *live = false;
   g_object_set_data(G_OBJECT(view), "page", nullptr);
   g_signal_handlers_disconnect_by_data(view, this);
+  g_signal_handlers_disconnect_by_data(webkit_web_view_get_user_content_manager(view), this);
   g_signal_handlers_disconnect_by_data(webkit_web_view_get_back_forward_list(view), this);
   if (!window && gtk_widget_is_focus(GTK_WIDGET(view))) gtk_widget_grab_focus(web.flutter);
   if (window) {
@@ -133,7 +149,13 @@ gboolean Page::decide(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPoli
         webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
     auto url = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
     bool pressed = webkit_navigation_action_is_user_gesture(action);
-    if (g_str_has_prefix(url, "mailto:")) {
+    if (page->sealed()) {
+      if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
+          ((!strcmp(url, "about:blank") && page->fresh) || (page->frames && !strcmp(url, "about:srcdoc"))))
+        return FALSE;
+      if (g_str_has_prefix(url, "about:blank#link-") && strlen(url) <= 26)
+        page->web.tell({page->id, "may", url}, {});
+    } else if (g_str_has_prefix(url, "mailto:")) {
       if (pressed) page->out(url);
     } else if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
       if (pressed) return FALSE;
@@ -197,7 +219,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
   g_signal_connect(view, "run-file-chooser",
                    G_CALLBACK(+[](WebKitWebView*, WebKitFileChooserRequest* r, Page* p) -> gboolean {
                      webkit_file_chooser_request_cancel(r);
-                     p->web.tell({p->id, "upload", p->shown}, {});
+                     if (!p->sealed()) p->web.tell({p->id, "upload", p->shown}, {});
                      return TRUE;
                    }),
                    this);
@@ -208,7 +230,9 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
   g_signal_connect(view, "load-changed", G_CALLBACK(+[](WebKitWebView* v, WebKitLoadEvent e, Page* p) {
                      if (e == WEBKIT_LOAD_COMMITTED) {
                        p->fresh = false;
-                       p->at(webkit_web_view_get_uri(v));
+                       if (!p->sealed()) p->at(webkit_web_view_get_uri(v));
+                     } else if (p->sealed() && e == WEBKIT_LOAD_FINISHED) {
+                       p->web.tell({p->id, "loaded"}, {});
                      }
                    }),
                    this);
@@ -240,9 +264,13 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
   g_signal_connect(
       view, "create",
       G_CALLBACK(+[](WebKitWebView* from, WebKitNavigationAction* action, Page* p) -> GtkWidget* {
-        if (!webkit_navigation_action_is_user_gesture(action) || p->root->children.size() >= 3)
+        if (p->sealed() || !webkit_navigation_action_is_user_gesture(action) || p->root->children.size() >= 3)
           return nullptr;
         auto child = webkit_web_view_new_with_related_view(from);
+        if (!allow_selection(WEBKIT_WEB_VIEW(child))) {
+          g_object_unref(g_object_ref_sink(child));
+          return nullptr;
+        }
         auto popup = new Page(p->web, p->id, WEBKIT_WEB_VIEW(child), p);
         popup->target = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
         return child;
@@ -250,7 +278,17 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
       this);
   if (!opener) {
     gtk_widget_set_can_focus(GTK_WIDGET(view), FALSE);
-    g_signal_connect(view, "event", G_CALLBACK(+[](GtkWidget* view, GdkEvent* event, Page*) -> gboolean {
+    g_signal_connect(view, "event", G_CALLBACK(+[](GtkWidget* view, GdkEvent* event, Page* p) -> gboolean {
+                       bool press = event->type == GDK_BUTTON_PRESS && event->button.button == 1;
+                       if (event->type == GDK_KEY_PRESS) {
+                         auto at = gdk_event_get_time(event);
+                         press = guint32(p->web.noted - at) >= 86400000;
+                         if (press) p->web.noted = at;
+                       }
+                       if (press) {
+                         p->web.pressed = p->id;
+                         p->web.until = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+                       }
                        if (event->type == GDK_BUTTON_PRESS || event->type == GDK_TOUCH_BEGIN)
                          gtk_widget_set_can_focus(view, TRUE);
                        return FALSE;
@@ -263,6 +301,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
                      this);
     g_signal_connect(view, "focus-out-event",
                      G_CALLBACK(+[](GtkWidget* view, GdkEventFocus*, Page* p) -> gboolean {
+                       if (p->web.pressed == p->id) p->web.pressed = 0;
                        p->escape = 0;
                        p->stopped = true;
                        if (!gtk_window_has_toplevel_focus(GTK_WINDOW(gtk_widget_get_toplevel(view))))
@@ -317,8 +356,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
     g_signal_connect_after(view, "scroll-event",
                            G_CALLBACK(+[](GtkWidget*, GdkEventScroll* event, Page* p) -> gboolean {
                              if (event->time == p->began) p->outside = true;
-                             if (p->outside && gint32(event->time - p->began) >= 0)
-                               return p->scroll(event);
+                             if (p->outside && gint32(event->time - p->began) >= 0) return p->scroll(event);
                              return TRUE;
                            }),
                            this);
@@ -357,6 +395,41 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
 }
 }
 
+GSubprocessLauncher* Web::launcher() {
+  static auto programs = g_subprocess_launcher_new(
+      GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE));
+  return programs;
+}
+
+void Web::prepare() {
+  launcher();
+  for (auto name : {"GST_DEBUG_FILE", "GST_DEBUG_DUMP_DOT_DIR", "GST_PLUGIN_PATH", "GST_PLUGIN_PATH_1_0",
+                    "GST_PLUGIN_SYSTEM_PATH", "GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PRESET_PATH",
+                    "GST_PLUGIN_SCANNER", "GST_INSTALL_PLUGINS_HELPER", "GST_PTP_HELPER", "WEBKIT_EXEC_PATH"})
+    g_unsetenv(name);
+  for (auto name : {"PULSE_CLIENTCONFIG", "XAUTHORITY"}) {
+    auto path = g_getenv(name);
+    if (path && g_file_test(path, G_FILE_TEST_IS_DIR)) return;
+  }
+  auto pulse = g_getenv("PULSE_SERVER");
+  if (pulse && g_str_has_prefix(pulse, "unix:") && g_file_test(pulse + 5, G_FILE_TEST_IS_DIR)) return;
+  auto runtime = g_getenv("XDG_RUNTIME_DIR");
+  if (!runtime || !g_path_is_absolute(runtime)) runtime = g_get_tmp_dir();
+  static auto cache = g_build_filename(runtime, "liquid-web-XXXXXX", nullptr);
+  if (!g_mkdtemp(cache)) return;
+  std::atexit([] {
+    std::error_code error;
+    std::filesystem::remove_all(cache, error);
+    g_free(cache);
+  });
+  g_autofree char* media = g_build_filename(cache, "gstreamer", nullptr);
+  g_autofree char* fonts = g_build_filename(cache, "fontconfig", nullptr);
+  if (g_mkdir(media, 0700) || g_mkdir(fonts, 0700)) return;
+  g_autofree char* registry = g_build_filename(media, "registry.bin", nullptr);
+  prepared = g_setenv("GST_REGISTRY", registry, TRUE) && g_setenv("GST_REGISTRY_1_0", registry, TRUE) &&
+             g_setenv("XDG_CACHE_HOME", cache, TRUE) && !g_strcmp0(g_get_user_cache_dir(), cache);
+}
+
 Web::Web(GtkLayout* layout, std::string rules, Tell tell, guint limit)
     : layout(layout), rules(rules), tell(tell), limit(limit) {}
 
@@ -366,20 +439,7 @@ Web::~Web() {
   for (auto& pair : stores) g_object_unref(pair.second);
 }
 
-WebKitWebContext* Web::context(const std::string& name) {
-  if (!g_uuid_string_is_valid(name.c_str()) || name.find("6C697175-6964-7765-") != 0) return nullptr;
-  if (std::tuple{webkit_get_major_version(), webkit_get_minor_version(), webkit_get_micro_version()} <
-      minimum)
-    return nullptr;
-  if (!sandbox()) return nullptr;
-  if (stores.count(name)) return stores.at(name);
-  g_autofree char* folder =
-      g_build_filename(g_get_home_dir(), ".local/share/liquid/web", name.c_str(), nullptr);
-  if (g_mkdir_with_parents(folder, 0700) || g_chmod(folder, 0700)) return nullptr;
-  g_autofree char* cache = g_build_filename(folder, "cache", nullptr);
-  g_autofree char* cookies = g_build_filename(folder, "cookies.sqlite", nullptr);
-  g_autoptr(WebKitWebsiteDataManager) data =
-      webkit_website_data_manager_new("base-data-directory", folder, "base-cache-directory", cache, nullptr);
+static WebKitWebContext* isolated(WebKitWebsiteDataManager* data, guint limit) {
   webkit_website_data_manager_set_persistent_credential_storage_enabled(data, FALSE);
   auto memory = webkit_memory_pressure_settings_new();
   webkit_memory_pressure_settings_set_memory_limit(memory, limit);
@@ -393,8 +453,6 @@ WebKitWebContext* Web::context(const std::string& name) {
     g_object_unref(context);
     return nullptr;
   }
-  webkit_cookie_manager_set_persistent_storage(webkit_web_context_get_cookie_manager(context), cookies,
-                                               WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
   g_signal_connect(context, "download-started",
                    G_CALLBACK(+[](WebKitWebContext*, WebKitDownload* d, gpointer) {
                      auto view = webkit_download_get_web_view(d);
@@ -403,6 +461,24 @@ WebKitWebContext* Web::context(const std::string& name) {
                      webkit_download_cancel(d);
                    }),
                    nullptr);
+  return context;
+}
+
+WebKitWebContext* Web::context(const std::string& name) {
+  if (!g_uuid_string_is_valid(name.c_str()) || name.find("6C697175-6964-7765-") != 0) return nullptr;
+  if (!sandbox()) return nullptr;
+  if (stores.count(name)) return stores.at(name);
+  g_autofree char* folder =
+      g_build_filename(g_get_home_dir(), ".local/share/liquid/web", name.c_str(), nullptr);
+  if (g_mkdir_with_parents(folder, 0700) || g_chmod(folder, 0700)) return nullptr;
+  g_autofree char* cache = g_build_filename(folder, "cache", nullptr);
+  g_autofree char* cookies = g_build_filename(folder, "cookies.sqlite", nullptr);
+  g_autoptr(WebKitWebsiteDataManager) data =
+      webkit_website_data_manager_new("base-data-directory", folder, "base-cache-directory", cache, nullptr);
+  auto context = isolated(data, limit);
+  if (!context) return nullptr;
+  webkit_cookie_manager_set_persistent_storage(webkit_web_context_get_cookie_manager(context), cookies,
+                                               WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
   return stores[name] = context;
 }
 
@@ -420,9 +496,26 @@ void Web::clear(const std::string& name, Done done) {
       new Done(done));
 }
 
+using Ready = std::function<void(WebKitUserContentFilter*)>;
+
+static void compile_filter(const char* name, GBytes* source, Ready ready) {
+  g_autofree char* dir = g_build_filename(g_get_home_dir(), ".local/share/liquid/filters", nullptr);
+  g_autoptr(WebKitUserContentFilterStore) filters = webkit_user_content_filter_store_new(dir);
+  webkit_user_content_filter_store_save(
+      filters, name, source, nullptr,
+      [](GObject* filters, GAsyncResult* result, gpointer user) {
+        std::unique_ptr<Ready> ready(static_cast<Ready*>(user));
+        auto filter = webkit_user_content_filter_store_save_finish(WEBKIT_USER_CONTENT_FILTER_STORE(filters),
+                                                                   result, nullptr);
+        (*ready)(filter);
+        if (filter) webkit_user_content_filter_unref(filter);
+      },
+      new Ready(ready));
+}
+
 void Web::open(int64_t id, const std::string& name, Done done) {
   auto store = context(name);
-  if (!store || pages.count(id)) {
+  if (id <= 0 || !store || pages.count(id)) {
     auto [major, minor, micro] = minimum;
     g_autofree char* message = g_strdup_printf(
         "Websites here need WebKitGTK %u.%u.%u or later and its process sandbox.", major, minor, micro);
@@ -431,33 +524,40 @@ void Web::open(int64_t id, const std::string& name, Done done) {
   g_autoptr(GMappedFile) mapped = g_mapped_file_new(rules.c_str(), FALSE, nullptr);
   g_autoptr(GBytes) source = mapped ? g_mapped_file_get_bytes(mapped) : nullptr;
   if (!source) return done("The web rules are missing.");
-  g_autofree char* dir = g_build_filename(g_get_home_dir(), ".local/share/liquid/filters", nullptr);
-  g_autoptr(WebKitUserContentFilterStore) filters = webkit_user_content_filter_store_new(dir);
   pages[id] = nullptr;
-  using Ready = std::function<void(WebKitUserContentFilter*)>;
-  auto ready = new Ready([this, id, life = alive, store, done](WebKitUserContentFilter* filter) {
+  compile_filter("web", source, [this, id, life = alive, store, done](WebKitUserContentFilter* filter) {
     if (!*life || !pages.count(id)) return done("Closed.");
     if (!filter) {
       pages.erase(id);
       return done("The web rules failed.");
     }
     auto view = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(store));
+    if (!allow_selection(view)) {
+      pages.erase(id);
+      g_object_unref(g_object_ref_sink(view));
+      return done("Could not isolate this website.");
+    }
     webkit_user_content_manager_add_filter(webkit_web_view_get_user_content_manager(view), filter);
     new Page(*this, id, view);
     pages[id] = view;
     gtk_layout_put(layout, GTK_WIDGET(view), 0, 0);
     done(nullptr);
   });
-  webkit_user_content_filter_store_save(
-      filters, "web", source, nullptr,
-      [](GObject* filters, GAsyncResult* result, gpointer user) {
-        std::unique_ptr<Ready> ready(static_cast<Ready*>(user));
-        auto filter = webkit_user_content_filter_store_save_finish(WEBKIT_USER_CONTENT_FILTER_STORE(filters),
-                                                                   result, nullptr);
-        (*ready)(filter);
-        if (filter) webkit_user_content_filter_unref(filter);
-      },
-      ready);
+}
+
+bool Web::takePress(int64_t id) {
+  if (id >= 0 || pressed != id || g_get_monotonic_time() >= until) return false;
+  pressed = 0;
+  return true;
+}
+
+void Web::loadHtml(int64_t id, const char* html) {
+  if (pressed == id) pressed = 0;
+  auto view = pages.at(id);
+  auto page = static_cast<Page*>(g_object_get_data(G_OBJECT(view), "page"));
+  if (!page->sealed()) return;
+  page->fresh = true;
+  webkit_web_view_load_html(view, html, nullptr);
 }
 
 void Web::close(int64_t id) {
@@ -466,4 +566,146 @@ void Web::close(int64_t id) {
   auto view = found->second;
   pages.erase(found);
   if (view) static_cast<Page*>(g_object_get_data(G_OBJECT(view), "page"))->end();
+}
+
+namespace {
+constexpr char offline[] = R"([{"trigger":{"url-filter":".*"},"action":{"type":"block"}},
+{"trigger":{"url-filter":"^blob:"},"action":{"type":"ignore-previous-rules"}},
+{"trigger":{"url-filter":"^data:"},"action":{"type":"ignore-previous-rules"}},
+{"trigger":{"url-filter":"^about:"},"action":{"type":"ignore-previous-rules"}}])";
+constexpr char encrypted[] = R"([{"trigger":{"url-filter":"^http://"},"action":{"type":"block"}},
+{"trigger":{"url-filter":"^ws://"},"action":{"type":"block"}},
+{"trigger":{"url-filter":"^[a-z]+://localhost/"},"action":{"type":"ignore-previous-rules"}},
+{"trigger":{"url-filter":"^[a-z]+://localhost:[0-9]+/"},"action":{"type":"ignore-previous-rules"}},
+{"trigger":{"url-filter":"^[a-z]+://127\\.0\\.0\\.1/"},"action":{"type":"ignore-previous-rules"}},
+{"trigger":{"url-filter":"^[a-z]+://127\\.0\\.0\\.1:[0-9]+/"},"action":{"type":"ignore-previous-rules"}}])";
+constexpr char policy[] =
+    "default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; "
+    "worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; "
+    "media-src blob: data:; base-uri 'none'; form-action 'none'";
+
+bool dead_proxy(WebKitWebsiteDataManager* data) {
+  g_autoptr(GSocket) socket =
+      g_socket_new(G_SOCKET_FAMILY_IPV4, G_SOCKET_TYPE_STREAM, G_SOCKET_PROTOCOL_TCP, nullptr);
+  g_autoptr(GInetAddress) loopback = g_inet_address_new_loopback(G_SOCKET_FAMILY_IPV4);
+  g_autoptr(GSocketAddress) address = g_inet_socket_address_new(loopback, 0);
+  if (!socket || !g_socket_bind(socket, address, FALSE, nullptr)) return false;
+  g_autoptr(GSocketAddress) held = g_socket_get_local_address(socket, nullptr);
+  if (!held) return false;
+  auto port = g_inet_socket_address_get_port(G_INET_SOCKET_ADDRESS(held));
+  if (!port) return false;
+  auto proxy =
+      webkit_network_proxy_settings_new(("http://127.0.0.1:" + std::to_string(port)).c_str(), nullptr);
+  if (!proxy) return false;
+  webkit_website_data_manager_set_network_proxy_settings(data, WEBKIT_NETWORK_PROXY_MODE_CUSTOM, proxy);
+  webkit_network_proxy_settings_free(proxy);
+  g_object_set_data_full(G_OBJECT(data), "proxy", g_steal_pointer(&socket), g_object_unref);
+  return true;
+}
+
+void Page::said(WebKitUserContentManager*, WebKitJavascriptResult* result, Page* p) {
+  auto value = webkit_javascript_result_get_js_value(result);
+  if (!jsc_value_is_string(value)) return;
+  g_autoptr(GBytes) bytes = jsc_value_to_string_as_bytes(value);
+  gsize size;
+  auto text = static_cast<const char*>(g_bytes_get_data(bytes, &size));
+  constexpr size_t limit = 16 * 1024 * 1024;
+  size_t units = size;
+  if (size > limit && size <= limit * 3) {
+    units = 0;
+    for (size_t i = 0; i < size && units <= limit; ++i) {
+      auto c = static_cast<unsigned char>(text[i]);
+      if ((c & 0xc0) != 0x80) units += c >= 0xf0 ? 2 : 1;
+    }
+  }
+  if (units > limit) {
+    p->web.tell({p->id, "gone", "", "preview-too-large"}, {});
+    webkit_web_view_terminate_web_process(p->view);
+    return;
+  }
+  if (size && !g_utf8_validate(text, size, nullptr)) return;
+  p->web.tell({p->id, "said", size ? std::string(text, size) : ""}, {});
+}
+
+WebKitWebView* make_page(guint limit, bool network, bool scripts, const std::string& channel,
+                         WebKitUserContentFilter* filter) {
+  bool proxy = !network;
+  const char* csp = network ? nullptr : policy;
+#ifdef LIQUID_WEB_TEST
+#ifdef NDEBUG
+#error Test settings cannot be enabled in release builds
+#endif
+  std::string test = g_getenv("LIQUID_WEB_TEST");
+  if (test == "policy" || test == "filter") proxy = false;
+  if (test == "proxy" || test == "filter") csp = nullptr;
+  if (test == "proxy" || test == "policy") filter = nullptr;
+#endif
+  g_autoptr(WebKitWebsiteDataManager) data = webkit_website_data_manager_new_ephemeral();
+  if (!data || (proxy && !dead_proxy(data))) return nullptr;
+  g_autoptr(WebKitWebContext) context = isolated(data, limit);
+  if (!context || !webkit_web_context_is_ephemeral(context)) return nullptr;
+  g_autoptr(WebKitSettings) settings = webkit_settings_new();
+  webkit_settings_set_enable_webrtc(settings, FALSE);
+  webkit_settings_set_enable_media_stream(settings, FALSE);
+  webkit_settings_set_enable_javascript_markup(settings, scripts);
+  if (webkit_settings_get_enable_webrtc(settings) || webkit_settings_get_enable_media_stream(settings) ||
+      webkit_settings_get_enable_javascript_markup(settings) != scripts)
+    return nullptr;
+  g_autoptr(WebKitUserContentManager) manager = webkit_user_content_manager_new();
+  if (filter) webkit_user_content_manager_add_filter(manager, filter);
+  if (!channel.empty()) {
+    if (!webkit_user_content_manager_register_script_message_handler(manager, channel.c_str()))
+      return nullptr;
+    auto bind = "window." + channel + "=window.webkit.messageHandlers." + channel;
+    auto script = webkit_user_script_new(bind.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
+    if (!script) return nullptr;
+    webkit_user_content_manager_add_script(manager, script);
+    webkit_user_script_unref(script);
+  }
+  auto view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "settings", settings,
+                                           "user-content-manager", manager, "default-content-security-policy",
+                                           csp, nullptr));
+  if (!allow_selection(view) || !webkit_web_view_is_ephemeral(view) ||
+      (csp && g_strcmp0(webkit_web_view_get_default_content_security_policy(view), csp))) {
+    g_object_ref_sink(view);
+    gtk_widget_destroy(GTK_WIDGET(view));
+    g_object_unref(view);
+    return nullptr;
+  }
+  return view;
+}
+}
+
+void Web::sealed(int64_t id, bool network, bool scripts, std::string channel, Done done) {
+  if (!GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default())) return done("wayland");
+  if (g_file_test("/run/.containerenv", G_FILE_TEST_EXISTS) || g_getenv("SNAP") || g_getenv("FLATPAK_ID") ||
+      !sandbox())
+    return done(
+        "This preview needs WebKitGTK 2.52.6 or later with its process sandbox outside Snap and Flatpak.");
+  if (id >= 0 || pages.count(id) ||
+      (network ? channel != "LiquidRenderSize"
+               : !channel.empty() && channel != "LiquidPreview" && channel != "LiquidPageFailure"))
+    return done("Invalid preview.");
+  const char* rules = network ? encrypted : offline;
+  g_autoptr(GBytes) source = g_bytes_new_static(rules, strlen(rules));
+  pages[id] = nullptr;
+  compile_filter(network ? "encrypted" : "offline", source,
+                 [this, id, life = alive, done, network, scripts, channel](WebKitUserContentFilter* filter) {
+                   if (!*life || !pages.count(id)) return done("Closed.");
+                   auto view = filter ? make_page(limit, network, scripts, channel, filter) : nullptr;
+                   if (!view) {
+                     pages.erase(id);
+                     return done("Could not isolate this preview.");
+                   }
+                   auto page = new Page(*this, id, view);
+                   page->frames = scripts && (channel.empty() || channel == "LiquidPreview");
+                   if (!channel.empty())
+                     g_signal_connect(webkit_web_view_get_user_content_manager(view),
+                                      ("script-message-received::" + channel).c_str(), G_CALLBACK(Page::said),
+                                      page);
+                   pages[id] = view;
+                   gtk_layout_put(layout, GTK_WIDGET(view), 0, 0);
+                   done(nullptr);
+                 });
 }

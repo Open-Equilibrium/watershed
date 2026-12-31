@@ -18,10 +18,20 @@ struct Event {
 
 using Tell = std::function<void(const Event&, Answer)>;
 
+bool allow_selection(WebKitWebView* view);
+
 struct Web {
+  static void prepare();
+  static GSubprocessLauncher* launcher();
   Web(GtkLayout* layout, std::string rules, Tell tell, guint limit = 2048);
   ~Web();
   void open(int64_t id, const std::string& store, Done done);
+  void sealed(int64_t id, bool network, bool scripts, std::string channel, Done done);
+  int64_t pressed = 0;
+  gint64 until = 0;
+  guint32 noted = 0;
+  bool takePress(int64_t id);
+  void loadHtml(int64_t id, const char* html);
   void clear(const std::string& store, Done done);
   void close(int64_t id);
   std::map<int64_t, WebKitWebView*> pages;

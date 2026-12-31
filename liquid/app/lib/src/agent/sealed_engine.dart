@@ -16,8 +16,38 @@ const mostToldAtOnce = 16 * 1024 * 1024;
 
 EngineMessage? heard(String said) {
   if (said.length > mostToldAtOnce) return null;
-  final message = jsonDecode(said) as EngineMessage;
-  return message['type'] == 'oversized' ? null : message;
+  try {
+    final message = jsonDecode(said);
+    return message is EngineMessage &&
+            message['type'] is String &&
+            message['type'] != 'oversized'
+        ? message
+        : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+const viewerPolicy =
+    'worker-src blob:; img-src blob: data:; font-src blob: data:; '
+    "style-src 'unsafe-inline'; ";
+const viewerScripts = " blob: 'wasm-unsafe-eval'";
+
+Future<void> answerPart(
+  SealedEngine? engine,
+  String path,
+  String? asset,
+) async {
+  String? content;
+  if (asset != null) {
+    try {
+      final data = await rootBundle.load(asset);
+      content = base64Encode(Uint8List.sublistView(data));
+    } on FlutterError {
+      content = null;
+    }
+  }
+  engine?.call('part', [path, content]);
 }
 
 abstract interface class SealedEngine() {
@@ -117,7 +147,10 @@ class _WebKitEngine(
           },
           onWebResourceError: (error) {
             if (!_closed && error.errorType == .webContentProcessTerminated) {
-              onGone('');
+              onGone(switch (error.description) {
+                'wayland' || 'preview-too-large' => error.description,
+                _ => '',
+              });
             }
           },
         ),

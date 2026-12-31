@@ -17,7 +17,7 @@ Architecture: amd64
 Maintainer: Watershed contributors <https://github.com/Open-Equilibrium/watershed>
 Installed-Size: {size}
 Depends: libc6 (>= {glibc}), libstdc++6, libgtk-3-0, libwebkit2gtk-4.1-0, libenchant-2-2, bubblewrap, libepoxy0, libfontconfig1, libegl1, libgles2, xdg-utils
-Recommends: gnome-keyring | libpam-kwallet5
+Recommends: gnome-keyring | libpam-kwallet5, fonts-liberation
 Section: utils
 Priority: optional
 Homepage: https://github.com/Open-Equilibrium/watershed

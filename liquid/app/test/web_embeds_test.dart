@@ -8,7 +8,7 @@ import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/workspace/web/web_linux.dart';
+import 'package:liquid/src/web_linux.dart';
 import 'package:liquid/src/workspace/web/web_embed_view.dart';
 import 'package:liquid/src/workspace/web/web_embeds.dart';
 import 'package:liquid/src/workspace/web/web_engine.dart';

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../rust/api/section.dart' show BridgeSectionEdit;
 import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
+import '../whiteboard/drawn_images.dart';
 import '../menu.dart';
 import 'follow.dart';
 import 'comments.dart';
@@ -301,6 +302,7 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   void releaseBoard(BridgeView view) {
+    if (_disposed) return;
     final held = _boards[view.id];
     if (held == null) return;
     final (board, users) = held;
@@ -308,7 +310,17 @@ class PageViews(final WorkspaceState state, final String page)
       _boards[view.id] = (board, users - 1);
     } else {
       _boards.remove(view.id);
-      board.dispose();
+      final pages = board.pages;
+      if (pages == null || pages.attachment == null) {
+        board.dispose();
+        return;
+      }
+      pages.pause();
+      _boards[view.id] = (board, 0);
+      var left = DrawnImages.kept;
+      for (final (idle, count) in _boards.values.toList().reversed) {
+        if (count == 0) left -= idle.pages!.keepPictures(left);
+      }
     }
   }
 

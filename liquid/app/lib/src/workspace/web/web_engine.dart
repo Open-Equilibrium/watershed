@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'web_linux.dart';
+import '../../web_linux.dart';
 
 typedef WebAnswer = Future<Object?> Function(
   String what,

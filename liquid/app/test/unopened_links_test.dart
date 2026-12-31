@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/reveal_file.dart';
+import 'package:liquid/src/system_open.dart' show systemOpen;
 import 'package:liquid/src/workspace/section/section_links.dart';
 
 import 'chat_kit.dart';
@@ -12,6 +13,22 @@ void main() {
   const url = 'https://example.com/';
 
   if (Platform.isLinux) {
+    test('links and files use the same desktop launcher', () async {
+      const channel = MethodChannel('liquid/window');
+      final messenger =
+          TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+      final targets = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'open');
+        targets.add(call.arguments);
+        return [3, 'no handler'];
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      expect((await systemOpen(url)).exitCode, 3);
+      expect(await runOpener(('xdg-open', ['/a file'])), 'no handler');
+      expect(targets, [url, '/a file']);
+    });
+
     test(
       'a link that no program opens is told, one that opens is not',
       () async {

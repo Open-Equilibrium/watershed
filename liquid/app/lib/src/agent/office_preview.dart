@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,9 +16,6 @@ import 'sealed_preview.dart';
 
 const _engineLimit = Duration(seconds: 40);
 const _officeBytes = 50 * 1024 * 1024;
-const _policy =
-    'worker-src blob:; img-src blob: data:; font-src blob: data:; '
-    "style-src 'unsafe-inline'; ";
 const _scripts = [
   'unpack',
   'crypt',
@@ -74,8 +70,8 @@ class _OfficePreviewState()
           'look': look,
         },
         bytes: file.bytes,
-        scriptSources: " blob: 'wasm-unsafe-eval'",
-        policy: _policy,
+        scriptSources: viewerScripts,
+        policy: viewerPolicy,
         style: await previewPart('office.css'),
       ),
     );
@@ -87,16 +83,7 @@ class _OfficePreviewState()
         : _sharedParts.contains(path)
         ? 'assets/$path'
         : null;
-    String? content;
-    if (asset != null) {
-      try {
-        final data = await rootBundle.load(asset);
-        content = base64Encode(Uint8List.sublistView(data));
-      } on FlutterError {
-        content = null;
-      }
-    }
-    engine?.call('part', [path, content]);
+    await answerPart(engine, path, asset);
   }
 
   Future<void> _copy(String text) async {

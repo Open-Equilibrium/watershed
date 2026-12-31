@@ -1,6 +1,8 @@
 #include "../runner/web.h"
 
 #include <algorithm>
+#include <regex>
+#include <sstream>
 #include <vector>
 
 static std::vector<std::string> events, requests;
@@ -80,10 +82,10 @@ static WebKitWebView* open(Web& web, int id, const char* name, const char* path)
   return page;
 }
 
-static std::string script(WebKitWebView* page, const char* code) {
+static std::string script(WebKitWebView* page, const std::string& code) {
   std::string answer;
   webkit_web_view_evaluate_javascript(
-      page, code, -1, nullptr, nullptr, nullptr,
+      page, code.c_str(), -1, nullptr, nullptr, nullptr,
       [](GObject* object, GAsyncResult* result, gpointer user) {
         g_autoptr(GError) error = nullptr;
         g_autoptr(JSCValue) value =
@@ -112,7 +114,9 @@ static std::vector<GtkWidget*> windows(GtkWidget* parent) {
 
 static void key(WebKitWebView* page, guint value, guint state = 0) {
   auto widget = GTK_WIDGET(page);
+  static guint32 time = 0;
   auto event = gdk_event_new(GDK_KEY_PRESS);
+  event->key.time = ++time;
   event->key.window = GDK_WINDOW(g_object_ref(gtk_widget_get_window(widget)));
   event->key.keyval = value;
   event->key.state = state;
@@ -123,12 +127,33 @@ static void key(WebKitWebView* page, guint value, guint state = 0) {
   gdk_event_free(event);
 }
 
+#include "sealed.h"
+#include "desktop.h"
+
 int main(int argc, char** argv) {
+  Web::prepare();
+  if (!strcmp(argv[2], "environment")) {
+    g_autoptr(GSubprocess) child = g_subprocess_launcher_spawn(Web::launcher(), nullptr, "/bin/sh", "-ec",
+                                                               R"(test "$XDG_CACHE_HOME" = "$HOME/cache"
+           test "$GST_REGISTRY" = "$HOME/registry"
+           test "${GST_REGISTRY_1_0-unset}" = unset
+           test "${GST_DEBUG_FILE-unset}" = ""
+           test "$GST_PLUGIN_PATH" = "$HOME/plugins")",
+                                                               nullptr);
+    g_assert(child && g_subprocess_wait_check(child, nullptr, nullptr));
+    return 0;
+  }
   gtk_init(&argc, &argv);
   auto server = soup_server_new(nullptr, nullptr);
   soup_server_add_handler(server, nullptr, serve, nullptr, nullptr);
   g_assert(soup_server_listen_local(server, 0, SOUP_SERVER_LISTEN_IPV4_ONLY, nullptr));
   base = g_uri_to_string((GUri*)soup_server_get_uris(server)->data);
+  if (!strcmp(argv[2], "render")) {
+    g_autoptr(GInetAddress) other = g_inet_address_new_from_string("127.0.0.2");
+    g_autoptr(GSocketAddress) address =
+        g_inet_socket_address_new(other, std::stoi(base.substr(base.rfind(':') + 1)));
+    g_assert(soup_server_listen(server, address, static_cast<SoupServerListenOptions>(0), nullptr));
+  }
   auto window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   auto layout = GTK_LAYOUT(gtk_layout_new(nullptr, nullptr));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(layout));
@@ -139,6 +164,13 @@ int main(int argc, char** argv) {
   web.flutter = GTK_WIDGET(layout);
   gtk_widget_set_can_focus(web.flutter, TRUE);
   std::string test = argv[2];
+  if (test != "memory" && test != "navigation" && test != "keys" && test != "stores" && test != "windows") {
+    if (test == "mounts" || test == "media" || test == "primary")
+      desktop(web, test);
+    else
+      check_sealed(web, test);
+    return 0;
+  }
   if (test == "memory") {
     Web small(layout, argv[1], tell, 1);
     open(small, 6, "6C697175-6964-7765-abcd-0123456789ad", "memory");
@@ -308,10 +340,17 @@ int main(int argc, char** argv) {
     key(page, value, state);
     g_assert_cmpuint(received, ==, value);
     g_assert(gtk_widget_has_focus(web.flutter));
-    g_assert(!saw("left "));
+    g_assert(!saw("left ") && !web.pressed);
   }
   gtk_widget_set_can_focus(GTK_WIDGET(page), TRUE);
   gtk_widget_grab_focus(GTK_WIDGET(page));
+  script(page, "var before=onkeydown;onkeydown=null;0");
+  key(page, GDK_KEY_b);
+  g_assert(web.pressed);
+  web.pressed = 0;
+  WAIT(received == GDK_KEY_b);
+  g_assert(!web.pressed);
+  script(page, "onkeydown=before;0");
   events.clear();
   key(page, GDK_KEY_Escape);
   WAIT(!g_strcmp0(webkit_web_view_get_title(page), "Escape"));

@@ -9,7 +9,6 @@ import '../choice_rows.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
-import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -18,7 +17,7 @@ import 'preview_failure.dart';
 
 Widget unavailableFilePreview(BuildContext context, [Object? error]) => Center(
   child: Text(
-    error is PdfUnsupported ? noPdfOnLinux : 'Unable to load file preview.',
+    error is PdfUnreadable ? error.message : 'Unable to load file preview.',
     style: TextStyle(color: context.ws.textMuted),
   ),
 );
@@ -180,79 +179,137 @@ const _barPadding = EdgeInsets.symmetric(
   vertical: WsMetrics.space2,
 );
 
-class const PdfPreview({super.key, required final Uint8List bytes})
-    extends StatefulWidget {
+class const PdfPreview({
+  super.key,
+  required final Uint8List bytes,
+  final Widget Function(String)? sourceCard,
+}) extends StatefulWidget {
   @override
   State<PdfPreview> createState() => _PdfPreviewState();
 }
 
 class _PdfPreviewState() extends State<PdfPreview> {
-  late final Future<PdfPages> _pages = PdfPages.open(widget.bytes);
+  final _opening = PdfOpening();
+  PdfPages? _pdf;
+  String? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_open());
+  }
+
+  Future<void> _open() async {
+    try {
+      final pdf = await _opening.open(() => widget.bytes);
+      if (!mounted) {
+        await pdf.close();
+        return;
+      }
+      pdf.onFailure = _failed;
+      setState(() => _pdf = pdf);
+    } on Object catch (error) {
+      _failed(error is PdfUnreadable ? error : const PdfUnreadable());
+    }
+  }
+
+  void _failed(PdfUnreadable error) {
+    if (!mounted) return;
+    unawaited(_pdf?.close());
+    setState(() {
+      _pdf = null;
+      _failure = error.message;
+    });
+  }
 
   @override
   void dispose() {
-    _pages.then((pages) => pages.close()).ignore();
+    _opening.cancel();
+    unawaited(_pdf?.close());
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<PdfPages>(
-    future: _pages,
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return unavailableFilePreview(context, snapshot.error);
-      }
-      final pages = snapshot.data;
-      if (pages == null) return const Center(child: LoadingRow());
-      return ListView.builder(
-        padding: const .all(WsMetrics.space3),
-        itemCount: pages.sizes.length,
-        itemBuilder: (context, index) =>
-            _PdfPageImage(pages: pages, index: index),
+  Widget build(BuildContext context) {
+    final source = widget.sourceCard;
+    if (_failure case final message?) {
+      return Align(
+        alignment: source == null ? .center : .topStart,
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            source?.call(message) ?? Text(message),
+            SecondaryButton(
+              label: 'Retry',
+              onPressed: () {
+                setState(() => _failure = null);
+                unawaited(_open());
+              },
+            ),
+          ],
+        ),
       );
-    },
-  );
+    }
+    final pdf = _pdf;
+    if (pdf == null) return const Center(child: LoadingRow());
+    return ListView.builder(
+      key: source == null ? null : const Key('source pdf'),
+      padding: source == null ? const .all(WsMetrics.space3) : null,
+      itemCount: pdf.sizes.length,
+      itemBuilder: (context, index) => Padding(
+        padding: const .only(bottom: WsMetrics.space3),
+        child: AspectRatio(
+          aspectRatio: pdf.sizes[index].aspectRatio,
+          child: _PdfPageImage(
+            pages: pdf,
+            index: index,
+            width: source == null ? 900 : 1400,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class const _PdfPageImage({
   required final PdfPages pages,
   required final int index,
+  required final int width,
 }) extends StatefulWidget {
   @override
   State<_PdfPageImage> createState() => _PdfPageImageState();
 }
 
 class _PdfPageImageState() extends State<_PdfPageImage> {
-  static const _renderWidth = 900;
+  late Future<ui.Image> _image = _render();
 
-  late final Future<ui.Image> _image = widget.pages.render(
-    widget.index,
-    _renderWidth,
-  );
+  Future<ui.Image> _render() => widget.pages.render(widget.index, widget.width);
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const .only(bottom: WsMetrics.space3),
-    child: FutureBuilder<ui.Image>(
-      future: _image,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return unavailableFilePreview(context);
-        final image = snapshot.data;
-        if (image == null) {
-          return const SizedBox(
-            height: 120,
-            child: Center(child: LoadingRow()),
-          );
-        }
-        return SizedBox(
-          width: .infinity,
-          child: RawImage(
-            key: const Key('file pdf page'),
-            image: image,
-            fit: .contain,
+  void dispose() {
+    _image.then((image) => image.dispose()).ignore();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ui.Image>(
+    future: _image,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Center(
+          child: SecondaryButton(
+            label: 'Could not draw this page. Retry',
+            onPressed: () => setState(() => _image = _render()),
           ),
         );
-      },
-    ),
+      }
+      final image = snapshot.data;
+      if (image == null) return ColoredBox(color: context.ws.subtle);
+      return RawImage(
+        key: const Key('file pdf page'),
+        image: image,
+        fit: .contain,
+      );
+    },
   );
 }

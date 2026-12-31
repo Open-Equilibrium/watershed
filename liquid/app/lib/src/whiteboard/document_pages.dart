@@ -9,21 +9,23 @@ import '../workspace/pdf_pages.dart';
 import 'drawn_images.dart';
 
 class DocumentPages {
-  DocumentPages.pdf(PdfPages this._pdf, {required this.onDrawn})
-    : _image = null,
-      sheets = layout(_pdf.sizes);
+  DocumentPages.pdf(this.attachment, this.sheets, {required this.onDrawn})
+    : _image = null;
 
   DocumentPages.image(ui.Image image, {required this.onDrawn})
-    : _pdf = null,
+    : attachment = null,
       _image = image,
       sheets = [
         .fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
       ];
 
-  final PdfPages? _pdf;
+  final String? attachment;
+  PdfPages? _pdf;
   final ui.Image? _image;
 
   final VoidCallback onDrawn;
+  VoidCallback? _onFailed;
+  final _failed = <int>{};
 
   final List<Rect> sheets;
 
@@ -34,7 +36,7 @@ class DocumentPages {
   String selectedText = '';
   var _selection = 0;
 
-  bool get hasText => _pdf != null && !_pdf.pageByPage;
+  bool get hasText => _pdf?.pageByPage == false;
 
   static const gap = 16.0;
 
@@ -58,8 +60,39 @@ class DocumentPages {
   late final _drawn = DrawnImages<int>(
     draw: (index, width) => _pdf!.render(index, width),
     onDrawn: onDrawn,
+    onFailed: (index) {
+      _failed.add(index);
+      _onFailed?.call();
+      onDrawn();
+    },
   );
   var _closed = false;
+
+  void attach(PdfPages pdf, VoidCallback onFailed) {
+    if (_pdf != null) pause();
+    _pdf = pdf;
+    _onFailed = onFailed;
+    onDrawn();
+  }
+
+  void pause() {
+    _drawn.pause();
+    _pdf?.close().ignore();
+    _pdf = null;
+    _onFailed = null;
+    _failed.clear();
+    _selection++;
+    selected = marks = const [];
+    selectedText = '';
+  }
+
+  int keepPictures(int limit) => _drawn.trim(limit);
+
+  void retry() {
+    _failed.forEach(_drawn.retry);
+    _failed.clear();
+    onDrawn();
+  }
 
   void paint(Canvas canvas, Rect view, double pixelsPerPoint) {
     final paper = Paint()..color = const Color(0xFFFFFFFF);
@@ -82,6 +115,21 @@ class DocumentPages {
       canvas
         ..drawRect(sheet, paper)
         ..drawRect(sheet, edge);
+      if (_failed.contains(index)) {
+        final message = TextPainter(
+          text: TextSpan(
+            text: 'Could not draw this page.',
+            style: TextStyle(
+              color: const Color(0xFF333333),
+              fontSize: sheet.width / 24,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        message.paint(canvas, sheet.center - message.size.center(Offset.zero));
+        message.dispose();
+        continue;
+      }
       final tallest = (4096 * sheet.width / sheet.height).floor();
       final wanted = math.max(
         1,
@@ -90,7 +138,7 @@ class DocumentPages {
           tallest,
         ),
       );
-      if (_drawn.shown(index, wanted) case final image?) {
+      if (_drawn.shown(index, _pdf == null ? null : wanted) case final image?) {
         canvas.drawImageRect(
           image,
           .fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
@@ -127,11 +175,17 @@ class DocumentPages {
     final index = nearest(sheets, from);
     final sheet = sheets[index];
     final box = pdf.boxes[index];
-    final text = await pdf.select(
-      index,
-      box.toPdf(from - sheet.topLeft),
-      box.toPdf(to - sheet.topLeft),
-    );
+    final PdfText text;
+    try {
+      text = await pdf.select(
+        index,
+        box.toPdf(from - sheet.topLeft),
+        box.toPdf(to - sheet.topLeft),
+      );
+    } on PdfUnreadable {
+      if (!_closed && token == _selection) clearSelection();
+      return;
+    }
     if (_closed || token != _selection) return;
     selected = [
       for (final rect in text.rects) shownRect(box, rect).shift(sheet.topLeft),

@@ -29,11 +29,12 @@ const lock = join(office, "../../../viewers.lock");
 const INPUTS = ["../../../viewers.lock", "../../../../scripts/install-viewers.mjs"];
 const LEFT_OUT = "NotoSerifSC-Regular.otf.zst";
 const DIAGRAMS = "../previews/pele.js";
+const PDF = "../previews/pdf.pack";
 const INVENTORY = "engine/installed.txt";
 const packs = Object.keys(KINDS).map(kind => `engine/${kind}.pack`);
 const digest = content => createHash("sha256").update(content).digest("hex");
 const digestOf = path => digest(readFileSync(join(office, path)));
-const GENERATED = /^(?:engine\/\w+\.pack|fonts\/[\w.-]+\.zst|\.\.\/previews\/pele\.js)$/;
+const GENERATED = /^(?:engine\/\w+\.pack|fonts\/[\w.-]+\.zst|\.\.\/previews\/(?:pele\.js|pdf\.pack))$/;
 
 function inventoried() {
   try {
@@ -46,7 +47,7 @@ function inventoried() {
 function installed() {
   const held = inventoried();
   try {
-    return [...INPUTS, ...packs, DIAGRAMS].every(path => held.has(path)) && [...held].every(([path, sum]) => sum === digestOf(path));
+    return [...INPUTS, ...packs, DIAGRAMS, PDF].every(path => held.has(path)) && [...held].every(([path, sum]) => sum === digestOf(path));
   } catch {
     return false;
   }
@@ -93,6 +94,10 @@ function pack({ roots, binaries }) {
     visit(names[SCOPE + root]);
   }
   for (const path of [...binaries, "fonts/dist/decoder/fontpack.wasm"]) files.set(path, readFileSync(folder(path)));
+  return compress(names, files);
+}
+
+function compress(names, files) {
   const list = JSON.stringify({ names, files: [...files].map(([path, content]) => [path, content.length]) });
   return gzipSync(Buffer.concat([Buffer.from(list + "\n"), ...files.values()]), { level: 9 });
 }
@@ -103,6 +108,13 @@ for (const name of ["fonts", "fonts-latin", "fonts-cjk"]) {
     if (file.endsWith(".zst") && file !== LEFT_OUT) outputs.set(`fonts/${file}`, readFileSync(join(folder(name), "assets", file)));
   }
 }
+const pdf = folder("pdfjs-dist");
+const pdfFiles = [
+  "build/pdf.min.mjs", "build/pdf.worker.min.mjs", "wasm/jbig2.wasm", "wasm/openjpeg.wasm", "wasm/qcms_bg.wasm",
+  ...readdirSync(join(pdf, "cmaps")).filter(file => file.endsWith(".bcmap")).map(file => `cmaps/${file}`),
+  ...readdirSync(join(pdf, "standard_fonts")).filter(file => file.endsWith(".pfb")).map(file => `standard_fonts/${file}`),
+];
+outputs.set(PDF, compress({}, new Map(pdfFiles.map(file => [file, readFileSync(join(pdf, file))]))));
 outputs.set(DIAGRAMS, readFileSync(folder("pele/dist/pele.global.js")));
 if (!installed()) {
   for (const path of [INVENTORY, ...outputs.keys()]) mkdirSync(dirname(join(office, path)), { recursive: true });
