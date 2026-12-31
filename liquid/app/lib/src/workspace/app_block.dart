@@ -179,6 +179,6 @@ class _AppBlockState() extends State<AppBlock> {
 
   Widget _body() {
     if (_app.error case final error?) return AppErrorView(message: error);
-    return CssView(app: _app);
+    return CssView(app: _app, loading: const LoadingRow());
   }
 }

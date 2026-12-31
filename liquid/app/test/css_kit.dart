@@ -204,6 +204,7 @@ final class CssKit(
 
   Future<void> place(
     Brightness brightness, {
+    Widget? loading,
     bool shown = true,
     double width = 200,
   }) => tester.pumpWidget(
@@ -230,7 +231,7 @@ final class CssKit(
                       listenable: app,
                       builder: (_, _) => switch (app.error) {
                         final error? => Text(error, key: const Key('refused')),
-                        null => CssView(app: app),
+                        null => CssView(app: app, loading: loading),
                       },
                     ),
                     const SizedBox(height: 40),
