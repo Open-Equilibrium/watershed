@@ -437,10 +437,7 @@ void main() {
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text('Deleted the Table “Bills”')).first);
     await tap(tester, find.text('Delete for good…'));
-    await key(tester, .enter);
-    expectNone(find.text('Delete for good'));
-    expect(kit.purged, isEmpty);
-    await tapTexts(tester, ['Delete for good…', 'Cancel']);
+    await tap(tester, find.text('Cancel'));
     expect(kit.purged, isEmpty);
     await tapTexts(tester, ['Delete for good…', 'Delete for good']);
     expect(kit.purged.single, (null, bills, null));

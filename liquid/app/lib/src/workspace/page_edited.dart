@@ -193,25 +193,28 @@ class _PageEditedState() extends State<PageEdited> {
           ),
         ],
       ),
-      child: InkWell(
-        onTap: () => unawaited(_details()),
-        child: Text.rich(
-          key: const Key('page edited'),
-          TextSpan(
-            text: 'Edited ${editedWhen(last.at.toInt())} by ',
-            children: [
-              TextSpan(
-                children: addressedSpans(context, last.name ?? name),
-                style: TextStyle(
-                  color: color,
-                  fontWeight: WsMetrics.fwSemibold,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: () => unawaited(_details()),
+          child: Text.rich(
+            key: const Key('page edited'),
+            TextSpan(
+              text: 'Edited ${editedWhen(last.at.toInt())} by ',
+              children: [
+                TextSpan(
+                  children: addressedSpans(context, last.name ?? name),
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: WsMetrics.fwSemibold,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+            maxLines: 1,
+            overflow: .ellipsis,
+            style: _lineOf(context),
           ),
-          maxLines: 1,
-          overflow: .ellipsis,
-          style: _lineOf(context),
         ),
       ),
     );
