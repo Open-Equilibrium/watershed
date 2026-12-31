@@ -320,13 +320,11 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
                   onClose: widget.onClose,
                 ),
                 Expanded(
-                  child: Row(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      Expanded(child: _shown(context)),
-                      VerticalDivider(width: 1, color: ws.border),
-                      SizedBox(width: 300, child: _list(context)),
-                    ],
+                  child: ListWithDetail(
+                    width: 300,
+                    list: _list(context),
+                    detail: _shown(context),
+                    listLast: true,
                   ),
                 ),
               ],
@@ -375,6 +373,8 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
                                 '${_marks!.leaving == 1 ? 'Block' : 'Blocks'} '
                                 'added since',
                         ].join(' · '),
+                  maxLines: 2,
+                  overflow: .ellipsis,
                   style: compactStyle(ws.textMuted),
                 ),
               ),

@@ -374,6 +374,32 @@ void main() {
     expect(kit.texts, ['May']);
   });
 
+  for (final (dialog, beside) in [
+    ('page history', 'Restore version'),
+    ('history', 'Revert…'),
+  ]) {
+    testWidgets('in the smallest window the $dialog has its list above what '
+        'is chosen', (tester) async {
+      final kit = CoreKit();
+      await kit.twoVersions(tester);
+      await tester.binding.setSurfaceSize(const Size(400, 360));
+      await tester.pumpAndSettle();
+      if (dialog == 'history') {
+        await tap(tester, find.byTooltip('Show sidebar'));
+        await tap(tester, find.text('History'));
+      } else {
+        await tap(tester, find.byTooltip('Page history'));
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      final shown = tester.getRect(find.byKey(Key(dialog)));
+      final action = tester.getRect(find.textContaining(beside).last);
+      expect(shown.contains(action.topLeft), isTrue);
+      expect(shown.contains(action.bottomRight), isTrue);
+      expect(action.top, greaterThan(shown.center.dy - 60));
+    });
+  }
+
   testWidgets('a version that cannot be shown says why in place of the one '
       'before, and one no longer chosen says nothing', (tester) async {
     final kit = CoreKit();
