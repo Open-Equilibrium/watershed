@@ -88,7 +88,12 @@ final class TextInk(final TextShaper shaper) {
             }
             final even = at + _level(text, part);
             _ruled(canvas, even, text, part, rules, open, through: false);
-            _words(canvas, even, part, pieces, styleOf(text, part));
+            final style = styleOf(text, part);
+            _words(canvas, even, part, pieces, style);
+            final mark = style.str('text-emphasis-style', 'none');
+            if (mark != 'none') {
+              _emphasis(canvas, even, part, pieces, style, mark);
+            }
             _ruled(canvas, even, text, part, rules, open, through: true);
           });
         case AtomicPart() || SpotPart():
@@ -326,6 +331,62 @@ final class TextInk(final TextShaper shaper) {
     final first = style.list('paint-order').firstOrNull == 'stroke';
     draw(stroked: first);
     draw(stroked: !first);
+  }
+
+  void _emphasis(
+    Canvas canvas,
+    Offset at,
+    TextPart part,
+    List<Piece> pieces,
+    CssStyle style,
+    String mark,
+  ) {
+    final words = part.text(pieces);
+    final shaped = shaper.shape(
+      words,
+      style,
+      spread: part.spread,
+      rtl: part.rtl,
+    );
+    final x =
+        at.dx +
+        part.rect.left +
+        part.before +
+        _lost(part, shaped) -
+        shaped.lead;
+    final size = style.fontSize;
+    final y = at.dy + part.baseline - shaped.ascent - size * .2;
+    final paint = Paint()
+      ..color = colourOf(style.map['text-emphasis-color']) ?? style.colour;
+    if (mark.startsWith('open')) {
+      paint
+        ..style = .stroke
+        ..strokeWidth = size / 22;
+    }
+    final sesame =
+        mark.endsWith('sesame') ||
+        style.vertical && (mark == 'filled' || mark == 'open');
+    final diameter = size * (mark.endsWith('dot') ? .2 : .32);
+    for (final glyph in shaped.glyphs(words)) {
+      final center = Offset(x + (glyph.left + glyph.right) / 2, y);
+      if (sesame) {
+        canvas
+          ..save()
+          ..translate(center.dx, center.dy)
+          ..rotate(-math.pi / 4)
+          ..drawOval(
+            Rect.fromCenter(
+              center: .zero,
+              width: diameter * .5,
+              height: diameter,
+            ),
+            paint,
+          )
+          ..restore();
+      } else {
+        canvas.drawCircle(center, diameter / 2, paint);
+      }
+    }
   }
 
   static double _lost(TextPart part, Shaped shaped) {

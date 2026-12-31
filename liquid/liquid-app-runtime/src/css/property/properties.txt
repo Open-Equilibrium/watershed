@@ -414,7 +414,7 @@ offset-distance | - | ignored
 offset-rotate | - | ignored
 offset-anchor | - | ignored
 offset-position | - | ignored
-text-emphasis-color | p | ignored
+text-emphasis-color | ip | colour
 text-emphasis-position | p | ignored
 animation-trigger | - | ignored
 text-box-edge | - | ignored
@@ -431,8 +431,8 @@ object-view-box | - | only | none | use object-fit and object-position
 offset | - | only | none auto | use @keyframes with transform
 offset-path | - | only | none | use @keyframes with transform
 initial-letter | - | only | normal | wrap the letter in a span
-text-emphasis | p | only | none | put each mark over its letter with <ruby> and <rt>
-text-emphasis-style | p | only | none | put each mark over its letter with <ruby> and <rt>
+text-emphasis | p | text | - | text-emphasis-style text-emphasis-color
+text-emphasis-style | ip | text
 text-decoration-inset | - | only | 0 auto | leave it out
 font-size-adjust | - | only | none | set font-size
 animation-composition | - | only | replace | put one of the animations on a wrapper

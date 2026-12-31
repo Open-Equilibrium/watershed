@@ -12,6 +12,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
     let json = match name {
         "font" => return font(value, context, out),
         "text-decoration" => return decoration(value, context, out),
+        "text-emphasis" | "text-emphasis-style" => return emphasis(name, value, context, out),
         "list-style" => return list_style(value, context, out),
         "font-variant" => return variant(value, context, out),
         "font-family" => families(value)?,
@@ -131,6 +132,39 @@ fn settings(value: &[Token]) -> Outcome<Json> {
         }
     }
     Ok(json!(bounded(settings)?))
+}
+
+fn emphasis(name: &str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let (mut fill, mut shape, mut colour) = (None, None, None);
+    for token in words(value) {
+        let word = std::slice::from_ref(token);
+        let text = token.to_string().to_ascii_lowercase();
+        match text.as_str() {
+            "filled" | "open" => once(&mut fill, text, word)?,
+            "none" | "dot" | "circle" | "sesame" => once(&mut shape, text, word)?,
+            _ if name == "text-emphasis" && colour.is_none() => {
+                declare_known("text-emphasis-color", word, context, out).map_err(
+                    |_| "use dot, circle or sesame, or mark each letter with <ruby> and <rt>",
+                )?;
+                colour = Some(());
+            }
+            _ => {
+                return Err(
+                    "use dot, circle or sesame, or mark each letter with <ruby> and <rt>".into(),
+                );
+            }
+        }
+    }
+    if shape.as_deref() == Some("none") && fill.is_some() {
+        return Err(misplaced(value));
+    }
+    let style = match (fill, shape) {
+        (None, None) => "none".into(),
+        (Some(fill), Some(shape)) => format!("{fill} {shape}"),
+        (Some(style), None) | (None, Some(style)) => style,
+    };
+    out.push(("text-emphasis-style", json!(style)));
+    Ok(())
 }
 
 fn decoration(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
