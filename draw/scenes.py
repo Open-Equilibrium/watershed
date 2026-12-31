@@ -1,7 +1,7 @@
 from pathlib import Path
 import json
 base=Path('draw')
-for scene in ['quiet','blink','motion','big','compact','controls','t1000','t10000','t20000','t50000','t100000','t200000']:
+for scene in ['quiet','marked','blink','motion','big','compact','controls','t1000','t10000','t20000','t50000','t100000','t200000']:
     d=base/scene
     d.mkdir(exist_ok=True)
     count=1400 if scene in ('big','compact') else 1
@@ -9,6 +9,7 @@ for scene in ['quiet','blink','motion','big','compact','controls','t1000','t1000
 button,input{font:16px sans-serif;padding:6px;margin:4px}p{margin:0;height:22px}
 i{display:block;width:12px;height:12px;background:#d33}
 @keyframes blink{50%{opacity:0}}@keyframes motion{50%{transform:translateX(220px)}}'''
+    if scene=='marked':css+='main{border-left:8px solid #bd1f94}'
     if scene=='compact':css=css.replace('height:22px','font-size:10px;height:12px')
     if scene=='blink':css+='i{animation:blink 1s infinite}'
     if scene=='motion':css+='i{animation:motion 1.4s linear infinite}'

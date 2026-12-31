@@ -76,9 +76,9 @@ def usage():
         after=snapshot()
         log(seconds=clock()-a,ticks=os.sysconf('SC_CLK_TCK'),before=before,after=after,pssKiB=sum(r[1] for r in after.values()))
 def measure():
-    count={'empty':0,'ten':10,'three':3}.get(scene,1)
+    count={'empty':0,'ten':10,'trace':10,'three':3}.get(scene,1)
     start=clock()
-    opening=lambda:ask('open',apps=['quiet' if count>1 else scene]*count,sealed=way=='B',wide=390 if phone else 760)
+    opening=lambda:ask('open',apps=['marked' if scene=='trace' else 'quiet' if count>1 else scene]*count,sealed=way=='B',wide=390 if phone else 760)
     watched=scene in ('quiet','ten')
     opened,samples=watch(platform,wid,(270,175,470,380),opening,.8) if watched else (opening(),None)
     log(callbackMs=opened,openPixels=samples)
@@ -106,21 +106,43 @@ def measure():
             log(click=i+1,clickPixels=samples,sent=ask('state')['sent'])
     if scene=='quiet':
         log(semantics=ask('semantics'))
-        if platform=='linux':
-            def keys(*args):sp.run(['xdotool',*args],check=True)
-            keys('windowfocus',wid)
+        if phone:
+            import xml.etree.ElementTree as xml
+            document=adb('exec-out','uiautomator','dump','/dev/tty').decode()
+            if '</hierarchy>' in document:
+                tree=xml.fromstring(document[:document.index('</hierarchy>')+12])
+                log(access=[{k:n.get(k) for k in ('class','text','content-desc','checked','enabled','focusable')} for n in tree.iter('node') if n.get('package')=='com.example.drawtrial'])
+            click(x+138,y+210)
+            adb('shell','input','text','Cafe')
+            pause(.5)
+            shot('typed')
+            adb('shell','input','keyevent','KEYCODE_TAB')
+            adb('shell','input','text','05142026')
+            pause(.5)
+            shot('dates')
+            adb('shell','input','keyevent','KEYCODE_ESCAPE')
+        else:
+            if platform=='linux':
+                def keys(*args):sp.run(['xdotool',*args],check=True)
+                keys('windowfocus',wid)
+            else:
+                def keys(*args):
+                    sp.run(['pwsh','-NoProfile','-File','draw/keys.ps1',*args],check=True)
             click(x+138,y+210)
             keys('type','--delay','80','Café')
             pause(.4)
             shot('typed')
-            keys('key','ctrl+a','ctrl+c','Right','BackSpace','ctrl+z')
+            keys('key','ctrl+a','ctrl+c','Right','ctrl+v')
+            pause(.3)
+            shot('paste')
+            keys('key','ctrl+z')
             pause(.5)
             shot('undo')
             keys('key','Tab','0','5','Tab','1','4','Tab','2','0','2','6','Tab','1','0','Tab','2','4')
             pause(.5)
             shot('dates')
-            ask('focus',at='before')
-            pause(.4)
+        ask('focus',at='before')
+        pause(.4)
         ask('scroll',to=state['most'])
         pause(1.3)
         log(away=ask('state'))
@@ -133,6 +155,11 @@ def measure():
             pause(2)
             log(recovered=ask('state'))
             shot('recovered')
+        if not phone:
+            ask('width',to=390)
+            pause(.7)
+            shot('narrow')
+            ask('width',to=760)
         ask('dark',on=True)
         ask('size',to=2)
         pause(.7)
@@ -144,6 +171,12 @@ def measure():
         pause(1)
         shot('last')
         log(bottom=ask('state')['boxes'])
+    if scene=='trace':
+        rect=(round(x)-12,80,480,500)
+        for to,speed in [(3800,600),(0,2400),(3800,2400),(0,600)]:
+            _,samples=watch(platform,wid,rect,lambda:ask('scroll',to=to,ms=round(3800000/speed)),.4,markers=True)
+            log(speed=speed,to=to,trace=samples)
+        shot('back')
     if scene=='ten':
         for to,speed in [(3800,600),(0,2400),(3800,2400),(0,600)]:
             start=clock()
@@ -193,7 +226,7 @@ with socket.socket() as listener:
             if phone:wid=None
             errors=0
             survey=Path('draw/public').is_dir()
-            for scene in sorted(p.name for p in Path('draw/public').iterdir()) if survey else ['empty','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000']:
+            for scene in sorted(p.name for p in Path('draw/public').iterdir()) if survey else ['empty','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000',*([] if phone else ['trace'])]:
                 try: census() if survey else measure()
                 except ValueError as e:
                     errors+=1

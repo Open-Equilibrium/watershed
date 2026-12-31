@@ -39,7 +39,15 @@ def windows(wid,rect):
         user.ReleaseDC(ptr(int(wid)),source)
     return read,close
 
-def watch(platform,wid,rect,action,tail):
+def lines(frame,width):
+    def lane(x):
+        data=frame[x*4:]
+        return [abs(b-148)<8 and abs(g-31)<8 and abs(r-189)<8 for b,g,r in zip(data[::width*4],data[1::width*4],data[2::width*4])]
+    left=lane(4)
+    right=lane(16)
+    return sum(left),sum(right),sum(i!=j for i,j in zip(left,right))
+
+def watch(platform,wid,rect,action,tail,markers=False):
     if platform=='android':return action(),None
     started=threading.Event()
     stop=threading.Event()
@@ -51,9 +59,10 @@ def watch(platform,wid,rect,action,tail):
             try:
                 while not stop.is_set():
                     before=time.perf_counter()
-                    value=zlib.crc32(read())
+                    pixels=read()
+                    value=zlib.crc32(pixels)
                     after=time.perf_counter()
-                    samples.append((before,after,value))
+                    samples.append((before,after,value,*(lines(pixels,rect[2]) if markers else ())))
                     started.set()
                     time.sleep(.007)
             finally:close()
@@ -71,4 +80,4 @@ def watch(platform,wid,rect,action,tail):
         stop.set()
         thread.join()
     if errors:raise RuntimeError(errors)
-    return result,[[round((a-origin)*1000,2),round((b-origin)*1000,2),v] for a,b,v in samples]
+    return result,[[round((a-origin)*1000,2),round((b-origin)*1000,2),*v] for a,b,*v in samples]

@@ -20,7 +20,7 @@ pub.write_text(s.replace('  assets:\n','  assets:\n    - drawdata/\n'))
 shutil.copy('draw/layout.dart',root/'hook/build.dart')
 lab=Path('liquid/liquid-core/examples/app_lab.rs')
 s=lab.read_text().replace('let confinement = Confinement::Seatbelt;', 'let confinement = Confinement::'+('UnconfinedForTests' if os=='windows' else 'Linux')+';')
-s=s.replace('let mut files = Files::default();','''if !matches!(folder.to_str(), Some("quiet" | "blink" | "motion" | "big" | "compact" | "controls" | "t1000" | "t10000" | "t20000" | "t50000" | "t100000" | "t200000")) { return Err("unknown fixture".into()); }
+s=s.replace('let mut files = Files::default();','''if !matches!(folder.to_str(), Some("quiet" | "marked" | "blink" | "motion" | "big" | "compact" | "controls" | "t1000" | "t10000" | "t20000" | "t50000" | "t100000" | "t200000")) { return Err("unknown fixture".into()); }
         let folder = &std::env::current_exe()?.parent().ok_or("lab")?.join("fixtures").join(folder);
         let mut files = Files::default();''')
 if (Path('draw/public')).is_dir():

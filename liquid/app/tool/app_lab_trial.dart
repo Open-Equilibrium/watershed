@@ -213,6 +213,8 @@ class _StageState() extends State<_Stage> {
         _scroll.jumpTo(0);
       case 'dark':
         setState(() => _dark = asked['on']! as bool);
+      case 'width':
+        setState(() => _wide = (asked['to']! as num).toDouble());
       case 'size':
         setState(() => _size = (asked['to']! as num).toDouble());
       case 'scroll':
@@ -493,7 +495,20 @@ class _StageState() extends State<_Stage> {
                   Text(app.folder.split('/').last),
                 ],
               ),
-              _app(app, null),
+              if (app.folder == 'marked')
+                Stack(
+                  clipBehavior: Clip.none,
+                  fit: StackFit.passthrough,
+                  children: [
+                    _app(app, null),
+                    const Positioned(
+                      top: 0, bottom: 0, left: -12, width: 8,
+                      child: ColoredBox(color: Color(0xffbd1f94)),
+                    ),
+                  ],
+                )
+              else
+                _app(app, null),
               Text(_story * 3),
             ],
             TextField(focusNode: _after),

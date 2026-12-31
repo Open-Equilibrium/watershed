@@ -58,7 +58,7 @@ fi
 cargo build --release -q --locked -p liquid-core --example app_lab
 cargo build --release -q --locked -p liquid-app-runtime --features "$features" --bin liquid-app-worker
 mkdir -p target/release/examples/fixtures
-cp -R draw/{quiet,blink,big,compact,motion,controls,t[0-9]*} target/release/examples/fixtures/
+cp -R draw/{quiet,marked,blink,big,compact,motion,controls,t[0-9]*} target/release/examples/fixtures/
 if [[ -d draw/public ]]; then node draw/public.mjs; fi
 case "$platform" in
   linux)
