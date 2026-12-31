@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/paste.dart' show writeClipboard;
+import 'package:liquid/src/workspace/section/section_model.dart' show agentName;
 
 import 'comments_kit.dart';
 import 'core_kit.dart';
@@ -262,6 +263,31 @@ void main() {
     await chord(tester, .metaLeft, .keyA);
     await chord(tester, .metaLeft, .keyC);
     expect(plain, 'Builder of exports\n');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a name pasted beside its copy is a name of its own', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    await kit.writeName(tester, 'Ask ');
+    await key(tester, .enter);
+    await key(tester, .escape);
+    final prior = writeClipboard;
+    addTearDown(() => writeClipboard = prior);
+    late String copied;
+    writeClipboard = (text) async => copied = text;
+    final editor = editorOf(tester, 0);
+    editor.select((para: 0, offset: 4), (para: 0, offset: 5));
+    await chord(tester, .metaLeft, .keyC);
+    editor.place((para: 0, offset: 5));
+    editor.paste(copied);
+    await tester.pumpAndSettle();
+    final names = [
+      for (final span in editor.model.paras.single.marks)
+        if (span.mark.kind == .mention) agentName(span.mark.url!),
+    ];
+    expect(names.map((name) => name.id), ['agent-builder', 'agent-builder']);
+    expect(names.map((name) => name.key).toSet(), hasLength(2));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('a name opens a draft and only the task names recipients', (

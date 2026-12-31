@@ -833,10 +833,20 @@ class SectionEditorState() extends State<SectionEditor> {
   Pos _insertRuns(Pos at, List<BridgeRun> runs) {
     for (final run in runs) {
       at = model.insert(at, run.text, {
-        for (final mark in run.marks) mark.kind: mark,
+        for (final mark in run.marks) mark.kind: _pastedMark(mark),
       });
     }
     return at;
+  }
+
+  BridgeMark _pastedMark(BridgeMark mark) {
+    final target = mark.url;
+    if (mark.kind != .mention || !target!.startsWith('agent:')) return mark;
+    return BridgeMark(
+      kind: .mention,
+      url: target.replaceFirst(agentName(target).key, newId()),
+      shown: mark.shown,
+    );
   }
 
   Pos _insertPasted(Pos at, List<BridgePasted> items) {
