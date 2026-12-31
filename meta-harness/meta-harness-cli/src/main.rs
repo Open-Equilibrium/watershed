@@ -39,9 +39,8 @@ usage: meta <command>
   config reject NUMBER      reject a proposal; approve and reject are not for agents
   config log                print the append-only configuration log
   config mcp set-env SERVER KEY | set-header SERVER KEY
-                            set this host's value for an MCP server's variable or header from
-                            standard input; values stay on this host and never show; not for
-                            agents
+                            for a person only, read a value from standard input into this
+                            host's T3 secret store. Empty input clears it. Repeat on each host.
   remote on [--port N]      listen for other hosts and devices on the Tailscale addresses
                             (port 3774 by default); it stays on across restarts
   remote off                stop listening there
@@ -329,9 +328,10 @@ async fn config(host: &remote::Host, args: &[&str]) -> Result<(), String> {
                 ValueKind::Header
             };
             let value = value_from(std::io::stdin().lock())?;
+            let action = if value.is_empty() { "Cleared" } else { "Set" };
             host.set_value(server, kind, key, Secret::from(value))
                 .await?;
-            println!("Set {key} for the MCP server {server} on this host.");
+            println!("{action} {key} for the MCP server {server} on this host.");
             Ok(())
         }
         _ => Err(format!("unknown config command\n{USAGE}")),

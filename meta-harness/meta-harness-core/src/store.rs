@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::{Connection, params};
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::config::{
     Action, ApplyReport, BlockState, Blocks, Catalog, Choices, Current, Follows, HostSets,
@@ -44,9 +45,16 @@ pub(crate) struct Store {
 pub(crate) fn has_this_form(db: &Connection) -> rusqlite::Result<bool> {
     let form: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
     let mut fresh = Connection::open_in_memory()?;
-    Ok(form == VERSION
-        && Store::create(&mut fresh).is_ok()
-        && parts(&fresh)?.is_subset(&parts(db)?))
+    if form != VERSION || Store::create(&mut fresh).is_err() {
+        return Ok(false);
+    }
+    if values::legacy(db)? {
+        fresh.execute_batch(
+            "ALTER TABLE mcp_value RENAME COLUMN source TO target;
+             ALTER TABLE mcp_value ADD COLUMN value TEXT NOT NULL;",
+        )?;
+    }
+    Ok(parts(&fresh)?.is_subset(&parts(db)?))
 }
 
 fn parts(db: &Connection) -> rusqlite::Result<BTreeSet<String>> {
@@ -77,6 +85,7 @@ impl Store {
         } else if !has_this_form(&db).map_err(failed)? {
             return Err(refused(path, path.parent().unwrap_or(path)));
         }
+        values::forget_local_values(&db)?;
         Ok(Self {
             db: Mutex::new(db),
             reconciled: AtomicBool::new(true),
@@ -141,15 +150,27 @@ impl Store {
         current(&self.db())
     }
 
-    pub fn set_value(
-        &self,
-        server: &str,
-        kind: ValueKind,
-        key: &str,
-        value: &str,
-    ) -> Result<(), String> {
+    pub fn current_in(&self, settings: &Value) -> Result<Current, String> {
+        current_with(&self.db(), Some(settings))
+    }
+
+    pub fn confirm_values(&self, settings: &Value, only: Option<&str>) -> Result<(), String> {
+        let mut db = self.db();
+        let tx = db.transaction().map_err(failed)?;
+        let catalog = catalog(&tx)?;
+        if !settings["mcpServers"].is_object() && !catalog.values.is_empty() {
+            return Err("T3 did not report its MCP servers.".to_owned());
+        }
+        let present = catalog
+            .values
+            .present(&catalog.blocks, &catalog.managed, settings);
+        catalog.values.confirm(&tx, &present, only)?;
+        tx.commit().map_err(failed)
+    }
+
+    pub fn remember_key(&self, server: &str, kind: ValueKind, key: &str) -> Result<(), String> {
         let db = self.db();
-        values::set(&db, &current(&db)?.blocks, server, kind, key, value)
+        values::remember(&db, &current(&db)?.blocks, server, kind, key)
     }
 
     pub fn versions(&self) -> Result<Versions, String> {
@@ -313,16 +334,21 @@ impl Store {
         desired::follow(&self.db(), follows)
     }
 
-    pub fn compare(&self, workspace: &str, wanted: &Blocks) -> Result<ApplyReport, String> {
+    pub fn compare(
+        &self,
+        workspace: &str,
+        wanted: &Blocks,
+        settings: Option<&Value>,
+    ) -> Result<ApplyReport, String> {
         check_blocks(wanted)?;
         let db = self.db();
         desired::followed(&db, workspace)?;
-        let base = current(&db)?;
+        let base = current_with(&db, settings)?;
         let baseline = desired::baseline(&db, workspace)?;
         let deleted = desired::deleted(&db, workspace)?;
         let before = (&baseline, &deleted);
         let plan = desired::plan(&base.blocks, before, wanted, &Choices::default());
-        let deletes = values::deletes(&db, [&base.blocks, wanted])?;
+        let deletes = values::deletes(&base, wanted);
         Ok(plan.report(base.revision, base.values, &deletes, || BlockState::Pending))
     }
 
@@ -333,7 +359,7 @@ impl Store {
         sets: Option<&Sets>,
         choices: &Choices,
         write: impl Fn(&Blocks) -> Result<(), String>,
-        placed: impl FnOnce(&Catalog) -> Managed,
+        settings: Option<&Value>,
     ) -> Result<ApplyReport, String> {
         desired::check(workspace, choices)?;
         check_blocks(wanted)?;
@@ -341,8 +367,12 @@ impl Store {
         let mut db = self.db();
         let tx = db.transaction().map_err(failed)?;
         desired::followed(&tx, &workspace.workspace)?;
-        let base = current(&tx)?;
-        let deletes = values::deletes(&tx, [&base.blocks, wanted])?;
+        let base = current_with(&tx, settings)?;
+        let deletes = values::deletes(&base, wanted);
+        let placed = |catalog: &Catalog| match settings {
+            Some(settings) => catalog.held_until_taken(&catalog.placed_in(settings).managed),
+            None => catalog.managed.clone(),
+        };
         choices.check_seen(&base.blocks, &deletes)?;
         let baseline = desired::baseline(&tx, &workspace.workspace)?;
         let deleted = desired::deleted(&tx, &workspace.workspace)?;
@@ -350,7 +380,29 @@ impl Store {
         let plan = desired::plan(&base.blocks, before, wanted, choices);
         check_size(&plan.target)?;
         desired::follow(&tx, workspace)?;
-        if let Some(before) = sets::load(&tx)? {
+        let previous = sets::load(&tx)?;
+        let same = base
+            .sets
+            .as_ref()
+            .and_then(Sets::workspace)
+            .is_none_or(|id| id == workspace.workspace);
+        let rename = previous
+            .as_ref()
+            .zip(sets)
+            .filter(|_| same)
+            .map(|(old, new)| [old, new]);
+        values::prune(&tx, [&base.blocks, &plan.target], rename)?;
+        if let Some(settings) = settings {
+            let next = Catalog {
+                blocks: plan.target.clone(),
+                ..catalog(&tx)?
+            };
+            let refused = next.placed_in(settings).refused;
+            if let Some(reason) = next.values.renamed().find_map(|name| refused.get(name)) {
+                return Err(reason.clone());
+            }
+        }
+        if let Some(before) = previous {
             let after = sets.unwrap_or(&before);
             let left = before
                 .workspace()
@@ -449,6 +501,7 @@ impl Store {
                 blocks_of(&tx, revision)?.ok_or("The revision to restore is gone.")?
             }
         };
+        values::prune(&tx, [&base.blocks, &blocks], None)?;
         let recorded = record(&tx, client, number, base.revision, &blocks, &write)
             .and_then(|current| tx.commit().map_err(failed).map(|()| current));
         self.settle(recorded, || write(&base.blocks))
@@ -504,7 +557,6 @@ fn record(
     blocks: &Blocks,
     write: impl Fn(&Blocks) -> Result<(), String>,
 ) -> Result<Current, String> {
-    values::prune(tx, blocks)?;
     write(blocks)?;
     let revision = base + 1;
     tx.run(
@@ -539,15 +591,23 @@ fn followed_sets(db: &Connection) -> Result<Option<Sets>, String> {
 }
 
 pub(crate) fn current(db: &Connection) -> Result<Current, String> {
+    current_with(db, None)
+}
+
+fn current_with(db: &Connection, settings: Option<&Value>) -> Result<Current, String> {
     let (revision, blocks): (i64, String) = db.one(
         "SELECT number, blocks FROM revision ORDER BY number DESC LIMIT 1",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     let blocks = shared::load(db, &blocks)?;
+    let mut values = values::load(db)?;
+    if let Some(settings) = settings {
+        values = values.present(&blocks, &tools::load(db)?, settings);
+    }
     Ok(Current {
         revision: count(revision),
-        values: values::load(db)?.keys(&blocks),
+        values: values.keys(&blocks),
         sets: followed_sets(db)?,
         blocks,
     })
