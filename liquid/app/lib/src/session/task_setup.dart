@@ -26,7 +26,6 @@ typedef TaskSetupChanges = ({
 
 class TaskSetupDraft(
   final SessionState _state,
-  final List<HostTasks> hosts,
   var HostTasks _on, {
   BridgeScheduledTask? task,
 }) extends ChangeNotifier {
@@ -45,6 +44,7 @@ class TaskSetupDraft(
           ? TaskPlace.worktree
           : TaskPlace.checkout;
     }
+    _state.scheduledTasks.addListener(_changed);
     unawaited(load());
   }
 
@@ -68,7 +68,9 @@ class TaskSetupDraft(
   var _disposed = false;
 
   bool get isNew => _saved == null;
+  List<HostTasks> get hosts => _state.scheduledTasks.hosts;
   HostTasks get on => _on;
+  HostTasks get _live => _state.scheduledTasks.current(_on);
   List<TaskProject>? get projects => _projects;
   String? get problem => _problem;
   TaskDestination get destination => _destination;
@@ -102,15 +104,14 @@ class TaskSetupDraft(
   }
 
   Future<void> load() async {
-    final host = _on.host;
     final read = ++_reads;
     bool stale() => _disposed || read != _reads;
     _problem = null;
     _changed();
     try {
-      final projects = await host.taskProjects();
-      final offered = await host.providers();
-      final favorites = await host.favorites();
+      final projects = await _live.host.taskProjects();
+      final offered = await _live.host.providers();
+      final favorites = await _live.host.favorites();
       if (stale()) return;
       _projects = projects;
       _offered = offered;
@@ -145,7 +146,7 @@ class TaskSetupDraft(
     final read = _reads;
     List<BridgeRef> refs;
     try {
-      refs = (await _on.host.listedGit(root).refs('', limit: 200)).refs;
+      refs = (await _live.host.listedGit(root).refs('', limit: 200)).refs;
     } on Object {
       refs = const [];
     }
@@ -185,7 +186,7 @@ class TaskSetupDraft(
   }
 
   void chooseHost(HostTasks host) {
-    if (identical(host, _on)) return;
+    if (host.sameHost(_on)) return;
     _on = host;
     _projects = null;
     _projectId = null;
@@ -236,7 +237,7 @@ class TaskSetupDraft(
     _changed();
     unawaited(
       _state.act(
-        () => _on.host.setFavorites(_favorites),
+        () => _live.host.setFavorites(_favorites),
         'save the favorite models',
       ),
     );
@@ -280,6 +281,7 @@ class TaskSetupDraft(
   @override
   void dispose() {
     _disposed = true;
+    _state.scheduledTasks.removeListener(_changed);
     path.dispose();
     super.dispose();
   }

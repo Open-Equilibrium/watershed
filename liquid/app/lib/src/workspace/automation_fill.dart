@@ -213,10 +213,9 @@ extension _FillEditing on _AutomationEditorState {
       fields: const [],
       hint: 'What each option means, in your own words',
       longest: 1_000,
-      onFocus: (focused) {
-        focused ? _focused.add(key) : _focused.remove(key);
-        if (!focused && text.text != fill.instruction) onChanged(text.text);
-      },
+      onFocus: _saveOnBlur(key, () {
+        if (text.text != fill.instruction) onChanged(text.text);
+      }),
     );
   }
 

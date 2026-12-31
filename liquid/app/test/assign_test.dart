@@ -346,6 +346,9 @@ void main() {
       FocusManager.instance.primaryFocus!.unfocus();
       await tester.pumpAndSettle();
       expect(desk.assign.task, 'Fix {${desk.kit.id('name')}}');
+      await tester.enterText(task, 'Check spelling');
+      expect(await desk.kit.workspace.mayClose(() {}), isTrue);
+      expect(desk.assign.task, 'Check spelling');
     },
   );
 

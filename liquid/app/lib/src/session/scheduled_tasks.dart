@@ -13,7 +13,14 @@ import 'backend.dart';
 import 'routine_access.dart';
 import 'session_state.dart';
 
-class HostTasks(final String? address, final HostBackend host) {
+class HostTasks(
+  final String? address,
+  final String environment,
+  final HostBackend host,
+) {
+  bool sameHost(HostTasks other) =>
+      address == other.address && environment == other.environment;
+
   BridgeScheduledTasks? _list;
   String? problem;
   StreamSubscription<Object?>? _heard;
@@ -121,6 +128,10 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
       ..._followed.where((known) => known.address == address),
   ];
 
+  HostTasks current(HostTasks on) =>
+      _followed.where(on.sameHost).firstOrNull ??
+      (throw StateError('Liquid is not connected to this agent host.'));
+
   List<String?> get unconnected => [
     for (final address in _state.hostAddresses)
       if (_state.hostOf(address) == null) address,
@@ -147,7 +158,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
       if (host == null || _followed.any((known) => known.host == host)) {
         continue;
       }
-      final known = HostTasks(address, host);
+      final known = HostTasks(address, _state.environmentOf(address)!, host);
       _followed.add(known);
       known._follow(notifyListeners);
     }
@@ -192,15 +203,15 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
   }) => _onSame(
     on,
     task,
-    () => on.host.setScheduledTaskEnabled(task, enabled: enabled),
+    (host) => host.setScheduledTaskEnabled(task, enabled: enabled),
   );
 
   Future<BridgeAddedRoutine?> edit(
     HostTasks on,
     BridgeAutomation task,
     BridgeTaskEdit edit,
-  ) => _onSame(on, task, () async {
-    final webhook = await on.host.editScheduledTask(task, edit);
+  ) => _onSame(on, task, (host) async {
+    final webhook = await host.editScheduledTask(task, edit);
     return BridgeAddedRoutine(id: task.id, webhook: webhook);
   });
 
@@ -209,7 +220,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
     String id,
     BridgeTaskEdit task,
   ) => _state.attempt(
-    () => on.host.addScheduledTask(
+    () => current(on).host.addScheduledTask(
       BridgeNewTask(
         id: id,
         title: task.title!,
@@ -233,24 +244,30 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
   Future<String?> renewWebhook(HostTasks on, BridgeAutomation task) => _onSame(
     on,
     task,
-    () => on.host.renewTaskWebhook(task.id),
+    (host) => host.renewTaskWebhook(task.id),
     'rotate the webhook URL',
   );
 
   Future<void> delete(HostTasks on, BridgeAutomation task) =>
-      _onSame(on, task, () => on.host.deleteScheduledTask(task));
+      _onSame(on, task, (host) => host.deleteScheduledTask(task));
 
   Future<T?> _onSame<T>(
     HostTasks on,
     BridgeAutomation task,
-    Future<T> Function() run, [
+    Future<T> Function(HostBackend) run, [
     String what = _updateTask,
-  ]) async {
-    final listed = on.tasks ?? const [];
+  ]) => _state.attempt<T?>(() {
+    final live = current(on);
+    final listed = live.tasks;
+    if (listed == null) {
+      throw StateError(
+        live.problem ?? 'Wait until the Automations are loaded.',
+      );
+    }
     if (listed.any((now) => now.automation.identity == task.identity)) {
-      return change(on.host, task, run, what);
+      return change(live.host, task, () => run(live.host), what);
     }
     tellChanged(task);
-    return null;
-  }
+    return Future.value();
+  }, what);
 }

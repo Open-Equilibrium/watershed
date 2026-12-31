@@ -214,20 +214,32 @@ extension _SentenceEditing on _AutomationEditorState {
     );
   }
 
+  String get _finishEdit => switch (_kind) {
+    _ when _table == null => 'Choose a Table.',
+    .clicked when _field == null => 'Choose a button.',
+    .fieldChanged || .dateComes when _field == null => 'Choose a field.',
+    .timeComes when _repeat == null => 'Choose when to repeat.',
+    .timeComes when _onDay == null => 'Choose a day.',
+    .timeComes || .dateComes when _minute == null => 'Enter a time.',
+    _ => 'Finish this edit to save it.',
+  };
+
   Widget _clockToken() {
-    return _typedValue(
-      'time',
-      _minute == null ? '' : formatClock(DateTime(2000, 1, 1, 0, _minute!)),
-      '09:00',
-      (typed) {
-        final time = dateInput(typed, 'en_US');
-        if (time == null || !time.contains('T')) return;
-        final at = DateTime.parse("${time.split('[').first}Z");
-        _minute = at.hour * 60 + at.minute;
-        _setTrigger();
-      },
-      width: 90,
-    );
+    final locale = daysIn(context);
+    final stored = _minute == null
+        ? ''
+        : formatClock(DateTime(2000, 1, 1, 0, _minute!));
+    return _typedValue('time', stored, '09:00', (typed) {
+      if (typed == stored) return;
+      final time = dateInput(typed, locale);
+      if (time == null || !time.contains('T')) {
+        writeText(_texts['time']!, textAtEnd(stored));
+        return _state.report('“$typed” is not a time. Try 07:30.');
+      }
+      final at = DateTime.parse("${time.split('[').first}Z");
+      _minute = at.hour * 60 + at.minute;
+      _setTrigger();
+    }, width: 90);
   }
 
   Widget _when() {

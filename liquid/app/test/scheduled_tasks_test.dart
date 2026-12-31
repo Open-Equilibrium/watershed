@@ -193,6 +193,37 @@ void main() {
     expect(state.notice.value!.text, contains('The task is gone.'));
   });
 
+  testWidgets('an open edit waits for the same host to reconnect', (
+    tester,
+  ) async {
+    final tasks = [scheduledTaskOf('b', 'Digest')];
+    await show(tester, const [], tasks);
+    await actOn(tester, 'Digest', 'Open');
+    await tester.enterText(
+      find.byKey(const Key('routine-prompt')),
+      'Daily news',
+    );
+    await state.removeHost('mini.local');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Save'));
+    expect(mini.taskEdits, isEmpty);
+    expect(state.notice.value?.text, contains('not connected'));
+    final other = FakeAgentHost()
+      ..environment = 'other'
+      ..scheduledTaskList = tasks;
+    await state.addHost('mini.local', other);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Save'));
+    expect(other.taskEdits, isEmpty);
+    final back = FakeAgentHost()
+      ..environment = 'mini'
+      ..scheduledTaskList = tasks;
+    await state.addHost('mini.local', back);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Save'));
+    expect(back.taskEdits.single.prompt, 'Daily news');
+  });
+
   testWidgets('a host whose tasks cannot be read says why and is asked again', (
     tester,
   ) async {
@@ -311,7 +342,12 @@ void main() {
     await tester.ensureVisible(find.text('Steer or start'));
     await tap(tester, find.text('Steer or start'));
     mac.failures['addScheduledTask'] = 'The connection closed.';
+    final saving = mac.gates['addScheduledTask'] = Completer<void>();
     await tap(tester, find.text('Create Automation'));
+    await tester.sendKeyEvent(.escape);
+    await tester.tapAt(const Offset(2, 2));
+    saving.complete();
+    await tester.pumpAndSettle();
     expectOne(find.text('Create Automation'));
     await tap(tester, find.text('Create Automation'));
     expect(mac.taskIds, [isNotEmpty, mac.taskIds.first]);
@@ -346,7 +382,12 @@ void main() {
     await create(tester);
     await pick(tester, 'Runs on', state.hostNameOf('mini.local'));
     expectOne(find.textContaining('T3 is busy.'));
-    mini.failures.clear();
+    mini = FakeAgentHost()
+      ..environment = 'mini'
+      ..providerList = mini.providerList
+      ..taskProjectList = [_site];
+    await state.addHost('mini.local', mini);
+    await tester.pumpAndSettle();
     await tap(tester, find.text('Try again'));
     expectOne(find.bySemanticsLabel('Project: Site'));
     expectOne(find.text('GPT'));
