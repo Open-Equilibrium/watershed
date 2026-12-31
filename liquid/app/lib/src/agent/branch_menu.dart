@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -325,18 +326,22 @@ class _BranchPickerState() extends State<_BranchPicker> with OwnsText {
                         return ListView(
                           shrinkWrap: true,
                           children: [
-                            TextField(
-                              key: const Key('branch-search'),
-                              controller: input,
-                              autofocus: true,
-                              style: compactStyle(ws.text),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                hintText: 'Search refs…',
-                                prefixIcon: Icon(
-                                  LucideIcons.search,
-                                  size: 14,
-                                  color: ws.textFaint,
+                            WithoutKeys(
+                              builder: (keys) => TextField(
+                                inputFormatters: [keys],
+                                contextMenuBuilder: keys.menu,
+                                key: const Key('branch-search'),
+                                controller: input,
+                                autofocus: true,
+                                style: compactStyle(ws.text),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  hintText: 'Search refs…',
+                                  prefixIcon: Icon(
+                                    LucideIcons.search,
+                                    size: 14,
+                                    color: ws.textFaint,
+                                  ),
                                 ),
                               ),
                             ),

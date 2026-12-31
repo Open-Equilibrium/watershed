@@ -105,6 +105,11 @@ final _leavesKeysOut = <String, _Open>{
   for (final MapEntry(key: name, value: open) in commentFields.entries)
     name: (tester) async => (await open(tester)).field,
   ...issueFields,
+  'branch name': (tester) async {
+    await showChat(tester);
+    await tap(tester, _key('branch-chevron'));
+    return _key('branch-search');
+  },
   'commit message': (tester) async {
     await openCommit(tester, [fileOf('a.dart')]);
     return find.byType(TextField);
