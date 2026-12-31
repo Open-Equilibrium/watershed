@@ -236,7 +236,8 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
       title: 'Remove ${host.name} from this device?',
       action: 'Remove host',
       text:
-          'This forgets its address and device token here. ${host.name} keeps this device paired as ${host.client}, until meta host revoke ${host.client} runs there.',
+          'This forgets its address and device token here. ${host.name} keeps this device paired as ${host.client}, until meta host revoke ${host.client} runs there.\n\n'
+          'Its threads stay there. Until you pair it again, Liquid cannot show them and Automations cannot start agents there.',
     );
     if (!confirmed || !mounted) return;
     await _report(() => widget.hosts.remove(host));
