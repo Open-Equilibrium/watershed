@@ -207,6 +207,19 @@ fn a_block_fills_the_rows_adds_the_missing_ones_and_goes_back_in_one_step() {
 }
 
 #[test]
+fn a_block_repeats_over_the_selection_only_when_it_fits_evenly() {
+    for (height, shown) in [(4, ["a", "b", "a", "b"]), (3, ["a", "b", "", ""])] {
+        let mut s = sheet(&[], 4);
+        let target = PasteTarget {
+            height,
+            ..s.target(0, 0)
+        };
+        s.written(target, "a\nb");
+        assert_eq!(s.texts().concat(), shown);
+    }
+}
+
+#[test]
 fn cells_that_fill_themselves_stay_and_the_columns_beside_them_keep_their_place() {
     let mut s = sheet(
         &[
@@ -525,6 +538,21 @@ fn a_row_below_the_pasted_ones_may_be_gone_already() {
     let refused =
         s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false);
     assert!(matches!(refused, Err(Error::NotFound)));
+}
+
+#[test]
+fn new_rows_hold_what_the_view_asks_for_unless_it_was_pasted() {
+    let mut s = sheet(&[("City", FieldKind::Text)], 0);
+    let fill = vec![
+        (s.fields[0].clone(), Cell::Text("never".into())),
+        (s.fields[1].clone(), Cell::Text("Vienna".into())),
+    ];
+    let target = PasteTarget {
+        fill,
+        ..s.target(0, 0)
+    };
+    s.written(target, "a\nb");
+    assert_eq!(s.texts(), [["a", "Vienna"], ["b", "Vienna"]]);
 }
 
 #[test]
