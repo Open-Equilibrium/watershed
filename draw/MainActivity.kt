@@ -1,0 +1,168 @@
+package com.example.drawtrial
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.*
+import androidx.webkit.*
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMessageCodec
+import io.flutter.plugin.platform.PlatformView
+import io.flutter.plugin.platform.PlatformViewFactory
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.nio.ByteBuffer
+
+private const val WORLD = "liquid"
+private const val SILENT = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport']) delete globalThis[name];"
+
+@SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
+class Page(context: Context, private val id: Int, ask: JSONObject, private val tell: (JSONObject) -> Unit) {
+    val profile = "liquid-" + java.util.UUID.randomUUID().toString()
+    val view = WebView(context)
+    private val scale = context.resources.displayMetrics.density
+    private val home = "https://app-$id.invalid/"
+    private var loaded = false
+    private var reply: JavaScriptReplyProxy? = null
+    val apart = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)
+
+    private fun note(text: String) = tell(JSONObject().put("id", id).put("note", text))
+
+    init {
+        val rules = true
+        WebViewCompat.setProfile(view, profile)
+        view.setBackgroundColor(Color.TRANSPARENT)
+        view.isVerticalScrollBarEnabled = false
+        view.overScrollMode = View.OVER_SCROLL_NEVER
+        view.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            domStorageEnabled = false
+            blockNetworkLoads = rules
+            loadsImagesAutomatically = true
+            setSupportMultipleWindows(false)
+            setGeolocationEnabled(false)
+            setSupportZoom(false)
+            textZoom = 100
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        val html = ask.getString("html")
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val to = request.url.toString()
+                if (to == home) return WebResourceResponse("text/html", "utf-8", 200, "OK", if (rules) mapOf("X-DNS-Prefetch-Control" to "off") else mapOf(), ByteArrayInputStream(html.toByteArray()))
+                view.post { note((if (rules) "blocked " else "let through ") + to.take(200)) }
+                return if (rules) WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", mapOf(), ByteArrayInputStream(ByteArray(0))) else null
+            }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                note("refused ${request.url.toString().take(200)}")
+                return true
+            }
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                tell(JSONObject().put("id", id).put("ended", if (detail.didCrash()) "crash" else "killed"))
+                return true
+            }
+        }
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean { note("console: ${message.message().take(200)}"); return true }
+        }
+        view.setDownloadListener { url, _, _, _, _ -> note("refused a download $url") }
+        val origins = setOf(home.dropLast(1))
+        val listener = WebViewCompat.WebMessageListener { _, message, _, _, proxy ->
+            reply = proxy
+            if (!loaded) { loaded = true; if (!apart) note("no world of its own") }
+            tell(JSONObject().put("id", id).put("said", message.data))
+        }
+        if (rules) WebViewCompat.addDocumentStartJavaScript(view, SILENT, origins)
+        val script = "(() => {${ask.getString("script")}\n})();"
+        if (apart) {
+            val world = WebViewCompat.getExecutionWorld(view, WORLD)
+            if (rules) WebViewCompat.addJavaScriptOnEvent(view, SILENT, WebViewCompat.INJECTION_EVENT_DOCUMENT_START, origins, world)
+            WebViewCompat.addWebMessageListener(view, "liquid", origins, world, listener)
+            WebViewCompat.addJavaScriptOnEvent(view, script, WebViewCompat.INJECTION_EVENT_DOCUMENT_END, origins, world)
+        } else {
+            WebViewCompat.addWebMessageListener(view, "liquid", origins, listener)
+            WebViewCompat.addDocumentStartJavaScript(view, "addEventListener('DOMContentLoaded', () => $script)", origins)
+        }
+        size(ask.getDouble("w"), ask.getDouble("h"))
+        view.loadUrl(home)
+    }
+
+    private fun size(wide: Double, high: Double) {
+        if (view.isAttachedToWindow) return
+        val (w, h) = Pair((wide * scale).toInt(), (high * scale).toInt())
+        view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, w, h)
+    }
+
+    fun act(ask: JSONObject): Any? {
+        when (ask.getString("op")) {
+            "tell" -> reply?.postMessage(ask.getString("text"))
+
+            "size" -> size(ask.getDouble("w"), ask.getDouble("h"))
+            "focus" -> if (ask.getBoolean("on")) view.requestFocus() else view.clearFocus()
+            "stand" -> note("attached ${view.isAttachedToWindow} shown ${view.isShown} hardware ${view.isHardwareAccelerated} ${view.width}x${view.height} content ${view.contentHeight} in ${view.parent?.javaClass?.simpleName}")
+            "kill" -> view.webViewRenderProcess?.terminate()
+            "picture" -> {
+                if (view.width < 1 || view.height < 1) return null
+                val less = minOf(1.0, 4_000_000.0 / (view.width.toDouble() * view.height))
+                val made = Bitmap.createBitmap((view.width * less).toInt().coerceAtLeast(1), (view.height * less).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(made).apply { scale(less.toFloat(), less.toFloat()) })
+                val bytes = ByteBuffer.allocate(made.byteCount)
+                made.copyPixelsToBuffer(bytes)
+                return mapOf("width" to made.width, "height" to made.height, "bytes" to bytes.array())
+            }
+        }
+        return null
+    }
+
+    fun close() {
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.destroy()
+        ProfileStore.getInstance().deleteProfile(profile)
+    }
+}
+
+class MainActivity : FlutterActivity() {
+    private val pages = HashMap<Int, Page>()
+    override fun onDestroy() {
+        pages.values.forEach { it.close() }
+        pages.clear()
+        super.onDestroy()
+    }
+
+
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        WebView.setWebContentsDebuggingEnabled(false)
+        val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "trial/page")
+        channel.setMethodCallHandler { call, answer ->
+            val ask = JSONObject(call.arguments as String)
+            val id = ask.optInt("id")
+            when (ask.getString("op")) {
+                "open" -> { pages[id] = Page(this, id, ask) { channel.invokeMethod("heard", it.toString()) }; answer.success(null) }
+                "close" -> { pages.remove(id)?.close(); answer.success(null) }
+                else -> answer.success(pages[id]?.act(ask))
+            }
+        }
+        engine.platformViewsController.registry.registerViewFactory("page", object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+            override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
+                val shown: View = pages[(args as Number).toInt()]?.view ?: View(context)
+                (shown.parent as? ViewGroup)?.removeView(shown)
+                return object : PlatformView {
+                    override fun getView() = shown
+                    override fun dispose() {}
+                }
+            }
+        })
+    }
+}

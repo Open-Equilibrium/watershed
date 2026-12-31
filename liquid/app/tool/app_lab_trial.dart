@@ -20,6 +20,7 @@ import 'surface/app_surface.dart';
 import 'surface/app_surface_macos.dart';
 import 'surface/app_surface_linux.dart';
 import 'surface/app_surface_windows.dart';
+import 'surface/app_surface_android.dart';
 import 'surface/app_surface_view.dart';
 
 const _lab = MethodChannel('trial/lab');
@@ -36,7 +37,7 @@ final class TrialApp(final String folder, final LabWorkspace link)
   static final setting = Platform.environment;
   static int _number(String name, int other) =>
       int.tryParse(setting[name] ?? '') ?? other;
-  static final AppEngine engine = Platform.isWindows ? HostedEngine() : Platform.isLinux ? LinuxEngine() : WebKitEngine();
+  static final AppEngine engine = Platform.isAndroid ? AndroidEngine() : Platform.isWindows ? HostedEngine() : Platform.isLinux ? LinuxEngine() : WebKitEngine();
   static AppSurfaces? surfaces;
   static Future<AppSurfaces> ready() async {
     final [page, controls, rules, css] = await Future.wait([
@@ -56,13 +57,13 @@ final class TrialApp(final String folder, final LabWorkspace link)
       engine: engine,
       script: '$input\n$page\n$controls\n$rules\nconst CONTROLS = ${jsonEncode(css + extra)};',
       covers: _number('TRIAL_COVERS', 0) == 1,
-      ticks: _number('TRIAL_TICKS', 0) == 1,
+      ticks: _number('TRIAL_TICKS', Platform.isAndroid ? 1 : 0) == 1,
       limit: _number('TRIAL_LIMIT', 3),
       spares: _number('TRIAL_SPARES', Platform.isMacOS ? 1 : 0),
       near: _number('TRIAL_NEAR', 600).toDouble(),
       guess: _number('TRIAL_GUESS', Platform.isMacOS ? 40 : 400).toDouble(),
       turns: _number('TRIAL_TURNS', 99),
-      eager: _number('TRIAL_EAGER', 0),
+      eager: _number('TRIAL_EAGER', Platform.isAndroid ? 2 : 0),
       rest: _number('TRIAL_REST', 120),
       quick: _number('TRIAL_QUICK', Platform.isMacOS ? 0 : 1) == 1,
       bars: _number('TRIAL_BARS', 0) == 1,

@@ -27,6 +27,8 @@ case "$platform" in
     bash draw/windows/setup.sh;;
   android)
     library=libliquid_app_layout.so
+    curl -fsSL --retry 3 https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.18.0/webkit-1.18.0.aar -o liquid/app/android/app/webkit.aar
+    echo "f15a0bd7d51f4bb8dffdd3a2cf5829f9a7de9ad4ba2682fa85d619032050581f  liquid/app/android/app/webkit.aar" | sha256sum -c
     rustup target add x86_64-linux-android
     ndk=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -1)
     export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ndk/x86_64-linux-android28-clang";;

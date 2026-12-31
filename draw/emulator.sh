@@ -29,4 +29,11 @@ wc -c liquid/app/build/app/outputs/flutter-apk/app-profile.apk
 apk=$(adb shell pm path com.example.drawtrial | tr -d '\r' | sed -n 's/^package://p' | head -1)
 adb shell stat -c %s "$apk" || true
 adb reverse tcp:43454 tcp:43454
-python -u draw/measure.py android "$1"
+adb shell settings put system screen_off_timeout 1800000
+adb shell input keyevent 82
+adb shell svc power stayon true
+adb shell dumpsys webviewupdate | grep 'Current WebView package' > observations/runtime.txt
+if ! python -u draw/measure.py android "$1"; then
+  adb logcat -d -s flutter:E AndroidRuntime:E libc:F | grep -E 'Exception|Error|Fatal|flutter|com.example.drawtrial' | tail -50
+  exit 1
+fi

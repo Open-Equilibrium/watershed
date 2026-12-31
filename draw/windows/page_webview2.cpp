@@ -127,7 +127,7 @@ struct Page {
   void size() {
     float w = float(int(wide * scale + 0.5)), h = float(int(high * scale + 0.5));
     if (visual) visual.Size({w, h});
-  
+
     if (pool && (int(w) != pooled.Width || int(h) != pooled.Height)) session.Close(), pool.Close(), capture();
     if (!control) return;
     ComPtr<ICoreWebView2Controller3> third;
@@ -241,7 +241,7 @@ struct Page {
       tell({{"id", id}, {"said", "{\"type\":\"loaded\"}"}});
       return S_OK;
     }).Get(), &token);
-  
+
     control->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>([](ICoreWebView2Controller*, IUnknown*) {
       SetFocus(FindWindowExW(window_, nullptr, L"FLUTTERVIEW", nullptr));
       return S_OK;
@@ -315,7 +315,7 @@ struct Page {
       }
       bool click = kind == "down" || kind == "up";
       if (kind == "leave") x = y = -1;
-    
+
       call("Input.dispatchMouseEvent", {{"type", kind == "down" ? "mousePressed" : kind == "up" ? "mouseReleased" : "mouseMoved"}, {"x", x}, {"y", y}, {"modifiers", held}, {"clickCount", click ? count : 0},
                                         {"button", click ? (pressed == 3 ? "right" : pressed == 2 ? "middle" : "left") : ask.value("buttons", 0) & 1 ? "left" : "none"}, {"buttons", ask.value("buttons", 0) & 7}});
     } else if (op == "wheel") {

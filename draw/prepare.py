@@ -32,3 +32,12 @@ if os=='android':
         server.writeln('${page ? 'B' : 'A'}:$folder');
     ''' + s[s.index('    return ._(server);'):]
     p.write_text(s.replace('_server.kill()', '_server.destroy()').replace('_server.pid','0'))
+
+    kt=next((root/'android/app/src/main/kotlin').rglob('MainActivity.kt'))
+    shutil.copy('draw/MainActivity.kt',kt)
+    gradle=root/'android/app/build.gradle.kts'
+    gradle.write_text(gradle.read_text()+'''
+dependencies {
+    implementation(files("webkit.aar"))
+}
+''')
