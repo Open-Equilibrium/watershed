@@ -10,11 +10,12 @@ class _Binding()
 void main() {
   _Binding();
 
-  Future<(double, double, double)> swipe(
+  Future<(double, double, double, double)> swipe(
     WidgetTester tester,
     ScrollBehavior? behavior, {
     double step = 10,
     bool select = false,
+    Duration interval = const Duration(milliseconds: 8),
   }) async {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
@@ -31,20 +32,20 @@ void main() {
     final pad = TestPointer(1, PointerDeviceKind.trackpad);
     const middle = Offset(400, 300);
     await tester.sendEventToBinding(pad.panZoomStart(middle));
+    var before = 0.0;
     for (var count = 1; count <= 10; count++) {
+      before = scroll.offset;
       await tester.sendEventToBinding(
         pad.panZoomUpdate(
           middle,
           pan: Offset(0, -step * count),
-          timeStamp: Duration(milliseconds: 8 * count),
+          timeStamp: interval * count,
         ),
       );
-      await tester.pump(const Duration(milliseconds: 8));
+      await tester.pump(interval);
     }
     final held = scroll.offset;
-    await tester.sendEventToBinding(
-      pad.panZoomEnd(timeStamp: const Duration(milliseconds: 80)),
-    );
+    await tester.sendEventToBinding(pad.panZoomEnd(timeStamp: interval * 10));
     await tester.pump();
     final first = scroll.offset;
     if (select) {
@@ -55,22 +56,46 @@ void main() {
       await tester.sendEventToBinding(mouse.up());
     }
     await tester.pumpAndSettle();
-    return (held, first - held, scroll.offset - held);
+    return (held, first - held, scroll.offset - held, held - before);
   }
+
+  testWidgets('flicks keep their speed at lift and glide farther with speed', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 60;
+    addTearDown(tester.view.display.resetRefreshRate);
+    final glides = <double>[];
+    final ratios = <double>[];
+    for (final pixels in [47.0, 94.0, 404.0]) {
+      await tester.pumpWidget(const SizedBox());
+      final (_, first, glide, last) = await swipe(
+        tester,
+        const LiquidScrollBehavior(),
+        step: pixels / linuxReach,
+        interval: const Duration(microseconds: 16667),
+      );
+      expect(last, closeTo(pixels, 0.01));
+      ratios.add(first / last);
+      glides.add(glide);
+    }
+    expect(ratios, everyElement(inInclusiveRange(0.8, 1.2)));
+    expect(glides[1], greaterThan(glides.first));
+    expect(glides.last, greaterThan(glides[1]));
+  }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('a fast display starts with its own frame interval', (
     tester,
   ) async {
     tester.view.display.refreshRate = 120;
     addTearDown(tester.view.display.resetRefreshRate);
-    final (_, first, _) = await swipe(tester, const LiquidScrollBehavior());
+    final (_, first, _, _) = await swipe(tester, const LiquidScrollBehavior());
     expect(first, closeTo(2830 / 120, 4));
   }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('a selection stops a moving list under the pointer', (
     tester,
   ) async {
-    final (_, first, total) = await swipe(
+    final (_, first, total, _) = await swipe(
       tester,
       const LiquidScrollBehavior(),
       select: true,
@@ -99,7 +124,7 @@ void main() {
     'on Linux a touchpad moves a Page as far as in Chromium and the glide '
     'starts with the lift',
     (tester) async {
-      final (held, first, glide) = await swipe(
+      final (held, first, glide, _) = await swipe(
         tester,
         const LiquidScrollBehavior(),
       );
@@ -107,7 +132,7 @@ void main() {
       expect(first, closeTo(2830 / 60, 6));
       expect(glide, closeTo(1490, 60));
       await tester.pumpWidget(const SizedBox());
-      final (_, _, hard) = await swipe(
+      final (_, _, hard, _) = await swipe(
         tester,
         const LiquidScrollBehavior(),
         step: 40,
