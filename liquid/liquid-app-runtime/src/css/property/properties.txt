@@ -426,7 +426,7 @@ rule | - | only | none | use borders on the elements
 rule-style | - | only | none | use borders on the elements
 border-shape | - | only | none | use border-radius or clip-path
 text-fit | - | only | none | set font-size
-shape-outside | p | only | none | place the text in its own box
+shape-outside | p | effect | none
 object-view-box | - | only | none | use object-fit and object-position
 offset | - | only | none auto | use @keyframes with transform
 offset-path | - | only | none | use @keyframes with transform

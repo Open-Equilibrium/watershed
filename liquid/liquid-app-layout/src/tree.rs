@@ -68,6 +68,7 @@ pub(crate) struct Node {
     pub(crate) calcs: Calcs,
     measured: bool,
     floats: usize,
+    circle: bool,
     pub(crate) children: Vec<usize>,
     pub(crate) parent: Option<usize>,
     pub(crate) cache: Cache,
@@ -116,6 +117,7 @@ impl Node {
             calcs,
             measured: false,
             floats: 0,
+            circle: given.get("shape-outside").is_some_and(|v| v == "circle"),
             children: Vec::new(),
             parent: None,
             cache: Cache::new(),
@@ -219,6 +221,7 @@ impl LayoutTree {
         (node.natural, node.ratio) = (dressed.natural, dressed.ratio);
         (node.centers, node.squeezes) = (dressed.centers, dressed.squeezes);
         (node.contained, node.crosses) = (dressed.contained, dressed.crosses);
+        node.circle = dressed.circle;
         node.asked = dressed.asked;
         (node.limits, node.legend) = (dressed.limits, dressed.legend);
         (node.part, node.shares) = (dressed.part, dressed.shares);
@@ -588,7 +591,10 @@ impl Pass<'_, '_, '_> {
         let around = block
             .as_deref()
             .map(|block| match block.has_active_floats(0.0) {
-                true => floats::bands(block),
+                true => floats::bands(block, |id| {
+                    let node = self.tree.nodes.get(id)?;
+                    node.circle.then_some(node.style.float)
+                }),
                 false => Vec::new(),
             });
         let beside = around.as_ref().map_or(0, Vec::len);

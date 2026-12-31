@@ -10,15 +10,28 @@ use crate::{MAX_CSS_BLUR, MAX_CSS_LAYERS};
 use serde_json::{Value as Json, json};
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    let json = match name {
-        "clip-path" => clip(value, context)?,
-        _ if is(value, "none") => json!([]),
-        "box-shadow" | "text-shadow" => {
-            let outer = name == "box-shadow";
-            json!(layers(value, |layer| shadow(layer, context, outer))?)
-        }
-        _ => json!(filters(value, context)?),
-    };
+    let json =
+        match name {
+            "clip-path" => clip(value, context)?,
+            "shape-outside" => match value {
+                _ if is(value, "none") => Json::Null,
+                [Token::Function(name, args)]
+                    if name == "circle" && matches!(trimmed(args), [Token::Percent(50.0)]) =>
+                {
+                    json!("circle")
+                }
+                _ => return Err(
+                    "use circle(50%) on a single floating box, or place the text in its own box"
+                        .into(),
+                ),
+            },
+            _ if is(value, "none") => json!([]),
+            "box-shadow" | "text-shadow" => {
+                let outer = name == "box-shadow";
+                json!(layers(value, |layer| shadow(layer, context, outer))?)
+            }
+            _ => json!(filters(value, context)?),
+        };
     out.push((name, json));
     Ok(())
 }

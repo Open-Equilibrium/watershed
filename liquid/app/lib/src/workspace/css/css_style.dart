@@ -41,6 +41,7 @@ const _layoutNames = {
   'justify-content',
   'aspect-ratio',
   'float',
+  'shape-outside',
   'clear',
   'appearance',
   'field-sizing',
