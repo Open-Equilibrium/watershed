@@ -196,7 +196,7 @@ void main() {
         true,
       ),
     ]);
-    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.binding.setSurfaceSize(const Size(700, 360));
     await tester.pumpAndSettle();
     await tester.ensureVisible(dayCell(date));
     await tester.pumpAndSettle();
