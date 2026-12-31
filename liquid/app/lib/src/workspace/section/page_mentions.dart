@@ -3,16 +3,6 @@ part of 'section_editor.dart';
 class _PageMentions(final SectionEditorState editor, super.state)
     extends WritingMentions {
   Rect place = Rect.zero;
-  final asking = OverlayPortalController();
-  final writing = FocusNode(debugLabel: 'Ask here');
-  @override
-  void dispose() {
-    writing.dispose();
-    super.dispose();
-  }
-
-  late String asked;
-  late Future<String?> denial;
 
   @override
   Iterable<MentionChoice> afterPages(String wanted) sync* {

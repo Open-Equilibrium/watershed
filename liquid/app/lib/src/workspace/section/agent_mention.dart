@@ -127,14 +127,20 @@ extension on _PageMentions {
 
   void ask(String target) {
     final name = agentName(target);
-    if (handle(name) == null) return;
-    asked = target;
-    denial = state.workspace.mentionDenial(
-      page: editor.widget.comments!.page,
-      agent: name.id,
-    );
-    asking.show();
-    writing.requestFocus();
+    final comments = editor.widget.comments;
+    final view = editor.widget.view;
+    final agent = handle(name);
+    if (agent == null || comments == null || comments.closed) return;
+    comments.enter((
+      draft: draft(name),
+      initial: '@$agent ',
+      denial: state.workspace.mentionDenial(
+        page: comments.page,
+        agent: name.id,
+      ),
+      quote: () => (view?.call() ?? '', name.key, quote(name)),
+      current: () => handle(name) == agent && locate(name.key) != null,
+    ));
   }
 
   List<(String, bool)> quote(AgentName name) {
@@ -155,98 +161,5 @@ extension on _PageMentions {
           : mark?.shown ?? '';
       return (run.text.replaceAll('\uFFFC', shown), false);
     }).toList();
-  }
-
-  Widget box(BuildContext context, OverlayChildLayoutInfo info) {
-    final target = asked;
-    final name = agentName(target);
-    final pos = locate(name.key);
-    final at = (pos == null ? null : editor.caretRect(pos)) ?? place;
-    final window = info.overlaySize;
-    final block = MatrixUtils.transformRect(
-      info.childPaintTransform,
-      Offset.zero & info.childSize,
-    );
-    final width = math.min(block.width, window.width);
-    final handleAtOpen = handle(name);
-    final initial = '@$handleAtOpen ';
-    final comments = editor.widget.comments!;
-    void closeBox() {
-      asking.hide();
-      editor.focus.requestFocus();
-    }
-
-    final field = FutureBuilder(
-      future: denial,
-      builder: (context, snapshot) {
-        final reason = snapshot.hasError
-            ? 'Could not check the Role'
-            : snapshot.data;
-        return Column(
-          mainAxisSize: .min,
-          crossAxisAlignment: .start,
-          spacing: WsMetrics.space2,
-          children: [
-            CommentBox(
-              key: const Key('ask here'),
-              state: state,
-              draft: draft(name),
-              initial: initial,
-              hint: 'Write a comment…',
-              send: 'Comment',
-              focusNode: writing,
-              onCancel: closeBox,
-              canSend: (text) =>
-                  snapshot.connectionState == ConnectionState.done &&
-                  reason == null &&
-                  text.startsWith(initial) &&
-                  text.substring(initial.length).trim().isNotEmpty,
-              onSend: (text) async {
-                if (handle(name) != handleAtOpen || locate(name.key) == null) {
-                  return false;
-                }
-                final passage = quote(name);
-                final sent = await comments.add(
-                  text,
-                  quote: (editor.widget.view?.call() ?? '', name.key, passage),
-                );
-                if (sent && editor.mounted) {
-                  underKey(
-                    target,
-                    now: () => asking.isShowing ? asked : null,
-                    write: closeBox,
-                  );
-                }
-                return sent;
-              },
-            ),
-            Text(
-              reason ?? 'Starts when you send it',
-              style: smallStyle(context.ws.textMuted),
-            ),
-          ],
-        );
-      },
-    );
-    return caretMenu(
-      Rect.fromLTRB(block.left, at.top, block.right, at.bottom),
-      window,
-      width,
-      120,
-      SizedBox(
-        width: width,
-        child: TapRegion(
-          onTapOutside: (_) => closeBox(),
-          groupId: draft(name),
-          child: Material(
-            type: .transparency,
-            child: FloatingPanel(
-              padding: const EdgeInsets.all(WsMetrics.space3),
-              child: SingleChildScrollView(child: field),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

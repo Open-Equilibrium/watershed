@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/links/thread_link.dart';
 
 import 'comments_kit.dart';
+import 'core_kit.dart';
 
 final _write = find.byKey(const Key('write comment'));
 
@@ -188,6 +189,27 @@ void main() {
     expect(_write, findsNothing);
     await kit.openRow(tester, 't1');
     expect(find.text('Half a thought'), findsOneWidget);
+  });
+
+  testWidgets('reading above a focused comment survives growth and resize', (
+    tester,
+  ) async {
+    final kit = CommentKit();
+    await kit.show(tester, [TextPart('Read this\n' * 90)]);
+    await openComments(tester);
+    final scroll = Scrollable.of(tester.element(_write)).position;
+    final end = scroll.maxScrollExtent;
+    final focus = tester.widget<TextField>(_inBox(_write)).focusNode!;
+    scroll.jumpTo(200);
+    await tester.pumpAndSettle();
+    expect(focus.hasFocus, isTrue);
+    kit.change(mutation(.addSection, page: kit.page, text: 'More\n' * 10));
+    await tester.pumpAndSettle();
+    expect(scroll.maxScrollExtent, greaterThan(end));
+    expect(scroll.pixels, 200);
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, 200);
   });
 
   testWidgets('an empty comment box closes when it is left', (tester) async {
