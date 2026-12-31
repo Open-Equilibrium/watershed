@@ -110,6 +110,49 @@ void main() {
       await key(tester, .enter);
     }
 
+    for (final sorted in [false, true]) {
+      testWidgets(
+        'an untouched date picker closes on a new value (sorted $sorted)',
+        (tester) async {
+          await kit.show(tester, [TablePart(expenseRows)]);
+          if (sorted) {
+            kit.retab(
+              (tab) => copiedTab(
+                tab,
+                sorts: [BridgeSort(field: kit.id('date'), descending: false)],
+              ),
+            );
+          }
+          await tester.pumpAndSettle();
+          await open(tester, 'r3');
+          expectOne(find.byKey(const Key('date picker')));
+          kit.change(
+            mutation(
+              .setCell,
+              block: kit.views.single.block,
+              row: kit.id('r3'),
+              field: kit.id('date'),
+              cell: textValue(.date, '2026-12-24'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(written(), isEmpty);
+          expectNone(picker);
+        },
+      );
+    }
+
+    testWidgets('a valid date survives window resize', (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'r1');
+      await type(tester, '2026-10-15');
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.view.physicalSize = const Size(2200, 1600);
+      await tester.pumpAndSettle();
+      expect(written(), [('r1', '2026-10-15')]);
+      expectNone(picker);
+    });
+
     testWidgets('Ctrl+A selects the date without typing a letter', (
       tester,
     ) async {
@@ -142,6 +185,19 @@ void main() {
       await open(tester, 'r1');
       await key(tester, .enter);
       expect(written(), [('r1', '2026-11-01')]);
+    });
+
+    testWidgets('choosing the device zone replaces the previous zone', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      final zone = deviceZone();
+      final other = zone == 'Europe/Vienna'
+          ? 'America/New_York'
+          : 'Europe/Vienna';
+      final local = '2026-11-01T09:00[$zone]';
+      final edit = dateText(local, shownDays('en_US'), editing: true);
+      expect(dateInput(edit, 'en_US', held: '2026-11-01T09:00[$other]'), local);
     });
 
     testWidgets('a typed time follows the day through a keyboard move', (

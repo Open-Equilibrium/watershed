@@ -13,8 +13,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `applied`, `cleared`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `applied`, `check`, `cleared`, `ids_of`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 String? typedDate({
   required BridgeRegion region,
@@ -30,6 +30,22 @@ String? typedDate({
 
 Future<BridgeTableCells?> cellsForTable({required BridgeClipboard clipboard}) =>
     RustLib.instance.api.crateApiCellsCellsForTable(clipboard: clipboard);
+
+Future<int> pasteHeight({
+  required BridgeClipboard clipboard,
+  required bool plain,
+  required List<String> fields,
+  required int height,
+  required int width,
+}) => RustLib.instance.api.crateApiCellsPasteHeight(
+  clipboard: clipboard,
+  plain: plain,
+  fields: fields,
+  height: height,
+  width: width,
+);
+
+String changedRows() => RustLib.instance.api.crateApiCellsChangedRows();
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BridgeTableCells>>
 abstract class BridgeTableCells implements RustOpaqueInterface {}
@@ -92,19 +108,25 @@ class BridgeCellFill {
 }
 
 class BridgeCellRange {
+  final List<BridgeQuery> queries;
   final List<BridgeRangeTable> tables;
   final List<BridgeRangeRow> rows;
 
-  const BridgeCellRange({required this.tables, required this.rows});
+  const BridgeCellRange({
+    this.queries = const [],
+    required this.tables,
+    required this.rows,
+  });
 
   @override
-  int get hashCode => tables.hashCode ^ rows.hashCode;
+  int get hashCode => queries.hashCode ^ tables.hashCode ^ rows.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeCellRange &&
           runtimeType == other.runtimeType &&
+          queries == other.queries &&
           tables == other.tables &&
           rows == other.rows;
 }
@@ -599,12 +621,14 @@ class BridgeTyped {
 }
 
 class BridgeTypedCell {
+  final BridgeCell? from;
   final String table;
   final String row;
   final String field;
   final String text;
 
   const BridgeTypedCell({
+    this.from,
     required this.table,
     required this.row,
     required this.field,
@@ -613,13 +637,18 @@ class BridgeTypedCell {
 
   @override
   int get hashCode =>
-      table.hashCode ^ row.hashCode ^ field.hashCode ^ text.hashCode;
+      from.hashCode ^
+      table.hashCode ^
+      row.hashCode ^
+      field.hashCode ^
+      text.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeTypedCell &&
           runtimeType == other.runtimeType &&
+          from == other.from &&
           table == other.table &&
           row == other.row &&
           field == other.field &&

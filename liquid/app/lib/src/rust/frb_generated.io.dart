@@ -3419,6 +3419,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeQuery> dco_decode_list_bridge_query(dynamic raw);
+
+  @protected
   List<BridgeQuestion> dco_decode_list_bridge_question(dynamic raw);
 
   @protected
@@ -9247,6 +9250,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgePullRequestFile> sse_decode_list_bridge_pull_request_file(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<BridgeQuery> sse_decode_list_bridge_query(SseDeserializer deserializer);
 
   @protected
   List<BridgeQuestion> sse_decode_list_bridge_question(
@@ -16914,6 +16920,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_pull_request_file(
     List<BridgePullRequestFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_query(
+    List<BridgeQuery> self,
     SseSerializer serializer,
   );
 

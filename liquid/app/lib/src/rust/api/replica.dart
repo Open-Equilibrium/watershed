@@ -642,7 +642,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeRoutineRequest>> routineRequests();
 
-  Future<List<BridgeRowId>> rowIds({required BridgeQuery query});
+  Future<List<BridgeRowId>> rowIds({required List<BridgeQuery> queries});
 
   Future<AssignedRow?> rowOfThread({
     required String host,

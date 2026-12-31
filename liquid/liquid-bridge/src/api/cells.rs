@@ -1,5 +1,5 @@
 use flutter_rust_bridge::frb;
-use liquid_core::{AddressKind, Applied, Error, FieldKind, Origin};
+use liquid_core::{AddressKind, Applied, Error, FieldKind, Origin, Workspace};
 
 use super::database::{BridgeCell, BridgeFieldCell, BridgeNumberFormat};
 use super::joined::BridgeConversion;
@@ -9,6 +9,7 @@ use crate::answers::Asked;
 use crate::given::{given, units};
 use crate::message::message;
 use crate::mirror::{Mirror, told};
+use crate::replica_store::Replica;
 use crate::state::stamped;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,8 +24,11 @@ pub struct BridgeRangeRow {
     pub row: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[frb]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeCellRange {
+    #[frb(default = "const []")]
+    pub queries: Vec<BridgeQuery>,
     pub tables: Vec<BridgeRangeTable>,
     pub rows: Vec<BridgeRangeRow>,
 }
@@ -191,6 +195,7 @@ pub struct BridgeNewField {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeTypedCell {
+    pub from: Option<BridgeCell>,
     pub table: String,
     pub row: String,
     pub field: String,
@@ -223,11 +228,72 @@ pub fn cells_for_table(clipboard: BridgeClipboard) -> Option<BridgeTableCells> {
     liquid_core::cells_for_table(&clipboard.mirror()).map(BridgeTableCells)
 }
 
+pub fn paste_height(
+    clipboard: BridgeClipboard,
+    plain: bool,
+    fields: Vec<String>,
+    height: i64,
+    width: i64,
+) -> Result<i64, String> {
+    let (height, width) = (units(height, "height")?, units(width, "width")?);
+    clipboard
+        .mirror()
+        .paste_height(plain, &fields, height, width)
+        .map(Mirror::mirror)
+        .map_err(message)
+}
+
+fn ids_of(
+    workspace: &mut Workspace<Replica>,
+    queries: &[BridgeQuery],
+) -> Result<Vec<BridgeRowId>, String> {
+    let mut ids = Vec::new();
+    for query in queries {
+        ids.extend(Asked::every(query)?.row_ids(workspace)?);
+    }
+    Ok(ids)
+}
+
+#[frb(sync)]
+pub fn changed_rows() -> String {
+    "the rows changed meanwhile. Select the cells again.".into()
+}
+
+impl BridgeCellRange {
+    fn check(
+        &self,
+        workspace: &mut Workspace<Replica>,
+        fill: Option<&BridgeCellFill>,
+    ) -> Result<(), Error> {
+        if self.queries.is_empty() {
+            return Ok(());
+        }
+        let ids = ids_of(workspace, &self.queries).map_err(Error::Refused)?;
+        let before = fill
+            .filter(|it| it.up)
+            .into_iter()
+            .flat_map(|it| it.onto.iter().rev());
+        let after = fill.filter(|it| !it.up).into_iter().flat_map(|it| &it.onto);
+        let rows = before.chain(&self.rows).chain(after);
+        let matches = rows.map(|row| {
+            (
+                self.tables.get(row.table as usize).map(|t| &t.table),
+                &row.row,
+            )
+        });
+        let first = self.tables.first().map(|t| &t.table);
+        let current = ids.iter().map(|id| (id.table.as_ref().or(first), &id.row));
+        if !matches.eq(current) {
+            return Err(Error::Refused(changed_rows()));
+        }
+        Ok(())
+    }
+}
+
 impl LiquidWorkspace {
-    pub fn row_ids(&self, query: BridgeQuery) -> Result<Vec<BridgeRowId>, String> {
-        let asked = Asked::every(&query)?;
+    pub fn row_ids(&self, queries: Vec<BridgeQuery>) -> Result<Vec<BridgeRowId>, String> {
         let mut inner = self.state()?;
-        let rows = asked.row_ids(&mut inner.workspace);
+        let rows = ids_of(&mut inner.workspace, &queries);
         inner.release_unfollowed();
         rows
     }
@@ -244,15 +310,19 @@ impl LiquidWorkspace {
         names: Option<Vec<String>>,
         region: BridgeRegion,
     ) -> Result<BridgeClipboard, String> {
-        let (range, region) = (range.to_core()?, region.mirror());
-        self.ask(|workspace| workspace.copy_cells(&range, names.as_deref(), &region))
-            .map(Mirror::mirror)
+        let (picked, region) = (range.to_core()?, region.mirror());
+        self.ask(|workspace| {
+            range.check(workspace, None)?;
+            workspace.copy_cells(&picked, names.as_deref(), &region)
+        })
+        .map(Mirror::mirror)
     }
 
     pub fn clear_cells(&self, range: BridgeCellRange) -> Result<Option<BridgeApplied>, String> {
-        let range = range.to_core()?;
+        let picked = range.to_core()?;
         self.change_with(|workspace, owner| {
-            cleared(workspace.clear_cells(owner.clone(), Origin::Ui, &range))
+            range.check(workspace, None)?;
+            cleared(workspace.clear_cells(owner.clone(), Origin::Ui, &picked))
         })
     }
 
@@ -262,10 +332,11 @@ impl LiquidWorkspace {
         region: BridgeRegion,
         copied: BridgeClipboard,
     ) -> Result<Option<BridgeApplied>, String> {
-        let (range, region, copied) = (range.to_core()?, region.mirror(), copied.mirror());
+        let (picked, region, copied) = (range.to_core()?, region.mirror(), copied.mirror());
         self.change_with(|workspace, owner| {
+            range.check(workspace, None)?;
             let (actor, origin) = (owner.clone(), Origin::Ui);
-            cleared(workspace.cut_cells(actor, origin, &range, &region, &copied))
+            cleared(workspace.cut_cells(actor, origin, &picked, &region, &copied))
         })
     }
 
@@ -280,10 +351,11 @@ impl LiquidWorkspace {
         range: BridgeCellRange,
         named: Vec<String>,
     ) -> Result<BridgeApplied, String> {
-        let range = range.to_core()?;
+        let picked = range.to_core()?;
         self.change_maybe(|workspace, owner| {
+            range.check(workspace, None)?;
             workspace
-                .remove_rows(owner.clone(), Origin::Ui, &range, &named)
+                .remove_rows(owner.clone(), Origin::Ui, &picked, &named)
                 .map(Some)
         })
         .map(told)
@@ -304,6 +376,7 @@ impl LiquidWorkspace {
             answers: answers.map(|answers| answers.to_core()).transpose()?,
         };
         self.change_with(|workspace, owner| {
+            target.range.check(workspace, None)?;
             let pasted = workspace.paste_cells_as(owner.clone(), Origin::Ui, &paste, plain)?;
             Ok((applied(&pasted), pasted.mirror()))
         })
@@ -315,11 +388,12 @@ impl LiquidWorkspace {
         region: BridgeRegion,
         answers: Option<BridgeAnswers>,
     ) -> Result<BridgePastedCells, String> {
-        let (fill, region) = (fill.to_core()?, region.mirror());
+        let (picked, region) = (fill.to_core()?, region.mirror());
         let answers = answers.map(|answers| answers.to_core()).transpose()?;
         self.change_with(|workspace, owner| {
+            fill.from.check(workspace, Some(&fill))?;
             let (actor, answers) = (owner.clone(), answers.as_ref());
-            let filled = workspace.fill_cells(actor, Origin::Ui, &fill, &region, answers)?;
+            let filled = workspace.fill_cells(actor, Origin::Ui, &picked, &region, answers)?;
             let written = BridgePastedCells {
                 continues: filled.continues,
                 ..filled.written.clone().mirror()
@@ -335,9 +409,12 @@ impl LiquidWorkspace {
         start: i64,
         limit: i64,
     ) -> Result<Vec<Vec<Option<BridgeFilledCell>>>, String> {
-        let (fill, region) = (fill.to_core()?, region.mirror());
+        let (picked, region) = (fill.to_core()?, region.mirror());
         let (start, limit) = (units(start, "start")?, units(limit, "limit")?);
-        let rows = self.ask(|workspace| workspace.fill_shown(&fill, &region, start, limit))?;
+        let rows = self.ask(|workspace| {
+            fill.from.check(workspace, Some(&fill))?;
+            workspace.fill_shown(&picked, &region, start, limit)
+        })?;
         Ok(rows.mirror())
     }
 
@@ -434,6 +511,7 @@ impl LiquidWorkspace {
         typed: BridgeTypedCell,
         region: BridgeRegion,
     ) -> Result<BridgeTyped, String> {
+        let from = typed.from.as_ref();
         let typed = liquid_core::TypedCell {
             table: given(&typed.table, "table")?,
             row: given(&typed.row, "row")?,
@@ -442,6 +520,16 @@ impl LiquidWorkspace {
         };
         let region = region.mirror();
         let mut inner = self.writable().map_err(message)?;
+        if let Some(from) = from {
+            crate::state::check_cell(
+                &mut inner.workspace,
+                &typed.table,
+                &typed.row,
+                &typed.field,
+                from,
+            )
+            .map_err(message)?;
+        }
         let owner = inner.owner();
         let made = inner
             .workspace

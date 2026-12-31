@@ -48,6 +48,35 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   late final _pickText = own(EntryText());
   final _texts = <String, EntryText>{};
   BridgeField? _day;
+  final _before = <String, BridgeCell>{};
+
+  void _begin(BridgeField field) {
+    final prior = _data.views.state.pendingValues.unread(
+      _data.block,
+      widget.row,
+      field.id,
+    );
+    _before[field.id] =
+        (prior?.from != null && _refused(field) ? prior!.from : _held(field)) ??
+        emptyValue;
+  }
+
+  bool _refused(BridgeField field) =>
+      _data.views.state.pendingValues.refusal(
+        _data.block,
+        widget.row.id,
+        field.id,
+      ) !=
+      null;
+
+  void _discard(BridgeField field) {
+    _data.views.state.pendingValues.discard((
+      table: _data.block,
+      row: widget.row.id,
+    ), field.id);
+    _texts[field.id]?.edited = false;
+  }
+
   late final VoidCallback _finished;
 
   @override
@@ -98,12 +127,22 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       ? markOn(widget.row, field.id)
       : null;
 
+  bool _invalidNumber(BridgeField field, String text) =>
+      field.kind == .number &&
+      !field.found &&
+      typedValue(field.kind, text.trim(), _data.numbers, _data.days) == null;
+
   EntryText _textOf(BridgeField field, String shown) {
     final held = _texts[field.id];
     if (held != null) {
-      if (held.edited || held.text == shown) return held;
+      if (held.edited) return held;
+      if (held.text == shown) {
+        _begin(field);
+        return held;
+      }
       afterBuild(held.dispose);
     }
+    _begin(field);
     return _texts[field.id] = EntryText()..begin(shown);
   }
 
@@ -114,18 +153,31 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     final value = typedValue(field.kind, text, _data.numbers, _data.days);
     if (value == null && !field.found) return false;
     held.edited = false;
-    (field.found ? _typeFound(field, text) : _write(field, value!)).onError((
-      _,
-      _,
-    ) {
-      if (mounted && _nodeOf(field.id).hasFocus) held.edited = true;
-    });
+    (field.found
+            ? _typeFound(field, text)
+            : _data
+                  .setCell(
+                    widget.row.id,
+                    field.id,
+                    value!,
+                    from: _before[field.id],
+                    typed: text,
+                  )
+                  .then<void>((_) {}))
+        .onError((_, _) {
+          if (mounted && _nodeOf(field.id).hasFocus) held.edited = true;
+        });
     return true;
   }
 
   Future<void> _typeFound(BridgeField field, String text) {
     final TableData(:views, :typeFound) = _data;
-    return typeFound(widget.row.id, field.id, text).then(
+    return typeFound(
+      widget.row.id,
+      field.id,
+      text,
+      from: _before[field.id],
+    ).then(
       (_) {},
       onError: (Object error) {
         views.state.refused(error);
@@ -146,12 +198,27 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   void _pick(BridgeField field) {
     _closePick();
     _day = field.kind == .date ? field : null;
-    _pickText.begin(_day == null ? '' : _data.shownDay(_held(field)));
+    _begin(field);
+    final prior = _data.views.state.pendingValues.unread(
+      _data.block,
+      widget.row,
+      field.id,
+    );
+    _pickText.begin(
+      _day == null ? '' : prior?.typed ?? _data.shownDay(_held(field)),
+    );
     _picks[field.id]?.show();
   }
 
   KeyEventResult _key(BridgeField field, KeyEvent event) {
     if (event is KeyUpEvent) return .ignored;
+    if (event.logicalKey == .escape &&
+        (_refused(field) ||
+            _invalidNumber(field, _texts[field.id]?.text ?? ''))) {
+      setState(() => _discard(field));
+      _closePick();
+      return .handled;
+    }
     if (_picking) {
       if (event.logicalKey != .escape) return .ignored;
       _closePick();
@@ -229,6 +296,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       field,
       _pickText,
       confirm: confirm,
+      from: _before[field.id],
       onFound: (typed) => _typeFound(field, typed).ignore(),
     );
     if (problem == null) return true;
@@ -253,12 +321,17 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     onUnassign: () => _write(field, emptyValue).ignore(),
   );
 
+  void _cancelPick(BridgeField field) {
+    if (_refused(field)) _discard(field);
+    _closePick();
+  }
+
   Widget _picked(BridgeField field) => AnchoredMenu(
     opener: true,
     controller: _picks.putIfAbsent(field.id, OverlayPortalController.new),
     group: widget.group,
     height: ValuePicker.heightFor(field, _mark(field)) ?? 320,
-    onClose: _closePick,
+    onClose: () => _cancelPick(field),
     onLeave: () {
       _enterDay();
       _closePick(back: false);
@@ -270,21 +343,32 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       mark: _mark(field),
       text: _pickText,
       onEnter: (_, _) => _leaveDay(confirm: true),
-      onClose: _closePick,
+      onClose: () => _cancelPick(field),
       onTab: (_) => _leaveDay(),
     ),
-    child: TapButton(
-      key: Key('pick ${field.id}'),
-      label: titled(field.name),
-      onTap: () => _pick(field),
-      child: Align(alignment: .centerLeft, child: _shown(field)),
+    child: _markedValue(
+      field,
+      TapButton(
+        key: Key('pick ${field.id}'),
+        label: titled(field.name),
+        onTap: () => _pick(field),
+        child: Align(alignment: .centerLeft, child: _shown(field)),
+      ),
     ),
   );
 
   Widget _typedField(BridgeField field) {
     final ws = context.ws;
     final held = _held(field);
-    final text = _textOf(field, typedText(field, held, _data.numbers));
+    final prior = _data.views.state.pendingValues.unread(
+      _data.block,
+      widget.row,
+      field.id,
+    );
+    final text = _textOf(
+      field,
+      prior?.typed ?? typedText(field, held, _data.numbers),
+    );
     return Focus(
       onFocusChange: (focused) {
         if (focused || !mounted) return;
@@ -305,7 +389,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
             final address = _nodeOf(field.id).hasFocus
                 ? null
                 : addressOf(field.address, text.text);
-            return Stack(
+            final editor = Stack(
               children: [
                 Semantics(
                   label: titled(field.name),
@@ -332,18 +416,39 @@ class _RowFieldsState() extends State<RowFields> with Owns {
                   ),
               ],
             );
+            if (field.kind != .number) return editor;
+            return Row(
+              children: [
+                Expanded(child: editor),
+                if (_invalidNumber(field, text.text))
+                  Flexible(
+                    child: OneLine(
+                      '“${text.text}” is no number.',
+                      compactStyle(ws.danger),
+                    ),
+                  ),
+              ],
+            );
           },
         ),
       ),
     );
   }
 
-  Widget _value(BridgeField field) => unsavedMarked(
+  Widget _value(BridgeField field) => switch (field.kind) {
+    .date || .select || .link => _picked(field),
+    _ => _markedValue(
+      field,
+      Align(alignment: .centerLeft, child: _entry(field)),
+    ),
+  };
+
+  Widget _markedValue(BridgeField field, Widget child) => unsavedMarked(
     _data.views.state,
     _data.block,
     widget.row.id,
     field.id,
-    Align(alignment: .centerLeft, child: _entry(field)),
+    child,
   );
 
   Widget _entry(BridgeField field) => switch (field.kind) {
@@ -355,7 +460,6 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       onTap: () => _tick(field),
       child: _shown(field),
     ),
-    .date || .select || .link => _picked(field),
     _ => _shown(field),
   };
   static Widget _marked(BridgeObjectChange mark) => ValueChange(

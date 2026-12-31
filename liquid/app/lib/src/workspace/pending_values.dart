@@ -12,6 +12,8 @@ typedef RowPlace = ({String table, String row});
 class PendingValue(
   final BridgeCell? cell,
   var Future<BridgeApplied?> Function()? _write,
+  final BridgeCell? from,
+  final String? typed,
 ) {
   int? _revision;
   Object? _refused;
@@ -61,9 +63,12 @@ class PendingValues(
     BridgeCell? cell,
     Future<BridgeApplied?> Function() write, {
     required bool whole,
+    BridgeCell? from,
+    String? typed,
   }) {
     final before = _rows[at]?[field];
-    final value = PendingValue(cell, write).._before = before?._stored;
+    final value = PendingValue(cell, write, from, typed)
+      .._before = before?._stored;
     if (!whole && before?._revision == null) value._unsaved = before;
     return _send(at, field, value);
   }
@@ -81,7 +86,8 @@ class PendingValues(
             : last?._before = value._stored;
       } on Object catch (error) {
         final last = _rows[at]?[field] == value;
-        final keeps = again || value._unsaved != null || _keeps();
+        final keeps =
+            value.from != null || again || value._unsaved != null || _keeps();
         if (keeps) value._refused = error;
         if (last) _put(at, field, keeps ? value : value._stored);
         if (!again && !(last && keeps)) rethrow;

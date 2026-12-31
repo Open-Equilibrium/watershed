@@ -91,7 +91,7 @@ Future<bool> askToDelete<T>(
 }) async {
   final overlay = Navigator.of(context, rootNavigator: true).overlay!;
   for (var changed = false; ; changed = true) {
-    final load = read();
+    final load = read()..ignore();
     final confirmed = await underKey(
       true,
       now: () => overlay.mounted,

@@ -51,7 +51,11 @@ class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
     setState(() => _chosen = field.id);
     if (field.kind.typed || field.kind == .date) {
       _text.text = switch (held.same) {
-        final same? when same.kind == .date => _shown(field, same),
+        final same? when same.kind == .date => dateText(
+          same.text!,
+          _data.dayFormat,
+          editing: true,
+        ),
         final same? => typedText(field, same, _data.numbers),
         null => '',
       };

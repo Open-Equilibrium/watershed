@@ -109,6 +109,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   final _entries = <_Entry>[];
   bool _leaving = false;
   Future<void> _adding = Future.value();
+  late final VoidCallback _finished;
 
   JoinedData get _data => widget.data;
   List<String> get _tables => widget.offered.keys.toList();
@@ -117,6 +118,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   @override
   void initState() {
     super.initState();
+    _finished = _data.views.state.finishing.add(_finish);
     afterBuild(_focus.requestFocus);
     unawaited(_recall());
   }
@@ -132,6 +134,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
 
   @override
   void dispose() {
+    _finished();
     for (final entry in _entries) {
       entry.text.dispose();
     }
@@ -234,7 +237,10 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
       _showNext();
     });
     final cells = {...?widget.offered[table], ...named};
-    _adding = _adding.then((_) => _send(entry, _data, table, cells));
+    final (data, filters) = (_data, widget.filters);
+    _adding = data.views.state.track(
+      _adding.then((_) => _send(entry, data, table, cells, filters)),
+    );
   }
 
   Future<void> _send(
@@ -242,14 +248,15 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
     JoinedData data,
     String table,
     Map<String, BridgeCell> cells,
+    List<BridgeFilter> filters,
   ) async {
     var added = true;
     try {
-      await data.addTo(table, cells, widget.filters, last: true);
+      await data.addTo(table, cells, filters, last: true);
       data.views.state.workspace
           .remember(key: _remembered, value: table)
           .ignore();
-      widget.onAdded?.call();
+      if (mounted) widget.onAdded?.call();
     } on Object {
       added = false;
     }
@@ -268,6 +275,14 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
       _showNext();
     });
     _closeWhenDone();
+  }
+
+  void _finish() {
+    if (_shown.stage == .typing &&
+        _shown.title.isNotEmpty &&
+        _shown.table != null) {
+      _add();
+    }
   }
 
   void _leave() {

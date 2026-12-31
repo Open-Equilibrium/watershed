@@ -228,7 +228,7 @@ extension _TableBlockGrid on _TableBlockState {
 
   void _scrolled() {
     if (_scrollingItself) return;
-    _cells.closePick();
+    _cells.leavePick();
     _rowHandles.closeMenu();
   }
 

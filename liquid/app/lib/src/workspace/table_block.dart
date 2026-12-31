@@ -205,7 +205,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     ..addListener(_rangeChanged);
 
   late final _fill = CellFill(
-    read: (rows) => _fillFrom(_fillSource!, rows),
+    read: (rows) async => (await _fillFrom(_fillSource!, rows)).fill,
     shown: (fill, start, limit) => _state.workspace.fillShown(
       fill: fill,
       region: _region,
@@ -213,17 +213,15 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       limit: limit,
     ),
     text: _filledText,
-    write: (rows) {
-      final (:picked, :ids) = _fillSource!;
-      unawaited(_fillRows(picked, rows, ids: ids));
-    },
+    write: (rows) => unawaited(_fillRows(_fillSource!, rows)),
   )..addListener(_fillChanged);
 
   late final _grip = CellDrag(eager: true)
     ..follow(() => _held && !_filling ? _cornerDrag : _fillDrag);
 
   final _fillTipShown = OverlayPortalController();
-  _FillSource? _fillSource;
+  _Picked? _fillSource;
+  (RowPicture, CellRange?)? _fillPosition;
   _FillOffer? _fillOffer;
 
   late final _summary = Reread(_summarize);
@@ -338,6 +336,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _rowHandles.read();
     if (_rows.reads != _rowReads) {
       _rowReads = _rows.reads;
+      if (_range.several) unawaited(_summary());
       if (_showsTable) unawaited(_picks.recheck());
     }
     redraw(() {});
@@ -354,7 +353,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     if (_scrollingItself) return;
     _fieldMenus.close();
     _rowHandles.closeMenu();
-    _cells.closePick();
+    _cells.leavePick();
   }
 
   void _takeCaret() {

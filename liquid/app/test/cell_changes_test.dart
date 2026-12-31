@@ -513,6 +513,7 @@ void main() {
       var core = {'name': 'Row 1', 'tags': '', 'state': ''};
       final past = <Map<String, String>>[];
       final waiting = <Map<String, String> Function(Map<String, String>)?>[];
+      String? firstCardName;
 
       void settle({bool stored = false}) {
         while (waiting.isNotEmpty &&
@@ -540,6 +541,9 @@ void main() {
         final inCard = random.nextBool();
         switch (kind) {
           case 0:
+            firstCardName = inCard && kit.core.gate != null && waiting.isEmpty
+                ? fresh
+                : null;
             change('name', (_) => fresh);
             if (!inCard) await edit(tester, 'name');
             await tester.enterText(inCard ? cardText : editor, fresh);
@@ -576,11 +580,21 @@ void main() {
           case 5 when kit.core.gate == null:
             hold();
           case 6 when kit.core.gate != null:
-            if (random.nextBool() && waiting.firstOrNull != null) {
+            final refuse = random.nextBool() && waiting.firstOrNull != null;
+            if (refuse) {
               kit.core.refuseNext = 1;
               waiting.removeAt(0);
             }
             await release(tester);
+            if (refuse && firstCardName != null) {
+              expect(
+                (typed(tester), shown(tester, 'name')),
+                (firstCardName, firstCardName),
+              );
+              await tap(tester, cardText);
+              await key(tester, .escape);
+            }
+            firstCardName = null;
         }
         settle();
       }

@@ -44,6 +44,26 @@ fn cell_of(asked: &BridgeMutation) -> Result<(BlockId, RowId, FieldId), Error> {
     cell().map_err(Error::Refused)
 }
 
+pub(crate) fn check_cell(
+    workspace: &mut Workspace<Replica>,
+    table: &BlockId,
+    row: &liquid_core::RowId,
+    field: &liquid_core::FieldId,
+    from: &BridgeCell,
+) -> Result<(), Error> {
+    let found = workspace.one_row(table, row)?;
+    let row = found.rows.first().ok_or(Error::NotFound)?;
+    let held = row.cell(field).unwrap_or(&liquid_core::Cell::Empty);
+    let unchanged = match from.kind {
+        BridgeCellKind::Agent => held.clone().mirror() == *from,
+        _ => *held == from.to_core().map_err(Error::Refused)?,
+    };
+    if !unchanged {
+        return Err(Error::Refused("the field changed in the meantime".into()));
+    }
+    Ok(())
+}
+
 pub(crate) struct Charted {
     pub(crate) page: PageId,
     pub(crate) tables: Vec<BlockId>,
@@ -333,7 +353,7 @@ impl LiquidWorkspace {
         self.change_at(change).map(|(applied, _)| applied)
     }
 
-    fn change_at(
+    pub(crate) fn change_at(
         &self,
         change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Applied, Error>,
     ) -> Result<Stamped, Error> {

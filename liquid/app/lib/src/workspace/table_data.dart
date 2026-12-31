@@ -77,28 +77,36 @@ class const TableWriter(final PageViews views, final String block) {
     BridgeCell? cell,
     Future<BridgeApplied?> Function() write, {
     bool whole = true,
+    BridgeCell? from,
+    String? typed,
   }) => views.state.pendingValues.add(
     (table: block, row: row),
     field,
     cell,
     write,
     whole: whole,
+    from: from,
+    typed: typed,
   );
 
   Future<BridgeApplied?> setCell(
     String row,
     String field,
-    BridgeCell cell,
-  ) async {
+    BridgeCell cell, {
+    BridgeCell? from,
+    String? typed,
+  }) async {
     BridgeApplied? applied;
     await _pending(
       row,
       field,
       cell.kind == .empty ? null : cell,
       () async => applied = await write(
-        change(.setCell, row: row, field: field, cell: cell),
+        change(.setCell, row: row, field: field, cell: cell, from: from),
         inTurn: true,
       ),
+      from: from,
+      typed: typed,
     );
     return applied;
   }
@@ -330,11 +338,12 @@ class TableData(
     BridgeRow row,
     BridgeField field,
     EntryText entry, {
+    BridgeCell? from,
     bool confirm = false,
     required void Function(String typed) onFound,
   }) {
     final typed = entry.text.trim();
-    final held = shown(row, field.id);
+    final held = from ?? shown(row, field.id);
     final empty = typed.isEmpty && held == null;
     if (!entry.edited &&
         !(confirm && typed.isNotEmpty) &&
@@ -344,7 +353,9 @@ class TableData(
     final day = typedValue(.date, typed, numbers, days, held: held?.text);
     if (day == null && !field.found) return misfit(.date, typed);
     entry.edited = false;
-    day == null ? onFound(typed) : setCell(row.id, field.id, day).ignore();
+    day == null
+        ? onFound(typed)
+        : setCell(row.id, field.id, day, from: from, typed: typed).ignore();
     return null;
   }
 
@@ -456,7 +467,12 @@ class TableData(
     region: regionOf(numbers, days),
   );
 
-  Future<BridgeTyped?> typeFound(String row, String field, String text) async {
+  Future<BridgeTyped?> typeFound(
+    String row,
+    String field,
+    String text, {
+    BridgeCell? from,
+  }) async {
     BridgeTyped? typed;
     await _pending(
       row,
@@ -465,6 +481,7 @@ class TableData(
       () async => (typed = await views.state.direct<BridgeTyped>(
         (workspace) => workspace.typeFound(
           typed: BridgeTypedCell(
+            from: from,
             table: block,
             row: row,
             field: field,
@@ -475,6 +492,8 @@ class TableData(
         (typed) => typed.applied,
         inTurn: true,
       )).applied,
+      from: from,
+      typed: text,
     );
     return typed;
   }

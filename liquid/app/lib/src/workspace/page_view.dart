@@ -67,10 +67,12 @@ import 'value_change.dart';
 import 'workspace_state.dart';
 
 typedef RowOnPage = ({
+  Future<void> Function(String before, String title)? rename,
   bool written,
   String? title,
   Widget Function(BuildContext context, Widget title) titled,
   String? Function() unread,
+  bool Function() discard,
   Widget Function(BuildContext context, VoidCallback intoText) fields,
   Widget? Function(BuildContext context, PageViews views) start,
 });
@@ -99,7 +101,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   late final _title = StoredName(
     _stored,
     live: widget.row == null,
-    rename: (title) =>
+    rename: (before, title) =>
+        widget.row?.rename?.call(before, title) ??
         widget.rename?.call(title) ??
         widget.state.rename(widget.open.page, title),
     restore: () async {
@@ -178,6 +181,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     listen(_tree, _titleChanged);
     widget.state.rowPages.addListener(_titleChanged);
     if (widget.row != null) {
+      listen(widget.state.pendingValues, _titleChanged);
       _titleFocus.addListener(() {
         if (!_titleFocus.hasFocus) _title.write();
       });
@@ -388,8 +392,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   void _titleChanged() {
     final title = _known;
     if (title == null ||
-        _titleFocus.hasFocus &&
-            (_title.composing || widget.row != null && _title.unwritten)) {
+        _titleFocus.hasFocus && _title.composing ||
+        widget.row != null && _title.unwritten) {
       return;
     }
     if (_title.controller.text != title) _title.show(title);
@@ -414,6 +418,12 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
         !_title.controller.value.composing.isCollapsed ||
         !_plain) {
       return .ignored;
+    }
+    if (event.logicalKey == .escape &&
+        widget.row != null &&
+        (widget.row!.discard() || _title.unwritten)) {
+      _title.show(_stored);
+      return .handled;
     }
     if (event.logicalKey == .tab) {
       final choices = _choices.currentState;
@@ -1051,7 +1061,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                                 focusNode: _titleFocus,
                                 maxLines: null,
                                 readOnly:
-                                    widget.row != null && widget.rename == null,
+                                    widget.row != null &&
+                                    widget.row!.rename == null,
                                 keyboardType: .text,
                                 inputFormatters: [
                                   FilteringTextInputFormatter.deny(

@@ -1,18 +1,11 @@
 part of 'table_block.dart';
 
-typedef _Picked = ({
-  CellRange range,
-  List<String> fields,
-  String? first,
-  String? last,
-});
+typedef _Picked = ({CellRange range, List<String> fields, RowPicture picture});
 
 typedef _Send = Future<BridgePastedCells> Function(
   LiquidWorkspace workspace,
   BridgeAnswers? answers,
 );
-
-const _mostPasted = 10000;
 
 String pastedText(BridgePasteReport report) {
   final BridgePasteReport(:rows, :changed, :added, :fields, :options) = report;
@@ -46,7 +39,11 @@ String pastedText(BridgePasteReport report) {
 extension _TableBlockRange on _TableBlockState {
   BridgeRegion get _region => regionOf(_cells.numbers, _cells.days);
 
-  BridgeCellRange _rangeOver(List<BridgeRowId> rows, List<BridgeField> fields) {
+  BridgeCellRange _rangeOver(
+    List<BridgeRowId> rows,
+    List<BridgeField> fields, [
+    List<BridgeQuery> queries = const [],
+  ]) {
     final joined = _joinedNow;
     final tables = [
       if (joined == null)
@@ -68,18 +65,19 @@ extension _TableBlockRange on _TableBlockState {
       for (final (index, table) in tables.indexed) table.table: index,
     };
     return BridgeCellRange(
+      queries: queries,
       tables: tables,
       rows: [
         for (final id in rows)
-          BridgeRangeRow(table: at[id.table] ?? 0, row: id.row),
+          BridgeRangeRow(
+            table: id.table == null ? 0 : at[id.table] ?? (throw changedRows()),
+            row: id.row,
+          ),
       ],
     );
   }
 
-  String? _rowKeyAt(int row) => switch (_rows.at(row)) {
-    final shown? => rowKey(shown),
-    null => null,
-  };
+  (int, int) get _queryRevision => (_reads, _rows.generation);
 
   _Picked _picked(CellRange range) => (
     range: range,
@@ -87,12 +85,8 @@ extension _TableBlockRange on _TableBlockState {
       for (final field in _fields.sublist(range.left, range.right + 1))
         field.id,
     ],
-    first: _rowKeyAt(range.top),
-    last: _rowKeyAt(range.bottom),
+    picture: _rows.picture(_lastRead),
   );
-
-  String _keyOf(BridgeRowId id) =>
-      id.table == null ? id.row : '${id.table}/${id.row}';
 
   List<BridgeField> _fieldsOf(_Picked picked) => [
     for (final id in picked.fields)
@@ -100,22 +94,15 @@ extension _TableBlockRange on _TableBlockState {
           (throw 'a field is gone meanwhile. Select the cells again.'),
   ];
 
-  Future<List<BridgeRowId>> _rowsOf(_Picked picked, {int most = 0}) async {
+  Future<BridgeCellRange> _cellsIn(
+    _Picked picked, {
+    bool remember = false,
+  }) async {
     final CellRange(:top, :height) = picked.range;
-    final ids = await _rows.ids(top, math.max(height, most));
-    bool same(String? known, BridgeRowId id) =>
-        known == null || known == _keyOf(id);
-    if (ids.length < height ||
-        !same(picked.first, ids.first) ||
-        !same(picked.last, ids[height - 1])) {
-      throw 'the rows changed meanwhile. Select the cells again.';
-    }
-    return ids;
-  }
-
-  Future<BridgeCellRange> _cellsIn(_Picked picked) async {
-    final rows = await _rowsOf(picked);
-    return _rangeOver(rows, _fieldsOf(picked));
+    final (:ids, :queries) = await picked.picture.span(top, height);
+    if (!mounted || ids.length != height) throw changedRows();
+    if (remember) _rows.remember(picked.picture, top, ids);
+    return _rangeOver(ids, _fieldsOf(picked), queries);
   }
 
   Future<void> _work(
@@ -173,10 +160,7 @@ extension _TableBlockRange on _TableBlockState {
       _state,
       count: range.height,
       asks: false,
-      reads: [
-        for (var row = range.top; row <= range.bottom; row++)
-          _rows.at(row)?.page ?? true,
-      ].contains(true),
+      reads: _rows.mayHavePages(range.top, range.bottom),
       note: 'Their Pages go with them.',
       range: () => _cellsIn(picked),
     );
@@ -217,10 +201,18 @@ extension _TableBlockRange on _TableBlockState {
         if ([clipboard.text, clipboard.html, clipboard.own].nonNulls.isEmpty) {
           return null;
         }
-        final rows = await _rowsOf(picked, most: _mostPasted);
         final first = _fieldsOf(picked).first;
+        final fields = _fields.sublist(_fields.indexOf(first));
+        final size = await pasteHeight(
+          clipboard: clipboard,
+          plain: plain,
+          fields: [for (final field in fields) field.name],
+          height: height,
+          width: width,
+        );
+        final (:ids, :queries) = await picked.picture.span(top, size);
         final target = BridgePasteTarget(
-          range: _rangeOver(rows, _fields.sublist(_fields.indexOf(first))),
+          range: _rangeOver(ids, fields, queries),
           height: height,
           width: width,
           grows: !_overTables,
@@ -463,9 +455,10 @@ extension _TableBlockRange on _TableBlockState {
       return;
     }
     _summed = true;
+    final reads = _rowReads;
     var text = counted(range.height * range.width, 'cell');
     try {
-      final cells = await _cellsIn(_picked(range));
+      final cells = await _cellsIn(_picked(range), remember: true);
       final found = await _state.workspace.rangeSummary(range: cells);
       String shown(double number) =>
           fieldNumberText(found.format, _cells.numbers, number);
@@ -475,7 +468,9 @@ extension _TableBlockRange on _TableBlockState {
         if (found.average case final average?) 'Average ${shown(average)}',
       ].join(' · ');
     } on Object catch (_) {}
-    if (mounted && _summed) _state.showSelected(text);
+    if (mounted && _summed && reads == _rowReads && range == _range.range) {
+      _state.showSelected(text);
+    }
   }
 
   void _announceLater() {

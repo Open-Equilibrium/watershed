@@ -30,18 +30,23 @@ extension _TableBlockEdits on _TableBlockState {
       final onto? => _regroupings(line, dragged, onto),
       null => const <Regrouping>[],
     };
-    if (data.refusalOf(dragged, changes) != null) return;
+    if (data.refusalOf(dragged, changes) case final reason?) {
+      return _state.report(reason);
+    }
     try {
-      final above = rowIndex == 0 ? null : _rows.at(rowIndex - 1);
-      final stays = above != null && rowKey(above) == rowKey(dragged);
+      final revision = _queryRevision;
+      final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
+      if (!mounted) return;
+      if (revision != _queryRevision || rowIndex > 0 && after == null) {
+        return _state.report(
+          'Liquid did not move the row: the rows changed meanwhile. Try again.',
+        );
+      }
+      final stays = after != null && rowKey(after) == rowKey(dragged);
       if (_liveSorts.isNotEmpty || stays) {
         await data.regroup(dragged, changes);
       } else {
-        await data.move(
-          dragged,
-          after: rowIndex == 0 ? null : _rows.load(rowIndex - 1),
-          changes: changes,
-        );
+        await data.move(dragged, after: Future.value(after), changes: changes);
       }
     } on Object catch (_) {}
   }
@@ -54,7 +59,9 @@ extension _TableBlockEdits on _TableBlockState {
     final dragged = _rowNamed(line);
     if (dragged == null) return;
     final changes = _regroupings(line, dragged, onto, inside: true);
-    if (_dataNow.refusalOf(dragged, changes) != null) return;
+    if (_dataNow.refusalOf(dragged, changes) case final reason?) {
+      return _state.report(reason);
+    }
     try {
       await (unseen == null
           ? _dataNow.regroup(dragged, changes)

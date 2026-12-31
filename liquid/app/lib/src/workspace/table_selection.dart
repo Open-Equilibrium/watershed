@@ -156,14 +156,14 @@ class CellSelection({
   }
 
   void select(int row, int field) {
-    closePick(stay: false);
+    leavePick();
     if (editing && !commit(stay: false)) return;
     _select(row, field);
   }
 
   void tap(int row, int field) {
     if (picking && selected == (row, field)) return;
-    closePick(stay: false);
+    leavePick();
     if (editing && selected == (row, field)) return;
     if (editing && !commit(stay: false)) return;
     final again = selected == (row, field);
@@ -253,13 +253,16 @@ class CellSelection({
 
   BridgeField? get picked => picking ? target?.$2 : null;
 
+  String? _openedDay;
+
   void _startPick(String typed) {
     final edited = typed.isNotEmpty;
     final (row, field) = selected!;
     reveal(row, field);
-    if (target case (_, final column, final cell)
-        when typed.isEmpty && column.kind == .date) {
-      typed = dataOf(_selectedRow!)?.shownDay(cell) ?? '';
+    if (target case (_, final column, final cell) when column.kind == .date) {
+      final shown = dataOf(_selectedRow!)?.shownDay(cell) ?? '';
+      _openedDay = shown;
+      if (typed.isEmpty) typed = shown;
     }
     pickText.begin(typed, edited: edited);
     picking = true;
@@ -268,7 +271,13 @@ class CellSelection({
 
   bool enterDay({bool stay = true, bool confirm = false}) {
     if (target case (final row, final field, _)) {
-      final problem = dataOf(row)?.enterDay(
+      final data = dataOf(row);
+      if (pickText.text == _openedDay &&
+          (!confirm || _openedDay != data?.shownDay(target?.$3))) {
+        closePick(stay: stay);
+        return true;
+      }
+      final problem = data?.enterDay(
         row,
         field,
         pickText,
@@ -334,12 +343,18 @@ class CellSelection({
     final at = fields().indexWhere((shown) => shown.id == fieldId);
     final found = rowIndex(rowId);
     if (at >= 0 && found != null) {
-      if ((found, at) == selected) return;
+      if ((found, at) == selected) {
+        if (picked?.kind == .date &&
+            pickText.text == _openedDay &&
+            dataOf(_selectedRow!)?.shownDay(target?.$3) != _openedDay) {
+          closePick();
+        }
+        return;
+      }
       selected = (found, at);
       explaining = false;
       if (picking && !(picked?.several ?? false)) {
-        picking = false;
-        error = null;
+        leavePick();
         cellsFocus.requestFocus();
       }
       _changed();

@@ -134,7 +134,7 @@ String dateText(String value, DateFormat days, {bool editing = false}) {
   final different =
       zone != deviceZone() && localMinute(value: value) != parts.first;
   final place = editing
-      ? (zone == deviceZone() ? '' : ' [$zone]')
+      ? ' [$zone]'
       : different
       ? ' ${zonePlace(zone)}'
       : '';

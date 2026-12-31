@@ -8,6 +8,7 @@ extension _TableBlockNewField on _TableBlockState {
     _fieldMenus.close();
     _endNaming();
     if (_cells.editing && !_cells.commit(stay: false)) return;
+    _cells.leavePick();
     _cells.clear();
     _newName.clear();
     final inputs = _state.pendingPlacementsDropped.value;

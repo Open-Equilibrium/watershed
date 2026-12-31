@@ -15,7 +15,7 @@ use crate::frb_generated::StreamSink;
 use crate::given::given;
 use crate::keys::REPLICA_KEYS;
 use crate::message::message;
-use crate::mirror::{Mirror, applied, told};
+use crate::mirror::{Mirror, applied};
 use crate::pieces::Pieces;
 use crate::state::{Inner, names_files, stamped};
 use crate::stream::attach_results;
@@ -99,18 +99,35 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
-        if let Some(named) = &mutation.named {
+        let guarded = mutation.kind == BridgeMutationKind::SetCell && mutation.from.is_some();
+        if mutation.named.is_some() || guarded {
             let change = mutation.to_core()?;
             return self
-                .change_maybe(|workspace, owner| {
+                .change_at(|workspace, owner| {
+                    if let (
+                        Mutation::SetCell {
+                            block, row, field, ..
+                        },
+                        Some(from),
+                    ) = (&change, &mutation.from)
+                    {
+                        crate::state::check_cell(workspace, block, row, field, from)?;
+                    }
                     let request = liquid_core::Request {
                         actor: owner.clone(),
                         origin: liquid_core::Origin::Ui,
                         mutation: change,
                     };
-                    workspace.apply_named(request, named).map(Some)
+                    match &mutation.named {
+                        Some(named) => workspace.apply_named(request, named),
+                        None => workspace.apply(request),
+                    }
                 })
-                .map(told);
+                .map(stamped)
+                .or_else(|error| match error {
+                    Error::NoChange => Ok(applied(String::new())),
+                    error => Err(message(error)),
+                });
         }
         use BridgeMutationKind::{ChangeValues, EditSection, LinkRow, SetCell};
         let done = match mutation.kind {
