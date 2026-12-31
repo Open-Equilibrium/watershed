@@ -172,6 +172,14 @@ int main(int argc, char** argv) {
         return fill.includes('to top') && fill.includes(n + '%');
       })
     )js") == "true");
+    g_assert(script(view, R"js(
+      (() => {
+        const probe = document.body.appendChild(document.createElement('div'));
+        probe.style.cssText = 'font: 16px/20.5px serif';
+        probe.innerHTML = 'x<br>'.repeat(20);
+        return Math.abs(probe.getBoundingClientRect().height - 410) < 1;
+      })()
+    )js") == "true");
     return 0;
   }
   if (test == "apps") {
