@@ -52,10 +52,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  Iterable<String> listed() => git.calls.where(
-    (call) => call.startsWith('list') || call.startsWith('issues'),
-  );
-
   testWidgets('a pull request of a repository Source is found by its number '
       'under the Source’s name and opens it in that Source’s Pull requests '
       'list', (tester) async {
@@ -71,7 +67,7 @@ void main() {
     expect(open?.list, BridgeSourceList.pullRequests);
     expect(open?.peek?.target.item, isNotNull);
     expect(open?.peek?.title, 'Rate limit headers');
-    expect(listed(), ['list all all 218']);
+    expect(git.calls, contains('list all all 218'));
   });
 
   testWidgets('a title is found among the rows already read', (tester) async {

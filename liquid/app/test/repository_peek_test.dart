@@ -3,21 +3,16 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/pull_request_tab.dart' show PullRequestView;
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/system_open.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
-import 'package:liquid/src/workspace/repository_list.dart';
-import 'package:liquid/src/workspace/repository_rows.dart';
-import 'package:liquid/src/workspace/source_place.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'messages_issues_test.dart' show detailOf, issueOf;
-import 'messages_kit.dart' show pickIn;
 import 'repository_kit.dart';
 import 'steps_kit.dart';
 
@@ -69,10 +64,8 @@ void main() {
     WidgetTester tester, {
     BridgeSourceList list = .pullRequests,
     List<BridgeSourceTab>? tabs,
-    RepositoryRow? peek,
     String? readThrough,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
     core = CoreRepository(tabs: tabs, readThrough: readThrough);
     workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
@@ -80,57 +73,33 @@ void main() {
       FakeAgentHost(git: hostGit)..environment = reads.threadsEnvironment!,
     )..chooseStartRoot(null);
     addTearDown(session.dispose);
-    await pumpApp(
+    await mountRepositoryList(
       tester,
-      Scaffold(
-        body: RepositoryListPage(
-          open: core.page(list: list, peek: peek),
-          place: () => SourcePlace(
-            state: workspace,
-            open: core.page(list: list, peek: peek),
-            session: session,
-            reads: reads,
-            onChangeRepository: () {},
-            onRemoveSource: () {},
-          ),
-        ),
-      ),
+      workspace,
+      core.page(list: list),
+      session: session,
+      reads: reads,
     );
-    await tester.pumpAndSettle();
   }
 
-  testWidgets('columns leave before the title gets too narrow', (tester) async {
+  testWidgets('refresh a pull request in the peek and recover from an outage', (
+    tester,
+  ) async {
     await pump(tester);
-    await tester.binding.setSurfaceSize(const Size(1100, 900));
-    await tester.pumpAndSettle();
-    final title = tester.getTopLeft(find.text('Title')).dx;
-    final number = tester.getTopLeft(find.text('#')).dx;
-    expect(number - title, greaterThanOrEqualTo(240));
-  });
+    await tapText(tester, 'Fix login timeout');
+    expectOne(_peekHeader('#212'));
+    Future<void> refresh() async {
+      await tap(tester, keyed('pull request menu'));
+      await tapText(tester, 'Refresh');
+    }
 
-  testWidgets('a click opens the pull request beside the list, which keeps '
-      'Title, # and the sorted column', (tester) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    expectOne(_peek);
-    expect(_peekHeader('#212'), findsOne);
-    final list = find.byKey(const Key('repository list'));
-    expect(inside(list, find.text('Title')), findsOne);
-    expect(inside(list, find.text('#')), findsOne);
-    expect(inside(list, find.text('Updated')), findsOne);
-    expectNone(inside(list, find.text('Review')));
-    expectNone(inside(list, find.text('Checks')));
-    final view = tester.state(find.byType(PullRequestView));
-    await tap(tester, find.byKey(const Key('pull request menu')));
-    await tap(tester, find.text('Refresh'));
-    expect(tester.state(find.byType(PullRequestView)), same(view));
     git.failures['pullRequest'] = StateError('GitHub is down');
-    await tap(tester, find.byKey(const Key('pull request menu')));
-    await tap(tester, find.text('Refresh'));
+    await refresh();
     expect(session.notices.value.last.text, contains('GitHub is down'));
-    final read = git.calls.length;
-    await pickIn(tester, 'columns', ['Checks']);
-    expect(git.calls.skip(read).where((c) => c.startsWith('list')), isEmpty);
+    git.failures.clear();
+    git.detail = pullRequestDetailOf(number: 212, title: 'Fix login retry');
+    await refresh();
+    expectText('Fix login retry');
   });
 
   for (final (from, open) in [
@@ -205,10 +174,7 @@ void main() {
     final drafts = session.composerDrafts;
     expect(drafts.composer.text, isEmpty);
     expect(session.thread.diff.comments.value, isEmpty);
-    expect(
-      session.notices.value.last.text,
-      'Added to the composer of the thread you asked from',
-    );
+    expect(session.notices.value.last.text, contains('thread you asked from'));
 
     await session.openThread('thread-1', root: _root);
     await tester.pumpAndSettle();

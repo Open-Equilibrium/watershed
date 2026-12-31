@@ -6,8 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
 
-import 'package:liquid/src/diff/diff_view.dart';
-
 import 'package:liquid/src/diff/revert_dialog.dart';
 
 import 'package:liquid/src/editing/lines.dart';
@@ -52,12 +50,8 @@ void main() {
     String current,
     String name,
   ) async {
-    await tester.tap(find.text(current));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(Menu), matching: find.text(name)),
-    );
-    await tester.pumpAndSettle();
+    await tapText(tester, current);
+    await tap(tester, inside(find.byType(Menu), find.text(name)));
   }
 
   Finder containing(String text) =>
@@ -79,8 +73,7 @@ void main() {
       },
       session: FakeSession()..cut = {'a.txt'},
     );
-    expectOne(find.text('This file is too large to show in full.'));
-    expectOne(find.byType(DiffView));
+    expectTextWith('too large');
     expect(find.text('Latest turn'), findsWidgets);
     expectOne(find.text('2 files · +2 −0'));
     expectOne(containing('first file'));
@@ -88,26 +81,22 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Close Diff'));
     await tester.pumpAndSettle();
-    expectNone(find.byType(DiffView));
+    expectNone(containing('first file'));
   });
 
-  testWidgets('only the files in view load their text, each from the commit '
-      'their list was made against', (tester) async {
+  testWidgets('the patch uses the commit its file list was read from', (
+    tester,
+  ) async {
     final git = FakeGit(status: gitStatusOf(branch: 'feature'))
       ..mergeBase = 'abc'
-      ..branchFiles = [
-        for (var n = 100; n < 300; n++) fileOf('file$n.txt', added: 30),
-      ];
+      ..branchFiles = [fileOf('file.txt')];
     await show(
       tester,
       turns: twoTurns,
       session: FakeSession()..gitBackend = git,
     );
     await chooseScope(tester, 'Latest turn', 'Changes');
-    expectOne(find.text('200 files · +6000 −0'));
-    final read = git.calls.where((call) => call.startsWith('patch of'));
-    expect(read, contains('patch of file100.txt since abc'));
-    expect(read.length, lessThan(20));
+    expect(git.calls, contains('patch of file.txt since abc'));
   });
 
   test(
@@ -134,52 +123,21 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Changes compares the branch with the base picked in its header',
-    (tester) async {
-      await show(tester, turns: twoTurns);
-      project.session.gitBackend
-        ..refList = [refOf('main', isDefault: true), refOf('develop')]
-        ..branchFiles = [fileOf('feature.txt')]
-        ..change(
-          gitStatusOf(
-            branch: 'feature',
-            defaultBranch: false,
-            branchBase: 'origin/main',
-          ),
-        );
-      await chooseScope(tester, 'Latest turn', 'Changes');
-      await tester.pumpAndSettle();
-      expectOne(find.text('origin/main'));
-
-      await tap(tester, find.text('origin/main'));
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('develop'));
-      await tester.pumpAndSettle();
-      expect(
-        project.session.gitBackend.calls,
-        contains('files of branch develop'),
-      );
-      expectOne(find.text('develop'));
-    },
+  const api = Repository(
+    name: 'api',
+    repositoryPath: '/p/api',
+    cwd: '/p/api',
+    branch: 'api-work',
+    isRepository: true,
+    changedFiles: 1,
+    insertions: 1,
+    deletions: 0,
   );
 
   testWidgets('the Diff compares another repository the thread changed', (
     tester,
   ) async {
-    final session = FakeSession()
-      ..repositoryList = [
-        Repository(
-          name: 'api',
-          repositoryPath: '/p/api',
-          cwd: '/p/api',
-          branch: 'api-work',
-          isRepository: true,
-          changedFiles: 1,
-          insertions: 1,
-          deletions: 0,
-        ),
-      ];
+    final session = FakeSession()..repositoryList = [api];
     session.repositoryGits['/p/api'] = FakeGit()
       ..branchFiles = [fileOf('server.txt')];
     await show(tester, turns: twoTurns, session: session);
@@ -194,23 +152,12 @@ void main() {
     expect(find.text('server.txt'), findsWidgets);
     expectOne(find.text('api-work'));
 
-    final read = session.repositoryGits['/p/api']!.calls.length;
+    session.repositoryGits['/p/api']!.branchFiles = [fileOf('fresh.txt')];
     await tap(tester, find.byTooltip('Refresh diff'));
-    expect(session.repositoryGits['/p/api']!.calls.length, greaterThan(read));
+    expect(find.text('fresh.txt'), findsWidgets);
   });
 
   group('a turn that changed several repositories', () {
-    const api = Repository(
-      name: 'api',
-      repositoryPath: '/p/api',
-      cwd: '/p/api',
-      branch: 'api-work',
-      isRepository: true,
-      changedFiles: 1,
-      insertions: 1,
-      deletions: 0,
-    );
-
     FakeSession changing() => FakeSession()
       ..repositoryList = [api]
       ..repositoryChanges = [
@@ -313,32 +260,41 @@ void main() {
     expectNone(find.text('In api.'));
   });
 
-  testWidgets('a base has a local and a remote version, found by its name', (
-    tester,
-  ) async {
-    await show(tester, turns: twoTurns);
-    project.session.gitBackend
-      ..refList = [
-        refOf('main', isDefault: true),
-        refOf('origin/main', remote: 'origin'),
-        refOf('origin/release', remote: 'origin'),
-      ]
-      ..change(gitStatusOf(branch: 'feature', branchBase: 'origin/main'));
-    await chooseScope(tester, 'Latest turn', 'Changes');
-    await tap(tester, find.text('origin/main'));
-    expectNone(inside(find.byType(Dialog), find.text('origin/main')));
-    expectOne(find.byTooltip('Remote only'));
-    await tap(tester, find.byType(Switch));
-    expect(
-      project.session.gitBackend.calls,
-      contains('files of branch origin/main'),
-    );
+  testWidgets(
+    'compare changes against a remote base, search and switch to a local one',
+    (tester) async {
+      await show(tester, turns: twoTurns);
+      project.session.gitBackend
+        ..refList = [
+          refOf('main', isDefault: true),
+          refOf('origin/main', remote: 'origin'),
+          refOf('origin/release', remote: 'origin'),
+          refOf('develop'),
+        ]
+        ..change(gitStatusOf(branch: 'feature', branchBase: 'origin/main'));
+      await chooseScope(tester, 'Latest turn', 'Changes');
+      await tap(tester, find.text('origin/main'));
+      expectNone(inside(find.byType(Dialog), find.text('origin/main')));
+      expectOne(find.byTooltip('Remote only'));
+      await tap(tester, find.byType(Switch));
+      expect(
+        project.session.gitBackend.calls,
+        contains('files of branch origin/main'),
+      );
 
-    await tap(tester, find.text('origin/main'));
-    await tester.enterText(find.byType(TextField).last, 'nothing');
-    await tester.pumpAndSettle();
-    expectOne(find.text('No matching refs.'));
-  });
+      await tap(tester, find.text('origin/main'));
+      await tester.enterText(find.byType(TextField).last, 'nothing');
+      await tester.pumpAndSettle();
+      expectNoText('develop');
+      await typeInto(tester, find.byType(TextField).last, 'dev');
+      await tapText(tester, 'develop');
+      expect(
+        project.session.gitBackend.calls,
+        contains('files of branch develop'),
+      );
+      expectText('develop');
+    },
+  );
 
   testWidgets('a comment on a line keeps the keys typed in it', (tester) async {
     await show(

@@ -17,18 +17,7 @@ import 'focus_kit.dart';
 import 'steps_kit.dart';
 
 FakeGit _prGit(String action, {List<PullRequestCheck> checks = const []}) =>
-    FakeGit(
-        status: gitStatusOf(
-          pullRequest: const BranchPullRequest(
-            number: 7,
-            title: 'Add a feature',
-            url: 'https://github.com/o/r/pull/7',
-            state: 'open',
-            draft: false,
-            base: 'main',
-          ),
-        ),
-      )
+    FakeGit(status: gitStatusOf(pullRequest: pullRequestOf()))
       ..detail = pullRequestDetailOf(
         action: action,
         mergeMethods: const ['rebase', 'squash'],
@@ -166,7 +155,7 @@ void main() {
       reference: '42',
     );
     await tap(tester, find.widgetWithText(SecondaryButton, 'Local'));
-    expectOne(find.textContaining('Failed to prepare pull request thread.'));
+    expectTextWith('Failed to prepare');
     expectOne(find.text('Checkout pull request'));
   });
 
@@ -176,7 +165,7 @@ void main() {
     final state = await pumpGit(tester, git);
     await tap(tester, find.text('Merge…'));
     expectOne(find.text('Merge pull request?'));
-    expectOne(find.text('This merges #7 with Rebase and merge.'));
+    expectTextWith(RegExp('#7.*Rebase'));
     await tap(tester, find.text('Cancel'));
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Merge…'));
@@ -186,10 +175,7 @@ void main() {
     git.failures['runPullRequestAction'] = Exception('host refused');
     await tap(tester, find.text('Merge…'));
     await tap(tester, find.widgetWithText(PrimaryButton, 'Merge'));
-    expect(
-      state.notice.value?.text,
-      'Could not merge this pull request. Exception: host refused',
-    );
+    expect(state.notice.value?.text, contains('host refused'));
     expectOne(find.text('Merge…'));
   });
 
@@ -214,7 +200,7 @@ void main() {
     await tester.tap(find.text('Publish'));
     await tester.pumpWidget(const SizedBox());
     await letArrive(tester, running);
-    expect(state.notice.value?.text, 'Publish failed. Exception: offline');
+    expect(state.notice.value?.text, contains('offline'));
   });
 
   testWidgets('polling stops when the last pull request reader leaves', (

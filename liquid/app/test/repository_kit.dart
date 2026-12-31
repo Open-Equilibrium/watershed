@@ -67,19 +67,24 @@ PullRequestSummary prOf(
   String title, {
   String repository = 'Open-Equilibrium/watershed',
   String checksState = 'passing',
+  String? url,
+  String state = 'open',
+  String created = '',
+  bool draft = false,
+  bool conflicting = false,
   String? project,
 }) => PullRequestSummary(
   project: project,
   authored: false,
-  conflicting: false,
-  created: '',
+  conflicting: conflicting,
+  created: created,
   labels: const [],
   reviewRequested: false,
   number: number,
   title: title,
-  url: 'https://github.com/$repository/pull/$number',
-  state: 'open',
-  draft: false,
+  url: url ?? 'https://github.com/$repository/pull/$number',
+  state: state,
+  draft: draft,
   base: 'main',
   head: 'branch-$number',
   author: 'octo',
@@ -143,11 +148,13 @@ Future<void> mountRepositoryList(
   WidgetTester tester,
   WorkspaceState workspace,
   OpenPage open, {
-  required SessionState session,
+  SessionState? session,
   RepositoryReads? reads,
   VoidCallback? onChangeRepository,
   VoidCallback? onRemoveSource,
 }) async {
+  final reader = session ?? SessionState(FakeAgentHost());
+  if (session == null) addTearDown(reader.dispose);
   await tester.binding.setSurfaceSize(const Size(1400, 900));
   await showAlone(
     tester,
@@ -157,7 +164,7 @@ Future<void> mountRepositoryList(
         place: () => SourcePlace(
           state: workspace,
           open: open,
-          session: session,
+          session: reader,
           reads: reads,
           onChangeRepository: onChangeRepository ?? () {},
           onRemoveSource: onRemoveSource ?? () {},

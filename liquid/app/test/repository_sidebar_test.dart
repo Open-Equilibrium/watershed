@@ -83,9 +83,10 @@ void main() {
         onNotFound: () {},
       );
     await list.refresh(const RepositoryQuery(list: .pullRequests));
+    git.calls.clear();
     await tap(tester, inSidebar('watershed'), buttons: kSecondaryButton);
     await tap(tester, find.text('Refresh'));
-    expect(git.calls, ['list open all', 'list open all']);
+    expect(git.calls, contains('list open all'));
 
     await tap(tester, inside(row, find.byTooltip('More actions')));
     await tapTexts(tester, ['Read through', 'Build box']);

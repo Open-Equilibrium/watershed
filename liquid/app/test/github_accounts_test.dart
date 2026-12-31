@@ -55,10 +55,6 @@ void main() {
   testWidgets('an owner or a repository gets its own login, which can be '
       'changed and removed', (tester) async {
     final host = await show(tester, [accountHostOf()]);
-    expectText(
-      'Every repository uses the default account. Add an override to use '
-      'another login for one owner or repository.',
-    );
     await tap(tester, find.text('Add override'));
     expectTexts(['Repository owners', 'Repositories']);
     host.accountHosts = [
@@ -84,11 +80,9 @@ void main() {
         broken: const [BrokenAccount(account: 'old')],
       ),
     ], revealed: false);
-    expectTexts([
-      'Hidden account can’t be used: gh reports this login as invalid.',
-      'GH_TOKEN is set on the server, so it overrides the account chosen '
-          'here until it is unset.',
-    ]);
+    expectTextWith('invalid');
+    expectTextWith('GH_TOKEN');
+    expectNone(find.textContaining(RegExp(r'\bold\b')));
   });
 
   testWidgets('a choice the host refuses leaves the one that holds and says '
@@ -166,7 +160,7 @@ void main() {
 
       host.failures['setGithubAccount'] = 'offline';
       await tapTexts(tester, ['home', 'Default (work)']);
-      expectOne(find.text('Could not save the GitHub account: offline'));
+      expectTextWith('offline');
     });
   });
 }

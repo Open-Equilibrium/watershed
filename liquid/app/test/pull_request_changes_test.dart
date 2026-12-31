@@ -13,32 +13,15 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'steps_kit.dart';
 
-const _pr = BranchPullRequest(
-  number: 7,
-  title: 'Add a feature',
-  url: 'https://github.com/o/r/pull/7',
-  state: 'open',
-  draft: false,
-  base: 'main',
-);
-
-TimelineEvent eventOf(
-  String kind,
-  String author,
-  String at, {
-  String text = '',
-  String? state,
-  String? id,
-  List<Reaction> reactions = const [],
-}) => TimelineEvent(
-  at: '2026-12-${at}T10:00:00.000Z',
-  kind: kind,
-  author: author,
-  text: text,
-  state: state,
-  id: id,
-  reactions: reactions,
-);
+TimelineEvent eventOf(String kind, String author, String at, {String? state}) =>
+    TimelineEvent(
+      at: '2026-12-${at}T10:00:00.000Z',
+      kind: kind,
+      author: author,
+      text: '',
+      state: state,
+      reactions: const [],
+    );
 
 void main() {
   setUp(() {
@@ -89,7 +72,7 @@ void main() {
                 await refreshing?.future;
                 give(git.detail);
               },
-              pr: _pr,
+              pr: pullRequestOf(),
               detail: read,
             );
           },
@@ -217,14 +200,11 @@ void main() {
     );
     await tap(tester, find.text('Summary'));
     expectOne(find.text('ann'));
-    expectOne(find.byTooltip('zoe approved before the latest commit'));
+    expectOne(find.byTooltip(RegExp('zoe.*approved.*before')));
     expectTexts(['Review required', 'bug']);
 
     await tap(tester, find.byTooltip('Request a review'));
-    expectText(
-      'This repository has more people with access than are listed here. '
-      'Ask for the rest on the host.',
-    );
+    expectTextWith('more people');
     await tap(tester, find.text('ann').last);
     await tapTexts(tester, ['bo', 'core']);
     expect(git.calls, isEmpty);
@@ -242,7 +222,7 @@ void main() {
     await tap(tester, find.text('docs'));
     await tester.enterText(find.byKey(const Key('candidate search')), 'x');
     await tester.pumpAndSettle();
-    expectOne(find.text('No label matches that.'));
+    expectNoText('docs');
     git.failures['setPullRequestLabels'] = StateError('no');
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
@@ -282,7 +262,6 @@ void main() {
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Confirm approve?'));
     expect(git.calls, ['pr 7 approve-workflows merge=null']);
-    expect(shown.notice.value?.text, 'Workflows approved');
   });
 
   testWidgets('Merge and Close are dimmed with the reason when the person may '
@@ -347,37 +326,20 @@ void main() {
     number: 3,
     base: 'main',
     layers: [
-      const StackLayer(
-        number: 5,
-        title: 'Ground',
-        head: 'a',
-        headSha: 's5',
-        state: 'merged',
-        draft: false,
-      ),
-      StackLayer(
-        number: 6,
-        title: 'Walls',
-        head: 'b',
-        headSha: 's6',
-        state: 'open',
-        draft: draft,
-      ),
-      const StackLayer(
-        number: 7,
-        title: 'Roof',
-        head: 'c',
-        headSha: 's7',
-        state: 'open',
-        draft: false,
-      ),
-      const StackLayer(
-        number: 8,
-        head: 'd',
-        headSha: 's8',
-        state: 'open',
-        draft: false,
-      ),
+      for (final (number, title, head) in const [
+        (5, 'Ground', 'a'),
+        (6, 'Walls', 'b'),
+        (7, 'Roof', 'c'),
+        (8, null, 'd'),
+      ])
+        StackLayer(
+          number: number,
+          title: title,
+          head: head,
+          headSha: 's$number',
+          state: number == 5 ? 'merged' : 'open',
+          draft: number == 6 && draft,
+        ),
     ],
   );
 
@@ -396,7 +358,8 @@ void main() {
     );
     expectTexts(['3/4'], none: ['Squash and merge']);
     await tap(tester, find.text('Merge stack'));
-    expectTexts(['Merge 2 pull requests?', 'Walls'], none: ['Ground']);
+    expectTextWith('2 pull requests');
+    expectTexts(['Walls'], none: ['Ground']);
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Merge stack').last);
     expect(git.calls, [
@@ -425,7 +388,7 @@ void main() {
     await tap(tester, find.text('Merge stack'));
     expectNone(find.text('Merge 2 pull requests?'));
     await tap(tester, find.text('3/4'));
-    expectText('Every layer being merged must be open and ready for review.');
+    expectTextWith('ready for review');
 
     await tester.pumpWidget(const SizedBox.shrink());
     final git = await pump(

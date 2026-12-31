@@ -58,7 +58,7 @@ void main() {
     await tap(tester, find.text('Start'));
   }
 
-  Future<void> chooseBrand(WidgetTester tester, {bool submit = true}) async {
+  Future<void> chooseBrand(WidgetTester tester) async {
     await mount(tester, (context) async {
       await changeRepositoryOf(
         context,
@@ -70,14 +70,15 @@ void main() {
     await tester.enterText(find.byType(TextField), 'studio-north/brand');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    if (submit) await tap(tester, find.text('Change repository'));
+    await tap(tester, find.text('Change repository'));
   }
 
-  testWidgets('Change repository… finds the typed repository and points the '
-      'Source at it', (tester) async {
+  testWidgets('a Source without a Read through host changes repository', (
+    tester,
+  ) async {
     await chooseBrand(tester);
-
     expect(core.sourcesOf(core.area).single.repository, _brandRepository);
+    expect(core.readThroughOf(core.source), isNull);
   });
 
   testWidgets('Change repository… reads through a host with a checkout of '
