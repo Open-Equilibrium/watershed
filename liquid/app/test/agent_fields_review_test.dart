@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
-import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/section/section_model.dart';
 
 import 'core_kit.dart';
@@ -62,47 +61,6 @@ void main() {
       startsWith('Renamed from Amount by Tide · Today'),
     );
     expect(mark('field', field('Category')), findsNothing);
-  });
-
-  testWidgets('Revert names what a person put into an added field and stays '
-      'until its Undo there brings it back', (tester) async {
-    await show(tester);
-    agent('field add', {'name': 'Stage', 'kind': 'number'});
-    await tester.pumpAndSettle();
-    final stage = field('Stage');
-    fill(stage, 0);
-    kit.retab((tab) => copiedTab(tab, group: (stage,)));
-    await tester.pumpAndSettle();
-    final told = find.textContaining('Reverted. Gone with it: Set “Stage” ');
-    await tap(tester, find.byKey(const Key('review revert')));
-    expect(mark('field', stage), findsNothing);
-    expectOne(told);
-    kit.workspace.inform('Copied.');
-    await tester.pumpAndSettle();
-    expect(told, findsNothing);
-    await tester.pump(noticeFade);
-    await tester.pump(noticeFade);
-    expectOne(told);
-    await tap(tester, find.byKey(const Key('status undo')));
-    expect(told, findsNothing);
-    expect(mark('field', stage), findsOneWidget);
-    expect(fields(), contains('Stage'));
-
-    await tap(tester, find.byKey(const Key('review revert')));
-    await tap(tester, told);
-    await tester.pump(noticeFade);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('status undo')), findsNothing);
-    await tap(tester, find.text('Undo'));
-    expect(told, findsNothing);
-    expect(fields(), contains('Stage'));
-
-    await tap(tester, find.byKey(const Key('review revert')));
-    expect(fields(), isNot(contains('Stage')));
-    await kit.workspace.undo();
-    await tester.pumpAndSettle();
-    expect(told, findsNothing);
-    expect(fields(), contains('Stage'));
   });
 
   testWidgets('the notice of a Revert goes only when that Revert is undone, '

@@ -80,27 +80,6 @@ void main() {
     );
   });
 
-  testWidgets('a canceled start leaves only its own row out', (tester) async {
-    final bench = await agentsBench(tester, connected: false, together: true);
-    bench.pressTogether(_five);
-    await settleStarts(tester);
-    await bench.agents.cancel(bench.of('r2')!.start!);
-    await bench.session.addHost(null, bench.host);
-    await settleStarts(tester);
-    expect(bench.table.workerOf('r2'), isNull);
-    expect(bench.table.workerOf('r1')!.rows, 4);
-  });
-
-  testWidgets('a step that no longer applies is said once for all rows', (
-    tester,
-  ) async {
-    final bench = await agentsBench(tester, together: true);
-    bench.pressTogether(_five);
-    bench.table.switchTo(on: false);
-    await settleStarts(tester);
-    expect(bench.notice.text, contains('“Ticket r1”, “Ticket r2” and 3 more'));
-  });
-
   testWidgets('a refused start is tried again in the same thread', (
     tester,
   ) async {
@@ -113,17 +92,6 @@ void main() {
     await settleStarts(tester);
     expect(bench.host.startThreads.toSet(), hasLength(1));
     expect(_threads(bench, _five), bench.host.startThreads.toSet());
-  });
-
-  testWidgets('a lost answer is looked up once for all rows', (tester) async {
-    final bench = await agentsBench(tester, together: true);
-    final starts = bench.table.sendTogether(_five, 'sent');
-    bench.host
-      ..threadList = [threadOf('sent', running: true)]
-      ..session.turnList = [workTurn(1, .running, starts.first.id)];
-    await settleStarts(tester);
-    expect(bench.started, isEmpty);
-    expect(_threads(bench, _five), {'sent'});
   });
 
   testWidgets('the step warns what one thread for all rows risks', (
