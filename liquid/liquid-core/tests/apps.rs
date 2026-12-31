@@ -1755,6 +1755,21 @@ fn earlier_versions_of_an_app_table_take_what_lies_under_removed_rows() {
 }
 
 #[test]
+fn an_app_reverted_from_trash_is_shown_after_its_page_lost_earlier_versions() {
+    let (mut w, _, home) = app_workspace();
+    let (app, view) = create_app(&mut w, &home, NO_TABLES);
+    let deleted = apply(&mut w, remove_view(&home, &view)).unwrap().action;
+    w.purge(&owner(), &Purge::Page(home.clone())).unwrap();
+    let back = w.revert(&owner(), &[deleted]).unwrap().action;
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+    w.revert(&owner(), &[back]).unwrap();
+    assert!(w.views(&home, 0, 9).unwrap().is_empty());
+    assert_eq!(w.trash().unwrap().len(), 1);
+    w.undo(&owner()).unwrap().unwrap();
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+}
+
+#[test]
 fn trash_refuses_to_guess_whether_an_unreadable_app_uses_a_file() {
     let (mut w, area, home) = app_workspace();
     let (app, view) = create_app(&mut w, &home, NO_TABLES);

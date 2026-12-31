@@ -373,19 +373,29 @@ impl<S: Store> Workspace<S> {
         self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
     }
 
+    fn show_app_again(
+        &mut self,
+        page: &PageId,
+        app: &BlockId,
+        name: &str,
+    ) -> Result<Written, Error> {
+        let doc = self.doc(&Document::Page(page.clone()))?;
+        let is_held = model::children(doc, VIEWS).iter().any(|(_, view)| {
+            (!model::deleted(doc, view) || model::is_lost(doc, view))
+                && model::string(doc, view, model::APP).as_deref() == Some(app.as_str())
+        });
+        if is_held {
+            return Ok(Written::default());
+        }
+        self.write_add_app_view(page, None, app, name)
+    }
+
     fn rehome_app(&mut self, area: &AreaId, app: &BlockId, name: &str) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let row = model::live(doc, APPS, app.as_str()).ok_or(Error::NotFound)?;
         let old = PageId::stored(&model::string(doc, &row, model::PAGE).ok_or(Error::NotFound)?);
         if self.page_lives(&old)? {
-            let doc = self.doc(&Document::Page(old.clone()))?;
-            if model::sorted(doc, VIEWS)
-                .iter()
-                .any(|entry| entry.get(model::APP) == Some(app.as_str()))
-            {
-                return Ok(Written::default());
-            }
-            return self.write_add_app_view(&old, None, app, name);
+            return self.show_app_again(&old, app, name);
         }
         for (view, parent) in self.app_views(app)? {
             if parent == old {
@@ -578,6 +588,13 @@ impl<S: Store> Workspace<S> {
                 let doc = self.doc(&Document::Area(area))?;
                 let top = model::top(doc, map)?;
                 model::move_under(doc, &top, id, None, crate::Place::First)?;
+            }
+        } else if stepped.contains(&Document::Workspace) {
+            for app in self.apps()? {
+                let came = !shown.contains(&Document::App(app.id.clone()));
+                if came && self.page_lives(&app.page)? {
+                    restored.absorb(self.show_app_again(&app.page, &app.id, &app.name)?);
+                }
             }
         }
         if let Some(repositories) = &repositories {
