@@ -40,7 +40,8 @@ final class WebEmbeds: NSObject, FlutterPlatformViewFactory {
     let embeds = WebEmbeds { channel.invokeMethod($0, arguments: $1, result: $2) }
     channel.setMethodCallHandler { call, result in
       embeds.call(call.method, call.arguments as? [String: Any] ?? [:]) {
-        result($0.map { FlutterError(code: "web", message: $0, details: nil) })
+        let code = call.method == "open" ? "unavailable" : "web"
+        result($0.map { FlutterError(code: code, message: $0, details: nil) })
       }
     }
     registrar.register(embeds, withId: "liquid/web")

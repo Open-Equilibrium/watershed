@@ -298,6 +298,17 @@ final class WebEmbedTests: XCTestCase {
         embed), "")
     RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     XCTAssertEqual(Set(said("at")), [site.url("/"), site.url("/inner")])
+    let bank = site.url("/bank", on: "localhost")
+    try open(bank, id: 2)
+    let other = try XCTUnwrap(embeds.embed(2))
+    XCTAssertEqual(answer("location.href = '\(site.url("/"))'; return ''", other), "")
+    spin("the bank is left", until: { said("at", 2).last == site.url("/") })
+    refused = { $0 == bank }
+    let before = said("at", 2).count
+    other.evaluateJavaScript("history.back(); 0")
+    spin("the way back asks", until: { said("may", 2).last == bank })
+    wait()
+    XCTAssertFalse(said("at", 2).dropFirst(before).contains(bank))
     XCTAssertEqual(shownHost("crm.example.com"), "crm.example.com")
     XCTAssertEqual(
       shownHost("login.bank.example." + String(repeating: "a", count: 60) + ".evil.example"),
