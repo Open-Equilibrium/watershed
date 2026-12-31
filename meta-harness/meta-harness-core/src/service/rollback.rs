@@ -323,13 +323,14 @@ pub(super) async fn reviewed(shared: &Shared, agent: &Agent) -> Result<bool, Str
     if arrival::open(&shared.store.db(), &agent.id)? {
         return Ok(true);
     }
-    let thread = match existing(shared, &agent.root, &agent.thread).await {
-        Ok(Some(thread)) => thread,
-        Ok(None) => return Ok(take_back_without_thread(shared, agent).is_ok()),
-        Err(_) if pending => return Ok(false),
-        Err(error) => return Err(error),
-    };
-    Ok(!pending && !unreviewed_run(shared, agent, &thread)?)
+    match existing(shared, &agent.root, &agent.thread).await {
+        Ok(Some(thread)) => Ok(!pending && !unreviewed_run(shared, agent, &thread)?),
+        Err(_) if pending => Ok(false),
+        Err(error) if crate::host::thread_exists(&shared.host.client, &agent.thread).await? => {
+            Err(error)
+        }
+        Ok(None) | Err(_) => Ok(take_back_without_thread(shared, agent).is_ok()),
+    }
 }
 
 fn unreviewed_run(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<bool, String> {
