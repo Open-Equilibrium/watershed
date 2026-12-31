@@ -12,7 +12,6 @@ import 'package:liquid/src/controls.dart' show InputCard;
 import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -741,7 +740,8 @@ void main() {
     ) async {
       await show(tester);
       project.providerStatusList = const [
-        BridgeProviderStatus(
+        ProviderStatus(
+          removable: false,
           instance: 'claudeAgent',
           driver: 'claudeAgent',
           name: 'Claude',
@@ -750,7 +750,8 @@ void main() {
           headline: 'Authenticated as ada@example.com · Subscription',
           version: 'v2.1.0',
         ),
-        BridgeProviderStatus(
+        ProviderStatus(
+          removable: false,
           instance: 'codex',
           driver: 'codex',
           name: 'Codex',
@@ -787,7 +788,8 @@ void main() {
         'save that fails is taken back', (tester) async {
       final state = (await show(tester)).state;
       project.providerStatusList = const [
-        BridgeProviderStatus(
+        ProviderStatus(
+          removable: false,
           instance: 'claude_work',
           driver: 'claudeAgent',
           name: 'Claude Work',
@@ -796,7 +798,8 @@ void main() {
           headline: 'Authenticated',
           usageAccess: true,
         ),
-        BridgeProviderStatus(
+        ProviderStatus(
+          removable: false,
           instance: 'devin',
           driver: 'devin',
           name: 'Devin',
@@ -833,7 +836,7 @@ void main() {
     ) async {
       await show(tester);
       project.projectList = const [
-        BridgeHostProject(root: acmeRoot, title: 'acme-api'),
+        HostProject(root: acmeRoot, title: 'acme-api'),
       ];
       await openSettings(tester, 'Projects');
       await tapShown(tester, inSettings(find.text('Add action')));

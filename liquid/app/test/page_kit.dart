@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/rust/api/automation.dart';
-import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
@@ -38,7 +38,7 @@ class const WhiteboardPart([final List<BridgeElement> elements = const []])
     extends Part;
 
 class const CalculationPart(
-  final List<BridgeLineSetup> lines, {
+  final List<LineSetup> lines, {
   final String title = '',
 }) extends Part;
 
@@ -46,8 +46,8 @@ class const ChartPart(final BridgeChartSetup setup) extends Part;
 
 class const AppPart(
   final String name, {
-  final List<BridgeAppAction> actions = const [],
-  final List<BridgeAppConnection> connections = const [],
+  final List<AppAction> actions = const [],
+  final List<AppConnection> connections = const [],
   final String? code,
   final String? ui,
 }) extends Part;

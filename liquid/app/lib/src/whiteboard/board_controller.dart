@@ -8,6 +8,7 @@ import '../media_type.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../workspace/page_block.dart';
 import '../workspace/media_block.dart';
 import '../workspace/page_views.dart';
@@ -43,7 +44,7 @@ class BoardTools() extends ChangeNotifier {
   BoardTool get tool => _tool;
   set tool(BoardTool tool) => _set(() => _tool = tool);
 
-  BridgePen pen = .fountain;
+  Pen pen = .fountain;
   ShapeKind shape = .snap;
 
   bool wholeEraser = false;
@@ -145,7 +146,7 @@ class BoardController(final PageViews views, final BridgeView view)
     notifyListeners();
   }
 
-  BridgeDrawingStyle style = .handDrawn;
+  DrawingStyle style = .handDrawn;
   bool loaded = false;
   bool removed = false;
 
@@ -524,9 +525,7 @@ class BoardController(final PageViews views, final BridgeView view)
       );
 
   Future<void> toggleStyle() async {
-    final next = handDrawn
-        ? BridgeDrawingStyle.clean
-        : BridgeDrawingStyle.handDrawn;
+    final next = handDrawn ? DrawingStyle.clean : DrawingStyle.handDrawn;
     style = next;
     notifyListeners();
     try {

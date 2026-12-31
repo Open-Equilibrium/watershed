@@ -12,6 +12,7 @@ import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show SourcePlatform;
 
@@ -292,7 +293,7 @@ void main() {
 
   testWidgets('every row, column and value that does not fit is told, with the '
       'way to an agent and back', (tester) async {
-    BridgeField field(String name, BridgeFieldKind kind, {String? link}) =>
+    BridgeField field(String name, FieldKind kind, {String? link}) =>
         BridgeField(
           id: name.toLowerCase(),
           name: name,

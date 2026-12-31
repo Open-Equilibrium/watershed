@@ -8,20 +8,19 @@ use liquid_channel::Failure;
 use liquid_core::{AgentProfileId, Mutation, RoutineRequest, Template};
 use meta_harness_core::harness::mutation;
 use meta_harness_core::{
-    Delivery, NewRoutine, RoutineStanding, Schedule, ScheduleKind, Service, TaskChange, remote,
+    Delivery, NewRoutine, RoutineStanding, Schedule, ScheduleKind, Service, TaskChange, TurnStatus,
+    remote,
 };
 use serde_json::{Value, json};
 
 use super::opening::Memory;
 use super::t3::{Home, assert_refused, scripted, start, stop, until};
 use crate::api::agents::BridgeAgent;
-use crate::api::details::BridgeScheduleKind;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::routine_requests::{
     BridgeRoutineOutcome as Outcome, BridgeRoutineStanding as Stands, deliver, prepare,
 };
 use crate::api::session::{AgentHost, BridgeOutgoing, BridgePermissions, run};
-use crate::api::thread::BridgeTurnStatus;
 use crate::api::thread_tools::BridgeSetChoice;
 use crate::frb_generated::RustAutoOpaque;
 use crate::replica_store::{Fails, Replica};
@@ -235,7 +234,7 @@ impl Desk {
         until(|| {
             let turns = thread.turns().unwrap();
             let last = turns.last();
-            last.is_some_and(|turn| turn.status == BridgeTurnStatus::Completed)
+            last.is_some_and(|turn| turn.status == TurnStatus::Completed)
         });
         let plain = BridgeOutgoing::default();
         let sent = thread.send("fill".into(), false, plain, false, false);
@@ -262,7 +261,7 @@ fn a_requested_routine_exists_only_after_a_person_adds_it() {
     let shown = "Read<U+202E> the<U+2800><U+003C>U+2800> news.";
     assert_eq!(waiting.prompt, shown);
     let schedule = waiting.schedule.unwrap();
-    assert_eq!(schedule.kind, BridgeScheduleKind::FixedTime);
+    assert_eq!(schedule.kind, ScheduleKind::FixedTime);
     assert_eq!(schedule.weekdays, [1]);
     assert!(desk.on_host().is_empty());
 

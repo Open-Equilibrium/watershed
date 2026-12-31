@@ -3,7 +3,7 @@ use super::typing::typed_on;
 use super::{Flaky, add_text, apply, commands, created, row_query, started, text_of};
 use crate::{
     ActionId, Actor, Answer, AutomationSetup, BlockId, Cell, Decided, FieldId, FieldKind, Fill,
-    Mutation, OptionId, PageId, PersonId, RowId, SectionEdit, Step, Trigger, Unsure, Work,
+    FillLimit, Mutation, OptionId, PageId, PersonId, RowId, SectionEdit, Step, Trigger, Work,
     Workspace, clock,
 };
 
@@ -47,7 +47,7 @@ impl Tickets {
             fill: vec![priority.clone()],
             instruction: "High when customers wait".into(),
             like: 0,
-            unsure: Unsure::Below60,
+            unsure: FillLimit::Below60,
         }));
         let set = Step::Set {
             field: points.clone(),

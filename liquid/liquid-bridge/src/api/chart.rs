@@ -1,13 +1,7 @@
 use flutter_rust_bridge::frb;
+use liquid_core::{ChartKind, ChartPoint, DrawnAt, RowTurn};
 
 use super::database::{BridgeCell, BridgeFilter, BridgeGroupUnit, BridgeLinkedRow};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeChartKind {
-    Bar,
-    Line,
-    Pie,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeChartValue {
@@ -34,7 +28,7 @@ pub struct BridgeChartAxis {
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeChartSetup {
-    pub kind: BridgeChartKind,
+    pub kind: ChartKind,
     pub table: Option<String>,
     pub page: Option<String>,
     pub block: Option<String>,
@@ -54,36 +48,16 @@ pub struct BridgeChartSetup {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct BridgeChartPoint {
-    pub label: String,
-    pub value: f64,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeChart {
     pub setup: BridgeChartSetup,
     pub source: Option<String>,
     pub problem: Option<String>,
     pub deleted: Option<String>,
-    pub points: Vec<BridgeChartPoint>,
+    pub points: Vec<ChartPoint>,
     pub axis: Option<BridgeChartAxis>,
     pub columns: Vec<super::source::BridgeColumn>,
     pub used_by: Vec<super::workspace::BridgeResource>,
-    pub drawn_at: Option<BridgeDrawnAt>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeDrawnAt {
-    pub days: i64,
-    pub last_change: i64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeRowTurn {
-    Added,
-    Restored,
-    Deleted,
-    Changed,
+    pub drawn_at: Option<DrawnAt>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,7 +70,7 @@ pub struct BridgeMovedCell {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeMovedRow {
     pub row: BridgeLinkedRow,
-    pub turn: BridgeRowTurn,
+    pub turn: RowTurn,
     pub before: Option<f64>,
     pub after: Option<f64>,
     pub changes: Vec<BridgeMovedCell>,
@@ -106,5 +80,5 @@ pub struct BridgeMovedRow {
 pub struct BridgeChartMoves {
     pub rows: Vec<BridgeMovedRow>,
     pub more: i64,
-    pub drawn_at: Option<BridgeDrawnAt>,
+    pub drawn_at: Option<DrawnAt>,
 }

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/conversation.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import 'citation_text.dart';
 
@@ -43,7 +43,7 @@ abstract class ThreadBeside(
   var _checked = false;
   var _closed = false;
 
-  BridgeConversationThread? get conversation;
+  ConversationThread? get conversation;
 
   @protected
   bool get loading => false;

@@ -8,12 +8,11 @@ use liquid_core::{
 use meta_harness_core::visible_name;
 
 use super::{Mirror, mirrors};
-use crate::api::files::BridgeTextSpan;
 use crate::api::history::{
     BridgeActor, BridgeActorHost, BridgeActorKind, BridgeChangeLine, BridgeEntry, BridgeEntryQuery,
     BridgeLeft, BridgeObjectChange, BridgeOrigin, BridgePending, BridgeProposedChanges,
     BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep,
-    BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWent,
+    BridgeTextSpan, BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWent,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;

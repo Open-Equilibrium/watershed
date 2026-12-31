@@ -7,8 +7,8 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/agent/thread_card.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/git_hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
@@ -19,7 +19,7 @@ import 'focus_kit.dart';
 
 const window = Size(1200, 800);
 
-const _webProject = BridgeHostProject(root: '/work/web', title: 'web');
+const _webProject = HostProject(root: '/work/web', title: 'web');
 
 class _Disk(var Map<String, Object?>? saved) extends SettingsFile {
   this : super(File('unused'));
@@ -49,7 +49,7 @@ void main() {
   Future<ChatBench> showThreads(
     WidgetTester tester,
     List<BridgeThreadSummary> threads, {
-    List<BridgeHostProject> projects = const [],
+    List<HostProject> projects = const [],
     DateTime Function()? clock,
     void Function(FakeAgentHost host)? prepare,
   }) => showChat(
@@ -66,7 +66,7 @@ void main() {
 
   Future<ChatBench> showLogin(
     WidgetTester tester, {
-    List<BridgeHostProject> projects = const [],
+    List<HostProject> projects = const [],
   }) => showThreads(tester, [
     threadOf('one', title: 'Fix login'),
   ], projects: projects);
@@ -92,7 +92,7 @@ void main() {
     );
     _expectGitRows(false);
     for (final (projects, shown) in [
-      (const <BridgeHostProject>[], false),
+      (const <HostProject>[], false),
       (const [acmeGitProject], true),
     ]) {
       await bench.state.addHost(
@@ -218,9 +218,9 @@ void main() {
     final bench = await showLogin(
       tester,
       projects: const [
-        BridgeHostProject(root: '/work/api', title: 'api'),
+        HostProject(root: '/work/api', title: 'api'),
         _webProject,
-        BridgeHostProject(
+        HostProject(
           root: '/Users/ann/Documents/Liquid/Threads/2026-12-13 1030',
           title: '2026-12-13 1030',
         ),

@@ -30,7 +30,7 @@ pub struct HeldLink {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LinkedHost {
+pub struct LinkedAgentHost {
     pub id: String,
     pub name: String,
     pub address: String,
@@ -288,7 +288,7 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    pub fn linked_hosts(&mut self) -> Result<Vec<LinkedHost>, Error> {
+    pub fn linked_hosts(&mut self) -> Result<Vec<LinkedAgentHost>, Error> {
         let links = self.links()?.into_iter();
         Ok(links
             .filter_map(|(id, known)| {
@@ -296,7 +296,7 @@ impl<S: Store> Workspace<S> {
                 match known {
                     Linked::Here => None,
                     Linked::To { address, name, .. } | Linked::Before { address, name } => {
-                        Some(LinkedHost {
+                        Some(LinkedAgentHost {
                             id,
                             name,
                             address,

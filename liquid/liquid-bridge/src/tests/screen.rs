@@ -1,4 +1,4 @@
-use crate::screen::{Color, Pen, Screen};
+use crate::screen::{Color, Screen, TerminalPen};
 
 fn screen(chunks: &[&str]) -> Screen {
     let mut screen = Screen::default();
@@ -56,14 +56,14 @@ fn colors_become_runs_counted_as_the_app_counts_text() {
         "\u{1b}[4:3;92mu\u{1b}[4:0;38:2::9:8:7mc\u{1b}[7;2;3;9mi",
     ])
     .shown();
-    let plain = Pen::default();
+    let plain = TerminalPen::default();
     assert_eq!(shown.text, "😀red xb\nuci");
     assert_eq!(
         shown.styles,
         [
             (
                 2,
-                Pen {
+                TerminalPen {
                     bold: true,
                     foreground: Color::Palette(1),
                     ..plain
@@ -72,7 +72,7 @@ fn colors_become_runs_counted_as_the_app_counts_text() {
             (5, plain),
             (
                 6,
-                Pen {
+                TerminalPen {
                     foreground: Color::Rgb(255, 0, 0),
                     background: Color::Rgb(1, 2, 3),
                     ..plain
@@ -81,7 +81,7 @@ fn colors_become_runs_counted_as_the_app_counts_text() {
             (7, plain),
             (
                 9,
-                Pen {
+                TerminalPen {
                     underline: true,
                     foreground: Color::Palette(10),
                     ..plain
@@ -89,14 +89,14 @@ fn colors_become_runs_counted_as_the_app_counts_text() {
             ),
             (
                 10,
-                Pen {
+                TerminalPen {
                     foreground: Color::Rgb(9, 8, 7),
                     ..plain
                 }
             ),
             (
                 11,
-                Pen {
+                TerminalPen {
                     foreground: Color::Rgb(9, 8, 7),
                     inverse: true,
                     dim: true,
@@ -187,9 +187,9 @@ fn hidden_characters_are_written_out_and_take_no_column() {
         shown.styles,
         [(
             8,
-            Pen {
+            TerminalPen {
                 bold: true,
-                ..Pen::default()
+                ..TerminalPen::default()
             }
         )]
     );

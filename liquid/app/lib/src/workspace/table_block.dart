@@ -30,6 +30,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../kept_looks.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'cell_fill.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';

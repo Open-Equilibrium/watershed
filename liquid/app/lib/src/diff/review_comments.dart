@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import '../rust/api/details.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/turn_scope.dart';
 import 'diff_model.dart';
 
@@ -18,7 +18,7 @@ ReviewSection pullRequestSection(int number) =>
 ReviewSection diffSection(
   DiffScope scope, {
   int? turn,
-  BridgeRepository? repository,
+  Repository? repository,
 }) {
   final (id, title) = switch (scope) {
     OneTurn() || LatestTurn() when turn != null => ('turn:$turn', 'Turn $turn'),

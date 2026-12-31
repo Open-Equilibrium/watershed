@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../format.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import 't3_tools.dart';
@@ -21,7 +22,7 @@ final _emphasis = RegExp(r'(^|[^\w*])\*(?!\s)([^*\n]+)(?<!\s)\*(?![\w*])');
 final _sentenceEnd = RegExp('[.?!]["\'”’)]?(?=\\s)|[。！？]["\'”’）」』]?');
 final _blank = RegExp(r'\s+');
 
-BridgeToolAction _action(ItemView item) =>
+ToolAction _action(ItemView item) =>
     item.facts.value.used?.action ??
     switch (item.kind) {
       .commandExecution => .command,
@@ -150,7 +151,7 @@ IconData _t3Icon(T3Tool tool) => switch (tool.icon) {
   _ => LucideIcons.wrench,
 };
 
-IconData _actionIcon(BridgeToolAction action) => switch (action) {
+IconData _actionIcon(ToolAction action) => switch (action) {
   .read => LucideIcons.eye,
   .edit => LucideIcons.squarePen,
   .command => LucideIcons.terminal,

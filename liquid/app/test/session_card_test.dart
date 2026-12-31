@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
 import 'package:liquid/src/agent/git_actions.dart';
-import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
@@ -17,7 +17,7 @@ void main() {
       session: FakeSession()
         ..gitBackend = FakeGit(status: gitStatusOf(repository: false))
         ..repositoryList = [
-          BridgeRepository(
+          Repository(
             name: 'api',
             repositoryPath: '/p/api',
             cwd: '/p/api',

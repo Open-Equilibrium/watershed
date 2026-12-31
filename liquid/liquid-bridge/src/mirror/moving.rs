@@ -55,8 +55,8 @@ impl Mirror<BridgeOfferedField> for OfferedField {
     fn mirror(self) -> BridgeOfferedField {
         BridgeOfferedField {
             name: self.name,
-            kind: self.kind.mirror(),
-            address: self.address.mirror(),
+            kind: self.kind,
+            address: self.address,
             shown: self.shown,
             filled: self.filled.mirror(),
             how: (self.field, self.how).mirror(),

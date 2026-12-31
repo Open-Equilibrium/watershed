@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../rust/api/templates.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -55,7 +55,7 @@ Future<void> _choose(
     for (final template in templates)
       if (template.area != null) template,
   ];
-  final choice = await chooseOne<BridgeTemplateEntry>(
+  final choice = await chooseOne<TemplateEntry>(
     context,
     dialogKey: const Key('page template choice'),
     searchKey: const Key('page template search'),

@@ -1,4 +1,4 @@
-use liquid_core::{Attention, Dependent};
+use liquid_core::{Attention, Dependent, FieldKind};
 
 use super::several_rows::{asks, every};
 use super::space::{
@@ -10,7 +10,7 @@ use crate::api::automation::{
     BridgeNamedAgent, BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell,
     BridgeStepKind, BridgeThreadPlace, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
-use crate::api::database::{BridgeCellKind, BridgeFieldKind, BridgeMatch};
+use crate::api::database::{BridgeCellKind, BridgeMatch};
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::api::several_rows::BridgeRowsPress;
 use crate::api::workspace::{BridgeDependent, BridgeDependentKind, BridgeResourceKind};
@@ -59,8 +59,8 @@ pub(super) fn when(
 fn an_automation_saved_as_read_keeps_its_linked_rows() {
     let space = Space::new("linked-values");
     let (table, trips) = (space.table("Expenses"), space.table("Trips"));
-    let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
-    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
+    let trip = space.field(&table, "Trip", FieldKind::Link);
+    let amount = space.field(&table, "Amount", FieldKind::Number);
     space.link(&table, &trip, &trips);
     let lisbon = links_to(&space.row(&trips));
     let set = BridgeStep {
@@ -105,9 +105,9 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     let space = Space::new("automation");
     let table = space.table("Expenses");
     let origin = space.linked_field(&table, "Origin", &table);
-    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
-    let note = space.field(&table, "Note", BridgeFieldKind::Text);
-    let flag = space.field(&table, "Flag", BridgeFieldKind::Button);
+    let amount = space.field(&table, "Amount", FieldKind::Number);
+    let note = space.field(&table, "Note", FieldKind::Text);
+    let flag = space.field(&table, "Flag", FieldKind::Button);
     let changes = space.hear(1, all_of(BridgeResourceKind::Automations));
     let heard = || changes.lock().unwrap().len();
     let before = heard();
@@ -221,8 +221,8 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
 fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
     let space = Space::new("only-if");
     let table = space.table("Tickets");
-    let points = space.field(&table, "Points", BridgeFieldKind::Number);
-    let button = space.field(&table, "Check", BridgeFieldKind::Button);
+    let points = space.field(&table, "Points", FieldKind::Number);
+    let button = space.field(&table, "Check", FieldKind::Button);
     let only_large = BridgeStep {
         message: Some("Large".into()),
         only_if: vec![filter(&points, BridgeMatch::Above, Some(number(5.0)))],
@@ -296,13 +296,13 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
 fn a_stopped_run_reaches_history_and_last_run_with_its_reason() {
     let space = Space::new("stopped");
     let table = space.table("Tickets");
-    let button = space.field(&table, "Check", BridgeFieldKind::Button);
+    let button = space.field(&table, "Check", FieldKind::Button);
     let extra = mutation!(
         AddField,
         block = &table,
         last = true,
         text = "Extra",
-        field_kind = BridgeFieldKind::Text
+        field_kind = FieldKind::Text
     );
     let extra = space.make(extra);
     let notify = BridgeStep {
@@ -390,7 +390,7 @@ pub(super) fn new_thread(space: &Space) -> BridgeAssign {
 fn a_row_is_assigned_once_the_host_took_it() {
     let space = Space::new("assign");
     let table = space.table("Tickets");
-    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let button = space.field(&table, "Assign", FieldKind::Button);
     let row = space.row(&table);
     let to = new_thread(&space);
     let assign = BridgeStep {
@@ -455,7 +455,7 @@ fn a_row_is_assigned_once_the_host_took_it() {
     assert_eq!((ran.failure, ran.action.is_some()), (None, true));
     assert!(space.starts().unwrap().is_empty());
     let found = space.row_of_thread("studio".into(), "thread-7".into());
-    assert_eq!(found.unwrap().unwrap().row, row);
+    assert_eq!(found.unwrap().unwrap().row.to_string(), row);
     let last = space.find(query!(Automations)).automations.remove(0).last;
     assert_eq!(last.unwrap().assigned, 1);
     assert_eq!(space.accept_start(start.id.clone(), None), Ok(None));
@@ -470,7 +470,7 @@ fn a_row_is_assigned_once_the_host_took_it() {
 
 fn assigned_by_a_button(space: &Space) -> (String, impl Fn() -> String) {
     let table = space.table("Tickets");
-    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let button = space.field(&table, "Assign", FieldKind::Button);
     let row = space.row(&table);
     let assign = BridgeStep {
         assign: Some(new_thread(space)),
@@ -525,7 +525,7 @@ fn a_canceled_start_stays_only_while_a_host_may_have_it() {
 fn the_rows_of_one_press_share_a_thread_that_hears_which_row_left() {
     let space = Space::new("together");
     let table = space.table("Tickets");
-    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let button = space.field(&table, "Assign", FieldKind::Button);
     let rows: Vec<String> = (0..3).map(|_| space.row(&table)).collect();
     let mut to = new_thread(&space);
     to.thread.as_mut().unwrap().together = true;
@@ -571,10 +571,11 @@ fn the_rows_of_one_press_share_a_thread_that_hears_which_row_left() {
     assert_eq!(known().unwrap().tables, std::slice::from_ref(&table));
     space.make(mutation!(RemoveRow, block = &table, row = &rows[1]));
     let taken = known().unwrap().taken_out.remove(0);
-    assert_eq!((&*taken.thread, &taken.rows[..]), ("thread-1", &rows[1..2]));
+    let gone: Vec<_> = taken.rows.iter().map(ToString::to_string).collect();
+    assert_eq!((&*taken.thread, &gone[..]), ("thread-1", &rows[1..2]));
     assert!(taken.message.contains(&rows[1]));
     space
-        .forget_taken_out(taken.host, taken.thread, taken.rows)
+        .forget_taken_out(taken.host, taken.thread, gone)
         .unwrap();
     assert!(known().unwrap().taken_out.is_empty());
     let left = space.row_of_thread("studio".into(), "thread-1".into());
@@ -605,9 +606,9 @@ fn a_step_for_an_agent_and_a_new_thread_at_once_says_what_is_wrong() {
 fn a_step_changes_the_rows_that_match_and_the_test_names_them() {
     let space = Space::new("change-rows");
     let (trips, tasks) = (space.table("Trips"), space.table("Tasks"));
-    let close = space.field(&trips, "Close", BridgeFieldKind::Button);
+    let close = space.field(&trips, "Close", FieldKind::Button);
     let trip = space.linked_field(&tasks, "Trip", &trips);
-    let note = space.field(&tasks, "Note", BridgeFieldKind::Text);
+    let note = space.field(&tasks, "Note", FieldKind::Text);
     let lisbon = space.row(&trips);
     let to_lisbon = links_to(&lisbon);
     let rows: Vec<_> = (0..23).map(|_| space.row(&tasks)).collect();

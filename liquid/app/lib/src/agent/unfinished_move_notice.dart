@@ -12,7 +12,7 @@ import 'notice_box.dart';
 class const UnfinishedMoveNotice({
   super.key,
   required final SessionState state,
-  required final UnfinishedMove unfinished,
+  required final HostUnfinishedMove unfinished,
   final VoidCallback? onOpen,
 }) extends StatelessWidget {
   @override

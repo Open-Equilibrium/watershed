@@ -23,7 +23,7 @@ Future<void> showJoinedFields(
 
 String _plain(String name) => name.trim().toLowerCase();
 
-typedef _Clash = ({BridgeColumnMember member, BridgeField field});
+typedef _Clash = ({ColumnMember member, BridgeField field});
 
 class const _FieldsDialog({
   required final String title,

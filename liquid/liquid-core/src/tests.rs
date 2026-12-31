@@ -696,7 +696,7 @@ fn an_undo_that_cannot_read_an_area_keeps_every_view_connected() {
 #[test]
 fn a_repository_two_replicas_chose_at_once_is_refused_as_already_added() {
     let (mut workspace, area, _) = started::<MemoryStore>();
-    let repository = |name: &str| crate::Repository {
+    let repository = |name: &str| crate::SourceRepository {
         owner: "studio-north".into(),
         name: name.into(),
     };
@@ -1617,7 +1617,7 @@ fn view_tab_edits_made_on_two_replicas_both_survive_the_merge() {
     let create = Mutation::AddRepositories {
         area: area.clone(),
         parent: None,
-        repositories: vec![crate::Repository {
+        repositories: vec![crate::SourceRepository {
             owner: "Open-Equilibrium".into(),
             name: "watershed".into(),
         }],
@@ -1688,7 +1688,7 @@ fn a_source_that_cannot_be_read_is_not_renamed_as_if_it_were_no_repository() {
     let add = Mutation::AddRepositories {
         area: area.clone(),
         parent: None,
-        repositories: vec![crate::Repository {
+        repositories: vec![crate::SourceRepository {
             owner: "owner".into(),
             name: "repo".into(),
         }],
@@ -1713,7 +1713,7 @@ fn a_refused_purge_keeps_where_the_source_is_read_from_on_this_device() {
     let add = Mutation::AddRepositories {
         area,
         parent: None,
-        repositories: vec![crate::Repository {
+        repositories: vec![crate::SourceRepository {
             owner: "owner".into(),
             name: "repo".into(),
         }],

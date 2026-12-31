@@ -304,11 +304,10 @@ async fn a_thread_tells_the_error_its_session_or_its_latest_turn_ended_with() {
     };
     let told = async |records: Value| {
         let (_fake, thread) = follow(records, 0).await;
-        thread
-            .snapshot()
-            .activity
-            .failure
-            .map(|failure| (failure.message, failure.detail.is_some(), failure.source))
+        thread.snapshot().activity.failure.map(|failure| {
+            let message = String::from(failure.message);
+            (message, failure.detail.is_some(), failure.source)
+        })
     };
     let failed = || json!([ended("r1", 1, "failed")]);
     let from_turn = format!("e@{ENDED}");

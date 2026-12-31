@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'chooser.dart';
@@ -9,12 +9,12 @@ import 'explorer.dart' show untitled;
 import 'section/section_links.dart' show pageLink;
 import 'workspace_state.dart';
 
-Future<BridgeAppEntry?> pickApp(
+Future<AppEntry?> pickApp(
   BuildContext context,
   WorkspaceState state, {
   required String page,
 }) async {
-  final choice = await chooseOne<BridgeAppEntry>(
+  final choice = await chooseOne<AppEntry>(
     context,
     dialogKey: const Key('app picker'),
     searchKey: const Key('app search'),

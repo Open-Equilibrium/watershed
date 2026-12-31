@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/device_views.dart';
@@ -166,7 +165,7 @@ void main() {
     Completer<void>? gate,
     bool repository = true,
     String? root = acmeRoot,
-    List<BridgeHostProject> gitProjects = const [acmeGitLabProject],
+    List<HostProject> gitProjects = const [acmeGitLabProject],
     Object? gitProjectsError,
   }) async {
     final git = FakeGit(

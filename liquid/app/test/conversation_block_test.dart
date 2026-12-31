@@ -18,13 +18,12 @@ import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/conversation.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/document_find.dart';
@@ -41,12 +40,12 @@ import 'pasted_keys_kit.dart';
 import 'thread_browser_test.dart' show linkTo;
 import 'usage_kit.dart';
 
-BridgeConversationThread conversationAt(
+ConversationThread conversationAt(
   String thread,
   String title, {
   String? address,
   String environment = fakeEnvironment,
-}) => BridgeConversationThread(
+}) => ConversationThread(
   address: address,
   environment: environment,
   thread: thread,
@@ -94,7 +93,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
         );
 
   Future<void> show(
-    List<BridgeConversationThread?> conversations, {
+    List<ConversationThread?> conversations, {
     bool connected = true,
     String? text,
     bool capabilities = false,
@@ -146,7 +145,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
 
   String blockAt(int index) => core.viewsOf(page)[index].block;
 
-  BridgeConversation conversationOn(int index) =>
+  Conversation conversationOn(int index) =>
       core.ask(.conversation, page: page, block: blockAt(index)).conversation!;
 
   List<BridgeMutationKind> get kinds => [
@@ -624,14 +623,15 @@ void main() {
         transcript: [userMessage(1, 'Fix the login')],
         activity: const BridgeThreadActivity(
           background: [],
-          setup: BridgeWorktreeSetup(
+          setup: WorktreeSetup(
             phase: .failed,
-            script: BridgeSetupScript(
+            script: SetupScript(
               name: 'Install',
               command: 'npm ci',
               terminal: 'setup-install',
             ),
-            stages: [BridgeSetupStage(kind: .script, status: .failed)],
+            stages: [SetupStage(kind: .script, status: .failed, tail: [])],
+            handedOff: false,
           ),
         ),
       );
@@ -729,7 +729,7 @@ void main() {
       FakeSession answering(FakeAgentHost host, String text) =>
           host.sessions['thread-1'] = FakeSession()
             ..sessionTitle = 'Fix login'
-            ..media['out/plan.png'] = BridgeFileAsset(
+            ..media['out/plan.png'] = FileAsset(
               mimeType: 'image/png',
               bytes: base64Decode(
                 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -744,11 +744,7 @@ void main() {
                     ended: true,
                     messageId: 'msg-12',
                     sizes: const [
-                      BridgeMediaSize(
-                        source: 'out/plan.png',
-                        width: 40,
-                        height: 40,
-                      ),
+                      MediaSize(source: 'out/plan.png', width: 40, height: 40),
                     ],
                   ),
                   1,
@@ -758,7 +754,7 @@ void main() {
               turns: [turnOf(1)],
               activity: BridgeThreadActivity(
                 background: const [
-                  BridgeBackgroundTask(
+                  BackgroundTask(
                     id: 'watch',
                     kind: .command,
                     label: 'npm run watch',
@@ -857,14 +853,14 @@ void main() {
       limitsOf(
         instance: at == 0 ? 'claude' : 'claude-$at',
         windows: const [
-          BridgeUsageWindow(
+          UsageWindow(
             id: 'five_hour',
             kind: 'session',
             usedPercent: 75,
             label: 'Session',
             remainingPercent: 25,
           ),
-          BridgeUsageWindow(
+          UsageWindow(
             id: 'seven_day',
             kind: 'weekly',
             usedPercent: 40,

@@ -1,8 +1,9 @@
+use meta_harness_core::FileContents;
 use std::path::Path;
 
 use super::workspace::Folder;
 use crate::api::browser::{BridgeBrowserUpload, keep_file, uploads};
-use crate::api::files::{BridgeFileContents, download_name, save_contents, save_download, save_in};
+use crate::api::files::{download_name, save_contents, save_download, save_in};
 use crate::api::record::{download_dir_in, record_name, write_folder};
 
 fn downloads(name: &str) -> Folder {
@@ -47,11 +48,12 @@ fn a_failed_export_leaves_nothing_behind() {
 #[test]
 fn a_saved_file_takes_a_free_name_and_a_truncated_one_is_refused() {
     let downloads = downloads("save");
-    let contents = |text: &str, truncated| BridgeFileContents {
+    let contents = |text: &str, truncated| FileContents {
         path: "notes.md".into(),
         text: text.into(),
         truncated,
         read_only: false,
+        exists: None,
     };
     for (name, text) in [("notes.md", "one"), ("notes 2.md", "two")] {
         let saved = save_contents(&downloads.0, "notes.md", &contents(text, false)).unwrap();

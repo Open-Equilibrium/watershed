@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../diff/diff_settings.dart';
 import '../session/turn_scope.dart';
 import '../session/session_state.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -81,7 +81,7 @@ class const SessionCardArea({
   required final DiffSettingsController diffSettings,
   required final double viewportWidth,
   required final ValueChanged<DiffScope> onChanges,
-  required final ValueChanged<BridgeProjectScript> onRunScript,
+  required final ValueChanged<ProjectScript> onRunScript,
   required final VoidCallback onPullRequest,
   required final VoidCallback onDismiss,
   required final Widget child,

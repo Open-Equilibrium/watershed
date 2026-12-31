@@ -3,9 +3,7 @@ use meta_harness_core::{
     SignInPhase, SignInStep,
 };
 
-use crate::api::provider_setup::{
-    BridgePastedBack, BridgeProviderSetup, BridgeSignInPhase, BridgeSignInStepKind,
-};
+use crate::api::provider_setup::{BridgeProviderSetup, BridgeSignInStepKind};
 use crate::mirror::Mirror;
 
 fn waiting(step: SignInStep) -> ProviderSetup {
@@ -46,8 +44,8 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
     );
     assert_eq!(install.message.unwrap().spelled(), "No<U+202E> network");
     let sign_in = shown.sign_in.unwrap();
-    assert!(sign_in.phase == BridgeSignInPhase::Waiting);
-    assert_eq!(sign_in.methods[0].name, "Single<U+202E> sign-on");
+    assert!(sign_in.phase == SignInPhase::Waiting);
+    assert_eq!(sign_in.methods[0].name.spelled(), "Single<U+202E> sign-on");
     let step = sign_in.step.unwrap();
     assert!(step.kind == BridgeSignInStepKind::DeviceCode);
     assert_eq!(step.url.as_deref(), Some("https://auth.example/device"));
@@ -55,12 +53,8 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
 
     for (consent, paste, shown_paste) in [
         (true, None, None),
-        (false, Some(PastedBack::Code), Some(BridgePastedBack::Code)),
-        (
-            false,
-            Some(PastedBack::Address),
-            Some(BridgePastedBack::Address),
-        ),
+        (false, Some(PastedBack::Code), Some(PastedBack::Code)),
+        (false, Some(PastedBack::Address), Some(PastedBack::Address)),
     ] {
         let shown: BridgeProviderSetup = waiting(SignInStep::Browser {
             id: "step".into(),

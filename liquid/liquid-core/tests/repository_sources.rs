@@ -2,8 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Actor, Applied, AreaId, Changed, Document, Error, Mutation, Origin, Place, Purge, Repository,
-    SourceFilter, SourceId, SourceKind, SourceLink, SourceList, SourceTab, SourceTabId,
+    Actor, Applied, AreaId, Changed, Document, Error, Mutation, Origin, Place, Purge, SourceFilter,
+    SourceId, SourceKind, SourceLink, SourceList, SourceRepository, SourceTab, SourceTabId,
     SourceTabSetup, Store, Target, Template, github_view, source_link, source_reference,
 };
 
@@ -14,8 +14,8 @@ const WATERSHED: (&str, &str) = ("Open-Equilibrium", "watershed");
 const BRAND: (&str, &str) = ("studio-north", "brand");
 const PULLS: [&str; 4] = ["Open", "Reviewing", "Authored", "Closed"];
 
-fn repository((owner, name): (&str, &str)) -> Repository {
-    Repository {
+fn repository((owner, name): (&str, &str)) -> SourceRepository {
+    SourceRepository {
         owner: owner.into(),
         name: name.into(),
     }

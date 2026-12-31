@@ -6,7 +6,7 @@ extension SessionHandoff on SessionState {
     return found.link.backend;
   }
 
-  Future<void> finishMove(UnfinishedMove unfinished) {
+  Future<void> finishMove(HostUnfinishedMove unfinished) {
     final (:address, :host, :move, arrived: _) = unfinished;
     return act(() async {
       await host.finishMove(move.thread);

@@ -1,26 +1,13 @@
-use meta_harness_core::{
-    PastedBack, ProviderSetup, ProviderSignIn, Secret, SignInCode, SignInMethod, SignInPhase,
-    SignInStep,
-};
+use meta_harness_core::{ProviderSetup, ProviderSignIn, Secret, SignInCode, SignInStep};
 
 use super::visible::Visible;
-use super::{Mirror, mirrors, same_kinds};
+use super::{Mirror, mirrors};
 use crate::api::provider_setup::{
-    BridgePastedBack, BridgeProviderSetup, BridgeProviderSignIn, BridgeSignInCode,
-    BridgeSignInMethod, BridgeSignInPhase, BridgeSignInStep, BridgeSignInStepKind,
+    BridgeProviderSetup, BridgeProviderSignIn, BridgeSignInCode, BridgeSignInStep,
+    BridgeSignInStepKind,
 };
 
-same_kinds! {
-    BridgePastedBack = PastedBack { Code, Address }
-    BridgeSignInPhase = SignInPhase {
-        Idle, Starting, Waiting, Verifying, Succeeded, Failed, Cancelled,
-    }
-}
-
 mirrors! {
-    (method: SignInMethod) -> BridgeSignInMethod {
-        id, name: method.name.name(), description: method.description.lines(),
-    }
     (sign_in: ProviderSignIn) -> BridgeProviderSignIn {
         phase, flow, message: sign_in.message.lines(), methods, step,
     }
@@ -47,7 +34,7 @@ impl Mirror<BridgeSignInStep> for SignInStep {
                 id: Some(id),
                 url: Some((*url).to_owned()),
                 consent,
-                paste: paste.mirror(),
+                paste,
                 ..bare(BridgeSignInStepKind::Browser)
             },
             Self::DeviceCode { url, code } => BridgeSignInStep {
@@ -66,7 +53,7 @@ impl From<BridgeSignInCode> for SignInCode {
         Self {
             flow: code.flow,
             step: code.step,
-            asked: code.asked.mirror(),
+            asked: code.asked,
             pasted: Secret::from(code.pasted),
         }
     }

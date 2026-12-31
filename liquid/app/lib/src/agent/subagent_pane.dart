@@ -44,7 +44,7 @@ class _SubagentPaneHeaderState()
   Widget build(BuildContext context) {
     final side = widget.side;
     final row = _parent.lineage.value?.subagents
-        .where((row) => row.threadId == side.conversation.thread)
+        .where((row) => row.thread == side.conversation.thread)
         .firstOrNull;
     return SubagentHeader(
       title: sideChatTitle(side.listed, subagent: true),

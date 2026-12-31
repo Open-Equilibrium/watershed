@@ -2,17 +2,12 @@ use std::cell::Cell;
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use liquid_core::{Actor, BlockId, PageId, Purge};
+use liquid_core::{Actor, BlockId, ChartKind, FieldKind, PageId, Purge, RowTurn};
 
 use super::database::first_field;
 use super::space::{Space, all_of, cell, filter, links_to, mutation, query, written};
-use crate::api::chart::{
-    BridgeChart, BridgeChartEdge, BridgeChartKind, BridgeChartSetup, BridgeChartValue,
-    BridgeRowTurn,
-};
-use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeGroupUnit, BridgeMatch,
-};
+use crate::api::chart::{BridgeChart, BridgeChartEdge, BridgeChartSetup, BridgeChartValue};
+use crate::api::database::{BridgeCell, BridgeCellKind, BridgeGroupUnit, BridgeMatch};
 use crate::api::workspace::{BridgeAnswer, BridgeResource, BridgeResourceKind};
 
 struct Board {
@@ -35,8 +30,8 @@ impl Board {
         let space = Space::new(name);
         space.rest_nothing();
         let table = space.table("Tickets");
-        let points = space.field(&table, "Points", BridgeFieldKind::Number);
-        let day = space.field(&table, "Day", BridgeFieldKind::Date);
+        let points = space.field(&table, "Points", FieldKind::Number);
+        let day = space.field(&table, "Day", FieldKind::Date);
         for (size, date) in [(3.0, "2026-01-05"), (5.0, "2026-01-20"), (8.0, "")] {
             let ticket = space.row(&table);
             space.fill(&table, &ticket, &points, number(size));
@@ -57,7 +52,7 @@ impl Board {
 
     fn sum(&self) -> BridgeChartSetup {
         BridgeChartSetup {
-            kind: BridgeChartKind::Line,
+            kind: ChartKind::Line,
             table: Some(self.table.clone()),
             page: None,
             block: None,
@@ -293,7 +288,7 @@ fn the_rows_that_moved_a_value_are_named_with_what_changed() {
     assert_eq!((&moved.row.id, &moved.row.name[..]), (&ticket, "Import"));
     assert_eq!(
         (moved.turn, moved.before, moved.after),
-        (BridgeRowTurn::Changed, Some(6.0), Some(9.0))
+        (RowTurn::Changed, Some(6.0), Some(9.0))
     );
     let [cell] = &moved.changes[..] else {
         panic!("{moved:?}")

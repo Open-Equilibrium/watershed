@@ -15,21 +15,21 @@ const MAX_REPOSITORY_SOURCES: usize = 200;
 const ALREADY_ADDED: &str = "Already added";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Repository {
+pub struct SourceRepository {
     pub owner: String,
     pub name: String,
 }
 
-type Known = (SourceId, Repository);
+type Known = (SourceId, SourceRepository);
 
-fn identity(repository: &Repository) -> (String, String) {
+fn identity(repository: &SourceRepository) -> (String, String) {
     (
         repository.owner.to_ascii_lowercase(),
         repository.name.to_ascii_lowercase(),
     )
 }
 
-fn check(repository: &Repository) -> Result<(), Error> {
+fn check(repository: &SourceRepository) -> Result<(), Error> {
     let fits = |text: &str, longest: usize, symbols: &[u8]| {
         (1..=longest).contains(&text.len())
             && text
@@ -66,7 +66,7 @@ impl<S: Store> Workspace<S> {
                 let source = SourceId::stored(&id);
                 match self.source_content(&source) {
                     Ok((_, SourceKind::Repository { owner, name })) => {
-                        found.push((source, Repository { owner, name }));
+                        found.push((source, SourceRepository { owner, name }));
                     }
                     Ok(_) => {}
                     Err(error) => unread = Some(error),
@@ -96,9 +96,9 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub(crate) fn repository_of(&mut self, source: &SourceId) -> Result<Repository, Error> {
+    pub(crate) fn repository_of(&mut self, source: &SourceId) -> Result<SourceRepository, Error> {
         match self.source_content(source)? {
-            (_, SourceKind::Repository { owner, name }) => Ok(Repository { owner, name }),
+            (_, SourceKind::Repository { owner, name }) => Ok(SourceRepository { owner, name }),
             _ => Err(Error::WrongKind),
         }
     }
@@ -107,7 +107,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         area: &AreaId,
         parent: Option<&PageId>,
-        repositories: &[Repository],
+        repositories: &[SourceRepository],
     ) -> Result<Written, Error> {
         if repositories.is_empty() {
             return Err(Error::NoChange);
@@ -145,7 +145,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn write_change_repository(
         &mut self,
         source: &SourceId,
-        repository: &Repository,
+        repository: &SourceRepository,
     ) -> Result<Written, Error> {
         check(repository)?;
         let area = self.area_of_source(source)?;

@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/handoff.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
@@ -48,7 +48,7 @@ typedef CheckoutHost = ({
   String? address,
   String environment,
   String name,
-  BridgeHostProject project,
+  HostProject project,
 });
 
 Future<List<CheckoutHost>> checkoutHostsOf(

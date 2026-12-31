@@ -6,9 +6,9 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../menu.dart';
-import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/diff_state.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
@@ -260,7 +260,7 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
     final chosen = _thread.diffRepository;
     final folder = projectName(_thread.root ?? '');
     final name = chosen?.name ?? folder;
-    return MenuButton<BridgeRepository?>(
+    return MenuButton<Repository?>(
       tooltip: 'Repository: $name',
       onSelected: (repository) =>
           unawaited(_thread.selectRepository(repository)),

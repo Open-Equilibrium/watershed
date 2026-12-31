@@ -4,11 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
+import '../third_party/meta_harness_core.dart';
 import 'automation.dart';
 import 'calculation.dart';
 import 'chart.dart';
 import 'comment.dart';
-import 'conversation.dart';
 import 'database.dart';
 import 'diff_lines.dart';
 import 'drawing.dart';
@@ -24,9 +25,8 @@ import 'role.dart';
 import 'section.dart';
 import 'session.dart';
 import 'source.dart';
-import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
   final String host;
@@ -112,7 +112,7 @@ class BridgeAnswer {
   final List<BridgeLine> lines;
   final List<BridgeComputed> totals;
   final BridgeChart? chart;
-  final BridgeConversation? conversation;
+  final Conversation? conversation;
   final List<BridgeResource> follows;
   final List<BridgeChange> drawnFrom;
   final BridgeChartMoves? moves;
@@ -120,7 +120,7 @@ class BridgeAnswer {
   final List<BridgeRole> roles;
   final List<BridgeRoleAllows> allows;
   final List<BridgeDependent> dependents;
-  final List<BridgeAppEntry> apps;
+  final List<AppEntry> apps;
   final BridgeApp? app;
   final List<BridgeProposal> proposals;
   final List<BridgeAgentRole> agentRoles;
@@ -271,8 +271,8 @@ class BridgeAnswer {
 }
 
 class BridgeApp {
-  final List<BridgeAppAction> actions;
-  final List<BridgeAppConnection> connections;
+  final List<AppAction> actions;
+  final List<AppConnection> connections;
   final BridgeAppDraft? draft;
   final List<BridgeAppVersion> versions;
 
@@ -299,42 +299,6 @@ class BridgeApp {
           connections == other.connections &&
           draft == other.draft &&
           versions == other.versions;
-}
-
-class BridgeAppAction {
-  final String name;
-  final String description;
-
-  const BridgeAppAction({required this.name, required this.description});
-
-  @override
-  int get hashCode => name.hashCode ^ description.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeAppAction &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          description == other.description;
-}
-
-class BridgeAppConnection {
-  final String alias;
-  final String? table;
-
-  const BridgeAppConnection({required this.alias, this.table});
-
-  @override
-  int get hashCode => alias.hashCode ^ table.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeAppConnection &&
-          runtimeType == other.runtimeType &&
-          alias == other.alias &&
-          table == other.table;
 }
 
 class BridgeAppDraft {
@@ -378,30 +342,6 @@ class BridgeAppDraft {
           thread == other.thread &&
           changes == other.changes &&
           connections == other.connections;
-}
-
-class BridgeAppEntry {
-  final String id;
-  final String page;
-  final String name;
-
-  const BridgeAppEntry({
-    required this.id,
-    required this.page,
-    required this.name,
-  });
-
-  @override
-  int get hashCode => id.hashCode ^ page.hashCode ^ name.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeAppEntry &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          page == other.page &&
-          name == other.name;
 }
 
 class BridgeAppFile {
@@ -703,11 +643,11 @@ class BridgeDraftConnection {
 class BridgeFieldLoss {
   final String table;
   final String name;
-  final BridgeFieldKind? kind;
+  final FieldKind? kind;
   final bool links;
   final bool formula;
   final int rows;
-  final List<BridgeLost> shown;
+  final List<LostValue> shown;
 
   const BridgeFieldLoss({
     required this.table,
@@ -843,26 +783,6 @@ class BridgeLoss {
           fields == other.fields;
 }
 
-class BridgeLost {
-  final String title;
-  final String from;
-  final String to;
-
-  const BridgeLost({required this.title, required this.from, required this.to});
-
-  @override
-  int get hashCode => title.hashCode ^ from.hashCode ^ to.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeLost &&
-          runtimeType == other.runtimeType &&
-          title == other.title &&
-          from == other.from &&
-          to == other.to;
-}
-
 class BridgeMutation {
   final BridgeMutationKind kind;
   final String? area;
@@ -879,27 +799,27 @@ class BridgeMutation {
   final List<BridgeSectionEdit> edits;
   final String? field;
   final String? row;
-  final BridgeFieldKind? fieldKind;
+  final FieldKind? fieldKind;
   final BridgeNumberFormat? format;
-  final BridgeAddressKind? address;
+  final AddressKind? address;
   final String? link;
   final int color;
   final String? option;
   final BridgeCell? cell;
   final BridgeCell? from;
   final String? tab;
-  final BridgeTile? tile;
+  final Tile? tile;
   final String? lastView;
   final BridgeLayout layout;
   final List<BridgeTab> tabs;
   final String? mediaType;
   final String? attachment;
-  final BridgeDrawingStyle? drawingStyle;
+  final DrawingStyle? drawingStyle;
   final BridgeDrawingEdit? drawing;
   final String? line;
-  final BridgeLineSetup? lineSetup;
+  final LineSetup? lineSetup;
   final BridgeChartSetup? chart;
-  final BridgeConversationThread? conversation;
+  final ConversationThread? conversation;
   final int? height;
   final String? automation;
   final BridgeAutomationSetup? automationSetup;
@@ -1657,26 +1577,6 @@ enum BridgeTextStyle {
   folded,
 }
 
-class BridgeTile {
-  final int column;
-  final int span;
-  final int? rows;
-
-  const BridgeTile({required this.column, required this.span, this.rows});
-
-  @override
-  int get hashCode => column.hashCode ^ span.hashCode ^ rows.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTile &&
-          runtimeType == other.runtimeType &&
-          column == other.column &&
-          span == other.span &&
-          rows == other.rows;
-}
-
 class BridgeView {
   final String id;
   final String block;
@@ -1684,7 +1584,7 @@ class BridgeView {
   final BridgeBlockKind kind;
   final String? kindName;
   final List<BridgeTab> tabs;
-  final BridgeTile? tile;
+  final Tile? tile;
   final List<String> tables;
 
   const BridgeView({

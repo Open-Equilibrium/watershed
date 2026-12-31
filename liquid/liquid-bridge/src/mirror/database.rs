@@ -1,41 +1,35 @@
 use liquid_core::{
-    AddressKind, AiMark, Cell, Chance, Choice, Database, EmptyGroups, Field, FieldId, FieldKind,
-    FieldTotal, Filter, Group, GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow,
-    MarkState, Match, MovingDate, NumberFormat, NumberStyle, OutsideState, Row, RowId,
-    SelectOption, Sort, SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
+    AiMark, Cell, Chance, Choice, Database, EmptyGroups, Field, FieldId, FieldTotal, Filter, Group,
+    GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, MarkState, Match, MovingDate,
+    NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort, SubCell, SubGroup, SubGrouping, Tab,
+    TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeAddressKind, BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed,
-    BridgeDatabase, BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldKind,
-    BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit,
-    BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow, BridgeMarkState, BridgeMatch,
-    BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle, BridgeOption,
-    BridgeOutside, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup, BridgeSubGrouping,
-    BridgeTab, BridgeTotal,
+    BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed, BridgeDatabase,
+    BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldTotal, BridgeFilter, BridgeGroup,
+    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
+    BridgeMarkState, BridgeMatch, BridgeMovingDate, BridgeNewValue, BridgeNumberFormat,
+    BridgeNumberStyle, BridgeOption, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup,
+    BridgeSubGrouping, BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
 
 same_kinds! {
-    BridgeAddressKind = AddressKind { Url, Email, Phone }
-    BridgeFieldKind = FieldKind {
-        Text, Number, Select, Date, Checkbox, File, Formula, Button, Link, Agent, Id,
-    }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
     BridgeMovingDate = MovingDate {
         Today, Tomorrow, ThisWeek, NextSevenDays, ThisMonth, PastSevenDays,
     }
-    BridgeOutside = OutsideState { Unchecked, Held, Unfit, Passed, LetThrough }
 }
 
 mirrors! {
     (database: Database) -> BridgeDatabase { name, fields, page_template }
     (field: Field) -> BridgeField {
-        address: field.format.address().mirror(),
+        address: field.format.address(),
         id, name, kind, options, formula, format, link, prefix, several, found,
     }
     (option: SelectOption) -> BridgeOption { id, name, color }

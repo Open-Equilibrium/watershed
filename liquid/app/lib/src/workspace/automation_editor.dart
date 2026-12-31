@@ -43,6 +43,7 @@ import 'task_field.dart';
 import 'test_plan.dart';
 import 'workspace_state.dart';
 import '../format.dart';
+import '../rust/third_party/liquid_core.dart';
 
 part 'automation_assign.dart';
 part 'automation_cells.dart';

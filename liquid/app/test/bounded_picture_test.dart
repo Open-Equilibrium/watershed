@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/bounded_picture.dart';
-import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -89,10 +89,7 @@ void main() {
   testWidgets(
     'a file or a notebook output says when its picture is too large',
     (tester) async {
-      final huge = BridgeFileAsset(
-        mimeType: 'image/png',
-        bytes: _png(30000, 30000),
-      );
+      final huge = FileAsset(mimeType: 'image/png', bytes: _png(30000, 30000));
       final session = FakeSession()
         ..assets['huge.png'] = huge
         ..assets['broken.png'] = assetFile('')

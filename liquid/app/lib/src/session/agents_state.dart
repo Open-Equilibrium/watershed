@@ -6,6 +6,7 @@ import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread_tools.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'arrived_routines.dart';
 import 'backend.dart';
 import 'host_answers.dart';
@@ -358,7 +359,7 @@ class AgentsState(final SessionState _state) {
     String title,
     String prompt,
     BridgeSchedule schedule,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _state.attempt(() async {
     final added = await hosted.host.agentRoutineAdd(
       hosted.agent.id,

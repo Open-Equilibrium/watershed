@@ -12,7 +12,7 @@ import '../format.dart';
 import '../found_text.dart';
 import '../listening.dart';
 import '../rust/api/events.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/glass.dart';
 import '../theme/icons.dart';
@@ -600,7 +600,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                 final phase = shown.compacting
                     ? null
                     : setupHoldsAgent(setup)
-                    ? BridgeRunPhase.preparingWorktree
+                    ? RunPhase.preparingWorktree
                     : activity.phase;
                 final agents = workingTurn == null
                     ? null
@@ -654,15 +654,14 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                         marks.length == 1
                     ? prompts.singleOrNull?.id
                     : null;
-                Widget setupCard(BridgeWorktreeSetup setup) =>
-                    WorktreeSetupCard(
-                      setup: setup,
-                      root: thread.root,
-                      onCancel: setup.handedOff
-                          ? null
-                          : () => unawaited(thread.cancelSetup()),
-                      onOpenTerminal: widget.onOpenTerminal,
-                    );
+                Widget setupCard(WorktreeSetup setup) => WorktreeSetupCard(
+                  setup: setup,
+                  root: thread.root,
+                  onCancel: setup.handedOff
+                      ? null
+                      : () => unawaited(thread.cancelSetup()),
+                  onOpenTerminal: widget.onOpenTerminal,
+                );
                 final above = [
                   if (_secrets.isNotEmpty && linked == null)
                     Column(

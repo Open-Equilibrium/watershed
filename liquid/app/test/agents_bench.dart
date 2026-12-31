@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -147,9 +148,8 @@ Future<void> settleStarts(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-BridgeTurn workTurn(int number, BridgeTurnStatus status, String assignment) =>
-    turnOf(
-      number,
-      prompt: 'Row\nAssignment: $assignment\n\nTask',
-      status: status,
-    );
+BridgeTurn workTurn(int number, TurnStatus status, String assignment) => turnOf(
+  number,
+  prompt: 'Row\nAssignment: $assignment\n\nTask',
+  status: status,
+);

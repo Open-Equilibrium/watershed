@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_pickers.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
@@ -89,7 +90,7 @@ void main() {
     final rates = kit
         .change(mutation(.createTable, area: area, text: 'Rates'))
         .block!;
-    String addField(String block, String text, BridgeFieldKind kind) => kit
+    String addField(String block, String text, FieldKind kind) => kit
         .change(
           mutation(
             .addField,
@@ -158,7 +159,7 @@ void main() {
         .cells
         .firstWhere((cell) => cell.field == last().id)
         .value;
-    expect((last().kind, value().text), (BridgeFieldKind.text, '12'));
+    expect((last().kind, value().text), (FieldKind.text, '12'));
 
     await kit.workspace.direct(
       (workspace) => workspace.addFoundField(table: kit.blockAt(0)),
@@ -168,7 +169,7 @@ void main() {
     await tap(tester, card('Groceries'));
     await tester.enterText(inside(popover, find.byType(TextField)).last, '5%');
     await key(tester, .escape);
-    expect((last().kind, value().number), (BridgeFieldKind.number, 0.05));
+    expect((last().kind, value().number), (FieldKind.number, 0.05));
   });
 
   testWidgets('a row’s fields change in its popover with the Table’s pickers, '
@@ -231,7 +232,7 @@ void main() {
     await layout(.board, tester, const [], fields: [expenseFields.first]);
     await tap(tester, find.text('Add a select field'));
     final field = kit.applied(.addField).single;
-    expect((field.text, field.fieldKind), ('Status', BridgeFieldKind.select));
+    expect((field.text, field.fieldKind), ('Status', FieldKind.select));
     expect(view().tabs.first.group, isNotNull);
   });
 

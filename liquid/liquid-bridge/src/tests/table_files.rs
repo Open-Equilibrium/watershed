@@ -1,9 +1,8 @@
 use liquid_channel::MAX_TABLE_FILE_BYTES;
-use liquid_core::Actor;
+use liquid_core::{Actor, FieldKind};
 use serde_json::{Value, json};
 
 use super::space::{Space, mutation, query, region};
-use crate::api::database::BridgeFieldKind;
 use crate::api::table_files::{BridgeImportPlace, read_table_files};
 
 #[test]
@@ -19,7 +18,7 @@ fn a_file_is_imported_exported_and_updates_the_table_it_came_from() {
     };
     let done = space.import_tables(&files, Some(place), None, region());
     let done = done.unwrap();
-    assert_eq!(done.sheets[0].columns[1].kind, BridgeFieldKind::Number);
+    assert_eq!(done.sheets[0].columns[1].kind, FieldKind::Number);
     assert_eq!((done.tables[0].added, done.tables[0].changed), (2, 0));
     assert_eq!(files.progress().done, 2);
     let table = done.tables[0].table.clone();

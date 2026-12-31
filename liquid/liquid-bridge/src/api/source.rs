@@ -1,4 +1,6 @@
-use liquid_core::{Actor, Changed, Created, Error, Mutation, Place, SourceId, Workspace};
+use liquid_core::{
+    Actor, Changed, Created, Error, Mutation, Place, SourceId, SourceUser, Workspace,
+};
 
 use super::replica::LiquidWorkspace;
 use crate::given::{after_or, given};
@@ -111,12 +113,6 @@ pub struct BridgeSourceFile {
     pub rows: Vec<Vec<String>>,
     pub text: Option<String>,
     pub bytes: Option<Vec<u8>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeSourceUser {
-    pub page: String,
-    pub block: String,
 }
 
 const TAB: &str = "View tab";
@@ -375,7 +371,7 @@ impl LiquidWorkspace {
         }
     }
 
-    pub fn source_users(&self, source_id: String) -> Result<Vec<BridgeSourceUser>, String> {
+    pub fn source_users(&self, source_id: String) -> Result<Vec<SourceUser>, String> {
         let source = given(&source_id, "source")?;
         self.ask(|workspace| workspace.source_users(&source))
             .map(Mirror::mirror)

@@ -73,7 +73,11 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let listed = space.templates().unwrap();
     let shipped = |title: &str| {
         let mut known = listed.iter();
-        known.find(|entry| entry.title == title).unwrap().id.clone()
+        known
+            .find(|entry| entry.title == title)
+            .unwrap()
+            .id
+            .to_string()
     };
     let (edited, removed) = (shipped("CRM"), shipped("Ticket board"));
     let save = |title: &str| {

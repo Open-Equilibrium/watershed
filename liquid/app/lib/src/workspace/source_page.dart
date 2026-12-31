@@ -11,6 +11,7 @@ import '../menu.dart';
 import '../reveal_file.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -144,7 +145,7 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
     }
   }
 
-  Future<String> _chartTitle(BridgeSourceUser user) async {
+  Future<String> _chartTitle(SourceUser user) async {
     final answer = await _state.read(
       query(.views, page: user.page, limit: 1000),
     );

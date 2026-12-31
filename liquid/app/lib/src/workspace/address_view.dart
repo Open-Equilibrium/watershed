@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../copied.dart';
 import '../hidden_characters.dart';
-import '../rust/api/database.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'paste.dart';
@@ -24,7 +24,7 @@ final _areaCode = RegExp(r'^(?:0[1-9]\d{0,4}|(?:\+|00)[1-9]\d{0,7})$');
 final _leadingZero = RegExp(r'^[\s(]*0');
 final _long = RegExp(r'\d{6,}');
 
-String? addressOf(BridgeAddressKind? kind, String? text) {
+String? addressOf(AddressKind? kind, String? text) {
   final value = (text ?? '').trim();
   if (hiddenCharacters.hasMatch(value)) return null;
   return switch (kind) {
@@ -76,7 +76,7 @@ Future<void> openAddress(String address) => address.startsWith('tel:')
     ? Links.dial(address.substring('tel:'.length))
     : Links.open(address);
 
-String opensAddress(BridgeAddressKind kind) => switch (kind) {
+String opensAddress(AddressKind kind) => switch (kind) {
   .url => 'Open link',
   .email => 'Write an email',
   .phone => 'Call',

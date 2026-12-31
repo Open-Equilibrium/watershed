@@ -17,7 +17,7 @@ extension _BoardInk on BoardSurfaceState {
   };
   String get _inkColor => tools.colorOf(_inkTool);
   int get _inkWidth => tools.widthOf(_inkTool);
-  BridgePen get _inkPen => switch (tools.tool) {
+  Pen get _inkPen => switch (tools.tool) {
     .shape => .ball,
     .highlighter => .highlighter,
     _ => tools.pen,

@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
-import '../rust/api/chart.dart';
+import '../rust/third_party/liquid_core.dart';
 
 class ChartPainter({
-  required final List<BridgeChartPoint> points,
-  required final BridgeChartKind kind,
+  required final List<ChartPoint> points,
+  required final ChartKind kind,
   required final List<Color> colors,
   required final TextStyle text,
   required final Color line,

@@ -4,7 +4,8 @@ use common::*;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, ChartEdge, ChartSetup,
     ChartSource, ChartValue, Error, FieldKind, Grant, GroupUnit, MAX_MOVED_ROWS, MarkdownFile,
-    Match, Mutation, PageId, Permission, Place, ProposalId, Repository, RowId, Target, Template,
+    Match, Mutation, PageId, Permission, Place, ProposalId, RowId, SourceRepository, Target,
+    Template,
 };
 use serde_json::{Value, json};
 
@@ -86,7 +87,7 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
     let repositories = Mutation::AddRepositories {
         area,
         parent: None,
-        repositories: vec![Repository {
+        repositories: vec![SourceRepository {
             owner: "Open-Equilibrium".into(),
             name: "watershed".into(),
         }],

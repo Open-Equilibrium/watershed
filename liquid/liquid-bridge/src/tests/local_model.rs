@@ -1,17 +1,15 @@
 use std::sync::Arc;
 use std::thread;
 
-use liquid_core::{Cell, ModelFailure, ModelState};
+use liquid_core::{Cell, FieldKind, FillLimit, ModelFailure, ModelState, OutsideState};
 
 use super::automation::{new_thread, step, when};
 use super::opening::Memory;
 use super::space::{Space, all_of, mutation, query, written};
 use crate::api::automation::{
-    BridgeAutomationSetup, BridgeFill, BridgeStep, BridgeStepKind, BridgeTriggerKind, BridgeUnsure,
+    BridgeAutomationSetup, BridgeFill, BridgeStep, BridgeStepKind, BridgeTriggerKind,
 };
-use crate::api::database::{
-    BridgeCellKind, BridgeFieldKind, BridgeMarkState, BridgeOutside, BridgeRow,
-};
+use crate::api::database::{BridgeCellKind, BridgeMarkState, BridgeRow};
 use crate::api::local_model::{BridgeModelStage, BridgeModelTurnKind};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::BridgeResourceKind;
@@ -40,7 +38,7 @@ impl Desk {
         let table = space.table("Tickets");
         let asked = query!(Database, block = &table);
         let name = space.find(asked).database.unwrap().fields[0].id.clone();
-        let priority = space.field(&table, "Priority", BridgeFieldKind::Select);
+        let priority = space.field(&table, "Priority", FieldKind::Select);
         let option = |name: &str| {
             let add = mutation!(AddOption, block = &table, field = &priority, text = name);
             space.make(add).option.unwrap()
@@ -63,7 +61,7 @@ impl Desk {
             fill: vec![self.priority.clone()],
             instruction: "High when customers are waiting".into(),
             like: 10,
-            unsure: BridgeUnsure::Below60,
+            unsure: FillLimit::Below60,
         }
     }
 
@@ -339,7 +337,7 @@ fn a_suspicious_row_from_outside_is_held_until_a_person_lets_it_through() {
     let shown = d.row(&row);
     assert_eq!(
         (shown.outside, shown.cells.len()),
-        (Some(BridgeOutside::Held), 0)
+        (Some(OutsideState::Held), 0)
     );
     let held = d.space.held_rows(d.table.clone()).unwrap().remove(0);
     assert!(held.checked);

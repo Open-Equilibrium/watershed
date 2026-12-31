@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/approval_card.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/project_approvals.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/providers_pane.dart';
@@ -29,20 +29,19 @@ final _request = approvalOf(
   ],
 );
 
-BridgeLineage _childOf(String parent, BridgeLineageRelation relation) =>
-    lineageOf(
-      rows: [
-        BridgeLineageRow(
-          threadId: parent,
-          relation: relation,
-          group: .active,
-          title: 'Parent',
-          statusLabel: 'Done',
-          failed: false,
-          mergeTarget: false,
-        ),
-      ],
-    );
+Lineage _childOf(String parent, LineageRelation relation) => lineageOf(
+  rows: [
+    LineageRow(
+      thread: parent,
+      relation: relation,
+      group: .active,
+      title: 'Parent',
+      statusLabel: 'Done',
+      failed: false,
+      mergeTarget: false,
+    ),
+  ],
+);
 
 void main() {
   setUp(readPlainMarkdown);
@@ -66,7 +65,7 @@ void main() {
     late SessionState state;
     late SessionState beside;
 
-    Future<void> start(WidgetTester tester, {BridgeLineage? family}) async {
+    Future<void> start(WidgetTester tester, {Lineage? family}) async {
       host = FakeAgentHost()
         ..threadList = [
           threadOf('thread-1'),
@@ -116,8 +115,8 @@ void main() {
       tester,
     ) async {
       for (final relation in [
-        BridgeLineageRelation.parentAgent,
-        BridgeLineageRelation.parentThread,
+        LineageRelation.parentAgent,
+        LineageRelation.parentThread,
       ]) {
         for (final (parent, offered) in [
           ('thread-2', true),

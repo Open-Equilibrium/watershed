@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/drawing.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -44,7 +45,7 @@ const _zoomLabelWidth = 44.0;
 
 typedef _Options = (List<Widget>, ValueChanged<String>?);
 
-IconData penIcon(BridgePen pen) => switch (pen) {
+IconData penIcon(Pen pen) => switch (pen) {
   .ball => LucideIcons.pencil,
   .brush => LucideIcons.brush,
   .fountain || .highlighter => LucideIcons.pen,
@@ -242,9 +243,9 @@ class _BoardToolBarsState() extends State<BoardToolBars> {
     key: const Key('pen variants'),
     choices: [
       for (final (pen, icon, name) in const [
-        (BridgePen.ball, LucideIcons.pencil, 'Ball'),
-        (BridgePen.fountain, LucideIcons.pen, 'Fountain'),
-        (BridgePen.brush, LucideIcons.brush, 'Brush'),
+        (Pen.ball, LucideIcons.pencil, 'Ball'),
+        (Pen.fountain, LucideIcons.pen, 'Fountain'),
+        (Pen.brush, LucideIcons.brush, 'Brush'),
       ])
         _Choice(
           key: ValueKey('variant ${pen.name}'),

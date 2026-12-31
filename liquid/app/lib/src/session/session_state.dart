@@ -24,6 +24,7 @@ import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
 import '../rust/api/usage.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../rust/third_party/meta_harness_core/thread_placement.dart';
 import 'agent_host_set.dart';
 import 'agents_state.dart';
 import 'assistant_citation.dart';
@@ -429,7 +430,7 @@ class SessionState {
   late final _threadLists = HostAnswers<List<HostThread>>(
     (address) => _agents[address],
   );
-  late final HostAnswers<List<BridgeProviderStatus>> providerStatuses =
+  late final HostAnswers<List<ProviderStatus>> providerStatuses =
       main?.providerStatuses ?? HostAnswers((address) => _agents[address]);
 
   Notice notify(

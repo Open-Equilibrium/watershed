@@ -54,18 +54,18 @@ pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
-    Choices, Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer,
-    Proposal, Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
-    SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind, Versions, diff_blocks,
-    fixed_version,
+    ChangeDirection, Choices, Current, Diagnostic, Difference, Follows, HostSets, LogEntry,
+    McpServer, Proposal, Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion,
+    SetChoice, Sets, SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind,
+    Versions, diff_blocks, fixed_version,
 };
-pub use context::Context;
+pub use context::ContextWindow;
 pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
     HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, McpSignIn, MediaSize,
     PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
-    TaskStep, ToolAction, ToolUse, TurnId, Usage,
+    TaskStep, TokenUsage, ToolAction, ToolUse, TurnId,
 };
 pub use git::{
     ArtifactPage, ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment,
@@ -88,7 +88,7 @@ pub use git::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
     ReviewGuideState,
 };
-pub use handoff::{Handoff, HandoffOption, ProjectChoice};
+pub use handoff::{Handoff, HandoffOption, HandoffProject};
 pub use host::github_accounts::{
     AccountCandidate, AccountOverride, AccountProject, AccountRule, AccountRuleKind, BrokenAccount,
     GitHubAccountHost,
@@ -156,15 +156,16 @@ pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{FIRST_WAIT, Watch, in_time, running_t3, t3_version};
 pub(crate) use thread::Thread;
 pub use thread::files::{
-    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, FileListing, MatchSpan,
+    Media,
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
     BrowserLook, BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
-    CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, Group, HostResources,
-    LimitPause, Lineage, LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem,
-    LinkedThreadView, LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace,
-    ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Reach, Relation,
+    CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, HostResources, LimitPause,
+    Lineage, LineageGroup, LineageRelation, LineageRow, LinkedThreadFailure, LinkedThreadFrame,
+    LinkedThreadProblem, LinkedThreadView, LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES,
+    McpSignInPage, Pace, ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Reach,
     RemoteOpenTarget, Repository, Resumed, Revertible, RunPhase, RunStatus, Schedule, ScheduleKind,
     ServerBrowserTab, ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind,
     SetupStatus, Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent,
@@ -226,5 +227,21 @@ pub mod shared_types {
     };
     pub use crate::host_settings::{
         BranchNamingMode, DefaultMergeMethod, KeepWhen, SnoozeDay, WorktreeSubmodules, WritingMode,
+    };
+    pub use crate::{
+        AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, AgentChangeKind,
+        AttachmentKind, BackgroundKind, BackgroundTask, BrokenAccount, ChangeDirection,
+        ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContentMatch, ContentSearch,
+        ContextWindow, Delivery, EarlierTurns, FileAsset, FileChange, FileContents, FileListing,
+        FileOperation, FileShell, GitHubAccountHost, HandoffOption, HandoffProject, HandoffRequest,
+        HostProject, HostResources, InstructionOrigin, ItemKind, Lineage, LineageGroup,
+        LineageRelation, LineageRow, LinkedThreadProblem, LocalServer, MatchSpan, McpSignIn,
+        MediaSize, MissingRoutines, Pace, PastedBack, Placement, ProjectScript, PromptSuggestion,
+        ProviderProblem, ProviderStatus, ProviderStatusKey, PullRequestState, RemoteOpenTarget,
+        Repository, Revertible, RunPhase, ScheduleKind, SetupPhase, SetupScript, SetupStage,
+        SetupStageKind, SetupStatus, SignInMethod, SignInPhase, Signals, SubagentAsk, SubagentRow,
+        SubagentState, ThreadFailure, ThreadPullRequest, ThreadState, TokenUsage, ToolAction,
+        ToolApproval, TurnStatus, UnfinishedMove, UnusedHome, UsageAccessRequest, UsageLimits,
+        UsageWindow, WebhookSettings, WebhookSignature, WorktreeSetup,
     };
 }

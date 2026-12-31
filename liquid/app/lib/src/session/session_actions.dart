@@ -22,7 +22,7 @@ extension SessionActions on SessionState {
 
   Future<BridgeAttachment> uploadAttachment(
     String? environment,
-    BridgeAttachmentKind kind,
+    AttachmentKind kind,
     String name,
     String mimeType,
     Uint8List bytes,
@@ -304,10 +304,10 @@ extension SessionActions on SessionState {
     await loadThreadsOf(listed.address);
   }, pinned ? 'reorder pinned threads' : 'reorder active threads');
 
-  Future<List<BridgeHostProject>> hostProjectsOf(String? address) async =>
+  Future<List<HostProject>> hostProjectsOf(String? address) async =>
       _connected(address).hostProjects();
 
-  Future<List<BridgeHostProject>> gitProjectsOf(String? address) async =>
+  Future<List<HostProject>> gitProjectsOf(String? address) async =>
       _connected(address).gitProjects();
 
   Future<BridgeGitHubStatus> githubStatusOf(String? address) =>
@@ -867,12 +867,12 @@ extension ThreadActions on ThreadSession {
   Future<bool> declineSecret(BridgeRequest request) =>
       _quietly(() => _asking(request).declineSecret(request.id));
 
-  bool mcpSignedIn(BridgeMcpSignIn asked) {
+  bool mcpSignedIn(McpSignIn asked) {
     final signedIn = _state.mcpSignedIn.value[(key, asked.server)];
     return signedIn != null && signedIn >= (asked.atMs ?? 0);
   }
 
-  Future<BridgeMcpSignInPage> startMcpSignIn(BridgeMcpSignIn asked) async {
+  Future<BridgeMcpSignInPage> startMcpSignIn(McpSignIn asked) async {
     final page = await _open.startMcpSignIn(asked.server);
     if (page.signedInMs case final at? when page.url == null) {
       _signedInTo(asked, at);
@@ -881,7 +881,7 @@ extension ThreadActions on ThreadSession {
   }
 
   Future<void> finishMcpSignIn(
-    BridgeMcpSignIn asked,
+    McpSignIn asked,
     BridgeMcpSignInPage page,
     String address,
   ) async => _signedInTo(
@@ -889,11 +889,10 @@ extension ThreadActions on ThreadSession {
     await _open.finishMcpSignIn(asked.server, page.providerThread, address),
   );
 
-  void _signedInTo(BridgeMcpSignIn asked, int atMs) =>
-      _state.mcpSignedIn.value = {
-        ..._state.mcpSignedIn.value,
-        (key, asked.server): max(atMs, asked.atMs ?? 0),
-      };
+  void _signedInTo(McpSignIn asked, int atMs) => _state.mcpSignedIn.value = {
+    ..._state.mcpSignedIn.value,
+    (key, asked.server): max(atMs, asked.atMs ?? 0),
+  };
 
   Future<bool> _quietly(Future<void> Function() action) async {
     try {
@@ -1016,7 +1015,7 @@ extension ThreadActions on ThreadSession {
   }
 
   Future<void> _changeOpen(
-    BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
+    BridgeThreadChange Function(Placement placement) choose,
   ) async {
     final listed = this.listed;
     if (listed == null) return;
@@ -1055,7 +1054,7 @@ extension ThreadActions on ThreadSession {
 
   Future<void> setAutomationDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _changeAutomation(
     task,
     () => _open.setAutomationDelivery(task, delivery),
@@ -1072,7 +1071,7 @@ extension ThreadActions on ThreadSession {
     final target = lineage.value?.rows
         .where((row) => row.mergeTarget)
         .firstOrNull
-        ?.threadId;
+        ?.thread;
     if (!await _state.act(() => _open.mergeBack(), 'merge back')) return;
     if (target != null && !_left) {
       await openRelated(target);

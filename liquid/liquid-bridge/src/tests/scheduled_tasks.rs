@@ -7,8 +7,7 @@ use meta_harness_core::{
 
 use crate::api::agents::BridgeAddedRoutine;
 use crate::api::scheduled_tasks::{
-    BridgeMissingRoutines, BridgeScheduledTasks, BridgeSignatureEdit, BridgeTaskEdit,
-    BridgeWebhookRequest, BridgeWebhookSettings, told_if_lost,
+    BridgeScheduledTasks, BridgeSignatureEdit, BridgeTaskEdit, BridgeWebhookRequest, told_if_lost,
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::shown::{decode_name, encode_name};
@@ -74,18 +73,23 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
         }],
     }
     .mirror();
-    let named = BridgeMissingRoutines {
-        agent: "agent-1".into(),
-        title: "news<U+202E>bot".into(),
-        unfinished: true,
-    };
-    assert_eq!(list.may_miss, [named]);
+    assert_wire!(
+        list.may_miss.remove(0),
+        "agent-1".to_owned(),
+        "news<U+202E>bot".to_owned(),
+        true
+    );
     let shown = list.tasks.remove(0);
     assert_eq!(shown.automation.title, "Night<U+202E>ly");
     assert_eq!(shown.prompt, "one\ntw<U+200B>o");
     assert_eq!(shown.failure.as_deref(), Some("No<U+202E> model"));
     let setup = shown.setup.unwrap();
-    let BridgeWebhookSettings { signature, filters } = shown.webhook.unwrap();
+    let WebhookSettings { signature, filters } = shown.webhook.unwrap();
+    let signature = signature.map(|sent| WebhookSignature {
+        header: decode_name(encode_name(sent.header)),
+        prefix: decode_name(encode_name(sent.prefix)),
+        ..sent
+    });
     assert_eq!(signature.as_ref().unwrap().prefix, "v<U+200B>1=");
     let secret = BridgeSecretValue {
         field: "signature".into(),

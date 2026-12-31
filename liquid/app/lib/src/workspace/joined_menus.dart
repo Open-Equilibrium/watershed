@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -13,12 +14,12 @@ import 'joined_data.dart';
 import 'lookup.dart';
 
 const addable = {
-  BridgeFieldKind.text,
-  BridgeFieldKind.number,
-  BridgeFieldKind.select,
-  BridgeFieldKind.date,
-  BridgeFieldKind.checkbox,
-  BridgeFieldKind.file,
+  FieldKind.text,
+  FieldKind.number,
+  FieldKind.select,
+  FieldKind.date,
+  FieldKind.checkbox,
+  FieldKind.file,
 };
 
 class const JoinedColumnMenu({

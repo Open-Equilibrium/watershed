@@ -7,6 +7,7 @@ import '../addressed_text.dart';
 import '../controls.dart';
 import '../rust/api/database.dart';
 import '../rust/api/history.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/glass.dart' show GlassRim;
 import '../theme/icons.dart';
@@ -296,7 +297,7 @@ Widget reviewedCell(
   String row,
   String field,
   Widget child, {
-  required BridgeFieldKind kind,
+  required FieldKind kind,
   required BridgeCell? value,
   bool fills = false,
 }) {

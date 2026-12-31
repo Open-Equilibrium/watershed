@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use common::*;
 use liquid_core::{
     Answer, AreaId, Asking, AutomationSetup, BlockId, Cell, Changed, ChartSource, ChartValue,
-    Created, Document, FieldKind, Fill, LineSetup, LineStyle, MemoryStore,
+    Created, Document, FieldKind, Fill, FillLimit, LineSetup, LineStyle, MemoryStore,
     Mutation::{self, *},
-    PageId, Purge, SectionEdit, Shown, SourceId, Step, Trigger, Unsure,
+    PageId, Purge, SectionEdit, Shown, SourceId, Step, Trigger,
 };
 
 struct Ledger {
@@ -319,7 +319,7 @@ fn a_filling_run_tells_that_the_values_it_reaches_changed() {
         fill: vec![level.clone()],
         instruction: "High when customers are waiting".into(),
         like: 10,
-        unsure: Unsure::default(),
+        unsure: FillLimit::default(),
     };
     let setup = Box::new(AutomationSetup {
         name: "Triage".into(),

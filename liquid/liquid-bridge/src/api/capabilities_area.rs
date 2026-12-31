@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    Actor, Applied, CapabilityRef, CapabilityVersions, Created, Error, McpConnects, Mutation,
-    PageId, TakenOver, Workspace,
+    Actor, Applied, CapabilityFolder, CapabilityRef, CapabilityVersions, Created, Error,
+    McpConnects, Mutation, PageId, TakenOver, Workspace,
 };
 use meta_harness_core::{McpServer, fixed_version};
 
@@ -11,8 +11,7 @@ use super::capabilities::{
     BridgeSkill,
 };
 use super::capability_sets::{
-    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeTakenOver, exported,
-    sent_blocks,
+    BridgeCapabilitySet, BridgeCliEntry, BridgeTakenOver, exported, sent_blocks,
 };
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
@@ -78,7 +77,7 @@ pub struct BridgeCapabilityTree {
     pub sets: Vec<BridgeCapabilitySet>,
     pub default_set: Option<String>,
     pub clis: Vec<BridgeCliEntry>,
-    pub folders: Vec<BridgeCapabilityFolder>,
+    pub folders: Vec<CapabilityFolder>,
     pub github_links: Vec<String>,
     pub started: bool,
 }

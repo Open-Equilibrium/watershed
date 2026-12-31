@@ -7,7 +7,6 @@ import 'package:liquid/src/agent/usage_credits.dart';
 import 'package:liquid/src/agent/usage_limits.dart';
 import 'package:liquid/src/agent/usage_limits_panel.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
@@ -18,7 +17,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'usage_kit.dart';
 
-const _window = BridgeUsageWindow(
+const _window = UsageWindow(
   id: 'five_hour',
   kind: 'session',
   usedPercent: 75,

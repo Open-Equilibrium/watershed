@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
@@ -40,10 +40,8 @@ List<FakePage> fakePages() {
   return pages;
 }
 
-BridgeFileAsset assetFile(String text) => BridgeFileAsset(
-  bytes: utf8.encode(text),
-  mimeType: 'application/octet-stream',
-);
+FileAsset assetFile(String text) =>
+    FileAsset(bytes: utf8.encode(text), mimeType: 'application/octet-stream');
 
 Future<void> say(WidgetTester tester, FakePage page, EngineMessage said) async {
   page.tell(jsonDecode(jsonEncode(said)) as EngineMessage);

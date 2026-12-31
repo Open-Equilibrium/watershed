@@ -2,7 +2,7 @@ use std::sync::Mutex;
 
 use flutter_rust_bridge::frb;
 use liquid_core::{
-    GrowingMarkdown, chat_blocks, chat_task_markers, markdown_of as copied,
+    GrowingMarkdown, MarkdownFile, chat_blocks, chat_task_markers, markdown_of as copied,
     pasted_markdown as pasted,
 };
 
@@ -16,12 +16,6 @@ use crate::mirror::markdown::pasted as items;
 use crate::state::locked;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMarkdownFile {
-    pub path: String,
-    pub text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLeftOut {
     pub kind: BridgeBlockKind,
     pub name: String,
@@ -29,7 +23,7 @@ pub struct BridgeLeftOut {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeExport {
-    pub files: Vec<BridgeMarkdownFile>,
+    pub files: Vec<MarkdownFile>,
     pub left_out: Vec<BridgeLeftOut>,
 }
 

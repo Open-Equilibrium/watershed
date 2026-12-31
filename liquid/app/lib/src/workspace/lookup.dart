@@ -1,7 +1,7 @@
 import '../rust/api/database.dart';
 import '../rust/api/source.dart';
-import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'explorer.dart' show untitled;
 
 String titled(String? name) => name == null || name.isEmpty ? untitled : name;
@@ -42,8 +42,8 @@ extension PageById on Iterable<BridgePage> {
   BridgePage? byId(String? id) => where((page) => page.id == id).firstOrNull;
 }
 
-extension TemplateById on Iterable<BridgeTemplateEntry> {
-  BridgeTemplateEntry? byId(String? id) =>
+extension TemplateById on Iterable<TemplateEntry> {
+  TemplateEntry? byId(String? id) =>
       where((template) => template.id == id).firstOrNull;
 }
 

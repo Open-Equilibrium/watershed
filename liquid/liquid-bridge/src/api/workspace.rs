@@ -1,18 +1,20 @@
 use flutter_rust_bridge::frb;
+use liquid_core::{
+    AddressKind, AppAction, AppConnection, AppEntry, Conversation, ConversationThread,
+    DrawingStyle, FieldKind, LineSetup, LostValue, Tile,
+};
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
-use super::calculation::{BridgeLine, BridgeLineSetup};
+use super::calculation::BridgeLine;
 use super::chart::{BridgeChart, BridgeChartMoves, BridgeChartSetup};
 use super::comment::BridgeComments;
-use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
-    BridgeAddressKind, BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell,
-    BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout,
-    BridgeNumberFormat, BridgeRegroup, BridgeRow, BridgeSort, BridgeSubGroup, BridgeSubGrouping,
-    BridgeTab,
+    BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldTotal, BridgeFilter,
+    BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRegroup, BridgeRow,
+    BridgeSort, BridgeSubGroup, BridgeSubGrouping, BridgeTab,
 };
 use super::diff_lines::BridgeFileLines;
-use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
+use super::drawing::{BridgeDrawing, BridgeDrawingEdit};
 use super::history::BridgeActor;
 use super::joined::{BridgeConversion, BridgeJoinedTables};
 use super::media::BridgeMedia;
@@ -181,27 +183,27 @@ pub struct BridgeMutation {
     pub edits: Vec<BridgeSectionEdit>,
     pub field: Option<String>,
     pub row: Option<String>,
-    pub field_kind: Option<BridgeFieldKind>,
+    pub field_kind: Option<FieldKind>,
     pub format: Option<BridgeNumberFormat>,
-    pub address: Option<BridgeAddressKind>,
+    pub address: Option<AddressKind>,
     pub link: Option<String>,
     pub color: i64,
     pub option: Option<String>,
     pub cell: Option<BridgeCell>,
     pub from: Option<BridgeCell>,
     pub tab: Option<String>,
-    pub tile: Option<BridgeTile>,
+    pub tile: Option<Tile>,
     pub last_view: Option<String>,
     pub layout: BridgeLayout,
     pub tabs: Vec<BridgeTab>,
     pub media_type: Option<String>,
     pub attachment: Option<String>,
-    pub drawing_style: Option<BridgeDrawingStyle>,
+    pub drawing_style: Option<DrawingStyle>,
     pub drawing: Option<BridgeDrawingEdit>,
     pub line: Option<String>,
-    pub line_setup: Option<BridgeLineSetup>,
+    pub line_setup: Option<LineSetup>,
     pub chart: Option<BridgeChartSetup>,
-    pub conversation: Option<BridgeConversationThread>,
+    pub conversation: Option<ConversationThread>,
     pub height: Option<i64>,
     pub automation: Option<String>,
     pub automation_setup: Option<BridgeAutomationSetup>,
@@ -379,20 +381,13 @@ pub struct BridgeLoss {
 pub struct BridgeFieldLoss {
     pub table: String,
     pub name: String,
-    pub kind: Option<BridgeFieldKind>,
+    pub kind: Option<FieldKind>,
     #[frb(default = false)]
     pub links: bool,
     #[frb(default = false)]
     pub formula: bool,
     pub rows: i64,
-    pub shown: Vec<BridgeLost>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLost {
-    pub title: String,
-    pub from: String,
-    pub to: String,
+    pub shown: Vec<LostValue>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -462,7 +457,7 @@ pub struct BridgeView {
     pub kind: BridgeBlockKind,
     pub kind_name: Option<String>,
     pub tabs: Vec<BridgeTab>,
-    pub tile: Option<BridgeTile>,
+    pub tile: Option<Tile>,
     #[frb(default = "const []")]
     pub tables: Vec<String>,
 }
@@ -527,28 +522,9 @@ pub struct BridgeAppVersion {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeAppEntry {
-    pub id: String,
-    pub page: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeAppAction {
-    pub name: String,
-    pub description: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeAppConnection {
-    pub alias: String,
-    pub table: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeApp {
-    pub actions: Vec<BridgeAppAction>,
-    pub connections: Vec<BridgeAppConnection>,
+    pub actions: Vec<AppAction>,
+    pub connections: Vec<AppConnection>,
     pub draft: Option<BridgeAppDraft>,
     pub versions: Vec<BridgeAppVersion>,
 }
@@ -596,13 +572,6 @@ pub struct BridgeRowPage {
     pub moved_to: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeTile {
-    pub column: u8,
-    pub span: u8,
-    pub rows: Option<u16>,
-}
-
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnswer {
@@ -635,7 +604,7 @@ pub struct BridgeAnswer {
     pub lines: Vec<BridgeLine>,
     pub totals: Vec<BridgeComputed>,
     pub chart: Option<BridgeChart>,
-    pub conversation: Option<BridgeConversation>,
+    pub conversation: Option<Conversation>,
     pub follows: Vec<BridgeResource>,
     #[frb(default = "const []")]
     pub drawn_from: Vec<BridgeChange>,
@@ -644,7 +613,7 @@ pub struct BridgeAnswer {
     pub roles: Vec<BridgeRole>,
     pub allows: Vec<BridgeRoleAllows>,
     pub dependents: Vec<BridgeDependent>,
-    pub apps: Vec<BridgeAppEntry>,
+    pub apps: Vec<AppEntry>,
     pub app: Option<BridgeApp>,
     pub proposals: Vec<BridgeProposal>,
     pub agent_roles: Vec<BridgeAgentRole>,

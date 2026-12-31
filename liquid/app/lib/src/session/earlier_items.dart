@@ -20,7 +20,7 @@ extension EarlierItems on ThreadSession {
     return false;
   }
 
-  void _settleEarlier(BridgeEarlierTurns value) {
+  void _settleEarlier(EarlierTurns value) {
     final page = value == .loading ? null : _page;
     if (page != null) _page = null;
     earlier.value = value;

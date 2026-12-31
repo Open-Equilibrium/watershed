@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/moving.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'core_kit.dart';
@@ -13,7 +14,7 @@ import 'row_agents_kit.dart';
 BridgeField _field(
   String id,
   String name,
-  BridgeFieldKind kind, {
+  FieldKind kind, {
   List<BridgeOption> options = const [],
   String? link,
 }) => BridgeField(

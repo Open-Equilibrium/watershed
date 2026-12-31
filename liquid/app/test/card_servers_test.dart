@@ -1,15 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
 
-BridgeLocalServer serverOf(
+LocalServer serverOf(
   int port, {
   bool terminal = false,
   String process = 'node',
   int pid = 4242,
-}) => BridgeLocalServer(
+}) => LocalServer(
   host: 'localhost',
   port: port,
   url: 'http://localhost:$port',

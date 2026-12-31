@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../format.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -15,23 +15,23 @@ import 'chat_settings.dart';
 import 'session_card_rows.dart';
 import 'side_thread_trigger.dart';
 
-bool showsLineage(BridgeLineage lineage) =>
+bool showsLineage(Lineage lineage) =>
     lineage.running > 0 ||
     lineage.canDisconnect ||
     lineage.rows.any((row) => row.group != .sideChats);
 
-bool showsSideChats(BridgeLineage lineage) =>
+bool showsSideChats(Lineage lineage) =>
     lineage.rows.any((row) => row.group == .sideChats);
 
 class const LineageSection({
   super.key,
   required final SessionState state,
-  required final BridgeLineage lineage,
+  required final Lineage lineage,
   required final bool divided,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    List<BridgeLineageRow> rowsIn(BridgeLineageGroup group) => [
+    List<LineageRow> rowsIn(LineageGroup group) => [
       for (final row in lineage.rows)
         if (row.group == group) row,
     ];
@@ -65,7 +65,7 @@ class const LineageSection({
 class const SideChatsSection({
   super.key,
   required final SessionState state,
-  required final BridgeLineage lineage,
+  required final Lineage lineage,
   required final bool divided,
 }) extends StatelessWidget {
   @override
@@ -87,23 +87,20 @@ class const SideChatsSection({
   }
 }
 
-PagedRows _rows(
-  SessionState state,
-  BridgeLineage lineage,
-  List<BridgeLineageRow> rows,
-) => PagedRows(
-  initial: 6,
-  page: 12,
-  rows: [
-    for (final row in rows)
-      _LineageRow(state: state, lineage: lineage, row: row),
-  ],
-);
+PagedRows _rows(SessionState state, Lineage lineage, List<LineageRow> rows) =>
+    PagedRows(
+      initial: 6,
+      page: 12,
+      rows: [
+        for (final row in rows)
+          _LineageRow(state: state, lineage: lineage, row: row),
+      ],
+    );
 
 class const _PreviousAgents({
   required final SessionState state,
-  required final BridgeLineage lineage,
-  required final List<BridgeLineageRow> rows,
+  required final Lineage lineage,
+  required final List<LineageRow> rows,
 }) extends StatefulWidget {
   @override
   State<_PreviousAgents> createState() => _PreviousAgentsState();
@@ -153,8 +150,8 @@ class _PreviousAgentsState() extends State<_PreviousAgents> {
 
 class const _LineageRow({
   required final SessionState state,
-  required final BridgeLineage lineage,
-  required final BridgeLineageRow row,
+  required final Lineage lineage,
+  required final LineageRow row,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -168,7 +165,7 @@ class const _LineageRow({
     final stop = row.stopSubagent;
     final beside = row.relation == .subagent || row.relation == .sideChat;
     void open([SideThreadIntent? intent]) =>
-        unawaited(thread.openRelated(row.threadId, intent: intent));
+        unawaited(thread.openRelated(row.thread, intent: intent));
     return Tooltip(
       message:
           '${row.title}\nOpen ${relation.toLowerCase()}'
@@ -209,7 +206,7 @@ class const _LineageRow({
     );
   }
 
-  static String _outcome(BridgeLineageRow row) {
+  static String _outcome(LineageRow row) {
     final started = row.startedMs;
     if (row.failed || started == null || row.relation != .subagent) {
       return row.statusLabel;
@@ -218,14 +215,14 @@ class const _LineageRow({
     return formatDuration(ended - started);
   }
 
-  static String _mergeLabel(BridgeLineage lineage) {
+  static String _mergeLabel(Lineage lineage) {
     final target = lineage.mergeTargetTitle;
     return target == null
         ? 'Merge back to source conversation'
         : 'Merge back to $target';
   }
 
-  static String _mergeTip(BridgeLineage lineage) {
+  static String _mergeTip(Lineage lineage) {
     if (!lineage.mergeReady) {
       return 'Complete a run in this fork before merging it back';
     }
@@ -235,23 +232,21 @@ class const _LineageRow({
         : 'Merge this conversation back into $target';
   }
 
-  static String _relationLabel(BridgeLineageRelation relation) =>
-      switch (relation) {
-        .contextTransfer => 'Context transfer',
-        .subagent => 'Subagent',
-        .parentAgent => 'Parent agent',
-        .fork => 'Fork',
-        .parentThread => 'Parent thread',
-        .sideChat => 'Side chat',
-      };
+  static String _relationLabel(LineageRelation relation) => switch (relation) {
+    .contextTransfer => 'Context transfer',
+    .subagent => 'Subagent',
+    .parentAgent => 'Parent agent',
+    .fork => 'Fork',
+    .parentThread => 'Parent thread',
+    .sideChat => 'Side chat',
+  };
 
-  static IconData _relationIcon(BridgeLineageRelation relation) =>
-      switch (relation) {
-        .parentAgent || .parentThread => LucideIcons.cornerLeftUp,
-        .subagent => LucideIcons.bot,
-        .sideChat => LucideIcons.messagesSquare,
-        .contextTransfer || .fork => LucideIcons.gitFork,
-      };
+  static IconData _relationIcon(LineageRelation relation) => switch (relation) {
+    .parentAgent || .parentThread => LucideIcons.cornerLeftUp,
+    .subagent => LucideIcons.bot,
+    .sideChat => LucideIcons.messagesSquare,
+    .contextTransfer || .fork => LucideIcons.gitFork,
+  };
 }
 
 class const _MoreMenu({required final SessionState state})

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -15,17 +15,15 @@ const _tailLines = 4;
 const _indent = WsMetrics.iconMd + WsMetrics.space3;
 const _popoverWidth = 440.0;
 
-BridgeSetupStage? _stageOf(
-  BridgeWorktreeSetup setup,
-  BridgeSetupStageKind kind,
-) => setup.stages.where((stage) => stage.kind == kind).firstOrNull;
+SetupStage? _stageOf(WorktreeSetup setup, SetupStageKind kind) =>
+    setup.stages.where((stage) => stage.kind == kind).firstOrNull;
 
-bool _runs(BridgeWorktreeSetup setup) => setup.phase == .running;
+bool _runs(WorktreeSetup setup) => setup.phase == .running;
 
-bool setupHoldsAgent(BridgeWorktreeSetup? setup) =>
+bool setupHoldsAgent(WorktreeSetup? setup) =>
     setup != null && _runs(setup) && !setup.handedOff;
 
-String setupTitle(BridgeWorktreeSetup setup) => switch (setup.phase) {
+String setupTitle(WorktreeSetup setup) => switch (setup.phase) {
   .running => 'Setting up worktree…',
   .done when setup.stages.any((stage) => stage.status == .failed) =>
     'Worktree ready, setup script failed',
@@ -34,7 +32,7 @@ String setupTitle(BridgeWorktreeSetup setup) => switch (setup.phase) {
   .cancelled => 'Worktree setup cancelled',
 };
 
-String _stageName(BridgeSetupStageKind kind) => switch (kind) {
+String _stageName(SetupStageKind kind) => switch (kind) {
   .checkProject => 'Check project and base branch',
   .fetch => 'Fetch base branch',
   .checkout => 'Check out files',
@@ -43,7 +41,7 @@ String _stageName(BridgeSetupStageKind kind) => switch (kind) {
   .agent => 'Start agent',
 };
 
-IconData _stageIcon(BridgeSetupStatus status) => switch (status) {
+IconData _stageIcon(SetupStatus status) => switch (status) {
   .pending => LucideIcons.circle,
   .running => LucideIcons.loader,
   .done => LucideIcons.check,
@@ -52,14 +50,14 @@ IconData _stageIcon(BridgeSetupStatus status) => switch (status) {
   .failed => LucideIcons.x,
 };
 
-Color _stageColor(WsPalette ws, BridgeSetupStatus status) => switch (status) {
+Color _stageColor(WsPalette ws, SetupStatus status) => switch (status) {
   .failed => ws.danger,
   .warning => ws.warning,
   .pending => ws.textDisabled,
   _ => ws.textMuted,
 };
 
-String? _trailing(BridgeSetupStage stage) => switch (stage.status) {
+String? _trailing(SetupStage stage) => switch (stage.status) {
   .pending => null,
   .skipped => stage.detail ?? 'skipped',
   .running when stage.kind == .checkout && stage.percent != null =>
@@ -69,7 +67,7 @@ String? _trailing(BridgeSetupStage stage) => switch (stage.status) {
 
 class const WorktreeSetupCard({
   super.key,
-  required final BridgeWorktreeSetup setup,
+  required final WorktreeSetup setup,
   final String? root,
   final VoidCallback? onCancel,
   final ValueChanged<String>? onOpenTerminal,
@@ -202,7 +200,7 @@ class _WorktreeSetupCardState() extends State<WorktreeSetupCard> {
 class const _SetupRow({
   required final String label,
   required final bool live,
-  final BridgeSetupStatus? status,
+  final SetupStatus? status,
   final Color? color,
   final String? trailing,
   final int? startedMs,
@@ -324,7 +322,7 @@ class const _Detail(final String name, final String value)
 
 class const BackgroundSetupChip({
   super.key,
-  required final BridgeWorktreeSetup setup,
+  required final WorktreeSetup setup,
   final ValueChanged<String>? onOpenTerminal,
 }) extends StatefulWidget {
   @override

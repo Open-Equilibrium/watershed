@@ -1,7 +1,6 @@
 use super::space::{Space, cell, links_to, mutation, query, written};
-use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeRegroup, BridgeSubGrouping,
-};
+use crate::api::database::{BridgeCell, BridgeCellKind, BridgeRegroup, BridgeSubGrouping};
+use liquid_core::FieldKind;
 
 struct Board {
     space: Space,
@@ -26,7 +25,7 @@ fn board(name: &str) -> Board {
     };
     let themes = ["Import", "Sign-in"].map(title);
     let table = space.table("Tickets");
-    let status = space.field(&table, "Status", BridgeFieldKind::Select);
+    let status = space.field(&table, "Status", FieldKind::Select);
     let doing = mutation!(AddOption, block = &table, field = &status, text = "Doing");
     let doing = space.make(doing).option.unwrap();
     let epic = space.linked_field(&table, "Epic", &epics);

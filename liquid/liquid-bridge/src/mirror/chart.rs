@@ -1,28 +1,16 @@
 use liquid_core::{
-    Chart, ChartAxis, ChartEdge, ChartKind, ChartMoves, ChartPoint, ChartProblem, ChartSetup,
-    ChartSource, ChartValue, DrawnAt, GroupUnit, Line, LineSetup, LineStyle, MovedCell, MovedRow,
-    RowTurn, Value,
+    Chart, ChartAxis, ChartEdge, ChartMoves, ChartProblem, ChartSetup, ChartSource, ChartValue,
+    GroupUnit, Line, MovedCell, MovedRow, Value,
 };
 
 use super::database::linked;
-use super::{Mirror, mirrors, same_fields, same_kinds};
-use crate::api::calculation::{BridgeLine, BridgeLineSetup, BridgeLineStyle, BridgeValueKind};
+use super::{Mirror, mirrors};
+use crate::api::calculation::{BridgeLine, BridgeValueKind};
 use crate::api::chart::{
-    BridgeChart, BridgeChartAxis, BridgeChartEdge, BridgeChartKind, BridgeChartMoves,
-    BridgeChartPoint, BridgeChartSetup, BridgeChartValue, BridgeDrawnAt, BridgeMovedCell,
-    BridgeMovedRow, BridgeRowTurn,
+    BridgeChart, BridgeChartAxis, BridgeChartEdge, BridgeChartMoves, BridgeChartSetup,
+    BridgeChartValue, BridgeMovedCell, BridgeMovedRow,
 };
 use crate::given::given;
-
-same_kinds! {
-    BridgeChartKind = ChartKind { Bar, Line, Pie }
-    BridgeRowTurn = RowTurn { Added, Restored, Deleted, Changed }
-    BridgeLineStyle = LineStyle { Plain, Heading, Subtotal, Total }
-}
-
-same_fields! {
-    BridgeLineSetup = LineSetup { label, formula, style }
-}
 
 mirrors! {
     (chart: Chart) -> BridgeChart {
@@ -30,9 +18,7 @@ mirrors! {
         deleted: chart.problem.and_then(ChartProblem::deleted).map(Into::into),
         setup, source: chart.source_name, points, axis, columns, used_by, drawn_at,
     }
-    (at: DrawnAt) -> BridgeDrawnAt { days, last_change }
     (axis: ChartAxis) -> BridgeChartAxis { unit, steps, undated, cut, even }
-    (point: ChartPoint) -> BridgeChartPoint { label, value }
     (moves: ChartMoves) -> BridgeChartMoves { rows, more, drawn_at }
     (moved: MovedRow) -> BridgeMovedRow { row, turn, before, after, changes }
     (moved: MovedCell) -> BridgeMovedCell {
@@ -91,7 +77,7 @@ impl Mirror<BridgeChartSetup> for ChartSetup {
             ChartValue::Average(field) => (BridgeChartValue::Average, Some(field)),
         };
         BridgeChartSetup {
-            kind: self.kind.mirror(),
+            kind: self.kind,
             table: table.mirror(),
             page: page.mirror(),
             block: block.mirror(),
@@ -123,7 +109,7 @@ impl BridgeChartSetup {
         };
         let field = || given(&self.field, "field");
         Ok(ChartSetup {
-            kind: self.kind.mirror(),
+            kind: self.kind,
             source,
             group: given(&self.group, "group")?,
             value: match self.value {

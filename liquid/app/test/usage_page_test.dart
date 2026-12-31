@@ -11,8 +11,8 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'card_harness.dart';
@@ -48,7 +48,7 @@ BridgeUsageSummary _twoProviders({
   ],
 );
 
-BridgeUsageWindow _window({int resetsIn = 90 * 60000}) => BridgeUsageWindow(
+UsageWindow _window({int resetsIn = 90 * 60000}) => UsageWindow(
   id: 'five_hour',
   kind: 'session',
   label: '5-hour',
@@ -329,7 +329,7 @@ void main() {
     limitsOf(
       windows: [
         _window(),
-        const BridgeUsageWindow(
+        const UsageWindow(
           id: 'seven_day',
           kind: 'weekly',
           label: 'Weekly',

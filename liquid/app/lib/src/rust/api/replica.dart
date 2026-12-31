@@ -4,6 +4,8 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
+import '../third_party/meta_harness_core.dart';
 import 'automation.dart';
 import 'calculation.dart';
 import 'capabilities.dart';
@@ -12,13 +14,11 @@ import 'capability_sets.dart';
 import 'cells.dart';
 import 'chart.dart';
 import 'comment.dart';
-import 'conversation.dart';
 import 'database.dart';
 import 'details.dart';
 import 'diff_lines.dart';
 import 'drawing.dart';
 import 'events.dart';
-import 'files.dart';
 import 'handoff.dart';
 import 'history.dart';
 import 'hosts.dart';
@@ -183,7 +183,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> capabilitiesMoveToFolder({
     required String item,
-    required BridgeFolderKind kind,
+    required FolderKind kind,
     String? folder,
   });
 
@@ -194,7 +194,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<String> capabilitiesNewFolder({
-    required BridgeFolderKind kind,
+    required FolderKind kind,
     required String name,
   });
 
@@ -289,8 +289,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeApplied> chooseFoundKind({
     required String table,
     required String field,
-    required BridgeFieldKind kind,
-    BridgeAddressKind? address,
+    required FieldKind kind,
+    AddressKind? address,
     required BridgeRegion region,
   });
 
@@ -319,7 +319,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeConversion> conversion({
     required String table,
     required String field,
-    required BridgeFieldKind kind,
+    required FieldKind kind,
     required bool several,
     required BridgeRegion region,
   });
@@ -327,9 +327,9 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeApplied> convertField({
     required String table,
     required String field,
-    required BridgeFieldKind kind,
+    required FieldKind kind,
     required bool several,
-    BridgeAddressKind? address,
+    AddressKind? address,
     required BridgeRegion region,
   });
 
@@ -504,7 +504,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? role,
   });
 
-  Future<List<BridgeOpenRow>> openRows();
+  Future<List<OpenRow>> openRows();
 
   BridgeReader pagesReader({required String area});
 
@@ -618,7 +618,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeRowId>> rowIds({required BridgeQuery query});
 
-  Future<BridgeAssignedRow?> rowOfThread({
+  Future<AssignedRow?> rowOfThread({
     required String host,
     required String thread,
   });
@@ -678,7 +678,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeSourceTab>> sourceTabs({required String sourceId});
 
-  Future<List<BridgeSourceUser>> sourceUsers({required String sourceId});
+  Future<List<SourceUser>> sourceUsers({required String sourceId});
 
   Future<List<BridgeSource>> sources({required String area});
 
@@ -697,7 +697,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeTemplatePreview> templatePreview({required String template});
 
-  Future<List<BridgeTemplateEntry>> templates();
+  Future<List<TemplateEntry>> templates();
 
   Future<BridgeRan> test({required String automation});
 

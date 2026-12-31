@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/backend.dart';
 
 class _Host(final List<Symbol> reached) implements AgentHost {
@@ -93,7 +94,7 @@ class _Session(final List<Symbol> reached) implements AgentSession {
   Future<void> eventsStop() => _stop();
 
   @override
-  Stream<List<BridgeLocalServer>> serversEvents() => _open();
+  Stream<List<LocalServer>> serversEvents() => _open();
 
   @override
   Future<void> serversStop() => _stop();
@@ -111,7 +112,7 @@ class _Session(final List<Symbol> reached) implements AgentSession {
   }
 
   @override
-  Stream<BridgeLineage> lineageEvents() => _open();
+  Stream<Lineage> lineageEvents() => _open();
 
   @override
   Future<void> lineageStop() => _stop();

@@ -1,5 +1,6 @@
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -28,7 +29,7 @@ extension BlockInsertion on PageViews {
     const [],
   );
 
-  Future<void> addAppView(BridgeAppEntry app, String? after) => write(
+  Future<void> addAppView(AppEntry app, String? after) => write(
     mutation(
       .addAppView,
       page: page,

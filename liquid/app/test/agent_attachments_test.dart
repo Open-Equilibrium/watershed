@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/image_fit.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/composer_drafts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/media_block.dart';
@@ -29,7 +30,7 @@ void main() {
 
   Future<BridgeAttachment> upload(
     String? address,
-    BridgeAttachmentKind kind,
+    AttachmentKind kind,
     String name,
     String mimeType,
     Uint8List bytes,

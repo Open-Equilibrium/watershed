@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/calculation.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
@@ -15,7 +15,7 @@ void main() {
       TablePart(expenses),
       const CodePart('final one = 1;'),
       const CalculationPart([
-        BridgeLineSetup(label: 'One', formula: '1', style: .plain),
+        LineSetup(label: 'One', formula: '1', style: .plain),
       ]),
     ]);
     final area = kit.core.areas.single.id;

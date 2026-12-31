@@ -1,33 +1,27 @@
 use liquid_app_runtime::SentTree;
 use liquid_core::{
-    Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppFontFamily,
-    AppSummary, AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DiffLine,
-    DraftChange, FieldLoss, GrantState, IdOffer, LinkedHost, Loss, Lost, PageEntry, Proposal,
-    RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
+    Actor, AgentGrant, AgentProfileId, AppDraft, AppFontFamily, AppSummary, AppVersion, Applied,
+    Area, BlockKind, ChangeKind, Created, Dependent, DiffLine, DraftChange, FieldLoss, GrantState,
+    IdOffer, Loss, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, View,
 };
 
-use super::{Mirror, mirrors, same_fields, same_kinds};
+use super::{Mirror, mirrors, same_kinds};
 use crate::api::diff_lines::{BridgeDiffLines, BridgeFileLines};
-use crate::api::events::{BridgeChangeStatus, BridgeFileChange};
-use crate::api::hosts::BridgeLinkedHost;
+use crate::api::events::BridgeFileChange;
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
-    BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppConnection, BridgeAppDraft,
-    BridgeAppEntry, BridgeAppFile, BridgeAppFonts, BridgeAppVersion, BridgeAppView,
-    BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
+    BridgeAgentGrant, BridgeApp, BridgeAppDraft, BridgeAppFile, BridgeAppFonts, BridgeAppVersion,
+    BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
     BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState, BridgeIdOffer,
-    BridgeLoss, BridgeLost, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable,
-    BridgeTextStyle, BridgeTile, BridgeView,
+    BridgeLoss, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle,
+    BridgeView,
 };
 use crate::convert::int;
 use crate::subscriptions::ViewOutcome;
+use meta_harness_core::FileChange;
 
 same_kinds! {
     BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked, Unlinked }
-}
-
-same_fields! {
-    BridgeTile = Tile { column, span, rows }
 }
 
 fn agent_host(actor: &Actor) -> Option<String> {
@@ -44,7 +38,6 @@ fn count(lines: &[DiffLine], changed: fn(&DiffLine) -> bool) -> i64 {
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
     (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
-    (host: LinkedHost) -> BridgeLinkedHost { id, name, address, linked }
     (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {
@@ -92,17 +85,13 @@ mirrors! {
     }
     (loss: Loss) -> BridgeLoss { mark, fields }
     (field: FieldLoss) -> BridgeFieldLoss { table, name, kind, links, formula, rows, shown }
-    (lost: Lost) -> BridgeLost { title, from, to }
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
     (place: RowPlace) -> BridgeRowPage {
         moved_to: place.moved_to.map(|(table, _)| table.to_string()),
         page, area, table, row, title, written,
     }
-    (app: AppEntry) -> BridgeAppEntry { id, page, name }
     (family: AppFontFamily) -> BridgeAppFonts { key, fonts }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
-    (action: AppAction) -> BridgeAppAction { name, description }
-    (connection: AppConnection) -> BridgeAppConnection { alias, table }
     (version: AppVersion) -> BridgeAppVersion { number, action, at, author, summary, in_use }
     (change: DraftChange) -> BridgeFileLines {
         file: BridgeFileChange {
@@ -110,9 +99,9 @@ mirrors! {
             path: change.path,
             previous_path: None,
             status: match change.kind {
-                ChangeKind::Added => BridgeChangeStatus::Added,
-                ChangeKind::Changed => BridgeChangeStatus::Modified,
-                ChangeKind::Removed => BridgeChangeStatus::Deleted,
+                ChangeKind::Added => FileChange::Added,
+                ChangeKind::Changed => FileChange::Modified,
+                ChangeKind::Removed => FileChange::Deleted,
             },
             added: count(&change.lines, DiffLine::is_added),
             removed: count(&change.lines, DiffLine::is_removed),

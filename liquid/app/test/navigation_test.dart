@@ -5,7 +5,7 @@ import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/agent/terminal_panel.dart';
 import 'package:liquid/src/links/thread_link.dart';
-import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
@@ -207,7 +207,7 @@ void main() {
 
     Future<void> show(
       WidgetTester tester, {
-      List<BridgeSubagent> subagents = const [],
+      List<SubagentRow> subagents = const [],
     }) async {
       await tester.pumpWidget(const SizedBox());
       host = FakeAgentHost()..threadList = threads;

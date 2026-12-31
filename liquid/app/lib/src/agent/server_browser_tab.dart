@@ -16,7 +16,7 @@ import '../browser/server_view.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/browser.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -45,7 +45,7 @@ class const ServerBrowserTab({
   super.key,
   required final SessionBackend session,
   required final BridgeServerBrowserTab tab,
-  required final ValueListenable<List<BridgeLocalServer>> servers,
+  required final ValueListenable<List<LocalServer>> servers,
   required final ValueChanged<String> onError,
   required final ValueChanged<String> onInfo,
   required final ValueChanged<String> onPopup,

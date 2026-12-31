@@ -2,13 +2,13 @@ use std::fmt::Debug;
 
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, AgentChangeOutcome, BrowserDownload, BrowserViewport,
-    CategoryCost, ChatItem, ChecksState, GitHubStatus, Group, HostResources, ItemDetail, ItemId,
-    ItemKind, LimitSource, LimitsAccount, Lineage, LineageRow, ModelChoice, Pace, Permissions,
-    Placement, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation, RemoteBranches,
-    Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals, SubagentAsk,
-    SubagentRow, SubagentState, ThreadAgent, ThreadChange, ThreadPullRequest, ThreadState,
-    ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits,
-    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
+    CategoryCost, ChatItem, ChecksState, GitHubStatus, HostResources, ItemDetail, ItemId, ItemKind,
+    LimitSource, LimitsAccount, Lineage, LineageGroup, LineageRelation, LineageRow, ModelChoice,
+    Pace, Permissions, Placement, ProjectScript, ProviderLimits, PullRequestState, Refs,
+    RemoteBranches, Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals,
+    SubagentAsk, SubagentRow, SubagentState, ThreadAgent, ThreadChange, ThreadPullRequest,
+    ThreadState, ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket,
+    UsageLimits, UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 use serde_json::json;
 
@@ -188,6 +188,26 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
             );
         }
     }
+    let negative = Some(u64::MAX);
+    let undone = Placement {
+        created_ms: negative,
+        inbox_ms: negative,
+        sent_ms: negative,
+        working_since_ms: negative,
+        settled_ms: negative,
+        snoozed_until_ms: negative,
+        unsettled_ms: negative,
+        snoozed_ms: negative,
+        raised_ms: negative,
+        ..Placement::default()
+    };
+    assert_eq!(
+        convert::thread_undo(BridgeThreadUndo::Settle, undone),
+        ThreadChange::Undo {
+            action: Undoable::Settle,
+            before: Placement::default(),
+        }
+    );
     for change in [
         BridgeThreadChange::Pin,
         BridgeThreadChange::Unpin,
@@ -243,13 +263,13 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
 }
 
 #[test]
-fn a_lineage_keeps_each_relation_group_and_count() {
-    let row = |relation, group| LineageRow {
+fn a_lineage_crosses_whole_with_its_hidden_characters_spelled_out() {
+    let row = LineageRow {
         thread: "t".into(),
-        relation,
-        group,
-        title: "Run tests".into(),
-        status: Some("running".into()),
+        relation: LineageRelation::Subagent,
+        group: LineageGroup::Active,
+        title: "Run\u{200b}".into(),
+        status: Some("run\u{200b}".into()),
         status_label: "Running".into(),
         failed: false,
         started_ms: Some(5),
@@ -257,63 +277,86 @@ fn a_lineage_keeps_each_relation_group_and_count() {
         merge_target: false,
         stop_subagent: Some("sub-1".into()),
     };
+    let agent = SubagentRow {
+        key: "thread:t".into(),
+        depth: 1,
+        thread: Some("t".into()),
+        title: "Sc\u{200b}".into(),
+        state: SubagentState::Idle,
+        ask: Some(SubagentAsk::Input),
+        children: 2,
+        workflow: true,
+        phase: Some("Fi\u{200b}".into()),
+        cached: true,
+        place: Some("st\u{200b}".into()),
+        place_environment: Some("studio-id".into()),
+        place_thread: Some("far".into()),
+        model: Some("op\u{200b}".into()),
+        branch: Some("sc\u{200b}".into()),
+        detail: Some("Re\u{200b}".into()),
+        started_ms: Some(5),
+        ended_ms: Some(6),
+        updated_ms: Some(7),
+        stop: Some("sub-1".into()),
+    };
+    let shown = |text: &str| format!("{text}<U+200B>");
+    assert_wire!(
+        row.clone(),
+        "t".to_owned(),
+        LineageRelation::Subagent,
+        LineageGroup::Active,
+        shown("Run"),
+        Some(shown("run")),
+        "Running".to_owned(),
+        false,
+        Some(5_u64),
+        None::<u64>,
+        false,
+        Some("sub-1".to_owned()),
+    );
+    assert_wire!(
+        agent.clone(),
+        "thread:t".to_owned(),
+        1_u32,
+        Some("t".to_owned()),
+        shown("Sc"),
+        SubagentState::Idle,
+        Some(SubagentAsk::Input),
+        2_u64,
+        true,
+        Some(shown("Fi")),
+        true,
+        Some(shown("st")),
+        Some("studio-id".to_owned()),
+        Some("far".to_owned()),
+        Some(shown("op")),
+        Some(shown("sc")),
+        Some(shown("Re")),
+        Some(5_u64),
+        Some(6_u64),
+        Some(7_u64),
+        Some("sub-1".to_owned()),
+    );
     let lineage = Lineage {
-        rows: vec![
-            row(Relation::ContextTransfer, Group::Related),
-            row(Relation::Subagent, Group::Active),
-            row(Relation::ParentAgent, Group::Previous),
-            row(Relation::Fork, Group::SideChats),
-            row(Relation::ParentThread, Group::Related),
-            row(Relation::SideChat, Group::SideChats),
-        ],
+        rows: vec![row.clone()],
         running: 2,
         side_chats_running: 1,
         can_disconnect: true,
-        merge_target_title: Some("Main".into()),
+        merge_target_title: Some("Main\u{200b}".into()),
         merge_ready: false,
         can_merge: true,
-        subagents: [
-            SubagentState::Queued,
-            SubagentState::Running,
-            SubagentState::Waiting,
-            SubagentState::Done,
-            SubagentState::Failed,
-            SubagentState::Stopped,
-            SubagentState::Idle,
-        ]
-        .map(|state| SubagentRow {
-            key: "thread:t".into(),
-            depth: 1,
-            thread: Some("t".into()),
-            title: "Scout".into(),
-            state,
-            ask: Some(SubagentAsk::Input),
-            children: 2,
-            workflow: true,
-            phase: Some("Find".into()),
-            cached: true,
-            place: Some("studio".into()),
-            place_environment: Some("studio-id".into()),
-            place_thread: Some("far".into()),
-            model: Some("claude-opus-5-5".into()),
-            branch: Some("scout".into()),
-            detail: Some("Reading".into()),
-            started_ms: Some(5),
-            ended_ms: Some(6),
-            updated_ms: Some(7),
-            stop: Some("sub-1".into()),
-        })
-        .into(),
+        subagents: vec![agent.clone()],
     };
-    let shown = convert::lineage(lineage.clone());
-    assert_eq!(shown.rows[0].thread_id, "t");
-    let shown = format!("{shown:?}").replace("thread_id", "thread");
-    let kept = format!("{lineage:?}");
-    assert_eq!(
-        shown
-            .replace("BridgeLineageRow", "LineageRow")
-            .replace("BridgeSubagent", "SubagentRow"),
-        kept.replace("Lineage {", "BridgeLineage {")
+    assert_wire!(
+        lineage,
+        vec![row],
+        2_u64,
+        1_u64,
+        true,
+        Some(shown("Main")),
+        false,
+        true,
+        vec![agent],
     );
 }
 
@@ -330,15 +373,31 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
         deletions: 2,
         pull_request: Some(42),
     };
-    let repositories = vec![repository];
-    same(convert::repositories(repositories.clone()), repositories);
-    let scripts = vec![ProjectScript {
+    assert_wire!(
+        repository,
+        "app".to_owned(),
+        "/work/app".to_owned(),
+        "/work/app/src".to_owned(),
+        Some("main".to_owned()),
+        true,
+        3_u32,
+        10_u32,
+        2_u32,
+        Some(42_u64)
+    );
+    let script = ProjectScript {
         id: "dev".into(),
         name: "Dev".into(),
         icon: "play".into(),
         command: "npm run dev".into(),
-    }];
-    same(convert::project_scripts(scripts.clone()), scripts);
+    };
+    assert_wire!(
+        script,
+        "dev".to_owned(),
+        "Dev".to_owned(),
+        "play".to_owned(),
+        "npm run dev".to_owned()
+    );
     let load = HostResources {
         cpu_utilization: Some(0.5),
         cpu_count: 8,
@@ -347,25 +406,40 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
         disk_free_bytes: None,
         disk_total_bytes: Some(9),
     };
-    same(convert::host_resources(load.clone()), load);
-    let window = |pace| UsageWindow {
+    assert_wire!(
+        load,
+        Some(0.5_f64),
+        8_u64,
+        1024_u64,
+        4096_u64,
+        None::<u64>,
+        Some(9_u64)
+    );
+    let window = UsageWindow {
         id: "primary".into(),
         kind: "session".into(),
         used_percent: 40.0,
         duration_mins: Some(300),
         window_end_ms: Some(2_000),
-        label: "5h".into(),
+        label: "5\u{200b}h".into(),
         remaining_percent: 60,
-        resets_at_ms: Some(2_000),
-        pace: Some(pace),
-        window_left_percent: Some(40),
+        resets_at_ms: Some(2_001),
+        pace: Some(Pace::Ahead),
+        window_left_percent: Some(41),
     };
-    let limits = UsageLimits {
-        notice: None,
-        needs_access: true,
-        windows: [Pace::Ahead, Pace::On, Pace::Under].map(window).to_vec(),
-    };
-    same(convert::usage_limits(limits.clone()), limits);
+    assert_wire!(
+        window,
+        "primary".to_owned(),
+        "session".to_owned(),
+        40.0_f64,
+        Some(300_u64),
+        Some(2_000_u64),
+        "5<U+200B>h".to_owned(),
+        60_i64,
+        Some(2_001_u64),
+        Some(Pace::Ahead),
+        Some(41_i64)
+    );
     for status in [
         GitHubStatus::SignedOut,
         GitHubStatus::CliMissing,
@@ -456,14 +530,16 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
     let input = summary("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file");
     let mut kept = summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file");
     kept.buckets.clone_from(&input.buckets);
+    kept.access_requests.clone_from(&input.access_requests);
     let shown: BridgeUsageSummary = input.mirror();
     let asked = &shown.access_requests[0];
-    assert_eq!(
-        (asked.instance.as_str(), asked.name.as_deref()),
-        ("claude\u{200b}work", Some("op<U+202E>us")),
-        "the answer goes to the instance T3 named"
-    );
     assert!(!format!("{asked:?}").contains("us"));
+    assert_wire!(
+        asked.clone(),
+        "claude\u{200b}work".to_owned(),
+        "cl<U+200B>i".to_owned(),
+        Some("op<U+202E>us".to_owned())
+    );
     let written_out = format!("shown_path: {:?}, ", "/home/<U+FE0F>p");
     let bucket = &shown.buckets[0];
     assert_wire!(bucket.provider.clone(), "cl<U+200B>i".to_owned());

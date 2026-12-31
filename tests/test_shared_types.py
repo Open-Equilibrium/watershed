@@ -3,40 +3,63 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / "meta-harness/meta-harness-core/src"
+CORES = {
+    "liquid-core": ROOT / "liquid/liquid-core/src",
+    "meta-harness-core": ROOT / "meta-harness/meta-harness-core/src",
+}
 SETTINGS = ROOT / "liquid/app/flutter_rust_bridge.yaml"
-EXPORTED = re.compile(r"meta-harness-core::(\w+)")
+INPUT = re.compile(r"^rust_input: (.*)$", re.M)
 SHARED = {"String", "Option", "Vec", "bool", "f64", "u8", "u16", "u32", "u64", "i64"}
 SHOWN = {"ShownLines", "ShownName", "ShownText"}
+IDENTITIES = {
+    "AreaId", "AutomationId", "BlockId", "FieldId", "FolderId", "OptionId", "PageId", "RowId",
+}
 PLAIN = {
     "names a thing for T3 or Git, which get it back unchanged": """
-        ArrivedChoice.id ArtifactPage.head BranchCommit.sha FileEntry.path IssueComment.id IssueEvent.id
+        AccountCandidate.account AccountCandidate.name AccountOverride.account AccountOverride.name
+        AccountProject.inherited AccountProject.repository AccountProject.root ArrivedChoice.id
+        ArtifactPage.head BackgroundTask.id BackgroundTask.thread BranchCommit.sha
+        BrokenAccount.account ContentMatch.path ConversationThread.address
+        ConversationThread.environment ConversationThread.thread FileContents.path FileEntry.path
+        FileShell.folder GitHubAccountHost.active GitHubAccountHost.default_account
+        GitHubAccountHost.environment_variable GitHubAccountHost.host GitHubAccountHost.logins
+        HandoffOption.environment_id HandoffOption.project_id HandoffProject.id
+        HandoffProject.workspace_root HandoffRequest.environment HandoffRequest.id
+        HandoffRequest.project HostProject.remote_url HostProject.root IssueComment.id IssueEvent.id
         IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope IssueRef.tracker
         IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
         IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
-        LimitSource.id LimitSource.instance LimitsAccount.instance ModelLabel.id ProjectScriptConfig.id
-        ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance
-        ProviderUpdate.driver ProviderUpdate.instance PullRequestArtifact.commit
-        PullRequestAt.project PullRequestAt.repository PullRequestKey.host
-        PullRequestKey.repository PullRequestSummary.project ResetCreditOption.credit_id
-        ResetCredits.next_credit_id SavedLimitSource.id StackLayer.head_sha TaskProject.id
-        TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
-        TimelineEvent.oid WebhookDelivery.id WorkflowRunSummary.run_id
+        LimitSource.id LimitSource.instance LimitsAccount.instance LineageRow.stop_subagent
+        LineageRow.thread LinkedAgentHost.address LinkedAgentHost.id MediaSize.source MissingRoutines.agent
+        ModelLabel.id ProjectScript.id ProjectScriptConfig.id PromptSuggestion.run
+        ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance ProviderStatus.driver
+        ProviderStatus.instance ProviderUpdate.driver ProviderUpdate.instance
+        PullRequestArtifact.commit PullRequestAt.project PullRequestAt.repository
+        PullRequestKey.host PullRequestKey.repository PullRequestSummary.project
+        RemoteOpenTarget.host RemoteOpenTarget.username Repository.branch Repository.cwd
+        Repository.name Repository.repository_path ResetCreditOption.credit_id
+        ResetCredits.next_credit_id SavedLimitSource.id SetupScript.terminal SignInMethod.id
+        Signals.request Signals.run Signals.side_chat_of StackLayer.head_sha SubagentRow.key
+        SubagentRow.place_environment SubagentRow.place_thread SubagentRow.stop SubagentRow.thread
+        TakenOut.host TakenOut.thread TaskProject.id TaskProject.root TaskProject.switched_off
+        ThreadComment.id TimelineEvent.id TimelineEvent.oid ToolApproval.instance
+        ToolApproval.project_id ToolApproval.server ToolApproval.tool UnfinishedMove.arrived_as
+        UnfinishedMove.environment UnfinishedMove.thread UsageAccessRequest.instance UsageWindow.id
+        WebhookDelivery.id WorkflowRunSummary.run_id
     """,
     "an address to open, which the browser shows in its own spelling": """
-        BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url
-        IssueLinkedPullRequest.url PullRequestCheck.url PullRequestSummary.url
-        ResolvedPullRequest.url
+        BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url IssueLinkedPullRequest.url
+        LocalServer.url PullRequestCheck.url PullRequestSummary.url ResolvedPullRequest.url
     """,
     "one of T3's own words, which the app translates": """
-        BranchPullRequest.state IssueEvent.kind IssueLinkedPullRequest.state LinkedIssue.source
-        LinkedPullRequest.source ProjectScriptConfig.icon PullRequestAbilities.actions
-        PullRequestAbilities.denied PullRequestAbilities.update_methods
-        PullRequestAbilities.verdicts
-        PullRequestAbilities.viewed_files PullRequestCheck.status
-        PullRequestSummary.checks_state PullRequestSummary.review_decision
-        PullRequestSummary.state Reaction.content ResetCreditUse.outcome
-        ResolvedPullRequest.state StackLayer.state TimelineEvent.kind TimelineEvent.state
+        BranchPullRequest.state FileShell.reveal IssueEvent.kind IssueLinkedPullRequest.state
+        LinkedIssue.source LinkedPullRequest.source ProjectScript.icon ProjectScriptConfig.icon
+        PullRequestAbilities.actions PullRequestAbilities.denied PullRequestAbilities.update_methods
+        PullRequestAbilities.verdicts PullRequestAbilities.viewed_files PullRequestCheck.status
+        PullRequestSummary.checks_state PullRequestSummary.review_decision PullRequestSummary.state
+        Reaction.content RemoteOpenTarget.kind ResetCreditUse.outcome ResolvedPullRequest.state
+        StackLayer.state TimelineEvent.kind TimelineEvent.state UsageWindow.kind
+        WebhookSignature.encoding
     """,
     "a time or a color, which the app parses": """
         ArrivedChoice.created_at IssueComment.at IssueEvent.at LimitsAccount.accent_color
@@ -46,30 +69,45 @@ PLAIN = {
         UsagePeriod.time_zone UsagePeriod.until_day UsagePeriod.until_time
     """,
     "what the person writes here": """
-        IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title PullRequestEdit.body
-        PullRequestEdit.title
+        FileContents.text IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title
+        LineSetup.formula LineSetup.label PullRequestEdit.body PullRequestEdit.title
     """,
     "what the app compares and never shows": """
-        ArrivedChoice.version LimitSource.endpoint LimitSource.models LimitSource.origin
+        ArrivedChoice.version FileAsset.mime_type LimitSource.endpoint LimitSource.models
+        LimitSource.origin
         LimitsAccount.credential_fingerprint LimitsAccount.endpoint LimitsAccount.workspace_id
+        Placement.active_order_key Placement.pin_order_key ThreadFailure.source
         UsageBucket.source_path
     """,
     "a command that Meta-Harness has written itself": """
         SetupOffer.install_command SetupOffer.sign_in_command
     """,
     "an action the person or the project's file wrote, which goes back unchanged": """
-        ProjectScriptConfig.command ProjectScriptConfig.name ProjectScriptConfig.preview_url
+        ProjectScript.command ProjectScript.name ProjectScriptConfig.command
+        ProjectScriptConfig.name ProjectScriptConfig.preview_url
+    """,
+    "shown as it is, as before the type was shared; spelling it out is a change of its own": """
+        AppAction.description AppAction.name AppConnection.alias AppEntry.name
+        AssignedRow.automation AssignedRow.title CapabilityFolder.name ChartPoint.label
+        ContentMatch.text ContentSearch.regex_error ConversationThread.title HandoffOption.label
+        HandoffOption.reason HandoffProject.title HostProject.title LinkedAgentHost.name LostValue.from
+        LostValue.title LostValue.to MarkdownFile.path MarkdownFile.text Misfit.name Misfit.text
+        OtherRow.title ProviderStatus.detail ProviderStatus.headline ProviderStatus.name
+        ProviderStatus.version TakenOut.message TemplateEntry.icon TemplateEntry.title
+        UnfinishedMove.label UnusedHome.holds
     """,
 }
 
 
-def exported_names(settings: str, library: str) -> list[str]:
-    names = []
-    for module in EXPORTED.findall(settings):
-        body = re.search(rf"^pub mod {module} \{{\n(.*?)^\}}", library, re.M | re.S)
-        assert body, f"lib.rs has no module {module}"
-        names += re.findall(r"\b[A-Z]\w*", body[1])
-    return names
+def shared_modules(settings: str) -> list[tuple[str, str]]:
+    inputs = [tuple(path.split("::")) for path in INPUT.search(settings)[1].split(",")]
+    return [(crate, module) for crate, module in inputs if crate != "crate"]
+
+
+def exported_names(module: str, library: str) -> list[str]:
+    body = re.search(rf"^pub mod {module} \{{(?:\}}|\n(.*?)^\}})", library, re.M | re.S)
+    assert body, f"lib.rs has no module {module}"
+    return re.findall(r"\b[A-Z]\w*", body[1] or "")
 
 
 def shared_fields(names: list[str], source: str) -> dict[str, set[str]]:
@@ -96,9 +134,23 @@ def plain_fields(fields: dict[str, set[str]]) -> set[str]:
 class SharedTypesTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.names = exported_names(SETTINGS.read_text(), (CORE / "lib.rs").read_text())
-        source = "\n".join(path.read_text() for path in sorted(CORE.rglob("*.rs")))
-        cls.fields = shared_fields(cls.names, source)
+        cls.names, cls.fields = [], {}
+        for crate, module in shared_modules(SETTINGS.read_text()):
+            core = CORES[crate]
+            names = exported_names(module, (core / "lib.rs").read_text())
+            source = "\n".join(path.read_text() for path in sorted(core.rglob("*.rs")))
+            cls.names += names
+            cls.fields |= shared_fields(names, source)
+
+    def test_the_cores_share_no_name_twice(self) -> None:
+        self.assertEqual(sorted(self.names), sorted(set(self.names)))
+
+    def test_every_core_the_app_reads_is_checked(self) -> None:
+        settings = "rust_input: crate::api,meta-harness-core::data,liquid-core::more\n"
+        self.assertEqual(
+            shared_modules(settings), [("meta-harness-core", "data"), ("liquid-core", "more")]
+        )
+        self.assertEqual({crate for crate, _ in shared_modules(SETTINGS.read_text())}, set(CORES))
 
     def test_every_plain_text_the_app_gets_has_a_reason_not_to_be_shown_text(self) -> None:
         listed = [field for fields in PLAIN.values() for field in fields.split()]
@@ -111,7 +163,7 @@ class SharedTypesTests(unittest.TestCase):
         self.assertEqual(sorted(set(listed) - found), [], "PLAIN lists fields that are gone")
 
     def test_shared_types_hold_only_shared_types_and_plain_values(self) -> None:
-        known = SHARED | SHOWN | set(self.names)
+        known = SHARED | SHOWN | IDENTITIES | set(self.names)
         unknown = {
             field: sorted(words - known)
             for field, words in self.fields.items()
@@ -135,7 +187,7 @@ pub enum Step {
 }
 """
         library = "pub mod data {\n    pub use crate::{Note, Step};\n}\n"
-        names = exported_names("rust_input: crate::api,meta-harness-core::data", library)
+        names = exported_names("data", library)
         found = plain_fields(shared_fields(names, source))
         self.assertEqual(found, {"Note.tags", "Step.Said", "Step.reason"})
 

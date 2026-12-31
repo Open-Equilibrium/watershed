@@ -1,9 +1,11 @@
-use liquid_core::{AgentProfileId, BlockId, Capability, Error, MovedSince, Mutation, Place, Since};
+use liquid_core::{
+    AgentProfileId, BlockId, Capability, Error, FieldKind, MovedSince, Mutation, Place, Since,
+};
 
 use super::automation::{step, when};
 use super::space::{Space, all_of, every_entry, mutation, number, query, written};
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
-use crate::api::database::{BridgeCellKind, BridgeFieldKind};
+use crate::api::database::BridgeCellKind;
 use crate::api::history::{
     BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeLeft, BridgeReviewMarkKind, BridgeWent,
 };
@@ -239,7 +241,7 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
 fn a_proposal_tells_what_it_would_lose_and_allowing_it_unseen_changes_nothing() {
     let space = Space::new("proposal-loss");
     let table = space.table("People");
-    let phone = space.field(&table, "Phone", BridgeFieldKind::Text);
+    let phone = space.field(&table, "Phone", FieldKind::Text);
     let person = space.row(&table);
     let write = |value: &str| {
         space.fill(
@@ -272,7 +274,7 @@ fn a_proposal_tells_what_it_would_lose_and_allowing_it_unseen_changes_nothing() 
         (&field.table, field.name.as_str(), field.rows),
         (&table, "Phone", 1)
     );
-    assert_eq!(field.kind, Some(BridgeFieldKind::Number));
+    assert_eq!(field.kind, Some(FieldKind::Number));
     assert_eq!(
         (field.shown[0].from.as_str(), field.shown[0].to.as_str()),
         ("0660123", "660123")

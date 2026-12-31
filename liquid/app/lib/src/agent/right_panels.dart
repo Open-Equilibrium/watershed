@@ -11,8 +11,8 @@ import '../downloads_folder.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/browser.dart' show BridgeServerBrowserTab;
-import '../rust/api/conversation.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/liquid_core.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../menu.dart';
 import '../session/backend.dart';
 import '../session/projects.dart';
@@ -306,7 +306,7 @@ class RightPanels({
       late final SideChat side;
       return side = SideChat(
         state,
-        BridgeConversationThread(
+        ConversationThread(
           environment: key.environment!,
           thread: thread,
           title: subagent ? newSubagent : newSideChat,
@@ -338,7 +338,7 @@ class RightPanels({
     }
   }
 
-  BridgeSubagent? _placedAt(LinkedThreadPanelTab tab) => state
+  SubagentRow? _placedAt(LinkedThreadPanelTab tab) => state
       .thread
       .lineage
       .value

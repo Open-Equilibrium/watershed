@@ -2,7 +2,6 @@ use flutter_rust_bridge::frb;
 
 use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
-use super::files::BridgeTextSpan;
 use super::moving::BridgeMovedSince;
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeResource;
@@ -62,6 +61,12 @@ pub struct BridgeVersionMarks {
     pub returning: Vec<String>,
     pub changing: Vec<String>,
     pub leaving: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeTextSpan {
+    pub start: i64,
+    pub end: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/attachments.dart';
-import '../rust/api/files.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -226,7 +226,7 @@ class const _FileCard({
   }
 }
 
-class const _FilePreview({required final Future<BridgeFileAsset> asset})
+class const _FilePreview({required final Future<FileAsset> asset})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FutureBuilder(

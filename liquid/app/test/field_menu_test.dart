@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/lookup.dart';
 import 'package:liquid/src/workspace/table_data.dart';
@@ -94,7 +95,7 @@ void main() {
     await tap(tester, inMenu(find.byKey(const Key('field kind'))));
     await tap(tester, inMenu(find.byKey(const Key('kind number'))));
     final fields = kit.core.database(table).fields;
-    expect(fields.byId(kit.id('name'))?.kind, BridgeFieldKind.number);
+    expect(fields.byId(kit.id('name'))?.kind, FieldKind.number);
     final cells = [
       for (final row in kit.core.rowsOf(table)) cellOf(row, kit.id('name'))!,
     ];

@@ -205,7 +205,7 @@ class const _Grid({
 
 class const _AppActions({
   required final WorkspaceState state,
-  required final BridgeAppEntry? app,
+  required final AppEntry? app,
   required final int index,
   required final BridgeGrant grant,
   required final ValueChanged<List<String>?> onChanged,

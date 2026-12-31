@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'automation.dart';
 import 'database.dart';
 import 'media.dart';
@@ -13,18 +14,18 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeChart {
   final BridgeChartSetup setup;
   final String? source;
   final String? problem;
   final String? deleted;
-  final List<BridgeChartPoint> points;
+  final List<ChartPoint> points;
   final BridgeChartAxis? axis;
   final List<BridgeColumn> columns;
   final List<BridgeResource> usedBy;
-  final BridgeDrawnAt? drawnAt;
+  final DrawnAt? drawnAt;
 
   const BridgeChart({
     required this.setup,
@@ -119,12 +120,10 @@ class BridgeChartEdge {
           field == other.field;
 }
 
-enum BridgeChartKind { bar, line, pie }
-
 class BridgeChartMoves {
   final List<BridgeMovedRow> rows;
   final int more;
-  final BridgeDrawnAt? drawnAt;
+  final DrawnAt? drawnAt;
 
   const BridgeChartMoves({
     required this.rows,
@@ -145,26 +144,8 @@ class BridgeChartMoves {
           drawnAt == other.drawnAt;
 }
 
-class BridgeChartPoint {
-  final String label;
-  final double value;
-
-  const BridgeChartPoint({required this.label, required this.value});
-
-  @override
-  int get hashCode => label.hashCode ^ value.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeChartPoint &&
-          runtimeType == other.runtimeType &&
-          label == other.label &&
-          value == other.value;
-}
-
 class BridgeChartSetup {
-  final BridgeChartKind kind;
+  final ChartKind kind;
   final String? table;
   final String? page;
   final String? block;
@@ -236,24 +217,6 @@ class BridgeChartSetup {
 
 enum BridgeChartValue { count, sum, average }
 
-class BridgeDrawnAt {
-  final int days;
-  final int lastChange;
-
-  const BridgeDrawnAt({required this.days, required this.lastChange});
-
-  @override
-  int get hashCode => days.hashCode ^ lastChange.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeDrawnAt &&
-          runtimeType == other.runtimeType &&
-          days == other.days &&
-          lastChange == other.lastChange;
-}
-
 class BridgeMovedCell {
   final String field;
   final BridgeCell before;
@@ -280,7 +243,7 @@ class BridgeMovedCell {
 
 class BridgeMovedRow {
   final BridgeLinkedRow row;
-  final BridgeRowTurn turn;
+  final RowTurn turn;
   final double? before;
   final double? after;
   final List<BridgeMovedCell> changes;
@@ -312,5 +275,3 @@ class BridgeMovedRow {
           after == other.after &&
           changes == other.changes;
 }
-
-enum BridgeRowTurn { added, restored, deleted, changed }

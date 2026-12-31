@@ -42,7 +42,7 @@ final _notInstalled = _offer(installed: false, missing: .install);
 final _signedOut = _offer(missing: .signIn);
 final _signedIn = _offer(signedIn: true);
 
-BridgeProviderStatus _status(
+ProviderStatus _status(
   SetupOffer? setup, {
   String instance = 'codex',
   String driver = 'codex',
@@ -50,8 +50,8 @@ BridgeProviderStatus _status(
   bool enabled = true,
   List<String>? models,
   bool removable = false,
-  BridgeUnusedHome? unused,
-}) => BridgeProviderStatus(
+  UnusedHome? unused,
+}) => ProviderStatus(
   instance: instance,
   driver: driver,
   name: name,
@@ -80,10 +80,10 @@ BridgeProviderSetup _installs(
 );
 
 BridgeProviderSetup _signs(
-  BridgeSignInPhase phase, {
+  SignInPhase phase, {
   String? flow = 'flow-1',
   String? message,
-  List<BridgeSignInMethod> methods = const [],
+  List<SignInMethod> methods = const [],
   BridgeSignInStep? step,
 }) => BridgeProviderSetup(
   signIn: BridgeProviderSignIn(
@@ -101,7 +101,7 @@ BridgeProviderSetup _waits(BridgeSignInStep? step, {String? message}) =>
 BridgeSignInStep _browser({
   bool consent = false,
   String url = _signInPage,
-  BridgePastedBack? paste,
+  PastedBack? paste,
 }) => BridgeSignInStep(
   kind: .browser,
   id: 'step-1',
@@ -111,7 +111,7 @@ BridgeSignInStep _browser({
 );
 
 const _idleInstall = InstallPhase.idle;
-const _idleSignIn = BridgeSignInPhase.idle;
+const _idleSignIn = SignInPhase.idle;
 
 void main() {
   late FakeAgentHost host;
@@ -133,7 +133,7 @@ void main() {
 
   Future<void> show(
     WidgetTester tester,
-    List<BridgeProviderStatus> statuses, {
+    List<ProviderStatus> statuses, {
     BridgeProviderSetup? setup,
     Size size = const Size(1250, 1800),
   }) async {
@@ -504,8 +504,8 @@ void main() {
         _signs(
           _idleSignIn,
           methods: const [
-            BridgeSignInMethod(id: 'chatgpt', name: 'ChatGPT'),
-            BridgeSignInMethod(id: 'device', name: 'Device code'),
+            SignInMethod(id: 'chatgpt', name: 'ChatGPT'),
+            SignInMethod(id: 'device', name: 'Device code'),
           ],
         ),
       );
@@ -693,11 +693,11 @@ void main() {
     testWidgets('say once what their own folder held and where it goes', (
       tester,
     ) async {
-      BridgeProviderStatus work([BridgeUnusedHome? unused]) =>
+      ProviderStatus work([UnusedHome? unused]) =>
           _status(null, instance: 'codex_work', name: 'Work', unused: unused);
       await show(tester, [
         work(
-          const BridgeUnusedHome(
+          const UnusedHome(
             folder: '/Users/me/.codex-work',
             holds: ['AGENTS.md', 'config.toml', 'skills'],
           ),

@@ -38,7 +38,7 @@ class GitPages(final SessionState _state) {
     return {
       for (final project
           in await _state._agents[address]?.gitProjects() ??
-              const <BridgeHostProject>[])
+              const <HostProject>[])
         if (githubRemoteOf(project.remoteUrl) case final remote?
             when keyOf(remote) == wanted)
           project.root: project.remoteUrl!,
@@ -411,7 +411,7 @@ extension SessionHosts on SessionState {
         (_gitProjectReads[address] ?? 0) + 1;
     bool current() =>
         identical(_agents[address], host) && read == _gitProjectReads[address];
-    final List<BridgeHostProject> projects;
+    final List<HostProject> projects;
     try {
       projects = await host.gitProjects();
     } on Object {

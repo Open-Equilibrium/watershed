@@ -1,6 +1,7 @@
 import '../rust/api/database.dart';
 import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
 import 'table_data.dart';
@@ -97,7 +98,7 @@ class JoinedData(
     final ids = heldValues(held);
     final values = {
       for (final member
-          in joined.column(column.id)?.values ?? const <BridgeValueMember>[])
+          in joined.column(column.id)?.values ?? const <ValueMember>[])
         if (member.table == row.table && ids.contains(member.option))
           member.value,
     };
@@ -113,7 +114,7 @@ class JoinedData(
     final held = heldValues(valueIn(row, column));
     return optionsValue([
       for (final member
-          in joined.column(column.id)?.values ?? const <BridgeValueMember>[])
+          in joined.column(column.id)?.values ?? const <ValueMember>[])
         if (member.table == table &&
             member.value == from.text &&
             held.contains(member.option))
@@ -271,7 +272,7 @@ class JoinedData(
     String? value,
     List<String> values = const [],
     List<String> tables = const [],
-    BridgeFieldKind? fieldKind,
+    FieldKind? fieldKind,
     String? text,
     bool on = false,
   }) => mutation(
@@ -292,7 +293,7 @@ class JoinedData(
 
   Future<String?> addEverywhere(
     String name,
-    BridgeFieldKind kind, [
+    FieldKind kind, [
     List<String> options = const [],
   ]) async {
     final tables = [for (final table in joined.tables) table.id];
@@ -300,12 +301,12 @@ class JoinedData(
       changeView(.addColumn, tables: tables, text: name, fieldKind: kind),
     );
     final told = await read(query(.joinedTables, page: views.page, view: view));
-    final made = BridgeColumnMember(table: tables.last, field: added.field!);
+    final made = ColumnMember(table: tables.last, field: added.field!);
     final column = told.joined?.columns
         .where((column) => column.members.contains(made))
         .firstOrNull;
-    for (final BridgeColumnMember(:table, :field)
-        in column?.members ?? const <BridgeColumnMember>[]) {
+    for (final ColumnMember(:table, :field)
+        in column?.members ?? const <ColumnMember>[]) {
       for (final (color, name) in options.indexed) {
         await write(
           mutation(

@@ -60,7 +60,7 @@ async fn a_thread_signs_in_to_a_server_with_the_address_the_browser_ended_on() {
     let detail = |requested| ItemDetail::Notice {
         warning: false,
         sign_in: Some(McpSignIn {
-            server: "Linear".to_owned(),
+            server: "Linear".into(),
             requested,
             at_ms: Some(AT_MS),
         }),

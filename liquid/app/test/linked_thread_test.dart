@@ -6,6 +6,7 @@ import 'package:liquid/src/agent/linked_thread_pane.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -23,7 +24,7 @@ Finder _in(Finder finder) => inside(_pane, finder);
 BridgeLinkedThreadFrame _view(
   List<BridgeTranscriptItem> transcript, {
   List<BridgeTurn>? turns,
-  BridgeEarlierTurns earlier = .none,
+  EarlierTurns earlier = .none,
   String? oldest,
   int sequence = 1,
 }) => BridgeLinkedThreadFrame(
@@ -40,7 +41,7 @@ BridgeLinkedThreadFrame _view(
 );
 
 BridgeLinkedThreadFrame _failure(
-  BridgeLinkedThreadProblem problem, [
+  LinkedThreadProblem problem, [
   String message = '',
 ]) => BridgeLinkedThreadFrame(
   failure: BridgeLinkedThreadFailure(problem: problem, message: message),
@@ -196,7 +197,7 @@ void main() {
         chat.session.calls.where((call) => call == 'linked earlier far').length;
     String label() =>
         tester.widget<DocumentFind>(_in(find.byType(DocumentFind))).label;
-    Future<void> tellTurns(int from, BridgeEarlierTurns earlier) async {
+    Future<void> tellTurns(int from, EarlierTurns earlier) async {
       await tell(
         tester,
         chat,

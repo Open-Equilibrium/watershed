@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -14,7 +14,7 @@ import 'ticking.dart';
 const _stopRetry = Duration(seconds: 10);
 const _watch = 'pull-request-watch:';
 
-String _noun(BridgeBackgroundKind kind) => switch (kind) {
+String _noun(BackgroundKind kind) => switch (kind) {
   .subagent => 'subagent',
   .command => 'command',
   .monitor => 'monitor',
@@ -25,7 +25,7 @@ String _and(List<String> parts) => parts.length < 2
     ? parts.join()
     : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
 
-String backgroundTitle(List<BridgeBackgroundTask> tasks) {
+String backgroundTitle(List<BackgroundTask> tasks) {
   final waiting = tasks.any((task) => task.awaited);
   if (tasks case [final only]) {
     return switch (only.label) {
@@ -34,7 +34,7 @@ String backgroundTitle(List<BridgeBackgroundTask> tasks) {
     };
   }
   final counts = [
-    for (final kind in BridgeBackgroundKind.values)
+    for (final kind in BackgroundKind.values)
       if (tasks.where((task) => task.kind == kind).length case final count
           when count > 0)
         plural(count, _noun(kind)),
@@ -42,7 +42,7 @@ String backgroundTitle(List<BridgeBackgroundTask> tasks) {
   return '${waiting ? 'Waiting on' : 'Running'} ${_and(counts)}';
 }
 
-String _labels(List<BridgeBackgroundTask> tasks) {
+String _labels(List<BackgroundTask> tasks) {
   final watches = [
     for (final task in tasks)
       if (task.id.startsWith(_watch)) task.id.substring(_watch.length),
@@ -64,7 +64,7 @@ String _labels(List<BridgeBackgroundTask> tasks) {
   return labels.join(', ');
 }
 
-String? _detail(List<BridgeBackgroundTask> tasks) {
+String? _detail(List<BackgroundTask> tasks) {
   if (tasks case [final only]) return only.progress;
   final newest = tasks.where((task) => task.progress != null).lastOrNull;
   return newest == null
@@ -74,7 +74,7 @@ String? _detail(List<BridgeBackgroundTask> tasks) {
 
 class const BackgroundWork({
   super.key,
-  required final List<BridgeBackgroundTask> tasks,
+  required final List<BackgroundTask> tasks,
   required final Future<void> Function()? onStop,
 }) extends StatefulWidget {
   @override
@@ -142,11 +142,8 @@ class _BackgroundWorkState() extends State<BackgroundWork> {
     );
   }
 
-  List<Widget> _actions(
-    List<BridgeBackgroundTask> tasks, {
-    required bool stop,
-  }) => [
-    if (tasks case [BridgeBackgroundTask(startedMs: final started?)])
+  List<Widget> _actions(List<BackgroundTask> tasks, {required bool stop}) => [
+    if (tasks case [BackgroundTask(startedMs: final started?)])
       Ticking(
         since: started.toInt(),
         builder: (context) => Text(

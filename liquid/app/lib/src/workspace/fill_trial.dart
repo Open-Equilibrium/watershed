@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/automation.dart';
 import '../rust/api/local_model.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'workspace_state.dart';
 
 class FillTrial(final WorkspaceState _state) extends ChangeNotifier {
@@ -73,7 +74,7 @@ class FillTrial(final WorkspaceState _state) extends ChangeNotifier {
     final run = ++_run;
     bool over() => _disposed || run != _run;
     _asked = _question(table, fill);
-    _counts = [for (final _ in BridgeUnsure.values) (filled: 0, wrong: 0)];
+    _counts = [for (final _ in FillLimit.values) (filled: 0, wrong: 0)];
     _done = _total = 0;
     _running = true;
     notifyListeners();

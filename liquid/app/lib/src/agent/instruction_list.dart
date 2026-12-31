@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../rust/api/thread_tools.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -21,7 +22,7 @@ class const InstructionList({
   Widget build(BuildContext context) {
     final sources = thread.tools.instructions;
     final instance = thread.model.value?.instance;
-    List<Widget> group(BridgeInstructionOrigin origin, String label) {
+    List<Widget> group(InstructionOrigin origin, String label) {
       final own = [
         for (final source in sources)
           if (source.origin == origin) source,

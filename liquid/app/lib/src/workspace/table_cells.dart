@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../app_locale.dart';
 import '../controls.dart';
 import '../rust/api/database.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -170,13 +171,13 @@ class const CellButton({
 class const CellView({
   super.key,
   required final BridgeCell? cell,
-  required final BridgeFieldKind kind,
+  required final FieldKind kind,
   required final Map<String, BridgeOption> options,
   required final NumberFormat numbers,
   required final DateFormat days,
   final List<PendingUpload> uploading = const [],
   final BridgeNumberFormat? format,
-  final BridgeAddressKind? address,
+  final AddressKind? address,
   final ValueChanged<String>? onLink,
   final MovedLinks? moved,
   final bool wrap = false,

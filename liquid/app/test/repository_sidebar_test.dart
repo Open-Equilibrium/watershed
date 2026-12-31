@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_reads.dart';
@@ -55,7 +55,7 @@ void main() {
 
   testWidgets('a repository Source row’s menu reads through another host '
       'and removes the Source', (tester) async {
-    const project = BridgeHostProject(
+    const project = HostProject(
       root: '/work/watershed',
       title: 'watershed',
       remoteUrl: 'git@github.com:Open-Equilibrium/watershed.git',
@@ -107,7 +107,7 @@ void main() {
     final git = FakeGit()..listProblems = ['GitHub is down'];
     final mac = FakeAgentHost(git: git)
       ..gitProjectList = [
-        const BridgeHostProject(
+        const HostProject(
           root: '/work/watershed',
           title: 'watershed',
           remoteUrl: 'git@github.com:Open-Equilibrium/watershed.git',

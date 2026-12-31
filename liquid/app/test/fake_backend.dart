@@ -14,10 +14,8 @@ import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/file_database.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
-import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
@@ -34,11 +32,13 @@ import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
-import 'package:liquid/src/rust/api/tool_approvals.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_placement.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_signals.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_state.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
@@ -150,7 +150,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   List<BridgeThreadSummary> threadList = [];
   final openedRoots = <String>[];
   List<BridgeProvider> providerList = [providerOf()];
-  List<BridgeProviderStatus> providerStatusList = [];
+  List<ProviderStatus> providerStatusList = [];
   BridgeModelChoice? textGeneration;
   BridgeModelChoice? sourceControlWriter;
   BridgeModelChoice? fallback;
@@ -239,12 +239,12 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
   final startReviewComments = <BridgeReviewComment>[];
   Object? cloneError;
-  List<BridgeHostProject> projectList = [];
-  List<BridgeHostProject> gitProjectList = [acmeGitProject];
+  List<HostProject> projectList = [];
+  List<HostProject> gitProjectList = [acmeGitProject];
   Object? gitProjectsError;
   final projectSettingsByRoot = <String, BridgeProjectSettings>{};
-  List<BridgeHandoffOption> handoffOptionList = [];
-  List<BridgeUnfinishedMove> unfinishedMoveList = [];
+  List<HandoffOption> handoffOptionList = [];
+  List<UnfinishedMove> unfinishedMoveList = [];
   String hostName = 'Mac mini';
   bool closed = false;
 
@@ -328,7 +328,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
   @override
   Future<BridgeAttachment> uploadAttachment(
-    BridgeAttachmentKind kind,
+    AttachmentKind kind,
     String name,
     String mimeType,
     Uint8List bytes,
@@ -400,23 +400,23 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeHostProject>> hostProjects() async {
+  Future<List<HostProject>> hostProjects() async {
     await hook('hostProjects');
     return projectList;
   }
 
   @override
-  Future<List<BridgeHostProject>> gitProjects() async {
+  Future<List<HostProject>> gitProjects() async {
     await hook('gitProjects');
     if (gitProjectsError case final error?) throw error;
     return gitProjectList;
   }
 
   @override
-  Future<BridgeHostProject> addProject(String root) async {
+  Future<HostProject> addProject(String root) async {
     await hook('addProject');
     calls.add('add project $root');
-    return BridgeHostProject(
+    return HostProject(
       root: root,
       title: root,
       remoteUrl: 'git@github.com:acme/api.git',
@@ -424,11 +424,11 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<BridgeHostProject> cloneProject(String remoteUrl, String path) async {
+  Future<HostProject> cloneProject(String remoteUrl, String path) async {
     await hook('cloneProject');
     calls.add('clone $remoteUrl $path');
     if (cloneError case final error?) throw error;
-    return BridgeHostProject(root: path, title: path, remoteUrl: remoteUrl);
+    return HostProject(root: path, title: path, remoteUrl: remoteUrl);
   }
 
   BridgeGitHubStatus githubStatusValue = const BridgeGitHubStatus(
@@ -497,7 +497,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     String root,
     String id,
     BridgeThreadUndo action,
-    BridgeThreadPlacement before,
+    Placement before,
   ) async {
     await hook('undoThread');
     calls.add('undo ${action.name} $id');
@@ -537,8 +537,8 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     ];
   }
 
-  BridgeThreadPlacement _placed(
-    BridgeThreadPlacement placement,
+  Placement _placed(
+    Placement placement,
     BridgeThreadChange? change,
     int? snoozedUntilMs,
   ) => placementOf(
@@ -649,7 +649,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeProviderStatus>> providerStatuses() async {
+  Future<List<ProviderStatus>> providerStatuses() async {
     await hook('providerStatuses');
     return providerStatusList;
   }
@@ -692,7 +692,8 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
       for (final status in providerStatusList)
         status.instance != instance
             ? status
-            : BridgeProviderStatus(
+            : ProviderStatus(
+                removable: false,
                 instance: status.instance,
                 name: status.name,
                 enabled: status.enabled,
@@ -986,7 +987,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     sync: true,
   );
 
-  List<BridgeMissingRoutines> mayMiss = const [];
+  List<MissingRoutines> mayMiss = const [];
 
   BridgeScheduledTasks _listed(List<BridgeScheduledTask> tasks) =>
       BridgeScheduledTasks(tasks: tasks, mayMiss: mayMiss);
@@ -1031,7 +1032,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<void> setScheduledTaskDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) async {
     calls.add('deliver ${task.id} ${task.createdAt} ${delivery.name}');
     await hook('setScheduledTaskDelivery');
@@ -1210,16 +1211,16 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     return forceStopped;
   }
 
-  List<BridgeToolApproval> toolApprovalList = [];
+  List<ToolApproval> toolApprovalList = [];
 
   @override
-  Future<List<BridgeToolApproval>> toolApprovals() async {
+  Future<List<ToolApproval>> toolApprovals() async {
     await hook('toolApprovals');
     return [...toolApprovalList];
   }
 
   @override
-  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) async {
+  Future<void> revokeToolApprovals(List<ToolApproval> approvals) async {
     calls.add('revoke ${approvals.map((one) => one.tool).join(', ')}');
     await hook('revokeToolApprovals');
     toolApprovalList = [
@@ -1228,10 +1229,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     ];
   }
 
-  List<BridgeGitHubAccountHost> accountHosts = [];
+  List<GitHubAccountHost> accountHosts = [];
 
   @override
-  Future<List<BridgeGitHubAccountHost>> githubAccounts() async {
+  Future<List<GitHubAccountHost>> githubAccounts() async {
     await hook('githubAccounts');
     return accountHosts;
   }
@@ -1251,7 +1252,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<void> setGithubAccountOverride(
     String host,
-    BridgeAccountRuleKind kind,
+    AccountRuleKind kind,
     String name,
     String? account,
   ) async {
@@ -1373,7 +1374,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeUnfinishedMove>> unfinishedMoves() async {
+  Future<List<UnfinishedMove>> unfinishedMoves() async {
     await hook('unfinishedMoves');
     return unfinishedMoveList;
   }
@@ -1385,10 +1386,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeHandoffOption>> handoffOptions(
-    String root,
-    String id,
-  ) async {
+  Future<List<HandoffOption>> handoffOptions(String root, String id) async {
     await hook('handoffOptions');
     calls.add('handoff options $id');
     return handoffOptionList;
@@ -1564,7 +1562,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     String title,
     String prompt,
     BridgeSchedule schedule,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) async {
     taskIds.add(id);
     await hook('agentRoutineAdd');
@@ -1649,7 +1647,7 @@ class FakeSession({@override var String id = 'thread-1'})
   final turned = <Map<String, bool>>[];
   List<BridgeInstructionSource> instructionSources = const [];
   BridgeStatistics stats = statisticsOf();
-  BridgeContext? contextWindow;
+  ContextWindow? contextWindow;
   BridgeModelChoice? chosen;
   final forks = <String>[];
   String sessionTitle = 'Session';
@@ -1659,17 +1657,17 @@ class FakeSession({@override var String id = 'thread-1'})
   Object? modelError;
   final confirmed = <int>[];
   final _firstRead = <String>{};
-  List<BridgeLocalServer> serverList = [];
-  List<BridgeRepository> repositoryList = [];
-  List<BridgeProjectScript> scriptList = [];
-  final serverUpdates = StreamController<List<BridgeLocalServer>>.broadcast();
+  List<LocalServer> serverList = [];
+  List<Repository> repositoryList = [];
+  List<ProjectScript> scriptList = [];
+  final serverUpdates = StreamController<List<LocalServer>>.broadcast();
   List<BridgeAutomation> automationList = [];
   final automationUpdates =
       StreamController<List<BridgeAutomation>>.broadcast();
   var visits = 0;
-  BridgeLineage family = lineageOf();
-  final lineageUpdates = StreamController<BridgeLineage>.broadcast();
-  BridgeUsageLimits? limits;
+  Lineage family = lineageOf();
+  final lineageUpdates = StreamController<Lineage>.broadcast();
+  UsageLimits? limits;
   List<String> editorList = const ['cursor', 'vscode'];
   bool closed = false;
   FakeAgentHost? _host;
@@ -1941,7 +1939,7 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeContext?> context() async {
+  Future<ContextWindow?> context() async {
     await hook('context');
     return contextWindow;
   }
@@ -2056,22 +2054,22 @@ class FakeSession({@override var String id = 'thread-1'})
         );
 
   @override
-  Future<List<BridgeRepository>> repositories() async {
+  Future<List<Repository>> repositories() async {
     await hook('repositories');
     return repositoryList;
   }
 
   @override
-  Future<List<BridgeProjectScript>> projectScripts() async => scriptList;
+  Future<List<ProjectScript>> projectScripts() async => scriptList;
 
   @override
-  Future<List<BridgeLocalServer>> servers() async {
+  Future<List<LocalServer>> servers() async {
     _firstRead.add('servers');
     return serverList;
   }
 
   @override
-  Stream<List<BridgeLocalServer>> serverChanges() =>
+  Stream<List<LocalServer>> serverChanges() =>
       _changes('servers', () => serverUpdates.stream);
 
   @override
@@ -2211,7 +2209,7 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<void> setAutomationDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) async {
     calls.add(
       'automation ${task.id} ${task.createdAt} delivery=${delivery.name}',
@@ -2229,13 +2227,13 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<void> visit() async => visits++;
 
   @override
-  Future<BridgeLineage> lineage() async {
+  Future<Lineage> lineage() async {
     _firstRead.add('lineage');
     return family;
   }
 
   @override
-  Stream<BridgeLineage> lineageChanges() =>
+  Stream<Lineage> lineageChanges() =>
       _changes('lineage', () => lineageUpdates.stream);
 
   @override
@@ -2254,7 +2252,7 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<void> stopSubagent(String id) async => calls.add('stop subagent $id');
 
   @override
-  Future<BridgeUsageLimits?> usageLimits() async => limits;
+  Future<UsageLimits?> usageLimits() async => limits;
 
   List<BridgeProviderLimits> sources = const [];
 
@@ -2269,15 +2267,14 @@ class FakeSession({@override var String id = 'thread-1'})
       calls.add('open in editor $editor');
 
   @override
-  Future<BridgeHostResources> hostResources() async =>
-      const BridgeHostResources(
-        cpuUtilization: 0.25,
-        cpuCount: 8,
-        availableMemoryBytes: 4294967296,
-        totalMemoryBytes: 17179869184,
-        diskFreeBytes: 107374182400,
-        diskTotalBytes: 214748364800,
-      );
+  Future<HostResources> hostResources() async => const HostResources(
+    cpuUtilization: 0.25,
+    cpuCount: 8,
+    availableMemoryBytes: 4294967296,
+    totalMemoryBytes: 17179869184,
+    diskFreeBytes: 107374182400,
+    diskTotalBytes: 214748364800,
+  );
 
   final commandOutputs = <int, StreamController<BridgeCommandOutput>>{};
 
@@ -2390,10 +2387,10 @@ class FakeSession({@override var String id = 'thread-1'})
       calls.add('terminal close $terminal');
 
   final files = <String, String>{};
-  final assets = <String, BridgeFileAsset>{};
+  final assets = <String, FileAsset>{};
 
   @override
-  Future<BridgeFileListing> listFiles(String? directory) async {
+  Future<FileListing> listFiles(String? directory) async {
     calls.add('list files ${directory ?? ''}');
     final prefix = directory == null ? '' : '$directory/';
     final children = <String, bool>{};
@@ -2407,7 +2404,7 @@ class FakeSession({@override var String id = 'thread-1'})
         children['$prefix${rest.substring(0, slash)}'] = true;
       }
     }
-    return BridgeFileListing(
+    return FileListing(
       entries: [
         for (final child in children.entries)
           FileEntry(path: child.key, directory: child.value, ignored: false),
@@ -2417,12 +2414,12 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeFileContents?> readFile(String path) async {
+  Future<FileContents?> readFile(String path) async {
     calls.add('read file $path');
     await hook('read');
     final text = files[path];
     if (text == null) return null;
-    return BridgeFileContents(
+    return FileContents(
       path: path,
       text: text,
       truncated: truncatedFiles.contains(path),
@@ -2434,7 +2431,7 @@ class FakeSession({@override var String id = 'thread-1'})
   final readOnlyFiles = <String>{};
 
   @override
-  Future<BridgeFileAsset> readAsset(String path) async {
+  Future<FileAsset> readAsset(String path) async {
     calls.add('read asset $path');
     final asset = assets[path];
     if (asset == null) throw Exception('$path is not in the checkout');
@@ -2451,7 +2448,7 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeContentSearch> searchContents(
+  Future<ContentSearch> searchContents(
     String query, {
     required bool caseSensitive,
     required bool wholeWord,
@@ -2466,27 +2463,27 @@ class FakeSession({@override var String id = 'thread-1'})
         caseSensitive: caseSensitive,
       );
     } on FormatException {
-      return const BridgeContentSearch(
+      return const ContentSearch(
         matches: [],
         truncated: false,
         regexError: 'Invalid regular expression',
       );
     }
-    final matches = <BridgeContentMatch>[
+    final matches = <ContentMatch>[
       for (final path in files.keys.toList()..sort())
         for (final (index, line) in files[path]!.split('\n').indexed)
           if (pattern.hasMatch(line))
-            BridgeContentMatch(
+            ContentMatch(
               path: path,
               line: index + 1,
               text: line,
               spans: [
                 for (final found in pattern.allMatches(line))
-                  BridgeTextSpan(start: found.start, end: found.end),
+                  MatchSpan(start: found.start, end: found.end),
               ],
             ),
     ];
-    return BridgeContentSearch(
+    return ContentSearch(
       matches: matches.take(200).toList(),
       truncated: matches.length > 200,
       regexError: null,
@@ -2502,16 +2499,16 @@ class FakeSession({@override var String id = 'thread-1'})
   Object? writeError;
   final renderPages = <String, String>{};
 
-  final media = <String, BridgeFileAsset>{};
+  final media = <String, FileAsset>{};
   Object? limitError;
 
-  BridgeFileAsset _media(String key) {
+  FileAsset _media(String key) {
     calls.add('media $key');
     return media[key] ?? (throw Exception('$key is not stored'));
   }
 
   @override
-  Future<BridgeFileAsset> attachmentMedia(BridgeAttachment file) async =>
+  Future<FileAsset> attachmentMedia(BridgeAttachment file) async =>
       _media(file.id);
 
   @override
@@ -2521,7 +2518,7 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeFileAsset> fileMedia(String path) async => _media(path);
+  Future<FileAsset> fileMedia(String path) async => _media(path);
 
   @override
   Future<String> saveMedia(String path) async {
@@ -2559,14 +2556,14 @@ class FakeSession({@override var String id = 'thread-1'})
     files[path] = contents;
   }
 
-  BridgeFileShell fileShellValue = const BridgeFileShell(
+  FileShell fileShellValue = const FileShell(
     folder: '/work/acme',
     reveal: 'finder',
     remoteTargets: [],
   );
 
   @override
-  Future<BridgeFileShell> fileShell() async => fileShellValue;
+  Future<FileShell> fileShell() async => fileShellValue;
 
   @override
   Future<void> openPath(
@@ -3268,13 +3265,13 @@ class FakeConfigurationChanges() implements ConfigurationChanges {
   List<BridgeConfigChange> get changes => const [];
 }
 
-const acmeGitProject = BridgeHostProject(
+const acmeGitProject = HostProject(
   root: acmeRoot,
   title: 'acme-api',
   remoteUrl: 'git@github.com:acme/api.git',
 );
 
-const acmeGitLabProject = BridgeHostProject(
+const acmeGitLabProject = HostProject(
   root: acmeRoot,
   title: 'acme-api',
   remoteUrl: 'git@gitlab.com:acme/api.git',
@@ -3288,14 +3285,14 @@ BridgeThreadSummary threadOf(
   bool archived = false,
   int? updatedMs,
   int? visitedMs,
-  BridgeThreadState? state,
-  BridgeThreadPlacement? placement,
+  ThreadState? state,
+  Placement? placement,
   bool regeneratingTitle = false,
   String? branch,
-  BridgeThreadPullRequest? pullRequest,
+  ThreadPullRequest? pullRequest,
   List<LinkedPullRequest>? links,
   List<LinkedIssue>? issues,
-  BridgeThreadSignals? signals,
+  Signals? signals,
   String? provider,
   String? model,
   List<String> earlierProviders = const [],
@@ -3327,7 +3324,7 @@ BridgeThreadSummary threadOf(
 BridgeThreadSummary copyThread(
   BridgeThreadSummary thread, {
   bool? archived,
-  BridgeThreadPlacement? placement,
+  Placement? placement,
   BridgeThreadAgent? agent,
 }) => BridgeThreadSummary(
   id: thread.id,
@@ -3351,7 +3348,7 @@ BridgeThreadSummary copyThread(
   signals: thread.signals,
 );
 
-BridgeThreadSignals signalsOf({
+Signals signalsOf({
   bool child = false,
   String? sideChatOf,
   bool providerSubagent = false,
@@ -3364,7 +3361,7 @@ BridgeThreadSignals signalsOf({
   bool quiet = false,
   bool backgroundWake = false,
   bool autoSettleOff = false,
-}) => BridgeThreadSignals(
+}) => Signals(
   child: child || sideChatOf != null,
   sideChatOf: sideChatOf,
   providerSubagent: providerSubagent,
@@ -3379,7 +3376,7 @@ BridgeThreadSignals signalsOf({
   autoSettleOff: autoSettleOff,
 );
 
-BridgeThreadPlacement placementOf({
+Placement placementOf({
   bool pinned = false,
   String? pinOrderKey,
   int? createdMs,
@@ -3395,7 +3392,7 @@ BridgeThreadPlacement placementOf({
   String? activeOrderKey,
   int? raisedMs,
   int? snoozedMs,
-}) => BridgeThreadPlacement(
+}) => Placement(
   ordered: activeOrderKey != null,
   raisedMs: raisedMs,
   snoozedMs: snoozedMs,
@@ -3445,7 +3442,7 @@ BridgeEvent event(
   int? place,
   BridgeItem? item,
   String? text,
-  BridgeUsage? usage,
+  TokenUsage? usage,
   BridgeRequest? request,
   String? requestId,
   BridgeThreadActivity? activity,
@@ -3476,7 +3473,7 @@ BridgeEvent turnsChanged(
 
 BridgeItem item(
   int id,
-  BridgeItemKind kind, {
+  ItemKind kind, {
   String? tool,
   String? target,
   bool ended = false,
@@ -3497,9 +3494,9 @@ BridgeItem item(
   BridgeChatEvent? event,
   int? atMs,
   List<BridgeAttachment> files = const [],
-  List<BridgeMediaSize> sizes = const [],
+  List<MediaSize> sizes = const [],
   bool freshSession = false,
-  BridgeMcpSignIn? mcpSignIn,
+  McpSignIn? mcpSignIn,
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -3544,7 +3541,7 @@ BridgeTranscriptItem userMessage(int turn, String text) =>
 BridgeTranscriptItem reply(int turn, String text) =>
     chatItem(item(turn * 10 + 2, .assistantMessage, ended: true), turn, text);
 
-BridgeUsage usage(int input, int output) => BridgeUsage(
+TokenUsage usage(int input, int output) => TokenUsage(
   input: input,
   output: output,
   cacheRead: 0,
@@ -3554,13 +3551,13 @@ BridgeUsage usage(int input, int output) => BridgeUsage(
 
 BridgeTurn turnOf(
   int number, {
-  BridgeTurnStatus status = .completed,
+  TurnStatus status = .completed,
   String prompt = '',
   int files = 0,
   int added = 0,
   int removed = 0,
   bool checkpoint = true,
-  BridgeRevertible? revertible = .files,
+  Revertible? revertible = .files,
   bool repositoriesChanged = false,
   bool retryable = false,
   BridgeQueuedMessage? queued,
@@ -3643,7 +3640,7 @@ BridgeStatistics statisticsOf({int turns = 0}) => BridgeStatistics(
 
 BridgeFileChange fileOf(
   String path, {
-  BridgeChangeStatus status = .modified,
+  FileChange status = .modified,
   int added = 1,
   int removed = 0,
 }) => BridgeFileChange(
@@ -3726,10 +3723,10 @@ BridgeGitProgress progressOf(
   pullRequest: pullRequest,
 );
 
-BridgeLineage lineageOf({
-  List<BridgeLineageRow> rows = const [],
-  List<BridgeSubagent> subagents = const [],
-}) => BridgeLineage(
+Lineage lineageOf({
+  List<LineageRow> rows = const [],
+  List<SubagentRow> subagents = const [],
+}) => Lineage(
   rows: rows,
   running: 0,
   sideChatsRunning: 0,
@@ -4061,11 +4058,11 @@ BridgeServerBrowserTab browserTabOf(
   zoomFactor: zoomFactor,
 );
 
-BridgeToolApproval toolApprovalOf(
+ToolApproval toolApprovalOf(
   String tool, {
   String project = 'acme-api',
   String provider = 'Codex',
-}) => BridgeToolApproval(
+}) => ToolApproval(
   projectId: 'project-$project',
   instance: 'codex',
   server: 't3-code',
@@ -4074,25 +4071,21 @@ BridgeToolApproval toolApprovalOf(
   provider: provider,
 );
 
-BridgeGitHubAccountHost accountHostOf({
+GitHubAccountHost accountHostOf({
   String host = 'github.com',
   String? active = 'work',
   String? defaultAccount,
   List<String> logins = const ['work', 'home'],
-  List<BridgeBrokenAccount> broken = const [],
+  List<BrokenAccount> broken = const [],
   String? environmentVariable,
-  List<BridgeAccountOverride> overrides = const [],
-  List<BridgeAccountCandidate> candidates = const [
-    BridgeAccountCandidate(kind: .owner, name: 'acme', account: 'home'),
-    BridgeAccountCandidate(
-      kind: .repository,
-      name: 'acme/api',
-      account: 'home',
-    ),
+  List<AccountOverride> overrides = const [],
+  List<AccountCandidate> candidates = const [
+    AccountCandidate(kind: .owner, name: 'acme', account: 'home'),
+    AccountCandidate(kind: .repository, name: 'acme/api', account: 'home'),
   ],
-  List<BridgeAccountProject> projects = const [],
+  List<AccountProject> projects = const [],
   bool off = false,
-}) => BridgeGitHubAccountHost(
+}) => GitHubAccountHost(
   off: off,
   projects: projects,
   host: host,

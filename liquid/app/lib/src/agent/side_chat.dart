@@ -7,8 +7,8 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../listening.dart';
 import '../owned_subtree.dart';
-import '../rust/api/conversation.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -22,7 +22,7 @@ import 'thread_beside.dart';
 
 class SideChat(
   SessionState main,
-  @override final BridgeConversationThread conversation,
+  @override final ConversationThread conversation,
   VoidCallback done,
 ) extends ThreadBeside {
   this : super(main, main.loadThreads, done) {

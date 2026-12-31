@@ -1,4 +1,4 @@
-import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core/thread_placement.dart';
 import '../session/session_state.dart';
 
 List<HostThread> visibleThreads(SessionState state) {
@@ -43,7 +43,7 @@ class const ThreadList({
   ];
 }
 
-bool isSnoozed(BridgeThreadPlacement placement, DateTime now) =>
+bool isSnoozed(Placement placement, DateTime now) =>
     (placement.snoozedUntilMs ?? 0) > now.millisecondsSinceEpoch &&
     !placement.raisedHand;
 
@@ -88,7 +88,7 @@ ThreadList partitionThreads(Iterable<HostThread> threads, DateTime now) {
 
 List<HostThread> _sorted(
   Iterable<HostThread> rows,
-  Comparable<Object> Function(BridgeThreadPlacement placement) key, {
+  Comparable<Object> Function(Placement placement) key, {
   bool newest = false,
 }) => [...rows]
   ..sort((a, b) {

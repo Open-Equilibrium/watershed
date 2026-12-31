@@ -6,7 +6,6 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/update_all_dialog.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/sidebar_settings.dart';
@@ -286,7 +285,8 @@ void main() {
       'under Providers', (tester) async {
     await show(tester);
     mac.providerStatusList = [
-      BridgeProviderStatus(
+      ProviderStatus(
+        removable: false,
         instance: 'codex',
         name: 'Codex',
         driver: 'codex',

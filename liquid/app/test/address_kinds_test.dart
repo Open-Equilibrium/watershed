@@ -5,6 +5,7 @@ import 'package:liquid/src/hidden_characters.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/address_view.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -91,13 +92,13 @@ void main() {
       'changing a value', (tester) async {
     await show(tester, ['example.com/a', 'ask Ben']);
     for (final (kind, address) in [
-      ('URL', BridgeAddressKind.url),
-      ('Email', BridgeAddressKind.email),
-      ('Phone', BridgeAddressKind.phone),
+      ('URL', AddressKind.url),
+      ('Email', AddressKind.email),
+      ('Phone', AddressKind.phone),
       ('Text', null),
     ]) {
       await choose(tester, kind);
-      expect((reach().kind, reach().address), (BridgeFieldKind.text, address));
+      expect((reach().kind, reach().address), (FieldKind.text, address));
       expectOne(inside(cellAt(0), find.text('example.com/a')));
       expectOne(inside(cellAt(1), find.text('ask Ben')));
     }
@@ -142,7 +143,7 @@ void main() {
     );
     await key(tester, .enter);
     final made = kit.core.database(kit.blockAt(0)).fields.last;
-    expect((made.name, made.address), ('Site', BridgeAddressKind.url));
+    expect((made.name, made.address), ('Site', AddressKind.url));
     expectOne(find.text('“Site” is a URL, from “www.example.com”.'));
   });
 
@@ -196,55 +197,50 @@ void main() {
   });
 
   test('only complete addresses open, and exactly the one written', () {
-    for (final (kind, text, address)
-        in const <(BridgeAddressKind, String, String?)>[
-          (.url, 'example.com', 'https://example.com'),
-          (
-            .url,
-            ' https://example.com/a?b=c#d ',
-            'https://example.com/a?b=c#d',
-          ),
-          (.url, 'http://localhost:3000', 'http://localhost:3000'),
-          (.url, 'javascript:alert(1)', null),
-          (.url, 'file:///etc/passwd', null),
-          (.url, 'mailto:ann@example.com', null),
-          (.url, 'liquid://page/p1', null),
-          (.url, 'ann@example.com', null),
-          (.url, '3.14', null),
-          (.url, 'two words.com', null),
-          (.url, 'https://example.com/\u202Egpj.exe', null),
-          (.url, 'https://ann@example.com', null),
-          (.url, 'https://ann:pass@example.com/a', null),
-          (.url, 'example.com/a@b', 'https://example.com/a@b'),
-          (.email, 'ann@example.com', 'mailto:ann@example.com'),
-          (.email, 'mailto:ann@example.com', 'mailto:ann@example.com'),
-          (.email, 'ann@example.com?bcc=eve@example.com', null),
-          (.email, 'ann@example.com,eve@example.com', null),
-          (.email, 'ann%0Aeve@example.com', null),
-          (.email, 'ann@host', null),
-          (.phone, '+49 (0)30 90-18.20', 'tel:+4930901820'),
-          (.phone, '(030) 901820', 'tel:030901820'),
-          (.phone, 'tel:110', 'tel:110'),
-          (.phone, '*#06#', null),
-          (.phone, '12', null),
-          (.phone, '1234567890123456', null),
-          (.phone, '030 901820 ext 4', null),
-          (.phone, '030/901820', 'tel:030901820'),
-          (.phone, '+43 664/123 45 67', 'tel:+436641234567'),
-          (.phone, '0664 - 123 45 67', 'tel:06641234567'),
-          (.phone, '+43 (0)1 234', 'tel:+431234'),
-          (.phone, '030 / 901820', null),
-          (.phone, '234567 / 234568', null),
-          (.phone, '110/112', null),
-          (.phone, '110 - 112', null),
-          (.phone, '234567/234568', null),
-          (.phone, '234567 234568', null),
-          (.phone, '030 901820/21', null),
-          (.phone, '0664/12345/12346', null),
-          (.phone, '030/0664', null),
-          (.phone, '110, 112', null),
-          (.phone, '110; 112', null),
-        ]) {
+    for (final (kind, text, address) in const <(AddressKind, String, String?)>[
+      (.url, 'example.com', 'https://example.com'),
+      (.url, ' https://example.com/a?b=c#d ', 'https://example.com/a?b=c#d'),
+      (.url, 'http://localhost:3000', 'http://localhost:3000'),
+      (.url, 'javascript:alert(1)', null),
+      (.url, 'file:///etc/passwd', null),
+      (.url, 'mailto:ann@example.com', null),
+      (.url, 'liquid://page/p1', null),
+      (.url, 'ann@example.com', null),
+      (.url, '3.14', null),
+      (.url, 'two words.com', null),
+      (.url, 'https://example.com/\u202Egpj.exe', null),
+      (.url, 'https://ann@example.com', null),
+      (.url, 'https://ann:pass@example.com/a', null),
+      (.url, 'example.com/a@b', 'https://example.com/a@b'),
+      (.email, 'ann@example.com', 'mailto:ann@example.com'),
+      (.email, 'mailto:ann@example.com', 'mailto:ann@example.com'),
+      (.email, 'ann@example.com?bcc=eve@example.com', null),
+      (.email, 'ann@example.com,eve@example.com', null),
+      (.email, 'ann%0Aeve@example.com', null),
+      (.email, 'ann@host', null),
+      (.phone, '+49 (0)30 90-18.20', 'tel:+4930901820'),
+      (.phone, '(030) 901820', 'tel:030901820'),
+      (.phone, 'tel:110', 'tel:110'),
+      (.phone, '*#06#', null),
+      (.phone, '12', null),
+      (.phone, '1234567890123456', null),
+      (.phone, '030 901820 ext 4', null),
+      (.phone, '030/901820', 'tel:030901820'),
+      (.phone, '+43 664/123 45 67', 'tel:+436641234567'),
+      (.phone, '0664 - 123 45 67', 'tel:06641234567'),
+      (.phone, '+43 (0)1 234', 'tel:+431234'),
+      (.phone, '030 / 901820', null),
+      (.phone, '234567 / 234568', null),
+      (.phone, '110/112', null),
+      (.phone, '110 - 112', null),
+      (.phone, '234567/234568', null),
+      (.phone, '234567 234568', null),
+      (.phone, '030 901820/21', null),
+      (.phone, '0664/12345/12346', null),
+      (.phone, '030/0664', null),
+      (.phone, '110, 112', null),
+      (.phone, '110; 112', null),
+    ]) {
       expect(addressOf(kind, text), address, reason: '$kind “$text”');
     }
     expect(addressOf(null, 'https://example.com'), isNull);
@@ -273,10 +269,10 @@ void main() {
       final code = hidden.toRadixString(16).toUpperCase().padLeft(4, '0');
       expect(escapeHidden('a${sign}b'), 'a<U+$code>b');
       for (final (kind, text) in [
-        (BridgeAddressKind.url, 'https://google.com/${sign}a'),
-        (BridgeAddressKind.url, 'goo${sign}gle.com'),
-        (BridgeAddressKind.email, 'ann$sign@example.com'),
-        (BridgeAddressKind.phone, '030 90${sign}1820'),
+        (AddressKind.url, 'https://google.com/${sign}a'),
+        (AddressKind.url, 'goo${sign}gle.com'),
+        (AddressKind.email, 'ann$sign@example.com'),
+        (AddressKind.phone, '030 90${sign}1820'),
       ]) {
         expect(addressOf(kind, text), isNull, reason: 'U+$code in $kind');
       }

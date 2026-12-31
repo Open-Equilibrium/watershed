@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -13,7 +14,7 @@ const _done = BridgeOption(id: 'done', name: 'Done', color: 5);
 BridgeField _field(
   String id,
   String name,
-  BridgeFieldKind kind, {
+  FieldKind kind, {
   List<BridgeOption> options = const [],
   String prefix = '',
 }) => BridgeField(

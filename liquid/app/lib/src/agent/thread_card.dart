@@ -337,7 +337,7 @@ class const _Excerpt({
   }
 }
 
-String _pullRequestLine(BridgeThreadPullRequest pr) => [
+String _pullRequestLine(ThreadPullRequest pr) => [
   'Pull request #${pr.number}',
   switch (pr.state) {
     .open => 'Open',

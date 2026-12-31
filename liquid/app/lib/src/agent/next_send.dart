@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/send_intent.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -65,7 +65,7 @@ class NextSend(final SessionState state) extends ChangeNotifier {
   bool compacts(String typed) =>
       coldTokens != null && !intent.keepHistory && !isCompactCommand(typed);
 
-  BridgePromptSuggestion? get suggestion {
+  PromptSuggestion? get suggestion {
     final offered = thread.activity.value.suggestion;
     return offered != null && _idle && offered.run != intent.dismissedSuggestion
         ? offered

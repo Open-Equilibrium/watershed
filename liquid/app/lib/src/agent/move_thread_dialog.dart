@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
-import '../rust/api/handoff.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -28,7 +28,7 @@ Future<void> moveThreadToProject(
         ],
         onError: (Object error) {
           state.notify(.error, 'Could not read the projects. $error');
-          return const <BridgeHostProject>[];
+          return const <HostProject>[];
         },
       );
   final target = await showOwnedDialog<String>(
@@ -46,7 +46,7 @@ Future<void> moveThreadToProject(
 class const _MoveThreadDialog({
   required final String current,
   required final bool inProject,
-  required final Future<List<BridgeHostProject>> projects,
+  required final Future<List<HostProject>> projects,
 }) extends StatefulWidget {
   @override
   State<_MoveThreadDialog> createState() => _MoveThreadDialogState();
@@ -54,7 +54,7 @@ class const _MoveThreadDialog({
 
 class _MoveThreadDialogState() extends State<_MoveThreadDialog> {
   final _search = TextEditingController();
-  List<BridgeHostProject>? _projects;
+  List<HostProject>? _projects;
   String? _picked;
 
   @override
@@ -80,7 +80,7 @@ class _MoveThreadDialogState() extends State<_MoveThreadDialog> {
     final needle = _search.text.trim().toLowerCase();
     final projects = _projects;
     final shown = [
-      for (final project in projects ?? const <BridgeHostProject>[])
+      for (final project in projects ?? const <HostProject>[])
         if (needle.isEmpty ||
             project.title.toLowerCase().contains(needle) ||
             project.root.toLowerCase().contains(needle))

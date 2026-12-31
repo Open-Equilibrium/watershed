@@ -1,8 +1,8 @@
 use super::*;
 use liquid_core::{
     Access, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, AutomationSetup,
-    AutomationStep, CellChange, CellInput, ChangeRows, Fill, Match, Missing, ModelPick, NewThread,
-    Origin, Permission, RoleId, Sensitive, Step, Template, ThreadPermissions, Unsure,
+    AutomationStep, CellChange, CellInput, ChangeRows, Fill, FillLimit, Match, MissingPart,
+    ModelPick, NewThread, Origin, Permission, RoleId, Sensitive, Step, Template, ThreadPermissions,
 };
 
 struct Ready {
@@ -194,7 +194,7 @@ fn a_step_that_fills_in_fields_comes_along_without_the_permission_for_outside_ro
         fill: vec![r.b.status.clone()],
         instruction: "Ready when nothing is missing".into(),
         like: 10,
-        unsure: Unsure::default(),
+        unsure: FillLimit::default(),
     };
     let steps = &mut setup.steps;
     steps.insert(0, Step::Fill(Box::new(fill.clone())).into());
@@ -318,7 +318,7 @@ fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     assert_eq!(made.model, ModelPick::default());
     let step = assigns.setup.assigns().unwrap();
     assert_eq!(step.task, format!("Work on {{{}}}.", r.b.title));
-    assert_eq!(step.missing(), [Missing::Project, Missing::Access]);
+    assert_eq!(step.missing(), [MissingPart::Project, MissingPart::Access]);
     let refused = r.switch(&assigns, true).unwrap_err();
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
     let refused = r.b.w.test(&owner(), &assigns.id).unwrap_err();

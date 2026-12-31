@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/role.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/roles.dart' show otherAgents;
 
@@ -109,8 +109,8 @@ void main() {
       const AppPart(
         'Fitness overview',
         actions: [
-          BridgeAppAction(name: 'addWorkout', description: 'Adds a workout'),
-          BridgeAppAction(name: 'hello', description: 'Says hi'),
+          AppAction(name: 'addWorkout', description: 'Adds a workout'),
+          AppAction(name: 'hello', description: 'Says hi'),
         ],
       ),
     ]);

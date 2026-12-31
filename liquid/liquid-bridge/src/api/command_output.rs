@@ -3,7 +3,7 @@ use meta_harness_core::{CommandOutputFrame, CommandOutputKind, ItemId};
 
 use crate::api::session::{AgentSession, RUNTIME};
 use crate::frb_generated::StreamSink;
-use crate::screen::{Color, Pen, Screen};
+use crate::screen::{Color, Screen, TerminalPen};
 use crate::state::locked;
 use crate::stream::{Items, attach_results, follow_items};
 
@@ -82,7 +82,7 @@ pub fn stored_output(text: String) -> BridgeCommandOutput {
     })
 }
 
-fn style(start: usize, pen: Pen) -> BridgeOutputStyle {
+fn style(start: usize, pen: TerminalPen) -> BridgeOutputStyle {
     BridgeOutputStyle {
         start: start as i64,
         foreground: color(pen.foreground),

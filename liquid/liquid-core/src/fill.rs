@@ -16,14 +16,14 @@ pub const MAX_LIKE: u8 = 10;
 const MAX_READ_VALUE: usize = 4_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Unsure {
+pub enum FillLimit {
     FillAll,
     #[default]
     Below60,
     Below90,
 }
 
-impl Unsure {
+impl FillLimit {
     pub const ALL: [Self; 3] = [Self::FillAll, Self::Below60, Self::Below90];
 
     pub(crate) fn fills(self, percent: u8) -> bool {
@@ -44,7 +44,7 @@ pub struct Fill {
     #[serde(default)]
     pub like: u8,
     #[serde(default)]
-    pub unsure: Unsure,
+    pub unsure: FillLimit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

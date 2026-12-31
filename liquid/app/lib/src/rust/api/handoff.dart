@@ -4,11 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `differences`, `handoff_of`, `unchanged`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BridgeConfigChanges>>
 abstract class BridgeConfigChanges implements RustOpaqueInterface {
@@ -18,7 +19,7 @@ abstract class BridgeConfigChanges implements RustOpaqueInterface {
 class BridgeConfigChange {
   final BridgeConfigKind kind;
   final String name;
-  final BridgeDirection direction;
+  final ChangeDirection direction;
 
   const BridgeConfigChange({
     required this.kind,
@@ -40,8 +41,6 @@ class BridgeConfigChange {
 }
 
 enum BridgeConfigKind { instruction, skill, mcpServer }
-
-enum BridgeDirection { add, replace, remove }
 
 class BridgeHandoff {
   final BridgeHandoffState state;
@@ -90,138 +89,4 @@ class BridgeHandoff {
           lastError == other.lastError;
 }
 
-class BridgeHandoffOption {
-  final String environmentId;
-  final String label;
-  final String? projectId;
-  final String? reason;
-  final bool projectSelectionRequired;
-  final List<BridgeProjectChoice> projectChoices;
-
-  const BridgeHandoffOption({
-    required this.environmentId,
-    required this.label,
-    this.projectId,
-    this.reason,
-    required this.projectSelectionRequired,
-    required this.projectChoices,
-  });
-
-  @override
-  int get hashCode =>
-      environmentId.hashCode ^
-      label.hashCode ^
-      projectId.hashCode ^
-      reason.hashCode ^
-      projectSelectionRequired.hashCode ^
-      projectChoices.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeHandoffOption &&
-          runtimeType == other.runtimeType &&
-          environmentId == other.environmentId &&
-          label == other.label &&
-          projectId == other.projectId &&
-          reason == other.reason &&
-          projectSelectionRequired == other.projectSelectionRequired &&
-          projectChoices == other.projectChoices;
-}
-
 enum BridgeHandoffState { pending, departing, departed, failed }
-
-class BridgeHostProject {
-  final String root;
-  final String title;
-  final String? remoteUrl;
-
-  const BridgeHostProject({
-    required this.root,
-    required this.title,
-    this.remoteUrl,
-  });
-
-  @override
-  int get hashCode => root.hashCode ^ title.hashCode ^ remoteUrl.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeHostProject &&
-          runtimeType == other.runtimeType &&
-          root == other.root &&
-          title == other.title &&
-          remoteUrl == other.remoteUrl;
-}
-
-class BridgeProjectChoice {
-  final String id;
-  final String title;
-  final String workspaceRoot;
-
-  const BridgeProjectChoice({
-    required this.id,
-    required this.title,
-    required this.workspaceRoot,
-  });
-
-  @override
-  int get hashCode => id.hashCode ^ title.hashCode ^ workspaceRoot.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeProjectChoice &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          title == other.title &&
-          workspaceRoot == other.workspaceRoot;
-}
-
-class BridgeUnfinishedMove {
-  final String thread;
-  final String environment;
-  final String label;
-  final String arrivedAs;
-  final String? agent;
-  final bool limited;
-  final String reason;
-  final bool trying;
-
-  const BridgeUnfinishedMove({
-    required this.thread,
-    required this.environment,
-    required this.label,
-    required this.arrivedAs,
-    this.agent,
-    required this.limited,
-    required this.reason,
-    required this.trying,
-  });
-
-  @override
-  int get hashCode =>
-      thread.hashCode ^
-      environment.hashCode ^
-      label.hashCode ^
-      arrivedAs.hashCode ^
-      agent.hashCode ^
-      limited.hashCode ^
-      reason.hashCode ^
-      trying.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeUnfinishedMove &&
-          runtimeType == other.runtimeType &&
-          thread == other.thread &&
-          environment == other.environment &&
-          label == other.label &&
-          arrivedAs == other.arrivedAs &&
-          agent == other.agent &&
-          limited == other.limited &&
-          reason == other.reason &&
-          trying == other.trying;
-}

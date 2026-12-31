@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_library.dart';
@@ -27,14 +28,14 @@ export default function View() {
 }
 """;
 
-String _appCode(List<BridgeAppAction> actions, List<String> connections) =>
+String _appCode(List<AppAction> actions, List<String> connections) =>
     """
 import { action, app, connection } from "liquid:app";
 
 export default app({
   connections: { ${connections.map((alias) => '$alias: connection()').join(', ')} },
   actions: {
-${[for (final BridgeAppAction(:name, :description) in actions) '    $name: action({ description: "$description", args: {} }, () => {}),'].join('\n')}
+${[for (final AppAction(:name, :description) in actions) '    $name: action({ description: "$description", args: {} }, () => {}),'].join('\n')}
   },
 });
 """;
@@ -141,7 +142,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     String page,
     String name, {
     String? after,
-    List<BridgeAppAction> actions = const [],
+    List<AppAction> actions = const [],
     List<String> connections = const [],
     String? code,
     String? ui,
@@ -235,7 +236,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     expect(shown, findsWidgets);
   }
 
-  List<BridgeAppEntry> get apps => ask(.apps).apps;
+  List<AppEntry> get apps => ask(.apps).apps;
 
   List<BridgePage> pagesOf(String area) => ask(.pages, area: area).pages;
 

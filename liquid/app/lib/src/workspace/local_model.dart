@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/automation.dart';
 import '../rust/api/local_model.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart';
 
@@ -62,7 +63,7 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
 
   BridgeLocalModel? _model;
   List<BridgeWaiting> _waiting = const [];
-  List<BridgeOpenRow> _open = const [];
+  List<OpenRow> _open = const [];
   final _counted = <String, ({int done, int total})>{};
   final _settling = <String>{};
   Timer? _collect;

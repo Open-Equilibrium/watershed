@@ -4,7 +4,6 @@ import '../rust/third_party/meta_harness_core.dart';
 import 'backend.dart';
 import 'reads.dart';
 import 'turn_scope.dart';
-import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 
@@ -23,7 +22,7 @@ class DiffState({
   final incomplete = ValueNotifier(false);
   final changesProblem = ValueNotifier<({String title, String text})?>(null);
   final baseRef = ValueNotifier<String?>(null);
-  final repository = ValueNotifier<BridgeRepository?>(null);
+  final repository = ValueNotifier<Repository?>(null);
   final reading = ValueNotifier(false);
   final commits = ValueNotifier<BranchCommits?>(null);
   final commitsAt = ValueNotifier<String?>(null);
@@ -42,6 +41,6 @@ class DiffState({
   }
 
   ({GitBackend git, BridgeDiffSource source})? shownGit;
-  BridgeRepository? shownRepository;
+  Repository? shownRepository;
   int requests = 0;
 }

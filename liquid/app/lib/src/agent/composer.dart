@@ -15,7 +15,7 @@ import '../pasted_keys/pasted_keys.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/assistant_citation.dart';
 import '../session/composer_drafts.dart';
 import '../session/agents_state.dart' show AgentsState;
@@ -265,7 +265,7 @@ class _ComposerState() extends State<Composer> with Listening {
     return .handled;
   }
 
-  BridgePromptSuggestion? get _suggestion =>
+  PromptSuggestion? get _suggestion =>
       _plainDraft && !widget.state.agents.composing.value
       ? _next.suggestion
       : null;

@@ -1,5 +1,6 @@
+use liquid_core::{AddressKind, FieldKind};
+
 use super::automation::BridgeWorker;
-use super::database::{BridgeAddressKind, BridgeFieldKind};
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
 use crate::given::{each_given, given};
@@ -39,8 +40,8 @@ pub struct BridgeLanding {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeOfferedField {
     pub name: String,
-    pub kind: BridgeFieldKind,
-    pub address: Option<BridgeAddressKind>,
+    pub kind: FieldKind,
+    pub address: Option<AddressKind>,
     pub shown: String,
     pub filled: i64,
     pub how: BridgeFieldMove,

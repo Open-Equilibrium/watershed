@@ -26,7 +26,7 @@ fn count(what: usize) {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileEntry {
+pub struct SourceFileEntry {
     pub name: String,
     pub folder: bool,
     pub size: u64,
@@ -342,7 +342,7 @@ fn within(root: &Path, inside: &str) -> Result<PathBuf, Error> {
     Ok(path)
 }
 
-pub fn list_source(root: &Path, inside: &str) -> Result<Vec<FileEntry>, Error> {
+pub fn list_source(root: &Path, inside: &str) -> Result<Vec<SourceFileEntry>, Error> {
     let folder = within(root, inside)?;
     let mut listed = Vec::new();
     for item in std::fs::read_dir(&folder).map_err(missing)? {
@@ -354,7 +354,7 @@ pub fn list_source(root: &Path, inside: &str) -> Result<Vec<FileEntry>, Error> {
         let Ok(metadata) = item.metadata() else {
             continue;
         };
-        listed.push(FileEntry {
+        listed.push(SourceFileEntry {
             folder: metadata.is_dir(),
             size: if metadata.is_dir() { 0 } else { metadata.len() },
             modified: modified(&metadata),

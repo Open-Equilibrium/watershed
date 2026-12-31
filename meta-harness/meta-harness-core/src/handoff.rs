@@ -67,12 +67,12 @@ pub struct HandoffOption {
     #[serde(default)]
     pub project_selection_required: bool,
     #[serde(default)]
-    pub project_choices: Vec<ProjectChoice>,
+    pub project_choices: Vec<HandoffProject>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct ProjectChoice {
+pub struct HandoffProject {
     pub id: String,
     pub title: String,
     pub workspace_root: String,

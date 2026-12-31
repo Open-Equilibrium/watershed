@@ -1,20 +1,43 @@
+use liquid_core::shared_types::*;
 use meta_harness_core::shared_types::*;
 
 use super::as_is;
 
 as_is! {
-    AgentChangeOutcome, ArrivedChoice, ArtifactPage, BranchCommit, BranchCommits, BranchNamingMode, BranchPullRequest, CategoryCost,
-    DefaultMergeMethod, ElsewhereStanding, ExternalUsage, FileEntry, FilterTest, ForceStop, ForceStopEnd, GitAction,
-    GitHubRepository, GitHubRepositoryLookup, InstallPhase, IssueComment, IssueEdit, IssueEvent,
-    IssueLinkedPullRequest, IssueRef, IssueScope, IssueSummary, IssueThread, IssueTracker, KeepWhen,
-    LimitSource, LimitSourceKind, LimitsAccount, LineCount, LinkedIssue, LinkedPullRequest,
-    ModelLabel, PressureKind, PressureWarning, ProjectFileStatus,
-    ProjectScriptConfig, ProviderInstall, ProviderLabel, ProviderUpdate, PullRequestAbilities,
-    PullRequestActivity, PullRequestArtifact, PullRequestArtifacts, PullRequestAt, PullRequestCheck,
-    PullRequestEdit, PullRequestKey, PullRequestLabel, PullRequestStack, PullRequestSummary,
-    Reaction, ReadProblem, ResetCreditOption, ResetCreditUse, ResetCredits, ResolvedPullRequest,
-    ReviewVerdict, SavedLimitSource, SetupNeed, SetupOffer, SnoozeDay, StackLayer, TaskDestination,
-    TaskProject, ThreadComment, TimelineEvent, TokenSplit, UpdateState, UsageBucket, UsagePeriod,
-    UsageRead, WebhookDelivery, WebhookFilter, WorkflowProblem, WorkflowRunSummary,
-    WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules, WritingMode,
+    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, AgentChangeKind,
+    AgentChangeOutcome, ArrivedChoice, ArtifactPage, AttachmentKind, BackgroundKind, BackgroundTask,
+    BranchCommit, BranchCommits, BranchNamingMode, BranchPullRequest, BrokenAccount, CategoryCost,
+    ChangeDirection, ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContentMatch,
+    ContentSearch, ContextWindow, DefaultMergeMethod, Delivery, EarlierTurns, ElsewhereStanding,
+    ExternalUsage, FileAsset, FileChange, FileContents, FileEntry, FileListing, FileOperation,
+    FileShell, FilterTest, ForceStop, ForceStopEnd, GitAction, GitHubAccountHost, GitHubRepository,
+    GitHubRepositoryLookup, HandoffOption, HandoffProject, HandoffRequest, HostProject,
+    HostResources, InstallPhase, InstructionOrigin, IssueComment, IssueEdit, IssueEvent,
+    IssueLinkedPullRequest, IssueRef, IssueScope, IssueSummary, IssueThread, IssueTracker, ItemKind,
+    KeepWhen, LimitSource, LimitSourceKind, LimitsAccount, LineCount, Lineage, LineageGroup,
+    LineageRelation, LineageRow, LinkedIssue, LinkedPullRequest, LinkedThreadProblem, LocalServer,
+    MatchSpan, McpSignIn, MediaSize, MissingRoutines, ModelLabel, Pace, PastedBack, Placement,
+    PressureKind, PressureWarning, ProjectFileStatus, ProjectScript, ProjectScriptConfig,
+    PromptSuggestion, ProviderInstall, ProviderLabel, ProviderProblem, ProviderStatus,
+    ProviderStatusKey, ProviderUpdate, PullRequestAbilities, PullRequestActivity,
+    PullRequestArtifact, PullRequestArtifacts, PullRequestAt, PullRequestCheck, PullRequestEdit,
+    PullRequestKey, PullRequestLabel, PullRequestStack, PullRequestState, PullRequestSummary,
+    Reaction, ReadProblem, RemoteOpenTarget, Repository, ResetCreditOption, ResetCreditUse,
+    ResetCredits, ResolvedPullRequest, Revertible, ReviewVerdict, RunPhase, SavedLimitSource,
+    ScheduleKind, SetupNeed, SetupOffer, SetupPhase, SetupScript, SetupStage, SetupStageKind,
+    SetupStatus, SignInMethod, SignInPhase, Signals, SnoozeDay, StackLayer, SubagentAsk,
+    SubagentRow, SubagentState, TaskDestination, TaskProject, ThreadComment, ThreadFailure,
+    ThreadPullRequest, ThreadState, TimelineEvent, TokenSplit, TokenUsage, ToolAction, ToolApproval,
+    TurnStatus, UnfinishedMove, UnusedHome, UpdateState, UsageAccessRequest, UsageBucket,
+    UsageLimits, UsagePeriod, UsageRead, UsageWindow, WebhookDelivery, WebhookFilter,
+    WebhookSettings, WebhookSignature, WorkflowProblem, WorkflowRunSummary, WorkflowStepEntry,
+    WorkflowWrite, WorktreeSetup, WorktreeSubmodules, WritingMode,
+}
+
+as_is! {
+    AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CapabilityFolder, ChartKind,
+    ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
+    DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkedAgentHost,
+    LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow, OutsideState, Pen, RowTurn,
+    SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
 }

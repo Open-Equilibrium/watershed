@@ -4,13 +4,14 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'section.dart';
 import 'workspace.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 String markdownOf({required List<BridgeParagraph> paragraphs}) =>
     RustLib.instance.api.crateApiMarkdownMarkdownOf(paragraphs: paragraphs);
@@ -33,7 +34,7 @@ abstract class BridgeGrowingMarkdown implements RustOpaqueInterface {
 }
 
 class BridgeExport {
-  final List<BridgeMarkdownFile> files;
+  final List<MarkdownFile> files;
   final List<BridgeLeftOut> leftOut;
 
   const BridgeExport({required this.files, required this.leftOut});
@@ -66,24 +67,6 @@ class BridgeLeftOut {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           name == other.name;
-}
-
-class BridgeMarkdownFile {
-  final String path;
-  final String text;
-
-  const BridgeMarkdownFile({required this.path, required this.text});
-
-  @override
-  int get hashCode => path.hashCode ^ text.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeMarkdownFile &&
-          runtimeType == other.runtimeType &&
-          path == other.path &&
-          text == other.text;
 }
 
 class BridgeMarkdownPatch {

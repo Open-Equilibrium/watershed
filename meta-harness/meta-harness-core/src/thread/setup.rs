@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use super::Thread;
 use super::record::run_at;
+use crate::shown::{ShownLines, ShownName};
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -9,12 +10,12 @@ pub struct WorktreeSetup {
     pub phase: SetupPhase,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
-    pub branch: Option<String>,
-    pub base: Option<String>,
-    pub worktree: Option<String>,
+    pub branch: Option<ShownName>,
+    pub base: Option<ShownName>,
+    pub worktree: Option<ShownName>,
     pub script: Option<SetupScript>,
     pub stages: Vec<SetupStage>,
-    pub error: Option<String>,
+    pub error: Option<ShownLines>,
     pub handed_off: bool,
 }
 
@@ -29,8 +30,8 @@ pub enum SetupPhase {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct SetupScript {
-    pub name: String,
-    pub command: String,
+    pub name: ShownName,
+    pub command: ShownLines,
     #[serde(alias = "terminalId")]
     pub terminal: String,
 }
@@ -42,8 +43,8 @@ pub struct SetupStage {
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
     pub percent: Option<u32>,
-    pub detail: Option<String>,
-    pub tail: Vec<String>,
+    pub detail: Option<ShownName>,
+    pub tail: Vec<ShownName>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

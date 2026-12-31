@@ -2,8 +2,8 @@ use std::cell::{Cell, RefCell};
 
 use super::Dir;
 use crate::config::{
-    Action, Block, BlockKind, Blocks, Change, Difference, Direction, Follows, McpServer, Proposed,
-    diff_blocks,
+    Action, Block, BlockKind, Blocks, Change, ChangeDirection, Difference, Follows, McpServer,
+    Proposed, diff_blocks,
 };
 use crate::store::Store;
 
@@ -393,7 +393,7 @@ fn a_failed_rollback_leaves_the_homes_unreconciled_until_an_approval_writes_them
 
 #[test]
 fn a_diff_names_each_change_with_its_direction_and_identical_blocks_need_none() {
-    use Direction::*;
+    use ChangeDirection::*;
     let blocks = |changes: Vec<Change>| {
         let mut blocks = Blocks::default();
         for change in changes {

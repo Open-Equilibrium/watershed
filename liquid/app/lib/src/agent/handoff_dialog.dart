@@ -7,7 +7,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/api/handoff.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/handoff_model.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -17,7 +17,7 @@ import '../theme/tokens.g.dart';
 Future<void> handoffOpenThread(
   BuildContext context,
   SessionState state, {
-  BridgeHandoffRequest? request,
+  HandoffRequest? request,
 }) async {
   final listed = state.thread.listed;
   if (listed == null) return;
@@ -35,7 +35,7 @@ Future<void> handoffSession(
   SessionState state,
   HostThread listed, {
   required String Function(String? address) nameOf,
-  BridgeHandoffRequest? request,
+  HandoffRequest? request,
 }) async {
   final model = HandoffModel(
     source: listed.host,
@@ -228,7 +228,7 @@ class const _MachineRow({
 
 class const _Projects({
   required final HandoffModel model,
-  required final BridgeHandoffOption selected,
+  required final HandoffOption selected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

@@ -48,8 +48,8 @@ final _triage = scheduledTaskOf(
   schedule: _onWebhook,
   delivery: null,
   setup: _setup(),
-  webhook: const BridgeWebhookSettings(
-    signature: BridgeWebhookSignature(
+  webhook: const WebhookSettings(
+    signature: WebhookSignature(
       header: 'x-hub-signature-256',
       encoding: 'hex',
       prefix: 'sha256=',
@@ -545,7 +545,7 @@ void main() {
         schedule: _onWebhook,
         delivery: null,
         setup: _setup(),
-        webhook: const BridgeWebhookSettings(filters: [names]),
+        webhook: const WebhookSettings(filters: [names]),
       ),
     ]);
     await choose(tester, 'Triage', 'Edit');
@@ -612,7 +612,7 @@ void main() {
       final BridgeSignatureEdit(:check, :secret) = task.signature!;
       expect(
         check,
-        const BridgeWebhookSignature(
+        const WebhookSignature(
           header: 'x-hub-signature-256',
           encoding: 'hex',
           prefix: 'sha256=',
@@ -631,7 +631,7 @@ void main() {
 
   testWidgets('a set signing secret is replaced only by a new one, and a save '
       'that ends the check asks first', (tester) async {
-    const signature = BridgeWebhookSignature(
+    const signature = WebhookSignature(
       header: 'x-signature',
       encoding: 'hex',
       prefix: '',
@@ -643,7 +643,7 @@ void main() {
         schedule: _onWebhook,
         delivery: null,
         setup: _setup(),
-        webhook: const BridgeWebhookSettings(signature: signature, filters: []),
+        webhook: const WebhookSettings(signature: signature, filters: []),
       ),
     ]);
     Future<void> save(void Function() expected) async {
@@ -691,7 +691,7 @@ void main() {
     );
     expect(
       (byKind.schedule!.kind, byKind.signature),
-      (BridgeScheduleKind.interval, null),
+      (ScheduleKind.interval, null),
     );
   });
 
@@ -719,7 +719,7 @@ void main() {
     expect(mac.taskEdits, hasLength(1));
     await tap(tester, find.text('Save'));
     await tap(tester, find.text('Change schedule'));
-    expect(mac.taskEdits.last.schedule!.kind, BridgeScheduleKind.interval);
+    expect(mac.taskEdits.last.schedule!.kind, ScheduleKind.interval);
   });
 
   testWidgets('the deliveries of a webhook task say what became of each '

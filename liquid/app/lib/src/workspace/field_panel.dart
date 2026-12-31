@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/database.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 
 enum ShownKind(
   final String label,
   final IconData icon,
-  final BridgeFieldKind kind, [
-  final BridgeAddressKind? address,
+  final FieldKind kind, [
+  final AddressKind? address,
 ]) {
   text('Text', LucideIcons.text, .text),
   number('Number', LucideIcons.hash, .number),
@@ -26,10 +27,8 @@ enum ShownKind(
   agent('Agent', LucideIcons.bot, .agent),
   id('ID', LucideIcons.barcode, .id);
 
-  static ShownKind of(BridgeFieldKind kind, [BridgeAddressKind? address]) =>
-      values.firstWhere(
-        (shown) => shown.kind == kind && shown.address == address,
-      );
+  static ShownKind of(FieldKind kind, [AddressKind? address]) => values
+      .firstWhere((shown) => shown.kind == kind && shown.address == address);
 
   static final addable = [
     for (final kind in values)

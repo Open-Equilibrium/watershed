@@ -1,10 +1,6 @@
-use super::media::BridgeMedia;
+use liquid_core::{DrawingStyle, Pen};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeDrawingStyle {
-    HandDrawn,
-    Clean,
-}
+use super::media::BridgeMedia;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeElementKind {
@@ -13,14 +9,6 @@ pub enum BridgeElementKind {
     Text,
     Note,
     Image,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgePen {
-    Ball,
-    Fountain,
-    Brush,
-    Highlighter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +45,7 @@ pub struct BridgeElement {
     pub color: String,
     pub width: i64,
     pub doc_page: i64,
-    pub pen: BridgePen,
+    pub pen: Pen,
     pub points: Vec<u8>,
     pub shape: BridgeShape,
     pub seed: i64,
@@ -93,6 +81,6 @@ pub struct BridgeDrawingEdit {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeDrawing {
-    pub style: BridgeDrawingStyle,
+    pub style: DrawingStyle,
     pub elements: Vec<BridgeElement>,
 }

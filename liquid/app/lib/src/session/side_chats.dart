@@ -80,7 +80,7 @@ extension SideChatActions on ThreadSession {
   bool _isParent(String id) =>
       lineage.value?.rows.any(
         (row) =>
-            row.threadId == id &&
+            row.thread == id &&
             (row.relation == .parentAgent || row.relation == .parentThread),
       ) ??
       false;

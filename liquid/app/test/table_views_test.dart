@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
-import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart';
 
 import 'core_kit.dart';
@@ -111,7 +111,7 @@ void main() {
         .addLine,
         page: kit.page,
         block: left.block,
-        lineSetup: BridgeLineSetup(
+        lineSetup: LineSetup(
           label: 'Spent',
           formula: 'SUM({$table.${kit.id('amount')}})',
           style: .plain,

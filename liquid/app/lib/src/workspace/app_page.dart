@@ -11,6 +11,7 @@ import '../diff/stacked_diff.dart';
 import '../rust/api/diff_lines.dart';
 import '../rust/api/events.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -45,8 +46,8 @@ class _AppPageState() extends State<AppPage> {
   late var _part = widget.review ? _Part.code : _Part.app;
   BridgeApp? _summary;
 
-  BridgeAppEntry get _entry =>
-      BridgeAppEntry(id: widget.block, page: widget.page, name: widget.title);
+  AppEntry get _entry =>
+      AppEntry(id: widget.block, page: widget.page, name: widget.title);
 
   @override
   void initState() {

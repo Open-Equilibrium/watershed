@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use crate::source_repository::Repository;
+use crate::source_repository::SourceRepository;
 use crate::source_tab::{SourceFilter, SourceList};
 
 type Terms = &'static [(&'static str, &'static str)];
@@ -86,13 +86,13 @@ fn term(list: SourceList, filter: &SourceFilter) -> Option<String> {
 }
 
 pub fn github_view(
-    repository: &Repository,
+    repository: &SourceRepository,
     list: SourceList,
     filters: &[SourceFilter],
 ) -> GithubView {
     let found: Vec<Option<String>> = filters.iter().map(|filter| term(list, filter)).collect();
     let partly = found.contains(&None);
-    let Repository { owner, name } = repository;
+    let SourceRepository { owner, name } = repository;
     let base = format!("https://github.com/{owner}/{name}");
     let (page, kind) = match list {
         SourceList::PullRequests => ("pulls", "is:pr"),

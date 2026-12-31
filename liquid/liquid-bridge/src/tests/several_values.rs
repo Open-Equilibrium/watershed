@@ -1,10 +1,10 @@
+use liquid_core::FieldKind;
+
 use super::automation::{step, when};
 use super::several_rows::every;
 use super::space::{Space, cell, filter, mutation, query, written};
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
-use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeMatch,
-};
+use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFilter, BridgeMatch};
 use crate::api::several_rows::BridgeGroupsShown;
 
 struct Labelled {
@@ -25,7 +25,7 @@ fn these(options: &[&String]) -> BridgeCell {
 fn labelled(name: &str) -> Labelled {
     let space = Space::new(name);
     let table = space.table("Tickets");
-    let labels = space.field(&table, "Labels", BridgeFieldKind::Select);
+    let labels = space.field(&table, "Labels", FieldKind::Select);
     let options = ["Export", "Customer", "Safari"].map(|name| {
         let option = mutation!(AddOption, block = &table, field = &labels, text = name);
         space.make(option).option.unwrap()
@@ -108,14 +108,12 @@ fn a_select_field_takes_several_values_and_gives_each_back() {
     );
     let conversion = sheet.space.find(asked).conversion.unwrap();
     assert_eq!((conversion.values, conversion.fitting), (2, 1));
-    let tags = sheet
-        .space
-        .field(&sheet.table, "Tags", BridgeFieldKind::Text);
+    let tags = sheet.space.field(&sheet.table, "Tags", FieldKind::Text);
     sheet.space.make(mutation!(
         SetFieldKind,
         block = &sheet.table,
         field = &tags,
-        field_kind = BridgeFieldKind::Select,
+        field_kind = FieldKind::Select,
         on = true
     ));
     let database = sheet.space.find(query!(Database, block = &sheet.table));

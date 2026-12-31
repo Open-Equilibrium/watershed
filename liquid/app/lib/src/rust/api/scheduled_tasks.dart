@@ -12,41 +12,17 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'session.dart';
 
 // These functions are ignored because they are not marked as `pub`: `change_task`, `enters_secret`, `filters`, `into_core`, `into_core`, `to_core`, `to_core`, `to_core`, `told_if_lost`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 String taskUnavailable() =>
     RustLib.instance.api.crateApiScheduledTasksTaskUnavailable();
-
-class BridgeMissingRoutines {
-  final String agent;
-  final String title;
-  final bool unfinished;
-
-  const BridgeMissingRoutines({
-    required this.agent,
-    required this.title,
-    required this.unfinished,
-  });
-
-  @override
-  int get hashCode => agent.hashCode ^ title.hashCode ^ unfinished.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeMissingRoutines &&
-          runtimeType == other.runtimeType &&
-          agent == other.agent &&
-          title == other.title &&
-          unfinished == other.unfinished;
-}
 
 class BridgeNewTask {
   final String id;
   final String title;
   final String prompt;
   final BridgeSchedule schedule;
-  final BridgeDelivery delivery;
+  final Delivery delivery;
   final List<WebhookFilter> filters;
   final BridgeSignatureEdit? signature;
   final BridgeTaskSetup setup;
@@ -94,7 +70,7 @@ class BridgeScheduledTask {
   final String? thread;
   final String? failure;
   final BridgeTaskSetup? setup;
-  final BridgeWebhookSettings? webhook;
+  final WebhookSettings? webhook;
 
   const BridgeScheduledTask({
     required this.automation,
@@ -129,7 +105,7 @@ class BridgeScheduledTask {
 
 class BridgeScheduledTasks {
   final List<BridgeScheduledTask> tasks;
-  final List<BridgeMissingRoutines> mayMiss;
+  final List<MissingRoutines> mayMiss;
 
   const BridgeScheduledTasks({required this.tasks, required this.mayMiss});
 
@@ -146,7 +122,7 @@ class BridgeScheduledTasks {
 }
 
 class BridgeSignatureEdit {
-  final BridgeWebhookSignature? check;
+  final WebhookSignature? check;
   final BridgeSecretValue? secret;
 
   const BridgeSignatureEdit({this.check, this.secret});
@@ -167,7 +143,7 @@ class BridgeTaskEdit {
   final String? title;
   final String? prompt;
   final BridgeSchedule? schedule;
-  final BridgeDelivery? delivery;
+  final Delivery? delivery;
   final List<WebhookFilter>? filters;
   final BridgeSignatureEdit? signature;
   final String? project;
@@ -332,46 +308,4 @@ class BridgeWebhookRequest {
           body == other.body &&
           truncated == other.truncated &&
           prompt == other.prompt;
-}
-
-class BridgeWebhookSettings {
-  final BridgeWebhookSignature? signature;
-  final List<WebhookFilter> filters;
-
-  const BridgeWebhookSettings({this.signature, required this.filters});
-
-  @override
-  int get hashCode => signature.hashCode ^ filters.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeWebhookSettings &&
-          runtimeType == other.runtimeType &&
-          signature == other.signature &&
-          filters == other.filters;
-}
-
-class BridgeWebhookSignature {
-  final String header;
-  final String encoding;
-  final String prefix;
-
-  const BridgeWebhookSignature({
-    required this.header,
-    required this.encoding,
-    required this.prefix,
-  });
-
-  @override
-  int get hashCode => header.hashCode ^ encoding.hashCode ^ prefix.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeWebhookSignature &&
-          runtimeType == other.runtimeType &&
-          header == other.header &&
-          encoding == other.encoding &&
-          prefix == other.prefix;
 }

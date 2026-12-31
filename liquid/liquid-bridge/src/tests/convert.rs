@@ -1,31 +1,28 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
-    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, DiffFile,
-    DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention, GuideExcerpt,
-    GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId,
-    ItemKind, ItemStatus, LineCount, McpSignIn, ModelChoice, ModelUsage, OptionValue,
-    PendingRequest, PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestLabel, Question, Reaction, Request, RequestId, ReviewGuide,
-    ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase,
-    SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep,
-    ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
-    ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, Usage, WorktreeSetup,
+    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, ContextWindow,
+    DiffFile, DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention,
+    GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender,
+    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, LinkedThreadProblem, McpSignIn,
+    ModelChoice, ModelUsage, OptionValue, PendingRequest, PromptSuggestion, PullRequestArtifact,
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestLabel, Question, Reaction,
+    Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField,
+    SecretRequest, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics,
+    StepStatus, TaskStep, ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent,
+    TokenUsage, ToolAction, ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, WorktreeSetup,
 };
 
 use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::events::{
-    BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender,
-    BridgeItem, BridgeItemKind, BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest,
-    BridgeStepStatus, BridgeTaskStep,
+    BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender, BridgeItem,
+    BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest, BridgeStepStatus, BridgeTaskStep,
 };
-use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
     BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineSide, BridgePullRequestFile,
     BridgeReviewPosition,
 };
 use crate::api::session::BridgeSecretValue;
-use crate::api::thread::{BridgeContext, BridgeStatistics};
-use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
+use crate::api::thread::BridgeStatistics;
 use crate::convert;
 
 fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
@@ -99,13 +96,13 @@ fn a_task_list_crosses_with_its_steps_and_each_change_of_them() {
 
     let first = tasks([StepStatus::Running, StepStatus::Pending]);
     let first = started(ItemKind::TaskList, first);
-    assert_eq!(first.kind, BridgeItemKind::TaskList);
+    assert_eq!(first.kind, ItemKind::TaskList);
     assert_eq!(
         first.steps,
         shown([BridgeStepStatus::Running, BridgeStepStatus::Pending])
     );
     let next = updated(tasks([StepStatus::Completed, StepStatus::Running]));
-    assert_eq!((next.id, next.kind), (4, BridgeItemKind::TaskList));
+    assert_eq!((next.id, next.kind), (4, ItemKind::TaskList));
     assert_eq!(
         next.steps,
         shown([BridgeStepStatus::Completed, BridgeStepStatus::Running])
@@ -250,7 +247,7 @@ fn a_secret_request_crosses_with_its_fields_and_hidden_characters_written_out() 
 #[test]
 fn statistics_cross_as_totals_and_the_context_window_as_reported() {
     let model = |input, output| ModelUsage {
-        usage: Usage {
+        usage: TokenUsage {
             input,
             output,
             cache_read: 7,
@@ -291,18 +288,12 @@ fn statistics_cross_as_totals_and_the_context_window_as_reported() {
         }
     );
 
-    assert_eq!(
-        convert::context(Context {
-            tokens: Some(10),
-            window: 100,
-            compacts_at: Some(80),
-        }),
-        BridgeContext {
-            tokens: Some(10),
-            window: 100,
-            compacts_at: Some(80),
-        }
-    );
+    let context = ContextWindow {
+        tokens: Some(10),
+        window: 100,
+        compacts_at: Some(80),
+    };
+    assert_wire!(context, Some(10_u64), 100_u64, Some(80_u64));
 }
 
 #[test]
@@ -353,7 +344,7 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
                 path: "a\u{200b}.txt".to_owned(),
                 previous_path: None,
                 shown: "a<U+200B>.txt".to_owned(),
-                status: BridgeChangeStatus::Modified,
+                status: FileChange::Modified,
                 added: 2,
                 removed: 1,
             }],
@@ -380,17 +371,11 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
 
 #[test]
 fn a_file_asset_crosses_with_its_type_and_its_bytes_unchanged() {
-    let asset = convert::file_asset(FileAsset {
+    let asset = FileAsset {
         mime_type: "image/png".to_owned(),
         bytes: vec![137, 80, 78, 71],
-    });
-    assert_eq!(
-        asset,
-        BridgeFileAsset {
-            mime_type: "image/png".to_owned(),
-            bytes: vec![137, 80, 78, 71],
-        }
-    );
+    };
+    assert_wire!(asset, "image/png".to_owned(), vec![137_u8, 80, 78, 71]);
 }
 
 #[test]
@@ -416,7 +401,7 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
                 path: "src/\u{202e}a.rs".to_owned(),
                 previous_path: None,
                 shown: "src/<U+202E>a.rs".to_owned(),
-                status: BridgeChangeStatus::Added,
+                status: FileChange::Added,
                 added: 2,
                 removed: 1,
             },
@@ -740,8 +725,8 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     );
     let used = edit.used.expect("what the step did");
     assert_eq!(edit.at_ms, Some(7));
-    assert_eq!(used.action, BridgeToolAction::Edit);
-    assert_eq!(used.operation, Some(BridgeFileOperation::Create));
+    assert_eq!(used.action, ToolAction::Edit);
+    assert_eq!(used.operation, Some(FileOperation::Create));
     assert_eq!(used.files, ["a<U+202E>.rs"]);
     assert_eq!(used.program.as_deref(), Some("cargo<U+200B>"));
     assert_eq!(used.tool.as_deref(), Some("open<U+2066>"));
@@ -765,7 +750,7 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     )
     .event
     .expect("what happened");
-    assert_eq!(compacted.kind, BridgeChatEventKind::Compaction);
+    assert_eq!(compacted.kind, ChatEventKind::Compaction);
     assert_eq!(
         (compacted.tokens_before, compacted.tokens_after),
         (Some(900), Some(90))
@@ -807,23 +792,23 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
             request: RequestId("req-5".to_owned()),
         },
     );
-    assert_eq!(approval.kind, BridgeItemKind::ApprovalRequest);
+    assert_eq!(approval.kind, ItemKind::ApprovalRequest);
     assert_eq!(approval.request_id.as_deref(), Some("req-5"));
     let notice = started(
         ItemKind::SystemNotice,
         ItemDetail::Notice {
             warning: true,
             sign_in: Some(McpSignIn {
-                server: "lin\u{202E}ear".to_owned(),
+                server: "lin\u{202E}ear".into(),
                 requested: true,
                 at_ms: Some(7),
             }),
         },
     );
-    assert_eq!(notice.kind, BridgeItemKind::SystemNotice);
+    assert_eq!(notice.kind, ItemKind::SystemNotice);
     assert!(notice.warning);
     let sign_in = notice.mcp_sign_in.expect("a sign-in");
-    assert_eq!(sign_in.server, "lin<U+202E>ear");
+    assert_eq!(sign_in.server.spelled(), "lin<U+202E>ear");
     assert!(sign_in.requested);
     assert_eq!(sign_in.at_ms, Some(7));
     let message = started(
@@ -893,7 +878,7 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
     let activity = ThreadActivity {
         suggestion: Some(PromptSuggestion {
             run: "r".to_owned(),
-            text: "Run\nit\u{202E}".to_owned(),
+            text: "Run\nit\u{202E}".into(),
         }),
         compact_first: Some(CompactFirst {
             tokens: 210_000,
@@ -903,12 +888,12 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
             phase: SetupPhase::Failed,
             started_ms: Some(1),
             ended_ms: Some(2),
-            branch: Some("t3/a\u{200B}".to_owned()),
-            base: Some("main".to_owned()),
+            branch: Some("t3/a\u{200B}".into()),
+            base: Some("main".into()),
             worktree: None,
             script: Some(SetupScript {
-                name: "Install".to_owned(),
-                command: "npm ci".to_owned(),
+                name: "Install".into(),
+                command: "npm ci".into(),
                 terminal: "setup-1".to_owned(),
             }),
             stages: vec![SetupStage {
@@ -918,13 +903,13 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
                 ended_ms: None,
                 percent: Some(40),
                 detail: None,
-                tail: vec!["no\u{202E}".to_owned()],
+                tail: vec!["no\u{202E}".into()],
             }],
-            error: Some("Exit 1".to_owned()),
+            error: Some("Exit 1".into()),
             handed_off: true,
         }),
         failure: Some(ThreadFailure {
-            message: "No credit\u{202E}".to_owned(),
+            message: "No credit\u{202E}".into(),
             detail: None,
             source: "e@1".to_owned(),
         }),
@@ -938,13 +923,15 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
     )
     .activity
     .expect("the activity");
-    assert_eq!(shown.suggestion.unwrap().text, "Run\nit<U+202E>");
+    let suggestion = shown.suggestion.unwrap();
+    assert_eq!(suggestion.text.spelled(), "Run\nit<U+202E>");
     assert_eq!(shown.compact_first.unwrap().from_ms, 5);
-    assert_eq!(shown.failure.unwrap().message, "No credit<U+202E>");
+    let failure = shown.failure.unwrap();
+    assert_eq!(failure.message.spelled(), "No credit<U+202E>");
     let setup = shown.setup.unwrap();
-    assert_eq!(setup.branch.as_deref(), Some("t3/a<U+200B>"));
+    assert_eq!(setup.branch.unwrap().spelled(), "t3/a<U+200B>");
     assert_eq!(setup.script.unwrap().terminal, "setup-1");
-    assert_eq!(setup.stages[0].tail, ["no<U+202E>"]);
+    assert_eq!(setup.stages[0].tail[0].spelled(), "no<U+202E>");
     assert!(setup.handed_off);
 }
 
@@ -973,15 +960,15 @@ fn a_changed_file_shows_a_safe_name_and_is_asked_for_by_its_own() {
     assert!(!section.name.contains('\u{202e}') && !shown.shown.contains('\u{202e}'));
     assert_eq!(
         (shown.status, shown.added, shown.removed),
-        (BridgeChangeStatus::Renamed, 3, 1)
+        (FileChange::Renamed, 3, 1)
     );
     assert_eq!(convert::asked_file(shown.clone()), file);
 }
 
 #[test]
 fn a_linked_thread_crosses_with_its_names_and_failures_made_visible() {
-    use crate::api::linked_thread::{BridgeLinkedThreadFrame, BridgeLinkedThreadProblem};
-    use meta_harness_core::{LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem};
+    use crate::api::linked_thread::BridgeLinkedThreadFrame;
+    use meta_harness_core::{LinkedThreadFailure, LinkedThreadFrame};
     let crossed = crate::api::linked_thread::linked_frame;
     let title = crossed(LinkedThreadFrame::Title("Port\u{202e}o".to_owned()));
     assert!(!title.title.unwrap().contains('\u{202e}'));
@@ -993,7 +980,7 @@ fn a_linked_thread_crosses_with_its_names_and_failures_made_visible() {
     let failed = crossed(LinkedThreadFrame::Failure(Some(failure)))
         .failure
         .unwrap();
-    assert_eq!(failed.problem, BridgeLinkedThreadProblem::Expired);
+    assert_eq!(failed.problem, LinkedThreadProblem::Expired);
     assert!(!format!("{}{}", failed.label.unwrap(), failed.message).contains('\u{202e}'));
     assert_eq!(
         crossed(LinkedThreadFrame::Failure(None)),

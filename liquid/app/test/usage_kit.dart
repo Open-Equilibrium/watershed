@@ -1,4 +1,3 @@
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
@@ -80,7 +79,7 @@ BridgeUsageSummary summaryOf({
   int? pricedAt,
   bool pricesStale = false,
   bool sharing = false,
-  List<BridgeUsageAccessRequest> access = const [],
+  List<UsageAccessRequest> access = const [],
   String? accessProblem,
 }) => BridgeUsageSummary(
   readAtMs: readAt,
@@ -99,15 +98,12 @@ BridgeUsageSummary summaryOf({
   accessProblem: accessProblem,
 );
 
-BridgeUsageAccessRequest accessOf(
-  String driver, {
-  String? instance,
-  String? name,
-}) => BridgeUsageAccessRequest(
-  instance: instance ?? driver,
-  driver: driver,
-  name: name,
-);
+UsageAccessRequest accessOf(String driver, {String? instance, String? name}) =>
+    UsageAccessRequest(
+      instance: instance ?? driver,
+      driver: driver,
+      name: name,
+    );
 
 ResetCredits creditsOf({
   required int available,
@@ -128,7 +124,7 @@ BridgeProviderLimits limitsOf({
   String? email,
   String? plan,
   int? checkedAt,
-  List<BridgeUsageWindow> windows = const [],
+  List<UsageWindow> windows = const [],
   String? notice,
   bool quiet = false,
   ExternalUsage? external,
@@ -139,11 +135,7 @@ BridgeProviderLimits limitsOf({
 }) => BridgeProviderLimits(
   source: source,
   provider: name ?? instance,
-  limits: BridgeUsageLimits(
-    notice: notice,
-    needsAccess: false,
-    windows: windows,
-  ),
+  limits: UsageLimits(notice: notice, needsAccess: false, windows: windows),
   account: LimitsAccount(
     instance: instance,
     driver: driver,
