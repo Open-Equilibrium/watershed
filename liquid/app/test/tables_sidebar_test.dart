@@ -175,7 +175,7 @@ void main() {
     kit.core.gate = Completer<void>();
     kit.core.gatedKinds = {.createTable};
     await tap(tester, find.byTooltip('Add to Area').first);
-    await tap(tester, find.text('Table').last);
+    await tap(tester, find.text('New Table'));
     expectNone(find.textContaining('could not read the Workspace'));
     await letArrive(tester, kit.core.gate!);
     expect(kit.workspace.open.value?.table, kit.core.tables.single.id);

@@ -150,7 +150,7 @@ class _AreaHeadingState() extends State<AreaHeading> {
         ),
         MenuRow(
           icon: LucideIcons.table,
-          label: 'Table',
+          label: 'New Table',
           onTap: () => choose(
             () => adds.state.newTable(widget.area.id).catchError((_) {}),
           ),

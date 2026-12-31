@@ -36,7 +36,7 @@ extension on _AreaState {
 
     List<RowAction> additions() => [
       RowAction('Add a Page inside', () => _newPage(parent: id)),
-      RowAction('Table', () async {
+      RowAction('Add a Table inside', () async {
         final made = await state.apply(
           mutation(.addDatabaseBlock, page: drag.id, text: ''),
         );
