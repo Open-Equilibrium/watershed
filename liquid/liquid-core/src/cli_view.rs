@@ -41,6 +41,9 @@ pub(crate) fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
     let asked = Asked::of(pair, columns.map(|column| &column.field))?;
     let value = asked.value;
     let field = &column_named(plan, asked.name)?.field;
+    if let Some(filter) = asked.compared(&plan.database, field)? {
+        return Ok(filter);
+    }
     if let Some(moving) = moving(field, value) {
         let filter = fitting(&plan.database, field, Match::Moving(moving), value)?;
         return asked.turned(&plan.database, filter);
