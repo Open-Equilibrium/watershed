@@ -244,6 +244,18 @@ void main() {
     );
   });
 
+  testWidgets('the selected tab stays reachable when the window narrows', (
+    tester,
+  ) async {
+    await show(tester, ['Plan', 'Notes', 'Ideas', 'Later', 'Budget', 'Travel']);
+    for (final title in ['Notes', 'Ideas', 'Later', 'Budget', 'Travel']) {
+      await tap(tester, row(title), buttons: kMiddleMouseButton);
+    }
+    await tester.binding.setSurfaceSize(const Size(580, 850));
+    await tester.pumpAndSettle();
+    expectOne(tab('Travel').hitTestable());
+  });
+
   testWidgets('a plain click opens in the current tab; ⌘-click, a middle click '
       'and the menu open a tab of their own', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas', 'Later']);
