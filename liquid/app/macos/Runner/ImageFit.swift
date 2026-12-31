@@ -137,9 +137,32 @@ private func onWhite(_ image: CGImage) throws -> CGImage {
   return flat
 }
 
+func printJpeg(_ bytes: Data, width: Int, height: Int) throws -> Data {
+  guard (1...4000).contains(width), (1...4000).contains(height),
+    bytes.count == width * height * 4,
+    let source = CGDataProvider(data: bytes as CFData),
+    let image = CGImage(
+      width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+      provider: source, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+  else { throw ImageFitFailure.unreadable }
+  return try encode(image, as: .jpeg, quality: 0.88)
+}
+
 private let imageQueue = DispatchQueue(label: "liquid.image", qos: .userInitiated)
 
 func imageCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+  if call.method == "printJpeg", let args = call.arguments as? [String: Any],
+    let bytes = (args["bytes"] as? FlutterStandardTypedData)?.data,
+    let width = args["width"] as? Int, let height = args["height"] as? Int
+  {
+    imageQueue.async {
+      let jpeg = try? printJpeg(bytes, width: width, height: height)
+      DispatchQueue.main.async { result(jpeg.map { FlutterStandardTypedData(bytes: $0) }) }
+    }
+    return
+  }
   guard call.method == "fit" else { return result(FlutterMethodNotImplemented) }
   guard let arguments = call.arguments as? [String: Any],
     let bytes = (arguments["bytes"] as? FlutterStandardTypedData)?.data,

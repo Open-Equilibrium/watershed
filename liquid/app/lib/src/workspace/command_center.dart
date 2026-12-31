@@ -352,8 +352,8 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
         CommandItem(
           group: 'This Page',
           icon: LucideIcons.fileText,
-          label: 'Export as Markdown…',
-          run: () => exportMarkdown(context, _state, views.page),
+          label: 'Export…',
+          run: () => exportPage(context, _state, views.page),
         ),
       if (_sourceArea case final area?) ...[
         CommandItem(

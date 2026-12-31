@@ -95,3 +95,12 @@ Fitted fit_image(const std::string& data, bool resize, int edge, size_t limit) {
   }
   return {{}, false, "tooLarge"};
 }
+
+Fitted print_jpeg(const uint8_t* pixels, size_t size, int64_t width, int64_t height) {
+  if (width < 1 || height < 1 || width > 4000 || height > 4000 ||
+      size != static_cast<size_t>(width * height * 4))
+    return {};
+  g_autoptr(GdkPixbuf) image =
+      gdk_pixbuf_new_from_data(pixels, GDK_COLORSPACE_RGB, TRUE, 8, width, height, width * 4, nullptr, nullptr);
+  return encode(image, "88");
+}

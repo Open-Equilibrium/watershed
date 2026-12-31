@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../print_files.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
@@ -301,6 +302,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       await widget.state?.dispose(finished: true);
       await widget.workspace?.drain();
       await widget.workspace?.dispose();
+      await PrintFiles.current?.clear().catchError((Object _) {});
       return .exit;
     },
   );

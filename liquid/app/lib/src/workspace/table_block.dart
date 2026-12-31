@@ -151,6 +151,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     setup: () => _rowsSetup,
     report: _report,
     view: _overTables ? widget.view.id : null,
+    tables: widget.view.tables,
   );
   var _footerHovered = false;
   String? _formulaTotal;
@@ -439,6 +440,8 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _shownTab = _tab;
     widget.views.cellDrops[widget.view.id] = this;
     widget.views.blockRows[widget.view.id] = _viewRows;
+    widget.views.tableQueries[widget.view.id] = () =>
+        (tab: _tab, search: _rowsSetup.search, month: _month);
     _sideways
       ..addListener(_closeFieldMenu)
       ..addListener(_scrolled);
@@ -496,6 +499,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     if (widget.views.cellDrops[widget.view.id] == this) {
       widget.views.cellDrops.remove(widget.view.id);
       widget.views.blockRows.remove(widget.view.id);
+      widget.views.tableQueries.remove(widget.view.id);
     }
     _pageScroll?.removeListener(_moved);
     unawaited(_followed?.cancel());

@@ -62,17 +62,24 @@ void fit(GTask* task, gpointer source, gpointer, GCancellable*) {
   static GMutex mutex;
   g_autoptr(GMutexLocker) lock = g_mutex_locker_new(&mutex);
   auto args = fl_method_call_get_args(FL_METHOD_CALL(source));
-  auto result = fit_image(binary(fl_value_lookup_string(args, "bytes")),
-                          fl_value_get_bool(fl_value_lookup_string(args, "resize")),
-                          fl_value_get_int(fl_value_lookup_string(args, "maxEdge")),
-                          fl_value_get_int(fl_value_lookup_string(args, "maxBytes")));
+  auto data = fl_value_lookup_string(args, "bytes");
+  auto result = g_str_equal(fl_method_call_get_name(FL_METHOD_CALL(source)), "printJpeg")
+                    ? print_jpeg(fl_value_get_uint8_list(data), fl_value_get_length(data),
+                                 fl_value_get_int(fl_value_lookup_string(args, "width")),
+                                 fl_value_get_int(fl_value_lookup_string(args, "height")))
+                    : fit_image(binary(data), fl_value_get_bool(fl_value_lookup_string(args, "resize")),
+                                fl_value_get_int(fl_value_lookup_string(args, "maxEdge")),
+                                fl_value_get_int(fl_value_lookup_string(args, "maxBytes")));
   g_task_return_pointer(task, new Fitted(std::move(result)), nullptr);
 }
 
 void fitted(GObject* source, GAsyncResult* task, gpointer) {
   auto call = FL_METHOD_CALL(source);
   auto result = static_cast<Fitted*>(g_task_propagate_pointer(G_TASK(task), nullptr));
-  if (result->error) {
+  if (g_str_equal(fl_method_call_get_name(call), "printJpeg")) {
+    g_autoptr(FlValue) jpeg = result->bytes.empty() ? fl_value_new_null() : bytes(result->bytes);
+    fl_method_call_respond_success(call, jpeg, nullptr);
+  } else if (result->error) {
     fl_method_call_respond_error(call, result->error, nullptr, nullptr, nullptr);
   } else {
     g_autoptr(FlValue) answer = nullptr;
@@ -87,7 +94,8 @@ void fitted(GObject* source, GAsyncResult* task, gpointer) {
 }
 
 void image_call(FlMethodChannel*, FlMethodCall* call, gpointer) {
-  if (g_strcmp0(fl_method_call_get_name(call), "fit"))
+  auto name = fl_method_call_get_name(call);
+  if (!g_str_equal(name, "fit") && !g_str_equal(name, "printJpeg"))
     return (void)fl_method_call_respond_not_implemented(call, nullptr);
   g_autoptr(GTask) task = g_task_new(call, nullptr, fitted, nullptr);
   g_task_run_in_thread(task, fit);

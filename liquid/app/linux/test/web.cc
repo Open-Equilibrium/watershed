@@ -133,7 +133,12 @@ static void key(WebKitWebView* page, guint value, guint state = 0) {
 int main(int argc, char** argv) {
   Web::prepare();
   if (!strcmp(argv[2], "environment")) {
-    g_autoptr(GSubprocess) child = g_subprocess_launcher_spawn(Web::launcher(), nullptr, "/bin/sh", "-ec",
+    g_auto(GStrv) env = g_app_launch_context_get_environment(Web::launcher().applications);
+    g_autofree char* cache = g_build_filename(g_get_home_dir(), "cache", nullptr);
+    g_assert_cmpstr(g_environ_getenv(env, "XDG_CACHE_HOME"), ==, cache);
+    g_assert_null(g_environ_getenv(env, "GST_REGISTRY_1_0"));
+    g_assert_cmpstr(g_environ_getenv(env, "GST_DEBUG_FILE"), ==, "");
+    g_autoptr(GSubprocess) child = g_subprocess_launcher_spawn(Web::launcher().programs, nullptr, "/bin/sh", "-ec",
                                                                R"(test "$XDG_CACHE_HOME" = "$HOME/cache"
            test "$GST_REGISTRY" = "$HOME/registry"
            test "${GST_REGISTRY_1_0-unset}" = unset

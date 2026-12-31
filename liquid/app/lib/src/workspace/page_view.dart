@@ -1460,9 +1460,9 @@ class const _Breadcrumb({
                           MenuRow(
                             key: const Key('export markdown'),
                             icon: LucideIcons.fileText,
-                            label: 'Export as Markdown…',
+                            label: 'Export…',
                             onTap: () => choose(
-                              () => exportMarkdown(context, state, open.page),
+                              () => exportPage(context, state, open.page),
                             ),
                           ),
                           if (!ofRow)

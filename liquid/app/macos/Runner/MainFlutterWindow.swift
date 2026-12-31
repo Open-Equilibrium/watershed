@@ -512,6 +512,18 @@ private func recognizeInk(_ call: FlutterMethodCall, result: @escaping FlutterRe
 }
 
 private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+  if call.method == "printPage" {
+    guard let path = call.arguments as? String, path.hasSuffix(".html"),
+      let web = URL(string: "https://example.invalid"),
+      let browser = NSWorkspace.shared.urlForApplication(toOpen: web)
+    else { return result(false) }
+    NSWorkspace.shared.open(
+      [URL(fileURLWithPath: path)], withApplicationAt: browser, configuration: .init()
+    ) { app, _ in
+      DispatchQueue.main.async { result(app != nil) }
+    }
+    return
+  }
   if call.method == "browse" {
     let address = (call.arguments as? [String: Any])?["url"] as? String
     guard let address, let url = URL(string: address),

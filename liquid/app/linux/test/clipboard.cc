@@ -99,6 +99,10 @@ int main(int argc, char** argv) {
   std::string png(data, size);
   assert(write_clipboard(board, {{"image", png}}));
   assert(read(board).values["image"] == png);
+  const uint8_t pixel[] = {123, 80, 5, 255};
+  auto printed = print_jpeg(pixel, sizeof pixel, 1, 1);
+  assert(printed.jpeg && printed.bytes.compare(0, 2, "\xff\xd8") == 0);
+  assert(print_jpeg(pixel, sizeof pixel, 2, 1).bytes.empty());
   auto fit = fit_image(png, true, 2000, 10485760);
   assert(!fit.error && !fit.jpeg && !fit.bytes.empty());
   g_autoptr(GInputStream) stream =
