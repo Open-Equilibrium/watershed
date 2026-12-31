@@ -403,8 +403,11 @@ fn an_opened_replica_deduplicates_parts_and_reclaims_unfinished_uploads() {
     assert!(db.finish_upload("gap", &id, 1, 1).is_err());
     assert!(db.put_part("wrap", u64::MAX, b"x").is_err());
     drop(db);
-    assert_eq!(store().part(&id, 0).unwrap().unwrap(), b"tram");
-    assert_eq!(store().attachment_size(&id).unwrap(), Some(4));
+    let mut db = store();
+    while db.tidy().unwrap() {}
+    assert_eq!(db.part(&id, 0).unwrap().unwrap(), b"tram");
+    assert_eq!(db.attachment_size(&id).unwrap(), Some(4));
+    drop(db);
     let count: i64 = keyed()
         .query_row("SELECT count(*) FROM parts", [], |r| r.get(0))
         .unwrap();
@@ -428,7 +431,7 @@ fn purge_removes_text_history_index_and_attachment_bytes() {
         after: None,
         name: "r.pdf".into(),
         media_type: "application/pdf".into(),
-        attachment,
+        attachment: attachment.clone(),
     };
     let Some(Created::Block { view, .. }) = apply(&mut db, media).created else {
         panic!()
@@ -445,6 +448,8 @@ fn purge_removes_text_history_index_and_attachment_bytes() {
         fs::metadata(path().with_extension("db-wal")).map_or(0, |m| m.len()),
         0
     );
+    assert_eq!(db.attachment_part(&attachment, 0).unwrap(), None);
+    while db.tidy_store().unwrap() {}
     drop(db);
     let latest = store()
         .history_of(&[Document::Page(p.clone())], None, 1)

@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io::{Read, Write};
 
-use liquid_core::{AttachmentId, PART, Upload};
+use liquid_core::{Attachment, AttachmentId, PART, Upload};
 
 use super::replica::LiquidWorkspace;
 use crate::frb_generated::StreamSink;
@@ -65,9 +65,7 @@ impl Door {
                 return Ok(());
             }
         }
-        let finished = self
-            .open()?
-            .ask(|workspace| workspace.finish_upload(upload))?;
+        let finished = self.open()?.finish(upload)?;
         deliver(BridgeUpload {
             written: finished.size.mirror(),
             size: finished.size.mirror(),
@@ -112,7 +110,7 @@ impl LiquidWorkspace {
                 return Err(self.discard(upload, error));
             }
         }
-        let finished = self.ask(|workspace| workspace.finish_upload(upload))?;
+        let finished = self.finish(upload)?;
         Ok(finished.id.mirror())
     }
 
@@ -184,9 +182,17 @@ impl LiquidWorkspace {
         inner.workspace.begin_upload(&owner, size).map_err(message)
     }
 
+    fn finish(&self, upload: Upload) -> Result<Attachment, String> {
+        let mut inner = self.state()?;
+        let finished = inner.workspace.finish_upload(upload);
+        inner.wake_tidy();
+        finished.map_err(message)
+    }
+
     fn discard(&self, upload: Upload, error: String) -> String {
         if let Ok(mut inner) = self.state() {
             let _ = inner.workspace.discard_upload(upload);
+            inner.wake_tidy();
         }
         error
     }

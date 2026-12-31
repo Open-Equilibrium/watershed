@@ -90,9 +90,15 @@ impl Inner {
         self.subscriptions.notify(BridgeResource::all_of(kind));
     }
 
-    pub(crate) fn notify(&mut self, changed: &[Changed]) {
-        if let Some(waker) = self.tidy.as_ref().filter(|_| !changed.is_empty()) {
+    pub(crate) fn wake_tidy(&self) {
+        if let Some(waker) = &self.tidy {
             let _ = waker.send(());
+        }
+    }
+
+    pub(crate) fn notify(&mut self, changed: &[Changed]) {
+        if !changed.is_empty() {
+            self.wake_tidy();
         }
         if !changed.is_empty() && self.subscriptions.follows_history() {
             self.notify_all_of(BridgeResourceKind::History);
@@ -238,8 +244,8 @@ impl Inner {
             Document::App(block) => app(block),
             _ => true,
         });
-        if let Some(waker) = self.tidy.as_ref().filter(|_| packs) {
-            let _ = waker.send(());
+        if packs {
+            self.wake_tidy();
         }
         self.workspace.retain_apps(app);
         self.workspace

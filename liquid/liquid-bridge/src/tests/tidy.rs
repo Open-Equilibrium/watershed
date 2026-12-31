@@ -114,6 +114,22 @@ fn a_document_that_leaves_memory_wakes_tidying() {
 }
 
 #[test]
+fn an_unfinished_file_wakes_tidying_even_without_an_edit() {
+    let space = Space::new("tidy-upload");
+    let (waker, woken) = channel();
+    locked(&space.inner).tidy = Some(waker);
+    let bytes = vec![1; liquid_core::PART];
+    for cancel in [true, false] {
+        let added =
+            space
+                .door()
+                .upload_with("file", bytes.len() as u64 + 1, &mut &bytes[..], |_| !cancel);
+        assert_eq!(added.is_ok(), cancel);
+        assert!(woken.try_recv().is_ok());
+    }
+}
+
+#[test]
 fn tidying_reports_storage_failures() {
     let millis = Duration::from_millis;
     let pace = TidyPace {
