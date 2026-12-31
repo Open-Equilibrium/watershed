@@ -147,14 +147,17 @@ int main(int argc, char** argv) {
       function dressControls() {}
       const app = appPage({height: 300, around: {theme: {}}}, () => {});
       const number = value => ({type: 'mn', children: [value]});
-      app.take({tree: {type: 'div', css: {version: 1}, children: [
-        {type: 'math', children: [{type: 'mfrac', children: [number('3'), number('8')]}]}
+      app.take({tree: {type: 'div', css: {version: 1, sheets: [
+        'article{display:flow-root}article>div{height:240vh}section{margin-block-start:-220vh;height:80px}'
+      ]}, children: [
+        {type: 'math', children: [{type: 'mfrac', children: [number('3'), number('8')]}]},
+        {type: 'article', children: [{type: 'div'}, {type: 'section'}]}
       ]}});
       document.title = 'ready';
     )js";
     web.open_app(-1, source, [](const char* error) { g_assert_null(error); });
     auto view = web.pages.at(-1);
-    gtk_widget_set_size_request(GTK_WIDGET(view), 480, 300);
+    gtk_widget_set_size_request(GTK_WIDGET(view), 480, 540);
     gtk_widget_show(GTK_WIDGET(view));
     WAIT(!g_strcmp0(webkit_web_view_get_title(view), "ready"));
     g_assert(script(view, R"js(
@@ -164,6 +167,7 @@ int main(int argc, char** argv) {
           top.getBoundingClientRect().bottom <= bottom.getBoundingClientRect().top;
       })()
     )js") == "true");
+    g_assert(script(view, "document.querySelector('article').offsetHeight") == "140");
     return 0;
   }
   if (test == "controls") {
