@@ -12,7 +12,7 @@ struct Area {
 struct Areas {
   GtkWidget *flutter, *events;
   GtkLayout* layout;
-  FlMethodChannel* channel;
+  FlMethodChannel *channel, *app_events;
   Web* web;
   std::map<int64_t, Area> areas;
   guint color = 0;
@@ -96,7 +96,8 @@ struct Areas {
       auto value = response ? fl_method_response_get_result(response, nullptr) : nullptr;
       (*answer)(value && fl_value_get_type(value) == FL_VALUE_TYPE_BOOL && fl_value_get_bool(value));
     };
-    fl_method_channel_invoke_method(channel, e.what.c_str(), map, nullptr, answer ? reply : nullptr,
+    fl_method_channel_invoke_method(e.id < 0 ? app_events : channel, e.what.c_str(), map, nullptr,
+                                    answer ? reply : nullptr,
                                     answer ? new Answer(answer) : nullptr);
   }
 };
@@ -229,6 +230,8 @@ GtkWidget* web_areas(FlView* view) {
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   self->channel = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
                                         "liquid/web", FL_METHOD_CODEC(codec));
+  self->app_events = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+                                            "liquid/app-events", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->channel, called, self, nullptr);
   g_autofree char* path = g_file_read_link("/proc/self/exe", nullptr);
   g_autofree char* dir = g_path_get_dirname(path);
@@ -244,6 +247,7 @@ GtkWidget* web_areas(FlView* view) {
                      g_signal_handlers_disconnect_by_data(self->layout, self);
                      fl_method_channel_set_method_call_handler(self->channel, nullptr, nullptr, nullptr);
                      delete self->web;
+                     g_object_unref(self->app_events);
                      g_object_unref(self->channel);
                      delete self;
                    }),

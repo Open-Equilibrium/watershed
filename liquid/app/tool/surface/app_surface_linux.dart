@@ -12,7 +12,7 @@ const _channel = MethodChannel('liquid/web');
 
 final class LinuxEngine() implements AppEngine {
   this {
-    _channel.setMethodCallHandler((call) async {
+    const MethodChannel('liquid/app-events').setMethodCallHandler((call) async {
       final args = call.arguments as Map;
       final receive = _pages[args['id']];
       if (receive == null) return false;
