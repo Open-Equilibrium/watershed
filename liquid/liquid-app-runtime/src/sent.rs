@@ -224,6 +224,21 @@ impl Pair<'_> {
                 })
     }
 
+    fn word<'a>(&self, old: &Value, next: &'a Value) -> Option<(usize, &'a str)> {
+        let (before, after) = (inside(old), inside(next));
+        if before.len() != after.len() || next.get("same").is_some() {
+            return None;
+        }
+        let mut change = None;
+        for (index, (one, other)) in before.iter().zip(after).enumerate() {
+            let word = other.as_str()?;
+            if one.as_str()? != word && change.replace((index, word)).is_some() {
+                return None;
+            }
+        }
+        change.filter(|_| self.alike(old, next))
+    }
+
     fn changed(&self, old: &Value, next: &Value) -> Option<Value> {
         let (before, after) = (inside(old), inside(next));
         let mut known: HashMap<Name, usize> = HashMap::with_capacity(before.len());
@@ -241,6 +256,10 @@ impl Pair<'_> {
                 None => {
                     same = same && !child.is_object() && before.get(at) == Some(child);
                     whole(child, self.next)
+                }
+                Some(from) if let Some((index, word)) = self.word(&before[from], child) => {
+                    same = false;
+                    json!({"same": [from, index, word]})
                 }
                 Some(from) => {
                     same = same && from == at;
@@ -304,6 +323,12 @@ mod tests {
                 made.extend_from_slice(
                     &old["children"].as_array().expect("children")[from..from + count],
                 );
+                return;
+            }
+            if let Some([from, index, word]) = given["same"].as_array().map(Vec::as_slice) {
+                let mut node = old["children"][from.as_u64().expect("a row") as usize].clone();
+                node["children"][index.as_u64().expect("a word") as usize] = word.clone();
+                made.push(node);
                 return;
             }
             let from = given["from"]
@@ -496,6 +521,29 @@ mod tests {
                     got = got["tree"].take();
                 }
                 assert_eq!(held.take(&got), want, "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn changing_every_label_sends_no_unchanged_row_properties() {
+        let table = |turn: usize| {
+            let rows: Vec<_> = (0..20)
+                .map(|id| {
+                    json!({"type":"p", "id":id+1, "s":0,
+                "props":{"key":id}, "children":["row ",id.to_string()," ",turn.to_string()]})
+                })
+                .collect();
+            Arc::new(json!({"type":"main","id":0,"s":0,"children":rows,"css":{"styles":[{}]}}))
+        };
+        let (mut sent, mut held) = (SentTree::default(), Held::default());
+        for turn in 0..3 {
+            let tree = table(turn);
+            let text = sent.text(&tree);
+            let given = serde_json::from_str(&text).expect("JSON");
+            assert_eq!(held.take(&given), shown(&tree, &[json!({})]));
+            if turn > 0 {
+                assert!(!text.contains(r#""key""#) && !text.contains("row "));
             }
         }
     }
