@@ -58,7 +58,7 @@ pub(crate) fn updates(home: PathBuf, refusals: Refusals) -> Result<Updates, Stri
     });
     Ok(Updates {
         installation: updater.installation.prefix().to_owned(),
-        run: Box::new(move |to, steps| {
+        run: Arc::new(move |to, steps| {
             let updater = updater.clone();
             Box::pin(async move { updater.run(to, steps).await })
         }),

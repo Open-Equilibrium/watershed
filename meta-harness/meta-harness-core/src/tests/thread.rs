@@ -909,3 +909,40 @@ async fn a_delta_cuts_the_text_at_its_offset_and_is_not_recorded_unheard() {
     super::until("the new text".to_owned(), || thread.applied() == 2).await;
     assert_eq!(thread.snapshot().transcript[0].text, "Hi");
 }
+
+#[tokio::test]
+async fn a_lost_dispatch_reply_is_checked_by_message_id_after_reconnecting() {
+    let accepted = std::sync::OnceLock::new();
+    let fake = Fake::start(move |tag, payload, id| match tag {
+        SUBSCRIBE => vec![chunk(
+            id,
+            vec![json!({"kind":"snapshot","snapshotSequence":1,
+            "projection":projection(json!({}))})],
+        )],
+        COMMAND => {
+            let _ = accepted.set(payload["messageId"].clone());
+            vec![]
+        }
+        RECORDS => vec![ok(
+            id,
+            json!({"messages":[{"id":accepted.get(),"text":"same"}]}),
+        )],
+        _ => vec![],
+    })
+    .await;
+    let thread = attach(&fake).await;
+    let plain = Default::default();
+    for count in 1..=2 {
+        let disconnect = async {
+            fake.received(COMMAND, count).await;
+            fake.drop_connection();
+        };
+        let (result, ()) = tokio::join!(thread.send_with("same", false, &plain), disconnect);
+        if count == 1 {
+            result.unwrap();
+        } else {
+            assert!(crate::remote::answer_lost(&result.unwrap_err()));
+        }
+    }
+    assert_eq!(fake.payloads(COMMAND).len(), 2);
+}

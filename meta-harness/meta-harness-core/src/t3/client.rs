@@ -30,6 +30,10 @@ pub async fn in_time<T>(answer: impl Future<Output = Result<T, String>>) -> Resu
         .unwrap_or_else(late)
 }
 
+const CALL_WAIT: Duration = Duration::from_secs(120);
+const WORK_WAIT: Duration = Duration::from_secs(60 * 60);
+pub(crate) const LATE_CALL: &str =
+    "T3 did not answer in time. The outcome is unknown. The call was not sent again.";
 const CLOSED: &str = "T3 closed the connection";
 pub(crate) const LOST_CALL: &str =
     "T3 closed the connection before it answered; the call was not sent again";
@@ -104,6 +108,23 @@ impl Subscription {
 
     pub fn failure(&self) -> Option<Failure> {
         lock(&self.failure).clone()
+    }
+
+    pub(crate) async fn initial<T>(
+        &mut self,
+        map: impl Fn(Value) -> Option<T>,
+    ) -> Result<T, String> {
+        let first = async {
+            while let Some(item) = self.recv().await {
+                if let Some(value) = map(item) {
+                    return Ok(value);
+                }
+            }
+            Err("T3 ended the stream".to_owned())
+        };
+        tokio::time::timeout(CALL_WAIT, first)
+            .await
+            .map_err(|_| LATE_CALL.to_owned())?
     }
 
     pub async fn recv(&mut self) -> Option<Value> {
@@ -227,7 +248,25 @@ impl Client {
             link: self.link.clone(),
             id,
         };
-        answer.await.map_err(|_| LOST_CALL.to_owned())?
+        let wait = match tag {
+            "git.preparePullRequestThread"
+            | "projects.createFromThread"
+            | "pullRequests.runAction"
+            | "server.updateProvider"
+            | "sourceControl.publishRepository"
+            | "threadHandoff.start"
+            | "threads.moveWorkspace"
+            | "vcs.createRef"
+            | "vcs.pull"
+            | "vcs.refreshStatus"
+            | "vcs.removeWorktree"
+            | "vcs.switchRef" => WORK_WAIT,
+            _ => CALL_WAIT,
+        };
+        tokio::time::timeout(wait, answer)
+            .await
+            .map_err(|_| LATE_CALL.to_owned())?
+            .map_err(|_| LOST_CALL.to_owned())?
     }
 
     pub async fn tell(&self, tag: &str, payload: Value) -> Result<(), String> {
@@ -279,11 +318,24 @@ impl Client {
         self.open_stream(tag, payload, false)
     }
 
+    pub(crate) fn connected(&self) -> bool {
+        lock(&self.link).out.is_some()
+    }
+
+    pub(crate) async fn reconnected(&self) -> Result<(), String> {
+        let mut pause = Pause::default();
+        while !self.connected() {
+            self.open()?;
+            self.rest(&mut pause).await;
+        }
+        Ok(())
+    }
+
     pub(super) fn closed(&self) -> bool {
         lock(&self.link).closed
     }
 
-    pub(super) async fn gone(&self) {
+    pub(crate) async fn gone(&self) {
         let gone = {
             let state = lock(&self.link);
             if state.closed {
@@ -559,9 +611,5 @@ fn frame_message(frame: &Value) -> Message {
 impl Client {
     pub(crate) fn waiting(&self) -> usize {
         lock(&self.link).waiters.len()
-    }
-
-    pub(crate) fn connected(&self) -> bool {
-        lock(&self.link).out.is_some()
     }
 }

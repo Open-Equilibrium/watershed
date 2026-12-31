@@ -137,9 +137,10 @@ struct Shared {
     updates: OnceLock<Updates>,
 }
 
+#[derive(Clone)]
 pub struct Updates {
     pub installation: PathBuf,
-    pub run: Box<RunUpdate>,
+    pub run: Arc<RunUpdate>,
 }
 
 type RunUpdate =
@@ -335,6 +336,10 @@ impl Service {
 
     pub fn allow_updates(&self, updates: Updates) {
         let _ = self.shared.updates.set(updates);
+    }
+
+    pub async fn disconnected(&self) {
+        self.host.client.gone().await;
     }
 
     pub async fn stop(self) {

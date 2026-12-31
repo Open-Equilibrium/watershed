@@ -16,7 +16,7 @@ mod shell;
 pub use live::Watch;
 
 pub(crate) use cli::{Cli, LINK_PAIRING_LABEL, Verified, migrate, verified};
-pub(crate) use client::{Client, Failure, LOST_CALL, Subscription, thread_id_taken};
+pub(crate) use client::{Client, Failure, LATE_CALL, LOST_CALL, Subscription, thread_id_taken};
 pub use client::{FIRST_WAIT, in_time};
 pub(crate) use http::Socket;
 pub(crate) use instances::Using;

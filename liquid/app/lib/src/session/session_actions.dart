@@ -541,6 +541,13 @@ extension ThreadActions on ThreadSession {
             _state._agentRefuses(attachments, reviewComments, threads)) {
           return false;
         }
+        final attempt = (key, text);
+        final pending = _state._unconfirmed;
+        if (pending[attempt] case final before?) {
+          await _checkSend(session, text, before, retry: true);
+          pending.remove(attempt);
+          return false;
+        }
         for (final request in decline) {
           if (await respond(request, 'decline') case final failure?) {
             _state.notify(.error, failure);
@@ -554,15 +561,26 @@ extension ThreadActions on ThreadSession {
           if (!await change || _left) return false;
         }
         if (!await tools.settled() || _left) return false;
-        await session.send(
-          text,
-          steer: steer,
-          attachments: attachments,
-          reviewComments: reviewComments,
-          threads: threads,
-          fresh: fresh,
-          compact: compact,
+        final before = turns.value.fold<int>(
+          0,
+          (n, turn) => max(n, turn.number),
         );
+        try {
+          await session.send(
+            text,
+            steer: steer,
+            attachments: attachments,
+            reviewComments: reviewComments,
+            threads: threads,
+            fresh: fresh,
+            compact: compact,
+          );
+        } on Object catch (error) {
+          if (!session.outcomeUnknown(error)) rethrow;
+          pending[attempt] = before;
+          await _checkSend(session, text, before, retry: false);
+          return false;
+        }
         return true;
       }
       if (starting.value) return false;
@@ -676,6 +694,28 @@ extension ThreadActions on ThreadSession {
       );
       return false;
     }
+  }
+
+  Future<void> _checkSend(
+    SessionBackend session,
+    String text,
+    int before, {
+    required bool retry,
+  }) async {
+    var matched = false;
+    try {
+      final latest = await session.turns().timeout(const Duration(seconds: 10));
+      matched = latest.any(
+        (turn) => turn.number > before && turn.prompt == text,
+      );
+    } on Object catch (_) {}
+    final result = matched
+        ? 'A new turn has the same text.'
+        : 'We could not confirm whether the message arrived.';
+    final next = retry
+        ? 'Nothing was resent. Choosing Send again may start a second turn.'
+        : 'Check the thread before sending again.';
+    _state.notify(.warning, '$result $next');
   }
 
   bool get _picking => draft && !starting.value;

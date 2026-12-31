@@ -952,3 +952,32 @@ async fn a_t3_is_stopped_after_its_meta_was_killed_whatever_it_published() {
         assert!(!is_alive(t3), "{verb} left T3 behind");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn serve_disconnects_clients_and_recovers_after_t3_ends() {
+    let (dir, _, home) = fixture();
+    let mut command = isolated_command(Path::new(env!("CARGO_BIN_EXE_meta")), dir.path());
+    command
+        .arg("serve")
+        .env("META_HARNESS_HOME", &home)
+        .env("META_HARNESS_T3", service_config(&home).t3);
+    let _serving = Serving(command.spawn().unwrap());
+    let ready = async || loop {
+        if let Ok(host) = remote::Host::connect(&home, "contract").await {
+            return host;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    let host = soon("startup", ready()).await;
+    let pid = t3_started(&home, "serve").unwrap();
+    rustix::process::kill_process(pid, rustix::process::Signal::KILL).unwrap();
+    soon("the dead host to disconnect", async {
+        while host.status().await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await;
+    let recovered = soon("recovery", ready()).await;
+    recovered.status().await.unwrap();
+    assert_ne!(t3_started(&home, "serve").unwrap(), pid);
+}

@@ -21,6 +21,8 @@ Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versi
 
 On Linux the installer can finish before the service is ready. Check with `meta status`. Read the service log with `journalctl --user -u meta-harness.service` (requires persistent logging). Run `meta service install` to switch an older unit to the journal. This leaves its old `service.log` in the data folder. On macOS and Windows the service still writes there.
 
+If the connection to T3 is lost for good, the login service and foreground `meta serve` disconnect clients and restart after five seconds. Check interrupted work after reconnecting. T3 can start a continuation.
+
 ## Update
 
 `meta update` installs the newest signed release, `meta update VERSION` a newer one by name. Running threads are interrupted and continue afterwards. A version that does not start goes back by itself with nothing lost. `meta update back` returns to the version and the databases from before the last update; what they got since is lost, while settings files, agents' memory and projects stay as they are. Agents cannot use these commands. No release exists yet, so today's builds only say that they have no release keys. [What is checked](../SECURITY.md#configuration-and-installation)

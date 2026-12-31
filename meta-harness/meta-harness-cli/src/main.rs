@@ -371,21 +371,49 @@ fn service_config(home: PathBuf) -> Result<ServiceConfig, String> {
     })
 }
 
-async fn serve(home: PathBuf) -> Result<(), String> {
-    let config = service_config(home.clone())?;
-    let service = Service::start_if(config, || install::may_serve(&home)).await?;
-    serve_until(service, stopped()).await;
-    Ok(())
+async fn start_service(home: &Path) -> Result<Service, String> {
+    let config = service_config(home.to_owned())?;
+    Service::start_if(config, || install::may_serve(home)).await
 }
 
-async fn serve_until(service: Service, stopped: impl Future<Output = ()>) {
-    eprintln!(
-        "Meta-Harness serves on {} with T3 Code {}.",
-        service.url,
-        t3_version()
-    );
-    stopped.await;
-    service.stop().await;
+async fn serve(home: PathBuf) -> Result<(), String> {
+    serve_until(start_service(&home).await?, &home, None, stopped()).await
+}
+
+async fn serve_until(
+    mut service: Service,
+    home: &Path,
+    updates: Option<meta_harness_core::Updates>,
+    stopped: impl Future<Output = ()>,
+) -> Result<(), String> {
+    let mut stopped = std::pin::pin!(stopped);
+    loop {
+        if let Some(updates) = updates.clone() {
+            service.allow_updates(updates);
+        }
+        eprintln!(
+            "Meta-Harness serves on {} with T3 Code {}.",
+            service.url,
+            t3_version()
+        );
+        let lost = tokio::select! {
+            () = &mut stopped => false,
+            () = service.disconnected() => true,
+        };
+        service.stop().await;
+        if !lost {
+            return Ok(());
+        }
+        eprintln!("meta: lost T3. Restarting in five seconds.");
+        let restart = async {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            start_service(home).await
+        };
+        service = tokio::select! {
+            () = &mut stopped => return Ok(()),
+            started = restart => started?,
+        };
+    }
 }
 
 #[cfg(unix)]
