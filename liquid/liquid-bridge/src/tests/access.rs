@@ -396,6 +396,7 @@ fn undo_redo_and_revert_tell_what_others_added() {
     };
     let (section, _) = shared();
     let nothing = BridgeLeft {
+        notices: Vec::new(),
         cells: 0,
         texts: 0,
         blocks: 0,
@@ -407,9 +408,12 @@ fn undo_redo_and_revert_tell_what_others_added() {
     };
     let stays = BridgeLeft {
         blocks: 1,
-        ..nothing
+        ..nothing.clone()
     };
-    assert_eq!(space.undo().unwrap().map(|done| done.left), Some(stays));
+    assert_eq!(
+        space.undo().unwrap().map(|done| done.left),
+        Some(stays.clone())
+    );
     assert_eq!(space.text(&section), [" for Rome"]);
     assert_eq!(space.redo().unwrap().map(|done| done.left), Some(nothing));
     assert_eq!(space.text(&section), ["Plans for Rome"]);

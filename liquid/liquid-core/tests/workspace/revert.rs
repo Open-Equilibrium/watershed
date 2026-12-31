@@ -773,3 +773,271 @@ fn reverting_any_group_takes_back_only_what_it_changed() {
         walked(seed, 40);
     }
 }
+
+#[test]
+fn a_deleted_table_comes_back_although_its_role_lost_another_one_since() {
+    let (mut w, area, _) = private_page("Home");
+    let [costs, plans] = ["Costs", "Plans"].map(|name| table_in_area(&mut w, &area, name));
+    let on = |table: &BlockId| grant(liquid_core::Target::Table(table.clone()), READ);
+    let reader = role(&mut w, vec![on(&costs), on(&plans)], vec![]);
+    let deleted = delete_table(&mut w, &costs);
+    delete_table(&mut w, &plans);
+    let restored = w.revert(&owner(), &[deleted]).unwrap();
+    assert_eq!(restored.left.notices, ["Later Role settings stay."]);
+    assert!(w.tables().unwrap().iter().any(|known| known.id == costs));
+    assert!(!w.allows(&reader, &costs).unwrap().read);
+}
+
+#[test]
+fn deletions_come_back_in_any_order_and_never_widen_rights() {
+    use liquid_core::{CellInput, RoleSetup, Step, Target, Trigger};
+
+    let folder = Folder::new("revert");
+    for seed in seeds(1..25) {
+        let mut steps = Steps(seed);
+        let (mut w, area, page) = private_page("Home");
+        let added = w
+            .add_source(&owner(), &area, None, folder.0.to_str().unwrap())
+            .unwrap();
+        let source = id_of!(Source, added.created.unwrap());
+        let (log, title) = titled_table(&mut w, &area, "Log");
+        let t = table_in_area(&mut w, &area, "Tasks");
+        let status = field(&mut w, &t, "Status", FieldKind::Select);
+        let done = option(&mut w, &t, &status, "Done");
+        let flag = field(&mut w, &t, "Flag", FieldKind::Checkbox);
+        let targets = [
+            Target::Table(log.clone()),
+            Target::Page(page.clone()),
+            Target::Source(source.clone()),
+        ];
+        let grants = targets.clone().map(|target| grant(target, READ));
+        let role = role(&mut w, grants.into(), vec![]);
+        let trigger = Trigger::RowAdded(t.clone());
+        let setup = rule(
+            "Record",
+            trigger.clone(),
+            vec![
+                Step::AddRow {
+                    table: log.clone(),
+                    cells: vec![(title, CellInput::Value(Cell::Text("New".into())))],
+                },
+                Step::Set {
+                    field: status.clone(),
+                    value: Cell::Select(done.clone()),
+                },
+                Step::Set {
+                    field: flag.clone(),
+                    value: Cell::Checkbox(true),
+                },
+            ],
+        );
+        let automation = automate(&mut w, setup);
+        let deletions = [
+            table_deletion(&log),
+            Mutation::DeletePage { page: page.clone() },
+            Mutation::RemoveSource {
+                source: source.clone(),
+            },
+            remove_field(&t, &flag),
+            Mutation::RemoveOption {
+                block: t.clone(),
+                field: status.clone(),
+                option: done.clone(),
+            },
+        ];
+        let settings = |w: &mut Workspace| (w.roles().unwrap(), w.automations().unwrap());
+        let visible = |w: &mut Workspace| {
+            let fields = w.database(&t).unwrap().unwrap().fields;
+            [
+                w.tables().unwrap().iter().any(|a| a.id == log),
+                w.pages(&area).unwrap().iter().any(|p| p.id == page),
+                w.sources(&area).unwrap().iter().any(|s| s.id == source),
+                fields.iter().any(|f| f.id == flag),
+                fields
+                    .iter()
+                    .any(|f| f.options.iter().any(|o| o.id == done)),
+            ]
+        };
+        let given = |w: &mut Workspace| {
+            let roles = w.roles().unwrap();
+            let held = roles.into_iter().find(|known| known.id == role).unwrap();
+            targets.clone().map(|target| {
+                let mut grants = held.setup.grants.iter();
+                grants
+                    .find(|grant| grant.target == target)
+                    .map_or((false, false), |grant| {
+                        (grant.allows.read, grant.allows.apply)
+                    })
+            })
+        };
+        let mut deletions: Vec<_> = deletions.into_iter().enumerate().collect();
+        let mut deleted = vec![];
+        let mut fixed = 0;
+        while !deletions.is_empty() || !deleted.is_empty() {
+            match steps.below(4) {
+                0 if !deletions.is_empty() => {
+                    let (index, deletion) = deletions.swap_remove(steps.below(deletions.len()));
+                    let had = given(&mut w);
+                    let id = apply(&mut w, deletion).unwrap().action;
+                    deleted.push((index, id, had, settings(&mut w)));
+                }
+                1 if !deleted.is_empty() => {
+                    let (index, id, had, made) = deleted.swap_remove(steps.below(deleted.len()));
+                    let (before, could, later) = (visible(&mut w), given(&mut w), settings(&mut w));
+                    w.revert(&owner(), &[id]).unwrap();
+                    let (now, can) = (settings(&mut w), given(&mut w));
+                    let mut after = before;
+                    after[index] = true;
+                    assert_eq!(visible(&mut w), after);
+                    assert!(made.0 == later.0 || now.0 == later.0, "seed {seed}");
+                    assert!(made.1 == later.1 || now.1 == later.1, "seed {seed}");
+                    for target in 0..targets.len() {
+                        let most = [&could, &had][usize::from(target == index)][target];
+                        assert!(can[target].0 <= most.0 && can[target].1 <= most.1);
+                    }
+                    w.undo(&owner()).unwrap().unwrap();
+                    assert_eq!((visible(&mut w), settings(&mut w)), (before, later));
+                    w.redo(&owner()).unwrap().unwrap();
+                    assert_eq!((visible(&mut w), settings(&mut w)), (after, now));
+                }
+                2 => {
+                    let there = visible(&mut w);
+                    let mut grants = vec![];
+                    for (index, target) in targets.iter().enumerate() {
+                        if there[index] && steps.below(2) == 0 {
+                            let edits = index < 2 && steps.below(2) == 0;
+                            grants.push(grant(target.clone(), if edits { EDIT } else { READ }));
+                        }
+                    }
+                    let setup = RoleSetup {
+                        name: "Narrow".into(),
+                        grants,
+                        sensitive: vec![],
+                    };
+                    let role = role.clone();
+                    let _ = apply(&mut w, Mutation::SetRole { role, setup });
+                }
+                3 => {
+                    fixed += 1;
+                    let setup = rule("Fixed", trigger.clone(), vec![notify(&fixed.to_string())]);
+                    let automation = automation.clone();
+                    apply(&mut w, Mutation::SetAutomation { automation, setup }).unwrap();
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
+fn newer_role_settings_keep_the_protection_that_an_older_revert_would_lift() {
+    use liquid_core::{RoleSetup, Target};
+    let (mut w, area, page) = private_page("Home");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let everywhere = grant(Target::Area(area), EDIT);
+    let editor = role(&mut w, vec![everywhere.clone()], vec![]);
+    let targets = [
+        Mutation::ProtectTable {
+            table: costs.clone(),
+            roles: vec![editor.clone()],
+        },
+        Mutation::ProtectPage {
+            page,
+            roles: vec![editor.clone()],
+        },
+    ];
+    let protected = targets.map(|protect| apply(&mut w, protect).unwrap().action);
+    let setup = RoleSetup {
+        name: "Editor".into(),
+        grants: vec![everywhere],
+        sensitive: vec![],
+    };
+    let role = editor.clone();
+    apply(&mut w, Mutation::SetRole { role, setup }).unwrap();
+    for id in protected {
+        assert_eq!(w.revert(&owner(), &[id]), Err(Error::Conflict));
+    }
+    assert!(!w.allows(&editor, &costs).unwrap().apply);
+}
+
+#[test]
+fn a_newer_setup_never_keeps_an_automation_on_or_a_role_renamed() {
+    use liquid_core::{RoleSetup, Target, Trigger};
+    let (mut w, area, _) = private_page("Home");
+    let t = table_in_area(&mut w, &area, "Tasks");
+    let setup = |text| rule("Tell", Trigger::RowAdded(t.clone()), vec![notify(text)]);
+    let automation = automate(&mut w, setup("New"));
+    let off = Mutation::SetAutomationOn {
+        automation: automation.clone(),
+        on: false,
+    };
+    apply(&mut w, off).unwrap();
+    let on = apply(&mut w, switch_on(&automation)).unwrap().action;
+    let setup = setup("Newer");
+    apply(&mut w, Mutation::SetAutomation { automation, setup }).unwrap();
+    w.revert(&owner(), &[on]).unwrap();
+    assert!(!w.automations().unwrap()[0].on);
+
+    let known = role(&mut w, vec![], vec![]);
+    let mut set = |name: &str, grants| {
+        let setup = RoleSetup {
+            name: name.into(),
+            grants,
+            sensitive: vec![],
+        };
+        let role = known.clone();
+        apply(&mut w, Mutation::SetRole { role, setup })
+            .unwrap()
+            .action
+    };
+    let renamed = set("Wide", vec![]);
+    let later = vec![grant(Target::Table(t.clone()), READ)];
+    set("Wide", later.clone());
+    w.revert(&owner(), &[renamed]).unwrap();
+    let roles = w.roles().unwrap();
+    let now = &roles.iter().find(|role| role.id == known).unwrap().setup;
+    assert_eq!((now.name.as_str(), &now.grants), ("Narrow", &later));
+}
+
+#[test]
+fn newer_filters_and_chart_stay_while_the_tab_name_goes_back() {
+    use liquid_core::{ChartSource, ChartValue, Match};
+    let (mut w, _, page) = private_page("Home");
+    let (t, view) = table(&mut w, &page, "Tasks");
+    let title = first_field(&mut w, &t);
+    let read = |w: &mut Workspace| w.view(&page, &view).unwrap().unwrap().tabs.remove(0);
+    let tab = read(&mut w);
+    let set = |name, ask| Mutation::SetTab {
+        target: (page.clone(), view.clone()).into(),
+        tab: tab.id.clone(),
+        change: tab_change(|it| {
+            it.name = name;
+            it.filters = Some(vec![filter(&title, ask)]);
+        }),
+    };
+    let block = chart_block(&mut w, &page);
+    let count = set_chart(
+        &page,
+        &block,
+        ChartSource::Table(t.clone()),
+        ChartValue::Count,
+    );
+    let chart = apply(&mut w, count).unwrap().action;
+    let change = apply(&mut w, set(Some("Only".into()), Match::Empty))
+        .unwrap()
+        .action;
+    apply(&mut w, set(None, Match::NotEmpty)).unwrap();
+    let mut setup = w.chart(&page, &block).unwrap().unwrap().setup;
+    setup.kind = liquid_core::ChartKind::Pie;
+    apply(&mut w, chart_change(&page, &block, setup.clone())).unwrap();
+    assert_eq!(
+        w.revert(&owner(), std::slice::from_ref(&chart)),
+        Err(Error::Conflict)
+    );
+    let restored = w.revert(&owner(), &[chart, change]).unwrap();
+    assert_eq!(restored.left.notices.len(), 2);
+    let now = read(&mut w).setup;
+    assert_eq!(now.name, tab.setup.name);
+    assert_eq!(now.filters, [filter(&title, Match::NotEmpty)]);
+    assert_eq!(w.chart(&page, &block).unwrap().unwrap().setup, setup);
+}

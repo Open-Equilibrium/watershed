@@ -17,7 +17,7 @@ use crate::review_stand::Order;
 use crate::source::SOURCES;
 use crate::{
     BlockId, CopiedRun, Document, Error, RowId, automation, connection, database, link_index,
-    model, numbering, row_move, section_value, values,
+    model, numbering, role, row_move, section_value, values,
 };
 use crate::{app_draft, conversation, drawing, outside_row, root_map, tab};
 
@@ -267,6 +267,8 @@ pub(crate) struct Taken {
     pub(crate) copied: Vec<CopiedRun>,
     pub(crate) changed: bool,
     pub(crate) noted: Vec<Document>,
+    pub(crate) roles_stay: bool,
+    pub(crate) lifts: bool,
     pub(crate) left: crate::Left,
 }
 
@@ -363,6 +365,11 @@ pub(crate) fn take_back(
         .map(|((row, field), _)| (row, values::field_of(field)))
         .collect();
     taken.left.cells = cells.len();
+    (taken.roles_stay, taken.lifts) = (left.roles_stay, left.lifts);
+    taken
+        .left
+        .notices
+        .extend(left.notices.into_iter().map(String::from));
     taken.noted.extend(plan.recorded.then(|| document.clone()));
     taken.edited = edited(document, &plan);
     let (pending, mut copies) = (doc.pending_ops(), Made::default());
@@ -435,6 +442,9 @@ pub(crate) type Cell = (String, String);
 #[derive(Default)]
 struct Left {
     ends: bool,
+    notices: BTreeSet<&'static str>,
+    roles_stay: bool,
+    lifts: bool,
     cells: BTreeMap<Cell, bool>,
     shown_again: HashSet<(ObjId, String)>,
 }
@@ -497,6 +507,47 @@ fn is_open_or_empty(key: &str, held: Option<&Held>) -> bool {
 
 fn is_draft(path: &[Step]) -> bool {
     matches!(path, [Step::Key(map)] if map == app_draft::DRAFTS)
+}
+
+const ROLES_STAY: &str = "Later Role settings stay.";
+
+fn setting(path: &[Step], key: &str) -> Option<(&'static str, &'static [&'static str])> {
+    use crate::{capability_set, chart, source_tab};
+    let (notice, related): (_, &[_]) = match path {
+        [Step::Key(map), _] if map == role::ROLES && key == model::NAME => {
+            return Some((ROLES_STAY, &[]));
+        }
+        [Step::Key(map), _] if map == role::ROLES => (ROLES_STAY, &[role::GRANTS, role::SENSITIVE]),
+        [Step::Key(map), _] if map == automation::AUTOMATIONS => (
+            "Later Automation settings stay.",
+            &[
+                automation::SETUP,
+                automation::ROLE,
+                automation::ON,
+                automation::ATTENTION,
+            ],
+        ),
+        [Step::Key(map), _] if map == model::BLOCKS && key == chart::SETUP => {
+            return Some(("Later Chart settings stay.", &[]));
+        }
+        [Step::Key(map), _] if map == source_tab::TABS && key == source_tab::SETUP => {
+            return Some(("Later Source filters stay.", &[]));
+        }
+        [Step::Key(map), ..]
+            if map == model::VIEWS
+                && matches!(
+                    key,
+                    model::ROW_FILTER | model::ROW_SORT | tab::CARDS | tab::TOTALS
+                ) =>
+        {
+            return Some(("Later View settings stay.", &[]));
+        }
+        [] if key == capability_set::DEFAULT_SET => {
+            return Some(("The newer default capability set stays.", &[]));
+        }
+        _ => return None,
+    };
+    related.contains(&key).then_some((notice, related))
 }
 
 fn is_last_run(path: &[Step], key: &str) -> bool {
@@ -650,6 +701,21 @@ impl Inverse {
                     continue;
                 }
                 let now = current.held(&here, key);
+                let switches_off = key == automation::ON && was != Some(HIDDEN);
+                if !found.made
+                    && let Some((notice, related)) = setting(&found.path, key)
+                    && (made != now
+                        || !switches_off
+                            && related
+                                .iter()
+                                .any(|other| since.held(id, other) != current.held(&here, other)))
+                {
+                    left.roles_stay |= notice == ROLES_STAY && key != model::NAME;
+                    if was != now {
+                        left.notices.insert(notice);
+                    }
+                    continue;
+                }
                 if !found.made
                     && database::is_origin(key)
                     && keeps_mark([&was, &made, &now], left.writes_on(&found.path))
@@ -713,6 +779,7 @@ impl Inverse {
                     return Err(Error::Conflict);
                 }
                 if !found.made {
+                    left.lifts |= key == role::PROTECTED && was != Some(HIDDEN);
                     if key == model::DELETED && was != Some(HIDDEN) {
                         let marks = [model::LOST, model::UNDONE].into_iter();
                         let stale = marks.filter(|mark| held(doc, &here, mark, None).is_some());
