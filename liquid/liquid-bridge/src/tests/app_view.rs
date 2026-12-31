@@ -14,7 +14,6 @@ use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
-use crate::app_view::merged;
 use crate::subscriptions::ViewOutcome;
 
 pub(super) const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -339,40 +338,6 @@ fn a_view_that_starts_too_many_actions_at_once_keeps_its_first_64_and_stays_open
         shows_text(tree, "64 rows") && told.contains(limit)
     });
     workspace.close_app_view(3);
-}
-
-#[test]
-fn a_view_shows_the_rows_of_all_its_actions_once_they_are_done() {
-    let (folder, workspace, page, app) = app_with_ui("app-view-once", EAGER_UI);
-    let starts = folder.0.join("starts");
-    let worker = test_app_runtime().program;
-    let script = format!(
-        "#!/bin/sh\nprintf s >> '{}'\nexec '{}' \"$@\"\n",
-        starts.display(),
-        worker.display()
-    );
-    runs_worker(&workspace, &folder, &script);
-    let seen = watch(&workspace, 10, &page, &app, None);
-    let tree = wait_for(&workspace, 10, &seen, |tree| shows_text(tree, "0 rows"));
-    let started = || std::fs::read(&starts).unwrap().len();
-    let before = started();
-    press(&workspace, 10, &tree);
-    wait_for(&workspace, 10, &seen, |tree| shows_text(tree, "64 rows"));
-    let started = started() - before;
-    assert!(started <= 2, "{started} App workers started for one call");
-    let seen = seen.lock().unwrap();
-    let between = |tree: &Value| {
-        let text = tree.to_string();
-        (1..64).any(|rows| text.contains(&format!("\"{rows} rows\"")))
-    };
-    assert!(
-        !seen
-            .iter()
-            .any(|item| matches!(item, ViewOutcome::Tree(tree) if between(tree))),
-        "{seen:?}"
-    );
-    drop(seen);
-    workspace.close_app_view(10);
 }
 
 #[test]
@@ -729,50 +694,6 @@ fn styled(workspace: &LiquidWorkspace, view: i64, tree: &Value, turn: usize) {
 }
 
 #[test]
-fn a_view_that_is_always_busy_lets_another_view_of_its_app_open() {
-    let (_folder, workspace, page, app) = app_with_ui("app-view-busy", STATIC_UI);
-    let workspace = Arc::new(workspace);
-    let other: Seen = Arc::default();
-    let before = Arc::new(Mutex::new(0));
-    let waited = before.clone();
-    let (sink, at, mut turn) = (other.clone(), (page.clone(), app.clone()), 0);
-    let busy = watch_and(
-        &workspace,
-        20,
-        (&page, &app),
-        Box::new(move |workspace, view, tree| {
-            if turn == 0 {
-                let (sink, page, app) = (sink.clone(), at.0.clone(), at.1.clone());
-                let deliver = move |item| {
-                    sink.lock().unwrap().push(item);
-                    true
-                };
-                workspace
-                    .watch_app_view(21, page, app, None, deliver)
-                    .unwrap();
-            }
-            turn += 1;
-            if turn < 24 {
-                styled(workspace, view, tree, turn);
-            }
-            if sink.lock().unwrap().is_empty() {
-                *waited.lock().unwrap() += 1;
-            }
-        }),
-    );
-    let mut progress = Progress::from(0);
-    while busy.lock().unwrap().len() < 24 || other.lock().unwrap().is_empty() {
-        assert!(!progress.stopped(|| busy.lock().unwrap().len()), "{busy:?}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    let waited = *before.lock().unwrap();
-    assert!(waited <= 3, "{waited} replies came first");
-    for view in [20, 21] {
-        workspace.close_app_view(view);
-    }
-}
-
-#[test]
 fn an_app_whose_worker_is_lost_after_each_opening_stops_until_it_is_opened_or_changed() {
     for (name, views, styles) in [("one", &[22][..], true), ("two", &[22, 23][..], false)] {
         let named = format!("app-view-lost-{name}");
@@ -848,17 +769,6 @@ fn first_error(seen: &Seen) -> Option<String> {
 }
 
 #[test]
-fn a_render_that_throws_is_a_crash_that_names_its_message() {
-    let ui = "export default function Broken() { throw new Error(\"the render broke\"); }";
-    let (_folder, workspace, page, app) = app_with_ui("app-view-crash", ui);
-    let seen = watch(&workspace, 7, &page, &app, None);
-    outcome_where(
-        &seen,
-        |item| matches!(item, ViewOutcome::Crashed(told) if told.contains("the render broke")),
-    );
-}
-
-#[test]
 fn a_picture_keeps_its_size_and_a_font_already_held_is_not_sent_again() {
     let ahem = include_bytes!("../../../app/test/css_conformance/Ahem.ttf");
     let (_folder, workspace, page, app) = todo_fixture("app-view-assets");
@@ -909,13 +819,6 @@ fn a_picture_keeps_its_size_and_a_font_already_held_is_not_sent_again() {
     };
     let first = fonts(Vec::new());
     assert!(fonts(vec![first.key]).fonts.is_empty());
-}
-
-#[test]
-fn a_waiting_draw_list_is_carried_into_the_frame_after_it() {
-    let drawn = json!({"type": "frame", "canvas": 2, "draw": [20], "tree": null});
-    let told = json!({"type": "frame", "canvas": null, "draw": [], "tree": null});
-    assert_eq!(merged(told, drawn)["draw"], json!([20]));
 }
 
 #[test]

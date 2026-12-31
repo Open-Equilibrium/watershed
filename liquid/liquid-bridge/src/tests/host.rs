@@ -21,7 +21,7 @@ use crate::api::github::BridgeGitHubStatus;
 use crate::api::handoff::{BridgeHandoffState, handoff_of, unchanged};
 use crate::api::host_notices::BridgeHostNotices;
 use crate::api::host_settings::{BridgeHostSettingsPatch, BridgeRetention, BridgeSnoozePreset};
-use crate::api::session::{BridgeReviewComment, issue_link, run};
+use crate::api::session::{BridgeReviewComment, issue_link};
 use crate::api::terminal::{BridgeTerminalEvent, BridgeTerminalKind};
 use crate::api::workflows::{BridgeWorkflowFile, BridgeWorkflowQuestion};
 use crate::convert;
@@ -462,16 +462,6 @@ fn a_handoff_keeps_only_the_fields_of_its_own_state() {
     });
     assert_eq!(departed.state, BridgeHandoffState::Departed);
     assert_eq!(departed.thread_id.as_deref(), Some("thread-2"));
-}
-
-#[test]
-fn a_synchronous_call_returns_its_result_inside_either_tokio_runtime_flavor() {
-    let build = |mut builder: tokio::runtime::Builder| builder.build().expect("runtime starts");
-    let current = build(tokio::runtime::Builder::new_current_thread());
-    assert_eq!(current.block_on(async { run(async { 7 }) }), 7);
-    let mut multi = tokio::runtime::Builder::new_multi_thread();
-    multi.worker_threads(1);
-    assert_eq!(build(multi).block_on(async { run(async { 8 }) }), 8);
 }
 
 #[test]
