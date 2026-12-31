@@ -234,6 +234,7 @@ void main() {
       await acts.act('hold:ArrowLeft>0.3');
       final held = shown.events('onKeyDown').skip(3).toList();
       expect(held.length, greaterThan(3));
+      expect(held.map((event) => event['code']), everyElement('ArrowLeft'));
       expect(held.first['repeat'], isFalse);
       expect([
         for (final key in held.skip(1)) key['repeat'],

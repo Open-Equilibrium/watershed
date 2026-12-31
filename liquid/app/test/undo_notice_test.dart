@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/workspace/undo_notice.dart';
 
+import 'core_kit.dart';
+
 BridgeLeft left({
   int cells = 0,
   int texts = 0,
@@ -76,5 +78,24 @@ void main() {
       '${[for (var at = 2; at < 20; at++) at].join('; ')}; and 2 more. '
       'More may be gone than Liquid can name.',
     );
+  });
+
+  testWidgets('Undo and Revert tell what they hide of others', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TextPart('May')]);
+    final told = <String>[];
+    kit.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
+        told.add(text);
+    kit.core.allowAgent();
+    final area = kit.core.areas.single.id;
+    final made = kit.change(mutation(.createPage, area: area, text: 'Rome'));
+    kit.core.agent('page new', {'title': 'Packing', 'under': made.page});
+    await kit.workspace.undo();
+    await kit.workspace.redo();
+    await kit.workspace.revertChanges([made.action]);
+    expect(told, [
+      '1 change by others is hidden with it.',
+      'Reverted. Gone with it: Created the Page “Packing” (by others).',
+    ]);
   });
 }

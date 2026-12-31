@@ -738,6 +738,7 @@ void main() {
         comments: const [],
       );
     await tap(tester, find.text('Crash on start'));
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     final late = Completer<void>();
     git.gates['issue'] = late;
     await tapAndPump(tester, find.byTooltip('Refresh issue'));
@@ -746,7 +747,7 @@ void main() {
     late.complete();
     await tester.pumpAndSettle();
     expectOne(find.text('Search takes seconds.'));
-    expectNone(find.text('It crashes when the app starts.'));
+    expectTexts([], none: ['It crashes when the app starts.', 'On it.']);
 
     final older = git.gates['issue'] = Completer<void>();
     await tap(tester, find.byTooltip('Refresh issue'));

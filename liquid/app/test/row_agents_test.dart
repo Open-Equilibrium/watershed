@@ -66,6 +66,8 @@ void main() {
             await settleStarts(tester);
           }
           expect(session.calls.single, startsWith('send '));
+          final opened = b.host.calls.where((call) => call.startsWith('open '));
+          expect(opened.toSet(), {'open earlier'});
         },
       );
     }
@@ -209,6 +211,7 @@ void main() {
     await tester.pump(RowAgents.again);
     await settleStarts(tester);
     final first = host.startThreads.single;
+    expect(host.callingThreads, isEmpty);
     final again = FakeAgentHost()
       ..environment = desk
       ..pairing = benchPairing
