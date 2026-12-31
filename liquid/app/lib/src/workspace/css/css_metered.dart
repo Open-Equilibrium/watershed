@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
+import 'css_border.dart' show roundPath;
 import 'css_limits.dart';
 
 final class const Spent() implements Exception;
@@ -281,14 +283,29 @@ final class MeteredCanvas(var Canvas _inner, final Work _work)
     _inner.drawRect(rect, paint);
   }
 
+  static bool _largeCorners(RRect box) =>
+      Platform.isLinux &&
+      (box.tlRadiusX > 128 ||
+          box.trRadiusX > 128 ||
+          box.blRadiusX > 128 ||
+          box.brRadiusX > 128);
+
   @override
   void drawRRect(RRect rrect, Paint paint) {
+    if (_largeCorners(rrect)) {
+      return drawPath(roundPath(rrect.scaleRadii()), paint);
+    }
     _work.spend(1 + _filled(rrect.outerRect));
     _inner.drawRRect(rrect, paint);
   }
 
   @override
   void drawDRRect(RRect outer, RRect inner, Paint paint) {
+    if (_largeCorners(outer)) {
+      final path = roundPath(outer.scaleRadii())..fillType = .evenOdd;
+      if (!inner.isEmpty) path.addPath(roundPath(inner.scaleRadii()), .zero);
+      return drawPath(path, paint);
+    }
     _work.spend(1 + _filled(outer.outerRect));
     _inner.drawDRRect(outer, inner, paint);
   }
