@@ -45,36 +45,50 @@ def click(x,y):
         user.mouse_event(2,0,0,0,0)
         user.mouse_event(4,0,0,0,0)
     else: sp.run(['xdotool','mousemove','--window',wid,str(round(x)),str(round(y)),'click','1'],check=True)
+def process_sample(root):
+    pending=[root]
+    rows={}
+    while pending:
+        pid=pending.pop()
+        if pid in rows: continue
+        try:
+            proc=Path('/proc')/str(pid)
+            s=(proc/'stat').read_text().split(') ')[1].split()
+            for children in proc.glob('task/*/children'):pending.extend(map(int,children.read_text().split()))
+            pss=next(int(line.split()[1]) for line in (proc/'smaps_rollup').read_text().splitlines() if line.startswith('Pss:'))
+            rows[pid]=[(proc/'comm').read_text().strip(),pss,int(s[11])+int(s[12])]
+        except (OSError,StopIteration):continue
+    return rows
+def device_sample():
+    import re
+    rows={}
+    for line in adb('shell','ps','-A','-o','PID,TIME,NAME').decode().splitlines():
+        if not any(k in line for k in ('com.example.drawtrial','webview:sandboxed','webview:privileged')):continue
+        pid,elapsed,name=line.split(None,2)
+        stats=adb('shell','dumpsys','meminfo',pid).decode()
+        size=re.search(r'TOTAL PSS:\s*(\d+)',stats)
+        ticks=0
+        for part in elapsed.split(':'):ticks=ticks*60+int(part)
+        rows[pid]=[name,int(size[1]) if size else None,ticks]
+    return rows
 def usage():
-    if phone:
-        log(memory=adb('shell','dumpsys','meminfo','com.example.drawtrial').decode())
-    elif windows:
+    wait=60 if scene in ('empty','quiet','ten') else 5
+    if windows:
         def sample():return json.loads(sp.check_output(['pwsh','-NoProfile','-File','draw/window.ps1',str(child.pid),'usage']))
         first=sample()
         then=clock()
-        pause(5)
+        pause(wait)
         last=sample()
         log(first=first,last=last,seconds=clock()-then)
     else:
-        def snapshot():
-            pending=[child.pid]
-            rows={}
-            while pending:
-                pid=pending.pop()
-                if pid in rows: continue
-                try:
-                    proc=Path('/proc')/str(pid)
-                    s=(proc/'stat').read_text().split(') ')[1].split()
-                    pss=next(int(line.split()[1]) for line in (proc/'smaps_rollup').read_text().splitlines() if line.startswith('Pss:'))
-                    rows[pid]=[(proc/'comm').read_text().strip(),pss,int(s[11])+int(s[12])]
-                    for children in proc.glob('task/*/children'):pending.extend(map(int,children.read_text().split()))
-                except (OSError,StopIteration):continue
-            return rows
+        root=int(os.environ['APP_HOST_PID']) if phone else child.pid
+        device=device_sample() if phone else None
         a=clock()
-        before=snapshot()
-        pause(5)
-        after=snapshot()
-        log(seconds=clock()-a,ticks=os.sysconf('SC_CLK_TCK'),before=before,after=after,pssKiB=sum(r[1] for r in after.values()))
+        before=process_sample(root)
+        pause(wait)
+        after=process_sample(root)
+        seconds=clock()-a
+        log(seconds=seconds,ticks=os.sysconf('SC_CLK_TCK'),before=before,after=after,pssKiB=sum(r[1] for r in after.values()),deviceBefore=device,deviceAfter=device_sample() if phone else None)
 def measure():
     count={'empty':0,'ten':10,'trace':10,'three':3}.get(scene,1)
     start=clock()
@@ -144,12 +158,14 @@ def measure():
             shot('dates')
         ask('focus',at='before')
         pause(.4)
-        ask('scroll',to=state['most'])
-        pause(1.3)
-        log(away=ask('state'))
+        ask('scroll',to=ask('state')['most'])
+        pause(2)
+        away=ask('state')
+        log(away=away)
         ask('scroll',to=0)
         pause(2)
-        log(back=ask('state'))
+        back=ask('state')
+        log(back=back,cycled=not away['live'][0] and back['live'][0] and back['ids']!=state['ids'] if way=='B' else None)
         shot('back')
         if way=='B':
             ask('endRenderer')

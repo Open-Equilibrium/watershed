@@ -1,6 +1,7 @@
 set -euo pipefail
 python draw/phone.py &
 host=$!
+export APP_HOST_PID=$host
 trap 'kill "$host"' EXIT
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"

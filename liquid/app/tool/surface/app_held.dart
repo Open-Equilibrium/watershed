@@ -336,6 +336,7 @@ final class AppSurfaces({
   final double packed = 2400,
   final double guess = 40,
   final int turns = 99,
+  final int batch = 1,
   final int eager = 0,
   final int rest = 120,
   final bool quick = false,
@@ -453,8 +454,9 @@ final class AppSurfaces({
     };
     final busy = _apps.any((app) => app._change != null);
     if (!busy && wanted.every((app) => app.live)) {
-      final unknown = order.where((one) => !one.$1.known).firstOrNull;
-      if (unknown != null) wanted.add(unknown.$1);
+      for (final (app, _) in order.where((one) => !one.$1.known).take(batch)) {
+        wanted.add(app);
+      }
     }
     var room = turns - _apps.where((app) => app._change != null).length;
     for (final (app, far) in order) {
