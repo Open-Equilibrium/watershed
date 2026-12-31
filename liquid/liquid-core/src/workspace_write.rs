@@ -936,7 +936,11 @@ impl<S: Store> Workspace<S> {
             }
             Mutation::RenameCapability { item, name } => self.write_rename_capability(item, name),
             Mutation::DeleteCapability { item } => self.write_delete_capability(item),
-            Mutation::SetCodeText { code, text } => self.write_code_text(code, text),
+            Mutation::SetCodeText {
+                code,
+                text,
+                based_on,
+            } => self.write_code_text(code, text, based_on.as_deref()),
             Mutation::SetSkillDescription { skill, description } => {
                 self.write_skill_description(skill, description)
             }

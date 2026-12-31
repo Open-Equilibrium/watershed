@@ -421,9 +421,13 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn code_set(&mut self, call: &mut Call) -> Answer {
         let code = self.code_id(call)?;
         let text = call.required("text")?.to_owned();
-        Ok(answer(
-            &self.write_as(call, Mutation::SetCodeText { code, text })?,
-        ))
+        let based_on = None;
+        let set = Mutation::SetCodeText {
+            code,
+            text,
+            based_on,
+        };
+        Ok(answer(&self.write_as(call, set)?))
     }
 
     pub(crate) fn sources_listed(&mut self, call: &Call) -> Answer {

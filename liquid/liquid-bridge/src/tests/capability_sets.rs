@@ -109,7 +109,7 @@ impl Shared {
         let server = server.unwrap();
         let text = "{\"command\": \"mail-mcp\", \"args\": [], \"env\": {}}";
         space
-            .capabilities_set_code_text(server.clone(), text.into())
+            .capabilities_set_code_text(server.clone(), text.into(), None)
             .unwrap();
         let set = space.capabilities_new_set("Hiring".into()).unwrap();
         space

@@ -2184,6 +2184,7 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
     required String code,
     required String text,
+    String? basedOn,
   });
 
   Future<void> crateApiReplicaLiquidWorkspaceCapabilitiesSetDefaultSet({
@@ -18147,6 +18148,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LiquidWorkspace that,
     required String code,
     required String text,
+    String? basedOn,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -18158,6 +18160,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(code, serializer);
           sse_encode_String(text, serializer);
+          sse_encode_opt_String(basedOn, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -18171,7 +18174,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         ),
         constMeta:
             kCrateApiReplicaLiquidWorkspaceCapabilitiesSetCodeTextConstMeta,
-        argValues: [that, code, text],
+        argValues: [that, code, text, basedOn],
         apiImpl: this,
       ),
     );
@@ -18181,7 +18184,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiReplicaLiquidWorkspaceCapabilitiesSetCodeTextConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_capabilities_set_code_text",
-        argNames: ["that", "code", "text"],
+        argNames: ["that", "code", "text", "basedOn"],
       );
 
   @override
@@ -82074,11 +82077,13 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<void> capabilitiesSetCodeText({
     required String code,
     required String text,
+    String? basedOn,
   }) => RustLib.instance.api
       .crateApiReplicaLiquidWorkspaceCapabilitiesSetCodeText(
         that: this,
         code: code,
         text: text,
+        basedOn: basedOn,
       );
 
   Future<void> capabilitiesSetDefaultSet({String? setId}) => RustLib

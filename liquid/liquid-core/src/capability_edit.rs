@@ -1,5 +1,5 @@
 use automerge::transaction::Transactable;
-use automerge::{ObjType, ROOT};
+use automerge::{ObjType, ROOT, ReadDoc};
 
 use crate::capability::{
     CAPABILITIES, CAPABILITY, CODES, CapabilityRef, Content, DESCRIPTION, FRONT_MATTER,
@@ -281,13 +281,35 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn write_code_text(&mut self, code: &BlockId, text: &str) -> Result<Written, Error> {
+    pub(crate) fn write_code_text(
+        &mut self,
+        code: &BlockId,
+        text: &str,
+        based_on: Option<&str>,
+    ) -> Result<Written, Error> {
         self.check_code_text(code, text)?;
+        let current = self.stored_code_text(code)?;
+        let text = match based_on {
+            Some(base) if base != current => self.merged_text(base, text, &current)?,
+            _ => text.to_owned(),
+        };
+        self.check_code_text(code, &text)?;
         let document = Document::Code(code.clone());
         let doc = self.doc(&document)?;
         let body = model::child(doc, &ROOT, TEXT).ok_or(Error::NotFound)?;
-        doc.update_text(&body, text)?;
+        doc.update_text(&body, &text)?;
         Ok(Written::new(document, Changed::Capabilities))
+    }
+
+    fn merged_text(&self, base: &str, mine: &str, theirs: &str) -> Result<String, Error> {
+        let mut doc = model::document(&self.device);
+        let body = doc.put_object(ROOT, TEXT, ObjType::Text)?;
+        doc.splice_text(&body, 0, 0, base)?;
+        let mut other = doc.fork();
+        doc.update_text(&body, mine)?;
+        other.update_text(&body, theirs)?;
+        doc.merge(&mut other)?;
+        Ok(doc.text(&body)?)
     }
 
     pub(crate) fn write_skill_description(

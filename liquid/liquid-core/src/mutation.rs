@@ -1036,6 +1036,8 @@ mutations! {
         SetCodeText {
             code: BlockId,
             text: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            based_on: Option<String>,
         }
         SetSkillDescription {
             skill: PageId,
@@ -1298,6 +1300,7 @@ impl Mutation {
             Self::SetCodeText { code, .. } => Self::SetCodeText {
                 code,
                 text: String::new(),
+                based_on: None,
             },
             Self::TakeOver {
                 host,

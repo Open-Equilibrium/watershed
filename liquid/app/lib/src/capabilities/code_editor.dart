@@ -34,7 +34,7 @@ import '../owns.dart';
 abstract interface class CodeDocuments() {
   Future<String> codeText(String code);
 
-  Future<void> setCodeText(String code, String text);
+  Future<void> setCodeText(String code, String text, {String? basedOn});
 }
 
 class const WorkspaceCodeDocuments(final LiquidWorkspace workspace)
@@ -44,8 +44,12 @@ class const WorkspaceCodeDocuments(final LiquidWorkspace workspace)
       workspace.capabilitiesCodeText(code: code);
 
   @override
-  Future<void> setCodeText(String code, String text) =>
-      workspace.capabilitiesSetCodeText(code: code, text: text);
+  Future<void> setCodeText(String code, String text, {String? basedOn}) =>
+      workspace.capabilitiesSetCodeText(
+        code: code,
+        text: text,
+        basedOn: basedOn,
+      );
 }
 
 const checkPause = Duration(milliseconds: 500);
@@ -155,6 +159,7 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
   late final _read = own(ValueNotifier<_Read?>(null));
 
   String? _stored;
+  String? _base;
   String _last = '';
   Timer? _pause;
   int? _open;
@@ -219,7 +224,9 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
   void _showRead() {
     final read = _read.value;
     if (read == null || read.code != widget.code) return;
-    if (read.stored != _stored && read.typed == _stored) {
+    final unsaved = read.typed != _stored || _base != _stored;
+    if (!unsaved) _base = read.stored;
+    if (read.stored != _stored && !unsaved) {
       final shown = widget.mcpServer ? displayOf(read.stored) : read.stored;
       final at = _stored == null ? 0 : _text.selection.baseOffset;
       _stored = read.stored;
@@ -269,7 +276,10 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
     if (next == stored) return;
     _stored = next;
     _writing = _writing
-        .then((_) => widget.documents.setCodeText(widget.code, next))
+        .then((_) async {
+          await widget.documents.setCodeText(widget.code, next, basedOn: _base);
+          _base = next;
+        })
         .catchError((Object error) {
           widget.statusNotice?.call(
             'Could not save ${widget.fileName}. $error',

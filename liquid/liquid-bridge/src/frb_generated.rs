@@ -20380,6 +20380,7 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_set_code_text_impl(
             >>::sse_decode(&mut deserializer);
             let api_code = <String>::sse_decode(&mut deserializer);
             let api_text = <String>::sse_decode(&mut deserializer);
+            let api_based_on = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -20402,6 +20403,7 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_set_code_text_impl(
                             &*api_that_guard,
                             api_code,
                             api_text,
+                            api_based_on,
                         )?;
                     std::result::Result::Ok(output_ok)
                 })())

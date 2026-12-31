@@ -146,7 +146,7 @@ fn add(space: &LiquidWorkspace, name: &str) -> String {
     let server = space.capabilities_new_mcp_server(name.into(), false, None);
     let server = server.unwrap();
     space
-        .capabilities_set_code_text(server.clone(), MAIL.into())
+        .capabilities_set_code_text(server.clone(), MAIL.into(), None)
         .unwrap();
     server
 }
@@ -311,7 +311,7 @@ fn a_host_without_a_record_loses_nothing_that_is_no_longer_wanted() {
 fn add_other(space: &LiquidWorkspace, name: &str) -> String {
     let server = add(space, name);
     space
-        .capabilities_set_code_text(server.clone(), OTHER.into())
+        .capabilities_set_code_text(server.clone(), OTHER.into(), None)
         .unwrap();
     server
 }
@@ -422,7 +422,9 @@ fn what_changes_while_it_is_sent_leaves_the_host_or_stays_as_if_it_had_been_sent
 
 fn set_text(space: &LiquidWorkspace, name: &str, text: &str) {
     let code = server(space, name);
-    space.capabilities_set_code_text(code, text.into()).unwrap();
+    space
+        .capabilities_set_code_text(code, text.into(), None)
+        .unwrap();
 }
 
 fn differing(host: &Host, space: &LiquidWorkspace, name: &str) -> BridgeBlockReport {

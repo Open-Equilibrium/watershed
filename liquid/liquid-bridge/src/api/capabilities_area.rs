@@ -263,9 +263,18 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.code_text(&code))
     }
 
-    pub fn capabilities_set_code_text(&self, code: String, text: String) -> Result<(), String> {
+    pub fn capabilities_set_code_text(
+        &self,
+        code: String,
+        text: String,
+        based_on: Option<String>,
+    ) -> Result<(), String> {
         let code = given(&code, "file")?;
-        self.ensure(Mutation::SetCodeText { code, text })
+        self.ensure(Mutation::SetCodeText {
+            code,
+            text,
+            based_on,
+        })
     }
 
     pub fn capabilities_code_reviews(&self) -> Result<Vec<BridgeCodeReview>, String> {

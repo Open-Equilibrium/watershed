@@ -242,6 +242,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> capabilitiesSetCodeText({
     required String code,
     required String text,
+    String? basedOn,
   });
 
   Future<void> capabilitiesSetDefaultSet({String? setId});
