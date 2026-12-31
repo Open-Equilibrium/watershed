@@ -39,7 +39,7 @@ impl LimitSourceKind {
 
 answers! {
     #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
-    pub struct LimitSource of "server.getConfig.usageLimitSources.[]" {
+    pub struct LimitSource of "subscribeServerConfig.payload.sources.[]" {
         pub id: String,
         pub kind: LimitSourceKind = "kind" => kind_of,
         pub label: ShownName,
@@ -52,7 +52,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
-    pub struct SavedLimitSource of "server.getSettings.usageLimitSources.{}" {
+    pub struct SavedLimitSource of "server.getConfig.settings.usageLimitSources.{}" {
         pub id: String => later,
         pub kind: LimitSourceKind = "kind" => kind_of,
         pub label: Option<ShownName> = "label" => trimmed,

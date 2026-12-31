@@ -8,7 +8,7 @@ use crate::t3::config::provider_of;
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct ToolApproval of "server.getSettings.codexMcpToolApprovals.[]" {
+    pub struct ToolApproval of "server.getConfig.settings.codexMcpToolApprovals.[]" {
         pub project_id: String = "projectId",
         pub instance: String = "instanceId",
         pub server: String,

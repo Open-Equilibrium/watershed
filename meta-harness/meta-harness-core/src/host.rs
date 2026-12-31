@@ -376,13 +376,13 @@ pub enum OptionValue {
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-    pub struct SlashCommand of "server.getConfig.providers.[].slashCommands.[]" {
+    pub struct SlashCommand of "server.getConfig.providers.[].workspaceSnapshots.[].slashCommands.[]" {
         pub name: String,
         pub description: String,
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-    pub struct ProviderSkill of "server.getConfig.providers.[].skills.[]" {
+    pub struct ProviderSkill of "server.getConfig.providers.[].workspaceSnapshots.[].skills.[]" {
         pub name: String,
         pub description: String,
     }

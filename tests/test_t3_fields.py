@@ -101,7 +101,7 @@ class Check:
         for part in re.split(r"^        pub ", self.types[name][1], flags=re.M)[1:]:
             text = re.sub(r"\n\s*#\[.*", "", part).strip()
             field, kind, place, reader = FIELD.fullmatch(text).groups()
-            if reader and reader.endswith("::of") and not place:
+            if reader and reader.endswith("::of") and not place and kind in self.types:
                 self.value(kind, shape, where)
             elif reader and not place:
                 self.unread.update({f"{name}.{field}"} if reader != "later" else ())
@@ -144,9 +144,11 @@ class T3FieldsTests(unittest.TestCase):
         check = Check(t3, source)
         print(
             f"\nT3 {t3['version']}: {len(check.places)} declared answer fields and {check.sent} "
-            f"sent fields checked. Not checked: {len(PLAIN.findall(source))} plain reads, "
-            f"{len(check.unread)} declared fields with only a reader of their own, "
-            f"{len(check.open)} places T3 does not describe."
+            f"literal request fields found. The check covers paths and some primitive types. "
+            f"It cannot verify values, dynamic payloads, custom conversions or plain reads "
+            f"({len(PLAIN.findall(source))} indexing patterns). "
+            f"Fields read only by custom code ({len(check.unread)}): {', '.join(sorted(check.unread))}. "
+            f"Unknown T3 schemas ({len(check.open)}): {', '.join(sorted(p for _, p in check.open))}."
         )
         self.assertEqual(sorted(set(check.gone)), [])
         placed = {name for name, _ in check.read}

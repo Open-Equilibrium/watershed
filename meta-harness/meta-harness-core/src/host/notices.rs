@@ -26,7 +26,7 @@ pub struct PressureWarning {
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-    pub struct PressureAgent of "server.getConfig.hostPressure.heaviestAgents.[]" {
+    pub struct PressureAgent of "subscribeServerConfig.config.hostPressure.heaviestAgents.[]" {
         pub thread: Option<String> = "threadId",
         pub agent: String,
         pub memory_bytes: u64 = "memoryBytes",
@@ -34,7 +34,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-    pub struct MacMemory of "server.getConfig.hostPressure.macOSMemory" {
+    pub struct MacMemory of "subscribeServerConfig.config.hostPressure.macOSMemory" {
         pub agent_bytes: Option<u64> = "agentBytes",
     }
 }
