@@ -26,6 +26,9 @@ class ReviewDraft(
   final List<DiffLine> _selected;
   DiffLines? _placed;
   ReviewRange? _range;
+  var _changed = false;
+
+  bool changedOn(DiffLines lines) => rangeOn(lines) != null && _changed;
 
   int? anchorOn(DiffLines lines) {
     final range = rangeOn(lines);
@@ -35,9 +38,36 @@ class ReviewDraft(
   ReviewRange? rangeOn(DiffLines lines) {
     if (!identical(_placed, lines)) {
       _placed = lines;
-      _range = _locate(lines);
+      final found = _locate(lines);
+      _changed = found == null;
+      _range = found ?? _nearest(lines);
     }
     return _range;
+  }
+
+  ReviewRange? _nearest(DiffLines lines) {
+    final first = _selected.first;
+    final numbers = first.newNumber == null ? lines.before : lines.after;
+    final wanted = first.newNumber ?? first.oldNumber!;
+    int? start;
+    for (final (index, number) in numbers.indexed) {
+      if (number != 0 &&
+          (start == null ||
+              (number - wanted).abs() < (numbers[start] - wanted).abs())) {
+        start = index;
+      }
+    }
+    for (var index = 0; start == null && index < lines.length; index++) {
+      if (lines.kindAt(index) != .hunk) start = index;
+    }
+    if (start == null) return null;
+    var end = start;
+    while (end - start + 1 < _selected.length &&
+        end + 1 < lines.length &&
+        lines.kindAt(end + 1) != .hunk) {
+      end++;
+    }
+    return (start: start, end: end);
   }
 
   ReviewRange? _locate(DiffLines lines) {

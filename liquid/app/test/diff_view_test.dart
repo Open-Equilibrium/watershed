@@ -338,8 +338,10 @@ void main() {
 
     await read('@@ -1 +1,2 @@\n-a\n+a\n+b\n');
     expectText('Keep this');
+    expectNone(find.byKey(const Key('changed line')));
     await read('@@ -1 +1,2 @@\n a\n+c\n');
-    expectNone(field);
+    expect(textIn(tester, field).controller.text, 'Keep this');
+    expectOne(find.byKey(const Key('changed line')));
     await tap(tester, find.bySemanticsLabel('Comment on line 2'));
     expectText('Keep this');
     await tap(tester, find.text('Comment'));

@@ -115,10 +115,9 @@ class ComposerAttachments({
 
   bool get idle => _items.isEmpty && _adding == 0;
 
-  bool elsewhere(String? environment) =>
-      _items.any(
-        (item) => item.state != .lost && item.environment != environment,
-      );
+  bool elsewhere(String? environment) => _items.any(
+    (item) => item.state != .lost && item.environment != environment,
+  );
 
   void addLost(List<String> names, String? environment) {
     for (final name in names) {
@@ -163,7 +162,13 @@ class ComposerAttachments({
         continue;
       }
       var name = source.name;
-      var bytes = source.bytes ?? await File(source.path!).readAsBytes();
+      Uint8List bytes;
+      try {
+        bytes = source.bytes ?? await File(source.path!).readAsBytes();
+      } on FileSystemException {
+        refused.add(_unreadable(name));
+        continue;
+      }
       if (fits) {
         try {
           (name, bytes) = await _fitted(name, bytes);

@@ -56,6 +56,7 @@ class const ReviewCommentBox({
   required final ValueChanged<String> onComment,
   final VoidCallback? onQuote,
   final String submitLabel = 'Comment',
+  final bool changed = false,
   final (Map<Object, CommentDraft>, Object)? text,
 }) extends StatelessWidget {
   @override
@@ -84,6 +85,12 @@ class const ReviewCommentBox({
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
+            if (changed)
+              Text(
+                'Its line changed',
+                key: const Key('changed line'),
+                style: smallStyle(ws.warning),
+              ),
             field,
             Wrap(
               alignment: .end,
