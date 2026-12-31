@@ -2,18 +2,16 @@ import '../css/css_box.dart';
 import '../css/css_control.dart';
 import '../css/css_input.dart';
 import '../css/css_kinds.dart';
+import '../css/css_moments.dart';
 import '../css/css_value.dart';
 
-const _shapes = {
-  'date': (r'\d{4,6}-\d\d-\d\d', '2026-12-31'),
-  'time': (r'\d\d:\d\d(:\d\d(\.\d{1,3})?)?', '18:30'),
-  'datetime-local': (
-    r'\d{4,6}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?',
-    '2026-12-31T18:30',
-  ),
-  'month': (r'\d{4,6}-\d\d', '2026-12'),
-  'week': (r'\d{4,6}-W\d\d', '2026-W53'),
-  'color': (r'#[0-9a-fA-F]{6}', '#1f6feb'),
+const _examples = {
+  'date': '2026-12-31',
+  'time': '18:30',
+  'datetime-local': '2026-12-31T18:30',
+  'month': '2026-12',
+  'week': '2026-W53',
+  'color': '#1f6feb',
 };
 
 bool fill(CssInput input, Box named, String text) {
@@ -21,7 +19,7 @@ bool fill(CssInput input, Box named, String text) {
   final value = switch (box.tag) {
     'select' when !box.lists => _choice(box, text),
     'input' when box.kind == 'range' => _amount(box, text),
-    'input' when _shapes.containsKey(box.kind) => _shaped(box.kind, text),
+    'input' when _examples.containsKey(box.kind) => _shaped(box.kind, text),
     _ => null,
   };
   if (value == null) return false;
@@ -58,7 +56,11 @@ String _amount(Box box, String text) {
 }
 
 String _shaped(String kind, String text) {
-  final (shape, example) = _shapes[kind]!;
-  if (RegExp('^$shape\$').hasMatch(text)) return text;
+  final example = _examples[kind]!;
+  if (kind == 'color'
+      ? RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(text)
+      : text.isEmpty || parseMoment(kind, text) != null) {
+    return text;
+  }
   throw 'Write a $kind as $example, not “$text”.';
 }

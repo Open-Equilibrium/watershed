@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../controls.dart';
+import '../../format.dart';
 import '../../menu.dart';
 import '../../shortcuts/keymap.dart';
 import '../../text.dart';
@@ -60,7 +61,7 @@ class _CssPickerState() extends State<CssPicker> {
   void _open() {
     if (_box.disabled || _box.props['readOnly'] == true) return;
     if (_shown.isShowing) return _close();
-    final day = dayOf(_box.kind, _value);
+    final day = parseMoment(_box.kind, _value);
     writeText(
       _typed,
       TextEditingValue(
@@ -88,12 +89,17 @@ class _CssPickerState() extends State<CssPicker> {
 
   Widget _menu(BuildContext context) {
     final box = _box;
+    final clear = [
+      if (_value.isNotEmpty || box.props['part'] != null)
+        MenuRow(label: 'Clear', onTap: () => _give('')),
+    ];
     return switch (box.kind) {
       'color' => _Colours(text: _typed, value: _value, onColour: _give),
       'time' => Menu(
         width: 140,
         fromChecked: true,
         entries: [
+          ...clear,
           for (final time in timesOf(box))
             MenuRow(
               label: _spoken(time),
@@ -106,9 +112,10 @@ class _CssPickerState() extends State<CssPicker> {
         width: 180,
         fromChecked: true,
         entries: [
+          ...clear,
           for (final month in _months())
             MenuRow(
-              label: DateFormat.yMMMM('en_US').format(month),
+              label: DateFormat.yMMMM(_locale).format(month),
               checked: _value == dayIn('month', month, ''),
               onTap: () => _give(dayIn('month', month, '')),
             ),
@@ -130,14 +137,11 @@ class _CssPickerState() extends State<CssPicker> {
   }
 
   Iterable<DateTime> _months() {
-    final year = (dayOf('month', _value) ?? .now()).year;
+    final year = (parseMoment('month', _value) ?? .now()).year;
     return [for (var month = 1; month <= 12; month++) DateTime(year, month)];
   }
 
-  String _spoken(String time) {
-    final [hour, minute] = time.split(':').map(int.parse).toList();
-    return DateFormat.jm('en_US').format(DateTime(2000, 1, 1, hour, minute));
-  }
+  String _spoken(String time) => formatClock(parseMoment('time', time)!);
 
   double get _height => switch (_box.kind) {
     'color' => _Colours.height,

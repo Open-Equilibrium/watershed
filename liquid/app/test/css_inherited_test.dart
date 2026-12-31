@@ -74,8 +74,8 @@ void main() {
       );
     }
 
-    expect(await at(0.2), ('under, words, seen, field', true));
-    expect(await at(0.5), ('under, seen', false));
+    expect(await at(0.2), ('App, under, words, seen, field', true));
+    expect(await at(0.5), ('App, under, seen', false));
     speech.dispose();
   });
 }
