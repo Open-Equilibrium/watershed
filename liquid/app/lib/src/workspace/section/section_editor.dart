@@ -69,6 +69,7 @@ class const SectionEditor({
   final bool Function(Offset global)? onDragOut,
   final void Function()? onMove,
   final void Function(LinkRun link, String paragraph)? onOpenHere,
+  final void Function(LinkRun link)? onShowAsEmbed,
   final Widget? Function(String paragraph)? under,
   final String? placeholder,
 }) extends StatefulWidget {
@@ -609,11 +610,17 @@ class SectionEditorState() extends State<SectionEditor> {
               : null,
           disabledReason: selected || run != null ? null : none,
         ),
-        if (run != null)
+        if (run != null) ...[
           MenuRow(
             label: 'Copy link',
             onTap: () => choose(() => writeClipboard(run.url)),
           ),
+          if (isWebAddress(run.url))
+            MenuRow(
+              label: 'Show as embed',
+              onTap: () => choose(() => widget.onShowAsEmbed?.call(run)),
+            ),
+        ],
         MenuRow(
           label: 'Clear formatting',
           detail: shownKeys('⌘\\'),

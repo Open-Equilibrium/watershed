@@ -28,6 +28,9 @@ import 'source.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
+bool canEmbed({required Embed embed}) =>
+    RustLib.instance.api.crateApiWorkspaceCanEmbed(embed: embed);
+
 class BridgeAgentGrant {
   final String host;
   final String hostName;
@@ -113,6 +116,8 @@ class BridgeAnswer {
   final List<BridgeComputed> totals;
   final BridgeChart? chart;
   final Conversation? conversation;
+  final Embed? embed;
+  final bool enteredHere;
   final List<BridgeResource> follows;
   final List<BridgeChange> drawnFrom;
   final BridgeChartMoves? moves;
@@ -158,6 +163,8 @@ class BridgeAnswer {
     required this.totals,
     this.chart,
     this.conversation,
+    this.embed,
+    required this.enteredHere,
     required this.follows,
     this.drawnFrom = const [],
     this.moves,
@@ -205,6 +212,8 @@ class BridgeAnswer {
       totals.hashCode ^
       chart.hashCode ^
       conversation.hashCode ^
+      embed.hashCode ^
+      enteredHere.hashCode ^
       follows.hashCode ^
       drawnFrom.hashCode ^
       moves.hashCode ^
@@ -254,6 +263,8 @@ class BridgeAnswer {
           totals == other.totals &&
           chart == other.chart &&
           conversation == other.conversation &&
+          embed == other.embed &&
+          enteredHere == other.enteredHere &&
           follows == other.follows &&
           drawnFrom == other.drawnFrom &&
           moves == other.moves &&
@@ -575,6 +586,7 @@ enum BridgeBlockKind {
   math,
   app,
   conversation,
+  embed,
   unknown,
 }
 
@@ -820,6 +832,7 @@ class BridgeMutation {
   final LineSetup? lineSetup;
   final BridgeChartSetup? chart;
   final ConversationThread? conversation;
+  final Embed? embed;
   final int? height;
   final String? automation;
   final BridgeAutomationSetup? automationSetup;
@@ -883,6 +896,7 @@ class BridgeMutation {
     this.lineSetup,
     this.chart,
     this.conversation,
+    this.embed,
     this.height,
     this.automation,
     this.automationSetup,
@@ -948,6 +962,7 @@ class BridgeMutation {
       lineSetup.hashCode ^
       chart.hashCode ^
       conversation.hashCode ^
+      embed.hashCode ^
       height.hashCode ^
       automation.hashCode ^
       automationSetup.hashCode ^
@@ -1015,6 +1030,7 @@ class BridgeMutation {
           lineSetup == other.lineSetup &&
           chart == other.chart &&
           conversation == other.conversation &&
+          embed == other.embed &&
           height == other.height &&
           automation == other.automation &&
           automationSetup == other.automationSetup &&
@@ -1076,6 +1092,8 @@ enum BridgeMutationKind {
   setConversation,
   followConversationTitle,
   setConversationHeight,
+  addEmbed,
+  setEmbed,
   addLine,
   setLine,
   removeLine,
@@ -1379,6 +1397,7 @@ enum BridgeQueryKind {
   calculation,
   chart,
   conversation,
+  embed,
   database,
   joinedTables,
   surplus,

@@ -203,6 +203,7 @@ class _FlowSlotState() extends State<FlowSlot> {
     .math => 'Math',
     .app => 'App',
     .conversation => 'Conversation',
+    .embed => 'Embed',
     _ => 'Block',
   };
 

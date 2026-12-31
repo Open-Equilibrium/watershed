@@ -62,7 +62,7 @@ Core features before sync and further platforms, with a first Linux app early (m
    - [Created and Last edited](docs/design/mockups/liquid-created-and-edited.html).
    - [Dates with a time of day](docs/design/mockups/liquid-time-of-day.html), date formulas and Automations at a time.
    - [PDF export](docs/design/mockups/liquid-pdf-export.html), after the one-day trial of Typst and a new decision on that dependency.
-   - [Web embeds](docs/design/mockups/liquid-web-embeds.html): Show as embed and `/embed` as a Block, Edit address…, and addresses in one's own network after a question, only for the person who entered them. Then the engines of Linux, Windows and Android; before each, try typing and a real sign-in there.
+   - [Web embeds](SECURITY.md#web-embeds): the engines of Linux, Windows and Android; before each, try typing and a real sign-in there.
    - Hide a View tab's groups by a condition on the linked row, such as finished Sprints (approved 2026-12-24).
 6. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
 7. **Linux stabilization**, the maintainer's main system, with [Excel](#after-m3a).

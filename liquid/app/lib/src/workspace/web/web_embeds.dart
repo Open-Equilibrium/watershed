@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../random_hex.dart';
+import '../../rust/third_party/liquid_core.dart';
 import '../../rust/api/workspace.dart';
 import '../follow.dart';
 import '../section/section_links.dart';
@@ -18,11 +19,13 @@ const _storePrefix = '6C697175-6964-7765';
 class WebEmbed(
   final String page,
   var String _block,
-  final String _paragraph,
-  final String name,
-  final Uri address,
+  final String? _paragraph,
+  var String name,
+  var Uri address,
 ) extends ChangeNotifier {
   FollowedSources? _place;
+  bool _mine = false;
+  Uri? asks;
   int? id;
   Uri? at;
   bool open = false;
@@ -34,7 +37,9 @@ class WebEmbed(
   String? elsewhere;
   final focus = FocusNode(debugLabel: 'Web embed');
 
-  Uri get shown => at ?? _asked ?? address;
+  bool get kept => _paragraph == null;
+
+  Uri get shown => asks ?? at ?? _asked ?? address;
 
   void _tell(void Function() change) {
     change();
@@ -74,6 +79,31 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     await load(embed);
   }
 
+  WebEmbed onPage(String page, BridgeView view, Embed read, bool mine) {
+    final address = Uri.parse(read.address);
+    final embed = _places[(page, view.id)] ??= WebEmbed(
+      page,
+      view.block,
+      null,
+      read.name,
+      address,
+    );
+    final moved = embed.address != address;
+    if (moved) unawaited(end(embed));
+    embed._tell(() {
+      if (moved || mine && !embed._mine) {
+        embed
+          .._asked = embed.asks = embed.note = null
+          ..refused = false;
+      }
+      embed
+        ..name = read.name
+        ..address = address
+        .._mine = mine;
+    });
+    return embed;
+  }
+
   Future<String> _newStore() async {
     final hex = randomHex(8);
     final store =
@@ -85,6 +115,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
 
   Future<void> load(WebEmbed embed) async {
     if (embed.id != null) return;
+    final asked = embed.asks;
     final over = math.max(0, _running.length - _most + 1);
     for (final (embeds, first) in [..._running.values.take(over)]) {
       unawaited(
@@ -97,17 +128,20 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     embed._tell(() {
       embed
         ..id = id
-        ..note = embed.elsewhere = embed._upgraded = null
+        ..note = embed.elsewhere = embed._upgraded = embed.asks = null
         ..open = embed.back = embed.refused = false;
     });
     _follow(embed);
     try {
+      if (asked != null) {
+        await _state.workspace.remember(key: _loads(asked), value: 'yes');
+      }
       final store = await (_store ??= _newStore());
       await WebEngine.call('open', {'id': id, 'store': store});
       if (embed.id == id) embed._tell(() => embed.open = true);
       await WebEngine.call(embed.id == id ? 'load' : 'close', {
         'id': id,
-        'url': '${embed.address}',
+        'url': '${asked ?? embed.address}',
       });
     } on Object catch (error) {
       if (embed.id != id) return;
@@ -132,7 +166,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
   Future<void> _check(WebEmbed embed) async {
     final id = embed.id;
     if (id == null) return;
-    final section = await _sectionOf(embed).onError((_, _) => null);
+    final section = await _standsIn(embed).onError((_, _) => null);
     if (embed.id != id) return;
     if (section == null) return close(embed);
     if (section == embed._block) return;
@@ -140,15 +174,21 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     _follow(embed);
   }
 
-  Future<String?> _sectionOf(WebEmbed embed) async {
-    final page = embed.page;
+  Future<String?> _standsIn(WebEmbed embed) async {
+    final (page, block) = (embed.page, embed._block);
+    if (embed.kept) {
+      final asked = query(.embed, page: page, block: block);
+      final read = (await _state.workspace.query(query: asked)).embed;
+      final same = read != null && Uri.parse(read.address) == embed.address;
+      return same ? block : null;
+    }
     Future<bool> holds(String block) async {
       final asked = query(.section, page: page, block: block);
       final answer = await _state.workspace.query(query: asked);
       return answer.section.any((known) => known.id == embed._paragraph);
     }
 
-    if (await holds(embed._block)) return embed._block;
+    if (await holds(block)) return block;
     for (var start = 0; ; start += windowItems) {
       final views = (await _state.workspace.query(
         query: query(.views, page: page, start: start, limit: windowItems),
@@ -167,7 +207,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     if (full.value == embed) full.value = null;
     embed._tell(() {
       embed
-        ..id = embed.at = embed.elsewhere = null
+        ..id = embed.at = embed.elsewhere = embed.asks = null
         ..note = note;
     });
     if (_running.remove(id) == null) return;
@@ -175,8 +215,10 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
   }
 
   Future<void> close(WebEmbed embed) {
-    _places.removeWhere((_, held) => held == embed);
-    notifyListeners();
+    if (!embed.kept) {
+      _places.removeWhere((_, held) => held == embed);
+      notifyListeners();
+    }
     return end(embed);
   }
 
@@ -270,13 +312,29 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     return null;
   }
 
+  String _loads(Uri own) => 'web own ${own.origin}';
+
   Future<bool> _may(WebEmbed embed, Uri url, {required bool main}) async {
     final id = embed.id;
     if (main && embed._asked == null) embed._tell(() => embed._asked = url);
     final reach = await reachOf(url.host);
     if (embed.id != id) return false;
     if (reach == .internet && url.isScheme('https')) return true;
+    final entered =
+        reach == .own &&
+        embed._mine &&
+        await reachOf(embed.address.host) == .own;
+    final loads =
+        entered && await _state.workspace.remembered(key: _loads(url)) != null;
+    final inside = main || await reachOf(embed.at?.host ?? 'localhost') == .own;
+    if (embed.id != id) return false;
+    if (loads && inside) return true;
     if (!main) return false;
+    if (entered) {
+      unawaited(end(embed));
+      embed._tell(() => embed.asks = url);
+      return false;
+    }
     final secure = url.replace(scheme: 'https');
     if (reach == .internet && embed._upgraded != secure) {
       embed._upgraded = secure;
@@ -284,6 +342,9 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
       return false;
     }
     final note = switch (reach) {
+      .own when embed.kept && !embed._mine =>
+        'An address in the network of the person who entered it. '
+            'Only they can load it here.',
       .own || .never =>
         '“${url.host}” is on this device or in the network you are in. '
             'Only your browser opens it.',

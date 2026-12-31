@@ -686,6 +686,10 @@ class SectionBlockState()
           (after) =>
               views.addBlock(addedBlocks[choice.block]!, after, id: added),
         );
+      case .embed:
+        final link = await pickLink(context, embed: true);
+        if (link == null || !mounted) return;
+        return _insert(para, (after) => views.addEmbed(link, after));
       case .chart || .calculation:
         return _insert(
           para,
@@ -712,14 +716,22 @@ class SectionBlockState()
     });
   }
 
-  void _openHere(LinkRun run, String paragraph) {
-    final text = model.paras[run.para].text;
-    unawaited(
-      _state.webEmbeds.openHere(_page, _block!, paragraph, (
-        title: text.substring(run.start, run.end),
-        url: run.url,
-      )),
-    );
+  LinkChoice _linkOf(LinkRun run) => (
+    title: model.paras[run.para].text.substring(run.start, run.end),
+    url: run.url,
+  );
+
+  void _openHere(LinkRun run, String paragraph) => unawaited(
+    _state.webEmbeds.openHere(_page, _block!, paragraph, _linkOf(run)),
+  );
+
+  void _showAsEmbed(LinkRun run) {
+    final link = _linkOf(run);
+    if (!canEmbed(embed: embedOf(link))) return _state.report(cannotEmbed);
+    if (link.title == model.paras[run.para].text.trim()) {
+      model.delete((para: run.para, offset: 0), model.end(run.para));
+    }
+    _insert(_emptyAt(run.para), (after) => widget.views.addEmbed(link, after));
   }
 
   Widget? _under(String paragraph) {
@@ -1027,6 +1039,7 @@ class SectionBlockState()
       onExtend: _extend,
       onDragOut: _dragged,
       onOpenHere: WebEngine.here ? _openHere : null,
+      onShowAsEmbed: _showAsEmbed,
       under: _under,
     );
     editor = OverlayPortal(

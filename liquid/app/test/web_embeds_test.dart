@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/workspace/web/web_embed_view.dart';
 import 'package:liquid/src/workspace/web/web_embeds.dart';
@@ -109,11 +111,58 @@ void main() {
     return calls('open').last! as int;
   }
 
+  Future<BridgeApplied> add(WidgetTester tester, String url) async {
+    final added = kit.change(
+      mutation(
+        .addEmbed,
+        page: kit.page,
+        embed: Embed(name: 'Stock', address: url),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return added;
+  }
+
+  Future<int> load(WidgetTester tester) async {
+    await tester.tap(find.text('Load'));
+    await tester.pumpAndSettle();
+    return calls('open').last! as int;
+  }
+
   WebEmbed embed([int line = 0]) =>
       kit.workspace.webEmbeds.under(kit.page, paragraph(line))!;
 
   Future<void> press(WidgetTester tester, Finder what) async {
     await tester.tap(what);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> link(WidgetTester tester, String url) async {
+    kit.change(
+      mutation(
+        .pasteMarkdown,
+        page: kit.page,
+        view: kit.workspace.currentPage.value!.at(0)!.id,
+        at: 6,
+        text: '[the guide]($url)',
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> onLink(WidgetTester tester, String choice) async {
+    await tester.tapAt(
+      lineField(tester).rectOf(const TextRange(start: 6, end: 9))!.center,
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await press(tester, find.text(choice));
+  }
+
+  Future<void> showOther(WidgetTester tester) async {
+    final area = kit.workspace.open.value!.area;
+    final other = kit.change(mutation(.createPage, area: area, text: 'Other'));
+    kit.workspace.open.value = OpenPage(area, other.page!);
     await tester.pumpAndSettle();
   }
 
@@ -229,10 +278,7 @@ void main() {
         await open(tester, 'https://$line.example/', line),
     ];
     final kept = embed(3);
-    final area = kit.workspace.open.value!.area;
-    final other = kit.change(mutation(.createPage, area: area, text: 'Other'));
-    kit.workspace.open.value = OpenPage(area, other.page!);
-    await tester.pumpAndSettle();
+    await showOther(tester);
     expect(calls('close'), isEmpty);
     kit.change(
       mutation(
@@ -293,23 +339,9 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Read ')]);
-    kit.change(
-      mutation(
-        .pasteMarkdown,
-        page: kit.page,
-        view: kit.workspace.currentPage.value!.at(0)!.id,
-        at: 6,
-        text: '[the guide](https://docs.example/a)',
-      ),
-    );
-    await tester.pumpAndSettle();
+    await link(tester, 'https://docs.example/a');
     kit.core.applied.clear();
-    await tester.tapAt(
-      lineField(tester).rectOf(const TextRange(start: 6, end: 9))!.center,
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await press(tester, find.text('Open here'));
+    await onLink(tester, 'Open here');
     final id = calls('open').single! as int;
     expect(calls('load', 'url'), ['https://docs.example/a']);
     expect(find.text('docs.example · only for you'), findsOneWidget);
@@ -350,5 +382,179 @@ void main() {
     expect(find.byType(WebEmbedView), findsNothing);
     expect(webPagesShown.value, 0);
     expect(kit.core.applied, isEmpty);
+
+    await onLink(tester, 'Show as embed');
+    expect(find.byType(WebEmbedBlock), findsOneWidget);
+    expect(find.text('the guide'), findsOneWidget);
+    expect(calls('open'), hasLength(2));
+    await load(tester);
+    expect(calls('load', 'url').last, 'https://docs.example/a');
+  });
+
+  testWidgets('an embed loads after a press and ends when its Block changes', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Sales')]);
+    final block = await add(tester, 'https://crm.example/a');
+    expect(asked, isEmpty);
+    expect(
+      find.text('crm.example then sees your internet address.'),
+      findsOneWidget,
+    );
+    final id = await load(tester);
+    expect(await may(tester, id, 'https://crm.example/a'), true);
+    await say(tester, 'at', id, {'url': 'https://crm.example/a'});
+    expect(find.text('crm.example'), findsOneWidget);
+    await press(tester, find.byTooltip('Close the web page'));
+    expect(calls('close'), [id]);
+    expect(find.text('Load'), findsOneWidget);
+
+    final again = await load(tester);
+    await press(
+      tester,
+      find.descendant(
+        of: find.byType(WebEmbedView),
+        matching: find.byTooltip('More actions'),
+      ),
+    );
+    await press(tester, find.text('Edit address…'));
+    final address = find.byKey(const Key('link address'));
+    for (final refused in ['mailto:a@crm.example', 'https://me@crm.example']) {
+      await tester.enterText(address, refused);
+      await press(tester, find.text('Save'));
+      expect(find.text(cannotEmbed), findsOneWidget);
+    }
+    expect(calls('close'), hasLength(1));
+    await tester.enterText(address, 'crm.example/b');
+    await press(tester, find.text('Save'));
+    expect(calls('close'), [id, again]);
+    expect(calls('load'), hasLength(2));
+    final last = await load(tester);
+    expect(calls('load', 'url').last, 'https://crm.example/b');
+    kit.change(mutation(.removeView, page: kit.page, view: block.view));
+    await tester.pumpAndSettle();
+    expect(calls('close'), [id, again, last]);
+  });
+
+  testWidgets('an embed ends with its Block or address behind another Page', (
+    tester,
+  ) async {
+    for (final change in [
+      (BridgeApplied block) => mutation(
+        .setEmbed,
+        page: kit.page,
+        block: block.block,
+        embed: const Embed(name: 'Stock', address: 'https://b.example/'),
+      ),
+      (BridgeApplied block) =>
+          mutation(.removeView, page: kit.page, view: block.view),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await kit.show(tester, const [TextPart('Sales')]);
+      final block = await add(tester, 'https://a.example/');
+      final id = await load(tester);
+      await showOther(tester);
+      expect(calls('close'), isNot(contains(id)));
+      kit.change(change(block));
+      await tester.pumpAndSettle();
+      expect(calls('close').last, id);
+    }
+  });
+
+  testWidgets('an embed loaded again after a failed read ends with its tab', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Sales')]);
+    await add(tester, 'https://a.example/');
+    final id = await load(tester);
+    kit.core.refuseNextQuery = .embed;
+    kit.change(mutation(.addSection, page: kit.page, text: 'More'));
+    await tester.pumpAndSettle();
+    expect(calls('close'), [id]);
+    final again = await load(tester);
+    kit.workspace.webEmbeds.keep(const {});
+    expect(calls('close'), [id, again]);
+  });
+
+  testWidgets('a link that cannot be an embed stays, and a notice says why', (
+    tester,
+  ) async {
+    for (final url in [
+      'https://me@crm.example/a',
+      'https://crm.example/${'a' * 2000}',
+    ]) {
+      await kit.show(tester, const [TextPart('Read ')]);
+      await link(tester, url);
+      kit.core.applied.clear();
+      final told = <String>[];
+      kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+          told.add(text);
+      await onLink(tester, 'Show as embed');
+      expect(told, [cannotEmbed]);
+      expect(find.byType(WebEmbedBlock), findsNothing);
+      expect(kit.core.applied, isEmpty);
+    }
+  });
+
+  testWidgets('the own network asks once, and only who entered the address', (
+    tester,
+  ) async {
+    const stock = 'http://192.168.1.20/stock';
+    await kit.show(tester, const [TextPart('Sales')]);
+    final mine = await add(tester, stock);
+    var id = await load(tester);
+    expect(await may(tester, id, stock), false);
+    expect(find.textContaining('in the network you are in now'), findsOne);
+    expect(find.textContaining('not encrypted'), findsOne);
+    id = await load(tester);
+    expect(calls('load', 'url').last, stock);
+    expect(await may(tester, id, stock), true);
+    expect(await may(tester, id, '$stock/frame', main: false), false);
+    await say(tester, 'at', id, {'url': stock});
+    expect(await may(tester, id, '$stock/frame', main: false), true);
+    for (final other in ['http://192.168.1.21/', 'http://127.0.0.1/']) {
+      expect(await may(tester, id, other, main: false), false, reason: other);
+    }
+    expect(await may(tester, id, 'https://news.example/'), true);
+    await say(tester, 'at', id, {'url': 'https://news.example/'});
+    expect(await may(tester, id, '$stock/frame', main: false), false);
+    expect(await may(tester, id, 'https://inside.example/'), false);
+    expect(find.textContaining('in the network you are in now'), findsOne);
+    expect(find.textContaining('not encrypted'), findsNothing);
+    await press(tester, find.byTooltip('Close the web page'));
+    expect(find.textContaining('in the network you are in now'), findsNothing);
+    await load(tester);
+    expect(calls('load', 'url').last, stock);
+
+    for (final step in [
+      mutation(
+        .copyBlock,
+        page: kit.page,
+        after: mine.view,
+        source: kit.page,
+        view: mine.view,
+      ),
+      mutation(.removeView, page: kit.page, view: mine.view),
+    ]) {
+      kit.change(step);
+    }
+    await tester.pumpAndSettle();
+    id = await load(tester);
+    expect(await may(tester, id, stock), false);
+    expect(find.textContaining('the person who entered it'), findsOne);
+    expect(find.text('Load'), findsNothing);
+    expect(find.text('Open in browser'), findsOne);
+  });
+
+  testWidgets('a public address never leads into the own network', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Sales')]);
+    await add(tester, 'https://news.example/');
+    final id = await load(tester);
+    expect(await may(tester, id, 'https://news.example/'), true);
+    expect(await may(tester, id, 'http://192.168.1.20/stock'), false);
+    expect(find.textContaining('Only your browser opens it'), findsOne);
+    expect(find.text('Load'), findsNothing);
   });
 }

@@ -1040,6 +1040,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EarlierTurns dco_decode_box_autoadd_earlier_turns(dynamic raw);
 
   @protected
+  Embed dco_decode_box_autoadd_embed(dynamic raw);
+
+  @protected
   ExternalUsage dco_decode_box_autoadd_external_usage(dynamic raw);
 
   @protected
@@ -2718,6 +2721,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ElsewhereStanding dco_decode_elsewhere_standing(dynamic raw);
 
   @protected
+  Embed dco_decode_embed(dynamic raw);
+
+  @protected
   ExternalUsage dco_decode_external_usage(dynamic raw);
 
   @protected
@@ -4318,6 +4324,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EarlierTurns? dco_decode_opt_box_autoadd_earlier_turns(dynamic raw);
+
+  @protected
+  Embed? dco_decode_opt_box_autoadd_embed(dynamic raw);
 
   @protected
   ExternalUsage? dco_decode_opt_box_autoadd_external_usage(dynamic raw);
@@ -6000,6 +6009,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EarlierTurns sse_decode_box_autoadd_earlier_turns(
     SseDeserializer deserializer,
   );
+
+  @protected
+  Embed sse_decode_box_autoadd_embed(SseDeserializer deserializer);
 
   @protected
   ExternalUsage sse_decode_box_autoadd_external_usage(
@@ -8112,6 +8124,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ElsewhereStanding sse_decode_elsewhere_standing(SseDeserializer deserializer);
+
+  @protected
+  Embed sse_decode_embed(SseDeserializer deserializer);
 
   @protected
   ExternalUsage sse_decode_external_usage(SseDeserializer deserializer);
@@ -10286,6 +10301,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Embed? sse_decode_opt_box_autoadd_embed(SseDeserializer deserializer);
+
+  @protected
   ExternalUsage? sse_decode_opt_box_autoadd_external_usage(
     SseDeserializer deserializer,
   );
@@ -12365,6 +12383,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     EarlierTurns self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_embed(Embed self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_external_usage(
@@ -15298,6 +15319,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_embed(Embed self, SseSerializer serializer);
+
+  @protected
   void sse_encode_external_usage(ExternalUsage self, SseSerializer serializer);
 
   @protected
@@ -18027,6 +18051,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     EarlierTurns? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_embed(Embed? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_external_usage(

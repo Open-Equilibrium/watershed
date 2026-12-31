@@ -50,6 +50,7 @@ pub(crate) fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'st
         BlockKind::Whiteboard => &[KIND, STYLE, crate::drawing::ELEMENTS],
         BlockKind::Calculation => &[KIND, crate::calculation::LINES],
         BlockKind::Chart => &[KIND, crate::chart::SETUP],
+        BlockKind::Embed => &[KIND, NAME, crate::embed::ADDRESS],
         BlockKind::Conversation if threads == Threads::LeftOut => {
             &[KIND, crate::conversation::HEIGHT]
         }

@@ -608,6 +608,11 @@ class _WorkspacePageState() extends State<WorkspacePage> {
           .whiteboard => WhiteboardBlock(views: _views, view: view),
           .calculation => CalculationBlock(views: _views, view: view),
           .chart => ChartBlock(views: _views, view: view),
+          .embed => WebEmbedBlock(
+            views: _views,
+            view: view,
+            loads: !widget.version,
+          ),
           .math => MathBlock(
             key: _views.keyFor(view.id),
             views: _views,

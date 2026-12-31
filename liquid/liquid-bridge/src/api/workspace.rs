@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 use liquid_core::{
     AddressKind, AppAction, AppConnection, AppEntry, Conversation, ConversationThread,
-    DrawingStyle, FieldKind, LineSetup, LostValue, Tile,
+    DrawingStyle, Embed, FieldKind, LineSetup, LostValue, Tile,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -25,6 +25,12 @@ use super::role::{
 use super::section::{BridgeParagraph, BridgeSectionEdit};
 
 pub const MAX_WINDOW: i64 = 500;
+
+#[frb(sync)]
+#[must_use]
+pub fn can_embed(embed: Embed) -> bool {
+    embed.checked().is_ok()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeMutationKind {
@@ -61,6 +67,8 @@ pub enum BridgeMutationKind {
     SetConversation,
     FollowConversationTitle,
     SetConversationHeight,
+    AddEmbed,
+    SetEmbed,
     AddLine,
     SetLine,
     RemoveLine,
@@ -204,6 +212,7 @@ pub struct BridgeMutation {
     pub line_setup: Option<LineSetup>,
     pub chart: Option<BridgeChartSetup>,
     pub conversation: Option<ConversationThread>,
+    pub embed: Option<Embed>,
     pub height: Option<i64>,
     pub automation: Option<String>,
     pub automation_setup: Option<BridgeAutomationSetup>,
@@ -268,6 +277,7 @@ pub enum BridgeQueryKind {
     Calculation,
     Chart,
     Conversation,
+    Embed,
     Database,
     JoinedTables,
     Surplus,
@@ -445,6 +455,7 @@ pub enum BridgeBlockKind {
     Math,
     App,
     Conversation,
+    Embed,
     Unknown,
 }
 
@@ -605,6 +616,8 @@ pub struct BridgeAnswer {
     pub totals: Vec<BridgeComputed>,
     pub chart: Option<BridgeChart>,
     pub conversation: Option<Conversation>,
+    pub embed: Option<Embed>,
+    pub entered_here: bool,
     pub follows: Vec<BridgeResource>,
     #[frb(default = "const []")]
     pub drawn_from: Vec<BridgeChange>,

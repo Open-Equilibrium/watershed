@@ -7,6 +7,8 @@ import '../../after_build.dart';
 import '../../controls.dart';
 import '../../links/thread_link.dart';
 import '../../reveal_file.dart' show runOpener;
+import '../../rust/api/workspace.dart' show canEmbed;
+import '../../rust/third_party/liquid_core.dart' show Embed;
 import '../../rust/api/source.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
@@ -165,14 +167,16 @@ Future<LinkChoice?> pickLink(
   BuildContext context, {
   String? title,
   String url = '',
+  bool embed = false,
 }) => showDialog<LinkChoice>(
   context: context,
-  builder: (_) => _LinkDialog(title: title, url: url),
+  builder: (_) => _LinkDialog(title: title, url: url, embed: embed),
 );
 
 class const _LinkDialog({
   required final String? title,
   required final String url,
+  required final bool embed,
 }) extends StatefulWidget {
   @override
   State<_LinkDialog> createState() => _LinkDialogState();
@@ -186,6 +190,8 @@ class _LinkDialogState() extends State<_LinkDialog> with FocusOnOpen {
   String? _error;
 
   bool get _adding => widget.url.isEmpty;
+
+  String get _add => widget.embed ? 'Add embed' : 'Add link';
 
   @override
   void dispose() {
@@ -201,20 +207,31 @@ class _LinkDialogState() extends State<_LinkDialog> with FocusOnOpen {
       return;
     }
     final title = _title.text.trim();
-    Navigator.of(context)
-        .pop((title: title.isEmpty ? (widget.title ?? '') : title, url: url));
+    final link = (
+      title: title.isEmpty ? (widget.title ?? '') : title,
+      url: url,
+    );
+    if (widget.embed && !canEmbed(embed: embedOf(link))) {
+      setState(() => _error = cannotEmbed);
+      return;
+    }
+    Navigator.of(context).pop(link);
   }
 
   @override
   Widget build(BuildContext context) => ActionDialog(
-    title: _adding ? 'Add link' : 'Edit link',
+    title: _adding
+        ? _add
+        : widget.embed
+        ? 'Edit address'
+        : 'Edit link',
     actions: [
       PrimaryButton(
-        label: _adding ? 'Add link' : 'Save',
+        label: _adding ? _add : 'Save',
         shortcut: '⏎',
         onPressed: _save,
       ),
-      if (!_adding)
+      if (!_adding && !widget.embed)
         SecondaryButton(
           label: 'Remove link',
           onPressed: () =>
@@ -241,9 +258,25 @@ class _LinkDialogState() extends State<_LinkDialog> with FocusOnOpen {
         ),
         onSubmitted: (_) => _save(),
       ),
+      if (widget.embed) ...[
+        const SizedBox(height: WsMetrics.space3),
+        Text(
+          'Everybody who has this Page gets this address. Nobody’s page loads by itself.',
+          style: compactStyle(context.ws.textMuted),
+        ),
+      ],
     ],
   );
 }
+
+Embed embedOf(LinkChoice link) => Embed(
+  name: link.title.isEmpty ? linkHost(link.url) : link.title,
+  address: link.url,
+);
+
+const cannotEmbed =
+    'An embed takes a web address without a user name. The address and the name '
+    'hold at most 2,000 characters each.';
 
 bool isWebAddress(String url) =>
     url.startsWith('https://') || url.startsWith('http://');

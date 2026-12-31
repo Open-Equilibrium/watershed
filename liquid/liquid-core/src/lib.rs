@@ -66,6 +66,7 @@ mod database_query;
 mod distinct;
 mod drawing;
 mod dry_run;
+mod embed;
 mod fill;
 mod fill_queue;
 mod fill_run;
@@ -274,6 +275,7 @@ pub use drawing::{
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };
+pub use embed::{Embed, MAX_EMBED_TEXT};
 pub use fill::{Fill, FillLimit, Filled, MAX_LIKE};
 pub use fill_queue::{Decided, Task, Work};
 pub use fill_run::{Asking, MAX_FAILURES, MAX_FILLED_AT_ONCE};
@@ -403,7 +405,7 @@ pub mod shared_types {
     pub use crate::{
         AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CapabilityFolder, ChartKind,
         ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
-        DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle,
+        DrawnAt, Embed, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle,
         LinkedAgentHost, LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow,
         OutsideState, Pen, RowTurn, SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
     };
