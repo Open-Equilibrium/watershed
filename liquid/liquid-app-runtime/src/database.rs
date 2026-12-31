@@ -31,12 +31,13 @@ pub struct DatabaseRows {
     pub rows: Vec<Vec<String>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Refusal {
     Unreadable,
     TooManyTables,
     NoSuchTable,
+    Unprotected(String),
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -92,6 +93,7 @@ impl DatabaseReader {
             Ok(Err(refusal)) => Err(AppError::new(
                 AppErrorKind::Run,
                 match refusal {
+                    Refusal::Unprotected(reason) => return Err(worker(reason)),
                     Refusal::Unreadable => "preview-failed",
                     Refusal::TooManyTables => "database-too-many-tables",
                     Refusal::NoSuchTable => "database-table-missing",

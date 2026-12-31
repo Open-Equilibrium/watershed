@@ -550,6 +550,9 @@ jobs:
       - name: Check that the Linux app ships no test entry
         run: node scripts/run-python.mjs scripts/check_release_bundle.py liquid/app/build/linux/x64/debug/bundle
 
+      - name: Load an App in the confined Linux worker
+        run: python3 liquid/app/linux/test/worker.py liquid/app/build/linux/x64/debug/bundle
+
       - name: Start the Liquid Linux app
         run: |
           sh liquid/app/linux/start.sh liquid/app/build/linux/x64/debug/bundle

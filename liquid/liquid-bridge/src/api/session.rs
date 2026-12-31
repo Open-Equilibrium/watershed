@@ -1608,9 +1608,6 @@ impl AgentSession {
     }
 
     pub fn file_database(&self, path: String) -> Result<FileDatabase, String> {
-        if !cfg!(target_os = "macos") {
-            return Err("Database previews need macOS for now.".into());
-        }
         let runtime = crate::opening::installed_app_runtime().map_err(crate::message::message)?;
         FileDatabase::open(&runtime, &run(self.thread.read_asset(&path))?.bytes)
     }

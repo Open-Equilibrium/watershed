@@ -47,6 +47,8 @@ set_target_properties(${BINARY_NAME} PROPERTIES
 get_filename_component(REPOSITORY "${CMAKE_SOURCE_DIR}/../../.." ABSOLUTE)
 add_custom_target(liq ALL
   COMMAND cargo build --release --locked -p liquid-cli --bin liq --target-dir "${REPOSITORY}/target"
+  COMMAND cargo build --release --locked -p liquid-app-runtime --bin liquid-app-worker
+    --features worker --target-dir "${REPOSITORY}/target"
   WORKING_DIRECTORY "${REPOSITORY}"
   USES_TERMINAL)
 
@@ -63,7 +65,7 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}/lib")
 
 install(CODE "file(REMOVE_RECURSE \"${BUILD_BUNDLE_DIR}/\")" COMPONENT Runtime)
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
-install(PROGRAMS "${REPOSITORY}/target/release/liq"
+install(PROGRAMS "${REPOSITORY}/target/release/liq" "${REPOSITORY}/target/release/liquid-app-worker"
   DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
 install(FILES "../assets/web.json" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 install(FILES "${FLUTTER_ICU_DATA_FILE}"
