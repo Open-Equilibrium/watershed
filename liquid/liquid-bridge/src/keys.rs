@@ -6,6 +6,7 @@ use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy};
 pub(crate) trait Keys {
     fn read(&self, name: &str) -> Result<Option<[u8; 32]>, String>;
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String>;
+    fn delete(&self, name: &str) -> Result<(), String>;
 }
 
 pub(crate) struct Keychain(pub(crate) &'static str);
@@ -25,6 +26,8 @@ const TOKEN_SERVICE: &str = "Liquid agent host token";
 pub(crate) const KEY_NAME_FILE: &str = "replica.keyname";
 
 const CREATING_FILE: &str = "replica.creating";
+
+pub(crate) const DELETING_FILE: &str = "replica.deleting";
 
 pub(crate) const DATABASE_FILE: &str = "replica.db";
 
@@ -106,8 +109,28 @@ pub(crate) fn held_key(dir: &Path, keys: &dyn Keys) -> Result<Option<[u8; 32]>, 
     }
 }
 
-fn read_key_name(dir: &Path) -> Result<Option<String>, String> {
-    let path = dir.join(KEY_NAME_FILE);
+pub(crate) fn forget_key(dir: &Path, name: &str, keys: &dyn Keys) -> Result<(), String> {
+    let root = dir.parent().ok_or("a Workspace folder has a parent")?;
+    for entry in std::fs::read_dir(root).map_err(|error| error.to_string())? {
+        let other = entry.map_err(|error| error.to_string())?.path();
+        let may_need_it = || match std::fs::metadata(&other) {
+            Ok(found) if found.is_dir() => {
+                read_key_name(&other).map_or(true, |held| held.as_deref() == Some(name))
+            }
+            found => found.is_err(),
+        };
+        if other != dir && may_need_it() {
+            return Ok(());
+        }
+    }
+    keys.delete(name)
+}
+
+pub(crate) fn read_key_name(dir: &Path) -> Result<Option<String>, String> {
+    read_name(&dir.join(KEY_NAME_FILE))
+}
+
+pub(crate) fn read_name(path: &Path) -> Result<Option<String>, String> {
     let failed =
         |error: std::io::Error| format!("the replica's key name {}: {error}", path.display());
     let mut options = std::fs::OpenOptions::new();
@@ -117,7 +140,7 @@ fn read_key_name(dir: &Path) -> Result<Option<String>, String> {
         &mut options,
         rustix::fs::OFlags::NONBLOCK.bits() as i32,
     );
-    let file = match options.open(&path) {
+    let file = match options.open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(failed(error)),
@@ -144,7 +167,7 @@ fn read_key_name(dir: &Path) -> Result<Option<String>, String> {
     Ok(Some(name.to_owned()))
 }
 
-fn write_whole(dir: &Path, name: &str, text: &str) -> Result<(), String> {
+pub(crate) fn write_whole(dir: &Path, name: &str, text: &str) -> Result<(), String> {
     let path = dir.join(name);
     let temporary = dir.join(format!("{name}.tmp"));
     let _ = std::fs::remove_file(&temporary);
@@ -162,7 +185,7 @@ fn write_whole(dir: &Path, name: &str, text: &str) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn sync_folder(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn sync_folder(dir: &Path) -> std::io::Result<()> {
     if cfg!(unix) {
         std::fs::File::open(dir)?.sync_all()?;
     }
@@ -227,11 +250,6 @@ impl Keychain {
             Err(error) => Err(refused(error)),
         }
     }
-
-    #[cfg(test)]
-    pub(crate) fn delete(&self, name: &str) -> Result<(), String> {
-        Self::entry(self.0, name, keyring::Entry::delete_credential).map(drop)
-    }
 }
 
 impl Keys for Keychain {
@@ -244,6 +262,10 @@ impl Keys for Keychain {
 
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
         Self::entry(self.0, name, |entry| entry.set_secret(key)).and_then(kept)
+    }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        Self::entry(self.0, name, keyring::Entry::delete_credential).map(drop)
     }
 }
 

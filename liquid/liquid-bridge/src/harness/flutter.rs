@@ -19,11 +19,27 @@ use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::replica::{BridgeUnopened, LiquidWorkspace};
 use crate::fake_model::FakeModel;
 use crate::frb_generated::{MoiArc, SseEncode};
-use crate::keys::DATABASE_FILE;
+use crate::keys::{DATABASE_FILE, Keys};
 use crate::message::message;
-use crate::opening::SessionLock;
+use crate::opening::{SessionLock, refuse_half_deleted};
 use crate::replica_store::Replica;
 use crate::state::{Inner, LINKS, locked, state_of};
+
+struct Given([u8; 32]);
+
+impl Keys for Given {
+    fn read(&self, _: &str) -> Result<Option<[u8; 32]>, String> {
+        Ok(Some(self.0))
+    }
+
+    fn write(&self, _: &str, _: &[u8; 32]) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn delete(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
 
 const EXTERNAL_TYPED_DATA: i32 = 8;
 const COMPUTER: &str = "Test Mac";
@@ -148,6 +164,12 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         };
         drop(workspaces);
         tell(&model, &told)?;
+        return Ok(Value::Null);
+    }
+    if let Some(Value::String(folder)) = asked.remove("delete") {
+        let key = asked.remove("key").ok_or("no key")?;
+        let key = serde_json::from_value(key).map_err(|error| error.to_string())?;
+        LiquidWorkspace::delete_older_with(Path::new(&folder), &Given(key))?;
         return Ok(Value::Null);
     }
     if let Some(Value::String(patch)) = asked.remove("lines") {
@@ -377,13 +399,16 @@ pub unsafe extern "C" fn liquid_test_open(
 ) -> usize {
     let (folder, key) = unsafe { (folder_at(folder, length), *key) };
     let opened = SessionLock::take(&folder.join("replica.lock"))
-        .map_err(Error::Storage)
+        .map_err(BridgeUnopened::from)
         .and_then(|lock| {
+            let lock = lock.ok_or(Error::Unopened(Unopened::Held))?;
+            refuse_half_deleted(folder)?;
             LiquidWorkspace::open_replica(
                 || Sqlite::open(&folder.join(DATABASE_FILE), &key)?.unsynced(),
-                lock.ok_or(Error::Unopened(Unopened::Held))?,
+                lock,
                 app_runtime,
             )
+            .map_err(|error| BridgeUnopened::at(folder, error))
         });
     match opened {
         Ok(mut workspace) => {
@@ -406,7 +431,7 @@ pub unsafe extern "C" fn liquid_test_open(
         Err(error) => {
             locked(&WORKSPACES).pending.remove(&port);
             let mut told = SseSerializer::new();
-            BridgeUnopened::at(folder, error).sse_encode(&mut told);
+            error.sse_encode(&mut told);
             keep_for(port, told.cursor.into_inner());
             0
         }

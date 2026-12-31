@@ -47,6 +47,7 @@ pub enum BridgeUnopenedWhy {
     Missing,
     Newer,
     Older,
+    Deleting,
     Held,
     NoKey,
     WrongKey,
@@ -91,6 +92,10 @@ impl LiquidWorkspace {
 
     pub fn adopt_file(dir: String, file: String) -> Result<(), String> {
         Self::adopt_with(Path::new(&dir), Path::new(&file), &REPLICA_KEYS)
+    }
+
+    pub fn delete_older(dir: String) -> Result<(), String> {
+        Self::delete_older_with(Path::new(&dir), &REPLICA_KEYS)
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {

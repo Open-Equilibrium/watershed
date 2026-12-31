@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -112,6 +114,7 @@ void main() {
       kept,
     ]);
     expectNone(find.text('Try again'));
+    expectNone(find.text('Delete this Workspace'));
     expect(file.readAsBytesSync(), before);
     expect(told.lines.single, contains('newer than this Liquid'));
 
@@ -164,6 +167,103 @@ void main() {
     });
   });
 
+  testWidgets('an older Workspace is deleted after a question that names it, '
+      'and again if that was cut off', (tester) async {
+    core.saveByAnotherLiquid(folder, newer: false);
+    final next = '$root/Workspace-${'0a' * 16}';
+    Directory(next).createSync();
+    core.open(next, rightKey).dispose();
+    final list = File('$root/workspaces.json')
+      ..writeAsStringSync(
+        jsonEncode({
+          'open': 'Workspace',
+          'list': [
+            {'dir': 'Workspace', 'name': 'Household', 'icon': ''},
+            {'dir': next.split('/').last, 'name': 'Trips', 'icon': ''},
+          ],
+        }),
+      );
+    final workspaces = await show(tester);
+    final delete = find.widgetWithText(
+      SecondaryButton,
+      'Delete this Workspace',
+    );
+    Future<void> confirm(String verb) async {
+      await tap(tester, delete);
+      expectOne(find.text('Delete the Workspace “Household”?'));
+      expectOne(
+        find.textContaining(
+          'and so is its key in the $keyStoreName, unless another Workspace '
+          'may still need the key.',
+        ),
+      );
+      expectOne(find.textContaining('This cannot be undone.'));
+      if (verb != 'Cancel') await tabTo(tester, find.byType(DangerButton));
+      await key(tester, .enter);
+      await tester.pumpAndSettle();
+      expectNone(find.text('Delete the Workspace “Household”?'));
+    }
+
+    await confirm('Cancel');
+    expect(workspaces.problem, isNull);
+    expect(File('$folder/replica.db').existsSync(), isTrue);
+
+    await confirm('Delete Workspace');
+    await answer(tester, 'The refusal', () => workspaces.problem != null);
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Could not delete this Workspace: '));
+    expect(File('$folder/replica.db').existsSync(), isTrue);
+
+    File('$folder/replica.keyname').writeAsStringSync('0a' * 16);
+    core.deleteOlder(folder);
+    core.saveByAnotherLiquid(next, newer: false);
+    await tester.runAsync(workspaces.tryAgain);
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('began to delete it and did not finish'));
+    expectNone(find.text(kept));
+
+    await confirm('Delete Workspace');
+    await answer(tester, 'The end', () => !Directory(folder).existsSync());
+    await tester.pumpAndSettle();
+    expect(workspaces.entries.single.name, 'Trips');
+    expect(list.readAsStringSync(), isNot(contains('Household')));
+    expectOne(
+      find.textContaining(
+        'This Workspace comes from an older version of Liquid',
+      ),
+    );
+    expectOne(find.textContaining(next));
+    expectOne(find.textContaining('stays as it is until you delete it'));
+
+    File('$next/replica.keyname').writeAsStringSync('0b' * 16);
+    final own = File('$next/notes.txt')..writeAsStringSync('mine');
+    await tap(tester, delete);
+    await tap(tester, find.text('Delete Workspace'));
+    await answer(
+      tester,
+      'The end',
+      () =>
+          !File('$next/replica.deleting').existsSync() &&
+          workspaces.current != null,
+    );
+    await tester.pumpAndSettle();
+    expectNone(find.text(title));
+    expect(own.readAsStringSync(), 'mine');
+    final left = workspaces.entries.single.dir;
+    expect(left, isNot(next.split('/').last));
+    final opened = workspaces.current;
+    var refused = false;
+    unawaited(workspaces.deleteOlder(left).whenComplete(() => refused = true));
+    await answer(tester, 'The refusal', () => refused);
+    expect(workspaces.current, same(opened));
+    expect(workspaces.problem, isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      await workspaces.current!.dispose();
+      workspaces.current!.workspace.dispose();
+    });
+  });
+
   testWidgets('a file another Liquid holds opens once that one is closed', (
     tester,
   ) async {
@@ -202,10 +302,12 @@ void main() {
       tester,
       UnopenedWorkspace(
         unopened: unopened,
+        name: 'Household',
         problem: problem,
         onTryAgain: () {},
         onChoose: () {},
         onStartNew: () => started++,
+        onDelete: () => fail('nobody asked to delete it'),
       ),
     );
     return () => started;
@@ -230,6 +332,7 @@ void main() {
       const .new(why: .wrongKey, text: path, untouched: false),
     );
     expectNone(find.text(kept));
+    expectNone(find.text('Delete this Workspace'));
     expectOne(find.text(path));
   });
 

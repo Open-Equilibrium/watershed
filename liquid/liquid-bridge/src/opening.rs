@@ -9,7 +9,8 @@ use liquid_storage::Sqlite;
 
 use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
 use crate::keys::{
-    DATABASE_FILE, KEY_STORE, Keys, end_creation, held_key, random_hex, replica_key,
+    DATABASE_FILE, DELETING_FILE, KEY_NAME_FILE, KEY_STORE, Keys, end_creation, forget_key,
+    held_key, random_hex, read_key_name, read_name, replica_key, sync_folder, write_whole,
 };
 use crate::message::message;
 use crate::pieces::Pieces;
@@ -18,6 +19,7 @@ use crate::state::Inner;
 
 const LOCK_PATIENCE: Duration = Duration::from_millis(500);
 const CHOSEN: &str = ".chosen-";
+const LOCK_FILE: &str = "replica.lock";
 
 pub(crate) struct SessionLock(File);
 
@@ -158,6 +160,78 @@ fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(),
     std::fs::rename(&staged, path).map_err(|error| error.to_string())
 }
 
+fn is_half_deleted(dir: &Path) -> Result<bool, String> {
+    let path = dir.join(DATABASE_FILE);
+    match std::fs::symlink_metadata(&path) {
+        Ok(found) if !found.is_file() || found.len() > 0 => return Ok(false),
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{}: {error}", path.display()));
+        }
+        _ => {}
+    }
+    let Ok(Some(begun)) = read_name(&dir.join(DELETING_FILE)) else {
+        return Ok(false);
+    };
+    Ok(read_key_name(dir)?.is_none_or(|name| name == begun))
+}
+
+pub(crate) fn refuse_half_deleted(dir: &Path) -> Result<(), BridgeUnopened> {
+    if !is_half_deleted(dir)? {
+        let _ = std::fs::remove_file(dir.join(DELETING_FILE));
+        return Ok(());
+    }
+    Err(BridgeUnopened {
+        why: BridgeUnopenedWhy::Deleting,
+        text: "Liquid began to delete this Workspace and did not finish".into(),
+        untouched: false,
+    })
+}
+
+fn check_own(path: &Path, expected: fn(&std::fs::Metadata) -> bool) -> Result<(), String> {
+    match std::fs::symlink_metadata(path) {
+        Ok(found) if expected(&found) => Ok(()),
+        Ok(_) => Err(format!("{} is not what Liquid put there", path.display())),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+fn check_same(file: &File, path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let place = |found: std::fs::Metadata| (found.dev(), found.ino());
+        let held = file.metadata().map(place);
+        let found = std::fs::symlink_metadata(path).map(place);
+        if !matches!((held, found), (Ok(held), Ok(found)) if held == found) {
+            return Err(format!("{} was replaced meanwhile", path.display()));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (file, path);
+    Ok(())
+}
+
+fn empty_folder(dir: &Path, own: impl Fn() -> Result<(), String>) -> Result<(), String> {
+    let failed = |error: std::io::Error| format!("{}: {error}", dir.display());
+    for entry in std::fs::read_dir(dir).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let name = entry.file_name();
+        let of_liquid = name
+            .to_str()
+            .is_some_and(|name| name.starts_with("replica.") || name.starts_with("sidebar.json"));
+        if !of_liquid || name == LOCK_FILE || name == DELETING_FILE {
+            continue;
+        }
+        own()?;
+        if entry.file_type().map_err(failed)?.is_dir() {
+            std::fs::remove_dir_all(entry.path()).map_err(failed)?;
+        } else {
+            std::fs::remove_file(entry.path()).map_err(failed)?;
+        }
+    }
+    sync_folder(dir).map_err(failed)
+}
+
 impl From<String> for BridgeUnopened {
     fn from(text: String) -> Self {
         Self {
@@ -200,8 +274,8 @@ impl BridgeUnopened {
 
 impl LiquidWorkspace {
     pub(crate) fn adopt_with(dir: &Path, file: &Path, keys: &dyn Keys) -> Result<(), String> {
-        let _lock = SessionLock::take(&dir.join("replica.lock"))?
-            .ok_or_else(|| Unopened::Held.to_string())?;
+        let _lock =
+            SessionLock::take(&dir.join(LOCK_FILE))?.ok_or_else(|| Unopened::Held.to_string())?;
         sweep_staging(dir, Some(file));
         let path = dir.join(DATABASE_FILE);
         if has_data(&path) {
@@ -214,6 +288,40 @@ impl LiquidWorkspace {
         let adopted = stage(&staging, file, &key, &path);
         let _ = std::fs::remove_dir_all(&staging);
         adopted
+    }
+
+    pub(crate) fn delete_older_with(dir: &Path, keys: &dyn Keys) -> Result<(), String> {
+        check_own(dir, std::fs::Metadata::is_dir)?;
+        let place = dir.join(LOCK_FILE);
+        let lock = SessionLock::take(&place)?.ok_or_else(|| Unopened::Held.to_string())?;
+        let own = || check_same(&lock.0, &place);
+        let name = read_key_name(dir)?;
+        if !is_half_deleted(dir)? {
+            let path = dir.join(DATABASE_FILE);
+            check_own(&path, |file| file.is_file() && file.len() > 0)?;
+            check_own(&dir.join(KEY_NAME_FILE), std::fs::Metadata::is_file)?;
+            let no_key = || format!("the {KEY_STORE} holds no key for this Workspace");
+            let name = name.as_deref().ok_or_else(no_key)?;
+            let key = keys.read(name)?.ok_or_else(no_key)?;
+            let file = File::open(&path).map_err(|error| error.to_string())?;
+            match Sqlite::open(&path, &key) {
+                Err(Error::Unopened(Unopened::Older)) => {}
+                Err(error) => return Err(message(error)),
+                Ok(_) => return Err("this version of Liquid can open it".into()),
+            }
+            own()?;
+            write_whole(dir, DELETING_FILE, name)?;
+            own()?;
+            check_same(&file, &path)?;
+            std::fs::remove_file(&path)
+                .and_then(|()| sync_folder(dir))
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+        }
+        own()?;
+        if let Some(name) = name {
+            forget_key(dir, &name, keys)?;
+        }
+        empty_folder(dir, own)
     }
 
     pub(crate) fn open_with(
@@ -238,7 +346,8 @@ impl LiquidWorkspace {
     ) -> Result<LiquidWorkspace, BridgeUnopened> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let lock =
-            SessionLock::take(&dir.join("replica.lock"))?.ok_or(Error::Unopened(Unopened::Held))?;
+            SessionLock::take(&dir.join(LOCK_FILE))?.ok_or(Error::Unopened(Unopened::Held))?;
+        refuse_half_deleted(dir)?;
         sweep_staging(dir, None);
         let path = dir.join(DATABASE_FILE);
         let key = replica_key(dir, keys, has_data(&path))?;

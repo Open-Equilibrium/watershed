@@ -7,7 +7,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
 import '../settings_file.dart';
 import '../text.dart';
-import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
+import '../workspace/workspace_switcher.dart' show shownWorkspace;
 import '../workspace/workspaces.dart';
 import 'host_capabilities.dart';
 
@@ -196,7 +196,7 @@ FollowableWorkspaces followable(
     for (final entry in workspaces.entries)
       BridgeFollows(
         workspace: areas[entry.dir] ?? entry.dir,
-        name: entry.name.isEmpty ? unnamedWorkspace : entry.name,
+        name: shownWorkspace(entry.name),
       ),
   ];
   return (all: all, current: all[workspaces.at]);
