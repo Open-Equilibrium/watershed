@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/project_settings.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
@@ -319,10 +320,14 @@ class _ActionDialogState() extends State<_ActionDialog> {
         selected: _icon,
         onSelect: (icon) => setState(() => _icon = icon),
       ),
-      TextField(
-        key: const Key('action-command'),
-        controller: _command,
-        decoration: const InputDecoration(hintText: 'Command', isDense: true),
+      WithoutKeys(
+        builder: (keys) => TextField(
+          key: const Key('action-command'),
+          controller: _command,
+          inputFormatters: [keys],
+          contextMenuBuilder: keys.menu,
+          decoration: const InputDecoration(hintText: 'Command', isDense: true),
+        ),
       ),
       _switch(
         'Run automatically on worktree creation',
