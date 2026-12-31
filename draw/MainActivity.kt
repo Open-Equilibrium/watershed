@@ -22,9 +22,35 @@ import java.nio.ByteBuffer
 private const val WORLD = "liquid"
 private const val SILENT = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport']) delete globalThis[name];"
 
+@SuppressLint("RequiresFeature")
+private object AppProfiles {
+    private const val prefix = "liquid-trial-app-"
+    private val format = Regex(prefix + "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+    val cleanup by lazy {
+        val store = ProfileStore.getInstance()
+        val stale = store.allProfileNames.filter { format.matches(it) }
+        val removed = stale.count { store.deleteProfile(it) }
+        val remaining = store.allProfileNames.count { format.matches(it) }
+        mapOf("found" to stale.size, "removed" to removed, "remaining" to remaining)
+    }
+
+    fun fresh(): String {
+        check(cleanup["remaining"] == 0)
+        return prefix + java.util.UUID.randomUUID().toString()
+    }
+
+    fun release(name: String) {
+        try {
+            ProfileStore.getInstance().deleteProfile(name)
+        } catch (_: IllegalStateException) {
+            android.util.Log.i("LiquidApp", "Profile cleanup deferred to next launch")
+        }
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
 class Page(context: Context, private val id: Int, ask: JSONObject, private val tell: (JSONObject) -> Unit) {
-    val profile = "liquid-trial-app-" + java.util.UUID.randomUUID().toString()
+    private val profile = AppProfiles.fresh()
     private fun mark(stage: String) {
         tell(JSONObject().put("id", id).put("stage", stage).put("ms", System.currentTimeMillis()))
     }
@@ -152,17 +178,7 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
     fun close() {
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
-        releaseProfile(profile)
-    }
-
-    private fun releaseProfile(name: String, attempt: Int = 0) {
-        try {
-            ProfileStore.getInstance().deleteProfile(name)
-        } catch (busy: IllegalStateException) {
-            if (attempt < 8) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                releaseProfile(name, attempt + 1)
-            }, 250L) else android.util.Log.e("LiquidApp", "Profile still loaded after destroy")
-        }
+        AppProfiles.release(profile)
     }
 }
 
@@ -182,6 +198,7 @@ class MainActivity : FlutterActivity() {
             val ask = JSONObject(call.arguments as String)
             val id = ask.optInt("id")
             when (ask.getString("op")) {
+                "profiles" -> answer.success(AppProfiles.cleanup)
                 "open" -> {
                     fun mark(stage: String) = channel.invokeMethod("heard", JSONObject().put("id", id).put("stage", stage).put("ms", System.currentTimeMillis()).toString())
                     mark("start provider")
