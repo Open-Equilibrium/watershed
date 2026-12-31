@@ -427,18 +427,7 @@ impl<'a> Asked<'a> {
                     answer.entered_here = entered_here;
                 }
             }
-            Kind::Database => {
-                let table = self.block()?;
-                let header = workspace.table_header(&table)?;
-                if let Some(schema) = &header
-                    && self.query.page.is_some()
-                {
-                    let (count, rows) = workspace.opening_rows(&table, schema, self.limit)?;
-                    answer.count = count.mirror();
-                    answer.rows = rows.mirror();
-                }
-                answer.database = header.mirror();
-            }
+            Kind::Database => answer.database = workspace.database(&self.block()?)?.mirror(),
             Kind::JoinedTables => {
                 let (page, view) = (self.page()?, self.view()?.ok_or("view is missing")?);
                 let chosen = each_given(&self.query.tables, "table")?;

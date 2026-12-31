@@ -67,8 +67,6 @@ mod database_query;
 mod distinct;
 mod drawing;
 mod dry_run;
-mod due;
-mod editors;
 mod embed;
 mod fill;
 mod fill_queue;

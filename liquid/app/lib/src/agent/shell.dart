@@ -1259,10 +1259,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                                         child: FocusTraversalGroup(
                                           child: OpensAside(
                                             aside: _tabs.aside,
-                                            child: _areas.around(
-                                              .sidebar,
-                                              _sidebar(),
-                                            ),
+                                            child: _sidebar(),
                                           ),
                                         ),
                                       ),
@@ -1364,7 +1361,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        FocusTraversalGroup(child: _sidebarContent()),
+        FocusTraversalGroup(child: _areas.around(.sidebar, _sidebarContent())),
         PositionedDirectional(
           top: WsMetrics.rowHeader,
           bottom: 0,

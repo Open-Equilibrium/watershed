@@ -2132,7 +2132,6 @@ class WorkspaceState(
     pendingPlacementsDropped.dispose();
     tables.dispose();
     templates.dispose();
-    _due?.cancel();
     webEmbeds.dispose();
     automations.dispose();
     starts.dispose();
