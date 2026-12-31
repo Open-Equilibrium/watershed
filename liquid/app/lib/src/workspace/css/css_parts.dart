@@ -86,7 +86,9 @@ final class SceneParts(final Scene scene, final CssInput input) {
         child: _inOrder(box, words),
       ),
     );
-    bool acts(Box box) => box.isField || input.focusable(box) && !isRegion(box);
+    bool off(Box box) => box.inert && (box.presses || CssPicker.fits(box));
+    bool acts(Box box) =>
+        box.isField || off(box) || input.focusable(box) && !isRegion(box);
     void visit(Box box) {
       if (unspoken(box)) return;
       final seen = box.visible;
@@ -95,6 +97,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
         box.children.forEach(visit);
         return;
       }
+      if (off(box) && seen) return say(box, _control(box, names.of(box)));
       if (acts(box)) return;
       if (tableWords(box) case final words? when seen) {
         say(box, Semantics(container: true, label: words));
@@ -156,6 +159,29 @@ final class SceneParts(final Scene scene, final CssInput input) {
     return parts;
   }
 
+  Widget _control(
+    Box box,
+    String name, {
+    bool region = false,
+    VoidCallback? onTap,
+    Widget? child,
+  }) => Semantics(
+    container: true,
+    sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
+    button: !region && !box.links && !box.isMoment,
+    textField: box.isMoment,
+    readOnly: box.isMoment ? box.props['readOnly'] == true : null,
+    link: box.links,
+    expanded: bool.tryParse('${box.props['aria-expanded']}'),
+    toggled: bool.tryParse('${box.props['aria-pressed']}'),
+    enabled: region ? null : !box.disabled,
+    label: name,
+    hint: columnWords(cellOf(box)),
+    value: CssPicker.fits(box) ? '${box.props['value'] ?? ''}' : null,
+    onTap: onTap,
+    child: child,
+  );
+
   Widget _focusTarget(Box box) {
     final region = isRegion(box);
     final name =
@@ -176,19 +202,17 @@ final class SceneParts(final Scene scene, final CssInput input) {
         box,
         silent
             ? focus
-            : Semantics(
-                container: true,
-                sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
-                button: !region && !box.links,
-                link: box.links,
-                enabled: region ? null : !box.disabled,
-                label: name,
-                hint: columnWords(cellOf(box)),
-                value: CssPicker.fits(box)
-                    ? '${box.props['value'] ?? ''}'
-                    : null,
+            : _control(
+                box,
+                name,
+                region: region,
                 onTap: region
                     ? null
+                    : box.isMoment
+                    ? () {
+                        input.focusOf(box).requestFocus();
+                        input.openers[box.token]?.call();
+                      }
                     : () =>
                           input.click(box, box.global + box.size.center(.zero)),
                 child: CssPicker.fits(box)

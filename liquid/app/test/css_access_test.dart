@@ -78,11 +78,11 @@ void main() {
       for (final node in tester.semantics.simulatedAccessibilityTraversal())
         if (node.label != '') node.label,
     ];
-    expect(heard(), ['Only', 'Shut']);
+    expect(heard(), ['App', 'Only', 'Shut']);
     await app.press('shut');
     expect(
       heard().join('|'),
-      'Title|Board|Inside|Go|After|Sales|table, 2 rows, 2 columns|Name|Age|Ada|Age, 36|${('some words ' * 9).trim()}|Cut|Far below',
+      'App|Title|Board|Inside|Go|After|Sales|table, 2 rows, 2 columns|Name|Age|Ada|Age, 36|${('some words ' * 9).trim()}|Cut|Far below',
     );
     final cut = app.rect(app.box('cut'));
     final button = tester

@@ -56,7 +56,12 @@ class const CssView({
                 ignoring: opening != now,
                 child: ExcludeFocus(
                   excluding: opening != now,
-                  child: CssOpening(opening, height: height, full: full),
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    label: 'App',
+                    child: CssOpening(opening, height: height, full: full),
+                  ),
                 ),
               ),
             ),
@@ -186,10 +191,13 @@ class CssViewState()
     scene.hid = () {
       if (mounted) setState(() {});
     };
+    WidgetsBinding.instance.addSemanticsEnabledListener(_speech);
     HardwareKeyboard.instance.addHandler(input.pressedKey);
     WidgetsBinding.instance.addPostFrameCallback(_follow);
     if (!CssShaders.ready) CssShaders.load().then((_) => _inked());
   }
+
+  void _speech() => setState(() {});
 
   @override
   void didChangeDependencies() {
@@ -234,6 +242,7 @@ class CssViewState()
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeSemanticsEnabledListener(_speech);
     widget.app.removeListener(_told);
     if (widget.app.onFrame == _frame) widget.app.onFrame = null;
     HardwareKeyboard.instance.removeHandler(input.pressedKey);
