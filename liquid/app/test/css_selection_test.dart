@@ -122,6 +122,38 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a held selection scrolls inside out until released',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<div className="outer"><div className="inner">'
+            '<div className="start">Start</div><div style={{height:100}}>Middle</div>End'
+            '</div><div style={{height:200}}>Tail</div></div>',
+        '.outer,.inner { height:40px; overflow:auto }',
+      );
+      final mouse = await app.drag(
+        app.at('start', 1),
+        app.at('start', 85).translate(0, 65),
+      );
+      Future<void> step() => tester.pump(const Duration(milliseconds: 32));
+      await step();
+      expect(app.box('inner').scroll.dy, greaterThan(0));
+      expect(app.box('outer').scroll.dy, 0);
+      for (var i = 0; i < 8; i++) {
+        await step();
+      }
+      await mouse.up();
+      final scrolled = app.box('outer').scroll.dy;
+      expect(scrolled, greaterThan(0));
+      await step();
+      expect(app.box('outer').scroll.dy, scrolled);
+      await app.lead(.keyC);
+      expect(copied(), contains('End'));
+    },
+  );
+
   testWidgets('read and copy fractions', variant: desktops, (tester) async {
     final app = await open(
       tester,

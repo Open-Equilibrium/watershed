@@ -28,6 +28,12 @@ final class CssSelection(final CssInput input) {
   int? _pointer;
   Timer? _hold;
   bool _dragged = false;
+  int? _frame;
+  double _pageStart = 0;
+  Offset _point = .zero;
+  Duration? _last;
+  Box? _origin;
+  Box? _moving;
 
   bool _allowed(Box host, {bool start = false}) {
     String? choice;
@@ -214,15 +220,27 @@ final class CssSelection(final CssInput input) {
     _text = '';
   }
 
-  void clear() {
+  void stop() {
     _hold?.cancel();
     _pointer = null;
+    _origin = null;
+    if (_frame case final id?)
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+    _frame = null;
+    _last = null;
+    if (_moving case final box?) input.scrolls.rested(box);
+    _moving = null;
+  }
+
+  void clear() {
+    stop();
     _dragged = false;
     _menu.remove();
     _wipe();
   }
 
   void renew() {
+    if (_dragged) stop();
     if (_text.isEmpty) return;
     if (!input.scene.relayout) return _renew();
     SchedulerBinding.instance.addPostFrameCallback((_) => _renew());
@@ -246,7 +264,7 @@ final class CssSelection(final CssInput input) {
 
   void dispose() {
     _text = '';
-    _hold?.cancel();
+    stop();
     _menu.remove();
     focus.dispose();
   }
@@ -273,6 +291,8 @@ final class CssSelection(final CssInput input) {
       });
       return;
     }
+    _origin = hit;
+    _pageStart = input.scrolls.page?.pixels ?? 0;
     if (!focused) focus.requestFocus();
     if (further) return _reach(event.localPosition);
     _from = event.localPosition;
@@ -312,17 +332,86 @@ final class CssSelection(final CssInput input) {
     return true;
   }
 
+  void _extend([Duration? time]) {
+    _frame = null;
+    final scene = input.scene;
+    final origin = _origin;
+    if (origin == null || scene.relayout) return stop();
+    final page = input.scrolls.page;
+    final scale = scene.scale;
+    Offset point() =>
+        _point.translate(0, ((page?.pixels ?? 0) - _pageStart) * scale);
+    final at = point();
+    final window = scene.root!.window!;
+    final view = Rect.fromLTWH(0, window.from, scene.whole.width, window.view);
+    final seconds = time == null || _last == null
+        ? 0.0
+        : ((time - _last!).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    _last = time;
+    double speed(double x, double low, double high) =>
+        ((x - x.clamp(low, high)) * 20).clamp(-1200 * scale, 1200 * scale);
+    void follow(Offset end) {
+      _reach(end);
+      _frame = SchedulerBinding.instance.scheduleFrameCallback(_extend);
+    }
+
+    for (final box in origin.chain) {
+      final style = box.style;
+      if (!style.scrollsX && !style.scrollsY) continue;
+      final port = seenArea(box, reach: false, part: box.inner).intersect(view);
+      if (port.isEmpty) continue;
+      final velocity = Offset(
+        style.scrollsX ? speed(at.dx, port.left, port.right) : 0,
+        style.scrollsY ? speed(at.dy, port.top, port.bottom) : 0,
+      );
+      if (box.bounded(box.scroll + velocity) == box.scroll) continue;
+      if (_moving != box) {
+        if (_moving case final old?) input.scrolls.rested(old);
+        _moving = box;
+      }
+      if (seconds > 0) input.scrolls.by(box, velocity * seconds);
+      return follow(
+        Offset(
+          at.dx.clamp(port.left, port.right - 0.01),
+          at.dy.clamp(port.top, port.bottom - 0.01),
+        ),
+      );
+    }
+    if (page != null && scene.modal == null && page.hasContentDimensions) {
+      final dy = speed(at.dy, view.top, view.bottom);
+      final room = dy > 0
+          ? math.min(
+              scene.tall - view.bottom,
+              (page.maxScrollExtent - page.pixels) * scale,
+            )
+          : math.min(view.top, (page.pixels - page.minScrollExtent) * scale);
+      if (dy != 0 && room > 0.01) {
+        final by = dy.sign * math.min(room, dy.abs() * seconds);
+        if (by != 0) page.jumpTo(page.pixels + by / scale);
+        return follow(
+          Offset(at.dx, (dy > 0 ? view.bottom - 0.01 : view.top) + by),
+        );
+      }
+    }
+    _last = null;
+    _reach(at);
+  }
+
   bool move(PointerEvent event) {
     if (event.pointer != _pointer) return false;
     final far = (event.localPosition - _from).distance > _slop;
-    if (_dragged || far && event.kind != .touch) _reach(event.localPosition);
+    if (event.kind == .touch) {
+      if (_dragged) _reach(event.localPosition);
+    } else if (_dragged || far) {
+      _point = event.localPosition;
+      if (_frame == null) _extend();
+    }
     return _dragged;
   }
 
   bool up(PointerUpEvent event, {required int count}) {
     if (event.pointer != _pointer) return false;
-    _pointer = null;
-    _hold?.cancel();
+    stop();
     if (event.kind == .touch) {
       if (!_dragged) return false;
       focus.requestFocus();
@@ -362,7 +451,7 @@ final class CssSelection(final CssInput input) {
       case .keyA when lead:
         if (_text.isEmpty) _read();
         _select(0, _text.length);
-      case .escape when chosen:
+      case .escape when chosen || _pointer != null:
         clear();
       case .arrowLeft || .arrowRight || .home || .end
           when chosen && keys.isShiftPressed:

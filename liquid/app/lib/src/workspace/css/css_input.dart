@@ -175,6 +175,7 @@ final class CssInput({
   void _touched(PointerEvent event) {
     if (event is! PointerDownEvent) return;
     if (!owns(event)) {
+      selection.stop();
       _held = false;
       _touchedAt = null;
     }
@@ -275,6 +276,7 @@ final class CssInput({
 
   void down(PointerDownEvent event) {
     if (touch.pans(event)) return;
+    if (_pressed != null && !owns(event)) selection.stop();
     _pointer = event.pointer;
     _touchedAt = .now();
     final hit = scene.hit(event.localPosition);
@@ -386,6 +388,7 @@ final class CssInput({
     menus.up();
     final pressed = _pressed;
     if (pressed == null) {
+      selection.stop();
       _captured = null;
       if (event.kind == .touch) {
         hover(event, left: true);
