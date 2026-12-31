@@ -2,6 +2,7 @@ set -euo pipefail
 export PYTHONUTF8=1 CARGO_TERM_COLOR=never CARGO_PROFILE_DEV_DEBUG=0
 mkdir -p observations
 platform=$1
+if [[ "$2" = *-openings-* ]]; then export ONLY_OPENINGS=1; fi
 git rev-parse HEAD > observations/machine.txt
 if [[ $platform = windows ]]; then
   pwsh -NoProfile -Command 'Get-ChildItem C:\Windows\Fonts -File | Sort-Object Name | Select-Object -ExpandProperty Name' > observations/fonts.txt

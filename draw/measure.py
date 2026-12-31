@@ -104,13 +104,15 @@ def openings():
         if not windows:return None
         command='@(Get-Process -Name MsMpEng,smartscreen -ErrorAction SilentlyContinue | Select-Object Name,CPU) | ConvertTo-Json -Compress'
         return sp.run(['pwsh','-NoProfile','-Command',command],capture_output=True,text=True,timeout=12).stdout.strip()
-    for part in ('first','second','prepared'):
-        if part=='prepared':
-            start=clock()
-            ask('prepare')
-            log(preparationMs=(clock()-start)*1000,history=ask('history'))
+    prepared=None
+    for part in ('first','second','afterClose','prepared'):
+        if part in ('afterClose','prepared'):
             ask('close')
             pause(.4)
+        if part=='prepared':
+            start=clock()
+            prepared=ask('prepare')
+            log(preparationMs=(clock()-start)*1000,preparedId=prepared,history=ask('history'))
         def opening():
             return ask('open',apps=['quiet'],sealed=way=='B',wide=390 if phone else 760,more=part=='second')
         rect=(20,428,740,696) if phone else (150,180,520,355) if windows else (275,180,520,355)
@@ -120,6 +122,8 @@ def openings():
         runtime=state.get('runtime')
         log(part=part,backgroundBefore=before,backgroundAfter=background(),openingMs=opened,history=ask('history'),pixels=samples,ids=state['ids'])
         shot(part)
+        if way=='B' and part=='prepared':
+            assert prepared is not None and state['ids']==[prepared], 'Prepared view was discarded'
         if part=='first':
             x,y,*_=state['boxes'][0]
             click(x+42,y+30)
@@ -282,7 +286,7 @@ with socket.socket() as listener:
             survey=Path('draw/public').is_dir()
             subset=out/'affected.txt'
             if survey:cases=[row.split()[0] for row in subset.read_text().splitlines()] if subset.exists() else sorted(p.name for p in Path('draw/public').iterdir())
-            for scene in cases if survey else ['empty','opening','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000',*([] if phone else ['trace'])]:
+            for scene in cases if survey else ['opening'] if os.getenv('ONLY_OPENINGS') else ['empty','opening','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000',*([] if phone else ['trace'])]:
                 try: census() if survey else measure()
                 except ValueError as e:
                     errors+=1
