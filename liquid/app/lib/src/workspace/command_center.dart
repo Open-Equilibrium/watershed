@@ -772,6 +772,7 @@ class _CommandCenterState() extends State<CommandCenter> {
             },
         ..._threads(needle),
         ..._inMessages(needle),
+        ..._actions(needle),
       ];
     }
     return [
@@ -911,7 +912,15 @@ class _CommandCenterState() extends State<CommandCenter> {
                             ),
                           ),
                         ),
-                        if (items.isNotEmpty || loading)
+                        if (items.isEmpty && !loading)
+                          Padding(
+                            padding: const .all(WsMetrics.space3),
+                            child: Text(
+                              'Nothing found',
+                              style: compactStyle(ws.textMuted),
+                            ),
+                          )
+                        else
                           Flexible(
                             child: choices.menu((index, take) {
                               final item = items[index];
