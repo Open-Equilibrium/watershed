@@ -236,8 +236,8 @@ pub(crate) struct Recorded {
     pub(crate) dropped: Vec<Document>,
 }
 
-pub(crate) fn header(action: &Action) -> String {
-    serde_json::to_string(&Header::of(action)).expect("a serializable header")
+pub(crate) fn header(action: &Action, table: bool) -> String {
+    serde_json::to_string(&Header::of(action, table)).expect("a serializable header")
 }
 
 fn table_of(document: &Document) -> Option<&BlockId> {

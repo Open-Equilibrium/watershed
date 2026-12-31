@@ -471,7 +471,6 @@ impl<S: Store> Workspace<S> {
             return Err(error);
         }
         self.release_absent_apps();
-        let message = header(&action);
         let time = action.at / 1000;
         let mut writes = recorded.writes;
         writes.append(&mut self.pending);
@@ -499,7 +498,7 @@ impl<S: Store> Workspace<S> {
             };
             let options = || {
                 CommitOptions::default()
-                    .with_message(message.clone())
+                    .with_message(header(&action, matches!(document, Document::Table(_))))
                     .with_time(time)
             };
             let is_new = loaded.chunks == 0

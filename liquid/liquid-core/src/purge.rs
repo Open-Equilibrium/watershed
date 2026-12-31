@@ -648,7 +648,7 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        let message = header(&action);
+        let message = header(&action, false);
         let mut under = Vec::new();
         for table in owned.iter().cloned().map(Document::Table) {
             if self.held(&table)?.is_some() {

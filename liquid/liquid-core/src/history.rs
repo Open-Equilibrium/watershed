@@ -208,9 +208,9 @@ pub(crate) struct Header {
 }
 
 impl Header {
-    pub(crate) fn of(action: &Action) -> Self {
+    pub(crate) fn of(action: &Action, table: bool) -> Self {
         Self {
-            date_writer: action.date_writer(),
+            date_writer: action.date_writer().filter(|_| table),
             action: action.id.clone(),
             actor: action.actor.clone(),
             origin: action.origin.clone(),
