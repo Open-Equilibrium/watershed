@@ -645,12 +645,8 @@ impl<S: Store> Workspace<S> {
         )?;
         self.settle_files(&mut changed);
         Ok(Applied {
-            action: id,
-            created: None,
-            changed,
-            ran: Vec::new(),
             left,
-            went: Vec::new(),
+            ..Applied::new(id, changed)
         })
     }
 

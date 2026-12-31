@@ -11,9 +11,7 @@ use crate::row_move::{Moved, RowAt, moved_key, moved_row};
 use crate::store::Store;
 use crate::values::field_of;
 use crate::workspace::Workspace;
-use crate::{
-    Action, ActionId, Actor, BlockId, Document, Error, FieldId, Mutation, Operation, RowId,
-};
+use crate::{Action, ActionId, Actor, BlockId, Document, Error, FieldId, Operation, RowId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Since {
@@ -40,13 +38,14 @@ pub struct MovedSince {
 }
 
 #[derive(Clone)]
-struct Landing {
-    stands: RowAt,
+pub(crate) struct Landing {
+    pub(crate) stands: RowAt,
     left: RowAt,
     apart: bool,
 }
 
 struct Chain {
+    by: Vec<usize>,
     reached: Vec<(RowAt, bool)>,
     left: RowAt,
 }
@@ -60,7 +59,7 @@ impl Chain {
 fn chained(found: impl Iterator<Item = Vec<Landing>>) -> Vec<Chain> {
     let mut chains: Vec<Chain> = Vec::new();
     let mut ending: HashMap<RowAt, usize> = HashMap::new();
-    for landings in found {
+    for (by, landings) in found.enumerate() {
         let mut own: HashMap<RowAt, usize> = HashMap::new();
         for Landing {
             stands,
@@ -78,10 +77,12 @@ fn chained(found: impl Iterator<Item = Vec<Landing>>) -> Vec<Chain> {
                 Some(at) => {
                     chains[at].reached.push((stands.clone(), apart));
                     chains[at].left = left.clone();
+                    chains[at].by.push(by);
                     at
                 }
                 None => {
                     chains.push(Chain {
+                        by: vec![by],
                         reached: vec![(stands.clone(), apart)],
                         left: left.clone(),
                     });
@@ -101,7 +102,7 @@ fn went_to(doc: &AutoCommit, entry: &ObjId, row: &RowId, at: &[ChangeHash]) -> O
 }
 
 impl<S: Store> Workspace<S> {
-    fn landings(&mut self, action: &Action) -> Result<Vec<Landing>, Error> {
+    pub(crate) fn landings(&mut self, action: &Action) -> Result<Vec<Landing>, Error> {
         let mut found = Vec::new();
         for (document, hash) in &action.changes {
             let Document::Table(table) = document else {
@@ -180,14 +181,26 @@ impl<S: Store> Workspace<S> {
         actions: &[Action],
         later: &[Action],
     ) -> Result<(), Error> {
+        match self.moved_since(actions, later)?.into_iter().next() {
+            Some((since, ..)) => Err(Error::MovedSince(Box::new(since))),
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn moved_since(
+        &mut self,
+        actions: &[Action],
+        later: &[Action],
+    ) -> Result<Vec<(MovedSince, Vec<ActionId>)>, Error> {
         let mut found = Vec::new();
         for action in actions {
             found.push(self.landings(action)?);
         }
         let chains = chained(found.into_iter());
         if chains.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
+        let mut refused = Vec::new();
         let own: HashSet<&ActionId> = actions.iter().map(|action| &action.id).collect();
         let mut caused = own.clone();
         for action in later.iter().rev() {
@@ -210,26 +223,28 @@ impl<S: Store> Workspace<S> {
                 written.entry(at).or_insert((field, by(action).clone()));
             }
         }
-        let returned = |table: &BlockId| {
-            actions.iter().any(|action| {
-                matches!(
-                    &action.operation,
-                    Operation::Mutation(Mutation::DeleteTable { block }) if block == table
-                )
-            })
-        };
+        let mut lost = HashSet::new();
+        for (table, _) in chains.iter().flat_map(|chain| {
+            let places = chain.reached[1..].iter().map(|(place, _)| place);
+            places.chain([&chain.left])
+        }) {
+            if self.table_name(table)?.is_none() && !self.table_gone_after(actions, table)? {
+                lost.insert(table.clone());
+            }
+        }
         for chain in &chains {
             let stands = chain.stands();
             let Some(name) = self.table_name(&stands.0)? else {
                 continue;
             };
             let living = self.living(&stands.0, &stands.1)?;
-            let there = living == *stands && self.table_index(&stands.0)?.1.at(&stands.1).is_some();
-            let mut gone = false;
-            for (place, _) in &chain.reached[1..] {
-                gone |= self.table_name(&place.0)?.is_none() && !returned(&place.0);
-            }
-            gone |= self.table_name(&chain.left.0)?.is_none() && !returned(&chain.left.0);
+            let (table, row) = stands;
+            let there = living == *stands && self.table_index(table)?.1.at(row).is_some();
+            let path = [BLOCKS, table.as_str(), ROWS, row.as_str()];
+            let document = Document::Table(table.clone());
+            let goes = !there && self.gone_after(actions, &document, &path)?;
+            let mut passed = chain.reached[1..].iter().map(|(place, _)| place);
+            let gone = passed.any(|place| lost.contains(&place.0)) || lost.contains(&chain.left.0);
             let changed = chain.reached.iter().find_map(|(at, _)| {
                 let (field, who) = written.remove(at)?;
                 Some((at.0.clone(), field, who))
@@ -239,14 +254,16 @@ impl<S: Store> Workspace<S> {
             } else if living != *stands {
                 let table = self.table_name(&living.0)?.unwrap_or_default();
                 (Since::MovedOn { table }, None)
-            } else if !there {
+            } else if !there && !goes {
                 (Since::Deleted, None)
             } else if let Some((table, field, who)) = changed {
                 let database = self.database(&table)?;
                 let field = database.and_then(|known| Some(known.field(&field).ok()?.name.clone()));
                 let field = field.unwrap_or_default();
                 (Since::Changed { field }, Some(who))
-            } else if let Some(action) = self.page_changed(chain, later.iter().filter(counts))? {
+            } else if there
+                && let Some(action) = self.page_changed(chain, later.iter().filter(counts))?
+            {
                 (Since::PageChanged, Some(by(action).clone()))
             } else {
                 continue;
@@ -255,14 +272,16 @@ impl<S: Store> Workspace<S> {
                 Since::Changed { .. } | Since::PageChanged => self.way_back(&chains, chain)?,
                 _ => None,
             };
-            return Err(Error::MovedSince(Box::new(MovedSince {
+            let since = MovedSince {
                 since,
                 by: who,
                 table: name,
                 back,
-            })));
+            };
+            let ids = chain.by.iter().map(|at| actions[*at].id.clone());
+            refused.push((since, ids.collect()));
         }
-        Ok(())
+        Ok(refused)
     }
 
     fn page_changed<'a>(

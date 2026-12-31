@@ -12,7 +12,8 @@ use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
 use crate::review_work::is_agent;
 use crate::revision::{Listed, Part, Parts, batch_after, holds, one_step, taking_back};
-use crate::revision_hidden::by;
+use crate::revision_hidden::{Spot, by};
+use crate::revision_holds::Spots;
 use crate::run_history::run_of;
 use crate::section_value::Results;
 use crate::source::SOURCES;
@@ -20,8 +21,8 @@ use crate::store::Store;
 use crate::workspace::{Recorded, Workspace, Written};
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, BlockId, Changed, CopiedRun, Database, Document,
-    Error, Left, Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target,
-    ViewId, row_move,
+    Error, Left, Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Stays,
+    StaysWhy, Target, ViewId, row_move,
 };
 
 #[derive(Default)]
@@ -70,6 +71,10 @@ struct Past {
     others: HashMap<Document, Vec<ChangeHash>>,
     again: Vec<Action>,
     until: usize,
+    several: bool,
+    left: HashSet<ActionId>,
+    lost: Spots,
+    stood: Vec<String>,
 }
 
 impl Past {
@@ -366,7 +371,34 @@ fn revert_action(
 impl<S: Store> Workspace<S> {
     pub fn revert(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<Applied, Error> {
         self.permit(actor)?;
-        let (actions, mut past) = self.carried(ids)?;
+        if ids.len() > 1 {
+            let mut held = Spots::new();
+            loop {
+                let (chosen, mut past) = self.carried(ids)?;
+                past.several = true;
+                let (actions, stays) = self.leaving_out(chosen, &held, &mut past)?;
+                let done = self.revert_actions(actor, &actions, RevertKind::Revert, &mut past);
+                match done {
+                    Err(Error::Conflict) if !past.lost.is_subset(&held) => held.extend(past.lost),
+                    Err(Error::NoChange)
+                        if held.is_empty()
+                            && stays.iter().all(|kept| kept.why != StaysWhy::AddedTo) =>
+                    {
+                        break;
+                    }
+                    Err(Error::NoChange) => return Err(Error::Conflict),
+                    done => {
+                        return done.map(|mut applied| {
+                            applied.stays.extend(stays);
+                            applied
+                        });
+                    }
+                }
+            }
+        }
+        let (chosen, mut past) = self.carried(ids)?;
+        let actions = taking_back(chosen.iter().collect())?;
+        let actions: Vec<Action> = actions.into_iter().cloned().collect();
         self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
     }
 
@@ -484,6 +516,93 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    fn leaving_out(
+        &mut self,
+        chosen: Vec<Action>,
+        held: &Spots,
+        past: &mut Past,
+    ) -> Result<(Vec<Action>, Vec<Stays>), Error> {
+        let (mut actions, mut stays) = (Vec::new(), Vec::new());
+        let is_row = |spot: &Spot| matches!(spot, Spot::Row(..));
+        let (rows, others) = held.iter().cloned().partition(is_row);
+        let mut needed = vec![(StaysWhy::AddedTo, others), (StaysWhy::Moved, rows)];
+        let mut known: HashMap<ActionId, Spots> = HashMap::new();
+        let mut refused = None;
+        let mut purged = 0;
+        for action in chosen {
+            let is_whole = taking_back(vec![&action]) != Err(Error::Purged);
+            if !is_whole || !self.kept(&action)? {
+                refused.get_or_insert(Error::Purged);
+                purged += 1;
+            } else if let Err(error) = self.check_import_undo(&action) {
+                if error != Error::Conflict {
+                    return Err(error);
+                }
+                refused.get_or_insert(error);
+                needed.push((StaysWhy::Filled, self.needed_by(&action)?));
+                stays.push(self.left_out(&action, StaysWhy::Filled)?);
+                past.left.insert(action.id);
+            } else if !action.changes.is_empty() {
+                actions.push(action);
+            }
+        }
+        if purged > 0 {
+            stays.push(Stays {
+                what: String::new(),
+                why: StaysWhy::Purged,
+                count: purged,
+            });
+        }
+        let since = past.tell_others(&actions, &actions);
+        needed.push((
+            StaysWhy::AddedTo,
+            self.moved_in(&actions, &past.actions[..since])?,
+        ));
+        loop {
+            while let Some((why, needed_now)) = needed.pop() {
+                let holders = self.with_holders(needed_now)?;
+                if holders.is_empty() {
+                    continue;
+                }
+                for action in std::mem::take(&mut actions) {
+                    let made = match known.remove(&action.id) {
+                        Some(made) => made,
+                        None => self.made(&action)?,
+                    };
+                    if made.is_disjoint(&holders) {
+                        known.insert(action.id.clone(), made);
+                        actions.push(action);
+                        continue;
+                    }
+                    refused.get_or_insert(Error::Conflict);
+                    needed.push((why, made));
+                    stays.push(self.left_out(&action, why)?);
+                    past.left.insert(action.id);
+                }
+            }
+            let since = past.tell_others(&actions, &actions);
+            let moved = self.moved_since(&actions, &past.actions[..since])?;
+            let Some((first, ..)) = moved.first() else {
+                break;
+            };
+            refused.get_or_insert_with(|| Error::MovedSince(Box::new(first.clone())));
+            let ids: HashSet<&ActionId> = moved.iter().flat_map(|(_, ids)| ids).collect();
+            let (left, rest) = actions
+                .into_iter()
+                .partition(|action: &Action| ids.contains(&action.id));
+            actions = rest;
+            for action in left {
+                needed.push((StaysWhy::Moved, self.needed_by(&action)?));
+                stays.push(self.left_out(&action, StaysWhy::Moved)?);
+                past.left.insert(action.id);
+            }
+        }
+        match actions.is_empty() {
+            true => Err(refused.unwrap_or(Error::NoChange)),
+            false => Ok((actions, stays)),
+        }
+    }
+
     fn stepped(
         &mut self,
         actions: &[Action],
@@ -534,9 +653,7 @@ impl<S: Store> Workspace<S> {
         let again = again.cloned().collect();
         let chosen = past.chosen(&carriers)?;
         past.again = again;
-        let actions = taking_back(chosen.iter().collect())?;
-        let actions = actions.into_iter().cloned().collect();
-        Ok((actions, past))
+        Ok((chosen, past))
     }
 
     fn revert_actions(
@@ -577,6 +694,14 @@ impl<S: Store> Workspace<S> {
         self.readable_after(&affected)?;
         let (taken_back, since) = self.reaching_back(actions, past)?;
         let (stepped, mut parts) = self.stepped(actions, &taken_back)?;
+        let all = match past.several {
+            true => {
+                let all = self.everything()?;
+                let rows = self.rows_on(stepped.iter().filter(|on| all.contains(on)))?;
+                Some((all, rows))
+            }
+            false => None,
+        };
         let before = self.indexed(&stepped, &parts)?;
         let results = self.results_on(&stepped)?;
         let rows = self.rows_of(&stepped, &parts)?;
@@ -679,6 +804,12 @@ impl<S: Store> Workspace<S> {
         }
         let mut written = self.reconnect(&stepped, (&shown, &results), held, &mut parts)?;
         written.absorb(restored);
+        if let Some(all) = &all {
+            past.lost = self.wronged(all, (actions, &past.left), (&past.actions, &stepped))?;
+            if !past.lost.is_empty() {
+                return Err(Error::Conflict);
+            }
+        }
         if let Some(grants) = &grants {
             self.refuse_unread_grants(grants)?;
         }
@@ -706,6 +837,10 @@ impl<S: Store> Workspace<S> {
                 self.restore_switch(id, &mut left)?;
             }
         }
+        let stays = match kind {
+            RevertKind::Revert => self.stays(&taken.kept)?,
+            RevertKind::Undo | RevertKind::Redo => Vec::new(),
+        };
         let stopped = self.stop_reverted(&runs, &mut written.touched)?;
         let mut action = revert_action(
             id,
@@ -728,6 +863,7 @@ impl<S: Store> Workspace<S> {
         };
         let mut applied = self.settle((action, left), recorded, written, (before, &parts))?;
         applied.changed.extend(stopped);
+        applied.stays = stays;
         if let Some(stood) = stood {
             let revert = (actor, &applied.action);
             match self.went(revert, (&taken_back, &later), &taken.copied, &stood) {
@@ -766,7 +902,7 @@ impl<S: Store> Workspace<S> {
         Ok(turned)
     }
 
-    fn shown_by(
+    pub(crate) fn shown_by(
         &mut self,
         documents: &[Document],
         parts: &Parts,
@@ -838,6 +974,9 @@ impl<S: Store> Workspace<S> {
             let Document::Table(table) = document else {
                 continue;
             };
+            if self.table_name(table)?.is_none() {
+                continue;
+            }
             for (page, view) in self.table_views(table)? {
                 let shown = match self.view(&page, &view) {
                     Err(Error::NotFound) => false,
@@ -945,12 +1084,16 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    fn holder_of(&mut self, document: &Document) -> Result<Option<(Document, ObjId)>, Error> {
+    pub(crate) fn holder_of(
+        &mut self,
+        document: &Document,
+    ) -> Result<Option<(Document, ObjId)>, Error> {
         let (holder, map) = match document {
             Document::Page(page) => (self.area_with(page)?, PAGES),
             Document::Source(source) => (self.area_holding(SOURCES, source.as_str())?, SOURCES),
             Document::Table(_) => (None, TABLES),
             Document::Area(_) => (None, AREAS),
+            Document::App(_) => (None, APPS),
             _ => return Ok(None),
         };
         let holder = match (holder, document) {
@@ -1004,6 +1147,9 @@ impl<S: Store> Workspace<S> {
     fn leave(&mut self, document: &Document) -> Result<Written, Error> {
         if let Document::Area(area) = document {
             return self.leave_area(area);
+        }
+        if let Document::App(_) = document {
+            return Ok(Written::default());
         }
         let Some((holder, entry)) = self.holder_of(document)? else {
             return Ok(Written::default());
@@ -1380,7 +1526,7 @@ impl<S: Store> Workspace<S> {
                 (document, &gone),
                 (&changes, &again),
                 (&others, copies, &undone),
-                ends,
+                ends || past.several,
             )?;
             let taken = match taken {
                 Ok(taken) => taken,
@@ -1400,6 +1546,7 @@ impl<S: Store> Workspace<S> {
             all.left.cells += taken.left.cells;
             all.left.texts += taken.left.texts;
             all.left.blocks += taken.left.blocks;
+            all.kept.extend(taken.kept);
         }
         if all.roles_stay && all.lifts {
             return Err(Error::Conflict);
@@ -1476,12 +1623,8 @@ impl<S: Store> Workspace<S> {
         )?;
         self.settle_files(&mut changed);
         Ok(Applied {
-            action: id,
-            created: None,
-            changed,
-            ran: Vec::new(),
             left,
-            went: Vec::new(),
+            ..Applied::new(id, changed)
         })
     }
 
@@ -1621,7 +1764,13 @@ impl<S: Store> Workspace<S> {
             .iter()
             .any(|action| ids.contains(&action.id))
         {
-            self.next_own(actor, &mut past)?;
+            if let Some(action) = self.next_own(actor, &mut past)?
+                && matches!(&action.operation, Operation::Revert { kind, .. } if *kind == RevertKind::Revert)
+                && !past.done_with(&action.id)
+                && self.kept(&action) == Ok(false)
+            {
+                self.tell_stays(&action, &mut past)?;
+            }
             past.pass();
         }
         group.retain(|action| !past.done_with(&action.id));
@@ -1634,7 +1783,10 @@ impl<S: Store> Workspace<S> {
             }
             match self.revert_actions(actor, &group, *kind, &mut past) {
                 Err(error) => self.pass(error, &group, &mut past)?,
-                Ok(applied) => return Ok(Some(applied)),
+                Ok(mut applied) => {
+                    applied.left.notices.extend(past.stood);
+                    return Ok(Some(applied));
+                }
             }
             group.clear();
         }
@@ -1671,6 +1823,9 @@ impl<S: Store> Workspace<S> {
             _ => false,
         };
         if known {
+            if refused && let Some(newest) = group.first() {
+                self.tell_stays(newest, past)?;
+            }
             let again = self.brought_again(group, past)?;
             past.skipped.extend(again.iter().cloned());
             past.passed.extend(ids().chain(again));
@@ -1680,6 +1835,13 @@ impl<S: Store> Workspace<S> {
             self.told.extend(ids());
         }
         Err(error)
+    }
+
+    fn tell_stays(&mut self, action: &Action, past: &mut Past) -> Result<(), Error> {
+        let Stays { what, .. } = self.left_out(action, StaysWhy::Changed)?;
+        let told = format!("An earlier change went back, because this one stays: {what}.");
+        past.stood.push(told);
+        Ok(())
     }
 
     fn brought_again(&mut self, group: &[Action], past: &mut Past) -> Result<Vec<ActionId>, Error> {

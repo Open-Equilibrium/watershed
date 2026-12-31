@@ -4,11 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::scope_of;
 use crate::revision::joins;
+use crate::revision_hidden::Spot;
+use crate::revision_holds::Spots;
 use crate::role::Scope;
 use crate::store::Store;
-use crate::{
-    Action, ActionId, Actor, Document, Error, Mutation, Operation, PageId, Workspace, agent_grant,
-};
+use crate::{Action, ActionId, Actor, Document, Error, Operation, PageId, Workspace, agent_grant};
 
 const RECENT: usize = 1_000;
 
@@ -53,25 +53,6 @@ fn changes_in(newest_first: &[Action]) -> usize {
         .iter()
         .filter(|action| action.approver.is_some());
     newest_first.len() - joined.count() - asked.count().min(allowed.count())
-}
-
-fn makes_page(mutation: &Mutation) -> bool {
-    matches!(
-        mutation,
-        Mutation::CreatePage { .. }
-            | Mutation::CreatePageFrom { .. }
-            | Mutation::DuplicatePage { .. }
-            | Mutation::ImportMarkdown { .. }
-    )
-}
-
-fn makes_table(mutation: &Mutation) -> bool {
-    matches!(
-        mutation,
-        Mutation::CreateTable { .. }
-            | Mutation::AddDatabaseBlock { .. }
-            | Mutation::DuplicateTable { .. }
-    )
 }
 
 pub(crate) fn turn_of(action: &Action) -> Option<&ActionId> {
@@ -165,34 +146,34 @@ impl<S: Store> Workspace<S> {
         action: &Action,
         titles: &HashMap<PageId, String>,
     ) -> Result<TurnPlace, Error> {
-        let mutation = match &action.operation {
-            Operation::Mutation(mutation) => Some(mutation),
+        let mut made = Spots::new();
+        for change in &action.changes {
+            if matches!(change.0, Document::Workspace | Document::Area(_)) {
+                made.extend(self.made_by(change)?);
+            }
+        }
+        let changed = || action.changes.iter().map(|(document, _)| document);
+        let is_made = |on: &&Document| made.contains(&Spot::Document((*on).clone()));
+        let pages = changed().filter(|on| matches!(on, Document::Page(_)));
+        let tables = || changed().filter(|on| matches!(on, Document::Table(_)));
+        let made = pages.chain(tables()).find(is_made).cloned();
+        let named = match &action.operation {
+            Operation::Mutation(named) => match (scope_of(named), named.page()) {
+                (Some(Scope::Table(table)), _) => Some(Document::Table(table)),
+                (_, page) => page.cloned().map(Document::Page),
+            },
             _ => None,
         };
-        let (page, table) = (
-            mutation.is_some_and(makes_page),
-            mutation.is_some_and(makes_table),
-        );
-        let named = mutation.filter(|_| !page && !table);
-        let named = named.and_then(|named| match (scope_of(named), named.page()) {
-            (Some(Scope::Table(table)), _) => Some(Document::Table(table)),
-            (_, page) => page.cloned().map(Document::Page),
-        });
-        let changed = || action.changes.iter().map(|(document, _)| document);
         let changed_page = changed().find_map(|document| match document {
             Document::Page(page) | Document::Comments(page) => Some(Document::Page(page.clone())),
             _ => None,
         });
-        let changed_table = changed().find(|document| matches!(document, Document::Table(_)));
-        let changed_table = changed_table.cloned();
-        let at = named.or(match table {
-            true => changed_table.or(changed_page),
-            false => changed_page.or(changed_table),
-        });
+        let is_new = made.is_some();
+        let at = made.or(named).or(changed_page).or(tables().next().cloned());
         let place = |at, name| TurnPlace {
             at,
             name,
-            made: page || table,
+            made: is_new,
         };
         Ok(match at {
             Some(Document::Page(page)) => {

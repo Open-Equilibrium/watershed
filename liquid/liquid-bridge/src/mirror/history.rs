@@ -3,7 +3,7 @@ use std::ops::Range;
 use liquid_core::{
     ActionId, Actor, BlockId, ChangeLine, ChangePlace, Document, Entry, EntryQuery, EntryTurn,
     Left, ObjectChange, Origin, Pending, Permission, ProposedChanges, Restoring, ReviewMarks,
-    ReviewState, RevisedPlace, Role, RoleId, SkippedStep, ThreadChanges, Went,
+    ReviewState, RevisedPlace, Role, RoleId, SkippedStep, Stays, StaysWhy, ThreadChanges, Went,
 };
 use meta_harness_core::visible_name;
 
@@ -12,8 +12,8 @@ use crate::api::history::{
     BridgeActor, BridgeActorHost, BridgeActorKind, BridgeChangeLine, BridgeChangePlace,
     BridgeEntry, BridgeEntryQuery, BridgeEntryTurn, BridgeLeft, BridgeObjectChange, BridgeOrigin,
     BridgePending, BridgePlace, BridgeProposedChanges, BridgeRestoring, BridgeReviewMark,
-    BridgeReviewMarkKind, BridgeReviewMarks, BridgeSkippedStep, BridgeTextSpan,
-    BridgeThreadChanges, BridgeWent,
+    BridgeReviewMarkKind, BridgeReviewMarks, BridgeSkippedStep, BridgeStays, BridgeStaysWhy,
+    BridgeTextSpan, BridgeThreadChanges, BridgeWent,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;
@@ -39,6 +39,7 @@ mirrors! {
     (pending: Pending) -> BridgePending { action, at, actor, title, pages, tables }
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
     (went: Went) -> BridgeWent { title, words, by_others }
+    (stays: Stays) -> BridgeStays { what, why, count }
     (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by }
     (thread: ThreadChanges) -> BridgeThreadChanges { actor, at, lines, elsewhere }
     (found: ReviewMarks) -> BridgeReviewMarks {
@@ -161,6 +162,19 @@ impl Mirror<BridgeOrigin> for Origin {
             Self::Api => BridgeOrigin::Api,
             Self::Automation => BridgeOrigin::Automation,
             Self::Cli => BridgeOrigin::Cli,
+        }
+    }
+}
+
+impl Mirror<BridgeStaysWhy> for StaysWhy {
+    fn mirror(self) -> BridgeStaysWhy {
+        match self {
+            Self::Changed => BridgeStaysWhy::Changed,
+            Self::Rewritten => BridgeStaysWhy::Rewritten,
+            Self::AddedTo => BridgeStaysWhy::AddedTo,
+            Self::Moved => BridgeStaysWhy::Moved,
+            Self::Filled => BridgeStaysWhy::Filled,
+            Self::Purged => BridgeStaysWhy::Purged,
         }
     }
 }

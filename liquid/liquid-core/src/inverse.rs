@@ -271,6 +271,14 @@ pub(crate) struct Taken {
     pub(crate) roles_stay: bool,
     pub(crate) lifts: bool,
     pub(crate) left: crate::Left,
+    pub(crate) kept: Vec<Kept>,
+}
+
+pub(crate) struct Kept {
+    pub(crate) document: Document,
+    pub(crate) cells: Vec<(String, String)>,
+    pub(crate) texts: usize,
+    pub(crate) blocks: usize,
 }
 
 impl Taken {
@@ -374,6 +382,17 @@ pub(crate) fn take_back(
         .map(|((row, field), _)| (row, values::field_of(field)))
         .collect();
     taken.left.cells = cells.len();
+    if cells.len() + taken.left.texts + taken.left.blocks > 0 {
+        let cells = cells.into_iter();
+        taken.kept.push(Kept {
+            document: document.clone(),
+            cells: cells
+                .map(|(at, key)| (at.clone(), key.to_owned()))
+                .collect(),
+            texts: taken.left.texts,
+            blocks: taken.left.blocks,
+        });
+    }
     (taken.roles_stay, taken.lifts) = (left.roles_stay, left.lifts);
     taken
         .left
@@ -785,7 +804,11 @@ impl Inverse {
                     continue;
                 }
                 if !found.made && was.is_some() && newer_draft {
-                    return Err(Error::Conflict);
+                    if !left.ends {
+                        return Err(Error::Conflict);
+                    }
+                    kept.push(entry_of(&under(&found.path, key)));
+                    continue;
                 }
                 if !found.made {
                     left.lifts |= key == role::PROTECTED && was != Some(HIDDEN);

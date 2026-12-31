@@ -145,7 +145,9 @@ mod review_work;
 mod revision;
 mod revision_changes;
 mod revision_hidden;
+mod revision_holds;
 mod revision_restore;
+mod revision_stays;
 mod revision_undo;
 mod revision_went;
 mod role;
@@ -366,6 +368,7 @@ pub use review_work::WorkedOn;
 pub use revision::{Entry, EntryQuery, TYPING_PAUSE_MS};
 pub use revision_changes::{ChangePlace, ObjectChange, ProposedChanges};
 pub use revision_restore::VersionDocuments;
+pub use revision_stays::{Stays, StaysWhy};
 pub use revision_undo::Revision;
 pub use revision_went::Went;
 pub use role::{

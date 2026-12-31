@@ -506,6 +506,7 @@ struct Wanted {
     gone: bool,
     nothing: bool,
     rewritten: bool,
+    several: bool,
 }
 
 impl Wanted {
@@ -527,6 +528,7 @@ impl Wanted {
             gone: false,
             nothing: false,
             rewritten: false,
+            several: group.len() > 1,
         };
         for document in now.keys() {
             let mut moved = HashSet::new();
@@ -713,7 +715,8 @@ impl Wanted {
         let known = self.left[way].iter().filter(|key| !self.hides(key));
         let cells = known.map(|key| key.split(' ').take(2).collect::<Vec<_>>());
         let known = cells.collect::<HashSet<_>>().len();
-        (known..=known + 2 * self.hidden.len() + self.placed.len()).contains(&left)
+        let more = 2 * self.hidden.len() + self.placed.len() + usize::from(self.several);
+        (known..=known + more).contains(&left)
     }
 
     fn met(&self, now: &Held, held: &Held, texts: bool, told: &str) {
@@ -753,6 +756,9 @@ impl Wanted {
                     met.map(|met| met == value || link && met.is_some() == value.is_some());
                 let met = met.any(|met| met);
                 let met = met || !link && self.counts.get(key) == value;
+                let was = &held[document].slots;
+                let drafted = self.several && was.contains_key("draft");
+                let met = met || drafted && was.get(key) == value;
                 assert!(met || self.hides(key), "{key} is {value:?}: {told}");
             }
         }

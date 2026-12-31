@@ -239,7 +239,8 @@ fn a_step_that_was_taken_back_is_not_offered_again_after_a_refused_undo() {
     apply_as(&mut w, &writer, set("Train")).unwrap();
     assert_eq!(w.undo(&owner()), Err(Error::Conflict));
     for left in [1, 0] {
-        w.undo(&owner()).unwrap().unwrap();
+        let undone = w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(undone.left.notices.len(), left);
         assert_eq!(views_on(&mut w, &trip), left);
     }
 }

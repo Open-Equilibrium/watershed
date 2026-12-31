@@ -1891,7 +1891,10 @@ impl<S: Store> Workspace<S> {
                 );
                 let texts = texts.into_iter().map(|block| (page.clone(), block));
                 index.extend(self.block_entries(texts)?);
-                if !matches!(part, Some(Part::Texts(_))) && self.page_lives(page)? {
+                if !matches!(part, Some(Part::Texts(_)))
+                    && self.page_lives(page)?
+                    && !self.is_closed(page)?
+                {
                     index.push(self.view_entry(page)?);
                 }
             }

@@ -32911,8 +32911,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeReverted dco_decode_bridge_reverted(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return BridgeReverted(
       action: dco_decode_opt_String(arr[0]),
       conflict: dco_decode_bool(arr[1]),
@@ -32922,7 +32922,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       page: dco_decode_opt_String(arr[5]),
       left: dco_decode_opt_box_autoadd_bridge_left(arr[6]),
       went: dco_decode_list_bridge_went(arr[7]),
-      moved: dco_decode_opt_box_autoadd_bridge_moved_since(arr[8]),
+      stays: dco_decode_list_bridge_stays(arr[8]),
+      moved: dco_decode_opt_box_autoadd_bridge_moved_since(arr[9]),
     );
   }
 
@@ -33999,6 +34000,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeStays dco_decode_bridge_stays(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeStays(
+      what: dco_decode_String(arr[0]),
+      why: dco_decode_bridge_stays_why(arr[1]),
+      count: dco_decode_CastedPrimitive_i_64(arr[2]),
+    );
+  }
+
+  @protected
   BridgeStaysBehind dco_decode_bridge_stays_behind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -34008,6 +34022,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       table: dco_decode_opt_String(arr[0]),
       rows: dco_decode_CastedPrimitive_i_64(arr[1]),
     );
+  }
+
+  @protected
+  BridgeStaysWhy dco_decode_bridge_stays_why(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeStaysWhy.values[raw as int];
   }
 
   @protected
@@ -37341,6 +37361,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeStart> dco_decode_list_bridge_start(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_start).toList();
+  }
+
+  @protected
+  List<BridgeStays> dco_decode_list_bridge_stays(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_stays).toList();
   }
 
   @protected
@@ -49716,6 +49742,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_page = sse_decode_opt_String(deserializer);
     var var_left = sse_decode_opt_box_autoadd_bridge_left(deserializer);
     var var_went = sse_decode_list_bridge_went(deserializer);
+    var var_stays = sse_decode_list_bridge_stays(deserializer);
     var var_moved = sse_decode_opt_box_autoadd_bridge_moved_since(deserializer);
     return BridgeReverted(
       action: var_action,
@@ -49726,6 +49753,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       page: var_page,
       left: var_left,
       went: var_went,
+      stays: var_stays,
       moved: var_moved,
     );
   }
@@ -50942,6 +50970,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeStays sse_decode_bridge_stays(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_what = sse_decode_String(deserializer);
+    var var_why = sse_decode_bridge_stays_why(deserializer);
+    var var_count = sse_decode_CastedPrimitive_i_64(deserializer);
+    return BridgeStays(what: var_what, why: var_why, count: var_count);
+  }
+
+  @protected
   BridgeStaysBehind sse_decode_bridge_stays_behind(
     SseDeserializer deserializer,
   ) {
@@ -50949,6 +50986,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_table = sse_decode_opt_String(deserializer);
     var var_rows = sse_decode_CastedPrimitive_i_64(deserializer);
     return BridgeStaysBehind(table: var_table, rows: var_rows);
+  }
+
+  @protected
+  BridgeStaysWhy sse_decode_bridge_stays_why(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeStaysWhy.values[inner];
   }
 
   @protected
@@ -55901,6 +55945,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeStart>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_start(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeStays> sse_decode_list_bridge_stays(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeStays>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_stays(deserializer));
     }
     return ans_;
   }
@@ -69436,6 +69492,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.page, serializer);
     sse_encode_opt_box_autoadd_bridge_left(self.left, serializer);
     sse_encode_list_bridge_went(self.went, serializer);
+    sse_encode_list_bridge_stays(self.stays, serializer);
     sse_encode_opt_box_autoadd_bridge_moved_since(self.moved, serializer);
   }
 
@@ -70393,6 +70450,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_stays(BridgeStays self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.what, serializer);
+    sse_encode_bridge_stays_why(self.why, serializer);
+    sse_encode_CastedPrimitive_i_64(self.count, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_stays_behind(
     BridgeStaysBehind self,
     SseSerializer serializer,
@@ -70400,6 +70465,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.table, serializer);
     sse_encode_CastedPrimitive_i_64(self.rows, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_stays_why(
+    BridgeStaysWhy self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -74454,6 +74528,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_start(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_stays(
+    List<BridgeStays> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_stays(item, serializer);
     }
   }
 

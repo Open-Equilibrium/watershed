@@ -14,7 +14,7 @@ pub struct Restoring {
 
 #[derive(Debug)]
 pub enum Restored {
-    Applied(Applied),
+    Applied(Box<Applied>),
     Asks(Restoring),
 }
 
@@ -30,7 +30,7 @@ impl<S: Store> Workspace<S> {
             let applied = w.restore_part(actor, (page, to), fields)?;
             let now = w.restored_list(&applied, fields)?;
             Ok(match mark == Some(&now.mark) {
-                true => (Restored::Applied(applied), true),
+                true => (Restored::Applied(Box::new(applied)), true),
                 false => (Restored::Asks(now), false),
             })
         });

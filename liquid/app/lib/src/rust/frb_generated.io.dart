@@ -2529,7 +2529,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeStatistics dco_decode_bridge_statistics(dynamic raw);
 
   @protected
+  BridgeStays dco_decode_bridge_stays(dynamic raw);
+
+  @protected
   BridgeStaysBehind dco_decode_bridge_stays_behind(dynamic raw);
+
+  @protected
+  BridgeStaysWhy dco_decode_bridge_stays_why(dynamic raw);
 
   @protected
   BridgeSteer dco_decode_bridge_steer(dynamic raw);
@@ -3611,6 +3617,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeStart> dco_decode_list_bridge_start(dynamic raw);
+
+  @protected
+  List<BridgeStays> dco_decode_list_bridge_stays(dynamic raw);
 
   @protected
   List<BridgeStaysBehind> dco_decode_list_bridge_stays_behind(dynamic raw);
@@ -8115,9 +8124,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeStatistics sse_decode_bridge_statistics(SseDeserializer deserializer);
 
   @protected
+  BridgeStays sse_decode_bridge_stays(SseDeserializer deserializer);
+
+  @protected
   BridgeStaysBehind sse_decode_bridge_stays_behind(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeStaysWhy sse_decode_bridge_stays_why(SseDeserializer deserializer);
 
   @protected
   BridgeSteer sse_decode_bridge_steer(SseDeserializer deserializer);
@@ -9563,6 +9578,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeStart> sse_decode_list_bridge_start(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeStays> sse_decode_list_bridge_stays(SseDeserializer deserializer);
 
   @protected
   List<BridgeStaysBehind> sse_decode_list_bridge_stays_behind(
@@ -15545,8 +15563,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_stays(BridgeStays self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_stays_behind(
     BridgeStaysBehind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_stays_why(
+    BridgeStaysWhy self,
     SseSerializer serializer,
   );
 
@@ -17392,6 +17419,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_start(
     List<BridgeStart> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_stays(
+    List<BridgeStays> self,
     SseSerializer serializer,
   );
 

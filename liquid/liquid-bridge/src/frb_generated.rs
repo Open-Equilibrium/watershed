@@ -38924,6 +38924,7 @@ impl SseDecode for crate::api::history::BridgeReverted {
         let mut var_page = <Option<String>>::sse_decode(deserializer);
         let mut var_left = <Option<crate::api::history::BridgeLeft>>::sse_decode(deserializer);
         let mut var_went = <Vec<crate::api::history::BridgeWent>>::sse_decode(deserializer);
+        let mut var_stays = <Vec<crate::api::history::BridgeStays>>::sse_decode(deserializer);
         let mut var_moved =
             <Option<crate::api::moving::BridgeMovedSince>>::sse_decode(deserializer);
         return crate::api::history::BridgeReverted {
@@ -38935,6 +38936,7 @@ impl SseDecode for crate::api::history::BridgeReverted {
             page: var_page,
             left: var_left,
             went: var_went,
+            stays: var_stays,
             moved: var_moved,
         };
     }
@@ -40373,6 +40375,20 @@ impl SseDecode for crate::api::thread::BridgeStatistics {
     }
 }
 
+impl SseDecode for crate::api::history::BridgeStays {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_what = <String>::sse_decode(deserializer);
+        let mut var_why = <crate::api::history::BridgeStaysWhy>::sse_decode(deserializer);
+        let mut var_count = <i64>::sse_decode(deserializer);
+        return crate::api::history::BridgeStays {
+            what: var_what,
+            why: var_why,
+            count: var_count,
+        };
+    }
+}
+
 impl SseDecode for crate::api::moving::BridgeStaysBehind {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -40381,6 +40397,22 @@ impl SseDecode for crate::api::moving::BridgeStaysBehind {
         return crate::api::moving::BridgeStaysBehind {
             table: var_table,
             rows: var_rows,
+        };
+    }
+}
+
+impl SseDecode for crate::api::history::BridgeStaysWhy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::history::BridgeStaysWhy::Changed,
+            1 => crate::api::history::BridgeStaysWhy::Rewritten,
+            2 => crate::api::history::BridgeStaysWhy::AddedTo,
+            3 => crate::api::history::BridgeStaysWhy::Moved,
+            4 => crate::api::history::BridgeStaysWhy::Filled,
+            5 => crate::api::history::BridgeStaysWhy::Purged,
+            _ => unreachable!("Invalid variant for BridgeStaysWhy: {}", inner),
         };
     }
 }
@@ -45703,6 +45735,18 @@ impl SseDecode for Vec<crate::api::automation::BridgeStart> {
             ans_.push(<crate::api::automation::BridgeStart>::sse_decode(
                 deserializer,
             ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::history::BridgeStays> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::history::BridgeStays>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -63954,6 +63998,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeReverted {
             self.page.into_into_dart().into_dart(),
             self.left.into_into_dart().into_dart(),
             self.went.into_into_dart().into_dart(),
+            self.stays.into_into_dart().into_dart(),
             self.moved.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -65924,6 +65969,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeStatistics>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeStays {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.what.into_into_dart().into_dart(),
+            self.why.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::history::BridgeStays
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::history::BridgeStays>
+    for crate::api::history::BridgeStays
+{
+    fn into_into_dart(self) -> crate::api::history::BridgeStays {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::moving::BridgeStaysBehind {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -65941,6 +66008,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::moving::BridgeStaysBehind>
     for crate::api::moving::BridgeStaysBehind
 {
     fn into_into_dart(self) -> crate::api::moving::BridgeStaysBehind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeStaysWhy {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Changed => 0.into_dart(),
+            Self::Rewritten => 1.into_dart(),
+            Self::AddedTo => 2.into_dart(),
+            Self::Moved => 3.into_dart(),
+            Self::Filled => 4.into_dart(),
+            Self::Purged => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::history::BridgeStaysWhy
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::history::BridgeStaysWhy>
+    for crate::api::history::BridgeStaysWhy
+{
+    fn into_into_dart(self) -> crate::api::history::BridgeStaysWhy {
         self
     }
 }
@@ -77658,6 +77750,7 @@ impl SseEncode for crate::api::history::BridgeReverted {
         <Option<String>>::sse_encode(self.page, serializer);
         <Option<crate::api::history::BridgeLeft>>::sse_encode(self.left, serializer);
         <Vec<crate::api::history::BridgeWent>>::sse_encode(self.went, serializer);
+        <Vec<crate::api::history::BridgeStays>>::sse_encode(self.stays, serializer);
         <Option<crate::api::moving::BridgeMovedSince>>::sse_encode(self.moved, serializer);
     }
 }
@@ -78694,11 +78787,40 @@ impl SseEncode for crate::api::thread::BridgeStatistics {
     }
 }
 
+impl SseEncode for crate::api::history::BridgeStays {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.what, serializer);
+        <crate::api::history::BridgeStaysWhy>::sse_encode(self.why, serializer);
+        <i64>::sse_encode(self.count, serializer);
+    }
+}
+
 impl SseEncode for crate::api::moving::BridgeStaysBehind {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<String>>::sse_encode(self.table, serializer);
         <i64>::sse_encode(self.rows, serializer);
+    }
+}
+
+impl SseEncode for crate::api::history::BridgeStaysWhy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::history::BridgeStaysWhy::Changed => 0,
+                crate::api::history::BridgeStaysWhy::Rewritten => 1,
+                crate::api::history::BridgeStaysWhy::AddedTo => 2,
+                crate::api::history::BridgeStaysWhy::Moved => 3,
+                crate::api::history::BridgeStaysWhy::Filled => 4,
+                crate::api::history::BridgeStaysWhy::Purged => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -82708,6 +82830,16 @@ impl SseEncode for Vec<crate::api::automation::BridgeStart> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::automation::BridgeStart>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::history::BridgeStays> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::history::BridgeStays>::sse_encode(item, serializer);
         }
     }
 }
