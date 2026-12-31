@@ -217,7 +217,7 @@ impl Changes<'_> {
                     && (event.cuts.contains(&put.key) || spot.is_single && !is_kept(put))
             };
             if self.undone.after.contains(&by) {
-                for put in left.iter().filter(|put| replaces(put)) {
+                for put in left.iter().filter(|put| spot.is_single && replaces(put)) {
                     covered.extend(event.puts.iter().map(|over| (put.id.clone(), over)));
                 }
                 continue;

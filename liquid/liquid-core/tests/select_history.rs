@@ -385,7 +385,7 @@ const ONE_VALUE: [&str; 22] = [
     "ya0 zp0 | yv1 xp1 | xv4 x=0p",
 ];
 
-const TWO_VALUES: [&str; 23] = [
+const TWO_VALUES: [&str; 25] = [
     "xa0 yp1 | xt xs x=0 xu xu x=01",
     "yp0 ya1 | xa2 yv21 | yv31 went y=",
     "xb xi xe xm xs x!2 x=",
@@ -403,6 +403,8 @@ const TWO_VALUES: [&str; 23] = [
     "xp0 yp1 | xa1 xv3 yp1 | x=01p xv4 x=1a",
     "xp0 yp1 | xw x=01 xc0 yp | x=",
     "xw | xk0 yk1 | x=01 xv2 x=1 xu x=01 xv3 x=0",
+    "xw xp2 | xp0 yk0 | xv3 x=02 xu x=0",
+    "xw xp2 | xk1 yp1 | xv4 x=12 xv5 x=1",
     "xw xk2 xk1 xt xS x!3 x=12 xu xu x=12 xu x=2",
     "xw xe xK0 xK0 xr2 x= xu xn x=0a",
     "xp2 xp1 xt xs x!2 xu xu x=1p xu x=2p",
