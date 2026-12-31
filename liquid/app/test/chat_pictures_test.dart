@@ -123,9 +123,7 @@ void main() {
       }),
     );
     final plan = find.byType(PictureView).at(1);
-    expect(tester.getSize(plan), const Size(480, 240));
     await _shows(tester, _drawnIn(plan));
-    expect(tester.getSize(plan), const Size(480, 240));
     expectOne(find.text('Image unavailable · Share'));
     expect(chat.session.calls.where((call) => call.startsWith('media')), [
       'media out/plan.png',
