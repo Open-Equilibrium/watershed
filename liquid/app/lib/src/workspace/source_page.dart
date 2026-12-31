@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../confirm.dart';
 import '../agent/bounded_picture.dart';
 import '../agent/file_preview.dart' show PdfPreview;
 import '../controls.dart';
@@ -173,17 +172,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
   void _open(String inside) =>
       _state.open.value = .source(widget.open.area, _source, inside: inside);
 
-  Future<void> _remove() async {
-    final confirmed = await confirmDanger(
-      context,
-      title: 'Remove the Source “${_entry?.name ?? ''}”?',
-      action: 'Remove Source',
-      text:
-          'Liquid stops reading it. The file stays where it is, and History '
-          'can bring the Source back.',
-    );
-    if (confirmed) await _state.removeSource(_source);
-  }
+  Future<void> _remove() => _state.removeSource(_source);
 
   void _openPage(String page) => _state.openPageById(page);
 
@@ -342,7 +331,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
               const MenuDivider(),
               MenuRow(
                 icon: LucideIcons.trash,
-                label: 'Remove Source…',
+                label: 'Move to Trash',
                 danger: true,
                 onTap: () => choose(() => unawaited(_remove())),
               ),
@@ -534,7 +523,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
                       unawaited(_state.locateSource(_source, folder: folder)),
                 ),
                 SecondaryButton(
-                  label: 'Remove Source…',
+                  label: 'Move to Trash',
                   onPressed: () => unawaited(_remove()),
                 ),
               ],

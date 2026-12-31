@@ -18,6 +18,9 @@ use crate::pieces::Pieces;
 use crate::replica_store::Replica;
 use crate::state::Inner;
 
+#[path = "opening_trash.rs"]
+mod trash;
+
 const LOCK_PATIENCE: Duration = Duration::from_millis(500);
 const CHOSEN: &str = ".chosen-";
 const LOCK_FILE: &str = "replica.lock";
@@ -338,9 +341,10 @@ impl LiquidWorkspace {
         keys: &dyn Keys,
         runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
     ) -> Result<LiquidWorkspace, BridgeUnopened> {
-        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        trash::prepare(dir)?;
         let lock =
             SessionLock::take(&dir.join(LOCK_FILE))?.ok_or(Error::Unopened(Unopened::Held))?;
+        check_same(&lock.0, &dir.join(LOCK_FILE))?;
         refuse_half_deleted(dir)?;
         sweep_staging(dir, None);
         let path = dir.join(DATABASE_FILE);

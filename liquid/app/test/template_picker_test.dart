@@ -234,7 +234,7 @@ void main() {
   });
 
   testWidgets('the picker edits, duplicates and deletes a template of your '
-      'own, and Cancel leads back to it', (tester) async {
+      'own with Undo', (tester) async {
     await show(tester);
     addPage('Inside', parent: kit.page);
     await tester.pumpAndSettle();
@@ -255,13 +255,7 @@ void main() {
     await inPicker(tester, own, 'Duplicate');
     final copy = kit.workspace.open.value!.page;
     expect(listed(), unorderedEquals([own, copy]));
-    await inPicker(tester, own, 'Delete');
-    expectOne(find.text('Delete the template “Wins”?'));
-    await tap(tester, find.text('Cancel'));
-    expectOne(entry(own));
-    await key(tester, .escape);
-    await inPicker(tester, own, 'Delete');
-    await tap(tester, find.text('Delete template'));
+    await inPicker(tester, own, 'Move to Trash');
     expectNone(find.byKey(const Key('template picker')));
     expect(listed(), [copy]);
     await tap(tester, find.byKey(const Key('status undo')));

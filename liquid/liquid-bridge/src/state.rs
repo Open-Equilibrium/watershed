@@ -84,7 +84,7 @@ pub(crate) struct Inner {
     pub(crate) typing: Option<Waker>,
     pub(crate) closing: bool,
     pub(crate) revision: i64,
-    lock: Option<SessionLock>,
+    pub(crate) lock: Option<SessionLock>,
 }
 
 impl Inner {

@@ -201,7 +201,8 @@ class const HistoryDetail({
   required final ValueChanged<HistoryLine> onKeep,
   required final ValueChanged<HistoryLine> onRevert,
   required final void Function(HistoryLine line, String page) onRestore,
-  required final ValueChanged<BridgeEntry> onDeleteForGood,
+  required final Set<String> trashed,
+  required final ValueChanged<String> onShowTrash,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -309,14 +310,11 @@ class const HistoryDetail({
           focusable: true,
           onPressed: () => onKeep(line),
         ),
-      if (entry.deletedTable != null ||
-          entry.deletedPage != null ||
-          entry.deletedSource != null)
+      if (line.actions.where(trashed.contains).firstOrNull case final action?)
         SecondaryButton(
-          label: 'Delete for good…',
-          color: ws.danger,
+          label: 'Show in Trash',
           focusable: true,
-          onPressed: () => onDeleteForGood(entry),
+          onPressed: () => onShowTrash(action),
         ),
       SecondaryButton(
         label: line.folded

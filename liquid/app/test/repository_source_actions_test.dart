@@ -106,23 +106,15 @@ void main() {
     expect(core.readThroughOf(core.source), 'env-build');
   });
 
-  testWidgets('Remove Source… names the rows and View tabs that go, removes '
-      'only the link and drops the Source’s cached rows', (tester) async {
+  testWidgets('moving a repository Source to Trash drops its cached rows', (
+    tester,
+  ) async {
     await workspace.start(show: false);
     final before = workspace.repositoryLists.of('${core.source}/pulls/open');
-    Future<void> ask() => mount(tester, (context) async {
-      await removeRepositorySource(context, workspace, core.page());
-    });
-
-    await ask();
-    await tap(tester, find.text('Cancel'));
-    expect(core.sourcesOf(core.area), isNot(isEmpty));
-
-    await ask();
-    expectOne(find.textContaining('View tabs'));
-    expectOne(find.textContaining('Nothing on GitHub changes'));
-    await tap(tester, find.text('Remove Source'));
-
+    await mount(
+      tester,
+      (context) => removeRepositorySource(context, workspace, core.page()),
+    );
     expect(core.sourcesOf(core.area), isEmpty);
     expect(
       identical(

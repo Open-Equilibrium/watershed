@@ -33,6 +33,15 @@ fn kind(operation: &Operation) -> String {
 }
 
 #[derive(Default)]
+struct Removed {
+    owned: Vec<BlockId>,
+    subpages: Vec<PageId>,
+    sources: Vec<SourceId>,
+    apps: Vec<BlockId>,
+    rows: Vec<Document>,
+}
+
+#[derive(Default)]
 struct Marks<'a> {
     anywhere: Vec<&'a str>,
     pages: HashSet<&'a str>,
@@ -246,7 +255,50 @@ fn commit_step(
 }
 
 impl<S: Store> Workspace<S> {
-    fn documents(&mut self) -> Result<Vec<Document>, Error> {
+    fn file_blocker(&mut self, document: &Document) -> Error {
+        use crate::told_name::quoted;
+
+        let mut stored = |map, id: &str| {
+            let doc = self.doc(&Document::Workspace).ok()?;
+            model::stored_in(doc, &model::child(doc, &ROOT, map)?, id)
+        };
+        let label = match document {
+            Document::App(app) => {
+                let entry = stored(APPS, app.as_str());
+                let name = entry.as_ref().and_then(|e| e.get(NAME)).unwrap_or_default();
+                let page = entry.as_ref().and_then(|e| e.get(model::PAGE));
+                let mut label = format!("App {}", quoted(name));
+                if let Some((_, title)) = page.and_then(|id| self.any_page(&PageId::stored(id))) {
+                    label.push_str(&format!(" on Page {}", quoted(&title)));
+                }
+                label
+            }
+            Document::Area(area) => {
+                let entry = stored(AREAS, area.as_str());
+                let name = entry.as_ref().and_then(|e| e.get(NAME)).unwrap_or_default();
+                format!("Area {}", quoted(name))
+            }
+            Document::Table(table) => format!(
+                "Table {}",
+                quoted(&self.any_table_name(table).unwrap_or_default())
+            ),
+            Document::Page(page) => {
+                if let Some((_, name)) = self.any_page(page) {
+                    format!("Page {}", quoted(&name))
+                } else if let Ok(Some((table, row))) = self.row_named(page) {
+                    let title = self.row_title(&table, &row).unwrap_or_default();
+                    let name = self.any_table_name(&table).unwrap_or_default();
+                    format!("row Page {} in Table {}", quoted(&title), quoted(&name))
+                } else {
+                    "Page".into()
+                }
+            }
+            _ => "document".into(),
+        };
+        Error::Refused(format!("The unreadable {label} may still use these files."))
+    }
+
+    fn documents(&mut self, gone: Option<&HashSet<Document>>) -> Result<Vec<Document>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
         let tables = ever_held(workspace, TABLES);
         let areas = ever_held(workspace, AREAS);
@@ -256,7 +308,10 @@ impl<S: Store> Workspace<S> {
         documents.extend(apps.iter().map(app));
         for area in areas {
             let area = Document::Area(AreaId::stored(&area));
-            let pages = ever_held(self.doc(&area)?, PAGES);
+            let pages = match self.doc(&area) {
+                Err(Error::Document(_)) if gone.is_some() => return Err(self.file_blocker(&area)),
+                doc => ever_held(doc?, PAGES),
+            };
             documents.push(area);
             documents.extend(
                 pages
@@ -266,14 +321,25 @@ impl<S: Store> Workspace<S> {
         }
         for table in tables {
             let table = BlockId::stored(&table);
-            documents.extend(self.all_row_pages(&table)?.into_iter().map(Document::Page));
-            documents.push(Document::Table(table));
+            let document = Document::Table(table.clone());
+            if gone.is_some_and(|gone| gone.contains(&document)) && self.damaged.contains(&document)
+            {
+                continue;
+            }
+            let pages = match self.all_row_pages(&table) {
+                Err(Error::Document(_)) if gone.is_some() && self.damaged.contains(&document) => {
+                    return Err(self.file_blocker(&document));
+                }
+                pages => pages?,
+            };
+            documents.extend(pages.into_iter().map(Document::Page));
+            documents.push(document);
         }
         Ok(documents)
     }
 
     pub fn forget_unused(&mut self, attachments: Vec<AttachmentId>) -> Result<(), Error> {
-        for write in self.forgotten(attachments.into_iter().collect(), &HashSet::new(), None)? {
+        for write in self.forgotten(attachments.into_iter().collect(), None, None)? {
             if let Write::Forget { attachment } = write {
                 self.store.forget(&attachment)?;
             }
@@ -298,7 +364,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn forgotten(
         &mut self,
         candidates: HashSet<AttachmentId>,
-        gone: &HashSet<Document>,
+        gone: Option<&HashSet<Document>>,
         denied: Option<&ProposalId>,
     ) -> Result<Vec<Write>, Error> {
         let mut unused = candidates;
@@ -316,11 +382,11 @@ impl<S: Store> Workspace<S> {
                 .iter()
                 .any(|text| text.contains(attachment.as_str()))
         });
-        for document in self.documents()? {
+        for document in self.documents(gone)? {
             if unused.is_empty() {
                 break;
             }
-            if gone.contains(&document) {
+            if gone.is_some_and(|gone| gone.contains(&document)) {
                 continue;
             }
             let used = self.visiting(document.clone(), |w| {
@@ -329,6 +395,14 @@ impl<S: Store> Workspace<S> {
             match used {
                 Ok(used) => unused.retain(|attachment| !used.contains(attachment)),
                 Err(Error::NotFound) => {}
+                Err(Error::Document(_)) if gone.is_some() => {
+                    return Err(self.file_blocker(&document));
+                }
+                Err(Error::Document(_)) => {
+                    return Err(Error::Refused(
+                        "An unreadable document may still use these files.".into(),
+                    ));
+                }
                 Err(error) => return Err(error),
             }
         }
@@ -343,7 +417,10 @@ impl<S: Store> Workspace<S> {
             if !gone.contains(document) {
                 continue;
             }
-            let doc = self.held(document)?;
+            let doc = match self.held(document) {
+                Err(Error::Document(_)) => return Ok(false),
+                held => held?,
+            };
             let written = doc.and_then(|doc| crate::revision_changes::written(doc, hash));
             let connects = written.is_some_and(|written| {
                 let mut operations = written.iter();
@@ -357,7 +434,7 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
-    fn creates(&mut self, action: &Action, page: &PageId) -> Result<bool, Error> {
+    fn creates(&mut self, action: &Action, pages: &HashSet<&str>) -> Result<bool, Error> {
         if !matches!(
             action.operation,
             Operation::Mutation(
@@ -370,16 +447,15 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         }
         for (document, hash) in &action.changes {
-            let patches = match self.patches_of(document, hash) {
-                Err(_) if matches!(document, Document::Area(_)) => continue,
-                patches => patches?,
-            };
-            let Some(patches) = patches else {
+            if !matches!(document, Document::Area(_)) {
+                continue;
+            }
+            let Ok(Some(patches)) = self.patches_of(document, hash) else {
                 continue;
             };
             if patch::touched(&patches)
                 .iter()
-                .any(|(_, key)| key == page.as_str())
+                .any(|(_, key)| pages.contains(key.as_str()))
             {
                 return Ok(true);
             }
@@ -389,22 +465,28 @@ impl<S: Store> Workspace<S> {
 
     pub fn purge(&mut self, actor: &Actor, target: &Purge) -> Result<Applied, Error> {
         self.permit(actor)?;
+        let groups = self.deletion_groups(Some(target))?;
+        self.purge_group(actor, target, None, &groups)
+    }
+
+    pub(crate) fn purge_group(
+        &mut self,
+        actor: &Actor,
+        target: &Purge,
+        group: Option<&crate::Trashed>,
+        groups: &[crate::Trashed],
+    ) -> Result<Applied, Error> {
         let mut documents = Vec::new();
-        let purged = self.purging(actor, target, &mut documents);
+        let purged = self.purging(actor, target, group, groups, &mut documents);
         if purged.is_err() {
             self.rollback();
             for document in &documents {
                 self.docs.remove(document);
             }
-            let document = match target {
-                Purge::Page(page) => {
-                    self.docs.remove(&Document::Comments(page.clone()));
-                    Document::Page(page.clone())
-                }
-                Purge::Table(table) => Document::Table(table.clone()),
-                Purge::Source(source) => Document::Source(source.clone()),
-                Purge::App(app) => Document::App(app.clone()),
-            };
+            if let Purge::Page(page) = target {
+                self.docs.remove(&Document::Comments(page.clone()));
+            }
+            let document = target.document();
             self.docs.remove(&document);
         }
         purged
@@ -414,74 +496,187 @@ impl<S: Store> Workspace<S> {
         self.store.clear_log()
     }
 
+    fn rows_of_damaged_table(&mut self, table: &BlockId) -> Result<Vec<Document>, Error> {
+        let mut pages = HashSet::new();
+        let mut before = None;
+        loop {
+            let actions = self.store.history_strict(None, before.as_ref(), PAGE)?;
+            let Some(last) = actions.last() else { break };
+            before = Some(last.id.clone());
+            for action in actions {
+                for (document, _) in action.changes {
+                    if let Document::Page(page) = document {
+                        pages.insert(page);
+                    }
+                }
+            }
+        }
+        let mut owned = HashSet::new();
+        for page in pages {
+            let at = Document::Page(page.clone());
+            let owner = self.visiting(at.clone(), |w| {
+                Ok::<_, Error>(
+                    w.held(&at)?
+                        .and_then(|doc| crate::row_page::holder(doc, &page)),
+                )
+            });
+            if matches!(owner, Ok(Some((ref t, _))) if t == table) {
+                owned.insert(page);
+            }
+        }
+        if owned.is_empty() {
+            return Ok(Vec::new());
+        }
+        for (id, _) in model::children(self.doc(&Document::Workspace)?, TABLES) {
+            let other = BlockId::stored(&id);
+            if &other == table {
+                continue;
+            }
+            if let Some(doc) = self.held(&Document::Table(other.clone()))? {
+                for row in crate::row_move::came_in(doc, &other) {
+                    owned.remove(&crate::row_page::page_of(doc, &other, &row));
+                }
+            }
+        }
+        let mut rows = Vec::new();
+        for page in owned {
+            rows.push(Document::Page(page.clone()));
+            let comments = Document::Comments(page);
+            if self.is_stored(&comments)? {
+                rows.push(comments);
+            }
+        }
+        Ok(rows)
+    }
+
     fn removed_under(
         &mut self,
-        page: &PageId,
-        tables: &mut Vec<BlockId>,
-        rows: &mut Vec<Document>,
-    ) -> Result<Vec<SourceId>, Error> {
-        if self.page_lives(page)? {
-            return Ok(Vec::new());
+        root: &Document,
+        removed: bool,
+        group: Option<&crate::Trashed>,
+        separate: &HashSet<Document>,
+    ) -> Result<Removed, Error> {
+        let mut out = Removed::default();
+        if matches!(root, Document::Source(_)) || !removed && matches!(root, Document::Page(_)) {
+            return Ok(out);
         }
-        let Some(area) = self.area_with(page)? else {
-            return Ok(Vec::new());
+        let area = match (group, root) {
+            (Some(entry), Document::App(app)) => match self.app_area(app) {
+                Ok(area) => Some(area),
+                Err(Error::Document(_) | Error::NotFound) => Some(entry.area.id.clone()),
+                Err(error) => return Err(error),
+            },
+            (Some(entry), _) => Some(entry.area.id.clone()),
+            (_, Document::Page(page)) => self.area_with(page)?,
+            (_, Document::Table(table)) => self.area_holding(model::PLACES, table.as_str())?,
+            (_, Document::App(app)) => Some(self.app_area(app)?),
+            _ => None,
         };
-        let doc = self.doc(&Document::Area(area))?;
-        let pages = model::placements(doc, PAGES);
-        let mut chain = vec![page.as_str().to_string()];
-        while let Some((_, Some(parent), _)) =
-            pages.iter().find(|(id, _, _)| chain.last() == Some(id))
-        {
-            if chain.contains(parent) {
-                return Err(Error::Refused(IN_A_CIRCLE.into()));
-            }
-            chain.push(parent.clone());
-        }
-        let mut under = vec![page.as_str().to_string()];
-        let mut at = 0;
-        while let Some(parent) = under.get(at).cloned() {
-            at += 1;
-            under.extend(
-                pages
-                    .iter()
-                    .filter(|(_, up, deleted)| *deleted && up.as_deref() == Some(parent.as_str()))
-                    .map(|(id, _, _)| id.clone()),
-            );
-        }
-        let sources = model::placements(doc, SOURCES)
-            .into_iter()
-            .filter(|(_, parent, deleted)| {
-                *deleted && parent.as_ref().is_some_and(|parent| under.contains(parent))
-            })
-            .map(|(id, _, _)| id)
-            .filter(|id| !model::is_purged(doc, SOURCES, id))
-            .map(|id| SourceId::stored(&id))
-            .collect();
-
-        let mut children = HashMap::<String, Vec<BlockId>>::new();
-        for (id, parent, deleted) in model::placements(doc, model::PLACES) {
-            if let (true, Some(page)) = (deleted, parent) {
-                children.entry(page).or_default().push(BlockId::stored(&id));
-            }
-        }
-        while let Some(page) = under.pop() {
-            for table in children.remove(&page).unwrap_or_default() {
-                let doc = self.doc(&Document::Workspace)?;
-                if model::live(doc, TABLES, table.as_str()).is_some()
-                    || model::is_purged(doc, TABLES, table.as_str())
-                {
-                    continue;
+        let mut children = HashMap::<PageId, Vec<Document>>::new();
+        if let Some(area) = area {
+            let at = Document::Area(area);
+            let doc = self.doc(&at)?;
+            if let Document::Page(page) = root {
+                let mut seen = HashSet::new();
+                let mut next = Some(page.to_string());
+                while let Some(id) = next {
+                    if !seen.insert(id.clone()) {
+                        return Err(Error::Refused(IN_A_CIRCLE.into()));
+                    }
+                    next = model::child(doc, &ROOT, PAGES)
+                        .and_then(|map| model::child(doc, &map, &id))
+                        .and_then(|obj| model::string(doc, &obj, model::PARENT));
                 }
-                let gone = self.documents_of_gone_rows(&table)?;
-                under.extend(gone.iter().filter_map(|doc| match doc {
-                    Document::Page(page) => Some(page.to_string()),
-                    _ => None,
-                }));
-                rows.extend(gone);
-                tables.push(table);
+            }
+            for map in [PAGES, SOURCES, model::PLACES] {
+                for (id, parent, deleted) in model::placements(doc, map) {
+                    let (true, Some(parent)) = (deleted, parent) else {
+                        continue;
+                    };
+                    if model::is_purged(doc, map, &id) {
+                        continue;
+                    }
+                    let child = match map {
+                        PAGES => Document::Page(PageId::stored(&id)),
+                        SOURCES => Document::Source(SourceId::stored(&id)),
+                        _ => Document::Table(BlockId::stored(&id)),
+                    };
+                    children
+                        .entry(PageId::stored(&parent))
+                        .or_default()
+                        .push(child);
+                }
             }
         }
-        Ok(sources)
+        let doc = self.doc(&Document::Workspace)?;
+        for (id, obj) in model::children(doc, APPS) {
+            if model::deleted(doc, &obj)
+                && !model::is_purged(doc, APPS, &id)
+                && let Some(page) = model::string(doc, &obj, model::PAGE)
+            {
+                children
+                    .entry(PageId::stored(&page))
+                    .or_default()
+                    .push(Document::App(BlockId::stored(&id)));
+            }
+        }
+        let mut pending = vec![root.clone()];
+        if let Some(entry) = group {
+            pending.extend(entry.below.iter().map(|item| item.target.document()));
+        }
+        let mut seen = HashSet::new();
+        while let Some(child) = pending.pop() {
+            if !seen.insert(child.clone()) {
+                continue;
+            }
+            let nested = &child != root;
+            let protected = nested && separate.contains(&child);
+            let legacy = group.is_none() && removed && matches!(root, Document::Page(_));
+            if protected && !legacy {
+                continue;
+            }
+            match child {
+                Document::Page(page) => {
+                    pending.extend(children.remove(&page).unwrap_or_default());
+                    if nested && !protected {
+                        out.subpages.push(page);
+                    }
+                }
+                Document::App(app) => {
+                    pending.extend(self.app_tables(&app)?.into_iter().map(Document::Table));
+                    if nested {
+                        out.apps.push(app);
+                    }
+                }
+                Document::Source(source) => out.sources.push(source),
+                Document::Table(table) => {
+                    let doc = self.doc(&Document::Workspace)?;
+                    if nested
+                        && (model::live(doc, TABLES, table.as_str()).is_some()
+                            || model::is_purged(doc, TABLES, table.as_str()))
+                    {
+                        continue;
+                    }
+                    let rows = match self.documents_of_gone_rows(&table) {
+                        Err(Error::Document(_)) if group.is_some() => {
+                            self.rows_of_damaged_table(&table)?
+                        }
+                        result => result?,
+                    };
+                    for row in &rows {
+                        if let Document::Page(page) = row {
+                            pending.extend(children.remove(page).unwrap_or_default());
+                        }
+                    }
+                    out.rows.extend(rows);
+                    if nested {
+                        out.owned.push(table);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+        Ok(out)
     }
 
     fn redacting(
@@ -490,11 +685,19 @@ impl<S: Store> Workspace<S> {
         gone: &HashSet<Document>,
         marks: &Marks,
         scanned: Option<&[Document]>,
+        groups: &[crate::Trashed],
     ) -> Result<Vec<Action>, Error> {
         let names = Marks {
             anywhere: gone.iter().filter_map(Document::id).collect(),
             ..Marks::default()
         };
+        let mut keep = HashSet::new();
+        for entry in groups {
+            if !gone.contains(&entry.item.target.document()) {
+                keep.insert(entry.original.clone());
+                keep.extend(entry.reverts.iter().cloned());
+            }
+        }
         let mut redact: Vec<Action> = Vec::new();
         let mut reverts = Reverts::default();
         let mut reached: HashSet<Document> = HashSet::new();
@@ -507,9 +710,13 @@ impl<S: Store> Workspace<S> {
             before = Some(last.id.clone());
             for kept in listed {
                 let created = match target {
-                    Purge::Page(page) => self.creates(&kept, page)?,
+                    Purge::Page(_) => self.creates(&kept, &marks.pages)?,
                     Purge::Table(_) | Purge::Source(_) | Purge::App(_) => false,
                 };
+                if keep.contains(&kept.id) {
+                    redact.extend(redacted(kept, gone, marks, created, true));
+                    continue;
+                }
                 let connects = !created
                     && reaches_beyond(&kept, gone)
                     && !marks.named_by(&kept.operation)
@@ -557,7 +764,9 @@ impl<S: Store> Workspace<S> {
                 };
                 before = Some(last.id.clone());
                 for kept in listed {
-                    reverts.add(kept, None);
+                    if !keep.contains(&kept.id) {
+                        reverts.add(kept, None);
+                    }
                 }
             }
             looked.extend(further);
@@ -569,14 +778,18 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actor: &Actor,
         target: &Purge,
+        group: Option<&crate::Trashed>,
+        groups: &[crate::Trashed],
         documents: &mut Vec<Document>,
     ) -> Result<Applied, Error> {
         let mut comments = None;
         let mut unwritten = false;
         let (document, removed) = match target {
             Purge::Page(page) => {
-                self.row_of(page)?;
-                self.doc(&Document::Page(page.clone()))?;
+                if group.is_none() {
+                    self.row_of(page)?;
+                    self.doc(&Document::Page(page.clone()))?;
+                }
                 let said = Document::Comments(page.clone());
                 comments = self.is_stored(&said)?.then_some(said);
                 unwritten = self
@@ -604,7 +817,9 @@ impl<S: Store> Workspace<S> {
                     Err(Error::NotFound) => {}
                     found => return Err(found.err().unwrap_or(Error::NotFound)),
                 }
-                self.doc(&Document::Source(source.clone()))?;
+                if group.is_none() {
+                    self.doc(&Document::Source(source.clone()))?;
+                }
                 (Document::Source(source.clone()), true)
             }
             Purge::App(app) => {
@@ -612,26 +827,35 @@ impl<S: Store> Workspace<S> {
                 if model::live(doc, APPS, app.as_str()).is_some() {
                     return Err(Error::NotFound);
                 }
-                self.doc(&Document::App(app.clone()))?;
+                if group.is_none() {
+                    self.doc(&Document::App(app.clone()))?;
+                }
                 (Document::App(app.clone()), true)
             }
         };
-        let mut owned = match target {
-            Purge::App(app) => self.app_tables(app)?,
-            _ => Vec::new(),
-        };
-        let mut rows = Vec::new();
-        for table in owned.iter().chain(match target {
-            Purge::Table(table) => Some(table),
-            _ => None,
-        }) {
-            rows.extend(self.documents_of_gone_rows(table)?);
+        let separate = groups
+            .iter()
+            .filter(|e| e.item.target != *target)
+            .flat_map(|e| std::iter::once(&e.item).chain(&e.below))
+            .map(|item| item.target.document())
+            .collect();
+        let Removed {
+            owned,
+            subpages,
+            mut sources,
+            apps,
+            mut rows,
+        } = self.removed_under(&document, removed, group, &separate)?;
+        if let Purge::Source(source) = target {
+            sources.push(source.clone());
         }
-        let sources = match target {
-            Purge::Page(page) => self.removed_under(page, &mut owned, &mut rows)?,
-            Purge::Source(source) => vec![source.clone()],
-            Purge::Table(_) | Purge::App(_) => Vec::new(),
-        };
+        for page in &subpages {
+            rows.push(Document::Page(page.clone()));
+            let comments = Document::Comments(page.clone());
+            if self.is_stored(&comments)? {
+                rows.push(comments);
+            }
+        }
         let id = ActionId::new()?;
         let mut action = Action {
             id: id.clone(),
@@ -650,30 +874,32 @@ impl<S: Store> Workspace<S> {
         };
         let message = header(&action, false);
         let mut under = Vec::new();
-        for table in owned.iter().cloned().map(Document::Table) {
-            if self.held(&table)?.is_some() {
-                under.push(table);
-            }
-        }
+        under.extend(owned.iter().cloned().map(Document::Table));
+        under.extend(apps.iter().cloned().map(Document::App));
         under.extend(rows.iter().cloned());
         under.extend(comments.clone());
-        let mut candidates = attachments(self.doc(&document)?, None);
-        for kept in &under {
+        let mut candidates = HashSet::new();
+        for kept in std::iter::once(&document).chain(&under) {
             let held = self.visiting(kept.clone(), |w| {
                 Ok::<_, Error>(attachments(w.doc(kept)?, None))
-            })?;
-            candidates.extend(held);
+            });
+            match held {
+                Err(Error::Document(_) | Error::NotFound) if group.is_some() => (),
+                found => candidates.extend(found?),
+            }
         }
         under.extend(sources.iter().cloned().map(Document::Source));
         let mut gone: HashSet<Document> = under.iter().cloned().collect();
         gone.insert(document.clone());
         let mut recorded = Recorded::default();
-        let tables = match target {
-            Purge::Table(table) => std::slice::from_ref(table),
-            _ => &owned[..],
-        };
-        for table in tables {
-            recorded.writes.extend(self.forget_starts(table, removed)?);
+        let tables = owned.iter().chain(match target {
+            Purge::Table(table) => Some(table),
+            _ => None,
+        });
+        for table in tables.clone() {
+            recorded
+                .writes
+                .extend(self.forget_starts(table, removed || owned.contains(table))?);
         }
         for document in &under {
             if let Document::Comments(page) = document {
@@ -695,6 +921,7 @@ impl<S: Store> Workspace<S> {
                 ..Marks::default()
             },
         };
+        marks.anywhere.extend(apps.iter().map(BlockId::as_str));
         marks.anywhere.extend(owned.iter().map(BlockId::as_str));
         marks.anywhere.extend(sources.iter().map(SourceId::as_str));
         let ids: Vec<&str> = marks.anywhere.iter().chain(&marks.pages).copied().collect();
@@ -705,7 +932,12 @@ impl<S: Store> Workspace<S> {
                 let both = [document.clone(), Document::Workspace];
                 Some(both.into_iter().chain(under.iter().cloned()).collect())
             }
-            Purge::Page(page) if sources.is_empty() && owned.is_empty() => {
+            Purge::Page(page)
+                if sources.is_empty()
+                    && owned.is_empty()
+                    && subpages.is_empty()
+                    && apps.is_empty() =>
+            {
                 let mut scanned = vec![document.clone()];
                 scanned.extend(comments.clone());
                 let area = self.area_with(page)?;
@@ -715,7 +947,7 @@ impl<S: Store> Workspace<S> {
             }
             _ => None::<Vec<Document>>,
         };
-        let redact = self.redacting(target, &gone, &marks, scanned.as_deref())?;
+        let redact = self.redacting(target, &gone, &marks, scanned.as_deref(), groups)?;
         let mut proposals = false;
         for ids in [removed.then_some(ids), Some(own)].into_iter().flatten() {
             if let Some(named) = self.forget_about(&ids)? {
@@ -730,6 +962,9 @@ impl<S: Store> Workspace<S> {
                 if let Some(area) = self.area_with(page)? {
                     let area = Document::Area(area);
                     bury(self.doc(&area)?, PAGES, page.as_str(), TITLE)?;
+                    for child in &subpages {
+                        bury(self.doc(&area)?, PAGES, child.as_str(), TITLE)?;
+                    }
                     touched.push(area);
                 }
             }
@@ -760,24 +995,37 @@ impl<S: Store> Workspace<S> {
             }
             Purge::Source(_) => {}
         }
-        if !owned.is_empty() {
+        if !owned.is_empty() || !apps.is_empty() {
             let doc = self.doc(&Document::Workspace)?;
+            for app in &apps {
+                bury(doc, APPS, app.as_str(), NAME)?;
+            }
             for table in &owned {
                 bury(doc, TABLES, table.as_str(), NAME)?;
             }
             touched.push(Document::Workspace);
         }
         if removed {
-            let holders = tables.iter().cloned().map(Document::Table);
+            let holders = tables.cloned().map(Document::Table);
             let app = matches!(target, Purge::App(_)).then(|| document.clone());
-            for holder in holders.chain(app) {
-                for page in self.shown_on(&holder)? {
+            for holder in holders
+                .chain(app)
+                .chain(apps.iter().cloned().map(Document::App))
+            {
+                let pages = match self.shown_on(&holder) {
+                    Err(Error::Document(_)) if group.is_some() => continue,
+                    shown => shown?,
+                };
+                for page in pages {
                     let within = Document::Page(page.clone());
+                    if gone.contains(&within) {
+                        continue;
+                    }
                     let turns = match self.turned_views(&page) {
                         Err(Error::NotFound) => false,
                         turned => !turned?.0.is_empty(),
                     };
-                    if gone.contains(&within) || !turns || !self.page_lives(&page)? {
+                    if !turns || !self.page_lives(&page)? {
                         continue;
                     }
                     self.settle_lost(&page)?;
@@ -845,7 +1093,7 @@ impl<S: Store> Workspace<S> {
         }
         let reviewed = redact.iter().any(|action| crate::by_agent(&action.actor));
         recorded.redact = redact;
-        let forgotten = self.forgotten(candidates, &doomed, None)?;
+        let forgotten = self.forgotten(candidates, Some(&doomed), None)?;
         recorded.writes.extend(forgotten);
         let mut changed = Vec::new();
         if reviewed {
@@ -862,7 +1110,9 @@ impl<S: Store> Workspace<S> {
             .chain(documents.iter().cloned())
             .collect();
         for kept in &shown {
-            self.changes_of(kept, None, &mut changed, &mut index)?;
+            let part = (kept == &Document::Workspace)
+                .then(|| crate::revision::Part::Entries(HashSet::new()));
+            self.changes_of(kept, part.as_ref(), &mut changed, &mut index)?;
         }
         for source in &sources {
             index.push(removed_index(Found::Source, source.as_str()));

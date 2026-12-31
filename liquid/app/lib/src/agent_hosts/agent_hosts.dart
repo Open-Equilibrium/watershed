@@ -216,7 +216,7 @@ String hostProblem(String? address, Object error) => address == null
 
 typedef FollowableWorkspaces = ({
   List<BridgeFollows> all,
-  BridgeFollows current,
+  BridgeFollows? current,
 });
 
 FollowableWorkspaces followable(
@@ -230,7 +230,7 @@ FollowableWorkspaces followable(
         name: shownWorkspace(entry.name),
       ),
   ];
-  return (all: all, current: all[workspaces.at]);
+  return (all: all, current: all.elementAtOrNull(workspaces.at));
 }
 
 @immutable
@@ -442,6 +442,7 @@ class AgentHostsController({
     if (choices != _followChoices) return;
     if (reported != null) return _remember(address, reported);
     final fallback = followsOf(address) ?? workspaces().current;
+    if (fallback == null) return;
     await links.host(address, environment).capabilitiesFollow(fallback);
     await _remember(address, fallback);
   }

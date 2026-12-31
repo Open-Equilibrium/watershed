@@ -395,7 +395,7 @@ void main() {
     ], contains(('assignee', 'akim')));
   });
   testWidgets('a repository that is gone or not visible offers Change '
-      'repository… and Remove Source…, which the page hands to its owner', (
+      'repository… and Move to Trash, which the page hands to its owner', (
     tester,
   ) async {
     var changed = 0;
@@ -413,7 +413,7 @@ void main() {
       onRemoveSource: () => removed++,
     );
     await tester.tap(find.text('Change repository…'));
-    await tap(tester, find.text('Remove Source…'));
+    await tap(tester, find.text('Move to Trash'));
     expect((changed, removed), (1, 1));
   });
 

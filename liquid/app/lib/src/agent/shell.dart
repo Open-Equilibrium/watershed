@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../print_files.dart';
+import '../controls.dart' show LiquidIconButton;
 import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
@@ -69,6 +70,9 @@ import '../workspace/undo_scope.dart';
 import '../workspace/unopened_workspace.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
+import '../workspace/explorer.dart' show TrashDrop;
+import '../workspace/trash_dialog.dart';
+import '../confirm.dart' show confirmAction;
 import '../workspace/workspace_switcher.dart' show shownWorkspace;
 import '../workspace/workspaces.dart';
 import 'action_area.dart';
@@ -1341,6 +1345,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                                           selected: _section,
                                           onSelect: _pickSection,
                                           onSettings: _toggleSettings,
+                                          trash: _trash(),
                                         ),
                                       ),
                                     ),
@@ -1493,6 +1498,68 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     ),
   );
 
+  Widget? _trash() {
+    final state = widget.workspace;
+    if (state == null && widget.workspaces == null) return null;
+    final button = LiquidIconButton(
+      icon: LucideIcons.trash,
+      tooltip: 'Trash',
+      onPressed: () => unawaited(
+        showTrash(
+          context,
+          state,
+          widget.workspaces,
+          widget.state?.agents.list.value ?? const [],
+        ),
+      ),
+    );
+    return state == null ? button : TrashDrop(state: state, child: button);
+  }
+
+  Future<void> _moveWorkspace() async {
+    final spaces = widget.workspaces!;
+    final selected = spaces.selected!;
+    final hosts = widget.agentHosts;
+    final names = [
+      if (hosts != null)
+        for (final address in hosts.addresses)
+          if (hosts.followsOf(address)?.workspace ==
+              (hosts.value.areas[selected.dir] ?? selected.dir))
+            '${_hostName(address)}${hosts.links.online(address) ? "" : " (last known)"}',
+    ];
+    if (names.isNotEmpty &&
+        !await confirmAction(
+          context,
+          title:
+              'Move the Workspace “${shownWorkspace(selected.name)}” to Trash?',
+          action: 'Move to Trash',
+          text:
+              '${names.join(", ")} ${names.length == 1 ? "follows" : "follow"} this Workspace. They keep their current Capabilities.',
+        )) {
+      return;
+    }
+    if (!mounted || spaces.selected != selected) return;
+    final session = widget.state;
+    try {
+      await spaces.moveToTrash(selected.dir);
+      final gone = spaces.trashed
+          .where((e) => e.original == selected.dir)
+          .firstOrNull;
+      if (gone == null) return;
+      session?.notify(
+        .info,
+        'Moved the Workspace “${shownWorkspace(selected.name)}” to Trash',
+        undo: () => unawaited(
+          spaces.restore(gone).onError((Object error, _) {
+            session.notify(.error, 'Could not restore the Workspace: $error');
+          }),
+        ),
+      );
+    } on Object catch (error) {
+      session?.notify(.error, 'Could not move the Workspace to Trash: $error');
+    }
+  }
+
   Widget _sidebarContent() => Sidebar(
     underTopRow: !_sidebarOver,
     section: _section,
@@ -1501,6 +1568,9 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     workspaceProblem: widget.workspaceProblem,
     workspaces: widget.workspaces,
     onUnopened: _unopened == null ? null : _showUnopened,
+    onMoveWorkspace: widget.workspace != null && widget.workspaces != null
+        ? () => unawaited(_moveWorkspace())
+        : null,
     agentProblem: widget.agentProblem,
     capabilities: switch (widget.capabilities) {
       final caps? => CapabilitiesSidebar(
@@ -1585,7 +1655,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     final open = widget.workspace?.open.value;
     final caps = widget.capabilities;
     final unopened = _unopened;
-    final entry = widget.workspaces?.entries[widget.workspaces!.at];
+    final entry = widget.workspaces?.selected;
     return IndexedStack(
       index: _overTabs && (unopened != null || caps != null)
           ? 3
@@ -1911,6 +1981,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                 state: workspace,
                 agents: widget.state?.agents.list.value ?? const [],
                 shown: shown,
+                spaces: widget.workspaces,
                 onClose: () => _closeOverlay(workspace.history, null),
               ),
             ),

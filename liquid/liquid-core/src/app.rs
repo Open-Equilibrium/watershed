@@ -344,13 +344,13 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
         view: &ViewId,
-    ) -> Result<AppSummary, Error> {
+    ) -> Result<(AppSummary, usize), Error> {
         let placed = self.view(page, view)?.ok_or(Error::NotFound)?;
         if placed.kind != BlockKind::App || placed.block != *block {
             return Err(Error::NotFound);
         }
         let draft = self.app_draft(block)?;
-        self.app_edits(block, draft)
+        Ok((self.app_edits(block, draft)?, self.app_views(block)?.len()))
     }
 
     pub fn agent_draft(&mut self, block: &BlockId) -> Result<Option<AppSummary>, Error> {

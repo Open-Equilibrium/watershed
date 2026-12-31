@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../confirm.dart';
 import '../controls.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/source.dart';
@@ -90,15 +89,7 @@ Future<void> removeRepositorySource(
 ) async {
   final source = workspace.sources(open.area).value.byId(open.source);
   if (source == null) return;
-  final confirmed = await confirmDanger(
-    context,
-    title: 'Remove the Source “${source.name}”?',
-    action: 'Remove Source',
-    text:
-        'Its View tabs go, and Liquid stops showing its rows. Nothing on '
-        'GitHub changes.',
-  );
-  if (confirmed) await workspace.removeSource(source.id);
+  await workspace.removeSource(source.id);
 }
 
 class const _ChangeRepositoryDialog({required final RepositoryAddModel model})

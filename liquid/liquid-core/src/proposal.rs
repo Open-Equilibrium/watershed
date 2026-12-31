@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
 use liquid_channel::MAX_CHANGE_BYTES;
@@ -655,7 +653,7 @@ impl<S: Store> Workspace<S> {
         }
         let files = attachments(&stored.steps).into_iter().collect();
         let forgotten = self
-            .forgotten(files, &HashSet::new(), Some(&stored.id))
+            .forgotten(files, None, Some(&stored.id))
             .unwrap_or_default();
         let id = ActionId::new()?;
         let written = self.unpropose(&stored.id, Ended::Denied)?;

@@ -49,6 +49,8 @@ type OpenIn = (Document, Open);
 
 #[derive(Default)]
 struct Past {
+    restore_at: Option<crate::Trashed>,
+    reassigned: Gone,
     actions: Vec<Action>,
     ended: bool,
     at: usize,
@@ -325,11 +327,85 @@ pub(crate) fn left_standing(newest_first: &[Action]) -> HashSet<&ActionId> {
     standing.map(|action| &action.id).collect()
 }
 
+fn revert_action(
+    id: ActionId,
+    actor: &Actor,
+    reverted: Vec<ActionId>,
+    kind: RevertKind,
+    passed: Vec<ActionId>,
+    copied: Vec<CopiedRun>,
+) -> Action {
+    Action {
+        id,
+        actor: actor.clone(),
+        origin: Origin::Ui,
+        permission: Permission::Owner,
+        operation: Operation::Revert {
+            reverted,
+            kind,
+            copied,
+            passed,
+            purged: false,
+        },
+        changes: Vec::new(),
+        heads: Vec::new(),
+        at: 0,
+        began: None,
+        approver: None,
+        quiet: false,
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub fn revert(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<Applied, Error> {
         self.permit(actor)?;
         let (actions, mut past) = self.carried(ids)?;
         self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
+    }
+
+    pub(crate) fn restore_deletion(
+        &mut self,
+        actor: &Actor,
+        entry: crate::Trashed,
+    ) -> Result<Applied, Error> {
+        let (actions, mut past) = self.carried(std::slice::from_ref(&entry.original))?;
+        past.restore_at = Some(entry);
+        self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
+    }
+
+    fn rehome_app(&mut self, area: &AreaId, app: &BlockId, name: &str) -> Result<Written, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let row = model::live(doc, APPS, app.as_str()).ok_or(Error::NotFound)?;
+        let old = PageId::stored(&model::string(doc, &row, model::PAGE).ok_or(Error::NotFound)?);
+        if self.page_lives(&old)? {
+            let doc = self.doc(&Document::Page(old.clone()))?;
+            if model::sorted(doc, VIEWS)
+                .iter()
+                .any(|entry| entry.get(model::APP) == Some(app.as_str()))
+            {
+                return Ok(Written::default());
+            }
+            return self.write_add_app_view(&old, None, app, name);
+        }
+        for (view, parent) in self.app_views(app)? {
+            if parent == old {
+                let doc = self.app_doc(app)?;
+                let row = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
+                model::mark_deleted(doc, &row)?;
+            }
+        }
+        let (page, doc, mut written) =
+            self.new_page(area, None, None, &[(model::TITLE, name)], None)?;
+        self.docs.insert(
+            Document::Page(page.clone()),
+            crate::workspace::Loaded::new(doc, 0),
+        );
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let top = model::top(doc, PAGES)?;
+        model::move_under(doc, &top, page.as_str(), None, crate::Place::First)?;
+        written.absorb(self.write_add_app_view(&page, None, app, name)?);
+        written.absorb(self.repoint_app(app, &old, &page)?);
+        Ok(written)
     }
 
     fn stepped(
@@ -450,6 +526,18 @@ impl<S: Store> Workspace<S> {
             RevertKind::Revert => past.actions[..since].to_vec(),
             RevertKind::Undo | RevertKind::Redo => Vec::new(),
         };
+        if past.restore_at.is_some() {
+            let standing = left_standing(&later);
+            for action in &later {
+                if standing.contains(&action.id)
+                    && let Operation::Mutation(
+                        Mutation::SetViewTables { view, .. } | Mutation::SetViewTable { view, .. },
+                    ) = &action.operation
+                {
+                    past.reassigned.insert((VIEWS, view.to_string()));
+                }
+            }
+        }
         let others = self.others_since(actor, &stepped, (actions, &past.actions[..others]))?;
         let is_open = later
             .iter()
@@ -467,33 +555,36 @@ impl<S: Store> Workspace<S> {
         let ends = self.still_goes(&runs)?;
         let id = ActionId::new()?;
         let passed = past.passed.clone();
-        let action = |copied| Action {
-            id,
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            permission: Permission::Owner,
-            operation: Operation::Revert {
-                reverted: actions.iter().map(|action| action.id.clone()).collect(),
-                kind,
-                copied,
-                passed,
-                purged: false,
-            },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
-        };
         let (touched, taken) = self.take_back(actions, past, (&stepped, ends), &parts)?;
         if !taken.changed && taken.noted.is_empty() && !ends && kind == RevertKind::Revert {
             return Err(taken.unwritten());
+        }
+        let mut restored = Written::default();
+        if let Some(entry) = past.restore_at.take() {
+            let area = entry.area.id;
+            if matches!(entry.item.target, crate::Purge::App(_)) {
+                for item in entry.below.iter().rev().chain([&entry.item]) {
+                    if let crate::Purge::App(app) = &item.target {
+                        restored.absorb(self.rehome_app(&area, app, &item.name)?);
+                    }
+                }
+            } else if entry.fallback {
+                let (map, id) = match &entry.item.target {
+                    crate::Purge::Page(page) => (PAGES, page.as_str()),
+                    crate::Purge::Source(source) => (SOURCES, source.as_str()),
+                    crate::Purge::Table(table) => (model::PLACES, table.as_str()),
+                    crate::Purge::App(_) => return Err(Error::NotFound),
+                };
+                let doc = self.doc(&Document::Area(area))?;
+                let top = model::top(doc, map)?;
+                model::move_under(doc, &top, id, None, crate::Place::First)?;
+            }
         }
         if let Some(repositories) = &repositories {
             self.refuse_repository_clash(repositories)?;
         }
         let mut written = self.reconnect(&stepped, (&shown, &results), held, &mut parts)?;
+        written.absorb(restored);
         if let Some(grants) = &grants {
             self.refuse_unread_grants(grants)?;
         }
@@ -522,7 +613,14 @@ impl<S: Store> Workspace<S> {
             }
         }
         let stopped = self.stop_reverted(&runs, &mut written.touched)?;
-        let action = action(taken.copied.clone());
+        let action = revert_action(
+            id,
+            actor,
+            actions.iter().map(|a| a.id.clone()).collect(),
+            kind,
+            passed,
+            taken.copied.clone(),
+        );
         let is_table = |on: &&Document| matches!(on, Document::Table(_));
         let is_kept = taken.changed || !taken.noted.is_empty();
         let tables = stepped.iter().filter(|on| is_kept && is_table(on));
@@ -1136,6 +1234,9 @@ impl<S: Store> Workspace<S> {
         let mut all = Taken::default();
         for document in documents {
             let mut gone = self.gone_from(document)?;
+            if matches!(document, Document::Page(_) | Document::Table(_)) {
+                gone.extend(past.reassigned.iter().cloned());
+            }
             let only = match parts.get(document) {
                 Some(Part::Rows { rows, .. }) => Some(rows.as_slice()),
                 _ => None,

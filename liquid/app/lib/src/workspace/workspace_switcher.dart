@@ -84,6 +84,7 @@ class const WorkspaceSwitcher({
   required final WorkspaceState? state,
   required final Workspaces? workspaces,
   final VoidCallback? onUnopened,
+  final VoidCallback? onMoveWorkspace,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -101,6 +102,12 @@ class const WorkspaceSwitcher({
                 icon: live?.icon ?? '',
               ),
             ];
+        if (entries.isEmpty) {
+          return SecondaryButton(
+            label: 'New Workspace',
+            onPressed: () => unawaited(_create(context, workspaces!)),
+          );
+        }
         final at = workspaces?.at ?? 0;
         final current = entries[at];
         final named = live ?? (name: current.name, icon: current.icon);
@@ -130,6 +137,7 @@ class const WorkspaceSwitcher({
                           named: named,
                           workspaces: workspaces,
                           onUnopened: onUnopened,
+                          onMoveWorkspace: onMoveWorkspace,
                         ),
                       )
                     else if (shown.any((item) => item.$1 == index))
@@ -184,6 +192,7 @@ class const _Current({
   required final ({String name, String icon}) named,
   required final Workspaces? workspaces,
   required final VoidCallback? onUnopened,
+  required final VoidCallback? onMoveWorkspace,
 }) extends StatefulWidget {
   @override
   State<_Current> createState() => _CurrentState();
@@ -204,7 +213,7 @@ class _CurrentState() extends State<_Current> with Owns {
     final ws = context.ws;
     final named = widget.named;
     return QueryAnchor(
-      height: 220,
+      height: 266,
       menu: (close) => FloatingPanel(
         key: const Key('workspace menu'),
         width: 216,
@@ -237,6 +246,16 @@ class _CurrentState() extends State<_Current> with Owns {
               icon: named.icon,
               onPick: _icon,
             ),
+            if (widget.onMoveWorkspace case final move?)
+              SecondaryButton(
+                label: 'Move to Trash',
+                icon: LucideIcons.trash,
+                color: ws.danger,
+                onPressed: () {
+                  close();
+                  move();
+                },
+              ),
           ],
         ),
       ),

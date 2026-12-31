@@ -291,17 +291,19 @@ void main() {
           mutation(.createTable, area: kit.core.areas.single.id, text: 'Bills'),
         )
         .block;
-    kit.change(mutation(.deleteTable, block: bills));
+    final deletion = kit.change(mutation(.deleteTable, block: bills));
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text('Deleted the Table “Bills”')).first);
+    await tap(tester, find.text('Show in Trash'));
     await tap(tester, find.text('Delete for good…'));
     await key(tester, .enter);
     expectNone(find.text('Delete for good'));
-    expect(kit.purged, isEmpty);
+    expect(kit.core.called('purge_trash'), isEmpty);
     await tapTexts(tester, ['Delete for good…', 'Cancel']);
-    expect(kit.purged, isEmpty);
+    expect(kit.core.called('purge_trash'), isEmpty);
     await tapTexts(tester, ['Delete for good…', 'Delete for good']);
-    expect(kit.purged.single, (null, bills, null));
+    expect(kit.core.called('purge_trash').single['action'], deletion.action);
+    expectOne(find.text('Trash is empty'));
 
     await tap(tester, find.byTooltip('Close'));
     kit.workspace.openTable(table);
@@ -311,7 +313,7 @@ void main() {
       find.textContaining('Existing dates will no longer start Automations.'),
     );
     await tap(tester, find.text('Cancel'));
-    expect(kit.purged, hasLength(1));
+    expect(kit.purged, isEmpty);
     await askToPurge(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.purged.last, (null, table, null));

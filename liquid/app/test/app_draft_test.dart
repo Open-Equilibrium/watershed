@@ -174,7 +174,7 @@ void main() {
       await tap(tester, habits, buttons: kSecondaryButton);
       expectOne(find.text('Belongs to the App Fitness overview'));
       expectNone(find.text('Move to…'));
-      expectNone(find.text('Delete Table…'));
+      expectNone(find.text('Move to Trash'));
       expect(kit.workspace.open.value?.page, kit.page);
     },
   );

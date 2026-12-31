@@ -44,7 +44,7 @@ fn stays(document: &Document, gone: &Gone, path: &[Step], key: &str) -> bool {
     if *document == Document::Workspace && numbering::is_carried(key) {
         return true;
     }
-    if let Document::Table(_) = document {
+    if matches!(document, Document::Table(_)) && top != model::VIEWS {
         let row = match &keys[..] {
             [_, _, map, row, ..] if *map == database::ROWS => Some((*row).to_owned()),
             [_, _, map] if *map == database::ROWS => Some(key.to_owned()),

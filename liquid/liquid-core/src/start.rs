@@ -1205,13 +1205,10 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         removed: bool,
     ) -> Result<Vec<Write>, Error> {
-        let rows: HashSet<RowId> = match known(self.database_index(table))? {
-            Some((_, index)) if !removed => {
-                let rows = index.rows.iter();
-                rows.map(|row| row.id.clone()).collect()
-            }
-            _ => HashSet::new(),
-        };
+        let mut rows = HashSet::new();
+        if !removed && let Some((_, index)) = known(self.database_index(table))? {
+            rows.extend(index.rows.iter().map(|row| row.id.clone()));
+        }
         let mut forgotten = Vec::new();
         let prefix = format!("{table} ");
         for (id, _) in self.store.kept_under(KeptKind::Run, &prefix)? {

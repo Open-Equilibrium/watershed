@@ -56,7 +56,7 @@ void main() {
     expectOne(expenses);
     await key(tester, .arrowDown);
     await chord(tester, .shiftLeft, .f10);
-    expectOne(find.text('Delete Table…'));
+    expectOne(find.text('Move to Trash'));
     await key(tester, .escape);
     kit.workspace.toggleFold(area);
     await kit.workspace.apply(mutation(.createPage, area: area, text: 'Third'));
@@ -101,14 +101,14 @@ void main() {
         buttons: kSecondaryButton,
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Delete'));
+      await tap(tester, find.text('Move to Trash'));
       expectOne(find.textContaining('Expenses goes with it, with 3 rows'));
       expectOne(find.textContaining('Budget shows it'));
       await state.apply(
         mutation(.addDatabaseBlock, page: kit.page, text: 'Payroll'),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.widgetWithText(InkWell, 'Delete Page'));
+      await tap(tester, find.widgetWithText(InkWell, 'Move to Trash'));
       expectOne(find.textContaining('Payroll goes with it'));
       expect(kit.core.tables, hasLength(2));
       await state.moveEntry(kit.page, after: other);
@@ -116,7 +116,7 @@ void main() {
         mutation(.addRow, block: kit.core.tables.first.id, last: true),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.widgetWithText(InkWell, 'Delete Page'));
+      await tap(tester, find.widgetWithText(InkWell, 'Move to Trash'));
       expectOne(find.text('This Table was deleted.'));
       expect(state.problem.value, isNull);
       await state.undo();
@@ -157,7 +157,7 @@ void main() {
     expectOne(search);
   });
 
-  testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {
+  testWidgets('Move to Trash asks, deletes, and goes back', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Tables')));
     final expenses = inSidebar(find.text('Expenses'));
@@ -171,15 +171,15 @@ void main() {
     await tap(tester, inSidebar(find.text('Tables')));
     await tap(tester, expenses);
     await tap(tester, find.byKey(const Key('table actions')));
-    await tap(tester, find.text('Delete Table…'));
-    expectOne(find.text('Delete the Table “Expenses”?'));
+    await tap(tester, find.text('Move to Trash'));
+    expectOne(find.text('Move the Table “Expenses” to Trash?'));
     expectTextWith('Its 3 rows go with it');
     expectTextWith('Untitled shows it');
     await tap(tester, find.text('Cancel'));
     expect(kit.core.tables, hasLength(1));
     await tap(tester, find.byKey(const Key('table actions')));
-    await tap(tester, find.text('Delete Table…'));
-    await tap(tester, find.widgetWithText(InkWell, 'Delete Table'));
+    await tap(tester, find.text('Move to Trash'));
+    await tap(tester, find.widgetWithText(InkWell, 'Move to Trash'));
     expect(kit.core.tables, isEmpty);
     expect(kit.workspace.open.value?.page, kit.page);
 

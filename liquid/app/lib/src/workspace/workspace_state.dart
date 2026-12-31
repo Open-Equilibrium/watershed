@@ -417,15 +417,14 @@ class WorkspaceState(
     final layout = this.layout;
     if (layout == null) return;
     final json = {'folded': folded.toList()};
-    _layoutSaving = _layoutSaving
-        .then((_) => layout.save(json))
-        .then<void>((_) {}, onError: (Object _) {});
+    _layoutSaving = track(
+      _layoutSaving
+          .then((_) => layout.save(json))
+          .then<void>((_) {}, onError: (Object _) {}),
+    );
   }
 
   Future<void> _layoutSaving = Future.value();
-
-  @visibleForTesting
-  Future<void> get layoutSaved => _layoutSaving;
 
   final areas = ValueNotifier<List<BridgeArea>>(const []);
 
@@ -1407,7 +1406,12 @@ class WorkspaceState(
     if (open.value?.source == source) _leave(null);
     repositoryLists.drop(source);
     try {
-      await workspace.removeSource(sourceId: source);
+      final gone = goneSources.value.contains(source);
+      final action = await edited(workspace.removeSource(sourceId: source));
+      inform(
+        gone ? 'Deleted the Source placeholder' : 'Moved the Source to Trash',
+        undo: _undoOf([action]),
+      );
     } on Object catch (error) {
       report('Liquid did not remove this Source: $error');
     }
@@ -1524,11 +1528,14 @@ class WorkspaceState(
     );
     _notify(
       .info,
-      'Deleted the $what “${title.isEmpty ? 'Untitled' : title}”',
+      'Moved the $what “${title.isEmpty ? 'Untitled' : title}” to Trash',
       undo: undoFor(deleted),
     );
     return true;
   }
+
+  void restored(String name, String action) =>
+      inform('Restored “$name”.', undo: _undoOf([action]));
 
   void deletedRow(BridgeRowPage place, BridgeApplied deleted) {
     final title = place.title.isEmpty ? 'Untitled' : place.title;
@@ -1849,7 +1856,7 @@ class WorkspaceState(
     );
     if (deleted.action.isEmpty) return false;
     underKey(table, now: () => open.value?.table, write: () => _leave(_back));
-    _notify(.info, 'Deleted the Table “$name”', undo: undoFor(deleted));
+    _notify(.info, 'Moved the Table “$name” to Trash', undo: undoFor(deleted));
     return true;
   }
 
@@ -1906,12 +1913,12 @@ class WorkspaceState(
     await agentWork.watchApps(answer.apps);
   }
 
-  Future<BridgeApp> appViewSummary(String page, BridgeView view) async {
+  Future<(BridgeApp, bool)> appViewSummary(String page, BridgeView view) async {
     unawaited(_summaries.remove(view.block));
     final answer = await read(
       query(.app, page: page, block: view.block, view: view.id),
     );
-    return answer.app!;
+    return (answer.app!, answer.count == 1);
   }
 
   Future<BridgeApp> appSummary(AppEntry app, {bool fresh = false}) {

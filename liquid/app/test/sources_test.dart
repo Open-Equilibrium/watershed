@@ -294,15 +294,11 @@ void main() {
     await settle(tester);
     expect(opened.last, [moved]);
 
-    for (final answer in ['Cancel', 'Remove Source']) {
-      expect(kit.core.sourcesOf(area()), isNot(isEmpty));
-      await tester.tap(find.byKey(const Key('source actions')));
-      await settle(tester);
-      await tester.tap(find.text('Remove Source…'));
-      await settle(tester);
-      await tester.tap(find.text(answer).last);
-      await settle(tester);
-    }
+    expect(kit.core.sourcesOf(area()), isNot(isEmpty));
+    await tester.tap(find.byKey(const Key('source actions')));
+    await settle(tester);
+    await tester.tap(find.text('Move to Trash'));
+    await settle(tester);
     expect(kit.core.sourcesOf(area()), isEmpty);
     expectNone(inSidebar('gone.csv'));
   });
@@ -366,7 +362,7 @@ void main() {
 
     await tester.tap(inSidebar(says), buttons: kSecondaryButton);
     await settle(tester);
-    await tester.tap(find.text('Remove Source'));
+    await tester.tap(find.text('Delete'));
     await settle(tester);
     expect(kit.core.sourcesOf(area()), isEmpty);
     expectNone(find.text(says));

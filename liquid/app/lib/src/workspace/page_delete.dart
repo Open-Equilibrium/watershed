@@ -39,21 +39,19 @@ Future<bool> _ask(
   final name = titled(entry?.title ?? table?.name);
   return askToDelete<BridgeDeletion>(
     context,
-    title: (_) => 'Delete the $what “$name”?',
-    action: 'Delete $what',
+    title: (_) => 'Move the $what “$name” to Trash?',
+    action: 'Move to Trash',
     what: 'the $what',
     onError: state.readFailed,
     read: () async =>
         (await state.read(query(.tablesTaken, page: page, block: table?.id)))
             .deletion!,
-    asks: (loss) =>
-        loss.pages.length > 1 ||
-        loss.tables.any(
-          (t) =>
-              t.id != table?.id ||
-              t.shown.isNotEmpty ||
-              t.dependents.isNotEmpty,
-        ),
+    asks: (loss) => loss.tables.any(
+      (t) =>
+          table != null && t.id != table.id ||
+          t.shown.isNotEmpty ||
+          t.dependents.isNotEmpty,
+    ),
     lines: (loss) => [
       if (loss.pages.length - 1 case final subpages && > 0)
         'Its $subpages ${subpages == 1 ? 'subpage goes' : 'subpages go'} with it.',

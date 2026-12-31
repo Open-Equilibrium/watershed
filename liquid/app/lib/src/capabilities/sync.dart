@@ -253,7 +253,7 @@ class CapabilitiesSync({
   BridgeFollows? get _follows => switch (_items) {
     final items? => BridgeFollows(
       workspace: items.area,
-      name: hosts.workspaces().current.name,
+      name: hosts.workspaces().current?.name ?? '',
     ),
     null => null,
   };

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../agent/read_delay.dart';
-import '../confirm.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
@@ -22,7 +21,8 @@ import 'history_line.dart';
 import 'history_ways.dart';
 import 'history_words.dart';
 import 'lookup.dart';
-import 'moved_rows.dart' show staysBehindText;
+import 'trash_dialog.dart';
+import 'workspaces.dart';
 import 'page_icon.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'test_plan.dart' show skippedSteps;
@@ -51,6 +51,7 @@ class const HistoryDialog({
   required final WorkspaceState state,
   required final List<HostAgent> agents,
   required final HistoryShown shown,
+  final Workspaces? spaces,
   required final VoidCallback onClose,
 }) extends StatefulWidget {
   @override
@@ -63,6 +64,7 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
 
   var _entries = <BridgeEntry>[];
   var _lines = const <HistoryLine>[];
+  Set<String> _trashed = {};
   final _open = <(String, bool)>{};
   late String? _page = widget.shown.page;
   late HistoryShown? _only = widget.shown.block == null ? null : widget.shown;
@@ -161,6 +163,18 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
           more &&
           last != null &&
           (entries.length < _entries.length || entries.last.at > last.at));
+      if (fresh || refresh) {
+        final trash = await _state.workspace.trash().then<Set<String>>(
+          (entries) => {for (final entry in entries) entry.original},
+          onError: (Object error) {
+            if (mounted && read == _reads) _state.readFailed(error);
+            return <String>{};
+          },
+        );
+        if (!mounted) return;
+        if (read != _reads) return await _reading;
+        _trashed = trash;
+      }
       final chosen = _chosen;
       final at = _lines.indexWhere((line) => line.id == chosen?.id);
       final top = refresh ? _chosenTop : null;
@@ -396,44 +410,11 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
     }
   }
 
-  Future<String> _staysBehind(String table) async {
-    try {
-      return await staysBehindText(_state, table);
-    } on Object catch (error) {
-      _state.readFailed(error);
-      return '';
-    }
-  }
-
-  Future<void> _deleteForGood(BridgeEntry entry) async {
-    final table = entry.deletedTable;
-    final page = entry.deletedPage;
-    final source = entry.deletedSource;
-    final stays = table == null ? '' : await _staysBehind(table);
-    if (!mounted) return;
-    final confirmed = await confirmDanger(
-      context,
-      cancelFirst: true,
-      title: 'Delete it for good?',
-      action: 'Delete for good',
-      text: table != null
-          ? 'The deleted Table’s rows, their Pages and every earlier version '
-                'of it leave this device for good. Its deletion can no longer '
-                'be reverted, and History keeps its entries as “a deleted '
-                'Table”.$stays'
-          : source != null
-          ? 'The removed Source’s name and its path on this device leave '
-                'this device for good. Its removal can no longer be '
-                'reverted, and History keeps its entries without the '
-                'name.'
-          : 'The deleted Page’s versions and everything only they still '
-                'hold leave this device for good. Its deletion can no '
-                'longer be reverted, and History keeps its entries as “a '
-                'deleted Page”.',
+  void _showTrash(String action) {
+    unawaited(
+      showTrash(context, _state, widget.spaces, widget.agents, action: action),
     );
-    if (!confirmed || !mounted) return;
-    await _state.purge('it for good', page: page, table: table, source: source);
-    await _read(fresh: true);
+    widget.onClose();
   }
 
   @override
@@ -804,7 +785,8 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
         onKeep: (line) => decided(() => unawaited(_state.keep(line.actions))),
         onRevert: (line) => decided(() => unawaited(_revert(line))),
         onRestore: (line, page) => unawaited(_restore(line, page)),
-        onDeleteForGood: (entry) => unawaited(_deleteForGood(entry)),
+        trashed: _trashed,
+        onShowTrash: _showTrash,
       ),
     ),
   );

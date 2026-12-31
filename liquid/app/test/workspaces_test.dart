@@ -63,6 +63,46 @@ void main() {
     await File('${folder.path}/replica.keyname').writeAsString(newId());
   }
 
+  test(
+    'a rename interrupted before saving the list never opens a replacement',
+    () async {
+      var spaces = await load();
+      await spaces.saved;
+      await spaces.current!.dispose();
+      spaces.current!.workspace.dispose();
+      final live = '${dir.path}/Workspace';
+      final gone = '${dir.path}/Trash-123-Workspace';
+      await Directory(gone).create();
+      spaces = await load();
+      expect(spaces.entries, isEmpty);
+      expect(spaces.current, isNull);
+      expect(spaces.trashed.single.dir, 'Trash-123-Workspace');
+      await spaces.saved;
+      await Directory(gone).rename(live);
+      spaces = await load();
+      expect(spaces.entries.single.dir, 'Workspace');
+      expect(spaces.trashed, isEmpty);
+      expect(spaces.current, isNotNull);
+    },
+  );
+
+  test(
+    'startup finishes a confirmed deletion after the last file went',
+    () async {
+      const gone = 'Trash-123-Workspace';
+      final folder = await Directory('${dir.path}/$gone').create();
+      await file().save({
+        'list': [
+          {'dir': gone, 'name': 'Trip', 'icon': ''},
+        ],
+      });
+      final spaces = await load();
+      expect(spaces.trashed, isEmpty);
+      expect(spaces.entries, isEmpty);
+      expect(await folder.exists(), isFalse);
+    },
+  );
+
   test('every Workspace stays when their list cannot be read', () async {
     var workspaces = await load();
     await workspaces.create();
@@ -115,6 +155,49 @@ void main() {
         other,
       ]),
     );
+  });
+
+  test('a Workspace another Liquid deleted never comes back', () async {
+    final workspaces = await load();
+    await workspaces.create();
+    await workspaces.create();
+    await workspaces.saved;
+    final [first, moved, open] = workspaces.entries;
+    final gone = (dir: 'Trash-5-${moved.dir}', name: 'Trip', icon: '');
+    final other = (dir: 'Workspace-${newId()}', name: 'Elsewhere', icon: '');
+    Future<void> elsewhere(List<WorkspaceEntry> list) => file().save({
+      'open': first.dir,
+      'list': [
+        for (final (:dir, :name, :icon) in list)
+          {'dir': dir, 'name': name, 'icon': icon},
+      ],
+    });
+    Future<Set<Object?>> listed() async => {
+      for (final entry in (await file().load())!['list']! as List<Object?>)
+        (entry! as Map<String, Object?>)['dir'],
+    };
+
+    await elsewhere([first, open, other, gone]);
+    await workspaces.current!.renameWorkspace('Home');
+    await pumpEventQueue();
+    await workspaces.saved;
+    final left = {first.dir, open.dir, other.dir};
+    expect(await listed(), {...left, gone.dir});
+
+    final opens = opened.length;
+    await workspaces.switchTo(1);
+    expect(opened, hasLength(opens));
+    expect(workspaces.selected!.dir, open.dir);
+    expect(workspaces.entries, isNot(contains(moved)));
+    expect(workspaces.trashed, [gone]);
+    expect(told, ['Another open Liquid deleted this Workspace.']);
+
+    await workspaces.switchTo(0);
+    await workspaces.saved;
+    await elsewhere([first, open, other]);
+    await workspaces.switchTo(1);
+    await workspaces.saved;
+    expect(await listed(), left);
   });
 
   test('an unreadable list still exposes a missing replica', () async {
@@ -247,6 +330,18 @@ void main() {
     expect(workspaces.current?.workspace, core.bridge);
     expect(kit.asks, hasLength(2), reason: 'nothing was filled in');
   });
+
+  test(
+    'an unsaved field stops a move to Trash before the folder changes',
+    () async {
+      final workspaces = await load();
+      final state = workspaces.current!;
+      state.finishing.addFitting(() => false);
+      await workspaces.moveToTrash(workspaces.selected!.dir);
+      expect(workspaces.current, state);
+      expect(workspaces.trashed, isEmpty);
+    },
+  );
 
   test('a change refused on leaving keeps the Workspace open', () async {
     final workspaces = await load();

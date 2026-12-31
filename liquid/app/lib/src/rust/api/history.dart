@@ -12,8 +12,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'replica.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `edit_for`, `revised`, `version_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `edit_for`, `revised`, `trash_item`, `version_at`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -732,6 +732,110 @@ class BridgeThreadChanges {
           at == other.at &&
           lines == other.lines &&
           elsewhere == other.elsewhere;
+}
+
+class BridgeTrashItem {
+  final bool unreadable;
+  final BridgeTrashKind kind;
+  final String id;
+  final String name;
+  final String icon;
+  final String? parent;
+
+  const BridgeTrashItem({
+    required this.unreadable,
+    required this.kind,
+    required this.id,
+    required this.name,
+    required this.icon,
+    this.parent,
+  });
+
+  @override
+  int get hashCode =>
+      unreadable.hashCode ^
+      kind.hashCode ^
+      id.hashCode ^
+      name.hashCode ^
+      icon.hashCode ^
+      parent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTrashItem &&
+          runtimeType == other.runtimeType &&
+          unreadable == other.unreadable &&
+          kind == other.kind &&
+          id == other.id &&
+          name == other.name &&
+          icon == other.icon &&
+          parent == other.parent;
+}
+
+enum BridgeTrashKind { page, template, table, source, app }
+
+class BridgeTrashed {
+  final String? restoreBlocker;
+  final String action;
+  final String original;
+  final BridgeActor actor;
+  final int at;
+  final bool review;
+  final String area;
+  final String areaName;
+  final List<String> path;
+  final bool fallback;
+  final BridgeTrashItem item;
+  final List<BridgeTrashItem> below;
+
+  const BridgeTrashed({
+    this.restoreBlocker,
+    required this.action,
+    required this.original,
+    required this.actor,
+    required this.at,
+    required this.review,
+    required this.area,
+    required this.areaName,
+    required this.path,
+    required this.fallback,
+    required this.item,
+    required this.below,
+  });
+
+  @override
+  int get hashCode =>
+      restoreBlocker.hashCode ^
+      action.hashCode ^
+      original.hashCode ^
+      actor.hashCode ^
+      at.hashCode ^
+      review.hashCode ^
+      area.hashCode ^
+      areaName.hashCode ^
+      path.hashCode ^
+      fallback.hashCode ^
+      item.hashCode ^
+      below.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTrashed &&
+          runtimeType == other.runtimeType &&
+          restoreBlocker == other.restoreBlocker &&
+          action == other.action &&
+          original == other.original &&
+          actor == other.actor &&
+          at == other.at &&
+          review == other.review &&
+          area == other.area &&
+          areaName == other.areaName &&
+          path == other.path &&
+          fallback == other.fallback &&
+          item == other.item &&
+          below == other.below;
 }
 
 class BridgeVersion {

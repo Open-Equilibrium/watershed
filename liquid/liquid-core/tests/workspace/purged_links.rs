@@ -213,3 +213,17 @@ fn a_change_list_names_a_child_page_by_its_title_of_now() {
         assert!(shown.contains("Plan") && shown.contains("Notes"), "{shown}");
     }
 }
+
+#[test]
+fn purging_a_page_removes_the_text_of_subpages_deleted_with_it() {
+    let (mut w, area, trip) = private_page("Trip");
+    let child = made_page(&mut w, &area, &trip, "Packing");
+    let nested = made_page(&mut w, &area, &child, "Carry-on");
+    section(&mut w, &nested, None, "Bring the map");
+    delete(&mut w, &trip);
+    w.purge(&owner(), &Purge::Page(trip)).unwrap();
+    let mut store = w.into_store();
+    for page in [nested, child] {
+        assert!(store.chunks(&Document::Page(page)).unwrap().is_empty());
+    }
+}

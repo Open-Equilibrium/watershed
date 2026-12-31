@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -70,7 +69,7 @@ void main() {
       'Open on GitHub',
       'Read through',
       'Change repository…',
-      'Remove Source…',
+      'Move to Trash',
     ]) {
       expect(find.text(entry), findsOneWidget, reason: entry);
     }
@@ -108,8 +107,7 @@ void main() {
 
     await tester.tap(inSidebar('watershed'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Remove Source…'));
-    await tap(tester, find.widgetWithText(DangerButton, 'Remove Source'));
+    await tap(tester, find.text('Move to Trash'));
     expect(kit.core.sourcesOf(area), isEmpty);
   });
 }

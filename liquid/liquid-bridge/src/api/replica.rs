@@ -64,7 +64,6 @@ pub struct BridgeUnopened {
 impl LiquidWorkspace {
     pub fn open(dir: String, week_begins: i64) -> Result<LiquidWorkspace, BridgeUnopened> {
         let dir = Path::new(&dir);
-        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
         workspace.state()?.workspace.begin_weeks(week_begins);
         workspace.serve_or_note(
@@ -92,6 +91,18 @@ impl LiquidWorkspace {
 
     pub fn adopt_file(dir: String, file: String) -> Result<(), String> {
         Self::adopt_with(Path::new(&dir), Path::new(&file), &REPLICA_KEYS)
+    }
+
+    pub fn trash_workspace(&self, from: String, to: String) -> Result<(), String> {
+        self.move_open(Path::new(&from), Path::new(&to))
+    }
+
+    pub fn restore_workspace(from: String, to: String) -> Result<(), String> {
+        Self::restore_folder(Path::new(&from), Path::new(&to))
+    }
+
+    pub fn delete_trashed_workspace(dir: String) -> Result<(), String> {
+        Self::empty_trashed(Path::new(&dir), &REPLICA_KEYS)
     }
 
     pub fn delete_older(dir: String) -> Result<(), String> {
