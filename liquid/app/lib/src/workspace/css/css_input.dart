@@ -72,6 +72,7 @@ final class CssInput({
   var _boxes = <Object, Box>{};
   var _hovered = <Box>[];
   Box? _pressed;
+  Offset _pressedAt = .zero;
   Box? _captured;
   Box? _focused;
   Box? _picked;
@@ -174,6 +175,7 @@ final class CssInput({
   void _touched(PointerEvent event) {
     if (event is! PointerDownEvent) return;
     if (!owns(event)) {
+      selection.stop();
       _held = false;
       _touchedAt = null;
     }
@@ -274,6 +276,7 @@ final class CssInput({
 
   void down(PointerDownEvent event) {
     if (touch.pans(event)) return;
+    if (_pressed != null && !owns(event)) selection.stop();
     _pointer = event.pointer;
     _touchedAt = .now();
     final hit = scene.hit(event.localPosition);
@@ -283,6 +286,7 @@ final class CssInput({
     }
     _keyboard = false;
     _pressed = hit;
+    _pressedAt = event.localPosition;
     _captured = event.kind == .mouse ? null : hit;
     final target = _chain(hit).where(focusable).firstOrNull;
     final touched = event.kind != .mouse;
@@ -336,6 +340,9 @@ final class CssInput({
     if (_captured?.token == box.token) _captured = null;
   }
 
+  bool pulls(Box box) =>
+      events.hears(box, 'onPointerDown') || events.hears(box, 'onPointerMove');
+
   Box? _under(Offset at) => _captured ?? scene.hit(at) ?? scene.root;
 
   void move(PointerEvent event) {
@@ -370,7 +377,7 @@ final class CssInput({
     move?.call();
   }
 
-  (DateTime, Offset) _clicked = (DateTime(0), .zero);
+  (DateTime, Offset, int) _clicked = (DateTime(0), .zero, 0);
 
   void up(PointerUpEvent event) {
     if (touch.pans(event)) return touch.end(event);
@@ -378,6 +385,7 @@ final class CssInput({
     menus.up();
     final pressed = _pressed;
     if (pressed == null) {
+      selection.stop();
       _captured = null;
       if (event.kind == .touch) {
         hover(event, left: true);
@@ -394,15 +402,22 @@ final class CssInput({
       hover(event, left: true);
       final far = touch.far;
       touch.stop();
-      if (far) return;
+      if (far) return selection.stop();
     }
     final now = DateTime.now();
-    final (before, place) = _clicked;
-    final twice =
+    final (before, place, last) = _clicked;
+    final count =
         now.difference(before) < kDoubleTapTimeout &&
-        (place - at).distance < kDoubleTapSlop * scene.scale;
-    if (selection.up(event, twice: twice)) {
-      _clicked = (DateTime(0), at);
+            (place - at).distance <
+                (event.kind == .touch ? kDoubleTapSlop : kTouchSlop) *
+                    scene.scale
+        ? last % 3 + 1
+        : 1;
+    final slid =
+        (at - _pressedAt).distance > kTouchSlop * scene.scale &&
+        !pulls(pressed);
+    if (selection.up(event, count: count) || slid) {
+      _clicked = (DateTime(0), at, 0);
       return;
     }
     if (menus.asked) return;
@@ -414,8 +429,8 @@ final class CssInput({
     if (common.writes && focusable(common)) focusOf(common).requestFocus();
     click(common, at, pointed(event, 0));
     inner.up(common);
-    if (twice) _emit('onDoubleClick', common, event, 0);
-    _clicked = (twice ? DateTime(0) : now, at);
+    if (count == 2) _emit('onDoubleClick', common, event, 0);
+    _clicked = (now, at, count);
   }
 
   void cancel(PointerEvent event) {

@@ -60,6 +60,151 @@ void main() {
     return all.isEmpty ? null : all.single;
   }
 
+  testWidgets(
+    'copy chart labels alone and with surrounding text',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<div className="a">Before</div>'
+            '<svg className="chart" width="400" height="80" viewBox="0 0 200 40">'
+            '<g transform="translate(5 0)"><text y="12">First <tspan className="pass">Second</tspan></text></g>'
+            '<text y="26" className="skip">Skip</text>'
+            '<text x="201" y="26">Clipped</text><text fill="none" y="26">Clear</text>'
+            '<defs><path id="line" d="M5 36 H195"/></defs>'
+            '<text><textPath href="#line">On path</textPath></text></svg>'
+            '<div className="crop"><svg width="200" height="20"><text y="12">VisibleHidden</text></svg></div>'
+            '<svg width="300" height="50"><defs><linearGradient id="shade"><stop stopColor="red"/></linearGradient>'
+            '<clipPath id="cut"><rect width="30" height="50"/></clipPath></defs>'
+            '<text y="10" fill="url(#shade)">Shaded</text><text y="10" fill="url(#none)">Unpainted</text>'
+            '<g clipPath="url(#cut)"><text y="20">Partly</text><text x="60" y="20">Beyond</text></g>'
+            '<text transform="translate(3 48) rotate(-90)">Axis</text>'
+            '<text y="30"><tspan x="100">Line one</tspan><tspan x="100" dy="11">Line two</tspan></text></svg>'
+            '<div className="b">After</div>',
+        '.pass { pointer-events:none } .skip { user-select:none } .crop { width:70px; overflow:hidden }',
+      );
+      final first = app.rect(app.box('chart')).topLeft + const Offset(11, 16);
+      final second = first.translate(160, 0);
+      for (var i = 1; i <= 3; i++) {
+        await tester.tapAt(second, kind: .mouse);
+        if (i > 1) {
+          await app.lead(.keyC);
+          expect(copied()?.trim(), i == 2 ? 'Second' : 'First Second');
+        }
+      }
+      await (await app.drag(
+        first.translate(0, 48),
+        first.translate(142, 48),
+      )).up();
+      await app.lead(.keyC);
+      expect(copied(), 'On path');
+      await (await app.drag(first, second)).up();
+      await tester.sendKeyDownEvent(.shiftLeft);
+      await app.tapAt(app.at('b', 60));
+      await tester.sendKeyUpEvent(.shiftLeft);
+      await app.lead(.keyC);
+      expect(
+        copied(),
+        'First Second\nOn path\nVisibleHidden\nShaded\nPartly\nAxis\nLine one\nLine two\nAfter',
+      );
+      await (await app.drag(app.at('a', 1), app.at('b', 60))).up();
+      await app.lead(.keyC);
+      expect(
+        copied(),
+        'Before\nFirst Second\nOn path\nVisibleHidden\nShaded\nPartly\nAxis\nLine one\nLine two\nAfter',
+      );
+    },
+  );
+
+  testWidgets(
+    'drag across controls without activating them',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<label className="a">First</label>'
+            '<button className="b" onClick={() => say("pressed")}>Button</button>'
+            '<a className="link" href="#end">Link</a>'
+            '<div className="row" onClick={() => say("row")}>Second</div>'
+            '<div className="s">{said}</div>',
+        'label,button,a { display:block; font:inherit; padding:0; border:0 }',
+      );
+      for (final name in ['b', 'link', 'row']) {
+        await (await app.drag(app.at(name, 1), app.at(name, 31))).up();
+        await app.lead(.keyC);
+        expect((copied(), app.text('s')), (name == 'row' ? 'Sec' : null, ''));
+      }
+      await (await app.drag(app.at('a', 1), app.at('row', 65))).up();
+      await app.lead(.keyC);
+      expect(copied(), 'First\nButton\nLink\nSecond');
+      await app.press('b');
+      expect(app.text('s'), 'pressed');
+    },
+  );
+
+  testWidgets(
+    'a short slip, Shift and App-owned drags keep their presses',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<p className="a">Text</p><label><input className="tick" type="checkbox" onChange={() => say("ticked")} />'
+        '<span className="words">Tick this</span></label>'
+        '<button className="b" onClick={() => say("pressed")}>Button</button>'
+        '<div className="handle" onPointerDown={() => {}} onClick={() => say("handled")}>Handle</div>'
+        '<div className="s">{said}</div>',
+      );
+      await (await app.drag(app.at('words', 11), app.at('words', 16))).up();
+      await app.rest();
+      expect(app.text('s'), 'ticked');
+      await (await app.drag(app.at('a', 1), app.at('a', 31))).up();
+      await tester.sendKeyDownEvent(.shiftLeft);
+      await app.press('b');
+      await tester.sendKeyUpEvent(.shiftLeft);
+      expect(app.text('s'), 'pressed');
+      final pen = await tester.startGesture(app.at('words', 1), kind: .stylus);
+      await pen.moveTo(app.at('words', 80));
+      await pen.up();
+      await app.rest();
+      expect(app.text('s'), 'pressed');
+      await (await app.drag(app.at('handle', 1), app.at('handle', 41))).up();
+      await app.rest();
+      expect(app.text('s'), 'handled');
+    },
+  );
+
+  testWidgets(
+    'a held selection scrolls inside out until released',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<div className="outer"><div className="inner">'
+            '<div className="start">Start</div><div style={{height:100}}>Middle</div>End'
+            '</div><div style={{height:200}}>Tail</div></div>',
+        '.outer,.inner { height:40px; overflow:auto }',
+      );
+      final mouse = await app.drag(
+        app.at('start', 1),
+        app.at('start', 85).translate(0, 65),
+      );
+      Future<void> step() => tester.pump(const Duration(milliseconds: 32));
+      await step();
+      expect(app.box('inner').scroll.dy, greaterThan(0));
+      expect(app.box('outer').scroll.dy, 0);
+      for (var i = 0; i < 8; i++) {
+        await step();
+      }
+      await mouse.up();
+      final scrolled = app.box('outer').scroll.dy;
+      expect(scrolled, greaterThan(0));
+      await step();
+      expect(app.box('outer').scroll.dy, scrolled);
+      await app.lead(.keyC);
+      expect(copied(), contains('End'));
+    },
+  );
+
   testWidgets('read and copy fractions', variant: desktops, (tester) async {
     final app = await open(
       tester,
@@ -153,7 +298,7 @@ void main() {
       await app.lead(.keyA);
       expect(copied(), isNull);
       await app.lead(.keyC);
-      expect(copied(), 'Seen\nYes\nx\na\t\tb\nc\n1\n2\n3');
+      expect(copied(), 'Seen\nYes\nx\nGo\na\t\tb\nc\n1\n2\n3');
     },
   );
 
