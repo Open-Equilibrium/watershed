@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'threads_section.dart';
 
 const _limit = 10;
@@ -251,41 +252,46 @@ class const _Row({
         : updated == null
         ? ''
         : formatAgo(updated, state.clock());
-    return Semantics(
-      selected: chosen,
-      liveRegion: chosen,
-      button: true,
-      label: [
-        listed.thread.title,
-        place,
-        if (trailing.isNotEmpty) trailing,
-        '${index + 1} of ${threads.order.length}',
-      ].join(', '),
-      excludeSemantics: true,
-      onTap: () => threads.choose(index),
-      child: GestureDetector(
-        behavior: .opaque,
+    final label = [
+      listed.thread.title,
+      place,
+      if (trailing.isNotEmpty) trailing,
+      '${index + 1} of ${threads.order.length}',
+    ].join(', ');
+    return Told(
+      chosen ? label : '',
+      live: false,
+      child: Semantics(
+        selected: chosen,
+        liveRegion: chosen,
+        button: true,
+        label: label,
+        excludeSemantics: true,
         onTap: () => threads.choose(index),
-        onSecondaryTap: () => threads.choose(index),
-        child: _InView(
-          active: chosen,
-          child: Container(
-            decoration: roundedBox(chosen ? ws.selected : Colors.transparent),
-            padding: const .all(WsMetrics.space2),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                Row(
-                  spacing: WsMetrics.space3,
-                  children: [
-                    Expanded(
-                      child: OneLine(listed.thread.title, uiStyle(ws.text)),
-                    ),
-                    Text(trailing, style: smallStyle(ws.textFaint)),
-                  ],
-                ),
-                OneLine(place, smallStyle(ws.textMuted)),
-              ],
+        child: GestureDetector(
+          behavior: .opaque,
+          onTap: () => threads.choose(index),
+          onSecondaryTap: () => threads.choose(index),
+          child: _InView(
+            active: chosen,
+            child: Container(
+              decoration: roundedBox(chosen ? ws.selected : Colors.transparent),
+              padding: const .all(WsMetrics.space2),
+              child: Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  Row(
+                    spacing: WsMetrics.space3,
+                    children: [
+                      Expanded(
+                        child: OneLine(listed.thread.title, uiStyle(ws.text)),
+                      ),
+                      Text(trailing, style: smallStyle(ws.textFaint)),
+                    ],
+                  ),
+                  OneLine(place, smallStyle(ws.textMuted)),
+                ],
+              ),
             ),
           ),
         ),

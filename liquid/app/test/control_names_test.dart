@@ -189,8 +189,8 @@ void main() {
     expect(row('Plain'), isSemantics(isButton: true, hasTapAction: true));
     expect(row('Held'), isSemantics(isButton: true, isSelected: true));
     expect(
-      row('Off'),
-      isSemantics(isButton: true, hasEnabledState: true, tooltip: 'Not now'),
+      row('Off, Not now'),
+      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
     );
     expect(row('More'), isSemantics(isButton: true, hasExpandedState: true));
     expect(row('Own'), isSemantics(isButton: true, hasTapAction: true));

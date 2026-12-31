@@ -4,6 +4,7 @@ import '../controls.dart' show FloatingPanel;
 import '../menu.dart' show AnchoredMenu;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'key_pastes.dart';
 
 const _noteWidth = 280.0;
@@ -29,8 +30,8 @@ class _NameKeysState() extends State<NameKeys> {
       child: FloatingPanel(
         width: _noteWidth,
         padding: const .all(WsMetrics.space3),
-        child: Semantics(
-          liveRegion: true,
+        child: Told(
+          keyLeftOut,
           child: Text(keyLeftOut, style: smallStyle(context.ws.warning)),
         ),
       ),

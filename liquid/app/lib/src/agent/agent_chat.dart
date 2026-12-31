@@ -18,6 +18,7 @@ import 'arrived_routines.dart';
 import 'card_automations.dart';
 import 'shown_chat.dart';
 import '../owns.dart';
+import '../told.dart';
 
 class const ChatDivider({
   super.key,
@@ -225,11 +226,11 @@ class _OutsideNoticeState() extends State<_OutsideNotice> with Owns {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final change = widget.change;
-    return Semantics(
+    return Told(
+      _changedOutside,
       container: true,
-      liveRegion: true,
       child: _TaskLine(
-        'Change detected for a scheduled task managed outside Liquid',
+        _changedOutside,
         actions: [
           if (widget.hosted case final hosted?
               when !change.undone &&
@@ -487,3 +488,6 @@ class const _TaskLine(
     ),
   );
 }
+
+const _changedOutside =
+    'Change detected for a scheduled task managed outside Liquid';

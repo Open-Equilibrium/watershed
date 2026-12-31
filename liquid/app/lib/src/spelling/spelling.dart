@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../editing/line_field.dart';
@@ -13,6 +12,7 @@ import '../menu.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
+import '../told.dart';
 import '../under_key.dart';
 import 'spelling_menu.dart';
 
@@ -47,10 +47,9 @@ Future<void> announceSpelling(
 ) async {
   final guesses = await checker.guesses(word, language);
   if (context.mounted) {
-    await SemanticsService.sendAnnouncement(
-      View.of(context),
+    announce(
+      context,
       '$word, misspelled, ${guesses.length} suggestion${guesses.length == 1 ? '' : 's'}',
-      Directionality.of(context),
     );
   }
 }
@@ -334,12 +333,7 @@ class SpellingState() extends State<Spelling> {
     if (!mounted || revision != _revision) return;
     hit ??= _hits.firstOrNull;
     if (hit == null) {
-      await SemanticsService.sendAnnouncement(
-        View.of(context),
-        'No misspellings',
-        Directionality.of(context),
-      );
-      return;
+      return announce(context, 'No misspellings');
     }
     final (:range, :language) = hit;
     underKey(revision, now: () => _revision, write: () => _select(range));

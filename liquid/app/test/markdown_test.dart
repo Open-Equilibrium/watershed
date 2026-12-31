@@ -41,6 +41,7 @@ void main() {
 
   testWidgets('Import… in an area opens the imported Page', (tester) async {
     await kit.show(tester, const [TextPart('October')]);
+    final heard = heardAnnouncements();
     final trip = kit.core.file('Trip.md', utf8.encode('From Trip'));
     SourcePlatform.pick = ({bool multiple = false}) async {
       expect(multiple, isTrue, reason: 'files and folders, several at once');
@@ -54,6 +55,7 @@ void main() {
     expectOne(find.text('Imported “Trip.md”.'));
     await tester.tap(find.byKey(const Key('status open')));
     await settle(tester);
+    expect(heard.where((line) => line.contains('Trip.md')), hasLength(1));
     final opened = kit.workspace.open.value!.page;
     expect(kit.workspace.titleOf(opened), 'Trip');
     expect(kit.core.textsOf(opened), ['From Trip']);

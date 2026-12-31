@@ -5,6 +5,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 
 class const DocumentFind({
   super.key,
@@ -51,8 +52,8 @@ class const DocumentFind({
                   decoration: .collapsed(hintText: hint),
                 ),
               ),
-              Semantics(
-                liveRegion: true,
+              Told(
+                label,
                 container: true,
                 child: Text(
                   label,

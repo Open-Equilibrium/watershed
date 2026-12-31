@@ -12,6 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../owns.dart';
+import '../told.dart';
 import 'image_drawing.dart';
 import 'image_marks.dart';
 
@@ -210,6 +211,9 @@ class _ImageViewerState() extends State<ImageViewer> with Owns {
   Widget _bar(ViewedImage shown, int count) {
     final ws = context.ws;
     final drawing = _drawing;
+    final title = count > 1
+        ? '${shown.name} (${_index % count + 1}/$count)'
+        : shown.name;
     return Container(
       padding: const .symmetric(
         horizontal: WsMetrics.space3,
@@ -222,15 +226,7 @@ class _ImageViewerState() extends State<ImageViewer> with Owns {
         children: [
           if (drawing == null) ...[
             Flexible(
-              child: Semantics(
-                liveRegion: true,
-                child: OneLine(
-                  count > 1
-                      ? '${shown.name} (${_index % count + 1}/$count)'
-                      : shown.name,
-                  uiStyle(ws.text),
-                ),
-              ),
+              child: Told(title, child: OneLine(title, uiStyle(ws.text))),
             ),
             if (shown.onDraw != null)
               LiquidIconButton(

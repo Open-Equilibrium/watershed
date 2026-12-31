@@ -6,6 +6,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'thread_asks.dart';
 
 class const ThreadDrop({
@@ -82,8 +83,8 @@ class const _DropOverlay() extends StatelessWidget {
         border: ws.accent.withValues(alpha: 0.6),
         width: 2,
       ),
-      child: Semantics(
-        liveRegion: true,
+      child: Told(
+        _drop,
         child: Container(
           padding: const .symmetric(
             horizontal: WsMetrics.space5,
@@ -99,7 +100,7 @@ class const _DropOverlay() extends StatelessWidget {
             spacing: WsMetrics.space3,
             children: [
               Icon(LucideIcons.paperclip, size: 16, color: ws.accent),
-              Text('Drop files to attach', style: uiStyle(ws.text)),
+              Text(_drop, style: uiStyle(ws.text)),
             ],
           ),
         ),
@@ -107,3 +108,5 @@ class const _DropOverlay() extends StatelessWidget {
     );
   }
 }
+
+const _drop = 'Drop files to attach';
