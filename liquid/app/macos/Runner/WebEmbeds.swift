@@ -245,6 +245,23 @@ final class WebArea: NSView {
 
   override func accessibilityChildren() -> [Any]? { [] }
 
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    guard let embed, let window,
+      (window.firstResponder as? NSView)?.isDescendant(of: embed) == true
+    else { return super.performKeyEquivalent(with: event) }
+    let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+    if flags.contains(.command), NSApp.mainMenu?.performKeyEquivalent(with: event) == true {
+      return true
+    }
+    let tabs = event.keyCode == 48 && flags.subtracting(.shift) == .control
+    if tabs || (flags == .command && event.charactersIgnoringModifiers == "k") {
+      embed.handBack()
+      window.firstResponder?.keyDown(with: event)
+      return true
+    }
+    return super.performKeyEquivalent(with: event)
+  }
+
   override func keyDown(with event: NSEvent) {
     guard event.keyCode == escape, let embed else { return super.keyDown(with: event) }
     embed.leave()

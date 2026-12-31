@@ -110,11 +110,12 @@ static std::vector<GtkWidget*> windows(GtkWidget* parent) {
   return result;
 }
 
-static void escape(WebKitWebView* page) {
+static void key(WebKitWebView* page, guint value, guint state = 0) {
   auto widget = GTK_WIDGET(page);
   auto event = gdk_event_new(GDK_KEY_PRESS);
   event->key.window = GDK_WINDOW(g_object_ref(gtk_widget_get_window(widget)));
-  event->key.keyval = GDK_KEY_Escape;
+  event->key.keyval = value;
+  event->key.state = state;
   event->key.hardware_keycode = 9;
   auto seat = gdk_display_get_default_seat(gtk_widget_get_display(widget));
   gdk_event_set_device(event, gdk_seat_get_keyboard(seat));
@@ -243,9 +244,31 @@ int main(int argc, char** argv) {
   gtk_widget_set_can_focus(GTK_WIDGET(page), TRUE);
   gtk_widget_grab_focus(GTK_WIDGET(page));
   WAIT(saw("entered "));
-  escape(page);
+  guint received = 0;
+  g_signal_connect(web.flutter, "key-press-event",
+                   G_CALLBACK(+[](GtkWidget*, GdkEventKey* event, guint* received) -> gboolean {
+                     *received = event->keyval;
+                     return TRUE;
+                   }),
+                   &received);
+  key(page, GDK_KEY_c, GDK_CONTROL_MASK);
+  g_assert(gtk_widget_has_focus(GTK_WIDGET(page)) && !received);
+  for (guint value : {GDK_KEY_q, GDK_KEY_w, GDK_KEY_k, GDK_KEY_t, GDK_KEY_Tab, GDK_KEY_ISO_Left_Tab,
+                      GDK_KEY_Page_Down, GDK_KEY_Page_Up, GDK_KEY_F11}) {
+    gtk_widget_set_can_focus(GTK_WIDGET(page), TRUE);
+    gtk_widget_grab_focus(GTK_WIDGET(page));
+    guint state = value == GDK_KEY_F11 ? 0 : GDK_CONTROL_MASK;
+    if (value == GDK_KEY_ISO_Left_Tab) state |= GDK_SHIFT_MASK;
+    key(page, value, state);
+    g_assert_cmpuint(received, ==, value);
+    g_assert(gtk_widget_has_focus(web.flutter));
+  }
+  gtk_widget_set_can_focus(GTK_WIDGET(page), TRUE);
+  gtk_widget_grab_focus(GTK_WIDGET(page));
+  events.clear();
+  key(page, GDK_KEY_Escape);
   WAIT(!g_strcmp0(webkit_web_view_get_title(page), "Escape"));
   g_assert(gtk_widget_has_focus(GTK_WIDGET(page)));
-  escape(page);
+  key(page, GDK_KEY_Escape);
   WAIT(saw("left ") && !gtk_widget_has_focus(GTK_WIDGET(page)));
 }

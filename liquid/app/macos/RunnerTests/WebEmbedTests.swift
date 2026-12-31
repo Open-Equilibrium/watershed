@@ -407,12 +407,34 @@ final class WebEmbedTests: XCTestCase {
     let window = MainFlutterWindow(
       contentRect: embed.frame, styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
+    final class Receiver: NSView {
+      override var acceptsFirstResponder: Bool { true }
+      var received: [UInt16] = []
+      override func keyDown(with event: NSEvent) { received.append(event.keyCode) }
+    }
+    let receiver = Receiver(frame: embed.frame)
+    window.contentView = receiver
     let area = WebArea(embed)
-    window.contentView = area
+    receiver.addSubview(area)
     window.makeKeyAndOrderFront(nil)
     defer { window.close() }
     XCTAssertEqual(area.accessibilityChildren()?.count, 0)
     XCTAssertTrue(window.accessibilityChildren()?.contains { $0 as? WebEmbed == embed } == true)
+    let keys: [(String, UInt16, NSEvent.ModifierFlags)] = [
+      ("k", 40, .command), ("\t", 48, .control), ("\u{19}", 48, [.control, .shift]),
+    ]
+    for (text, code, flags) in keys {
+      call("focus", ["id": Int64(1)])
+      let event = try XCTUnwrap(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: flags,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false,
+          keyCode: code))
+      XCTAssertTrue(window.performKeyEquivalent(with: event))
+      XCTAssertTrue(window.firstResponder === receiver)
+    }
+    XCTAssertEqual(receiver.received, [40, 48, 48])
     call("focus", ["id": Int64(1)])
     let escape = { (after: TimeInterval) in
       let key = NSEvent.keyEvent(

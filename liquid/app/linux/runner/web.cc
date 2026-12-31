@@ -18,6 +18,17 @@ bool sandbox() {
          g_spawn_check_wait_status(status, nullptr);
 }
 
+bool window_key(GdkEventKey* key) {
+  auto modifiers = key->state & gtk_accelerator_get_default_mod_mask();
+  auto value = gdk_keyval_to_lower(key->keyval);
+  if (!modifiers) return value == GDK_KEY_F11;
+  if (modifiers == (GDK_CONTROL_MASK | GDK_SHIFT_MASK))
+    return value == GDK_KEY_ISO_Left_Tab || value == GDK_KEY_Tab || value == GDK_KEY_t;
+  return modifiers == GDK_CONTROL_MASK &&
+         (value == GDK_KEY_q || value == GDK_KEY_w || value == GDK_KEY_k || value == GDK_KEY_t ||
+          value == GDK_KEY_Tab || value == GDK_KEY_Page_Down || value == GDK_KEY_Page_Up);
+}
+
 struct Page {
   Web& web;
   int64_t id;
@@ -245,6 +256,11 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
                      this);
     g_signal_connect(view, "key-press-event",
                      G_CALLBACK(+[](GtkWidget*, GdkEventKey* key, Page* p) -> gboolean {
+                       if (window_key(key)) {
+                         gtk_widget_grab_focus(p->web.flutter);
+                         gtk_widget_event(p->web.flutter, reinterpret_cast<GdkEvent*>(key));
+                         return TRUE;
+                       }
                        if (key->keyval != GDK_KEY_Escape) return FALSE;
                        auto now = g_get_monotonic_time();
                        if (p->escape && now - p->escape < G_TIME_SPAN_SECOND) {
