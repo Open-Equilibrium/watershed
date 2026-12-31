@@ -10,4 +10,6 @@ Release 1 requires native execution and verification per product and capability.
 
 Linux needs a systemd user manager for Meta-Harness and administrator-enabled lingering after logout. Liquid needs a Secret Service provider such as GNOME Keyring or KWallet. Linux ARM64 and Meta-Harness on Windows ARM64 follow Release 1. No Intel Mac, earlier Windows or Liquid web client support.
 
+Build one solution for every system by default. Use a system's own technology only where people gain from it: web pages (its vendor's security updates), key storage, the spelling checker, notifications, background services and installation. Then one shared interface holds everything except a thin connection per system (ADR-0471).
+
 Develop on native Linux x86_64 or macOS ARM64. CI can supply the other OS. Compilation, shared-kernel containers, portable tests or results from other distributions or OS versions cannot establish runtime support.
