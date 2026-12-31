@@ -13,7 +13,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'import_files.dart';
 import 'lookup.dart';
-import 'moved_rows.dart' show staysBehindText;
+import 'moved_rows.dart' show filesOverwrittenLater, staysBehindText;
 import 'page_icon.dart';
 import 'page_delete.dart';
 import 'page_template.dart';
@@ -146,7 +146,8 @@ class _TablePageState() extends State<TablePage> with Owns {
           'rows, their Pages and the values only they still hold, leave '
           'this device for good. History keeps its entries without their content, and none '
           'of them can be reverted afterwards. '
-          'Existing dates will no longer start Automations.$stays',
+          'Existing dates will no longer start Automations.$stays\n\n'
+          '$filesOverwrittenLater',
     );
     if (!confirmed || !mounted) return;
     await widget.state.purge('the earlier versions', table: widget.table);

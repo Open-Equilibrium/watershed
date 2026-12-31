@@ -379,7 +379,8 @@ Future<bool> deleteEarlierVersions(
             'only they still hold, such as deleted text, leave this device '
             'for good. History keeps its entries without their content, and '
             'none of them can be reverted afterwards. Tables it shows keep '
-            'their own versions; delete those in their menu.',
+            'their own versions; delete those in their menu.\n\n'
+            '$filesOverwrittenLater',
             style: DangerDialog.text(context),
           ),
         ],
