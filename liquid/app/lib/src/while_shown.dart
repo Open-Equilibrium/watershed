@@ -1,4 +1,65 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+
+import 'theme/seam_lights.dart';
+
+mixin OnScreen<T extends StatefulWidget> on State<T> {
+  static final _watching = <OnScreen<StatefulWidget>>{};
+  static AppLifecycleListener? _window;
+
+  static void _check(Duration _) {
+    if (_watching.isEmpty) {
+      _window?.dispose();
+      _window = null;
+      return;
+    }
+    final sights = Sights();
+    for (final place in _watching) {
+      final box = place.context.findRenderObject();
+      place._show(
+        WidgetsBinding.instance.framesEnabled &&
+            switch (box) {
+              RenderBox() => sights.shows(box, minimum: 1),
+              RenderSliver() => box.geometry?.visible ?? false,
+              _ => false,
+            },
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_check);
+  }
+
+  bool? _shown;
+  void showing(bool shown);
+
+  void _show(bool value) {
+    if (value != _shown) showing(_shown = value);
+  }
+
+  void watch(bool active) {
+    if (active &&
+        Visibility.of(context) &&
+        TickerMode.valuesOf(context).enabled) {
+      if (_watching.add(this) && _window == null) {
+        _window = AppLifecycleListener(
+          onHide: () {
+            for (final place in _watching) {
+              place._show(false);
+            }
+          },
+        );
+        WidgetsBinding.instance.addPostFrameCallback(_check);
+      }
+    } else if (_watching.remove(this)) {
+      _show(false);
+    }
+  }
+
+  @override
+  void dispose() {
+    watch(false);
+    super.dispose();
+  }
+}
 
 class const WhileShown({
   super.key,

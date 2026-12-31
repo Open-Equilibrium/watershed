@@ -1,8 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/chat_table.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
@@ -22,6 +25,31 @@ void main() {
     final write = writeClipboard;
     writeClipboard = (text) async => copied.add(text);
     addTearDown(() => writeClipboard = write);
+  });
+
+  testWidgets('a hidden reply catches up without drawing each piece', (
+    tester,
+  ) async {
+    final state = SessionState(null);
+    addTearDown(state.dispose);
+    final reply = ItemView(id: 1, kind: .assistantMessage, turn: 1);
+    Future<void> show(int index) => pumpApp(
+      tester,
+      Material(
+        child: IndexedStack(
+          index: index,
+          children: [
+            ItemTile(item: reply, state: state),
+            const SizedBox(),
+          ],
+        ),
+      ),
+    );
+    await show(1);
+    reply.text.value = 'Further information';
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await show(0);
+    expectOne(find.text(reply.text.value, findRichText: true));
   });
 
   Future<ChatBench> show(

@@ -424,15 +424,7 @@ class const _RepositoryOption({
                       ],
                     ),
                   ),
-                  if (busy)
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: ws.textMuted,
-                      ),
-                    ),
+                  if (busy) BusySign(color: ws.textMuted, strokeWidth: 2),
                 ],
               ),
             ),

@@ -15,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'commit_dialog.dart';
 import 'publish_dialog.dart';
 import 'session_card_rows.dart';
+import 'ticking.dart';
 
 class const GitActionsControl({super.key, required final SessionState state})
     extends StatelessWidget {
@@ -49,16 +50,12 @@ class const _Progress({required final GitRunning running})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _StatusRow(
-    leading: const SizedBox.square(
-      dimension: 14,
-      child: CircularProgressIndicator(strokeWidth: 1.5),
-    ),
+    leading: const BusySign(),
     title: running.label,
     description: running.output,
     tooltip: running.output,
-    trailing: StreamBuilder<int>(
-      stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
-      builder: (context, _) => Text(
+    trailing: Ticking(
+      builder: (context) => Text(
         elapsed(DateTime.now().difference(running.since)),
         style: smallStyle(context.ws.textFaint).tabular,
       ),

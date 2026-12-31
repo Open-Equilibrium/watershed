@@ -390,7 +390,8 @@ class AgentAskCardState()
         mainAxisSize: .min,
         spacing: WsMetrics.space3,
         children: [
-          if (_busy) SpinningIcon(LucideIcons.loader, color: ws.textMuted),
+          if (_busy)
+            BusySign(child: SmallIcon(LucideIcons.loader, ws.textMuted)),
           Flexible(
             child: AddressedText(
               text,

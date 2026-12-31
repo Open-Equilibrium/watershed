@@ -140,6 +140,8 @@ class const WorkingRow({
   };
 
   Widget _working() => Ticking(
+    active:
+        awaiting == null && phase != .preparingWorktree && startedMs != null,
     builder: (context) {
       final label = awaiting ?? _label();
       final count = agents;

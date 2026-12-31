@@ -358,13 +358,7 @@ class _ProviderUpdatePillState() extends State<ProviderUpdatePill> {
                     spacing: sideInset,
                     children: [
                       icon == null
-                          ? SizedBox.square(
-                              dimension: WsMetrics.iconSm,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 1.5,
-                                color: color,
-                              ),
-                            )
+                          ? BusySign(color: color)
                           : SmallIcon(icon, color),
                       Expanded(
                         child: Text(notice.title, style: smallStyle(color)),

@@ -118,10 +118,7 @@ class const PullRequestLookupField({
         Row(
           spacing: WsMetrics.space3,
           children: [
-            const SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator(strokeWidth: 1.5),
-            ),
+            const BusySign(),
             Text(
               'Resolving ${lookup.singular}…',
               style: DangerDialog.text(context),

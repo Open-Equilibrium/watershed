@@ -79,7 +79,7 @@ class SeamLights({
 
   void _lightInView() {
     _waiting.removeWhere((place) => _isSeen(place.change));
-    final sights = _Sights();
+    final sights = Sights();
     final found = [
       for (final place in _waiting)
         if (sights.shows(place.box)) place,
@@ -168,7 +168,7 @@ class SeamRun() extends ChangeNotifier implements ValueListenable<double> {
 
 typedef _Sight = ({Matrix4 toView, Rect clip});
 
-class _Sights() {
+class Sights() {
   final _known = <RenderObject, _Sight?>{};
 
   _Sight? _of(RenderObject child) {
@@ -194,7 +194,7 @@ class _Sights() {
     return (toView: toView, clip: clip);
   }
 
-  bool shows(RenderBox? box) {
+  bool shows(RenderBox? box, {double minimum = _enoughInView}) {
     if (box == null || !box.attached || !box.hasSize) return false;
     final sight = _of(box);
     if (sight == null) return false;
@@ -202,7 +202,7 @@ class _Sights() {
       sight.toView,
       Offset.zero & box.size,
     ).intersect(sight.clip);
-    return shown.width >= math.min(box.size.width, _enoughInView) &&
-        shown.height >= math.min(box.size.height, _enoughInView);
+    return shown.width >= math.min(box.size.width, minimum) &&
+        shown.height >= math.min(box.size.height, minimum);
   }
 }

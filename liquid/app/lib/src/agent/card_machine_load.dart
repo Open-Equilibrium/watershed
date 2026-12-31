@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../format.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
+import '../while_shown.dart';
 import 'fill_bar.dart';
 import 'session_card_rows.dart';
 import 'session_card_statistics.dart';
@@ -20,26 +21,21 @@ class const MachineLoadSection({
   State<MachineLoadSection> createState() => _MachineLoadSectionState();
 }
 
-class _MachineLoadSectionState() extends State<MachineLoadSection> {
+class _MachineLoadSectionState()
+    extends State<MachineLoadSection>
+    with OnScreen<MachineLoadSection> {
   HostResources? _load;
   Timer? _timer;
   bool _reading = false;
   bool _failing = false;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-    _timer = Timer.periodic(
-      MachineLoadSection.every,
-      (_) => unawaited(_read()),
-    );
-  }
-
-  @override
-  void dispose() {
+  void showing(bool shown) {
     _timer?.cancel();
-    super.dispose();
+    _timer = shown
+        ? Timer.periodic(MachineLoadSection.every, (_) => unawaited(_read()))
+        : null;
+    if (shown) unawaited(_read());
   }
 
   Future<void> _read() async {
@@ -49,7 +45,8 @@ class _MachineLoadSectionState() extends State<MachineLoadSection> {
     try {
       final load = await session.hostResources();
       _failing = false;
-      if (mounted) setState(() => _load = load);
+      if (!mounted || _timer == null || load == _load) return;
+      setState(() => _load = load);
     } on Object catch (error) {
       if (!_failing) {
         _failing = true;
@@ -65,6 +62,7 @@ class _MachineLoadSectionState() extends State<MachineLoadSection> {
 
   @override
   Widget build(BuildContext context) {
+    watch(true);
     final load = _load;
     if (load == null) return const SizedBox.shrink();
     final cpu = load.cpuUtilization;

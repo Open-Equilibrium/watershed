@@ -219,7 +219,8 @@ class CssViewState()
   var _shown = false;
   var _inView = true;
   var _surfaced = true;
-  bool get _visible => _surfaced && _inView;
+  bool get _visible =>
+      _surfaced && _inView && WidgetsBinding.instance.framesEnabled;
   final _pendingFrames = <int>{};
   final _drawnAt = <int, double>{};
   ScrollPosition? _page;
@@ -228,7 +229,7 @@ class CssViewState()
   @override
   void initState() {
     super.initState();
-    if (widget.app.recent != null) WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addObserver(this);
     scene.full = widget.full;
     widget.app
       ..onFrame = _frame
@@ -551,6 +552,9 @@ class CssViewState()
     _showing();
     _settle();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _showing();
 
   void _showing() {
     _timers.paused = !_visible;
