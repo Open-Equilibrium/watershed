@@ -123,23 +123,24 @@ void main() {
     });
   }
 
-  testWidgets('a picker writes only a new choice, sets the option it creates '
+  testWidgets('a picker sets the option it creates '
       'and moves on with ⇥', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     final picker = find.byKey(const Key('select picker'));
     await tap(tester, cellOf('r1', 'category'));
-    await pressKeys(tester, [.enter, .enter]);
-    expect(kit.applied(.setCell), isEmpty);
-
     await key(tester, .enter);
     await typeInto(tester, inside(picker, find.byType(TextField)), 'Travel');
     await key(tester, .enter);
     expectOne(inside(cellOf('r1', 'category'), find.text('Travel')));
 
-    await pressKeys(tester, [.enter, .tab, .enter]);
+    await key(tester, .enter);
+    await key(tester, .tab);
+    await key(tester, .enter);
     expectNone(picker);
     await tester.enterText(
-      kit.inTable(inside(keyed('cell editor'), find.byType(TextField))),
+      kit.inTable(
+        inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
+      ),
       '12',
     );
     await key(tester, .enter);

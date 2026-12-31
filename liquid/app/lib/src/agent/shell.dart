@@ -296,6 +296,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     },
     onHide: _dropPendingPlacements,
     onExitRequested: () async {
+      if (!(await widget.workspace?.mayClose(_quit) ?? true)) return .cancel;
       if (await _editsUnsaved()) return .cancel;
       await widget.state?.dispose();
       await widget.workspace?.drain();
@@ -303,6 +304,9 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       return .exit;
     },
   );
+
+  static void _quit() =>
+      unawaited(ServicesBinding.instance.exitApplication(.cancelable));
 
   Set<UnsavedFile> _toldUnsaved = const {};
 

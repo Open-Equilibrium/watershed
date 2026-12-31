@@ -31937,6 +31937,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
             <Option<crate::api::workspace::BridgeDeletion>>::sse_decode(deserializer);
         let mut var_library_ =
             <Vec<crate::api::workspace::BridgePlacement>>::sse_decode(deserializer);
+        let mut var_revision = <i64>::sse_decode(deserializer);
         let mut var_formulas =
             <Vec<crate::api::database::BridgeComputed>>::sse_decode(deserializer);
         let mut var_areas = <Vec<crate::api::workspace::BridgeArea>>::sse_decode(deserializer);
@@ -32003,6 +32004,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
         return crate::api::workspace::BridgeAnswer {
             deletion: var_deletion,
             library: var_library_,
+            revision: var_revision,
             formulas: var_formulas,
             areas: var_areas,
             pages: var_pages,
@@ -32211,6 +32213,7 @@ impl SseDecode for crate::api::workspace::BridgeApplied {
         let mut var_role = <Option<String>>::sse_decode(deserializer);
         let mut var_comment = <Option<String>>::sse_decode(deserializer);
         let mut var_ran = <Vec<crate::api::automation::BridgeRan>>::sse_decode(deserializer);
+        let mut var_revision = <i64>::sse_decode(deserializer);
         return crate::api::workspace::BridgeApplied {
             action: var_action,
             area: var_area,
@@ -32229,6 +32232,7 @@ impl SseDecode for crate::api::workspace::BridgeApplied {
             role: var_role,
             comment: var_comment,
             ran: var_ran,
+            revision: var_revision,
         };
     }
 }
@@ -54712,6 +54716,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAnswer {
         [
             self.deletion.into_into_dart().into_dart(),
             self.library.into_into_dart().into_dart(),
+            self.revision.into_into_dart().into_dart(),
             self.formulas.into_into_dart().into_dart(),
             self.areas.into_into_dart().into_dart(),
             self.pages.into_into_dart().into_dart(),
@@ -54997,6 +55002,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeApplied {
             self.role.into_into_dart().into_dart(),
             self.comment.into_into_dart().into_dart(),
             self.ran.into_into_dart().into_dart(),
+            self.revision.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -71758,6 +71764,7 @@ impl SseEncode for crate::api::workspace::BridgeAnswer {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<crate::api::workspace::BridgeDeletion>>::sse_encode(self.deletion, serializer);
         <Vec<crate::api::workspace::BridgePlacement>>::sse_encode(self.library, serializer);
+        <i64>::sse_encode(self.revision, serializer);
         <Vec<crate::api::database::BridgeComputed>>::sse_encode(self.formulas, serializer);
         <Vec<crate::api::workspace::BridgeArea>>::sse_encode(self.areas, serializer);
         <Vec<crate::api::workspace::BridgePage>>::sse_encode(self.pages, serializer);
@@ -71927,6 +71934,7 @@ impl SseEncode for crate::api::workspace::BridgeApplied {
         <Option<String>>::sse_encode(self.role, serializer);
         <Option<String>>::sse_encode(self.comment, serializer);
         <Vec<crate::api::automation::BridgeRan>>::sse_encode(self.ran, serializer);
+        <i64>::sse_encode(self.revision, serializer);
     }
 }
 

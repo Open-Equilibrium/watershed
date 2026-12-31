@@ -226,17 +226,20 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     BridgeAutomationSetup Function(BridgeAutomationSetup now) change, {
     VoidCallback? refused,
   }) {
+    final (state, automation) = (_state, widget.automation);
     _pending
         .edit(
           change,
-          (next) => _state.apply(
-            mutation(
-              .setAutomation,
-              automation: widget.automation,
-              automationSetup: next,
-            ),
-            shouldReport: unreported,
-          ),
+          (next) =>
+              () => state.apply(
+                mutation(
+                  .setAutomation,
+                  automation: automation,
+                  automationSetup: next,
+                ),
+                inTurn: true,
+                shouldReport: unreported,
+              ),
         )
         .onError((Object _, _) => refused?.call())
         .whenComplete(() {

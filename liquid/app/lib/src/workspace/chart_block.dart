@@ -234,10 +234,9 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
   void _set(ChartEdit edit) {
     final saved = _pending.edit(
       edit,
-      (next) => widget.views.write(
+      (next) => widget.views.writing(
         mutation(.setChart, page: _page, block: _block, chart: next),
         [_block],
-        shouldReport: unreported,
       ),
     );
     void show() => mounted ? setState(() {}) : null;

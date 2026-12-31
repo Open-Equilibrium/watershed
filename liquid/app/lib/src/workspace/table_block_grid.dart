@@ -647,6 +647,12 @@ extension _TableBlockGrid on _TableBlockState {
                     final range = _range.range;
                     final look = (
                       row,
+                      row == null
+                          ? null
+                          : _state.pendingValues.on(
+                              row.table ?? _block,
+                              row.id,
+                            ),
                       key,
                       width,
                       picked,
@@ -791,14 +797,23 @@ extension _TableBlockGrid on _TableBlockState {
                                       data: data.of(row),
                                       row: row,
                                       field: field,
-                                      value: cellOf(row, field.id),
-                                      uploading: _cells.uploadsOf(
-                                        rowKey(row),
+                                      value: data.of(row).shown(row, field.id),
+                                      uploading: _state.pendingValues.uploads(
+                                        row.table ?? _block,
+                                        row.id,
                                         field.id,
                                       ),
                                     ),
                             );
-                            if (index != titleAt || row == null) return shown;
+                            if (row == null) return shown;
+                            final marked = unsavedMarked(
+                              _state,
+                              row.table ?? _block,
+                              row.id,
+                              field.id,
+                              shown,
+                            );
+                            if (index != titleAt) return marked;
                             return RowTitle(
                               page: row.page,
                               comments: row.comments.toInt(),
@@ -807,7 +822,7 @@ extension _TableBlockGrid on _TableBlockState {
                                       _cells.selected == (rowIndex, titleAt)
                                   ? () => _openRow(key!)
                                   : null,
-                              child: shown,
+                              child: marked,
                             );
                           },
                         ),

@@ -89,6 +89,7 @@ class BridgeAgentGrant {
 class BridgeAnswer {
   final BridgeDeletion? deletion;
   final List<BridgePlacement> library_;
+  final int revision;
   final List<BridgeComputed> formulas;
   final List<BridgeArea> areas;
   final List<BridgePage> pages;
@@ -140,6 +141,7 @@ class BridgeAnswer {
   const BridgeAnswer({
     this.deletion,
     this.library_ = const [],
+    required this.revision,
     required this.formulas,
     required this.areas,
     required this.pages,
@@ -193,6 +195,7 @@ class BridgeAnswer {
   int get hashCode =>
       deletion.hashCode ^
       library_.hashCode ^
+      revision.hashCode ^
       formulas.hashCode ^
       areas.hashCode ^
       pages.hashCode ^
@@ -248,6 +251,7 @@ class BridgeAnswer {
           runtimeType == other.runtimeType &&
           deletion == other.deletion &&
           library_ == other.library_ &&
+          revision == other.revision &&
           formulas == other.formulas &&
           areas == other.areas &&
           pages == other.pages &&
@@ -508,6 +512,7 @@ class BridgeApplied {
   final String? role;
   final String? comment;
   final List<BridgeRan> ran;
+  final int revision;
 
   const BridgeApplied({
     required this.action,
@@ -527,6 +532,7 @@ class BridgeApplied {
     this.role,
     this.comment,
     required this.ran,
+    required this.revision,
   });
 
   @override
@@ -547,7 +553,8 @@ class BridgeApplied {
       automation.hashCode ^
       role.hashCode ^
       comment.hashCode ^
-      ran.hashCode;
+      ran.hashCode ^
+      revision.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -570,7 +577,8 @@ class BridgeApplied {
           automation == other.automation &&
           role == other.role &&
           comment == other.comment &&
-          ran == other.ran;
+          ran == other.ran &&
+          revision == other.revision;
 }
 
 class BridgeArea {

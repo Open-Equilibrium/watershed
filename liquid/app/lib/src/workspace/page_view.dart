@@ -66,6 +66,7 @@ import 'workspace_state.dart';
 typedef RowOnPage = ({
   bool written,
   Widget Function(BuildContext context, Widget title) titled,
+  String? Function() unread,
   Widget Function(BuildContext context, VoidCallback intoText) fields,
   Widget? Function(BuildContext context, PageViews views) start,
 });
@@ -163,6 +164,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
 
   String? get _known =>
       _tree.value.byId(widget.open.page)?.title ??
+      widget.row?.unread() ??
       widget.state.rowPages[widget.open.page]?.title;
 
   String get _stored => _known ?? '';

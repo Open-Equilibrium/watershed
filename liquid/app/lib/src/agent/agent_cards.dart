@@ -287,9 +287,12 @@ class AgentCards({
     var settled = true;
     final failure = await _try(what, () async {
       settled =
-          await workspace.workspace.approve(
-            proposal: proposal.id,
-            told: proposal.loss?.mark,
+          await workspace.direct(
+            (workspace) => workspace.approve(
+              proposal: proposal.id,
+              told: proposal.loss?.mark,
+            ),
+            (_) => null,
           ) !=
           null;
       if (settled) _decided(proposal, allowed: true);

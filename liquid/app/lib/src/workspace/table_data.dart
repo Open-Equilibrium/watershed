@@ -5,11 +5,12 @@ import '../rust/api/database.dart';
 import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
+import '../text.dart';
+import 'ai_value.dart' show markOn;
 import 'cell_values.dart';
 import 'field_panel.dart' show ShownKind;
 import 'lookup.dart';
 import 'page_views.dart';
-import 'pending_setup.dart';
 import 'region.dart';
 import 'workspace_state.dart';
 
@@ -38,10 +39,12 @@ class const TableWriter(final PageViews views, final String block) {
     bool on = false,
     List<BridgeFieldCell> cells = const [],
     BridgeRegroup? sub,
+    int at = 0,
   }) => mutation(
     kind,
     page: views.page,
     block: block,
+    at: at,
     row: row,
     field: field,
     cell: cell,
@@ -60,35 +63,67 @@ class const TableWriter(final PageViews views, final String block) {
     sub: sub,
   );
 
-  Future<BridgeApplied> write(BridgeMutation change) =>
-      views.write(change, const []);
+  Future<BridgeApplied> write(BridgeMutation change, {bool inTurn = false}) =>
+      views.write(change, const [], inTurn: inTurn);
 
   Future<BridgeApplied> ask(BridgeMutation change) =>
       views.write(change, const [], shouldReport: unreported);
 
-  Future<BridgeApplied> setCell(String row, String field, BridgeCell cell) =>
-      write(change(.setCell, row: row, field: field, cell: cell));
+  Future<void> _pending(
+    String row,
+    String field,
+    BridgeCell? cell,
+    Future<BridgeApplied?> Function() write, {
+    bool whole = true,
+  }) => views.state.pendingValues.add(
+    (table: block, row: row),
+    field,
+    cell,
+    write,
+    whole: whole,
+  );
 
-  Future<String> addOption(BridgeField field, String name) async {
-    final added = await write(
-      change(.addOption, field: field.id, text: name, color: nextColor(field)),
+  Future<BridgeApplied?> setCell(
+    String row,
+    String field,
+    BridgeCell cell,
+  ) async {
+    BridgeApplied? applied;
+    await _pending(
+      row,
+      field,
+      cell.kind == .empty ? null : cell,
+      () async => applied = await write(
+        change(.setCell, row: row, field: field, cell: cell),
+        inTurn: true,
+      ),
     );
-    return added.option!;
+    return applied;
   }
 
-  Future<void> changeValues(
+  Future<void> changeCell(
     String row,
-    String field, {
-    List<String> add = const [],
-    List<String> remove = const [],
-  }) => write(
-    change(
-      .changeValues,
-      row: row,
-      field: field,
-      cell: optionsValue(add),
-      from: optionsValue(remove),
+    String field,
+    BridgeCell? shown, {
+    BridgeCell add = emptyValue,
+    BridgeCell remove = emptyValue,
+    int equalBefore = 0,
+  }) => _pending(
+    row,
+    field,
+    shown,
+    () => write(
+      change(
+        .changeValues,
+        row: row,
+        field: field,
+        cell: add,
+        from: remove,
+        at: equalBefore,
+      ),
+      inTurn: true,
     ),
+    whole: false,
   );
 
   Future<void> open(BridgeRow row, {bool aside = false, bool write = false}) {
@@ -101,24 +136,33 @@ class const TableWriter(final PageViews views, final String block) {
     );
   }
 
-  Future<void> linkHere(String row, List<BridgeFilter> filters) async {
+  Future<String> addRow(
+    BridgeMutation add, {
+    Map<String, BridgeCell> cells = const {},
+    List<BridgeFilter> filters = const [],
+  }) => views.state.turn(() async {
+    final row = (await write(add, inTurn: true)).row!;
     final here = views.state.rowPages[views.page]?.row;
-    if (here == null) return;
-    for (final filter in filters) {
-      if (filter.matches != .thisRow) continue;
-      await write(
-        change(.linkRow, row: row, field: filter.field, link: here, on: true),
-      );
-    }
-  }
-
-  Future<String?> addRow(Map<String, BridgeCell> cells) async {
-    final added = await write(change(.addRow, last: true));
-    for (final MapEntry(key: field, value: cell) in cells.entries) {
-      await setCell(added.row!, field, cell);
-    }
-    return added.row;
-  }
+    try {
+      for (final change in [
+        for (final MapEntry(key: field, value: cell) in cells.entries)
+          this.change(.setCell, row: row, field: field, cell: cell),
+        if (here != null)
+          for (final BridgeFilter(:field, :matches) in filters)
+            if (matches == .thisRow)
+              this.change(
+                .linkRow,
+                row: row,
+                field: field,
+                link: here,
+                on: true,
+              ),
+      ]) {
+        await write(change, inTurn: true);
+      }
+    } on Object catch (_) {}
+    return row;
+  });
 }
 
 BridgeRegroup? regrouped(Regrouping? change) => change == null
@@ -234,11 +278,14 @@ class TableData(
 
   Future<void> move(
     BridgeRow row, {
-    required BridgeRow? after,
+    required Future<BridgeRow?>? after,
     List<Regrouping> changes = const [],
   }) async {
     final own = ownChanges(row, changes);
-    if (own != null) await write(moving(row, after, own));
+    if (own == null) return;
+    await views.state.turn(
+      () async => write(moving(row, await after, own), inTurn: true),
+    );
   }
 
   BridgeMutation moving(
@@ -258,14 +305,110 @@ class TableData(
   Map<String, BridgeOption> optionsIn(BridgeRow row, BridgeField column) =>
       of(row).options;
 
+  String shownDay(BridgeCell? cell) =>
+      dateText(cell?.text ?? '', dayFormat, editing: true);
+
+  String? enterDay(
+    BridgeRow row,
+    BridgeField field,
+    EntryText entry, {
+    bool confirm = false,
+    required void Function(String typed) onFound,
+  }) {
+    final typed = entry.text.trim();
+    final held = shown(row, field.id);
+    final empty = typed.isEmpty && held == null;
+    if (!entry.edited &&
+        !(confirm && typed.isNotEmpty) &&
+        !(empty && markOn(row, field.id) != null)) {
+      return null;
+    }
+    final day = typedValue(.date, typed, numbers, days, held: held?.text);
+    if (day == null && !field.found) return misfit(.date, typed);
+    entry.edited = false;
+    day == null ? onFound(typed) : setCell(row.id, field.id, day).ignore();
+    return null;
+  }
+
   Future<BridgeAnswer> read(BridgeQuery query) => views.state.read(query);
 
-  PendingSetup<BridgeCell?> cell(BridgeRow row, String field) => PendingSetup(
-    views.state,
-    'cell/$block/${row.id}/$field',
-    cellOf(row, field),
-    row,
-  );
+  BridgeCell? shown(BridgeRow row, String field) =>
+      views.state.pendingValues.shown(block, row, field);
+
+  void choose(
+    BridgeRow row,
+    BridgeField field,
+    String option, {
+    required bool on,
+  }) {
+    final held = {...heldValues(shown(row, field.id)), option};
+    if (!on) held.remove(option);
+    final known = [
+      for (final kept in field.options)
+        if (held.remove(kept.id)) kept.id,
+    ];
+    changeCell(
+      row.id,
+      field.id,
+      known.isEmpty && held.isEmpty ? null : optionsValue([...known, ...held]),
+      add: on ? optionsValue([option]) : emptyValue,
+      remove: on ? emptyValue : optionsValue([option]),
+    ).ignore();
+  }
+
+  void chooseNew(BridgeRow row, BridgeField field, String name) {
+    String? option;
+    final add = change(
+      .addOption,
+      field: field.id,
+      text: name,
+      color: nextColor(field),
+    );
+    _pending(row.id, field.id, shown(row, field.id), () async {
+      final chosen = option ??= (await write(add, inTurn: true)).option!;
+      return write(
+        field.several
+            ? change(
+                .changeValues,
+                row: row.id,
+                field: field.id,
+                cell: optionsValue([chosen]),
+                from: emptyValue,
+              )
+            : change(
+                .setCell,
+                row: row.id,
+                field: field.id,
+                cell: textValue(.select, chosen),
+              ),
+        inTurn: true,
+      );
+    }, whole: !field.several).ignore();
+  }
+
+  void link(
+    BridgeRow row,
+    BridgeField field,
+    BridgeLinkedRow link, {
+    required bool on,
+  }) {
+    final now = shown(row, field.id);
+    _pending(
+      row.id,
+      field.id,
+      linksValue([
+        if (field.several || !on)
+          for (final held in now?.links ?? const <BridgeLinkedRow>[])
+            if (on || held.id != link.id) held,
+        if (on && !(field.several && heldValues(now).contains(link.id))) link,
+      ]),
+      () => write(
+        change(.linkRow, row: row.id, field: field.id, link: link.id, on: on),
+        inTurn: true,
+      ),
+      whole: !field.several,
+    ).ignore();
+  }
 
   Future<BridgeApplied> convert(
     String field,
@@ -295,8 +438,13 @@ class TableData(
     region: regionOf(numbers, days),
   );
 
-  Future<BridgeTyped> typeFound(String row, String field, String text) =>
-      views.state.direct(
+  Future<BridgeTyped?> typeFound(String row, String field, String text) async {
+    BridgeTyped? typed;
+    await _pending(
+      row,
+      field,
+      text.isEmpty ? null : textValue(.text, text),
+      () async => (typed = await views.state.direct<BridgeTyped>(
         (workspace) => workspace.typeFound(
           typed: BridgeTypedCell(
             table: block,
@@ -307,7 +455,11 @@ class TableData(
           region: regionOf(numbers, days),
         ),
         (typed) => typed.applied,
-      );
+        inTurn: true,
+      )).applied,
+    );
+    return typed;
+  }
 }
 
 String rowKey(BridgeRow row) =>

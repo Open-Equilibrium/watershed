@@ -296,33 +296,23 @@ extension _BoardPicks on _BoardLayoutState {
         _named(field, value),
     ].join(', ');
     unawaited(
-      picks
-          .act((picked) async {
-            await editRows(
-              context,
-              state,
-              BridgeRowsEdit(
-                table: data.block,
-                rows: [
-                  BridgeRowsChange(
-                    rows: [for (final row in picked.rows) row.row],
-                    changes: moves,
-                  ),
-                ],
-                placed: onCard,
-                after: after?.id,
-                carried: true,
-              ),
-              picked.shown,
-              told: (rows) =>
-                  ['Moved $rows', if (!stays) 'to $names'].join(' '),
-            );
-          })
-          .then<void>(
-            (_) {},
-            onError: (Object error) =>
-                state.report('Liquid did not move these rows: $error'),
+      picks.act(
+        (picked) => editRows(
+          context,
+          state,
+          picked.rows.then(
+            (rows) => BridgeRowsEdit(
+              table: data.block,
+              rows: [BridgeRowsChange(rows: rows, changes: moves)],
+              placed: onCard,
+              after: after?.id,
+              carried: true,
+            ),
           ),
+          picked.shown,
+          told: (rows) => ['Moved $rows', if (!stays) 'to $names'].join(' '),
+        ),
+      ),
     );
   }
 }

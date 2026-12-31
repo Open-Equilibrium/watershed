@@ -27665,58 +27665,59 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAnswer dco_decode_bridge_answer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 49)
-      throw Exception('unexpected arr length: expect 49 but see ${arr.length}');
+    if (arr.length != 50)
+      throw Exception('unexpected arr length: expect 50 but see ${arr.length}');
     return BridgeAnswer(
       deletion: dco_decode_opt_box_autoadd_bridge_deletion(arr[0]),
       library_: dco_decode_list_bridge_placement(arr[1]),
-      formulas: dco_decode_list_bridge_computed(arr[2]),
-      areas: dco_decode_list_bridge_area(arr[3]),
-      pages: dco_decode_list_bridge_page(arr[4]),
-      views: dco_decode_list_bridge_view(arr[5]),
-      count: dco_decode_CastedPrimitive_i_64(arr[6]),
-      arranged: dco_decode_bool(arr[7]),
-      text: dco_decode_opt_String(arr[8]),
-      section: dco_decode_list_bridge_paragraph(arr[9]),
-      language: dco_decode_opt_String(arr[10]),
-      media: dco_decode_opt_box_autoadd_bridge_media(arr[11]),
-      drawing: dco_decode_opt_box_autoadd_bridge_drawing(arr[12]),
-      database: dco_decode_opt_box_autoadd_bridge_database(arr[13]),
-      joined: dco_decode_opt_box_autoadd_bridge_joined_tables(arr[14]),
-      conversion: dco_decode_opt_box_autoadd_bridge_conversion(arr[15]),
-      incomplete: dco_decode_bool(arr[16]),
-      rows: dco_decode_list_bridge_row(arr[17]),
-      rowPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[18]),
-      earlierPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[19]),
-      groups: dco_decode_list_bridge_group(arr[20]),
-      outline: dco_decode_list_bridge_heading(arr[21]),
-      subs: dco_decode_list_bridge_sub_group(arr[22]),
-      hits: dco_decode_list_bridge_hit(arr[23]),
-      tables: dco_decode_list_bridge_table(arr[24]),
-      shown: dco_decode_list_bridge_shown(arr[25]),
-      icon: dco_decode_opt_String(arr[26]),
-      unsaved: dco_decode_opt_String(arr[27]),
-      lines: dco_decode_list_bridge_line(arr[28]),
-      totals: dco_decode_list_bridge_computed(arr[29]),
-      chart: dco_decode_opt_box_autoadd_bridge_chart(arr[30]),
-      conversation: dco_decode_opt_box_autoadd_conversation(arr[31]),
-      embed: dco_decode_opt_box_autoadd_embed(arr[32]),
-      enteredHere: dco_decode_bool(arr[33]),
-      follows: dco_decode_list_bridge_resource(arr[34]),
-      drawnFrom: dco_decode_list_bridge_change(arr[35]),
-      moves: dco_decode_opt_box_autoadd_bridge_chart_moves(arr[36]),
-      automations: dco_decode_list_bridge_workspace_automation(arr[37]),
-      roles: dco_decode_list_bridge_role(arr[38]),
-      allows: dco_decode_list_bridge_role_allows(arr[39]),
-      dependents: dco_decode_list_bridge_dependent(arr[40]),
-      apps: dco_decode_list_app_entry(arr[41]),
-      app: dco_decode_opt_box_autoadd_bridge_app(arr[42]),
-      proposals: dco_decode_list_bridge_proposal(arr[43]),
-      agentRoles: dco_decode_list_bridge_agent_role(arr[44]),
-      agentGrants: dco_decode_list_bridge_agent_grant(arr[45]),
-      idOffer: dco_decode_opt_box_autoadd_bridge_id_offer(arr[46]),
-      comments: dco_decode_opt_box_autoadd_bridge_comments(arr[47]),
-      linkedFrom: dco_decode_list_bridge_link_source(arr[48]),
+      revision: dco_decode_CastedPrimitive_i_64(arr[2]),
+      formulas: dco_decode_list_bridge_computed(arr[3]),
+      areas: dco_decode_list_bridge_area(arr[4]),
+      pages: dco_decode_list_bridge_page(arr[5]),
+      views: dco_decode_list_bridge_view(arr[6]),
+      count: dco_decode_CastedPrimitive_i_64(arr[7]),
+      arranged: dco_decode_bool(arr[8]),
+      text: dco_decode_opt_String(arr[9]),
+      section: dco_decode_list_bridge_paragraph(arr[10]),
+      language: dco_decode_opt_String(arr[11]),
+      media: dco_decode_opt_box_autoadd_bridge_media(arr[12]),
+      drawing: dco_decode_opt_box_autoadd_bridge_drawing(arr[13]),
+      database: dco_decode_opt_box_autoadd_bridge_database(arr[14]),
+      joined: dco_decode_opt_box_autoadd_bridge_joined_tables(arr[15]),
+      conversion: dco_decode_opt_box_autoadd_bridge_conversion(arr[16]),
+      incomplete: dco_decode_bool(arr[17]),
+      rows: dco_decode_list_bridge_row(arr[18]),
+      rowPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[19]),
+      earlierPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[20]),
+      groups: dco_decode_list_bridge_group(arr[21]),
+      outline: dco_decode_list_bridge_heading(arr[22]),
+      subs: dco_decode_list_bridge_sub_group(arr[23]),
+      hits: dco_decode_list_bridge_hit(arr[24]),
+      tables: dco_decode_list_bridge_table(arr[25]),
+      shown: dco_decode_list_bridge_shown(arr[26]),
+      icon: dco_decode_opt_String(arr[27]),
+      unsaved: dco_decode_opt_String(arr[28]),
+      lines: dco_decode_list_bridge_line(arr[29]),
+      totals: dco_decode_list_bridge_computed(arr[30]),
+      chart: dco_decode_opt_box_autoadd_bridge_chart(arr[31]),
+      conversation: dco_decode_opt_box_autoadd_conversation(arr[32]),
+      embed: dco_decode_opt_box_autoadd_embed(arr[33]),
+      enteredHere: dco_decode_bool(arr[34]),
+      follows: dco_decode_list_bridge_resource(arr[35]),
+      drawnFrom: dco_decode_list_bridge_change(arr[36]),
+      moves: dco_decode_opt_box_autoadd_bridge_chart_moves(arr[37]),
+      automations: dco_decode_list_bridge_workspace_automation(arr[38]),
+      roles: dco_decode_list_bridge_role(arr[39]),
+      allows: dco_decode_list_bridge_role_allows(arr[40]),
+      dependents: dco_decode_list_bridge_dependent(arr[41]),
+      apps: dco_decode_list_app_entry(arr[42]),
+      app: dco_decode_opt_box_autoadd_bridge_app(arr[43]),
+      proposals: dco_decode_list_bridge_proposal(arr[44]),
+      agentRoles: dco_decode_list_bridge_agent_role(arr[45]),
+      agentGrants: dco_decode_list_bridge_agent_grant(arr[46]),
+      idOffer: dco_decode_opt_box_autoadd_bridge_id_offer(arr[47]),
+      comments: dco_decode_opt_box_autoadd_bridge_comments(arr[48]),
+      linkedFrom: dco_decode_list_bridge_link_source(arr[49]),
     );
   }
 
@@ -27838,8 +27839,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeApplied dco_decode_bridge_applied(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return BridgeApplied(
       action: dco_decode_String(arr[0]),
       area: dco_decode_opt_String(arr[1]),
@@ -27858,6 +27859,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       role: dco_decode_opt_String(arr[14]),
       comment: dco_decode_opt_String(arr[15]),
       ran: dco_decode_list_bridge_ran(arr[16]),
+      revision: dco_decode_CastedPrimitive_i_64(arr[17]),
     );
   }
 
@@ -43265,6 +43267,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_deletion = sse_decode_opt_box_autoadd_bridge_deletion(deserializer);
     var var_library_ = sse_decode_list_bridge_placement(deserializer);
+    var var_revision = sse_decode_CastedPrimitive_i_64(deserializer);
     var var_formulas = sse_decode_list_bridge_computed(deserializer);
     var var_areas = sse_decode_list_bridge_area(deserializer);
     var var_pages = sse_decode_list_bridge_page(deserializer);
@@ -43325,6 +43328,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeAnswer(
       deletion: var_deletion,
       library_: var_library_,
+      revision: var_revision,
       formulas: var_formulas,
       areas: var_areas,
       pages: var_pages,
@@ -43504,6 +43508,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_role = sse_decode_opt_String(deserializer);
     var var_comment = sse_decode_opt_String(deserializer);
     var var_ran = sse_decode_list_bridge_ran(deserializer);
+    var var_revision = sse_decode_CastedPrimitive_i_64(deserializer);
     return BridgeApplied(
       action: var_action,
       area: var_area,
@@ -43522,6 +43527,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       role: var_role,
       comment: var_comment,
       ran: var_ran,
+      revision: var_revision,
     );
   }
 
@@ -63881,6 +63887,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_box_autoadd_bridge_deletion(self.deletion, serializer);
     sse_encode_list_bridge_placement(self.library_, serializer);
+    sse_encode_CastedPrimitive_i_64(self.revision, serializer);
     sse_encode_list_bridge_computed(self.formulas, serializer);
     sse_encode_list_bridge_area(self.areas, serializer);
     sse_encode_list_bridge_page(self.pages, serializer);
@@ -64045,6 +64052,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.role, serializer);
     sse_encode_opt_String(self.comment, serializer);
     sse_encode_list_bridge_ran(self.ran, serializer);
+    sse_encode_CastedPrimitive_i_64(self.revision, serializer);
   }
 
   @protected

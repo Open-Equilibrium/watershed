@@ -5,13 +5,88 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../owns.dart';
 import '../menu.dart';
+import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
 import 'media_block.dart';
+import 'table_data.dart';
+import 'workspace_state.dart';
 
 const maxCellFiles = 100;
+
+extension CellFiles on TableData {
+  static bool _same(BridgeMedia a, BridgeMedia b) =>
+      a.attachment == b.attachment && a.name == b.name;
+
+  Future<BridgeRow?> _takes(String row, String field, int more) async {
+    try {
+      final asked = query(.rows, block: block, row: row);
+      final held = (await read(asked)).rows.firstOrNull;
+      if (held == null) {
+        throw 'Liquid did not add the files, as their row went; add them again.';
+      }
+      if ((shown(held, field)?.files.length ?? 0) + more > maxCellFiles) {
+        throw 'A cell holds at most $maxCellFiles files.';
+      }
+      return held;
+    } on Object catch (problem) {
+      views.state.report('$problem');
+      return null;
+    }
+  }
+
+  Future<void> addFiles(String row, String field, List<MediaSource> sources) {
+    final state = views.state;
+    Future<void> copy() async {
+      if (sources.isEmpty) return;
+      if (await _takes(row, field, sources.length) == null) return;
+      final uploads = [
+        for (final MediaSource(:name, :size) in sources)
+          PendingUpload(name, size, null),
+      ];
+      final files = await state.pendingValues.uploading(
+        (table: block, row: row),
+        field,
+        uploads,
+        () => attachAll(
+          state,
+          sources,
+          (at, written) => uploads[at].written.value = written,
+        ),
+      );
+      if (files.isEmpty) return;
+      final held = await _takes(row, field, files.length);
+      if (held == null) return;
+      changeCell(
+        row,
+        field,
+        filesValue([...?shown(held, field)?.files, ...files]),
+        add: filesValue(files),
+      ).ignore();
+    }
+
+    return state.track(state.pendingValues.copyInTurn(block, copy));
+  }
+
+  void removeFile(String row, String field, List<BridgeMedia> files, int at) {
+    final file = files[at];
+    final equalBefore = files
+        .take(at)
+        .where((held) => _same(held, file))
+        .length;
+    final left = [...files]..removeAt(at);
+    changeCell(
+      row,
+      field,
+      left.isEmpty ? null : filesValue(left),
+      remove: filesValue([file]),
+      equalBefore: equalBefore,
+    ).ignore();
+  }
+}
 
 const _chipGap = WsMetrics.space1;
 const _chipPadding = 6.0;

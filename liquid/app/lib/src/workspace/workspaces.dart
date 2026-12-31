@@ -96,6 +96,7 @@ class Workspaces._(
 
   Future<void> switchTo(int index) => _queued(() async {
     if (index == _at || index < 0 || index >= _entries.length) return;
+    if (!await _mayClose(() => switchTo(index))) return;
     await _close();
     await _openAt(index);
   });
@@ -104,6 +105,7 @@ class Workspaces._(
 
   Future<void> create([String name = newWorkspaceName]) =>
       _creating ??= _queued(() async {
+        if (!await _mayClose(() => create(name))) return;
         final dir = 'Workspace-${newId()}';
         _entries = [..._entries, (dir: dir, name: name, icon: '')];
         await _close();
@@ -115,6 +117,9 @@ class Workspaces._(
           } on Object catch (_) {}
         }
       }).whenComplete(() => _creating = null);
+
+  Future<bool> _mayClose(Future<void> Function() again) async =>
+      await _current?.mayClose(() => unawaited(again())) ?? true;
 
   Future<void> _queued(Future<void> Function() step) {
     final next = _work.then((_) => step());

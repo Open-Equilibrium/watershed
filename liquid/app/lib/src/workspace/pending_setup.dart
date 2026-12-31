@@ -12,7 +12,6 @@ List<E> changed<E>(List<E> now, int of, int at, E Function(E? now)? change) =>
 
 class SetupQueue(var Object? seen) {
   Object? shown;
-  Future<void> done = Future.value();
   int waiting = 0;
   int refusals = 0;
 }
@@ -39,20 +38,21 @@ class PendingSetup<T>(
 
   Future<void> edit(
     T Function(T now) change,
-    Future<void> Function(T next) write,
+    Future<void> Function() Function(T next) write,
   ) {
     final base = value;
     final next = change(base);
     if (sameContent(next, base)) return Future.value();
     final queue = _state.setups.putIfAbsent(_id, () => SetupQueue(_seen));
     final refusals = queue.refusals;
+    final saving = write(next);
     Future<void> save() async {
       if (refusals != queue.refusals) throw 'dropped';
       var stored = base;
       try {
         if (_read case final read?) stored = await read();
         if (!sameContent(stored, base)) throw 'it changed in the meantime';
-        await write(next);
+        await saving();
       } on Object catch (error) {
         queue.shown = stored;
         queue.refusals++;
@@ -66,10 +66,6 @@ class PendingSetup<T>(
 
     queue.shown = next;
     queue.waiting++;
-    final run = queue.done
-        .then((_) => save())
-        .whenComplete(() => queue.waiting--);
-    queue.done = _state.track(run.then((_) {}, onError: (Object _) {}));
-    return run;
+    return _state.turn(save).whenComplete(() => queue.waiting--);
   }
 }

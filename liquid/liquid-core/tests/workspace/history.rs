@@ -787,6 +787,56 @@ fn a_file_replaced_by_one_of_the_same_name_reads_as_a_change() {
     );
 }
 
+#[test]
+fn files_added_and_removed_leave_the_others_in_a_cell_as_they_are() {
+    let mut budget = Budget::new();
+    let (table, person) = (budget.table.clone(), owner());
+    let files = field(&mut budget.workspace, &table, "Receipt", FieldKind::File);
+    let trip = row(&mut budget.workspace, &table);
+    let at = |field: &FieldId| (table.clone(), trip.clone(), field.clone());
+    let workspace = &mut budget.workspace;
+    let mut stored = |name: &str, bytes: &[u8]| {
+        let mut upload = workspace.begin_upload(&person, bytes.len() as u64).unwrap();
+        workspace.upload(&mut upload, bytes).unwrap();
+        liquid_core::Media {
+            name: name.into(),
+            media_type: "application/pdf".into(),
+            attachment: workspace.finish_upload(upload).unwrap().id,
+            size: bytes.len() as u64,
+        }
+    };
+    let [one, copy, other] = [
+        stored("one.pdf", b"same"),
+        stored("copy.pdf", b"same"),
+        stored("other.pdf", b"other"),
+    ];
+    let mut change = |add: &[&liquid_core::Media], remove: Option<(&liquid_core::Media, usize)>| {
+        let add = add.iter().copied().cloned().collect();
+        let done = workspace.change_files(owner(), Origin::Ui, at(&files), add, remove);
+        let shown = workspace.rows(&table, &all()).unwrap().rows.remove(0);
+        let held: Vec<_> = match shown.cells.into_iter().find(|(field, _)| *field == files) {
+            Some((_, Cell::Files(files))) => files.into_iter().map(|file| file.name).collect(),
+            _ => Vec::new(),
+        };
+        (held.join(" "), done.err())
+    };
+    let done = |held: &str| (held.to_string(), None);
+    assert_eq!(change(&[&one], None), done("one.pdf"));
+    assert_eq!(
+        change(&[&copy, &other, &one], None),
+        done("one.pdf copy.pdf other.pdf one.pdf")
+    );
+    assert_eq!(
+        change(&[], Some((&one, 1))),
+        done("one.pdf copy.pdf other.pdf")
+    );
+    let gone = ("one.pdf copy.pdf other.pdf".into(), Some(Error::NoChange));
+    assert_eq!(change(&[], Some((&one, 1))), gone);
+    assert_eq!(change(&[], Some((&copy, 0))), done("one.pdf other.pdf"));
+    assert_eq!(change(&[], Some((&one, 0))), done("other.pdf"));
+    assert_eq!(change(&[], Some((&other, 0))), done(""));
+}
+
 fn last_change(workspace: &mut Workspace) -> (Option<String>, Option<String>) {
     let last = workspace.history(None, 1).unwrap().remove(0).id;
     let change = workspace.changes(from_ref(&last)).unwrap().remove(0);

@@ -8,6 +8,7 @@ import '../controls.dart';
 import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
@@ -22,8 +23,8 @@ import 'lookup.dart';
 import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
+import 'unsaved_value.dart';
 import 'value_picker.dart';
-import 'workspace_state.dart';
 
 class const RowFields({
   super.key,
@@ -41,21 +42,36 @@ class const RowFields({
 class _RowFieldsState() extends State<RowFields> with Owns {
   final _picks = <String, OverlayPortalController>{};
   final _nodes = <String, FocusNode>{};
-  late final _pickText = own(TextEditingController());
-  final _texts = <String, TextEditingController>{};
-  String? _typing;
-  bool _closed = false;
+  late final _pickText = own(EntryText());
+  final _texts = <String, EntryText>{};
+  BridgeField? _day;
+  late final VoidCallback _finished;
+
+  @override
+  void initState() {
+    super.initState();
+    final state = _data.views.state;
+    listen(state.pendingValues, () {
+      final at = (table: _data.block, row: widget.row.id);
+      if (state.pendingValues.touched.contains(at)) setState(() {});
+    });
+    _finished = state.finishing.addFitting(_keepTyped);
+  }
+
+  bool _keepTyped() {
+    final typed = [for (final field in _data.database.fields) _typed(field)];
+    return _enterDay() && typed.every((fits) => fits);
+  }
 
   @override
   void dispose() {
-    _closed = true;
-    final typing = _data.database.fields.byId(_typing);
-    if (typing != null) _typed(typing, _texts[typing.id]!.text);
+    _finished();
+    _keepTyped();
     for (final node in _nodes.values) {
       node.dispose();
     }
-    for (final text in _texts.values) {
-      text.dispose();
+    for (final typed in _texts.values) {
+      typed.dispose();
     }
     super.dispose();
   }
@@ -69,78 +85,54 @@ class _RowFieldsState() extends State<RowFields> with Owns {
 
   bool get _picking => _picks.values.any((pick) => pick.isShowing);
 
-  BridgeCell? _held(BridgeField field) =>
-      _data.cell(widget.row, field.id).value;
+  BridgeCell? _held(BridgeField field) => _data.shown(widget.row, field.id);
 
-  void _write(BridgeField field, BridgeCell cell) {
-    final (data, row) = (_data, widget.row);
-    _save(
-      field,
-      cell,
-      (next) => data.views.write(
-        data.change(
-          .setCell,
-          row: row.id,
-          field: field.id,
-          cell: next ?? emptyValue,
-        ),
-        const [],
-        shouldReport: unreported,
-      ),
-    );
-  }
-
-  void _save(
-    BridgeField field,
-    BridgeCell cell,
-    Future<void> Function(BridgeCell? next) write,
-  ) {
-    final (data, row) = (_data, widget.row);
-    data
-        .cell(row, field.id)
-        .edit((_) => cell.kind == .empty ? null : cell, write)
-        .then((_) => _changed(), onError: (Object _) => _refused(field.id));
-    _changed();
-  }
+  Future<void> _write(BridgeField field, BridgeCell cell) =>
+      _data.setCell(widget.row.id, field.id, cell);
 
   BridgeAiMark? _mark(BridgeField field) =>
       sameContent(_held(field), cellOf(widget.row, field.id))
       ? markOn(widget.row, field.id)
       : null;
 
-  void _pickedValue(BridgeField field, BridgeCell cell) =>
-      _mark(field) != null && sameContent(_held(field), cell)
-      ? _data.setCell(widget.row.id, field.id, cell).ignore()
-      : _write(field, cell);
-
-  void _changed() {
-    if (mounted && !_closed) setState(() {});
+  EntryText _textOf(BridgeField field, String shown) {
+    final held = _texts[field.id];
+    if (held != null) {
+      if (held.edited || held.text == shown) return held;
+      afterBuild(held.dispose);
+    }
+    return _texts[field.id] = EntryText()..begin(shown);
   }
 
-  void _refused(String field) {
-    final text = !mounted || _typing == field ? null : _texts.remove(field);
-    if (text != null) afterBuild(text.dispose);
-    _changed();
+  bool _typed(BridgeField field) {
+    final held = _texts[field.id];
+    if (held == null || !held.edited) return true;
+    final text = held.text.trim();
+    final value = typedValue(field.kind, text, _data.numbers, _data.days);
+    if (value == null && !field.found) return false;
+    held.edited = false;
+    (field.found ? _typeFound(field, text) : _write(field, value!)).onError((
+      _,
+      _,
+    ) {
+      if (mounted && _nodeOf(field.id).hasFocus) held.edited = true;
+    });
+    return true;
   }
 
-  void _typeFound(BridgeField field, String text) {
-    final (data, row) = (_data, widget.row.id);
-    _save(
-      field,
-      text.isEmpty ? emptyValue : textValue(.text, text),
-      (_) => data.typeFound(row, field.id, text),
+  Future<void> _typeFound(BridgeField field, String text) {
+    final TableData(:views, :typeFound) = _data;
+    return typeFound(widget.row.id, field.id, text).then(
+      (_) {},
+      onError: (Object error) {
+        views.state.refused(error);
+        throw error;
+      },
     );
   }
 
-  void _typed(BridgeField field, String text) {
-    final typed = text.trim();
-    if (typed == typedText(field, _held(field), _data.numbers)) return;
-    if (field.found) return _typeFound(field, typed);
-    final value = typedValue(field.kind, typed, _data.numbers, _data.days);
-    if (value != null) _write(field, value);
-  }
-
   void _closePick() {
+    _day = null;
     for (final MapEntry(key: field, value: pick) in _picks.entries) {
       if (!pick.isShowing) continue;
       pick.hide();
@@ -150,10 +142,8 @@ class _RowFieldsState() extends State<RowFields> with Owns {
 
   void _pick(BridgeField field) {
     _closePick();
-    final held = _held(field);
-    _pickText.text = field.kind == .date
-        ? dateText(held?.text ?? '', _data.dayFormat, editing: true)
-        : '';
+    _day = field.kind == .date ? field : null;
+    _pickText.begin(_day == null ? '' : _data.shownDay(_held(field)));
     _picks[field.id]?.show();
   }
 
@@ -182,7 +172,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   }
 
   void _tick(BridgeField field) =>
-      _write(field, checkedValue(!(_held(field)?.checked ?? false)));
+      _write(field, checkedValue(!(_held(field)?.checked ?? false))).ignore();
 
   bool _activate(BridgeField field) {
     switch (field.kind) {
@@ -223,13 +213,23 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     ),
   );
 
-  void _enterDay(BridgeField field, String? day, String typed) {
-    if (day != null || typed.isEmpty && _held(field) != null) {
-      _write(field, dateValue(day));
-    } else if (field.found && typed.isNotEmpty) {
-      _typeFound(field, typed);
-    }
-    _closePick();
+  bool _enterDay({bool confirm = false, bool told = false}) {
+    final field = _day;
+    if (field == null) return true;
+    final problem = _data.enterDay(
+      widget.row,
+      field,
+      _pickText,
+      confirm: confirm,
+      onFound: (typed) => _typeFound(field, typed).ignore(),
+    );
+    if (problem == null) return true;
+    if (!told) _data.views.state.report(problem);
+    return false;
+  }
+
+  void _leaveDay({bool confirm = false}) {
+    if (_enterDay(confirm: confirm, told: true)) _closePick();
   }
 
   Widget _shown(BridgeField field) => cellFace(
@@ -242,7 +242,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       field.kind == .agent ? 'Not assigned' : 'Empty',
       style: compactStyle(context.ws.textFaint),
     ),
-    onUnassign: () => _write(field, emptyValue),
+    onUnassign: () => _write(field, emptyValue).ignore(),
   );
 
   Widget _picked(BridgeField field) => AnchoredMenu(
@@ -250,18 +250,19 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     controller: _picks.putIfAbsent(field.id, OverlayPortalController.new),
     group: widget.group,
     height: ValuePicker.heightFor(field, _mark(field)) ?? 320,
-    onTapOutside: (_) => _closePick(),
+    onTapOutside: (_) {
+      _enterDay();
+      _closePick();
+    },
     menu: (_) => ValuePicker(
       data: _data,
       row: widget.row,
       field: field,
       mark: _mark(field),
       text: _pickText,
-      onWrite: (value) => _pickedValue(field, value),
-      onEnter: (day, typed) => _enterDay(field, day, typed),
+      onEnter: (_, _) => _leaveDay(confirm: true),
       onClose: _closePick,
-      onTab: (_) => _closePick(),
-      onChanged: _changed,
+      onTab: (_) => _leaveDay(),
     ),
     child: TapButton(
       key: Key('pick ${field.id}'),
@@ -274,14 +275,12 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   Widget _typedField(BridgeField field) {
     final ws = context.ws;
     final held = _held(field);
-    final text = _texts.putIfAbsent(
-      field.id,
-      () => TextEditingController(text: typedText(field, held, _data.numbers)),
-    );
+    final text = _textOf(field, typedText(field, held, _data.numbers));
     return Focus(
       onFocusChange: (focused) {
-        _typing = focused ? field.id : null;
-        if (!focused) _typed(field, text.text);
+        if (focused || !mounted) return;
+        _typed(field);
+        setState(() {});
       },
       onKeyEvent: (_, event) => _key(field, event),
       child: reviewedCell(
@@ -304,8 +303,8 @@ class _RowFieldsState() extends State<RowFields> with Owns {
                   child: TextField(
                     focusNode: _nodeOf(field.id),
                     controller: text,
-                    onSubmitted: (typed) {
-                      _typed(field, typed);
+                    onSubmitted: (_) {
+                      _typed(field);
                       widget.onSubmitted?.call();
                     },
                     textAlign: .left,
@@ -333,21 +332,26 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     );
   }
 
-  Widget _value(BridgeField field) => Align(
-    alignment: .centerLeft,
-    child: switch (field.kind) {
-      .text || .number => _typedField(field),
-      .checkbox => TapButton(
-        behavior: .deferToChild,
-        button: false,
-        label: titled(field.name),
-        onTap: () => _tick(field),
-        child: _shown(field),
-      ),
-      .date || .select || .link => _picked(field),
-      _ => _shown(field),
-    },
+  Widget _value(BridgeField field) => unsavedMarked(
+    _data.views.state,
+    _data.block,
+    widget.row.id,
+    field.id,
+    Align(alignment: .centerLeft, child: _entry(field)),
   );
+
+  Widget _entry(BridgeField field) => switch (field.kind) {
+    .text || .number => _typedField(field),
+    .checkbox => TapButton(
+      behavior: .deferToChild,
+      button: false,
+      label: titled(field.name),
+      onTap: () => _tick(field),
+      child: _shown(field),
+    ),
+    .date || .select || .link => _picked(field),
+    _ => _shown(field),
+  };
 
   @override
   Widget build(BuildContext context) {

@@ -47,6 +47,24 @@ TextEditingController adoptController(
   return fresh;
 }
 
+class EntryText() extends TextEditingController {
+  bool edited = false;
+
+  void begin(String text, {bool edited = false}) {
+    value = TextEditingValue(
+      text: text,
+      selection: .collapsed(offset: text.length),
+    );
+    this.edited = edited;
+  }
+
+  @override
+  set value(TextEditingValue next) {
+    if (next.text != text) edited = true;
+    super.value = next;
+  }
+}
+
 Size measureText(String text, TextStyle style, TextScaler scaler) {
   final painter = TextPainter(
     text: TextSpan(text: text, style: style),

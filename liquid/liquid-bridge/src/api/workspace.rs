@@ -264,6 +264,7 @@ pub struct BridgeApplied {
     pub role: Option<String>,
     pub comment: Option<String>,
     pub ran: Vec<BridgeRan>,
+    pub revision: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -635,6 +636,7 @@ pub struct BridgeAnswer {
     pub deletion: Option<BridgeDeletion>,
     #[frb(default = "const []")]
     pub library: Vec<BridgePlacement>,
+    pub revision: i64,
     pub formulas: Vec<BridgeComputed>,
     pub areas: Vec<BridgeArea>,
     pub pages: Vec<BridgePage>,

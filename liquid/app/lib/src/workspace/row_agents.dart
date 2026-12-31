@@ -1009,8 +1009,10 @@ class RowAgents(
       if (start.comment != null) {
         accepted = await _workspace.workspace.acceptMention(start: start.id);
       } else {
-        ran = await _workspace.edited(
-          _workspace.workspace.acceptStart(start: start.id, over: host.pairing),
+        ran = await _workspace.direct(
+          (workspace) =>
+              workspace.acceptStart(start: start.id, over: host.pairing),
+          (_) => null,
         );
         accepted = ran != null;
       }

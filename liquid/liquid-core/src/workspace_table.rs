@@ -574,6 +574,51 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub fn change_files(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        (block, row, field): (BlockId, RowId, FieldId),
+        add: Vec<Media>,
+        remove: Option<(&Media, usize)>,
+    ) -> Result<Applied, Error> {
+        if self.authority(&actor)? != Permission::Owner {
+            return Err(Error::NotAllowed);
+        }
+        let (_, index) = self.table_index(&block)?;
+        let cells = index.cells(&row).ok_or(Error::NotFound)?;
+        let mut files = match cells.get(field.as_str()) {
+            Some(Cell::Files(files)) => files.clone(),
+            None | Some(Cell::Empty) => Vec::new(),
+            Some(_) => return Err(Error::WrongKind),
+        };
+        if let Some((gone, equal_before)) = remove {
+            let same = |file: &Media| file.attachment == gone.attachment && file.name == gone.name;
+            let mut equal = (0..files.len()).filter(|at| same(&files[*at]));
+            match equal.nth(equal_before) {
+                Some(at) => drop(files.remove(at)),
+                None if add.is_empty() => return Err(Error::NoChange),
+                None => {}
+            }
+        }
+        files.extend(add);
+        let value = if files.is_empty() {
+            Cell::Empty
+        } else {
+            Cell::Files(files)
+        };
+        self.apply(Request {
+            actor,
+            origin,
+            mutation: Mutation::SetCell {
+                block,
+                row,
+                field,
+                value,
+            },
+        })
+    }
+
     fn held_of(
         &mut self,
         block: &BlockId,

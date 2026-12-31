@@ -73,7 +73,8 @@ extension _TableBlockNewField on _TableBlockState {
     final data = _dataOf(row);
     if (data == null) return;
     final typed = await data.typeFound(row.id, field.id, text);
-    if (!mounted || !typed.first && typed.turned == null) return;
+    if (!mounted || typed == null) return;
+    if (!typed.first && typed.turned == null) return;
     _update(
       () => _foundNote = (
         field: field.id,
@@ -151,10 +152,10 @@ extension _TableBlockNewField on _TableBlockState {
     );
   }
 
-  Future<int> _filledIn(String field) async => (await _state.read(
+  Future<int> _filledIn(String block, String field) async => (await _state.read(
     query(
       .rows,
-      block: _block,
+      block: block,
       limit: 0,
       filters: [BridgeFilter(field: field, matches: .notEmpty)],
     ),
@@ -163,6 +164,7 @@ extension _TableBlockNewField on _TableBlockState {
   Future<void> _chooseKind(String id, ShownKind shown) async {
     final field = _database?.fields.byId(id);
     if (field == null) return;
+    final (block, region) = (_block, _region);
     try {
       if (!field.found) {
         if (shown == field.shown) return;
@@ -170,35 +172,39 @@ extension _TableBlockNewField on _TableBlockState {
         if (mounted) unawaited(_read());
         return;
       }
-      final empties = field.kind == .file || !shown.converts;
-      if (shown != field.shown && empties) {
-        await _state.settled;
-        final filled = await _filledIn(id);
-        if (!mounted) return;
-        if (filled > 0) {
-          _fieldMenus.close();
-          final confirmed = await confirmDanger(
-            context,
-            title: 'Make “${titled(field.name)}” a ${shown.label}?',
-            action: 'Empty and change',
-            text: filled == 1
-                ? 'It cannot hold the value of 1 row, which goes away.'
-                : 'It cannot hold the values of ${grouped(filled)} rows, '
-                      'which go away.',
+      final empties =
+          shown != field.shown && (field.kind == .file || !shown.converts);
+      for (var agreed = 0; ;) {
+        final filled = await _state.inTurn('Changing…', (write) async {
+          final filled = empties ? await _filledIn(block, id) : 0;
+          if (filled > agreed) return filled;
+          await write(
+            (workspace) => workspace.chooseFoundKind(
+              table: block,
+              field: id,
+              kind: shown.kind,
+              address: shown.address,
+              region: region,
+            ),
+            (applied) => applied,
           );
-          if (!confirmed) return;
-        }
+          return 0;
+        });
+        if (filled == 0) break;
+        if (!mounted) return;
+        _fieldMenus.close();
+        final confirmed = await confirmDanger(
+          context,
+          title: 'Make “${titled(field.name)}” a ${shown.label}?',
+          action: 'Empty and change',
+          text: filled == 1
+              ? 'It cannot hold the value of 1 row, which goes away.'
+              : 'It cannot hold the values of ${grouped(filled)} rows, '
+                    'which go away.',
+        );
+        if (!confirmed) return;
+        agreed = filled;
       }
-      await _state.direct(
-        (workspace) => workspace.chooseFoundKind(
-          table: _block,
-          field: id,
-          kind: shown.kind,
-          address: shown.address,
-          region: _region,
-        ),
-        (applied) => applied,
-      );
       if (mounted) unawaited(_read());
     } on Object catch (error) {
       _state.report('Liquid did not change the kind: $error');
@@ -214,17 +220,26 @@ extension _TableBlockNewField on _TableBlockState {
           (await _state.read(query(.idOffer, block: _block, search: prefix)))
               .idOffer!,
       onAdd: (name, prefix, numbers) async {
-        await _table.ask(
-          _table.change(
-            .addIdField,
-            text: name,
-            prefix: prefix,
-            field: numbers,
-          ),
-        );
-        if (await _filledIn(field.id) == 0) {
-          await _writeField(_table.change(.removeField, field: field.id));
-        }
+        final table = _table;
+        await _state.inTurn('Adding IDs…', (write) async {
+          Future<BridgeApplied> ask(BridgeMutation change) => write(
+            (workspace) => workspace.apply(mutation: change),
+            (applied) => applied,
+          );
+          await ask(
+            table.change(
+              .addIdField,
+              text: name,
+              prefix: prefix,
+              field: numbers,
+            ),
+          );
+          if (await _filledIn(table.block, field.id) == 0) {
+            await ask(table.change(.removeField, field: field.id))
+                .then((_) {}, onError: (Object error) => _state.refused(error));
+          }
+        });
+        if (mounted) unawaited(_read());
         if (!mounted) return;
         _fieldMenus.close(drop: true);
         if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));

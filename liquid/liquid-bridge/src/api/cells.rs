@@ -9,6 +9,7 @@ use crate::answers::Asked;
 use crate::given::{given, units};
 use crate::message::message;
 use crate::mirror::{Mirror, told};
+use crate::state::stamped;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRangeTable {
@@ -433,18 +434,18 @@ impl LiquidWorkspace {
             text: typed.text,
         };
         let region = region.mirror();
-        self.change_with(|workspace, owner| {
-            let made = workspace.type_found(owner.clone(), Origin::Ui, &typed, &region)?;
-            let shown = BridgeTyped {
-                applied: made.applied.clone().mirror(),
-                address: made
-                    .turned
-                    .as_ref()
-                    .and_then(|(_, format)| format.address()),
-                turned: made.turned.map(|(kind, _)| kind),
-                first: made.first,
-            };
-            Ok((made.applied, shown))
+        let mut inner = self.writable().map_err(message)?;
+        let owner = inner.owner();
+        let made = inner
+            .workspace
+            .type_found(owner, Origin::Ui, &typed, &region)
+            .map(|made| (made.applied, (made.turned, made.first)));
+        let (applied, (turned, first)) = inner.settle(made).map_err(message)?;
+        Ok(BridgeTyped {
+            applied: applied.map(|applied| stamped((applied, inner.revision))),
+            address: turned.as_ref().and_then(|(_, format)| format.address()),
+            turned: turned.map(|(kind, _)| kind),
+            first,
         })
     }
 }

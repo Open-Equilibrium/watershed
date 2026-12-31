@@ -37,13 +37,14 @@ void main() {
     Object? unread,
     Object? refused,
     Future<void>? until,
-  }) => pending(start, unread).edit((now) => [...now]..removeAt(at), (
-    next,
-  ) async {
-    await until;
-    if (refused != null) throw refused;
-    stored = next;
-  });
+  }) => pending(start, unread).edit(
+    (now) => [...now]..removeAt(at),
+    (next) => () async {
+      await until;
+      if (refused != null) throw refused;
+      stored = next;
+    },
+  );
 
   test('a filter range with another end is another filter', () {
     BridgeFilter until(String end) => BridgeFilter(

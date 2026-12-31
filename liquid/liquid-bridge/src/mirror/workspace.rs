@@ -248,6 +248,7 @@ pub(crate) fn applied(action: String) -> BridgeApplied {
         role: None,
         comment: None,
         ran: Vec::new(),
+        revision: 0,
     }
 }
 

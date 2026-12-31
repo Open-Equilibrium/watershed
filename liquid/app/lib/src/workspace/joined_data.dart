@@ -335,29 +335,30 @@ class JoinedData(
     List<BridgeFilter> filters, {
     BridgeRow? after,
     bool last = false,
-  }) async {
-    final added = await write(
-      mutation(
-        .addViewRow,
-        page: views.page,
-        view: view,
-        block: table,
-        after: after?.id,
-        afterTable: after?.table,
-        last: last,
-        cells: [
-          for (final MapEntry(key: field, value: cell) in cells.entries)
-            BridgeFieldCell(field: field, value: cell),
-        ],
-      ),
-    );
-    await this.table(table).linkHere(added.row!, [
-      for (final filter in filters)
-        if (filter.matches == .thisRow)
-          if (nativeOf(table, filter.field) case final field?)
-            BridgeFilter(field: field.id, matches: .thisRow),
-    ]);
-    return added.row!;
+  }) {
+    return this
+        .table(table)
+        .addRow(
+          mutation(
+            .addViewRow,
+            page: views.page,
+            view: view,
+            block: table,
+            after: after?.id,
+            afterTable: after?.table,
+            last: last,
+            cells: [
+              for (final MapEntry(key: field, value: cell) in cells.entries)
+                BridgeFieldCell(field: field, value: cell),
+            ],
+          ),
+          filters: [
+            for (final filter in filters)
+              if (filter.matches == .thisRow)
+                if (nativeOf(table, filter.field) case final field?)
+                  BridgeFilter(field: field.id, matches: .thisRow),
+          ],
+        );
   }
 
   @override

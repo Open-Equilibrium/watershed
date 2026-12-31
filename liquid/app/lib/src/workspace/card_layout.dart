@@ -127,9 +127,12 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     };
     final adding = _adding = Object();
     try {
-      final row = await widget.data.addRow(cells);
-      if (row != null) await widget.data.linkHere(row, widget.tab.filters);
-      if (mounted && row != null) {
+      final row = await widget.data.addRow(
+        widget.data.change(.addRow, last: true),
+        cells: cells,
+        filters: widget.tab.filters,
+      );
+      if (mounted) {
         setState(() {
           if (_adding == adding) _added = row;
           showAdded();

@@ -67,10 +67,9 @@ extension _TableBlockTabs on _TableBlockState {
     _pendingTab(shown)
         .edit(
           change,
-          (next) => widget.views.write(
+          (next) => widget.views.writing(
             _tabWrite(.setTab, tab: next.id, tabs: [was, next]),
             const [],
-            shouldReport: unreported,
           ),
         )
         .onError((Object _, _) {})
@@ -160,7 +159,7 @@ extension _TableBlockTabs on _TableBlockState {
       if (next != null) _select(next.id);
     }
     final remove = _tabWrite(.removeTab, tab: id);
-    unawaited(_state.settled.then((_) => _write(remove)));
+    unawaited(_write(remove));
   }
 
   Widget _tabStrip() => TabStrip(

@@ -14,11 +14,9 @@ class const ValuePicker({
   required final BridgeField field,
   required final BridgeAiMark? mark,
   required final TextEditingController text,
-  required final ValueChanged<BridgeCell> onWrite,
   required final void Function(String? date, String typed) onEnter,
   required final VoidCallback onClose,
   required final ValueChanged<bool> onTab,
-  final VoidCallback? onChanged,
   final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
 }) extends StatelessWidget {
   static double? heightFor(BridgeField field, BridgeAiMark? mark) =>
@@ -33,23 +31,20 @@ class const ValuePicker({
       };
 
   void _take(BridgeCell value) {
-    onWrite(value);
+    data.setCell(row.id, field.id, value).ignore();
     onClose();
   }
 
   void _create(String name) {
     onClose();
-    data
-        .addOption(field, name)
-        .then((option) => onWrite(textValue(.select, option)))
-        .ignore();
+    data.chooseNew(row, field, name);
   }
 
   @override
   Widget build(BuildContext context) => switch (field.kind) {
     .date => DatePicker(
       allowTime: true,
-      held: data.cell(row, field.id).value?.text,
+      held: data.shown(row, field.id)?.text,
       text: text,
       locale: data.days,
       onPick: (date) => _take(dateValue(date)),
@@ -64,7 +59,6 @@ class const ValuePicker({
       field: field,
       row: row,
       text: text,
-      onChanged: onChanged,
       onClose: onClose,
       onTab: onTab,
       onKeys: onKeys,

@@ -342,7 +342,11 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     ];
     final at = rows.indexWhere((shown) => rowKey(shown) == rowKey(before));
     widget.data
-        .move(row, after: at <= 0 ? null : rows[at - 1], changes: changes)
+        .move(
+          row,
+          after: at <= 0 ? null : .value(rows[at - 1]),
+          changes: changes,
+        )
         .ignore();
   }
 

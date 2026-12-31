@@ -17,7 +17,7 @@ use crate::keys::REPLICA_KEYS;
 use crate::message::message;
 use crate::mirror::{Mirror, applied, told};
 use crate::pieces::Pieces;
-use crate::state::Inner;
+use crate::state::{Inner, names_files, stamped};
 use crate::stream::attach_results;
 use crate::threads;
 
@@ -99,9 +99,6 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
-        if mutation.kind == BridgeMutationKind::LinkRow {
-            return self.link_row(&mutation).map(Mirror::mirror);
-        }
         if let Some(named) = &mutation.named {
             let change = mutation.to_core()?;
             return self
@@ -115,10 +112,17 @@ impl LiquidWorkspace {
                 })
                 .map(told);
         }
-        let edits = mutation.kind == BridgeMutationKind::EditSection;
-        match self.mutate(mutation.to_core()?) {
-            Err(Error::NoChange) if edits => Ok(applied(String::new())),
-            done => done.map(Mirror::mirror).map_err(message),
+        use BridgeMutationKind::{ChangeValues, EditSection, LinkRow, SetCell};
+        let done = match mutation.kind {
+            LinkRow => self.link_row(&mutation),
+            ChangeValues if names_files(&mutation) => self.change_files(&mutation),
+            _ => self.mutate_at(mutation.to_core()?),
+        };
+        match (done, mutation.kind) {
+            (Err(Error::NoChange), ChangeValues | EditSection | LinkRow | SetCell) => {
+                Ok(applied(String::new()))
+            }
+            (done, _) => done.map(stamped).map_err(message),
         }
     }
 
@@ -234,6 +238,9 @@ impl LiquidWorkspace {
         let mut answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
         if let (BridgeQueryKind::Workspace, Ok(answer)) = (query.kind, &mut answer) {
             answer.unsaved = inner.workspace.tell_held().map(message);
+        }
+        if let Ok(answer) = &mut answer {
+            answer.revision = inner.revision;
         }
         inner.release_unfollowed();
         answer

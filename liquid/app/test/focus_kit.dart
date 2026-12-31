@@ -129,6 +129,11 @@ Future<void> tapAt(WidgetTester tester, Offset at) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> submitField(WidgetTester tester) async {
+  await tester.testTextInput.receiveAction(.done);
+  await tester.pumpAndSettle();
+}
+
 Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
   await tester.pumpAndSettle();
