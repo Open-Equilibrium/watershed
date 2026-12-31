@@ -185,6 +185,27 @@ fn an_agent_imports_into_the_area_it_names() {
 }
 
 #[test]
+fn a_column_name_that_two_columns_share_is_refused_with_the_way_to_go() {
+    let mut desk = desk();
+    let name = desk.name();
+    let text = format!("{name},Net,Net,Gross\nRent,1,2,3\n");
+    let files = [("a.csv", text.as_str())];
+    let map = |pair: &str| json!({"into": "Costs", "map": [pair], "dry-run": true});
+    for args in [
+        map("Net=Amount"),
+        json!({"into": "Costs", "leave-out": ["Net"]}),
+    ] {
+        let refused = desk.import(&files, args).unwrap_err();
+        assert_eq!(refused.code, "ambiguous");
+        for told in ["a.csv", "2, 3", "copy"] {
+            assert!(refused.error.contains(told), "{}", refused.error);
+        }
+    }
+    let told = desk.import(&files, map("Gross=Amount")).unwrap();
+    assert_eq!(told["files"][0]["columns"][3]["to"], "Amount");
+}
+
+#[test]
 fn an_import_an_agent_words_wrongly_is_refused_and_writes_nothing() {
     let mut desk = desk();
     let name = desk.name();

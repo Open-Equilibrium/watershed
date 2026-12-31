@@ -228,6 +228,16 @@ impl<S: Store> Workspace<S> {
         for (name, to) in &asked {
             let mut found = false;
             for (sheet, choices) in check.sheets.iter().zip(&mut choices.sheets) {
+                let same = sheet.columns.iter().enumerate();
+                let same = same.filter(|(_, column)| column.name == *name);
+                let same: Vec<_> = same.map(|(at, _)| (at + 1).to_string()).collect();
+                if same.len() > 1 {
+                    let (file, at) = (quoted(&sheet.file), same.join(", "));
+                    let told = format!(
+                        "{file} has more than one column named {name}: {at}. Rename them in a copy of the file and import the copy."
+                    );
+                    return Err(Failure::new("ambiguous", told));
+                }
                 let columns = &mut choices.columns;
                 columns.resize(sheet.columns.len(), None);
                 for (column, choice) in sheet.columns.iter().zip(columns) {
