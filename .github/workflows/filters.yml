@@ -1,0 +1,47 @@
+name: App filter coordinates
+on:
+  push:
+    branches: [trial/own-engine-glass]
+permissions:
+  contents: read
+jobs:
+  corners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        shell: bash
+        env:
+          # The SHA-256 of each Flutter archive for the release liquid/app/pubspec.yaml pins.
+          FLUTTER_LINUX_SHA256: 25ed8c3c29d51a7353f2a944310b478af8214920639524b19c50a19e6c044c5a
+          FLUTTER_MACOS_ARM64_SHA256: 6545b85938745dc5070e9faf2adf70233c1811009d87fe6d27bfcda5a04b7698
+        run: |
+          version="$(sed -n 's/^  flutter: //p' liquid/app/pubspec.yaml)"
+          rm -rf "$RUNNER_TEMP/flutter"
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) archive="flutter_linux_$version-stable.tar.xz"; folder=linux; sha="$FLUTTER_LINUX_SHA256" ;;
+            macOS-ARM64) archive="flutter_macos_arm64_$version-stable.zip"; folder=macos; sha="$FLUTTER_MACOS_ARM64_SHA256" ;;
+            *) echo "no pinned Flutter archive for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://storage.googleapis.com/flutter_infra_release/releases/stable/$folder/$archive"
+          echo "$sha  $RUNNER_TEMP/$archive" | shasum -a 256 --check --strict
+          case "$archive" in
+            *.zip) unzip -q "$RUNNER_TEMP/$archive" -d "$RUNNER_TEMP" ;;
+            *) tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" ;;
+          esac
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev xvfb xauth libgl1-mesa-dri mesa-utils
+          xvfb-run -a glxinfo -B
+          flutter create --platforms linux --empty round_test
+          cp draw/filter.dart round_test/lib/main.dart
+          cd round_test
+          cp ../draw/*.frag .
+          printf '\n  shaders:\n    - base.frag\n    - unflip.frag\n    - origin.frag\n    - both.frag\n' >> pubspec.yaml
+          flutter build linux --profile
+          timeout 75 xvfb-run -a -s '-screen 0 1600x1000x24' build/linux/x64/profile/bundle/round_test
