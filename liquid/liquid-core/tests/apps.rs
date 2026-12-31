@@ -321,6 +321,7 @@ fn discard_draft(w: &mut Workspace, page: &PageId, app: &BlockId) {
     let discard = Mutation::DiscardAppDraft {
         page: page.clone(),
         block: app.clone(),
+        draft: draft_of(w, page, app).content,
     };
     apply(w, discard).unwrap();
 }
@@ -433,6 +434,43 @@ fn a_check_comes_back_only_for_the_draft_it_was_made_for() {
     assert!(draft_of(&mut w, &page, &app).check.is_some());
 }
 
+#[test]
+fn only_the_draft_that_was_shown_is_applied_or_discarded() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let tasks = table(&mut w, &page, "Tasks").0;
+    draft_file(&mut w, &page, &app, "notes.ts", "one");
+    let live = w.app(&page, &app).unwrap();
+    check_draft(&mut w, &page, &app);
+    for change in ["code", "connection"] {
+        let shown = draft_of(&mut w, &page, &app).content;
+        match change {
+            "code" => draft_file(&mut w, &page, &app, "notes.ts", "two"),
+            _ => bind_draft_tasks(&mut w, &page, &app, Some(&tasks)),
+        };
+        check_draft(&mut w, &page, &app);
+        let now = draft_of(&mut w, &page, &app);
+        for settled in [
+            Mutation::ApplyAppDraft {
+                page: page.clone(),
+                block: app.clone(),
+                draft: shown.clone(),
+                number: 2,
+                confirm: true,
+            },
+            Mutation::DiscardAppDraft {
+                page: page.clone(),
+                block: app.clone(),
+                draft: shown,
+            },
+        ] {
+            assert_eq!(apply(&mut w, settled).unwrap_err(), Error::DraftChanged);
+        }
+        assert_eq!(draft_of(&mut w, &page, &app), now, "{change}");
+        assert_eq!(w.app(&page, &app).unwrap(), live, "{change}");
+    }
+}
+
 fn apply_draft(
     w: &mut Workspace,
     page: &PageId,
@@ -458,11 +496,13 @@ fn apply_draft(
             Err(error) => return Err(error),
         }
     }
+    let draft = draft_of(w, page, app).content;
     apply(
         w,
         Mutation::ApplyAppDraft {
             page: page.clone(),
             block: app.clone(),
+            draft,
             number,
             confirm,
         },
@@ -501,11 +541,13 @@ fn an_applied_draft_is_v2_and_undo_returns_to_v1() {
         &HABITS.replace("\"hi\"", "\"hey\""),
     );
     assert_eq!(hello_of(&mut w, &page, &app), json!("hi"));
+    let draft = draft_of(&mut w, &page, &app).content;
     let refused = apply(
         &mut w,
         Mutation::ApplyAppDraft {
             page: page.clone(),
             block: app.clone(),
+            draft,
             number: 2,
             confirm: false,
         },

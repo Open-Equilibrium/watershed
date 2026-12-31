@@ -8,6 +8,7 @@ pub(crate) fn message(error: Error) -> String {
         Error::OutOfRange => "text position out of range".into(),
         Error::NoChange => "the write changes nothing".into(),
         Error::NoCheck => "Check this draft first.".into(),
+        Error::DraftChanged => "the draft has changed since; review the new one".into(),
         Error::SectionBoundary => "a Section starts here".into(),
         Error::WrongKind => "the value is not of its kind or not valid".into(),
         Error::TooMany => "it holds the most it may".into(),

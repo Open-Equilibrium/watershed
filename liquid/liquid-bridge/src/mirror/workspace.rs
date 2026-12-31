@@ -129,7 +129,7 @@ mirrors! {
                     .map(|table| connection.table_name.unwrap_or_else(|| table.to_string())),
             })
             .collect(),
-        check, author, thread, changes,
+        content, check, author, thread, changes,
     }
 }
 

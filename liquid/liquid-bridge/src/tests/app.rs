@@ -330,7 +330,10 @@ fn a_draft_shows_its_changes_and_becomes_a_version_that_can_be_restored() {
     live.make(bind);
     assert_eq!(draft().unwrap().connections, []);
 
-    let apply = |number: i64| mutation!(ApplyAppDraft, version = number);
+    let apply = |number: i64| {
+        let shown = draft().unwrap().content;
+        mutation!(ApplyAppDraft, id = &shown, version = number)
+    };
     let unchecked = live.space.apply(live.on(apply(2)));
     assert_eq!(
         unchecked.unwrap_err(),
@@ -366,7 +369,10 @@ fn a_draft_shows_its_changes_and_becomes_a_version_that_can_be_restored() {
         path = "a.ts",
         text = "export {};"
     ));
-    live.make(mutation!(DiscardAppDraft));
+    let unnamed = live.space.apply(live.on(mutation!(DiscardAppDraft)));
+    assert!(unnamed.is_err() && draft().is_some());
+    let shown = draft().unwrap().content;
+    live.make(mutation!(DiscardAppDraft, id = &shown));
     assert!(draft().is_none());
 
     let none = || Err(liquid_core::Error::App("no process".into()));
@@ -399,10 +405,11 @@ fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
         let used: Vec<_> = used.map(|version| version.number).collect();
         (table.name.clone(), rows, used)
     };
+    let shown = live.summary().draft.unwrap().content;
     let holds = |table: &str, rows, version| (table.to_owned(), rows, vec![version]);
     for (write, dropped, made) in [
         (
-            mutation!(ApplyAppDraft, version = 2),
+            mutation!(ApplyAppDraft, id = &shown, version = 2),
             holds("Habits", 1, 1),
             holds("Rituals", 0, 2),
         ),

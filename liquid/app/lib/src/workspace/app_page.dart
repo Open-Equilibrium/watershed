@@ -19,6 +19,7 @@ import 'app_draft.dart';
 import 'app_error.dart';
 import 'app_view.dart';
 import 'css/css_view.dart';
+import 'follow.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 import '../owns.dart';
@@ -42,17 +43,11 @@ class const AppPage({
   State<AppPage> createState() => _AppPageState();
 }
 
-class _AppPageState() extends State<AppPage> {
+class _AppPageState() extends State<AppPage> with Owns {
   late final AppView _app;
   late var _part = widget.review ? _Part.code : _Part.app;
   BridgeApp? _summary;
   late bool _visited = !widget.review;
-
-  @override
-  void dispose() {
-    _app.dispose();
-    super.dispose();
-  }
 
   AppEntry get _entry =>
       AppEntry(id: widget.block, page: widget.page, name: widget.title);
@@ -60,18 +55,25 @@ class _AppPageState() extends State<AppPage> {
   @override
   void initState() {
     super.initState();
-    _app = AppView(
-      widget.state.workspace,
-      page: widget.page,
-      block: widget.block,
-      refused: widget.state.report,
-    )..open();
-    unawaited(_load());
+    _app = own(
+      AppView(
+        widget.state.workspace,
+        page: widget.page,
+        block: widget.block,
+        refused: widget.state.report,
+      )..open(),
+    );
+    own(
+      follow(
+        widget.state.workspace,
+        BridgeResource(kind: .app, block: widget.block),
+      ).listen((_) => unawaited(_load())),
+    );
   }
 
-  Future<void> _load({bool fresh = false}) async {
+  Future<void> _load() async {
     try {
-      final summary = await widget.state.appSummary(_entry, fresh: fresh);
+      final summary = await widget.state.appSummary(_entry, fresh: true);
       if (mounted) setState(() => _summary = summary);
     } on Object {
       return;
@@ -163,7 +165,7 @@ class _AppPageState() extends State<AppPage> {
                   draft: draft,
                   next: nextAppVersion(versions),
                   onReview: () => setState(() => _part = _Part.code),
-                  onChanged: () => unawaited(_load(fresh: true)),
+                  onChanged: () => unawaited(_load()),
                 ),
               ),
             ),
@@ -200,7 +202,7 @@ class _AppPageState() extends State<AppPage> {
                   state: widget.state,
                   page: widget.page,
                   block: widget.block,
-                  draft: _summary?.draft,
+                  summary: _summary,
                   review: widget.review,
                 ),
                 _Part.versions => SingleChildScrollView(
@@ -222,8 +224,8 @@ class _AppPageState() extends State<AppPage> {
                             page: widget.page,
                             block: widget.block,
                             version: version.number,
-                            restore: true,
-                          ).then((_) => _load(fresh: true)),
+                            draft: null,
+                          ).then((_) => _load()),
                         ),
                       ),
                     ),
@@ -250,7 +252,7 @@ class const _CodeView({
   required final WorkspaceState state,
   required final String page,
   required final String block,
-  required final BridgeAppDraft? draft,
+  required final BridgeApp? summary,
   required final bool review,
 }) extends StatefulWidget {
   @override
@@ -258,16 +260,18 @@ class const _CodeView({
 }
 
 class _CodeViewState() extends State<_CodeView> with Owns, DiffFiles {
-  late final Future<void> _listing = _read();
+  late var _listing = _read();
   Map<String, String> _files = const {};
   String? _entry;
 
   @override
   final diffSettings = DiffSettingsController();
 
+  BridgeAppDraft? get _draft => widget.summary?.draft;
+
   @override
   List<BridgeFileChange> get changes => [
-    for (final change in widget.draft?.changes ?? const <BridgeFileLines>[])
+    for (final change in _draft?.changes ?? const <BridgeFileLines>[])
       change.file,
   ];
 
@@ -283,7 +287,10 @@ class _CodeViewState() extends State<_CodeView> with Owns, DiffFiles {
 
   @override
   String? get shownFile {
-    if (selectedFile case final chosen?) return chosen;
+    if (selectedFile case final chosen?
+        when _files.containsKey(chosen) || _changed.contains(chosen)) {
+      return chosen;
+    }
     final first = _files.containsKey(_entry)
         ? _entry
         : _files.keys.followedBy(_changed).firstOrNull;
@@ -295,7 +302,9 @@ class _CodeViewState() extends State<_CodeView> with Owns, DiffFiles {
   @override
   void didUpdateWidget(_CodeView old) {
     super.didUpdateWidget(old);
-    if (old.draft != widget.draft) generation++;
+    if (old.summary == widget.summary) return;
+    generation++;
+    _listing = _read();
   }
 
   @override
@@ -304,19 +313,21 @@ class _CodeViewState() extends State<_CodeView> with Owns, DiffFiles {
         if (mounted) super.showFile(path);
       });
 
-  Future<void> _read() async {
+  Future<({String entry, Map<String, String> files})> _read() async {
     final listed = jsonDecode(
       await widget.state.workspace.appFiles(
         page: widget.page,
         block: widget.block,
       ),
     ) as Map<String, Object?>;
-    _entry = listed['entry']! as String;
-    _files = (listed['files']! as Map).cast<String, String>();
+    return (
+      entry: listed['entry']! as String,
+      files: (listed['files']! as Map).cast<String, String>(),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<void>(
+  Widget build(BuildContext context) => FutureBuilder(
     future: _listing,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
@@ -325,9 +336,12 @@ class _CodeViewState() extends State<_CodeView> with Owns, DiffFiles {
           child: WarningNotice('${snapshot.error}', danger: true),
         );
       }
-      if (snapshot.connectionState != .done) return const LoadingRow();
+      final listed = snapshot.data;
+      if (listed == null) return const LoadingRow();
+      _entry = listed.entry;
+      _files = listed.files;
       final lines = {
-        for (final change in widget.draft?.changes ?? const <BridgeFileLines>[])
+        for (final change in _draft?.changes ?? const <BridgeFileLines>[])
           change.file.path: DiffLines(change.lines),
       };
       final shown = shownFile;
@@ -337,7 +351,7 @@ class _CodeViewState() extends State<_CodeView> with Owns, DiffFiles {
           files: changes,
           above: [
             for (final connection
-                in widget.draft?.connections ?? const <BridgeDraftConnection>[])
+                in _draft?.connections ?? const <BridgeDraftConnection>[])
               Padding(
                 key: Key('review connection ${connection.alias}'),
                 padding: const .symmetric(

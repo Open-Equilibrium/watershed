@@ -768,9 +768,11 @@ mutations! {
         }
         DiscardAppDraft {
             block: BlockId,
+            draft: String,
         }
         ApplyAppDraft {
             block: BlockId,
+            draft: String,
             number: u32,
             confirm: bool,
         }
@@ -1466,6 +1468,7 @@ pub enum Error {
     OutOfRange,
     NoChange,
     NoCheck,
+    DraftChanged,
     SectionBoundary,
     WrongKind,
     TooMany,

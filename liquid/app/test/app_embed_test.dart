@@ -91,7 +91,11 @@ void main() {
   testWidgets('a linked App carries the Light seam while its draft waits and '
       'a neutral frame once it is applied', (tester) async {
     core.person({
-      'DiscardAppDraft': {'page': page, 'block': habits},
+      'DiscardAppDraft': {
+        'page': page,
+        'block': habits,
+        'draft': core.draftOf(page, habits),
+      },
     });
     core
       ..allowAgent()
@@ -115,7 +119,11 @@ void main() {
     );
 
     core.person({
-      'DiscardAppDraft': {'page': page, 'block': habits},
+      'DiscardAppDraft': {
+        'page': page,
+        'block': habits,
+        'draft': core.draftOf(page, habits),
+      },
     });
     await tester.pumpAndSettle();
     expect(seamOver(embed), findsNothing);

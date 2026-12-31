@@ -62,8 +62,9 @@ Future<void> applyAppVersion(
   required String page,
   required String block,
   required int version,
-  required bool restore,
+  required String? draft,
 }) async {
+  final restore = draft == null;
   final (title, action) = restore
       ? ('Restore v$version?', 'Restore')
       : ('Apply as v$version?', 'Apply as v$version');
@@ -98,6 +99,7 @@ Future<void> applyAppVersion(
       restore ? .restoreAppVersion : .applyAppDraft,
       page: page,
       block: block,
+      id: draft,
       version: version,
       confirm: drops.isNotEmpty,
     ),
@@ -109,6 +111,7 @@ Future<void> discardDraft(
   WorkspaceState state, {
   required String page,
   required String block,
+  required String draft,
 }) async {
   final discard = await confirmDanger(
     context,
@@ -117,7 +120,10 @@ Future<void> discardDraft(
     text: 'Its changes go. The App keeps running as it does now.',
   );
   if (!discard) return;
-  await _sent(state, mutation(.discardAppDraft, page: page, block: block));
+  await _sent(
+    state,
+    mutation(.discardAppDraft, page: page, block: block, id: draft),
+  );
 }
 
 String connectionLine(BridgeDraftConnection connection) {
@@ -223,7 +229,13 @@ class const AppDraftRow({
               label: 'Discard',
               onPressed: () => unawaited(
                 _settle(
-                  () => discardDraft(context, state, page: page, block: block),
+                  () => discardDraft(
+                    context,
+                    state,
+                    page: page,
+                    block: block,
+                    draft: draft.content,
+                  ),
                 ),
               ),
             ),
@@ -239,7 +251,7 @@ class const AppDraftRow({
                           page: page,
                           block: block,
                           version: next,
-                          restore: false,
+                          draft: draft.content,
                         ),
                       ),
                     ),

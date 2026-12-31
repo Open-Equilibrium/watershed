@@ -269,8 +269,8 @@ impl BridgeMutation {
             RemoveAppDraftFile { page, block, path }
             SetAppDraftCheck { page, block, summary = text }
             SetAppDraftSummary { page, block, summary = text }
-            DiscardAppDraft { page, block }
-            ApplyAppDraft { page, block, number: number()?, confirm: self.confirm }
+            DiscardAppDraft { page, block, draft = id }
+            ApplyAppDraft { page, block, draft = id, number: number()?, confirm: self.confirm }
             RestoreAppVersion { page, block, number: number()?, confirm: self.confirm }
             SetOutsideRow {
                 block, row,

@@ -28091,16 +28091,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAppDraft dco_decode_bridge_app_draft(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeAppDraft(
-      files: dco_decode_list_bridge_app_file(arr[0]),
-      check: dco_decode_opt_String(arr[1]),
-      author: dco_decode_opt_box_autoadd_bridge_actor(arr[2]),
-      host: dco_decode_opt_String(arr[3]),
-      thread: dco_decode_opt_String(arr[4]),
-      changes: dco_decode_list_bridge_file_lines(arr[5]),
-      connections: dco_decode_list_bridge_draft_connection(arr[6]),
+      content: dco_decode_String(arr[0]),
+      files: dco_decode_list_bridge_app_file(arr[1]),
+      check: dco_decode_opt_String(arr[2]),
+      author: dco_decode_opt_box_autoadd_bridge_actor(arr[3]),
+      host: dco_decode_opt_String(arr[4]),
+      thread: dco_decode_opt_String(arr[5]),
+      changes: dco_decode_list_bridge_file_lines(arr[6]),
+      connections: dco_decode_list_bridge_draft_connection(arr[7]),
     );
   }
 
@@ -44000,6 +44001,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   BridgeAppDraft sse_decode_bridge_app_draft(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_content = sse_decode_String(deserializer);
     var var_files = sse_decode_list_bridge_app_file(deserializer);
     var var_check = sse_decode_opt_String(deserializer);
     var var_author = sse_decode_opt_box_autoadd_bridge_actor(deserializer);
@@ -44008,6 +44010,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_changes = sse_decode_list_bridge_file_lines(deserializer);
     var var_connections = sse_decode_list_bridge_draft_connection(deserializer);
     return BridgeAppDraft(
+      content: var_content,
       files: var_files,
       check: var_check,
       author: var_author,
@@ -64906,6 +64909,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.content, serializer);
     sse_encode_list_bridge_app_file(self.files, serializer);
     sse_encode_opt_String(self.check, serializer);
     sse_encode_opt_box_autoadd_bridge_actor(self.author, serializer);

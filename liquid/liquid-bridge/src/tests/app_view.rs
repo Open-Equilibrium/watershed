@@ -151,10 +151,12 @@ fn apply_ui(workspace: &LiquidWorkspace, page: &str, app: &str, ui: String) {
             summary: "Checked".into(),
         })
         .unwrap();
+    let shown = workspace.with_core(|core| core.app_summary(&page_id, &app_id));
     workspace
         .done(Mutation::ApplyAppDraft {
             page: page_id,
             block: app_id,
+            draft: shown.unwrap().unwrap().draft.unwrap().content,
             number: 2,
             confirm: false,
         })
@@ -840,9 +842,11 @@ fn a_picture_keeps_its_size_and_a_font_already_held_is_not_sent_again() {
         summary: "Checked".into(),
     };
     workspace.done(checked).unwrap();
+    let shown = workspace.with_core(|core| core.app_summary(&page_id, &block));
     let applied = Mutation::ApplyAppDraft {
         page: page_id,
         block,
+        draft: shown.unwrap().unwrap().draft.unwrap().content,
         number: 2,
         confirm: false,
     };

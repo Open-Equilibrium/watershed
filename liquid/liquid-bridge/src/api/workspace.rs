@@ -553,6 +553,7 @@ pub struct BridgeAppFile {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAppDraft {
+    pub content: String,
     pub files: Vec<BridgeAppFile>,
     pub check: Option<String>,
     pub author: Option<BridgeActor>,
