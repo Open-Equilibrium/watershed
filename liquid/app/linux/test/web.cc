@@ -304,9 +304,11 @@ int main(int argc, char** argv) {
     gtk_widget_grab_focus(GTK_WIDGET(page));
     guint state = value == GDK_KEY_F11 ? 0 : GDK_CONTROL_MASK;
     if (value == GDK_KEY_ISO_Left_Tab) state |= GDK_SHIFT_MASK;
+    events.clear();
     key(page, value, state);
     g_assert_cmpuint(received, ==, value);
     g_assert(gtk_widget_has_focus(web.flutter));
+    g_assert(!saw("left "));
   }
   gtk_widget_set_can_focus(GTK_WIDGET(page), TRUE);
   gtk_widget_grab_focus(GTK_WIDGET(page));

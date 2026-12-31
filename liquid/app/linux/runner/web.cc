@@ -40,7 +40,7 @@ struct Page {
   std::string shown, target;
   gint64 escape = 0;
   guint32 began = 0, latest = 0;
-  bool stopped = true, outside = false, fresh = true;
+  bool stopped = true, outside = false, fresh = true, forwarding = false;
 
   Page(Web& web, int64_t id, WebKitWebView* view, Page* opener = nullptr);
   void end();
@@ -266,7 +266,8 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
                          return FALSE;
                        gtk_widget_set_can_focus(view, FALSE);
                        g_autoptr(GdkEvent) now = gtk_get_current_event();
-                       if (!now || now->type != GDK_BUTTON_PRESS) p->web.tell({p->id, "left"}, {});
+                       if (!p->forwarding && (!now || now->type != GDK_BUTTON_PRESS))
+                         p->web.tell({p->id, "left"}, {});
                        return FALSE;
                      }),
                      this);
@@ -278,7 +279,9 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
     g_signal_connect(view, "key-press-event",
                      G_CALLBACK(+[](GtkWidget*, GdkEventKey* key, Page* p) -> gboolean {
                        if (window_key(key)) {
+                         p->forwarding = true;
                          gtk_widget_grab_focus(p->web.flutter);
+                         p->forwarding = false;
                          gtk_widget_event(p->web.flutter, reinterpret_cast<GdkEvent*>(key));
                          return TRUE;
                        }
