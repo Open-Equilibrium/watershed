@@ -6,20 +6,21 @@ const _mostNamed = 20;
 String? undoNotice(
   BridgeLeft left, {
   List<BridgeWent>? went,
+  List<BridgeStays> stays = const [],
+  bool listed = false,
   String? done = 'Reverted.',
 }) {
-  final BridgeLeft(
-    :notices,
-    :cells,
-    :texts,
-    :blocks,
-    :hidden,
-    :views,
-    :appViews,
-    :purged,
-    :unnamed,
-  ) = left;
+  final BridgeLeft(:notices, :views, :appViews, :purged, :unnamed) = left;
+  final (cells, texts, blocks, hidden) = listed
+      ? (0, 0, 0, 0)
+      : (left.cells, left.texts, left.blocks, left.hidden);
   final gone = went ?? const [];
+  int leftOut(BridgeStaysWhy why) => stays
+      .where((stay) => stay.why == why)
+      .fold(0, (sum, stay) => sum + stay.count);
+  final (moved, filled) = (leftOut(.moved), leftOut(.filled));
+  final holding = leftOut(.addedTo) - left.blocks;
+  final forGood = leftOut(.purged);
   final told = [
     if (went != null) ?done,
     ...notices,
@@ -32,6 +33,18 @@ String? undoNotice(
       'A Block stays, because others added to it.'
     else if (blocks > 1)
       '$blocks Blocks stay, because others added to them.',
+    if (moved > 0)
+      '${plural(moved, 'change')} ${moved == 1 ? 'stays' : 'stay'}, because '
+          'rows were moved or changed since.',
+    if (holding > 0)
+      '${plural(holding, 'change')} ${holding == 1 ? 'stays' : 'stay'}, because '
+          'others added to what ${holding == 1 ? 'it' : 'they'} made.',
+    if (filled > 0)
+      '${plural(filled, 'import')} ${filled == 1 ? 'stays' : 'stay'}, because '
+          'their new fields were filled since.',
+    if (forGood > 0)
+      '${plural(forGood, 'change')} ${forGood == 1 ? 'was' : 'were'} deleted '
+          'for good and cannot be reverted.',
     if (gone.isNotEmpty)
       'Gone with it: ${[...gone.take(_mostNamed).map(_named), if (gone.length > _mostNamed) 'and ${gone.length - _mostNamed} more'].join('; ')}.'
     else if (hidden > 0)

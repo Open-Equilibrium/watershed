@@ -11,6 +11,7 @@ import '../menu.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart' show BridgePage, BridgeResource;
 import '../session/agents_state.dart' show HostAgent;
+import '../session/session_state.dart' show HostThread;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -53,6 +54,8 @@ class const HistoryDialog({
   required final HistoryShown shown,
   final Workspaces? spaces,
   required final VoidCallback onClose,
+  final List<HostThread> threads = const [],
+  final ValueChanged<HostThread>? onThread,
 }) extends StatefulWidget {
   @override
   State<HistoryDialog> createState() => _HistoryDialogState();
@@ -77,6 +80,9 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
   var _reads = 0;
   var _detailShown = false;
   var _isNarrow = false;
+  var _reverting = false;
+  ({(String, bool) line, BridgeReverted why})? _refused;
+  final _done = <String, BridgeReverted>{};
 
   late final _detail = own(
     HistoryDetailState(widget.state, onPage: widget.shown.page != null),
@@ -362,28 +368,63 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
   }
 
   Future<void> _revert(HistoryLine line) async {
-    final way = await showDialog<WayOn>(
-      context: context,
-      builder: (_) => RevertDialog(
-        state: _state,
-        line: line,
-        changes: _detail.changes ?? const [],
-      ),
-    );
-    if (!mounted || way == null) return;
-    if (way.restore case final shows?) {
-      final page = _page ?? shows;
-      setState(() {
-        _toPage(page);
-        _clear();
-      });
-      unawaited(
-        _read(fresh: true).then((_) => _seek(line.actions.first, line)),
-      );
-      await _restore(line, page);
-    } else if (way.later case final later?) {
-      await _seek(later, line);
+    if (_reverting) return;
+    setState(() {
+      _reverting = true;
+      _refused = null;
+    });
+    final actions = [
+      for (final entry in line.entries)
+        if (entry.purged || entry.revertable && !entry.undone) ...entry.actions,
+    ];
+    final reverted = await _state.revertChanges(actions, explain: false);
+    final refused = reverted?.refused ?? false;
+    if (!mounted) {
+      if (refused) _state.reportConflict(reverted!);
+      return;
     }
+    setState(() {
+      _reverting = false;
+      if (reverted?.action != null) _done[actions.first] = reverted!;
+      if (refused) _refused = (line: line.id, why: reverted!);
+    });
+  }
+
+  void _restoreInstead(HistoryLine line, String shows) {
+    final page = _page ?? shows;
+    setState(() {
+      _toPage(page);
+      _clear();
+    });
+    unawaited(_read(fresh: true).then((_) => _seek(line.actions.first, line)));
+    unawaited(_restore(line, page));
+  }
+
+  Future<void> _showWholeTurn(HistoryLine line) async {
+    setState(() {
+      _toPage(null);
+      _clear();
+    });
+    await _read(fresh: true);
+    final action = line.actions.first;
+    await _find(action, since: line.first.at.toInt());
+    if (!mounted) return;
+    final whole = _lineFor(action, inside: false);
+    if (whole != null) _choose(whole, reveal: true);
+  }
+
+  BridgeReverted? _doneWith(HistoryLine? line) =>
+      line == null || line.inside || !line.undone
+      ? null
+      : line.actions.map((action) => _done[action]).nonNulls.firstOrNull;
+
+  HostThread? _threadOf(HistoryLine? line) {
+    final turn = line?.turn;
+    if (turn == null || widget.onThread == null) return null;
+    final host = line!.first.actor.host?.id;
+    return widget.threads
+        .where((at) => at.environment == host && at.thread.id == turn.thread)
+        .firstOrNull;
   }
 
   Future<void> _seek(String action, HistoryLine since) async {
@@ -757,7 +798,9 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
         final host? when gone.contains(host.id) => host.id,
         _ => null,
       },
-      review: reviewOf(_state, entry, widget.agents),
+      review: line.undone || line.inside && entry.toReview
+          ? null
+          : reviewOf(_state, line.reviewed, widget.agents),
       chosen: chosen,
       focused: chosen && _list.hasPrimaryFocus,
       open: line.folded ? _open.contains(line.id) : null,
@@ -778,11 +821,23 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
         detail: _detail,
         agents: widget.agents,
         state: _state,
-        onKeep: (line) => decided(() => unawaited(_state.keep(line.actions))),
+        onKeep: (line) => decided(
+          () => unawaited(
+            _state.keep([for (final entry in line.toReview) ...entry.actions]),
+          ),
+        ),
+        reverting: _reverting,
+        reverted: _doneWith(_chosen),
+        refused: _refused?.line == _chosen?.id ? _refused?.why : null,
+        onLater: (line, later) => unawaited(_seek(later, line)),
+        onRestoreInstead: _restoreInstead,
         onRevert: (line) => decided(() => unawaited(_revert(line))),
         onRestore: (line, page) => unawaited(_restore(line, page)),
         trashed: _trashed,
         onShowTrash: _showTrash,
+        onWholeTurn: (line) => unawaited(_showWholeTurn(line)),
+        thread: _threadOf(_chosen),
+        onThread: widget.onThread,
       ),
     ),
   );

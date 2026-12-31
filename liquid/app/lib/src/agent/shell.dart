@@ -1978,6 +1978,11 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                 shown: shown,
                 spaces: widget.workspaces,
                 onClose: () => _closeOverlay(workspace.history, null),
+                threads: widget.state?.recent.value ?? const [],
+                onThread: (listed) {
+                  _closeOverlay(workspace.history, null);
+                  _openThread(listed);
+                },
               ),
             ),
           if (_automations.value) _automationList(),

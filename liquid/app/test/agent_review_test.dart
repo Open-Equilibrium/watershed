@@ -225,8 +225,7 @@ void main() {
       expect(kit.pending, hasLength(68));
       expect(tester.getTopLeft(chosenRow), place);
       await tester.pump(const Duration(milliseconds: 500));
-      await tap(tester, find.text('Revert change…'));
-      await tap(tester, find.text('Revert').last);
+      await tap(tester, find.text('Revert change'));
       expect(kit.pending, hasLength(67));
       expect(chosen(), next[1]);
     },
