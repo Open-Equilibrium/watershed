@@ -123,6 +123,18 @@ final class MeteredContext(final PaintingContext _outer, final Work _work)
   void setWillChangeHint() => _outer.setWillChangeHint();
 }
 
+const _largeRadius = 128.0;
+
+Path ovalPath(Rect oval) {
+  if (!Platform.isLinux || oval.longestSide <= 2 * _largeRadius) {
+    return Path()..addOval(oval);
+  }
+  return Path()
+    ..arcTo(oval, 0, math.pi, true)
+    ..arcTo(oval, math.pi, math.pi, false)
+    ..close();
+}
+
 final class MeteredCanvas(var Canvas _inner, final Work _work)
     implements Canvas {
   Matrix4? _under;
@@ -285,10 +297,10 @@ final class MeteredCanvas(var Canvas _inner, final Work _work)
 
   static bool _largeCorners(RRect box) =>
       Platform.isLinux &&
-      (box.tlRadiusX > 128 ||
-          box.trRadiusX > 128 ||
-          box.blRadiusX > 128 ||
-          box.brRadiusX > 128);
+      (box.tlRadiusX > _largeRadius ||
+          box.trRadiusX > _largeRadius ||
+          box.blRadiusX > _largeRadius ||
+          box.brRadiusX > _largeRadius);
 
   @override
   void drawRRect(RRect rrect, Paint paint) {
