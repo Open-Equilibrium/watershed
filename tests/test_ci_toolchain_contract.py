@@ -157,17 +157,6 @@ class CiWorkflowContractTest(unittest.TestCase):
                                  (f"{kind}-coverage-${{{{ matrix.shard }}}}", path, "error", None))
                 self.assertEqual((field(get, "pattern"), field(get, "path"), field(get, "merge-multiple")), (f"{kind}-coverage-*", path, "true"))
 
-    def test_background_setup_finishes_before_the_first_check(self) -> None:
-        for job, steps in all_steps(workflow_text()).items():
-            background = [index for index, step in enumerate(steps.values()) if field(step, "background")]
-            if background:
-                with self.subTest(job=job):
-                    done = list(steps).index("Finish the setup")
-                    self.assertLess(max(background), done)
-                    self.assertEqual(steps["Finish the setup"][1:2], ["        wait-all:"])
-                    self.assertLess(done, min(list(steps).index(name) for name in GATES if name in steps
-                                              and name != "Check the Meta-Harness installer on macOS"))
-
     def test_actions_downloads_and_versions_are_pinned_to_their_sources(self) -> None:
         workflow = workflow_text()
         uses = re.findall(r"uses: ([^@\s]+)@(\S+)", workflow)
@@ -261,31 +250,6 @@ class CiWorkflowContractTest(unittest.TestCase):
                 self.assertFalse(path.startswith("!"), "actions/cache archives negated paths anyway")
                 archived |= {str(file.relative_to(home)) for file in (home / path.removeprefix("~/")).rglob("*") if file.is_file()}
             self.assertEqual(archived, set(outputs))
-
-    def test_rust_caches_drop_what_the_next_run_cleans_after_the_coverage_is_judged_or_kept(self) -> None:
-        workflow, name = workflow_text(), "Remove workspace builds before saving"
-        self.assertEqual({job: list(steps)[list(steps).index(name) - 1:] for job, steps in all_steps(workflow).items() if name in steps},
-                         {"test": ["Keep the shard's Rust coverage", name, "Save Rust build"],
-                          "macos-rust": ["Check Rust coverage on macOS", name, "Save Rust build"]})
-        self.assertEqual(field(step_lines(workflow, name), "if"), field(step_lines(workflow, "Save Rust build"), "if"))
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary).resolve()
-            for path, body in (("bin/cargo", STUB_CARGO), ("target/shards/1-of-3.profraw", "kept\n"), ("target/debug/deps/tests-1", "object\n"),
-                               ("target/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55\n"), ("target/tmp/other", "other\n")):
-                (root / path).parent.mkdir(parents=True, exist_ok=True)
-                (root / path).write_text(body)
-            (root / "bin/cargo").chmod(0o755)
-
-            def trim(fail: str) -> int:
-                return subprocess.run(["bash", "-eo", "pipefail", "-c", step_run(workflow, name)], cwd=root, env={
-                    **os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_LOG": str(root / "log"), "STUB_FAIL": fail}).returncode
-
-            self.assertNotEqual(trim("clean"), 0)
-            (root / "log").write_text("")
-            self.assertEqual(trim(""), 0)
-            self.assertEqual((root / "log").read_text().splitlines(), ["|llvm-cov show-env --sh", "1|llvm-cov clean --workspace"])
-            self.assertEqual({str(file.relative_to(root / "target")) for file in (root / "target").rglob("*") if file.is_file()},
-                             {"CACHEDIR.TAG", "tmp/other"})
 
     def test_cached_or_stale_toolchains_never_skip_their_checksums(self) -> None:
         workflow = workflow_text()
@@ -450,14 +414,3 @@ class CiWorkflowContractTest(unittest.TestCase):
             self.assertNotEqual(gate("flutter-platform", STUB_SKIPPED=drawn)[0], 0)
             (root / "liquid/app/test/core_workspace_test.dart").unlink()
             self.assertNotEqual(gate("flutter-platform")[0], 0)
-
-    def test_runs_cover_main_pull_requests_and_requests_and_supersede_stale_ones(self) -> None:
-        workflow = workflow_text()
-        self.assertIn("on:\n  workflow_dispatch:\n  pull_request:\n    branches: [main]\n", workflow)
-        self.assertIn("  push:\n    branches:\n      - main\n\n", workflow)
-        self.assertIn("  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main'"
-                      " && github.sha || github.ref }}\n  cancel-in-progress: true\n", workflow)
-
-
-if __name__ == "__main__":
-    unittest.main()

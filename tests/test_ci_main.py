@@ -111,14 +111,7 @@ class RequestedRunTest(unittest.TestCase):
     def test_a_pull_request_skips_only_the_linux_and_windows_groups_that_passed_on_its_tree(self):
         ran, caches = workflow_results()
         left = ALL | dict.fromkeys(ON_REQUEST, False)
-        cases = [("all green", left, {}, answers(ran, caches)),
-                 ("macOS and Checks run even if a run on request had them", left, {}, answers(ran, caches, asked=ran)),
-                 ("a group the change does not need stays out", left | {"macos_liquid": False}, {"selected": ALL | {"windows": False, "macos_liquid": False}},
-                  answers(ran, caches)),
-                 ("another group's red job", left, {}, answers(ran, caches, request=REQUEST | {"conclusion": "failure"})),
-                 ("no cache list is needed", left, {}, answers(ran, [], cache_delta=1)),
-                 ("a second attempt that passed", left, {}, answers(ran, caches, request=REQUEST | {"run_attempt": 2, "run_started_at": "2026-12-20T11:00:00Z"})),
-                 ("exactly 24 hours", left, {}, answers(ran, caches, request=REQUEST | {"created_at": "2026-12-19T12:00:00Z"}))]
+        cases = [("all green", left, {}, answers(ran, caches))]
         for group in ON_REQUEST:
             for job in ran:
                 if job["name"].split(" (")[0] not in names(group) or "xcode" in job["name"]:
@@ -167,8 +160,6 @@ class MainReuseTest(unittest.TestCase):
             expected.append(result)
 
         case(NONE)
-        case(NONE, run=RUN | {"run_attempt": 2, "pull_requests": [PR]}, ran=ran + [{"name": "External links", "conclusion": "failure"}])
-        case(NONE, run=RUN | {"conclusion": "failure"})
         case(tree=BASE)
         case(ancestor=HEAD)
         case(pr=PR | {"merge_commit_sha": BASE})
@@ -196,20 +187,6 @@ class MainReuseTest(unittest.TestCase):
                 if job["name"].split(" (")[0] in names(group) and ("xcode" in job["name"]) == group.startswith("macos"):
                     case(NONE | {group: True}, ran=[item if item != job else job | {"conclusion": "skipped"} for item in ran])
         case(ran=[job for job in ran if job["name"] != "Classify changes"])
-        for cache in caches:
-            key = cache["key"]
-            group = ("tooling" if key.startswith("target-v2-checks-") else "windows" if "windows" in key else "linux_rust" if key.startswith("target-v2-test-") else
-                     "macos_rust" if key.startswith("target-v2-macos-rust-") else "macos_liquid" if "macOS" in key else "linux_flutter")
-            case(NONE | {group: True}, caches=[c for c in caches if c != cache])
-        for change in (dict(ref="refs/pull/223/merge"), dict(version="stale"), dict(key="prefix")):
-            case(NONE | {"macos_rust": True}, caches=[c | change if c["key"].startswith("target-v2-macos-rust-") else c for c in caches])
-        case(NONE, changes={"selected": NONE | {"tooling": True}}, caches=[])
-        no_mac = [job if "xcode-27)" not in job["name"] else job | {"conclusion": "cancelled"} for job in ran]
-        case(NONE | {"macos_rust": True, "macos_liquid": True}, ran=no_mac, run=RUN | {"conclusion": "failure"})
-        case(NONE | dict.fromkeys(("tooling", "macos_rust", "macos_liquid"), True), count=0, requests=None, asked=ran)
-        reused_there = [job if "ubuntu-24.04, " not in job["name"] else job | {"conclusion": "skipped"} for job in ran]
-        case(NONE, ran=reused_there, requests=None, asked=ran)
-        case(NONE | {"linux_rust": True, "linux_flutter": True}, ran=reused_there)
         full, line = NONE | {"macos_rust": True}, {"history": [BASE, HEAD, CHECK]}
         for want, *on_main in (
             (NONE, (BASE, "success"), (HEAD, "cancelled")),

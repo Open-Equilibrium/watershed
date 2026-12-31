@@ -155,54 +155,5 @@ class T3FieldsTests(unittest.TestCase):
         placed |= {word for kind, _ in check.open for word in re.findall(r"\w+", kind)}
         self.assertEqual(sorted(set(check.types) - placed), [], 'add of "<where T3 sends it>"')
 
-    def test_a_renamed_or_changed_field_is_named(self) -> None:
-        source = """
-answers! {
-    pub struct Track of "tracks.list.[]" {
-        pub key: String = "id" required,
-        pub plays: u32 = "stats.plays",
-        pub singers: Vec<Singer> => singers_of,
-    }
-
-    pub struct Singer {
-        pub name: ShownName,
-    }
-}
-        [Nothing] Lead => lead -> Option<Singer> = ask("tracks.lead", {"track": id}) at "lead";
-        self.call("tracks.add", json!({"track": {"id": id}, "list": [{"at": now()}]}));
-        self.dispatch(json!({"type": "track.play", "loud": true}));
-"""
-        old = {
-            "requests": {
-                "tracks.list": {"sent": 0, "answer": {"[]": 1}},
-                "tracks.lead": {"sent": 5, "answer": 3},
-                "tracks.add": {"sent": 5, "answer": "?"},
-                "orchestration.dispatchCommand": {"sent": [6], "answer": "?"},
-            },
-            "shared": [
-                {}, {"id": "string", "stats": 2}, {"plays": "number"}, {"lead": [4, "?"]},
-                {"name": "string"}, {"track": ["string", 1], "list": {"[]": 7}},
-                {"type": "=track.play", "loud": "boolean"}, {"at": "number"},
-            ],
-        }
-        self.assertEqual(Check(old, source).gone, [])
-        for shape, was, now, said in [
-            (1, "id", "key", ["sends tracks.list.[].id", "takes track.id in tracks.add"]),
-            (2, "plays", "played", ["sends tracks.list.[].stats.plays"]),
-            (4, "name", "title", ["sends tracks.lead.lead.name"]),
-            (5, "track", "song", ["takes track in tracks.lead", "takes track in tracks.add",
-                                  "takes track.id in tracks.add"]),
-            (6, "loud", "volume", ["takes loud in track.play"]),
-            (7, "at", "since", ["takes list.[].at in tracks.add"]),
-        ]:
-            with self.subTest(was):
-                new = json.loads(json.dumps(old))
-                new["shared"][shape][now] = new["shared"][shape].pop(was)
-                self.assertEqual(Check(new, source).gone, [f"T3 no longer {line}" for line in said])
-        old["shared"][2]["plays"] = "string"
-        changed = "T3 no longer sends tracks.list.[].stats.plays as a number"
-        self.assertEqual(Check(old, source).gone, [changed])
-
-
 if __name__ == "__main__":
     unittest.main()

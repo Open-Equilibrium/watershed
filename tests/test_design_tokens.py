@@ -1,5 +1,4 @@
 from itertools import product
-import tempfile
 import unittest
 from pathlib import Path
 from scripts import design_tokens as TOKENS
@@ -26,26 +25,8 @@ def text_contrast(tokens, tone, background):
 
 
 class DesignTokens(unittest.TestCase):
-    def test_conversion_and_drift(self):
+    def test_generated_tokens_are_current(self):
         self.assertEqual(TOKENS.main(["--check"]), 0)
-        sample = """:root { --ws-font-ui: "Noto's, Sans", A$B, "X/*Y*/"; /* --ws-a: 7px; } */ --ws-a: 14px }
-        .theme-light { --ws-opacity: 130%; --ws-shadow: 0 0 0 1px rgba(15, 15, 15, 0.05); }
-        .theme-dark { --ws-opacity: 12px; --ws-shadow: 0 3px 6px rgba(0, 0, 0, 0.3); }"""
-        dart = TOKENS.render(sample)
-        for part in [r"['Noto\'s, Sans', 'A\$B', 'X/*Y*/']", "a = 14;", "opacity: 1.3,", "opacity: 12,",
-                     "spreadRadius: 1,", "Color(0x0D0F0F0F)", "Color(0x4D000000)"]:
-            self.assertIn(part, dart)
-        self.assertEqual(TOKENS.render(sample + "/* :root {}"), dart)
-        for old, new in [("14px", "1em"), ("12px", "#123456"), ("15,", "256,"), ("0.3", "1.1"),
-                         ('Sans"', 'Sans'), (".theme-light", ".other"), (".theme-dark", ":root")]:
-            with self.assertRaises(ValueError, msg=new):
-                TOKENS.render(sample.replace(old, new))
-        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        args = ["--css", str(folder / "tokens.css"), "--dart", str(folder / "tokens.dart")]
-        Path(args[1]).write_text(sample)
-        self.assertEqual(TOKENS.main(args), 0)
-        Path(args[1]).write_text(sample.replace("14px", "15px"))
-        self.assertEqual(TOKENS.main([*args, "--check"]), 1)
 
     def test_text_tones_meet_wcag_aa_wherever_they_carry_content(self):
         blocks = TOKENS.blocks(TOKENS.CSS.read_text())

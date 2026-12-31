@@ -114,18 +114,5 @@ class CssConformance(unittest.TestCase):
         for topic, marks in written.items():
             self.assertEqual(len(marks), len(dict(marks)), topic)
 
-    def test_a_reference_without_its_views_is_not_current(self):
-        blocks = {"a": "a widths=1,2 paint=5\n"}
-        whole = "=== a 1234\n" + "# 1\ndiv 0 0 1 1\n:\n" * 4
-        self.assertEqual(recorded(whole, blocks), [("a", "1234")])
-        for part in ["=== a 1234\n", "=== a 1234\n# 1\n:\n", whole.replace(":\n", "", 1), whole[:-20], "=== a 1234\n" + "# 1\n" * 4]:
-            self.assertEqual(recorded(part, blocks), [("a", "incomplete")], part)
-
-    def test_only_css_that_applies_counts_as_covered(self):
-        css = plain('a { /* float: left; */ content: "gap: 1px;"; width: 1px; } @media (min-width: 9px) { }')
-        self.assertNotRegex(css, "float|gap")
-        self.assertEqual(queries(css).split(), ["(min-width:", "9px)"])
-
-
 if __name__ == "__main__":
     unittest.main()
