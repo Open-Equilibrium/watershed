@@ -412,6 +412,13 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     }
     listen(widget.workspace?.open, _pageOpened);
     widget.workspace?.notify = widget.state?.notify;
+    widget.workspace?.withdrawUndo = (undo) {
+      final state = widget.state;
+      if (state == null) return;
+      for (final notice in state.notices.value) {
+        if (notice.undo == undo) state.withdraw(notice);
+      }
+    };
     final askState = widget.state;
     widget.workspace?.askLiquid = askState == null
         ? null

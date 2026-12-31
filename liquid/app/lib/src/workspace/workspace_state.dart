@@ -535,12 +535,19 @@ class WorkspaceState(
   final _reverts = <String, _Reverted>{};
 
   Future<void> _tellReverts([String? now]) async {
-    if (_reverts.isEmpty) return;
+    if (_reverts.isEmpty && _undoButtons.isEmpty) return;
     final List<String> undone;
     try {
-      undone = await workspace.undone(actions: [..._reverts.keys]);
+      undone = await workspace.undone(
+        actions: [..._reverts.keys, ..._undoButtons.keys],
+      );
     } on Object catch (error) {
       return report('Liquid could not check what is still reverted: $error');
+    }
+    for (final action in undone) {
+      if (_undoButtons.remove(action) case final button?) {
+        withdrawUndo?.call(button);
+      }
     }
     for (final MapEntry(key: action, value: revert) in _reverts.entries) {
       final told = revert.told;
@@ -1938,9 +1945,18 @@ class WorkspaceState(
   String titleOf(String page) =>
       _listed(page)?.title ?? rowPages[page]?.title ?? '';
 
-  VoidCallback? undoFor(BridgeApplied? applied) => applied == null
-      ? null
-      : () => unawaited(revertChanges([applied.action], undoes: true));
+  final _undoButtons = <String, VoidCallback>{};
+  ValueChanged<VoidCallback>? withdrawUndo;
+
+  VoidCallback? undoFor(BridgeApplied? applied) {
+    if (applied == null) return null;
+    final action = applied.action;
+    if (_undoButtons.length >= noticeLimit) {
+      _undoButtons.remove(_undoButtons.keys.first);
+    }
+    return _undoButtons[action] = () =>
+        unawaited(revertChanges([action], undoes: true));
+  }
 
   void inform(
     String text, {
