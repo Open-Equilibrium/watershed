@@ -6,9 +6,15 @@ use serde_json::{Value, json};
 use crate::cli::{Call, Window, usage};
 use crate::cli_page::page_json;
 use crate::role::Scope;
-use crate::search::{Found, IndexMatch, search_words, weight};
+use crate::search::{Found, IndexMatch, search_words, section_chunks, weight};
+use crate::section_value::HIDDEN;
 use crate::store::Store;
-use crate::{Actor, AreaId, BlockId, Error, MAX_FILTER_TEXT, PageId, Permission, Workspace};
+use crate::{
+    Actor, AreaId, BlockId, Error, MAX_FILTER_TEXT, PageId, Paragraph, Permission, Workspace,
+};
+
+const HITS_PER_PAGE_READ: usize = 10;
+const UNSEARCHED: &str = "\u{10050}";
 
 #[derive(Clone)]
 enum Readable {
@@ -35,6 +41,7 @@ pub struct PageSearch {
     ordered: std::vec::IntoIter<Weighed>,
     rights: HashMap<String, Option<Readable>>,
     rights_at: Option<(Permission, u64)>,
+    looked: usize,
     left: usize,
     cut: bool,
     seen: HashSet<PageId>,
@@ -69,7 +76,7 @@ impl<S: Store> Workspace<S> {
         let Some(text) = call.text("search")? else {
             return Ok(None);
         };
-        let words = search_words(text);
+        let words = search_words(&text.replace(UNSEARCHED, " "));
         if words.is_empty() {
             return Err(usage("pages --search takes at least one word."));
         }
@@ -98,6 +105,7 @@ impl<S: Store> Workspace<S> {
             ordered: Vec::new().into_iter(),
             rights: HashMap::new(),
             rights_at: None,
+            looked: 0,
             left: MAX_SEARCHED_HITS,
             cut: false,
             seen: HashSet::new(),
@@ -114,16 +122,17 @@ impl<S: Store> Workspace<S> {
             search.rights_at = now;
         }
         self.scanning(|w| {
-            let mut looked = 0;
-            while looked < HITS_PER_ROUND {
+            search.looked = 0;
+            while search.looked < HITS_PER_ROUND {
                 if search.found > search.window.end() {
                     return Ok(Some(search.answer()));
                 }
                 if let Some(hit) = search.ordered.next() {
-                    looked += 1;
+                    search.looked += 1;
                     w.show(&permission, search, hit)?;
                 } else if let Some(hit) = search.hits.next() {
-                    looked += usize::from(w.weigh(&permission, search, hit)?);
+                    let looked = w.weigh(&permission, search, hit)?;
+                    search.looked += usize::from(looked);
                 } else if !search.weighed.is_empty() {
                     let mut weighed = std::mem::take(&mut search.weighed);
                     weighed.sort_by(|a, b| {
@@ -159,13 +168,15 @@ impl<S: Store> Workspace<S> {
         if readable.is_none() {
             return Ok(search.rights.len() > known);
         }
+        let Some(texts) = self.readable_texts(permission, search, &page, &hit.id)? else {
+            return Ok(true);
+        };
         if search.left == 0 {
             search.cut = true;
             search.hits = Vec::new().into_iter();
             return Ok(true);
         }
         search.left -= 1;
-        let texts = self.store.indexed(search.kind, &hit.id)?;
         search.weighed.push(Weighed {
             weight: weight(&search.words, texts.iter().map(|(_, text)| text.as_str())),
             page,
@@ -199,15 +210,47 @@ impl<S: Store> Workspace<S> {
         search.found += 1;
         if (search.window.start..search.window.end()).contains(&at) {
             if search.kind == Found::Text
-                && let Some(text) = self
-                    .store
-                    .matched_text(&search.words, search.kind, &hit.id)?
+                && let Some(texts) = self.readable_texts(permission, search, &hit.page, &hit.id)?
+                && let Some(text) = self.store.excerpt(&search.words, search.kind, &texts)?
             {
-                entry["text"] = json!(text);
+                entry["text"] = json!(text.replace(UNSEARCHED, HIDDEN));
             }
             search.shown.push(entry);
         }
         Ok(())
+    }
+
+    fn readable_texts(
+        &mut self,
+        permission: &Permission,
+        search: &mut PageSearch,
+        page: &PageId,
+        id: &str,
+    ) -> Result<Option<Vec<(String, String)>>, Error> {
+        let block = BlockId::stored(id);
+        let hidden = match search.kind {
+            Found::Text => {
+                search.looked += HITS_PER_PAGE_READ;
+                self.hidden_values(permission, page, &block)
+            }
+            _ => Ok(Vec::new()),
+        };
+        let Ok(hidden) = hidden else {
+            return Ok(None);
+        };
+        if hidden.is_empty() {
+            return self.store.indexed(search.kind, id).map(Some);
+        }
+        let lines = self.section_hiding(page, &block, &hidden, UNSEARCHED)?;
+        let text: Vec<String> = lines.iter().map(Paragraph::text).collect();
+        let chunks = section_chunks(&text.join("\n")).into_iter().enumerate();
+        let texts: Vec<_> = chunks.map(|(at, text)| (at.to_string(), text)).collect();
+        for word in search.words.chunks(1) {
+            if self.store.excerpt(word, search.kind, &texts)?.is_none() {
+                return Ok(None);
+            }
+        }
+        Ok(Some(texts))
     }
 
     fn right_to(

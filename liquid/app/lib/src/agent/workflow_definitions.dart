@@ -8,6 +8,7 @@ import '../editing/line_field.dart';
 import '../editing/line_look.dart';
 import '../highlight.dart';
 import '../line_colours.dart';
+import '../pasted_keys/name_text.dart';
 import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -225,8 +226,8 @@ class _WorkflowDefinitionsViewState()
                             const SingleActivator(.escape): () =>
                                 setState(() => _naming = false),
                           },
-                          child: TextField(
-                            key: const ValueKey('workflow file name'),
+                          child: NameText(
+                            field: const ValueKey('workflow file name'),
                             autofocus: true,
                             controller: _name,
                             onSubmitted: (_) => _create(),

@@ -9,7 +9,6 @@ import '../format.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/section/section_links.dart';
 import 'file_preview.dart';
 import 'file_tree.dart' show baseName;
 import 'preview_failure.dart';
@@ -100,16 +99,19 @@ class _OfficePreviewState()
     engine?.call('part', [path, content]);
   }
 
+  Future<void> _copy(String text) async {
+    if (await pressed()) await Clipboard.setData(ClipboardData(text: text));
+  }
+
   @override
   void answered(EngineMessage message) {
     switch (message['type']) {
       case 'part':
         unawaited(_answerPart(message['path']! as String));
       case 'link':
-        unawaited(Links.open(message['url']! as String));
+        unawaited(follow(message['url']! as String));
       case 'copy':
-        final text = message['text']! as String;
-        unawaited(Clipboard.setData(ClipboardData(text: text)));
+        unawaited(_copy(message['text']! as String));
       case 'failed':
         fail(previewFailure(message['code']! as String));
       case 'password':

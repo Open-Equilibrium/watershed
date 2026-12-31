@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../pasted_keys/name_text.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/workspace.dart';
@@ -339,7 +340,7 @@ class _LineState() extends State<_Line> with Owns {
       ],
       items: [(LucideIcons.trash, 'Delete line', widget.remove)],
     );
-    final label = TextField(
+    final label = NameText(
       controller: _label,
       focusNode: _labelFocus,
       style: text,

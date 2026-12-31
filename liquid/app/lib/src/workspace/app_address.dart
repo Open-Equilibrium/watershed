@@ -15,7 +15,10 @@ Duration pressLife = const Duration(seconds: 5);
 
 sealed class const AppAddress();
 
-final class const WebAddress(final List<String> parts) extends AppAddress {
+final class const WebAddress(
+  final List<String> parts, {
+  final String opener = 'browser',
+}) extends AppAddress {
   String get text => parts.join();
 }
 
@@ -60,6 +63,20 @@ AppAddress? webAddress(String given) {
   ].join();
   final made = WebAddress(['${uri.scheme}://$user', host, rest]);
   if (made.text.length > maxAddress) return _long;
+  return _safe.hasMatch(made.text) ? made : _unreadable;
+}
+
+AppAddress fileAddress(String given) =>
+    webAddress(given) ?? _mailAddress(given.replaceAll(_edges, ''));
+
+AppAddress _mailAddress(String text) {
+  final uri = Uri.tryParse(text);
+  if (uri == null || !uri.isScheme('mailto') || !uri.path.contains('@')) {
+    return _unreadable;
+  }
+  if (text.length > maxAddress) return _long;
+  final query = uri.hasQuery ? '?${uri.query}' : '';
+  final made = WebAddress(['mailto:', uri.path, query], opener: 'mail app');
   return _safe.hasMatch(made.text) ? made : _unreadable;
 }
 
@@ -142,15 +159,16 @@ abstract final class AppLinks() {
 
   static bool get asking => _asking;
 
-  static Future<void> visit(
+  static Future<bool> visit(
     BuildContext context,
-    String href, {
+    AppAddress? address, {
     required void Function(String message) refused,
+    String from = 'this App',
   }) async {
-    if (_asking) return;
-    switch (webAddress(href)) {
+    if (_asking) return false;
+    switch (address) {
       case null:
-        return;
+        break;
       case BadAddress(:final message):
         refused(message);
       case final WebAddress address:
@@ -158,17 +176,22 @@ abstract final class AppLinks() {
         try {
           final open = await showOwnedDialog<bool>(
             context: context,
-            builder: (_) => _Question(address),
+            builder: (_) => _Question(address, from),
           );
-          if (open ?? false) await Links.browse(address.text);
+          if (open ?? false) {
+            await Links.browse(address.text);
+            return true;
+          }
         } finally {
           _asking = false;
         }
     }
+    return false;
   }
 }
 
-class const _Question(final WebAddress address) extends StatefulWidget {
+class const _Question(final WebAddress address, final String from)
+    extends StatefulWidget {
   @override
   State<_Question> createState() => _QuestionState();
 }
@@ -196,7 +219,7 @@ class _QuestionState() extends State<_Question> {
     final [before, host, after] = widget.address.parts;
     final muted = DangerDialog.text(context);
     return ActionDialog(
-      title: 'Open this address in your browser?',
+      title: 'Open this address in your ${widget.address.opener}?',
       cancelled: false,
       cancelFirst: true,
       actions: [
@@ -225,7 +248,7 @@ class _QuestionState() extends State<_Question> {
           ),
           textDirection: .ltr,
         ),
-        Text('The address can contain data from this App.', style: muted),
+        Text('The address can contain data from ${widget.from}.', style: muted),
       ],
     );
   }

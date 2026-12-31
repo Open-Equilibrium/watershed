@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_dialogs.dart';
@@ -9,6 +10,7 @@ import 'package:liquid/src/agent/image_drawing.dart';
 import 'package:liquid/src/agent/publish_dialog.dart';
 import 'package:liquid/src/agent/pull_request_lookup.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
+import 'package:liquid/src/agent/secret_box.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/workflow_ask.dart';
 import 'package:liquid/src/dialog_form.dart';
@@ -17,9 +19,15 @@ import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/settings/limit_sources_section.dart';
 import 'package:liquid/src/settings/projects_pane.dart';
+import 'package:liquid/src/workspace/page_block.dart';
+import 'package:liquid/src/workspace/table_tabs.dart';
 import 'package:liquid/src/workspace/task_field.dart';
 
+import 'automations_test.dart'
+    show addAutomation, buttonFields, openAutomations;
+import 'capabilities_connected_kit.dart';
 import 'capabilities_kit.dart';
 import 'chat_kit.dart';
 import 'comment_fields_kit.dart';
@@ -98,6 +106,16 @@ final _asksKeys = <String, _Open>{
   },
 };
 
+Future<void> _openField(WidgetTester tester) async {
+  final kit = CoreKit();
+  await kit.show(tester, [TablePart(expenses)]);
+  final heading = find.ancestor(
+    of: kit.inTable(find.text('Category')),
+    matching: find.byType(Row),
+  );
+  await tap(tester, inside(heading.first, _key('column menu')).first);
+}
+
 final _leavesKeysOut = <String, _Open>{
   'thread name': (tester) async {
     await showChat(tester);
@@ -165,6 +183,99 @@ final _leavesKeysOut = <String, _Open>{
     await chord(tester, .metaLeft, .keyK);
     return inside(_key('command center'), find.byType(TextField));
   },
+  'name of an Area': (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const []);
+    final heading = _key('name ${kit.core.areas.single.name}');
+    await tester.tap(heading);
+    await tester.pump(kDoubleTapMinTime);
+    await tap(tester, heading);
+    return _key('area name');
+  },
+  'new name in a dialog': _asked(
+    _key('Name field'),
+    (context) => askText(
+      context,
+      title: 'Rename area',
+      action: 'Rename',
+      before: 'Home',
+    ),
+  ),
+  'name of a Source': (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const []);
+    final area = kit.core.areas.single.id;
+    kit.workspace.open.value = .source(area, kit.core.addSource('docs'));
+    await tester.pumpAndSettle();
+    return _key('source name');
+  },
+  'title of a Page': (tester) async {
+    await CoreKit().show(tester, const [TextPart('Hello')]);
+    return _key('page-title');
+  },
+  'title of a Table': (tester) async {
+    await CoreKit().show(tester, [TablePart(expenses)]);
+    return find.descendant(
+      of: find.byType(ViewTitle),
+      matching: find.byType(TextField),
+    );
+  },
+  'name of a tab': (tester) async {
+    await CoreKit().show(tester, [TablePart(expenses)]);
+    final tab = inside(find.byType(TabStrip), find.text('Table'));
+    await tap(tester, tab, buttons: kSecondaryButton);
+    await tap(tester, find.text('Rename'));
+    return _key('tab name');
+  },
+  'name of a field': (tester) async {
+    await _openField(tester);
+    return inside(_key('field menu'), find.byType(TextField));
+  },
+  'name of an option': (tester) async {
+    await _openField(tester);
+    await tap(tester, inside(_key('field menu'), find.text('Options')));
+    await tap(tester, inside(_key('field menu'), find.text('Home')));
+    return _key('option name');
+  },
+  'name of a new field': (tester) async {
+    await CoreKit().show(tester, [TablePart(expenses)]);
+    await tap(tester, _key('add field'));
+    return _key('new field name');
+  },
+  'name of a Role': (tester) async {
+    await CoreKit().show(tester, const []);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text('Roles'));
+    await tap(tester, find.text('New Role'));
+    return _key('role name');
+  },
+  'name of an Automation': (tester) async {
+    final kit = CoreKit(statusBar: true);
+    await kit.show(tester, [TablePart(expenses, fields: buttonFields)]);
+    addAutomation(kit, 'Held');
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('Held'));
+    return _key('automation name');
+  },
+  'Workspace name': (tester) async {
+    await CoreKit().show(tester, const []);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inside(_key('settings'), find.text('General')));
+    return _key('settings workspace name');
+  },
+  for (final (kind, text) in [
+    ('command', githubJson),
+    ('address', '{"url": "https://mcp.example.com/"}'),
+  ])
+    '$kind of an MCP server': (tester) async {
+      await ConnectedKit().show(
+        tester,
+        arrange: (kit) => kit.core.setCode('github.json', text),
+      );
+      await tap(tester, inSidebar('github'));
+      return _key('server target');
+    },
   'label on a picture': (tester) async {
     final recorder = ui.PictureRecorder();
     Canvas(recorder).drawColor(const Color(0xffffffff), .src);
@@ -181,6 +292,17 @@ final _leavesKeysOut = <String, _Open>{
     drawing.choose(.text);
     await tap(tester, _key('drawing surface'));
     return _key('drawing label');
+  },
+  'label of a quota source': (tester) async {
+    final host = FakeAgentHost();
+    await pumpApp(tester, Scaffold(body: LimitSourcesSection(host: host)));
+    await tap(tester, find.text('Add hub'));
+    return find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is SecretBox && widget.named,
+      ),
+      matching: find.byType(TextField),
+    );
   },
   for (final part in ['name', 'command'])
     'project action $part': (tester) async {
@@ -242,6 +364,9 @@ final _leavesKeysOut = <String, _Open>{
   },
 };
 
+bool _closesOnMenu(String name) =>
+    const {'name of a field', 'name of an option'}.contains(name);
+
 void main() {
   setUp(readPlainMarkdown);
 
@@ -254,7 +379,7 @@ void main() {
       ) async {
         final field = await open(tester);
         String text() => textIn(tester, field).controller.text;
-        for (final fromMenu in [false, true]) {
+        for (final fromMenu in [false, if (!_closesOnMenu(name)) true]) {
           await typeInto(tester, field, '');
           await pasteInto(tester, field, '${keys}Go on', fromMenu: fromMenu);
           expect(text(), 'Go on');
@@ -271,6 +396,8 @@ void main() {
         await typeInto(tester, field, '');
         await pasteInto(tester, field, fakeKey(), plain: true);
         expect(text(), fakeKey());
+        primaryFocus?.unfocus();
+        await tester.pumpAndSettle(const Duration(seconds: 1));
       }, variant: TargetPlatformVariant.only(.macOS));
     }
   }

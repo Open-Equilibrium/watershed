@@ -301,12 +301,12 @@ fn receive_files(reader: &mut dyn BufRead) -> Result<Vec<MarkdownFile>, Failure>
 fn wanted_images(files: &[MarkdownFile]) -> Result<Vec<(String, String)>, Failure> {
     let mut wanted = Vec::new();
     let mut left = MAX_RESPONSE_BYTES as u64;
-    let mut asked: HashSet<(&str, String)> = HashSet::new();
+    let mut asked = HashSet::new();
     for file in files {
         for target in markdown_images(&file.text) {
             if let Some(path) = resolve_markdown_path(&file.path, &target)
                 && image_type(Path::new(&path)).is_some()
-                && asked.insert((&file.path, path.clone()))
+                && asked.insert(path.clone())
             {
                 let bytes = json!({"from": file.path, "path": path}).to_string().len();
                 spend(&mut left, bytes as u64 + 1, over_wanted)?;

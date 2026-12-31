@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/name_text.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../text.dart' show OwnsText;
@@ -257,8 +258,8 @@ class _OneValueDialogState() extends State<OneValueDialog> with OwnsText {
                 decoration: roundedBox(ws.card, border: ws.borderStrong),
                 child: Semantics(
                   label: 'Field name',
-                  child: TextField(
-                    key: const Key('others field'),
+                  child: NameText(
+                    field: const Key('others field'),
                     controller: input,
                     style: compactStyle(ws.text),
                     decoration: const .collapsed(hintText: null),

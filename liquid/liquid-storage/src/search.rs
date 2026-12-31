@@ -89,12 +89,11 @@ pub(super) fn excerpts(db: &Connection) -> Result<Connection, Error> {
     Ok(excerpts)
 }
 
-pub(super) fn matched_text(
-    db: &Connection,
+pub(super) fn excerpt(
     excerpts: &mut Connection,
     words: &[String],
     found: Found,
-    id: &str,
+    texts: &[(String, String)],
 ) -> Result<Option<String>, Error> {
     let any = words
         .iter()
@@ -102,7 +101,7 @@ pub(super) fn matched_text(
         .collect::<Vec<_>>()
         .join(" OR ");
     let excerpts = excerpts.transaction().map_err(failed)?;
-    for (row, text) in indexed(db, found, id)? {
+    for (row, text) in texts {
         let add = "INSERT INTO search (found, id, text) VALUES (?1, ?2, ?3)";
         execute(&excerpts, add, params![found.word(), row, text])?;
     }

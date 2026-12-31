@@ -80,6 +80,38 @@ fn an_import_over_a_limit_or_refused_by_the_workspace_keeps_no_image() {
     assert!(space.read_attachment(small).is_err());
 }
 
+#[test]
+fn a_picture_shown_in_two_imported_files_is_asked_for_once_and_stands_on_both_pages() {
+    let space = Space::new("markdown-shared");
+    let owner = space.with_core(|core| core.owner().clone()).unwrap();
+    let mut sent = String::new();
+    for path in ["Trip.md", "Travel.md"] {
+        let text = "![A](a.png)\n";
+        let header = json!({"kind": "markdown", "path": path, "bytes": text.len()});
+        sent.push_str(&format!("{header}\n{text}"));
+    }
+    let end = json!({"kind": "end"});
+    sent.push_str(&format!("{end}\n{}\npng{end}\n", image("a.png", 3)));
+    let mut asked = Vec::new();
+    let done = space.door().import_within(
+        &|_| Ok(Actor::Person(owner.clone())),
+        &json!({"under": space.page}),
+        &mut sent.as_bytes(),
+        &mut asked,
+        MAX_IMPORT_IMAGES,
+    );
+    let asked: Value = serde_json::from_slice(&asked).unwrap();
+    let wanted = json!({"from": "Trip.md", "path": "a.png"});
+    assert_eq!(asked, json!({"wants": [wanted]}));
+    done.unwrap();
+    for title in ["Trip", "Travel"] {
+        let pages = space.pages();
+        let page = &pages.iter().find(|page| page.title == title).unwrap().id;
+        let views = space.find(query!(Views, page = page)).views;
+        assert_eq!(views[0].kind, BridgeBlockKind::Media, "{title}");
+    }
+}
+
 fn image(path: &str, bytes: u64) -> Value {
     json!({"kind": "image", "from": "Trip.md", "path": path, "bytes": bytes})
 }

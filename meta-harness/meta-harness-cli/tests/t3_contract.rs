@@ -641,7 +641,7 @@ impl Drop for Serving {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
-    let (dir, _repo, home) = fixture();
+    let (dir, repo, home) = fixture();
     let service = Service::start(service_config(&home)).await.unwrap();
     let unserved = dir.path().join("unserved");
     let typed = dir.path().join("typed");
@@ -675,7 +675,15 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
     assert_eq!(code, Some(0), "{proposal}");
     let approve = ["config", "approve", proposal.trim()];
     let set_env = ["config", "mcp", "set-env", "github", "GITHUB_TOKEN"];
-    for args in [["config", "show"], ["config", "pending"], ["config", "log"]] {
+    for args in [
+        ["config", "show"],
+        ["config", "pending"],
+        ["config", "log"],
+        ["remote", "status"],
+        ["host", "list"],
+        ["agent", "list"],
+        ["price", "list"],
+    ] {
         assert_eq!(meta(&args, None).0, Some(0), "{args:?}");
     }
     let (_, error) = meta(&["config", "revert", "99"], None);
@@ -690,6 +698,25 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
         &["config", "reject", proposal.trim()],
         &set_env,
         &["config", "mcp", "set-header", "github", "Authorization"],
+        &[
+            "agent",
+            "create",
+            "helper",
+            "--project",
+            repo.to_str().unwrap(),
+            "--model",
+            "scripted/scripted",
+            "--permissions",
+            "full-access",
+        ],
+        &["agent", "remove", "helper"],
+        &["remote", "on"],
+        &["remote", "off"],
+        &["invite", "--device"],
+        &["invite", "--host"],
+        &["host", "add", "ws://127.0.0.1:1"],
+        &["host", "remove", "studio"],
+        &["host", "revoke", "studio"],
     ] {
         for thread in [None, Some("thread-1")] {
             let (code, error) = meta(args, thread);
@@ -724,7 +751,12 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
     let host = tokio::time::timeout(Duration::from_secs(60), ready).await;
     let told = host.unwrap().status().await.unwrap().liq;
     assert_eq!(told.map(PathBuf::from), Some(prefix.join("bin/liq")));
-    for args in [&["schedule", "list"][..], &approve, &set_env] {
+    for args in [
+        &["schedule", "list"][..],
+        &approve,
+        &set_env,
+        &["remote", "off"],
+    ] {
         let (code, told) = meta(args, None);
         assert_eq!(code, Some(0), "{args:?}: {told}");
     }

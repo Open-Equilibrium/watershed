@@ -7,7 +7,6 @@ import '../format.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/section/section_links.dart';
 import 'file_preview.dart';
 import 'file_tree.dart' show baseName;
 import 'preview_failure.dart';
@@ -68,7 +67,7 @@ class _EpubPreviewState()
     int? whole(String name) => (message[name] as num?)?.toInt();
     switch (message['type']) {
       case 'link':
-        unawaited(Links.open(message['url']! as String));
+        unawaited(follow(message['url']! as String));
       case 'password':
         locked(message);
       case 'failed' when message['index'] == null:

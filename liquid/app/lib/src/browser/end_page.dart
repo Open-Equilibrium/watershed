@@ -49,6 +49,12 @@ Future<void> keepEncrypted(WebViewController controller) async {
   if (id != null) await _native.invokeMethod<void>('encrypt', {'id': id});
 }
 
+Future<bool> wasPressed(WebViewController controller) async {
+  final id = _identifier(controller);
+  if (id == null) return false;
+  return await _native.invokeMethod<bool>('pressed', {'id': id}) ?? false;
+}
+
 Future<void> endPage(WebViewController controller) async {
   final id = _identifier(controller);
   if (id == null) return;

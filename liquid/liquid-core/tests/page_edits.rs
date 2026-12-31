@@ -341,6 +341,65 @@ fn a_calculated_value_the_role_cannot_read_stays_hidden_and_can_still_be_moved()
 }
 
 #[test]
+fn a_search_finds_and_shows_the_text_as_the_role_may_read_it() {
+    let finds = |desk: &mut Desk, words: &str| {
+        let asked = json!({"search": words});
+        let found = desk.w.cli(desk.agent.clone(), "pages", asked).unwrap().0;
+        assert!(found.get("complete").is_none(), "{words}");
+        let pages = found["pages"].as_array().unwrap().iter();
+        let texts = pages.map(|page| page["text"].as_str().unwrap().to_owned());
+        texts.collect::<Vec<_>>()
+    };
+    let (mut desk, pay) = payroll(false);
+    for (value, next) in [("4711", 5000.), ("5000", 4711.)] {
+        for guess in [value, &value[..2], &format!("total {value}")] {
+            assert!(finds(&mut desk, guess).is_empty(), "{guess}");
+        }
+        assert_eq!(
+            finds(&mut desk, "tot EUROS"),
+            ["Total hidden euros in all."]
+        );
+        let owned = desk.w.search(value, liquid_core::Found::Text, 10).unwrap();
+        assert!(owned[0].text.contains(value), "{owned:?}");
+        pay(&mut desk, next);
+    }
+    let (mut desk, _) = payroll(true);
+    assert_eq!(finds(&mut desk, "4711"), ["Total 4711 euros in all."]);
+    let (mut desk, _) = payroll_in("Total net@gross hidden costs.", false);
+    for part in ["hi", "hidden", "net", "costs"] {
+        let shown = ["Total nethiddengross hidden costs."];
+        assert_eq!(finds(&mut desk, part), shown, "{part}");
+    }
+    assert!(finds(&mut desk, "gross").is_empty());
+}
+
+#[test]
+fn a_search_tells_nothing_of_a_value_the_role_cannot_read() {
+    for (value, other) in [("\"High\"", "\"Low\""), ("\"Hidden\"", "\"—\"")] {
+        let mut desk = Desk::new("Status @ now.", Template::CanEdit);
+        let secrets = area(&mut desk.w, "Secrets");
+        let table = table_in_area(&mut desk.w, &secrets, "Pay");
+        let amount = field(&mut desk.w, &table, "Amount", FieldKind::Number);
+        let paid = filled_row(&mut desk.w, &table, &amount, Cell::Number(1.));
+        let total = format!("SUM({{{table}.{amount}}})");
+        desk.calculates('@', &format!("IF({total} > 100, {value}, {other})"));
+        let areas = desk.w.areas().unwrap().into_iter();
+        let areas = areas.filter(|area| area.id != secrets);
+        let grants = areas.map(|area| grant(Target::Area(area.id), EDIT));
+        let narrow = role(&mut desk.w, grants.collect(), Sensitive::ALL.into());
+        allow_role(&mut desk.w, narrow);
+        for euros in [2., 500.] {
+            set_cell(&mut desk.w, &table, &paid, &amount, Cell::Number(euros));
+            for part in ["h", "hi", "hidden", "low"] {
+                let asked = json!({"search": part});
+                let found = desk.w.cli(desk.agent.clone(), "pages", asked).unwrap().0;
+                assert_eq!(found["pages"], json!([]), "{value} {euros} {part}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_protected_page_refuses_an_edit_and_keeps_its_text() {
     let mut desk = Desk::new(PLAN, Template::CanEdit);
     let page = desk.page.clone();

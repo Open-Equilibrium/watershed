@@ -173,7 +173,9 @@ class CssViewState()
     restyle: _restyle,
     visit: (href) {
       if (!mounted) return;
-      unawaited(AppLinks.visit(context, href, refused: widget.app.refused));
+      unawaited(
+        AppLinks.visit(context, webAddress(href), refused: widget.app.refused),
+      );
     },
     pressed: _files.pressed,
     land: (box) => _listened(() => _asks.land(box)),

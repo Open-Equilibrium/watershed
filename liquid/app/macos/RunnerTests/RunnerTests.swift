@@ -517,6 +517,40 @@ class RunnerTests: XCTestCase {
     XCTAssertNil(pageProcessIdentifier(of: early))
   }
 
+  func testAPreviewCountsEachPressOnItOnceAndOnlyForAFewSeconds() throws {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    let views = [0, 200].map {
+      WKWebView(frame: NSRect(x: $0, y: 0, width: 200, height: 200))
+    }
+    for view in views { window.contentView?.addSubview(view) }
+    let presses = PagePresses()
+    presses.watch()
+    func click(ago: TimeInterval = 0) throws {
+      let event = NSEvent.mouseEvent(
+        with: .leftMouseDown, location: NSPoint(x: 100, y: 100), modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime - ago, windowNumber: window.windowNumber,
+        context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+      NSApp.sendEvent(try XCTUnwrap(event))
+    }
+    try click()
+    XCTAssertFalse(presses.took(views[1]))
+    XCTAssertTrue(presses.took(views[0]))
+    XCTAssertFalse(presses.took(views[0]))
+    try click(ago: 6)
+    XCTAssertFalse(presses.took(views[0]))
+
+    window.makeFirstResponder(views[1])
+    let key = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: .command,
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8)
+    NSApp.sendEvent(try XCTUnwrap(key))
+    XCTAssertFalse(presses.took(views[0]))
+    XCTAssertTrue(presses.took(views[1]))
+  }
+
   func testAClosedPreviewSparesAPageThatSharesItsProcess() throws {
     final class Opener: NSObject, WKUIDelegate {
       var opened: WKWebView?

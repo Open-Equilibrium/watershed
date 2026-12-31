@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../finishing.dart';
 import '../owns.dart';
-import '../pasted_keys/key_pastes.dart';
+import '../pasted_keys/name_text.dart';
 
 class const NameEditor({
   super.key,
@@ -15,7 +15,6 @@ class const NameEditor({
   required final Finishing finishing,
   required final ValueChanged<String> onName,
   required final void Function({required bool byKey}) onClose,
-  final VoidCallback? onLeftOut,
   final String hint = '',
   final TextStyle? style,
 }) extends StatefulWidget {
@@ -78,21 +77,15 @@ class _NameEditorState() extends State<NameEditor> with Owns {
     super.dispose();
   }
 
-  Widget _field([KeyFormatter? keys]) => TextField(
-    key: widget.field,
+  @override
+  Widget build(BuildContext context) => NameText(
+    field: widget.field,
     controller: _text,
     focusNode: _focus,
     onSubmitted: (_) => _close(byKey: true),
     style: widget.style,
     decoration: .collapsed(hintText: widget.hint),
-    inputFormatters: [?keys],
-    contextMenuBuilder: keys?.menu ?? const TextField().contextMenuBuilder,
   );
-
-  @override
-  Widget build(BuildContext context) => widget.onLeftOut == null
-      ? _field()
-      : WithoutKeys(onLeftOut: widget.onLeftOut, builder: _field);
 }
 
 mixin TabName<T extends StatefulWidget> on State<T> {

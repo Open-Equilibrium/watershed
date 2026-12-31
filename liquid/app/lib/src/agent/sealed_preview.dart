@@ -3,15 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/app_address.dart';
+import '../workspace/section/section_links.dart';
 import 'file_password.dart';
 import 'html_render.dart' show cssHex;
 import 'preview_failure.dart';
 import 'sealed_engine.dart';
 
+final _leaves = RegExp(r'^\s*(?:https?|mailto):', caseSensitive: false);
 const _openLimit = Duration(seconds: 30);
 const _smallest = 50;
 const _largest = 200;
@@ -21,6 +25,7 @@ mixin SealedPreview<W extends StatefulWidget> on State<W> {
   SealedEngine? engine;
   Object? failure;
   Timer? _limit;
+  var _asked = false;
 
   void answered(EngineMessage message);
 
@@ -48,6 +53,37 @@ mixin SealedPreview<W extends StatefulWidget> on State<W> {
   }
 
   void arrived() => _limit?.cancel();
+
+  Future<bool> pressed() async {
+    final pressed = await engine?.pressed() ?? false;
+    if (pressed) _asked = false;
+    return pressed && mounted;
+  }
+
+  Future<void> follow(String url) async {
+    final chosen = await pressed();
+    if (!mounted || _asked) return;
+    if (chosen && _leaves.hasMatch(url)) return Links.open(url);
+    _asked = !chosen;
+    final opened = await AppLinks.visit(
+      context,
+      fileAddress(url),
+      from: 'this file',
+      refused: _refuse,
+    );
+    if (opened) _asked = false;
+  }
+
+  void _refuse(String message) => unawaited(
+    showOwnedDialog<void>(
+      context: context,
+      builder: (_) => ActionDialog(
+        title: 'Liquid did not open this link',
+        actions: const [],
+        children: [Text(message, style: DangerDialog.text(context))],
+      ),
+    ),
+  );
 
   Future<void> begin(Future<String> document) async {
     if (!SealedEngine.draws) {
