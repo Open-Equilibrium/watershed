@@ -1,15 +1,13 @@
 import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
-import 'css_geometry.dart';
-import 'css_kinds.dart';
-import 'css_scene.dart';
-import 'css_svg_effects.dart';
+import 'css_clip.dart';
+import 'css_shape.dart';
 import 'css_svg_place.dart';
 import 'css_svg_shape.dart';
 import 'css_svg_text.dart';
 
-Iterable<(Box, SvgSpan)> chartText(Box svg, Scene scene) sync* {
+Iterable<(Box, SvgSpan)> chartText(Box svg, TextShaper shaper) {
   Iterable<(Box, SvgSpan)> visit(
     Box parent,
     Rect view,
@@ -17,49 +15,44 @@ Iterable<(Box, SvgSpan)> chartText(Box svg, Scene scene) sync* {
     Rect clip,
   ) sync* {
     for (final child in parent.children) {
-      if (undrawn(child) || SvgEffects.on(child)) continue;
+      if (undrawn(child)) continue;
       final turn = shapeMatrix(child, view);
-      final next = turn == null ? matrix : (matrix.clone()..multiply(turn));
+      final place = turn == null ? matrix : matrix.multiplied(turn);
+      Rect within(Rect area) =>
+          clip.intersect(MatrixUtils.transformRect(place, area));
+      final cut = child.style.clip.isEmpty
+          ? null
+          : drawnClip(child, boundsOf(child, view) ?? .zero, view);
+      final seen = cut == null || cut.worded
+          ? clip
+          : within(cut.path.getBounds());
       switch (child.tag) {
         case 'g' || 'use':
-          yield* visit(child, view, next, clip);
+          yield* visit(child, view, place, seen);
         case 'svg':
           final inner = innerView(child, view);
-          final port = MatrixUtils.transformRect(next, inner.port);
           yield* visit(
             child,
             inner.view,
-            next.clone()..multiply(inner.matrix),
-            child.clips ? clip.intersect(port) : clip,
+            place.multiplied(inner.matrix),
+            child.clips ? seen.intersect(within(inner.port)) : seen,
           );
         case 'text':
-          final label = child.shapeCache;
-          final text = label is SvgText
-              ? label
-              : SvgText(scene.measure.shaper, child, view.size);
-          for (final span in text.spans(next, clip)) {
+          final held = child.shapeCache;
+          final text = held is SvgText
+              ? held
+              : SvgText(shaper, child, view.size);
+          for (final span in text.spans(place, seen)) {
             yield (child, span);
           }
       }
     }
   }
 
-  if (svg.chain.any(SvgEffects.on)) return;
-  final root = scene.root!;
-  final inverse = Matrix4.tryInvert(placeOf(root, svg));
-  if (inverse == null) return;
-  Rect window() {
-    var visible = placed(root, svg, svg.rect);
-    for (var up = svg.anchor; up != null; up = up.anchor) {
-      if (!up.clips) continue;
-      if (up.style.scrollsX || up.style.scrollsY) return visible;
-      visible = visible.intersect(placed(root, up, up.inner));
-    }
-    return visible.intersect(scene.whole);
-  }
-
-  final visible = window();
-  if (visible.isEmpty) return;
-  final clip = svg.rect.intersect(MatrixUtils.transformRect(inverse, visible));
-  yield* visit(svg, viewOf(svg), svgMatrix(svg, svg.contentRect), clip);
+  return visit(
+    svg,
+    viewOf(svg),
+    svgMatrix(svg, svg.contentRect),
+    svg.clips ? svg.rect : .largest,
+  );
 }

@@ -70,10 +70,16 @@ void main() {
             '<svg className="chart" width="400" height="80" viewBox="0 0 200 40">'
             '<g transform="translate(5 0)"><text y="12">First <tspan className="pass">Second</tspan></text></g>'
             '<text y="26" className="skip">Skip</text>'
-            '<text x="198" y="26">Clipped</text><text fill="none" y="26">Clear</text>'
+            '<text x="201" y="26">Clipped</text><text fill="none" y="26">Clear</text>'
             '<defs><path id="line" d="M5 36 H195"/></defs>'
             '<text><textPath href="#line">On path</textPath></text></svg>'
             '<div className="crop"><svg width="200" height="20"><text y="12">VisibleHidden</text></svg></div>'
+            '<svg width="300" height="50"><defs><linearGradient id="shade"><stop stopColor="red"/></linearGradient>'
+            '<clipPath id="cut"><rect width="30" height="50"/></clipPath></defs>'
+            '<text y="10" fill="url(#shade)">Shaded</text><text y="10" fill="url(#none)">Unpainted</text>'
+            '<g clipPath="url(#cut)"><text y="20">Partly</text><text x="60" y="20">Beyond</text></g>'
+            '<text transform="translate(3 48) rotate(-90)">Axis</text>'
+            '<text y="30"><tspan x="100">Line one</tspan><tspan x="100" dy="11">Line two</tspan></text></svg>'
             '<div className="b">After</div>',
         '.pass { pointer-events:none } .skip { user-select:none } .crop { width:70px; overflow:hidden }',
       );
@@ -97,10 +103,16 @@ void main() {
       await app.tapAt(app.at('b', 60));
       await tester.sendKeyUpEvent(.shiftLeft);
       await app.lead(.keyC);
-      expect(copied(), 'First Second\nOn path\nVisible\nAfter');
+      expect(
+        copied(),
+        'First Second\nOn path\nVisibleHidden\nShaded\nPartly\nAxis\nLine one\nLine two\nAfter',
+      );
       await (await app.drag(app.at('a', 1), app.at('b', 60))).up();
       await app.lead(.keyC);
-      expect(copied(), 'Before\nFirst Second\nOn path\nVisible\nAfter');
+      expect(
+        copied(),
+        'Before\nFirst Second\nOn path\nVisibleHidden\nShaded\nPartly\nAxis\nLine one\nLine two\nAfter',
+      );
     },
   );
 

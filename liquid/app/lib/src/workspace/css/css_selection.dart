@@ -20,7 +20,7 @@ final class CssSelection(final CssInput input) {
   final focus = FocusNode(skipTraversal: true);
   final _menu = ContextMenuController();
   final _starts = <Box, Map<int, int>>{};
-  late final _labels = <Box, ({Box svg, Map<int, SvgSpan> spans})>{};
+  final _labels = <Box, ({Box svg, Map<int, SvgSpan> spans})>{};
   String _text = '';
   TextSelection _range = const .collapsed(offset: 0);
   Offset _from = .zero;
@@ -91,7 +91,10 @@ final class CssSelection(final CssInput input) {
       }
       final before = text.length;
       if (box.tag == 'svg') {
-        for (final (label, span) in chartText(box, input.scene)) {
+        for (final (label, span) in chartText(
+          box,
+          input.scene.measure.shaper,
+        )) {
           if (!_allowed(span.owner) ||
               seenArea(
                 box,
@@ -100,7 +103,10 @@ final class CssSelection(final CssInput input) {
               ).deflate(0.5).isEmpty) {
             continue;
           }
-          if (!_labels.containsKey(label) && text.length > before) gap = '\n';
+          if ((span.fresh || !_labels.containsKey(label)) &&
+              text.length > before) {
+            gap = '\n';
+          }
           (_labels[label] ??= (svg: box, spans: {})).spans[span.index] = span;
           add(label, span.index, span.text);
         }
@@ -208,12 +214,9 @@ final class CssSelection(final CssInput input) {
         final label = _labels[box];
         final span = label?.spans[index];
         final length = span?.text.length ?? box.pieces![index].text.length;
-        final shift = span?.from ?? 0;
         final from = (_range.start - start).clamp(0, length);
         final to = (_range.end - start).clamp(0, length);
-        final next = from < to
-            ? TextRange(start: shift + from, end: shift + to)
-            : null;
+        final next = from < to ? TextRange(start: from, end: to) : null;
         if (next == box.selection?[index]) continue;
         final chosen = box.selection ??= {};
         next == null ? chosen.remove(index) : chosen[index] = next;
@@ -224,7 +227,6 @@ final class CssSelection(final CssInput input) {
   }
 
   void _wipe() {
-    if (_text.isEmpty) return;
     if (!_range.isCollapsed) _select(0, 0);
     _starts.clear();
     _labels.clear();

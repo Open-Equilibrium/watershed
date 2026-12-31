@@ -20,7 +20,7 @@ typedef SvgBrush = Paint? Function(Box owner, String name, Rect bounds);
 typedef SvgSpan = ({
   Box owner,
   int index,
-  int from,
+  bool fresh,
   String text,
   Rect rect,
   int Function(Offset) offset,
@@ -28,6 +28,7 @@ typedef SvgSpan = ({
 
 typedef _Run = ({
   Shaped shaped,
+  String words,
   Box owner,
   Offset at,
   Matrix4? turn,
@@ -75,18 +76,17 @@ final class SvgText(
         _ => 0.0,
       };
 
-  late final List<_Run> _runs = _make();
-
-  List<_Run> _make([Map<int, String>? letters]) {
+  late final List<_Run> _runs = () {
     final made = <_Run>[];
     var (at, chunk) = (Offset.zero, 0);
     void anchor() {
       if (chunk >= made.length) return;
       final back = _back(made[chunk].owner, at.dx - made[chunk].at.dx);
       for (var index = chunk; index < made.length; index++) {
-        final (:shaped, :owner, at: place, :turn, :part) = made[index];
+        final (:shaped, :words, :owner, at: place, :turn, :part) = made[index];
         made[index] = (
           shaped: shaped,
+          words: words,
           owner: owner,
           at: place.translate(-back, 0),
           turn: turn,
@@ -99,7 +99,7 @@ final class SvgText(
     for (final group in _words.groups) {
       if (group.first.path case final path?) {
         anchor();
-        at = _along(path, group, made, letters) ?? at;
+        at = _along(path, group, made) ?? at;
         chunk = made.length;
         continue;
       }
@@ -112,6 +112,7 @@ final class SvgText(
         final shaped = shaper.shape(part.text, part.owner.style);
         made.add((
           shaped: shaped,
+          words: part.text,
           owner: part.owner,
           at: at,
           turn: null,
@@ -122,14 +123,9 @@ final class SvgText(
     }
     anchor();
     return made;
-  }
+  }();
 
-  Offset? _along(
-    Box path,
-    List<SvgPart> group,
-    List<_Run> made,
-    Map<int, String>? letters,
-  ) {
+  Offset? _along(Box path, List<SvgPart> group, List<_Run> made) {
     final target = shapeNamed(path, _named(path), null);
     if (target == null || !outlinedShapes.contains(target.tag)) return null;
     var line = pathOf(target, view);
@@ -187,9 +183,9 @@ final class SvgText(
         final half = (right - left - style.tracking) / 2;
         final spot = tangent(along + left + half);
         if (spot == null) continue;
-        letters?[made.length] = space ? ' $letter' : letter;
         made.add((
           shaped: held ? whole : shaper.shape(letter, style),
+          words: space ? ' $letter' : letter,
           owner: part.owner,
           at: Offset(held ? -left - half : -half, down),
           turn: .translationValues(spot.position.dx, spot.position.dy, 0)
@@ -210,7 +206,7 @@ final class SvgText(
       '${path.props['href'] ?? ''}'.replaceFirst('#', '');
 
   Rect _local(_Run run) {
-    final (:shaped, :owner, :at, turn: _, :part) = run;
+    final (:shaped, words: _, :owner, :at, turn: _, :part) = run;
     final base = at.dy + _shift(owner.style, scale);
     return part ??
         .fromLTRB(
@@ -236,68 +232,58 @@ final class SvgText(
       .zero;
 
   Iterable<SvgSpan> spans(Matrix4 matrix, Rect clip) sync* {
-    final path = _words.groups.any((group) => group.first.path != null);
-    final letters = path ? <int, String>{} : null;
-    final runs = path ? _make(letters) : _runs;
-    for (final (index, run) in runs.indexed) {
-      final owner = run.owner;
-      final style = owner.style;
-      bool visible(String kind) =>
-          style.n('$kind-opacity', 1) > 0 &&
-          style.map[kind] is! Map &&
-          colourOf(style.map[kind])?.a != 0;
-      if (!owner.visible ||
-          !(fills(owner) && visible('fill') ||
-              strokes(owner) &&
-                  visible('stroke') &&
-                  strokeOf(owner, view) > 0)) {
-        continue;
-      }
-      final place = run.turn == null
-          ? matrix
-          : (matrix.clone()..multiply(run.turn!));
-      final inverse = Matrix4.tryInvert(place);
-      if (inverse == null) continue;
+    (Box, Rect)? last;
+    for (final (index, run) in _runs.indexed) {
+      final (:shaped, :owner, :words, at: _, :turn, part: _) = run;
       final local = _local(run);
-      final full = MatrixUtils.transformRect(place, local);
-      final rect = full.intersect(clip);
-      if (!full.isFinite ||
-          rect.isEmpty ||
-          !clip.contains(Offset(rect.center.dx, full.center.dy))) {
+      final fresh = switch (last) {
+        (final before, final rect) =>
+          turn == null &&
+              !identical(before, owner) &&
+              !rect
+                  .inflate(owner.style.fontSize / 4)
+                  .contains(local.centerLeft),
+        null => true,
+      };
+      last = (owner, local);
+      final place = turn == null ? matrix : matrix.multiplied(turn);
+      final inverse = Matrix4.tryInvert(place);
+      final rect = MatrixUtils.transformRect(place, local).intersect(clip);
+      if (inverse == null || !_inked(owner) || rect.deflate(0.5).isEmpty) {
         continue;
-      }
-      final text = letters?[index] ?? run.shaped.text;
-      int offset(Offset at) {
-        final x = MatrixUtils.transformPoint(inverse, at).dx;
-        if (run.turn != null) {
-          return x < local.center.dx
-              ? text.length - text.trimLeft().length
-              : text.length;
-        }
-        return run.shaped.paragraph
-            .getPositionForOffset(Offset(x - local.left + run.shaped.lead, 0))
-            .offset;
-      }
-
-      var from = 0;
-      var to = text.length;
-      if (rect.left > full.left || rect.right < full.right) {
-        if (run.turn != null || place[1] != 0 || place[4] != 0) continue;
-        final left = offset(rect.centerLeft);
-        final right = offset(rect.centerRight);
-        from = math.min(left, right);
-        to = math.max(left, right);
-        if (from == to) continue;
       }
       yield (
         owner: owner,
         index: index,
-        from: from,
-        text: text.substring(from, to),
+        fresh: fresh,
+        text: words,
         rect: rect,
-        offset: (at) => offset(at).clamp(from, to) - from,
+        offset: (at) {
+          final x = MatrixUtils.transformPoint(inverse, at).dx;
+          if (turn != null) {
+            return x >= local.center.dx
+                ? words.length
+                : words.startsWith(' ')
+                ? 1
+                : 0;
+          }
+          final spot = Offset(x - local.left + shaped.lead, 0);
+          return shaped.paragraph.getPositionForOffset(spot).offset;
+        },
       );
     }
+  }
+
+  bool _inked(Box owner) {
+    bool shows(String kind) =>
+        owner.style.n('$kind-opacity', 1) > 0 &&
+        switch (owner.style.map[kind]) {
+          {'id': final id} => shapeNamed(owner, id, null) != null,
+          final colour => colourOf(colour)?.a != 0,
+        };
+    return owner.visible &&
+        (fills(owner) && shows('fill') ||
+            strokes(owner) && shows('stroke') && strokeOf(owner, view) > 0);
   }
 
   Box? reached(Offset at) {
@@ -347,7 +333,7 @@ final class SvgText(
   }
 
   void _paint(Canvas canvas, _Run run, SvgBrush brush) {
-    final (:shaped, :owner, :at, turn: _, part: _) = run;
+    final (:shaped, words: _, :owner, :at, turn: _, part: _) = run;
     final matrix = canvas.getTransform();
     final (across, down) = (matrix[1], matrix[5]);
     final (left, top) = (matrix[12] + away.dx, matrix[13] + away.dy);
