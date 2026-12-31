@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 use super::app::held_app;
 use super::opening::Memory;
 use super::space::{all_of, mutation, query};
-use super::tidy::end_tidying;
 use super::workspace::Folder;
 use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::replica::LiquidWorkspace;
@@ -36,13 +35,18 @@ fn unserved(folder: &Folder, name: &str) -> LiquidWorkspace {
     LiquidWorkspace::open_at(&folder.0.join(name), &Memory::default(), no_runtime).unwrap()
 }
 
+fn channel_path(name: &str) -> (Folder, PathBuf) {
+    let id = std::process::id();
+    let folder = Folder(PathBuf::from(format!("/tmp/lqb-{name}-{id}")));
+    let _ = std::fs::remove_dir_all(&folder.0);
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let path = liquid_channel::socket_path_in(&folder.0);
+    (folder, path)
+}
+
 impl Served {
     fn new(name: &str) -> Self {
-        let id = std::process::id();
-        let folder = Folder(PathBuf::from(format!("/tmp/lqb-{name}-{id}")));
-        let _ = std::fs::remove_dir_all(&folder.0);
-        std::fs::create_dir_all(&folder.0).unwrap();
-        let path = liquid_channel::socket_path_in(&folder.0);
+        let (folder, path) = channel_path(name);
         let mut workspace = unserved(&folder, "replica");
         workspace.serve(&path).unwrap();
         threads::set_host(DESK.into());
@@ -135,16 +139,22 @@ fn requests_clients_and_answers_over_their_cap_are_refused_naming_it() {
 
 #[test]
 fn a_workspace_stays_open_with_the_channel_off_and_keeps_the_reason() {
-    let served = Served::new("off");
-    let mut off = unserved(&served.folder, "second");
-    let registry = threads::folder_of(&served.path);
-    off.serve_or_note(Ok((served.path.clone(), registry)));
+    let (folder, path) = channel_path("off");
+    let keys = Memory::default();
+    let open = || LiquidWorkspace::open_with(&folder.0.join("replica"), &keys).unwrap();
+    let mut first = open();
+    assert!(crate::state::locked(&first.inner).tidy.is_some());
+    let before = Arc::weak_count(&first.inner);
+    first.serve(&path).unwrap();
+    let mut off = unserved(&folder, "second");
+    off.serve_or_note(Ok((path.clone(), threads::folder_of(&path))));
+    off.query(query!(Areas)).unwrap();
     let reason = off.channel_notice().unwrap();
     assert!(reason.contains("another Liquid session serves the channel"));
-    let kept = std::fs::read_to_string(liquid_channel::off_path(&served.path));
+    let kept = std::fs::read_to_string(liquid_channel::off_path(&path));
     assert_eq!(kept.unwrap(), reason);
 
-    let folder = &served.folder.0;
+    let folder = &folder.0;
     let blocked = folder.join("blocked");
     std::fs::write(&blocked, b"a file").unwrap();
     let link = |at: PathBuf| link_liq(&at.join("bin/liq"), &folder.join("liq"));
@@ -153,20 +163,11 @@ fn a_workspace_stays_open_with_the_channel_off_and_keeps_the_reason() {
     assert!(notice.starts_with(expected), "{notice}");
     assert!(link(folder.clone()).is_none());
 
-    let mut served = served;
-    std::fs::remove_file(&served.path).unwrap();
-    let inner = Arc::clone(&served.workspace.inner);
-    end_tidying(&inner);
-    let working = {
-        let mut inner = crate::state::locked(&inner);
-        inner.typing = None;
-        std::mem::take(&mut inner.threads)
-    };
-    for thread in working {
-        thread.join().unwrap();
-    }
-    served.workspace.channel = None;
-    assert_eq!(Arc::weak_count(&inner), 0);
+    std::fs::remove_file(&path).unwrap();
+    first.channel = None;
+    assert_eq!(Arc::weak_count(&first.inner), before);
+    drop(first);
+    open().serve(&path).unwrap();
 }
 
 #[test]

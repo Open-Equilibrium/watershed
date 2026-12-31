@@ -1,5 +1,5 @@
+use std::sync::Arc;
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{Document, Error, PageId, Store, Write};
@@ -9,18 +9,7 @@ use super::space::{Space, written};
 use super::workspace::typed;
 use crate::api::database::BridgeCellKind;
 use crate::replica_store::Replica;
-use crate::state::{Inner, locked};
-
-pub(super) fn end_tidying(inner: &Arc<Mutex<Inner>>) {
-    let held = Arc::weak_count(inner);
-    let waker = locked(inner).tidy.take();
-    drop(waker.expect("tidying runs"));
-    let begun = Instant::now();
-    while Arc::weak_count(inner) == held {
-        assert!(begun.elapsed().as_secs() < 10, "tidying goes on");
-        std::thread::sleep(Duration::from_millis(1));
-    }
-}
+use crate::state::locked;
 use crate::tidy::{Stop, TidyPace, run, start_with, tidy};
 
 #[test]
