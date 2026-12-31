@@ -15,26 +15,46 @@ struct Areas {
   Web* web;
   std::map<int64_t, Area> areas;
   guint color = 0;
+  guint tick = 0;
   guint waiting = 0;
+  gint64 last = 0;
 
   void hold() {
-    if (waiting) return;
-    if (!gtk_widget_get_mapped(events)) return place();
+    if (!gtk_widget_get_mapped(events)) return;
+    auto now = g_get_monotonic_time();
+    auto gap = now - last;
+    last = now;
+    if (waiting || gap < 50000) return;
+    gint64 interval;
+    gdk_frame_clock_get_refresh_info(gtk_widget_get_frame_clock(events), now, &interval, nullptr);
     gdk_window_freeze_updates(gtk_widget_get_window(events));
-    waiting = g_timeout_add(
-        100,
+    waiting = g_timeout_add_full(
+        G_PRIORITY_HIGH, interval / 1000,
         [](gpointer data) -> gboolean {
           static_cast<Areas*>(data)->release();
           return G_SOURCE_REMOVE;
         },
-        this);
+        this, nullptr);
   }
 
   void release() {
     if (!waiting) return;
     g_clear_handle_id(&waiting, g_source_remove);
-    place();
     gdk_window_thaw_updates(gtk_widget_get_window(events));
+  }
+
+  void schedule() {
+    if (tick) return;
+    tick = gtk_widget_add_tick_callback(
+        events,
+        [](GtkWidget*, GdkFrameClock*, gpointer data) -> gboolean {
+          auto self = static_cast<Areas*>(data);
+          self->tick = 0;
+          self->place();
+          self->release();
+          return G_SOURCE_REMOVE;
+        },
+        this, nullptr);
   }
 
   void shape() {
@@ -117,7 +137,7 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
       self->areas[id] = {box(args, "page"), box(args, "hole"),
                          fl_value_get_bool(fl_value_lookup_string(args, "covered"))};
       self->color = fl_value_get_int(fl_value_lookup_string(args, "color"));
-      self->hold();
+      self->schedule();
     } else if (method == "load") {
       webkit_web_view_load_uri(view, fl_value_get_string(fl_value_lookup_string(args, "url")));
     } else if (method == "back")
@@ -168,14 +188,6 @@ GtkWidget* web_areas(FlView* view) {
   gtk_overlay_set_overlay_pass_through(GTK_OVERLAY(overlay), self->flutter, TRUE);
   gtk_widget_show(GTK_WIDGET(self->layout));
   gtk_widget_show(overlay);
-  g_signal_connect(self->events, "realize", G_CALLBACK(+[](GtkWidget* widget, Areas* self) {
-                     auto window = gtk_widget_get_window(widget);
-                     g_object_set_data(G_OBJECT(window), "web-areas", self);
-                     gdk_window_set_invalidate_handler(window, [](GdkWindow* w, cairo_region_t*) {
-                       static_cast<Areas*>(g_object_get_data(G_OBJECT(w), "web-areas"))->release();
-                     });
-                   }),
-                   self);
   g_signal_connect(self->events, "unmap",
                    G_CALLBACK(+[](GtkWidget*, Areas* self) { self->release(); }), self);
   g_signal_connect_after(self->events, "size-allocate",
@@ -200,8 +212,7 @@ GtkWidget* web_areas(FlView* view) {
   g_signal_connect(overlay, "destroy", G_CALLBACK(+[](GtkWidget*, Areas* self) {
                      active = nullptr;
                      self->release();
-                     if (auto window = gtk_widget_get_window(self->events))
-                       gdk_window_set_invalidate_handler(window, nullptr);
+                     if (self->tick) gtk_widget_remove_tick_callback(self->events, self->tick);
                      g_signal_handlers_disconnect_by_data(self->events, self);
                      g_signal_handlers_disconnect_by_data(self->layout, self);
                      fl_method_channel_set_method_call_handler(self->channel, nullptr, nullptr, nullptr);
