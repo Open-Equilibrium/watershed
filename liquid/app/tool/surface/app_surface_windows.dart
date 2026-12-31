@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -18,12 +17,6 @@ const emptyPage =
     '<meta http-equiv="Content-Security-Policy" content="$policy"></head><body></body></html>';
 
 const _textures = MethodChannel('trial/texture');
-abstract interface class TrialSurface implements AppSurface {
-  int get frames;
-  List<Object?> get log;
-  void input(Json event);
-  Future<Object?> run(String code, [Json values = const {}]);
-}
 final class HostedEngine implements AppEngine {
   static final _pages = <int, HostedSurface>{};
   static final history = <Json>[];
@@ -84,22 +77,18 @@ final class HostedEngine implements AppEngine {
   }
 }
 
-final class HostedSurface implements TrialSurface {
+final class HostedSurface implements AppSurface {
   HostedSurface(this.id, this._said);
   final int id;
   final void Function(Json said) _said;
   final _loaded = Completer<void>();
   late final int _texture;
-  @override
-  final log = <Object?>[];
   final _cursor = ValueNotifier<MouseCursor>(MouseCursor.defer);
   final _key = GlobalKey<_HostedViewState>();
   var _areas = <Rect>[];
   var field = false;
   var _on = false;
   Size _size = const Size(760, 400);
-  @override
-  int frames = 0;
 
   void _told(Json said) {
     switch (said) {
@@ -120,8 +109,6 @@ final class HostedSurface implements TrialSurface {
           default:
             _said(given);
         }
-      case {'frame': _}:
-        frames++;
       case {'cursor': final String name}:
         _cursor.value = switch (name) {
           'pointer' => SystemMouseCursors.click,
@@ -131,20 +118,15 @@ final class HostedSurface implements TrialSurface {
           _ => SystemMouseCursors.basic,
         };
       case {'ended': final Object why}:
-        log.add({'ended': why});
         if (!_loaded.isCompleted) return _loaded.completeError(StateError('WebView2 did not open'));
         unawaited(close());
         _said({'type': 'ended', 'why': why});
       case {'options': final List<Object?> _}:
         unawaited(_key.currentState?.choose(said));
-      default:
-        log.add(said);
     }
   }
 
-  @override
   void input(Json event) => HostedEngine._tell({'id': id, ...event});
-  @override
   Future<Object?> run(String code, [Json values = const {}]) => HostedEngine._ask({'op': 'run', 'id': id, 'code': code, 'values': jsonEncode(values)});
   var _choosing = false;
 
@@ -274,7 +256,6 @@ class _HostedViewState extends State<HostedView> with TextInputClient {
 
   @override
   void updateEditingValue(TextEditingValue value) {
-    page.log.add({'ime': value.text, 'from': value.composing.start, 'to': value.composing.end, 'at': value.selection.end});
     final marks = value.composing.isValid && !value.composing.isCollapsed;
     final until = marks ? value.composing.start : value.text.length;
     if (_marked && (!marks || until > _committed)) page.input({'op': 'mark', 'text': '', 'at': 0});

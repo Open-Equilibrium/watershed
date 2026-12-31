@@ -16,8 +16,7 @@ final class AndroidEngine implements AppEngine {
   static var way = 'texture';
   static final _open = <int, AndroidSurface>{};
   static final history = <Json>[];
-  static final _answers = <int, Completer<Object?>>{};
-  static var _next = 1, _seq = 0;
+  static var _next = 1;
 
   static Future<Object?> _heard(MethodCall call) async {
     final said = jsonDecode(call.arguments as String) as Json;
@@ -41,14 +40,9 @@ final class AndroidEngine implements AppEngine {
           ];
         case 'focused':
           page?.field = given['field'] == true;
-        case 'ran':
-          final answer = _answers.remove(given['seq']);
-          given['fault'] is String ? answer?.completeError(given['fault']! as String) : answer?.complete(given['value']);
         default:
           page?._said(given);
       }
-    } else {
-      page?.log.add(said);
     }
     return null;
   }
@@ -82,7 +76,6 @@ final class AndroidSurface implements AppSurface {
   final _loaded = Completer<void>();
   var _areas = <Rect>[];
   var field = false;
-  final log = <Object?>[];
   @override
   void place(Rect inWindow) {}
 
