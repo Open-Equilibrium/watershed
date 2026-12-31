@@ -23,7 +23,7 @@ final class AndroidEngine implements AppEngine {
     final said = jsonDecode(call.arguments as String) as Json;
     if (said.containsKey('stage')) {
       history.add(said);
-      return;
+      return null;
     }
     final page = _open[said['id']];
     if (said['ended'] case final Object why) {
