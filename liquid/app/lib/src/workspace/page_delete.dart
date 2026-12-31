@@ -31,78 +31,94 @@ Future<void> _ask(
   String? page,
   BridgeTable? table,
 }) async {
+  final entry = area == null ? null : state.pages(area).value.byId(page);
+  final what = table != null
+      ? 'Table'
+      : entry?.template == true
+      ? 'template'
+      : 'Page';
+  final name = titled(entry?.title ?? table?.name);
+  await askToDelete<BridgeDeletion>(
+    context,
+    title: (_) => 'Delete the $what “$name”?',
+    action: 'Delete $what',
+    what: 'the $what',
+    onError: state.readFailed,
+    read: () async =>
+        (await state.read(query(.tablesTaken, page: page, block: table?.id)))
+            .deletion!,
+    asks: (loss) =>
+        loss.pages.length > 1 ||
+        loss.tables.any(
+          (t) =>
+              t.id != table?.id ||
+              t.shown.isNotEmpty ||
+              t.dependents.isNotEmpty,
+        ),
+    lines: (loss) => [
+      if (loss.pages.length - 1 case final subpages && > 0)
+        'Its $subpages ${subpages == 1 ? 'subpage goes' : 'subpages go'} with it.',
+      for (final t in loss.tables) ...[
+        t.id == table?.id
+            ? 'Its ${rowCount(t.rows)} ${t.rows == 1 ? 'goes' : 'go'} with it${t.written == 0 ? '' : ', ${t.written} of them with a Page'}.'
+            : '${titled(t.name)} goes with it, with ${rowCount(t.rows)}.',
+        if (t.shown.isNotEmpty)
+          '${joinedWithAnd(t.shown.map(titled).toList())} ${t.shown.length == 1 ? 'shows' : 'show'} it too and will say that it was deleted.',
+      ],
+    ],
+    uses: (loss) => [for (final t in loss.tables) ...t.dependents],
+    end: 'Undo or History brings everything back.',
+    delete: (loss) {
+      final named = [...loss.pages, for (final t in loss.tables) t.id];
+      return table == null
+          ? state.deletePage(area!, page!, named)
+          : state.deleteTable(table.id, named);
+    },
+  );
+}
+
+Future<void> askToDelete<T>(
+  BuildContext context, {
+  required String Function(T? read) title,
+  required String action,
+  required String what,
+  required void Function(Object error) onError,
+  required Future<T> Function() read,
+  required bool Function(T read) asks,
+  required List<String> Function(T read) lines,
+  required List<BridgeDependent> Function(T read) uses,
+  required Future<bool> Function(T read) delete,
+  String? end,
+}) async {
   final overlay = Navigator.of(context, rootNavigator: true).overlay!;
-  var changed = false;
-  while (true) {
+  for (var changed = false; ; changed = true) {
     if (!overlay.mounted) return;
-    final entry = area == null ? null : state.pages(area).value.byId(page);
-    final what = table != null
-        ? 'Table'
-        : entry?.template == true
-        ? 'template'
-        : 'Page';
-    final title =
-        'Delete the $what “${titled(entry?.title ?? state.tables.value.byId(table?.id)?.name)}”?';
-    final load = state
-        .read(query(.tablesTaken, page: page, block: table?.id))
-        .then((answer) => answer.deletion!);
+    final load = read();
     final confirmed = await showDialog<bool>(
       context: overlay.context,
       builder: (_) => LoadedDialog(
-        title: title,
-        onError: state.readFailed,
+        title: title(null),
+        onError: onError,
         load: load,
-        settle: (loss) =>
-            changed ||
-                loss.pages.length > 1 ||
-                loss.tables.any(
-                  (t) =>
-                      t.id != table?.id ||
-                      t.shown.isNotEmpty ||
-                      t.dependents.isNotEmpty,
-                )
-            ? null
-            : true,
-        builder: (context, loss) {
-          final subpages = loss.pages.length - 1;
-          final uses = loss.tables.expand((t) => t.dependents).toList();
+        settle: (read) => changed || asks(read) ? null : true,
+        builder: (context, read) {
           Widget line(String text) =>
               Text(text, style: DangerDialog.text(context));
           return DangerDialog(
-            title: title,
-            action: 'Delete $what',
+            title: title(read),
+            action: action,
             children: [
               if (changed)
                 line('What will be deleted has changed. Check the list again.'),
-              if (subpages > 0)
-                line(
-                  'Its $subpages ${subpages == 1 ? 'subpage goes' : 'subpages go'} with it.',
-                ),
-              for (final t in loss.tables) ...[
-                line(
-                  t.id == table?.id
-                      ? 'Its ${rowCount(t.rows)} ${t.rows == 1 ? 'goes' : 'go'} with it${t.written == 0 ? '' : ', ${t.written} of them with a Page'}.'
-                      : '${titled(t.name)} goes with it, with ${rowCount(t.rows)}.',
-                ),
-                if (t.shown.isNotEmpty)
-                  line(
-                    '${joinedWithAnd(t.shown.map(titled).toList())} ${t.shown.length == 1 ? 'shows' : 'show'} it too and will say that it was deleted.',
-                  ),
-              ],
-              if (uses.isNotEmpty) DependentsList(uses, deleting: 'the $what'),
-              line('Undo or History brings everything back.'),
+              ...lines(read).map(line),
+              if (uses(read).isNotEmpty)
+                DependentsList(uses(read), deleting: what),
+              if (end != null) line(end),
             ],
           );
         },
       ),
     );
-    if (confirmed != true) return;
-    final loss = await load;
-    if (table == null
-        ? await state.deletePage(area!, page!, loss)
-        : await state.deleteTable(table.id, loss)) {
-      return;
-    }
-    changed = true;
+    if (confirmed != true || await delete(await load)) return;
   }
 }

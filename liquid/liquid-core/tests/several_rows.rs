@@ -610,6 +610,7 @@ fn a_row_that_left_the_view_stays_as_it_is() {
     let remove = RowsDeed::Remove {
         table: b.table.clone(),
         rows: vec![rows[2].clone()],
+        named: Vec::new(),
     };
     let none = b.act_on(remove, &shown, None).unwrap();
     assert_eq!((none.applied, none.left_out), (None, 1));

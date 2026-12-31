@@ -225,6 +225,10 @@ impl ViewOutcome {
     }
 }
 
+pub(crate) fn told(done: Option<liquid_core::Applied>) -> BridgeApplied {
+    done.map_or_else(|| applied(String::new()), Mirror::mirror)
+}
+
 pub(crate) fn applied(action: String) -> BridgeApplied {
     BridgeApplied {
         action,

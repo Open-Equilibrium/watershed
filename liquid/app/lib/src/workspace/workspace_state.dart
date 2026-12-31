@@ -80,8 +80,7 @@ String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
-  BridgeDeletion? deletion,
-  List<BridgeDependent>? dependents,
+  List<String>? named,
   String? area,
   String? page,
   String? parent,
@@ -145,8 +144,7 @@ BridgeMutation mutation(
   BridgeRegroup? sub,
 }) => BridgeMutation(
   kind: kind,
-  deletion: deletion,
-  dependents: dependents,
+  named: named,
   area: area,
   page: page,
   parent: parent,
@@ -1347,7 +1345,7 @@ class WorkspaceState(
   Future<bool> deletePage(
     String area,
     String page, [
-    BridgeDeletion? deletion,
+    List<String>? named,
   ]) async {
     final tree = pages(area).value;
     final at = tree.indexWhere((known) => known.id == page);
@@ -1363,9 +1361,7 @@ class WorkspaceState(
     final what = template ? 'template' : 'Page';
     final BridgeApplied deleted;
     try {
-      deleted = await apply(
-        mutation(.deletePage, page: page, deletion: deletion),
-      );
+      deleted = await apply(mutation(.deletePage, page: page, named: named));
     } on Object catch (error) {
       report('Liquid did not delete this $what: $error');
       return true;
@@ -1382,20 +1378,12 @@ class WorkspaceState(
     return true;
   }
 
-  Future<bool> removeRow(
-    BridgeRowPage place,
-    List<BridgeDependent> dependents,
-  ) async {
+  Future<bool> removeRow(BridgeRowPage place, List<String> named) async {
     final title = place.title.isEmpty ? 'Untitled' : place.title;
     final BridgeApplied deleted;
     try {
       deleted = await apply(
-        mutation(
-          .removeRow,
-          block: place.table,
-          row: place.row,
-          dependents: dependents,
-        ),
+        mutation(.removeRow, block: place.table, row: place.row, named: named),
         shouldReport: unreported,
       );
       if (deleted.action.isEmpty) return false;
@@ -1718,10 +1706,10 @@ class WorkspaceState(
     );
   }
 
-  Future<bool> deleteTable(String table, BridgeDeletion deletion) async {
+  Future<bool> deleteTable(String table, List<String> named) async {
     final name = titled(tables.value.byId(table)?.name);
     final deleted = await apply(
-      mutation(.deleteTable, block: table, deletion: deletion),
+      mutation(.deleteTable, block: table, named: named),
     );
     if (deleted.action.isEmpty) return false;
     if (open.value?.table == table) _leave(_back);

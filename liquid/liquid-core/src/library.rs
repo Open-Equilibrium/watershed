@@ -6,7 +6,9 @@ use crate::app::OWNING_APP;
 use crate::model::{self, APPS, PAGE, PAGES, PARENT, PLACES, TABLES};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
-use crate::{AreaId, BlockId, Changed, Document, Error, Mutation, PageId, Place, sort_key};
+use crate::{
+    Applied, AreaId, BlockId, Changed, Document, Error, Mutation, PageId, Place, Request, sort_key,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LibraryItem {
@@ -194,6 +196,21 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(())
+    }
+
+    pub fn apply_named(&mut self, request: Request, named: &[String]) -> Result<Applied, Error> {
+        let mut taken = Vec::new();
+        if let Mutation::DeletePage { page } = &request.mutation {
+            let area = self.area_of(page)?;
+            taken.extend(self.branch(&area, page)?.iter().map(ToString::to_string));
+        }
+        let tables = self.tables_taken(&request.mutation)?;
+        taken.extend(tables.iter().map(ToString::to_string));
+        let named: HashSet<&String> = named.iter().collect();
+        match taken.iter().all(|id| named.contains(id)) {
+            true => self.apply(request),
+            false => Err(Error::NoChange),
+        }
     }
 
     pub fn tables_taken(&mut self, mutation: &Mutation) -> Result<BTreeSet<BlockId>, Error> {

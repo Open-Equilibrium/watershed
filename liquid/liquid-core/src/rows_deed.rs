@@ -35,6 +35,7 @@ pub enum RowsDeed {
     Remove {
         table: BlockId,
         rows: Vec<RowId>,
+        named: Vec<String>,
     },
     Move {
         table: BlockId,
@@ -239,12 +240,19 @@ impl<S: Store> Workspace<S> {
         match deed {
             RowsDeed::Edit(edit) => self.edit_rows(actor, origin, &edit),
             RowsDeed::Press { .. } => Err(Error::WrongKind),
-            RowsDeed::Remove { table, rows } => {
+            RowsDeed::Remove { table, rows, named } => {
                 let change = TableChange {
                     removed: rows,
                     ..TableChange::of(table)
                 };
-                self.change_tables(actor, origin, vec![change])
+                let request = Request {
+                    actor,
+                    origin,
+                    mutation: Mutation::ChangeTables {
+                        tables: vec![change],
+                    },
+                };
+                self.apply_named(request, &named)
             }
             RowsDeed::Move {
                 table: from,

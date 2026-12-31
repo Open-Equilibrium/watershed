@@ -1480,3 +1480,49 @@ fn when_two_devices_delete_both_app_pages_the_table_stays_in_the_area() {
         apply(w, Mutation::DeleteTable { block: id.clone() }).unwrap();
     }
 }
+
+#[test]
+fn deleting_the_rows_that_hold_every_view_of_an_app_names_its_tables() {
+    let (mut w, _, home) = app_workspace();
+    let (trips, _) = table(&mut w, &home, "Trips");
+    let rows = [row(&mut w, &trips), row(&mut w, &trips)];
+    let pages = rows.each_ref().map(|row| w.row_page(&trips, row).unwrap());
+    let (app, _) = create_app(&mut w, &pages[0], HABITS);
+    let habits = table_id(&mut w, "Habits");
+    apply(
+        &mut w,
+        Mutation::AddAppView {
+            page: pages[1].clone(),
+            after: None,
+            app,
+            title: String::new(),
+        },
+    )
+    .unwrap();
+    let both = liquid_core::CellRange {
+        tables: vec![liquid_core::RangeTable {
+            table: trips.clone(),
+            fields: Vec::new(),
+        }],
+        rows: rows
+            .iter()
+            .map(|row| liquid_core::RangeRow {
+                table: 0,
+                row: row.clone(),
+            })
+            .collect(),
+    };
+    let named = w.rows_dependents(&both).unwrap();
+    let remove = Mutation::RemoveRows {
+        block: trips,
+        rows: rows.to_vec(),
+    };
+    let taken = w.tables_taken(&remove).unwrap();
+    assert!(taken.len() == 1 && taken.contains(&habits));
+    apply(&mut w, remove).unwrap();
+    assert!(w.database(&habits).unwrap().is_none());
+    assert_eq!(
+        named,
+        [liquid_core::Dependent::Table(habits, "Habits".into())]
+    );
+}

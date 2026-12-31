@@ -112,6 +112,9 @@ void main() {
       expectOne(find.textContaining('Payroll goes with it'));
       expect(kit.core.tables, hasLength(2));
       await state.moveEntry(kit.page, after: other);
+      await state.apply(
+        mutation(.addRow, block: kit.core.tables.first.id, last: true),
+      );
       await tester.pumpAndSettle();
       await tap(tester, find.widgetWithText(InkWell, 'Delete Page'));
       expectOne(find.text('This Table was deleted.'));

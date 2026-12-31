@@ -178,8 +178,7 @@ pub enum BridgeTextStyle {
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeMutation {
-    pub dependents: Option<Vec<BridgeDependent>>,
-    pub deletion: Option<BridgeDeletion>,
+    pub named: Option<Vec<String>>,
     pub kind: BridgeMutationKind,
     pub area: Option<String>,
     pub page: Option<String>,

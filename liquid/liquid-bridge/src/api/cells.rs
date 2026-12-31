@@ -8,23 +8,7 @@ use super::workspace::{BridgeApplied, BridgeDependent, BridgeQuery};
 use crate::answers::Asked;
 use crate::given::{given, units};
 use crate::message::message;
-use crate::mirror::Mirror;
-
-pub(crate) fn check_rows(
-    workspace: &mut liquid_core::Workspace<crate::replica_store::Replica>,
-    range: &liquid_core::CellRange,
-    expected: &[BridgeDependent],
-) -> Result<(), Error> {
-    let current: Vec<BridgeDependent> = workspace.rows_dependents(range)?.mirror();
-    if current
-        .iter()
-        .filter(|d| d.table.is_some())
-        .ne(expected.iter().filter(|d| d.table.is_some()))
-    {
-        return Err(Error::Refused("The uses of these rows changed.".into()));
-    }
-    Ok(())
-}
+use crate::mirror::{Mirror, told};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRangeTable {
@@ -282,15 +266,15 @@ impl LiquidWorkspace {
     pub fn remove_rows(
         &self,
         range: BridgeCellRange,
-        expected: Vec<BridgeDependent>,
+        named: Vec<String>,
     ) -> Result<BridgeApplied, String> {
         let range = range.to_core()?;
-        self.change(|workspace, owner| {
-            check_rows(workspace, &range, &expected)?;
-            workspace.remove_rows(owner.clone(), Origin::Ui, &range)
+        self.change_maybe(|workspace, owner| {
+            workspace
+                .remove_rows(owner.clone(), Origin::Ui, &range, &named)
+                .map(Some)
         })
-        .map(Mirror::mirror)
-        .map_err(message)
+        .map(told)
     }
 
     pub fn paste_cells(
