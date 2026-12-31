@@ -9,7 +9,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/language_picker.dart' show languageLabel;
-import '../workspace/history_dialog.dart' show actorName, agentName;
+import '../workspace/history_words.dart' show actorName, agentName;
 import '../workspace/page_edited.dart' show editedWhen;
 import 'area_state.dart';
 

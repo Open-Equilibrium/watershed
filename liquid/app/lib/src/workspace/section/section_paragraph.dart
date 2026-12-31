@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../diff/change_look.dart';
+import '../../diff/diff_model.dart' show DiffKind;
 import '../../editing/line_field.dart';
 import '../../editing/line_look.dart';
 import '../../editing/line_list.dart';
@@ -61,33 +63,46 @@ TextStyle paragraphStyle(BuildContext context, BridgeTextStyle style) {
 }
 
 TextStyle markedStyle(
-  TextStyle base,
+  TextStyle plain,
   Map<BridgeMarkKind, BridgeMark> marks,
   WsPalette ws,
   Look look,
-) => base.copyWith(
-  fontWeight: marks.containsKey(BridgeMarkKind.bold)
-      ? WsMetrics.fwSemibold
-      : null,
-  fontStyle: marks.containsKey(BridgeMarkKind.italic) ? .italic : null,
-  decoration: .combine([
-    if (base.decoration != null) base.decoration!,
-    if (marks.containsKey(BridgeMarkKind.strike)) .lineThrough,
-  ]),
-  color:
-      marks.containsKey(BridgeMarkKind.link) ||
-          marks.containsKey(BridgeMarkKind.value)
-      ? ws.accent
-      : null,
-  fontFamilyFallback: marks.containsKey(BridgeMarkKind.code)
-      ? look.codeFonts
-      : null,
-  backgroundColor: marks.containsKey(BridgeMarkKind.code)
-      ? ws.subtle
-      : marks.containsKey(BridgeMarkKind.value)
-      ? ws.accentSubtle
-      : null,
-);
+) {
+  final change = marks.containsKey(BridgeMarkKind.added)
+      ? DiffKind.added
+      : marks.containsKey(BridgeMarkKind.removed)
+      ? DiffKind.removed
+      : null;
+  if (marks.containsKey(BridgeMarkKind.was)) {
+    return plain.merge(smallStyle(ws.textMuted)).copyWith(decoration: .none);
+  }
+  final base = change == null
+      ? plain
+      : changedStyle(changeLook(ws, change), plain);
+  return base.copyWith(
+    fontWeight: marks.containsKey(BridgeMarkKind.bold)
+        ? WsMetrics.fwSemibold
+        : null,
+    fontStyle: marks.containsKey(BridgeMarkKind.italic) ? .italic : null,
+    decoration: .combine([
+      if (base.decoration != null) base.decoration!,
+      if (marks.containsKey(BridgeMarkKind.strike)) .lineThrough,
+    ]),
+    color:
+        marks.containsKey(BridgeMarkKind.link) ||
+            marks.containsKey(BridgeMarkKind.value)
+        ? ws.accent
+        : null,
+    fontFamilyFallback: marks.containsKey(BridgeMarkKind.code)
+        ? look.codeFonts
+        : null,
+    backgroundColor: marks.containsKey(BridgeMarkKind.code)
+        ? ws.subtle
+        : marks.containsKey(BridgeMarkKind.value)
+        ? ws.accentSubtle
+        : null,
+  );
+}
 
 class SectionLook(
   final SectionModel model, {

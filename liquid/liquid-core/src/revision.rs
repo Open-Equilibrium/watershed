@@ -30,8 +30,6 @@ const STEP_PAUSE_MS: i64 = 1_000;
 
 pub(crate) const STEP_WORDS: usize = 20;
 
-pub const SAVE_POINT_GAP_MS: i64 = 300_000;
-
 pub(crate) const HISTORY_BATCH: usize = 1_000;
 
 const FIRST_BATCH: usize = 64;
@@ -138,7 +136,7 @@ pub(crate) fn holds(part: Option<&Part>, id: &str) -> bool {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EntryQuery {
     pub page: Option<PageId>,
     pub actor: Option<Actor>,
@@ -177,14 +175,6 @@ pub struct Entry {
 pub struct Entries {
     pub entries: Vec<Entry>,
     pub more: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Version {
-    pub after: ActionId,
-    pub at: i64,
-    pub actor: Actor,
-    pub save_point: bool,
 }
 
 #[derive(Clone)]
@@ -586,7 +576,7 @@ impl<S: Store> Workspace<S> {
                     .is_some_and(|all| all.iter().all(|kept| self.offered(kept).unwrap_or(false)));
             let filled = nameless_filled(&run);
             entries.push(Entry {
-                actions: run.iter().rev().map(|part| part.id.clone()).collect(),
+                actions: run.iter().map(|part| part.id.clone()).collect(),
                 cursor: action.id.clone(),
                 at: action.at,
                 actor: action.actor.clone(),

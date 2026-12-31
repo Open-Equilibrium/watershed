@@ -14,7 +14,7 @@ import '../spelling/spelling_menu.dart';
 import '../drop_hint.dart';
 import '../owns.dart';
 import '../menu.dart';
-import '../rust/api/history.dart' show BridgeVersionMarks;
+import '../rust/api/history.dart' show BridgeObjectChange;
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../session/session_state.dart' show SessionState;
@@ -42,6 +42,8 @@ import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
 import 'app_block.dart';
 import 'arranged_page.dart';
+import '../diff/change_look.dart';
+import '../format.dart' show counted;
 import 'block_handle.dart';
 import 'conversation_reference.dart';
 import 'page_views.dart';
@@ -61,10 +63,12 @@ import 'page_icon.dart';
 import 'paste.dart' show writeClipboard;
 import 'section/section_links.dart' show pageLink;
 import 'template_lines.dart';
+import 'value_change.dart';
 import 'workspace_state.dart';
 
 typedef RowOnPage = ({
   bool written,
+  String? title,
   Widget Function(BuildContext context, Widget title) titled,
   String? Function() unread,
   Widget Function(BuildContext context, VoidCallback intoText) fields,
@@ -77,8 +81,7 @@ class const WorkspacePage({
   required final OpenPage open,
   final bool version = false,
   final bool closed = false,
-  final BridgeVersionMarks? marks,
-  final Map<String, int> shownElsewhere = const {},
+  final List<BridgeObjectChange> marks = const [],
   final List<HostAgent> agents = const [],
   final SessionState? sessions,
   final Widget Function(Widget comments)? header,
@@ -329,7 +332,19 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     _review?.agents = widget.agents;
   }
 
+  void _revealMark() {
+    if (_revealed != null || widget.marks.isEmpty) return;
+    for (final mark in widget.marks) {
+      final block = mark.place.block;
+      final view = block == null ? null : _viewOf(block, load: true);
+      if (view == null) continue;
+      _revealed = view;
+      return unawaited(_scrollToChange(view));
+    }
+  }
+
   void _reveal({bool load = true}) {
+    if (widget.version) return _revealMark();
     final review = _review;
     if (review == null) return;
     final action = review.shown?.action;
@@ -687,42 +702,55 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   }
 
   Widget _marked(BridgeView view, Widget child) {
-    final marks = widget.marks;
-    if (!widget.version || marks == null) return child;
-    final ws = context.ws;
-    final returning = marks.returning.contains(view.block);
-    final changing = marks.changing.contains(view.block);
-    final others = widget.shownElsewhere[view.block] ?? 0;
-    if (!returning && !changing && others == 0) return child;
-    final color = returning ? ws.success : ws.warning;
-    final label = [
-      if (returning) 'Comes back with this version',
-      if (changing) 'Changes back to this version',
-      if (others > 0)
-        'Also shown on $others other ${others == 1 ? 'Page' : 'Pages'}; '
-            'restoring changes it there too',
-    ].join(' · ');
-    return Container(
-      key: ValueKey('mark ${view.block}'),
-      padding: const .only(left: WsMetrics.space2),
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(
-            color: returning || changing ? color : ws.border,
-            width: 3,
-          ),
+    if (widget.marks.isEmpty || view.kind == .section) return child;
+    final marks = widget.marks
+        .where(
+          (mark) =>
+              mark.place.block == view.block ||
+              view.tables.contains(mark.place.block),
+        )
+        .toList();
+    if (marks.isEmpty) return child;
+    final own = marks.where(
+      (mark) => mark.place.row == null && mark.place.field == null,
+    );
+    final told = own.any((mark) => mark.before == null)
+        ? changedSpan(changeLook(context.ws, .added), 'Added')
+        : own.any((mark) => mark.after == null)
+        ? changedSpan(changeLook(context.ws, .removed), 'Removed')
+        : TextSpan(
+            text:
+                '${counted(marks.length, 'change')} here, listed under '
+                '“Changes”',
+          );
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        Text.rich(
+          told,
+          key: ValueKey('mark ${view.block}'),
+          style: smallStyle(context.ws.textMuted),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-          ),
-          child,
-        ],
-      ),
+        child,
+      ],
+    );
+  }
+
+  Widget? _retitled(WsPalette ws) {
+    final rename = widget.marks
+        .where(
+          (mark) =>
+              mark.place.page == widget.open.page && mark.place.block == null ||
+              mark.place.row != null &&
+                  mark.place.row == widget.open.row &&
+                  mark.place.field == widget.row?.title,
+        )
+        .firstOrNull;
+    if (rename == null) return null;
+    return ValueChange(
+      before: rename.before ?? '',
+      after: rename.after ?? '',
+      style: Theme.of(context).textTheme.displaySmall,
     );
   }
 
@@ -1004,40 +1032,41 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                       PageLines(views: _views, area: widget.open.area),
                     _titled(
                       context,
-                      Semantics(
-                        label: _unsaved
-                            ? 'New Page in '
-                                  '${widget.state.areaName(widget.open.area)}. '
-                                  'Title'
-                            : 'Title',
-                        child: Spelling(
-                          text: _title.controller,
-                          pageIndex: -1,
-                          focus: _titleFocus,
-                          builder: (spelling) => TextField(
-                            spellCheckConfiguration: spelling.configuration,
-                            contextMenuBuilder: spelling.toolbar,
-                            key: const Key('page-title'),
-                            controller: _title.controller,
-                            focusNode: _titleFocus,
-                            maxLines: null,
-                            readOnly:
-                                widget.row != null && widget.rename == null,
-                            keyboardType: .text,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.deny(
-                                RegExp(r'[\n\r]'),
-                                replacementString: ' ',
+                      _retitled(ws) ??
+                          Semantics(
+                            label: _unsaved
+                                ? 'New Page in '
+                                      '${widget.state.areaName(widget.open.area)}. '
+                                      'Title'
+                                : 'Title',
+                            child: Spelling(
+                              text: _title.controller,
+                              pageIndex: -1,
+                              focus: _titleFocus,
+                              builder: (spelling) => TextField(
+                                spellCheckConfiguration: spelling.configuration,
+                                contextMenuBuilder: spelling.toolbar,
+                                key: const Key('page-title'),
+                                controller: _title.controller,
+                                focusNode: _titleFocus,
+                                maxLines: null,
+                                readOnly:
+                                    widget.row != null && widget.rename == null,
+                                keyboardType: .text,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.deny(
+                                    RegExp(r'[\n\r]'),
+                                    replacementString: ' ',
+                                  ),
+                                ],
+                                style: Theme.of(context).textTheme.displaySmall,
+                                decoration: .collapsed(
+                                  hintText: untitled,
+                                  hintStyle: TextStyle(color: ws.textFaint),
+                                ),
                               ),
-                            ],
-                            style: Theme.of(context).textTheme.displaySmall,
-                            decoration: .collapsed(
-                              hintText: untitled,
-                              hintStyle: TextStyle(color: ws.textFaint),
                             ),
                           ),
-                        ),
-                      ),
                     ),
                     if (widget.meta case final meta?)
                       meta
@@ -1485,7 +1514,7 @@ class const _Breadcrumb({
                       LiquidIconButton(
                         icon: LucideIcons.clock,
                         tooltip: 'Page history',
-                        onPressed: () => state.pageHistory.value = open.page,
+                        onPressed: () => state.showHistory(open.page),
                       ),
                       InkButton(
                         key: const Key('arrange'),

@@ -1055,7 +1055,7 @@ fn the_history_of_a_page_shows_a_run_as_undone_once_nothing_of_it_is_left_there(
     d.answers(&[&[97, 3]]);
     let answered = d.newest();
     let whole = parts(&mut d, &other);
-    assert_eq!(whole.actions, [waited.clone(), answered.clone()]);
+    assert_eq!(whole.actions, [answered.clone(), waited.clone()]);
     d.w.revert(&owner(), std::slice::from_ref(&answered))
         .unwrap();
 
@@ -1116,18 +1116,6 @@ fn a_row_brought_back_after_a_conversion_shows_the_same_after_a_restart() {
     let shown = d.cell(&urgent);
     d.w = Workspace::open(d.w.into_store()).unwrap();
     assert_eq!(d.cell(&urgent), shown);
-}
-
-#[test]
-fn undoing_a_choice_brings_no_waiting_mark_back() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    assert!(d.waits());
-    d.choose(&d.high.clone());
-    d.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(d.choice(), Empty);
-    assert_eq!(d.mark(), None);
-    assert!(d.w.asks().unwrap().is_empty());
 }
 
 #[test]

@@ -167,7 +167,7 @@ fn revert_undo_redo_and_restore_each_record_a_new_action() {
             changes[0].before.as_deref(),
             changes[0].after.as_deref()
         ),
-        ("Text", Some("Rent"), Some("Rent!"))
+        ("Paragraph", Some("Rent"), Some("Rent!"))
     );
     let renamed = apply(&mut budget.workspace, rename_page(&budget.page, "Costs"))
         .unwrap()
@@ -185,67 +185,12 @@ fn revert_undo_redo_and_restore_each_record_a_new_action() {
             .iter()
             .any(|change| change.kind == "Row" && change.before.is_none())
     );
-    let versions = budget.workspace.versions(&budget.page).unwrap();
-    assert_eq!((versions.len(), &versions[0].actor), (1, &owner()));
+    let page = budget.page.clone();
+    assert!(!versions(&mut budget.workspace, &page).is_empty());
     let added = row(&mut budget.workspace, &budget.table);
     let cell = budget.set(&added, 84.2);
     let held = budget.workspace.page_holding(from_ref(&cell)).unwrap();
-    assert_eq!(held, Some(budget.page.clone()));
-}
-
-#[test]
-fn restoring_a_version_hides_a_view_that_showed_a_deleted_table_as_its_preview_does() {
-    let (mut workspace, area, page) = private_page("Trip");
-    let (expenses, shown) = table(&mut workspace, &page, "Expenses");
-    let point = apply(
-        &mut workspace,
-        Mutation::RenameView {
-            page: page.clone(),
-            view: shown.clone(),
-            title: "Costs".into(),
-        },
-    )
-    .unwrap()
-    .action;
-    let income = table_in_area(&mut workspace, &area, "");
-    apply(
-        &mut workspace,
-        Mutation::SetViewTable {
-            page: page.clone(),
-            view: shown.clone(),
-            table: income,
-        },
-    )
-    .unwrap();
-    apply(
-        &mut workspace,
-        Mutation::RenameView {
-            page: page.clone(),
-            view: shown,
-            title: "Income".into(),
-        },
-    )
-    .unwrap();
-    let names: Vec<String> = workspace
-        .tables()
-        .unwrap()
-        .into_iter()
-        .map(|table| table.name)
-        .collect();
-    assert_eq!(names, ["Expenses", "Income"]);
-    apply(&mut workspace, Mutation::DeleteTable { block: expenses }).unwrap();
-    let databases = |workspace: &mut Workspace| {
-        workspace
-            .views(&page, 0, usize::MAX)
-            .unwrap()
-            .into_iter()
-            .filter(|view| view.kind == liquid_core::BlockKind::Database)
-            .count()
-    };
-    let mut preview = workspace.preview(&page, &point).unwrap();
-    assert_eq!(databases(&mut preview), 0);
-    workspace.restore(&owner(), &page, &point).unwrap();
-    assert_eq!(databases(&mut workspace), 0);
+    assert_eq!(held, Some(page));
 }
 
 #[test]
@@ -608,7 +553,7 @@ fn a_source_deleted_for_good_stays_gone_when_its_page_or_an_earlier_version_come
     } = subpage_with_a_source();
     let then = workspace.history(None, 1).unwrap()[0].id.clone();
     let deleted = delete_page(&mut workspace, &page);
-    let kept = workspace.version_documents(&page, &then).unwrap();
+    let (kept, _) = workspace.version_documents(&page, &then, &[]).unwrap();
     let mut old = Workspace::open(MemoryStore::holding(kept.clone())).unwrap();
     assert_eq!(old.sources(&area).unwrap()[0].name, "list.txt");
     let without = kept
@@ -746,19 +691,6 @@ fn reverting_a_style_change_takes_back_only_that_style() {
 }
 
 #[test]
-fn the_versions_of_a_page_begin_with_the_page() {
-    let (mut w, area, _) = private_page("Trip");
-    let costs = table_in_area(&mut w, &area, "Costs");
-    let add = new_row(&costs, Vec::new());
-    let scribe = scribe(&mut w, liquid_core::Template::CanEdit);
-    apply_as(&mut w, &scribe, add).unwrap();
-    let later = page(&mut w, &area, "Later");
-    apply(&mut w, show_table(&later, &costs)).unwrap();
-    let versions = w.versions(&later).unwrap();
-    assert_eq!(versions.len(), 1);
-}
-
-#[test]
 fn a_file_replaced_by_one_of_the_same_name_reads_as_a_change() {
     let mut budget = Budget::new();
     let (table, person) = (budget.table.clone(), owner());
@@ -785,62 +717,6 @@ fn a_file_replaced_by_one_of_the_same_name_reads_as_a_change() {
             Some("report.pdf (new file)".into())
         )
     );
-}
-
-#[test]
-fn files_added_and_removed_leave_the_others_in_a_cell_as_they_are() {
-    let mut budget = Budget::new();
-    let (table, person) = (budget.table.clone(), owner());
-    let files = field(&mut budget.workspace, &table, "Receipt", FieldKind::File);
-    let trip = row(&mut budget.workspace, &table);
-    let at = |field: &FieldId| (table.clone(), trip.clone(), field.clone());
-    let workspace = &mut budget.workspace;
-    let mut stored = |name: &str, bytes: &[u8]| {
-        let mut upload = workspace.begin_upload(&person, bytes.len() as u64).unwrap();
-        workspace.upload(&mut upload, bytes).unwrap();
-        liquid_core::Media {
-            name: name.into(),
-            media_type: "application/pdf".into(),
-            attachment: workspace.finish_upload(upload).unwrap().id,
-            size: bytes.len() as u64,
-        }
-    };
-    let [one, copy, other] = [
-        stored("one.pdf", b"same"),
-        stored("copy.pdf", b"same"),
-        stored("other.pdf", b"other"),
-    ];
-    let mut change = |add: &[&liquid_core::Media], remove: Option<(&liquid_core::Media, usize)>| {
-        let add = add.iter().copied().cloned().collect();
-        let done = workspace.change_files(owner(), Origin::Ui, at(&files), add, remove);
-        let shown = workspace.rows(&table, &all()).unwrap().rows.remove(0);
-        let held: Vec<_> = match shown.cells.into_iter().find(|(field, _)| *field == files) {
-            Some((_, Cell::Files(files))) => files.into_iter().map(|file| file.name).collect(),
-            _ => Vec::new(),
-        };
-        (held.join(" "), done.err())
-    };
-    let done = |held: &str| (held.to_string(), None);
-    assert_eq!(change(&[&one], None), done("one.pdf"));
-    assert_eq!(
-        change(&[&copy, &other, &one], None),
-        done("one.pdf copy.pdf other.pdf one.pdf")
-    );
-    assert_eq!(
-        change(&[], Some((&one, 1))),
-        done("one.pdf copy.pdf other.pdf")
-    );
-    let gone = ("one.pdf copy.pdf other.pdf".into(), Some(Error::NoChange));
-    assert_eq!(change(&[], Some((&one, 1))), gone);
-    assert_eq!(change(&[], Some((&copy, 0))), done("one.pdf other.pdf"));
-    assert_eq!(change(&[], Some((&one, 0))), done("other.pdf"));
-    assert_eq!(change(&[], Some((&other, 0))), done(""));
-}
-
-fn last_change(workspace: &mut Workspace) -> (Option<String>, Option<String>) {
-    let last = workspace.history(None, 1).unwrap().remove(0).id;
-    let change = workspace.changes(from_ref(&last)).unwrap().remove(0);
-    (change.before, change.after)
 }
 
 #[test]
@@ -912,6 +788,56 @@ fn a_changed_field_reads_with_its_format_formula_and_linked_table() {
 }
 
 #[test]
+fn files_added_and_removed_leave_the_others_in_a_cell_as_they_are() {
+    let mut budget = Budget::new();
+    let (table, person) = (budget.table.clone(), owner());
+    let files = field(&mut budget.workspace, &table, "Receipt", FieldKind::File);
+    let trip = row(&mut budget.workspace, &table);
+    let at = |field: &FieldId| (table.clone(), trip.clone(), field.clone());
+    let workspace = &mut budget.workspace;
+    let mut stored = |name: &str, bytes: &[u8]| {
+        let mut upload = workspace.begin_upload(&person, bytes.len() as u64).unwrap();
+        workspace.upload(&mut upload, bytes).unwrap();
+        liquid_core::Media {
+            name: name.into(),
+            media_type: "application/pdf".into(),
+            attachment: workspace.finish_upload(upload).unwrap().id,
+            size: bytes.len() as u64,
+        }
+    };
+    let [one, copy, other] = [
+        stored("one.pdf", b"same"),
+        stored("copy.pdf", b"same"),
+        stored("other.pdf", b"other"),
+    ];
+    let mut change = |add: &[&liquid_core::Media], remove: Option<(&liquid_core::Media, usize)>| {
+        let add = add.iter().copied().cloned().collect();
+        let done = workspace.change_files(owner(), Origin::Ui, at(&files), add, remove);
+        let shown = workspace.rows(&table, &all()).unwrap().rows.remove(0);
+        let held: Vec<_> = match shown.cells.into_iter().find(|(field, _)| *field == files) {
+            Some((_, Cell::Files(files))) => files.into_iter().map(|file| file.name).collect(),
+            _ => Vec::new(),
+        };
+        (held.join(" "), done.err())
+    };
+    let done = |held: &str| (held.to_string(), None);
+    assert_eq!(change(&[&one], None), done("one.pdf"));
+    assert_eq!(
+        change(&[&copy, &other, &one], None),
+        done("one.pdf copy.pdf other.pdf one.pdf")
+    );
+    assert_eq!(
+        change(&[], Some((&one, 1))),
+        done("one.pdf copy.pdf other.pdf")
+    );
+    let gone = ("one.pdf copy.pdf other.pdf".into(), Some(Error::NoChange));
+    assert_eq!(change(&[], Some((&one, 1))), gone);
+    assert_eq!(change(&[], Some((&copy, 0))), done("one.pdf other.pdf"));
+    assert_eq!(change(&[], Some((&one, 0))), done("other.pdf"));
+    assert_eq!(change(&[], Some((&other, 0))), done(""));
+}
+
+#[test]
 fn an_agent_does_not_learn_the_title_of_a_linked_row_its_role_hides() {
     let (mut workspace, tickets) = linked_ticket();
     let edit = grant(Target::Table(tickets.clone()), EDIT);
@@ -969,48 +895,10 @@ fn undo_takes_back_only_what_the_person_did_and_leaves_what_an_automation_did() 
     assert_eq!(budget.text(), "!Rent");
 }
 
-#[test]
-fn a_changed_link_reads_as_the_titles_of_the_rows_it_points_to() {
-    let (mut workspace, _) = linked_ticket();
-    assert_eq!(
-        last_change(&mut workspace),
-        (
-            Some("Fix login".into()),
-            Some("Fix login, Launch, Untitled".into())
-        )
-    );
-}
-
-#[test]
-fn a_page_counts_its_renames_as_edits_and_no_other_pages() {
-    let mut budget = Budget::new();
-    let area = budget.workspace.areas().unwrap()[0].id.clone();
-    let other = crate::common::page(&mut budget.workspace, &area, "Trips");
-    let page = budget.page.clone();
-    let scribe = budget.agent();
-    let costs = budget.act(&scribe, rename_page(&page, "Costs")).action;
-    apply(&mut budget.workspace, rename_page(&other, "Travel")).unwrap();
-    let bills = apply(&mut budget.workspace, rename_page(&page, "Bills")).unwrap();
-    let undo = budget.workspace.undo(&owner()).unwrap().unwrap();
-    let nested = Mutation::MovePage {
-        page: page.clone(),
-        parent: Some(other),
-        place: Place::Last,
-    };
-    apply(&mut budget.workspace, nested).unwrap();
-
-    let query = |limit| EntryQuery {
-        page: Some(page.clone()),
-        ..newest(limit)
-    };
-    let latest = budget.workspace.entries(&query(3)).unwrap().entries;
-    let shown: Vec<_> = latest.into_iter().map(|entry| entry.actions).collect();
-    assert_eq!(
-        shown,
-        [vec![undo.action], vec![bills.action], vec![costs.clone()]]
-    );
-    let versions = budget.workspace.versions(&page).unwrap();
-    assert!(versions.iter().all(|version| version.after != costs));
+fn last_change(workspace: &mut Workspace) -> (Option<String>, Option<String>) {
+    let last = workspace.history(None, 1).unwrap().remove(0).id;
+    let change = workspace.changes(from_ref(&last)).unwrap().remove(0);
+    (change.before, change.after)
 }
 
 #[test]

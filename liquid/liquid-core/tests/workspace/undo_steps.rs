@@ -132,7 +132,7 @@ fn restoring_a_page_keeps_who_reads_its_charts() {
         ChartSource::Table(costs.clone()),
         ChartValue::Count,
     );
-    let version = w.versions(&trip).unwrap()[0].after.clone();
+    let version = versions(&mut w, &trip)[0].clone();
     let sum = field(&mut w, &costs, "Sum", FieldKind::Formula);
     let set = formula_change(&costs, &sum, &format!("SUM({{{trip}.{total}}})"));
     apply(&mut w, set).unwrap();
@@ -177,7 +177,7 @@ fn a_section_that_came_back_keeps_its_words_when_the_table_above_it_goes_again()
 fn a_value_comes_back_when_restoring_an_earlier_version_is_undone() {
     let (mut w, _, trip) = private_page("Trip");
     let (note, _) = section(&mut w, &trip, None, "Pack");
-    let version = w.versions(&trip).unwrap()[0].after.clone();
+    let version = versions(&mut w, &trip).remove(0);
     let formula = "SUM(1, 2)".to_owned();
     let write = Mutation::EditSection {
         page: trip.clone(),
@@ -745,7 +745,7 @@ fn a_word_returns_to_its_place_after_earlier_versions_were_deleted_for_good() {
 }
 
 #[test]
-fn a_row_taken_back_is_no_longer_found_when_its_page_shows_its_table() {
+fn a_row_taken_back_or_removed_is_no_longer_found_when_its_page_shows_its_table() {
     let (mut g, area, _) = Guest::new();
     let (costs, name) = titled_table(&mut g.w, &area, "Costs");
     let add = new_row(&costs, vec![(name, Cell::Text("Hotel".into()))]);
@@ -758,6 +758,10 @@ fn a_row_taken_back_is_no_longer_found_when_its_page_shows_its_table() {
         g.redone();
         assert_eq!(g.finds("Hotel"), 1);
     }
+    let gone = remove_row(&mut g.w, &costs, &row);
+    assert_eq!(g.finds("Hotel"), 0);
+    g.w.revert(&owner(), &[gone]).unwrap();
+    assert_eq!((g.finds("Hotel"), views_on(&mut g.w, &page)), (1, 1));
 }
 
 fn placed_view() -> (Workspace, PageId, BlockId, liquid_core::ActionId) {

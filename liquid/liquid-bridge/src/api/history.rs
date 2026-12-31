@@ -1,6 +1,6 @@
 use flutter_rust_bridge::frb;
 
-use liquid_core::{ActionId, Actor, Applied, Error, PageId, Purge, Workspace};
+use liquid_core::{ActionId, Actor, Applied, Error, PageId, Purge, Restored, Workspace};
 
 use super::database::BridgeSaid;
 use super::moving::BridgeMovedSince;
@@ -44,6 +44,7 @@ pub enum BridgeOrigin {
 pub struct BridgeEntryQuery {
     pub page: Option<String>,
     pub automation: Option<String>,
+    pub mine: bool,
     pub origin: Option<BridgeOrigin>,
     pub before: Option<String>,
     pub block: Option<String>,
@@ -60,10 +61,24 @@ pub struct BridgeLastEdit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeVersionMarks {
-    pub returning: Vec<String>,
-    pub changing: Vec<String>,
-    pub leaving: i64,
+pub struct BridgeRestoring {
+    pub changes: Vec<BridgeObjectChange>,
+    pub arranged: bool,
+    pub mark: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRestored {
+    pub left: Option<BridgeLeft>,
+    pub asks: Option<BridgeRestoring>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeChangePlace {
+    pub page: Option<String>,
+    pub block: Option<String>,
+    pub row: Option<String>,
+    pub field: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,6 +95,7 @@ pub struct BridgeObjectChange {
     pub after: Option<String>,
     pub values_before: Vec<BridgeTextSpan>,
     pub values_after: Vec<BridgeTextSpan>,
+    pub place: BridgeChangePlace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,18 +185,11 @@ pub struct BridgeHistory {
     pub more: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[frb(non_opaque)]
 pub struct BridgeVersion {
-    pub after: String,
-    pub at: i64,
-    pub actor: BridgeActor,
-    pub save_point: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeRowVersion {
-    pub text: bool,
-    pub fields: bool,
+    pub workspace: LiquidWorkspace,
+    pub changes: Vec<BridgeObjectChange>,
+    pub newest: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,9 +257,13 @@ pub struct BridgeThreadChanges {
 
 impl LiquidWorkspace {
     pub fn history(&self, asked: BridgeEntryQuery) -> Result<BridgeHistory, String> {
-        let query = asked.to_core()?;
-        let (listed, roles) =
-            self.ask(|workspace| Ok((workspace.entries(&query)?, workspace.roles()?)))?;
+        let mut query = asked.to_core()?;
+        let (listed, roles) = self.ask(|workspace| {
+            if asked.mine {
+                query.actor = Some(Actor::Person(workspace.owner().clone()));
+            }
+            Ok((workspace.entries(&query)?, workspace.roles()?))
+        })?;
         let entries = listed.entries.into_iter();
         Ok(BridgeHistory {
             entries: entries
@@ -378,30 +391,29 @@ impl LiquidWorkspace {
         }))
     }
 
-    pub fn version_marks(&self, page: String, to: String) -> Result<BridgeVersionMarks, String> {
+    pub fn restore(
+        &self,
+        page: String,
+        to: String,
+        fields: bool,
+        told: Option<String>,
+    ) -> Result<BridgeRestored, String> {
         let (page, to) = version_at(&page, &to)?;
-        self.ask(|workspace| workspace.version_marks(&page, &to))
-            .map(Mirror::mirror)
-    }
-
-    pub fn restore(&self, page: String, to: String) -> Result<Option<BridgeLeft>, String> {
-        let (page, to) = version_at(&page, &to)?;
-        let applied =
-            self.change_maybe(|workspace, owner| workspace.restore(owner, &page, &to).map(Some))?;
-        Ok(applied.map(|applied| applied.left.mirror()))
-    }
-
-    pub fn row_version(&self, page: String, to: String) -> Result<BridgeRowVersion, String> {
-        let (page, to) = version_at(&page, &to)?;
-        self.ask(|workspace| workspace.row_version(&page, &to))
-            .map(Mirror::mirror)
-    }
-
-    pub fn restore_fields(&self, page: String, to: String) -> Result<(), String> {
-        let (page, to) = version_at(&page, &to)?;
-        self.change(|workspace, owner| workspace.restore_fields(owner, &page, &to))
-            .map(drop)
-            .map_err(message)
+        let mut asks = None;
+        let applied = self.change_maybe(|workspace, owner| {
+            let restored = workspace.restore_told(owner, (&page, &to), fields, told.as_deref())?;
+            Ok(match restored {
+                Restored::Applied(applied) => Some(applied),
+                Restored::Asks(now) => {
+                    asks = Some(now);
+                    None
+                }
+            })
+        })?;
+        Ok(BridgeRestored {
+            left: applied.map(|applied| applied.left.mirror()),
+            asks: asks.mirror(),
+        })
     }
 
     pub fn purge(
@@ -423,13 +435,39 @@ impl LiquidWorkspace {
         Ok(self.ask(Workspace::clear_log).err())
     }
 
-    pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
+    pub fn preview(
+        &self,
+        page: String,
+        to: String,
+        of: Option<Vec<String>>,
+    ) -> Result<Option<BridgeVersion>, String> {
         let (page, to) = version_at(&page, &to)?;
-        let (documents, week_begins) = self.ask(|workspace| {
-            let documents = workspace.version_documents(&page, &to)?;
-            Ok((documents, workspace.week_begins()))
+        let of: Option<Vec<ActionId>> = of.map(|of| each_given(&of, "action")).transpose()?;
+        let found = self.change_with(|workspace, _| {
+            let read = match &of {
+                Some(of) => workspace.version_documents(&page, &to, of),
+                None => workspace.compared_documents(&page, &to),
+            };
+            let read = match read {
+                Err(Error::NotFound) => return Ok((None, None)),
+                read => read?,
+            };
+            let newest = workspace.is_newest(&page, &to)?;
+            Ok((None, Some((read, newest, workspace.week_begins()))))
         })?;
-        LiquidWorkspace::version(documents, week_begins)
+        let Some(((documents, changes), newest, week_begins)) = found else {
+            return Ok(None);
+        };
+        Ok(Some(BridgeVersion {
+            workspace: LiquidWorkspace::version(documents, week_begins)?,
+            changes: changes.mirror(),
+            newest,
+        }))
+    }
+
+    pub fn versions_since(&self, page: String) -> Result<Option<i64>, String> {
+        let page = given(&page, "page")?;
+        self.ask(|workspace| workspace.versions_since(&page))
     }
 }
 

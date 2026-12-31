@@ -6,8 +6,7 @@ use automerge::iter::{DocItem, DocObjItem, MapRangeItem};
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef,
-    Value, ValueRef,
+    AutoCommit, Change, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef,
 };
 use serde::{Deserialize, Serialize};
 
@@ -2131,30 +2130,6 @@ pub(crate) fn shows_field(
         let options = model::child(doc, &field, OPTIONS);
         options.is_some_and(|options| model::live_in(doc, &options, option).is_some())
     })
-}
-
-pub(crate) fn row_existed(
-    doc: &AutoCommit,
-    block: &BlockId,
-    row: &RowId,
-    at: &[ChangeHash],
-) -> bool {
-    let child = |parent: &ObjId, key: &str| match doc.get_at(parent, key, at) {
-        Ok(Some((Value::Object(_), id))) => Some(id),
-        _ => None,
-    };
-    let live = |parent: &ObjId, key: &str| {
-        child(parent, key).filter(|entry| {
-            matches!(
-                doc.get_at(entry, model::DELETED, at),
-                Ok(Some((Value::Scalar(deleted), _))) if deleted.as_ref() == &ScalarValue::Boolean(false)
-            )
-        })
-    };
-    child(&ROOT, BLOCKS)
-        .and_then(|blocks| live(&blocks, block.as_str()))
-        .and_then(|entry| child(&entry, ROWS))
-        .is_some_and(|rows| live(&rows, row.as_str()).is_some())
 }
 
 fn row(doc: &AutoCommit, block: &BlockId, row: &RowId) -> Result<ObjId, Error> {

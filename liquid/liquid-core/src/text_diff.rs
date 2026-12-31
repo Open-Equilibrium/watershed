@@ -134,6 +134,28 @@ pub(crate) fn ops<T: Eq + Hash + Copy>(before: &[T], after: &[T]) -> Vec<(Op, T)
     out
 }
 
+pub(crate) fn paired<T, K: Eq + Hash>(
+    before: Vec<T>,
+    after: Vec<T>,
+    key: impl Fn(&T) -> K,
+) -> Vec<(Op, Option<T>, Option<T>)> {
+    let (was, now): (Vec<K>, Vec<K>) = (
+        before.iter().map(&key).collect(),
+        after.iter().map(&key).collect(),
+    );
+    let (was, now): (Vec<_>, Vec<_>) = (was.iter().collect(), now.iter().collect());
+    let (mut before, mut after) = (before.into_iter(), after.into_iter());
+    let mut pair = |op| {
+        let was = (op != Op::Add).then(|| before.next()).flatten();
+        let now = (op != Op::Remove).then(|| after.next()).flatten();
+        (op, was, now)
+    };
+    ops(&was, &now)
+        .into_iter()
+        .map(|(op, _)| pair(op))
+        .collect()
+}
+
 fn compare<T: Eq + Hash + Copy>(before: &[T], after: &[T], splits: usize, out: &mut Vec<(Op, T)>) {
     let prefix = before.iter().zip(after).take_while(|(a, b)| a == b).count();
     let suffix = before[prefix..]

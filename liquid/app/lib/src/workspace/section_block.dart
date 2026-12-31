@@ -23,7 +23,7 @@ import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
-import 'history_dialog.dart' show LiveFocusNode;
+import 'undo_scope.dart' show LiveFocusNode;
 import 'kept_read.dart';
 import 'media_block.dart';
 import 'page_block.dart';

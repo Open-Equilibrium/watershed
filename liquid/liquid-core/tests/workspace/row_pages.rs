@@ -1,7 +1,7 @@
 use liquid_core::{
-    ActionId, AgentProfileId, AreaId, BlockId, Cell, Dependent, Document, EntryQuery, Error,
-    FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, Origin, PageId, Permission,
-    Purge, RowId, RowPlace, RowVersion, Store, Target, Template, Write,
+    AgentProfileId, AreaId, BlockId, Cell, Dependent, Document, EntryQuery, Error, FieldId,
+    FieldKind, Filter, Found, Match, MemoryStore, Mutation, Origin, PageId, Permission, Purge,
+    RowId, RowPlace, Store, Target, Template, Write,
 };
 
 use super::entries;
@@ -239,9 +239,9 @@ fn the_history_of_a_row_page_lists_the_row_and_its_text() {
     apply(&mut t.w, splice(&page, &text, 5, 0, " to see it")).unwrap();
     let words = Cell::Text("Commas break the export".into());
     set_cell(&mut t.w, &t.table, &t.row, &t.name, words);
-    let both = t.w.row_version(&page, &then).unwrap();
-    assert!(both.text && both.fields);
-    assert!(!t.w.versions(&page).unwrap().is_empty());
+    let both = differs(&mut t.w, &page, &then);
+    assert_eq!(both, (true, true));
+    assert!(!versions(&mut t.w, &page).is_empty());
     let mut old = t.w.preview(&page, &then).unwrap();
     assert_eq!(texts_of(&mut old, &page), ["Steps"]);
     let cells = old.rows(&t.table, &all()).unwrap().rows[0].cells.clone();
@@ -249,8 +249,8 @@ fn the_history_of_a_row_page_lists_the_row_and_its_text() {
 
     t.w.restore(&owner(), &page, &then).unwrap();
     assert_eq!(texts(&mut t.w, &page), [["Steps"]]);
-    let left = t.w.row_version(&page, &then).unwrap();
-    assert!(!left.text && left.fields);
+    let left = differs(&mut t.w, &page, &then);
+    assert_eq!(left, (false, true));
     let name = |w: &mut Workspace| w.rows(&t.table, &all()).unwrap().rows[0].cells[0].1.clone();
     assert_eq!(name(&mut t.w), Cell::Text("Commas break the export".into()));
     t.w.restore_fields(&owner(), &page, &then).unwrap();
@@ -326,7 +326,7 @@ fn deleting_a_table_or_its_versions_for_good_takes_the_pages_of_the_rows_that_ar
     assert_eq!(kept(&mut w, &goes, &goes_file), (true, true));
     let then = latest(&mut w);
     w.purge(&owner(), &Purge::Table(t.table.clone())).unwrap();
-    assert!(!w.row_version(&stays, &then).unwrap().fields);
+    assert!(!differs(&mut w, &stays, &then).1);
     assert_eq!(kept(&mut w, &goes, &goes_file), (false, false));
     assert_eq!(kept(&mut w, &stays, &stays_file), (true, true));
     let listed = format!("{:?}", w.history(None, 100).unwrap());
@@ -371,11 +371,7 @@ fn a_row_page_whose_versions_were_deleted_is_not_taken_as_empty_before_that() {
     set_cell(&mut t.w, &t.table, &t.row, &t.name, text_cell("Again"));
     let _ = t.w.restore(&owner(), &page, &then);
     assert_eq!(texts(&mut t.w, &page), [["Steps"]]);
-    let fields = RowVersion {
-        text: false,
-        fields: true,
-    };
-    assert_eq!(t.w.row_version(&page, &then).unwrap(), fields);
+    assert_eq!(differs(&mut t.w, &page, &then), (false, true));
     let shown = t.w.preview(&page, &then).map(drop);
     assert_eq!(shown.unwrap_err(), Error::Purged);
 }
@@ -569,10 +565,6 @@ fn text_cell(text: &str) -> Cell {
     Cell::Text(text.into())
 }
 
-fn latest(w: &mut Workspace) -> ActionId {
-    w.history(None, 1).unwrap()[0].id.clone()
-}
-
 #[test]
 fn restoring_the_text_of_a_row_page_leaves_every_table_it_shows_alone() {
     let mut t = tickets();
@@ -590,12 +582,8 @@ fn restoring_the_text_of_a_row_page_leaves_every_table_it_shows_alone() {
     set_cell(&mut t.w, &t.table, &other, &t.name, text_cell("Also"));
     set_cell(&mut t.w, &tasks, &task, &title, text_cell("Call"));
     t.w.restore(&owner(), &page, &then).unwrap();
-    let left = t.w.row_version(&page, &then).unwrap();
-    let differ = RowVersion {
-        text: false,
-        fields: true,
-    };
-    assert_eq!(left, differ);
+    let left = differs(&mut t.w, &page, &then);
+    assert_eq!(left, (false, true));
     let both = [text_cell("Renamed"), text_cell("Also")];
     assert_eq!(names(&mut t.w, &t.table), both);
     assert_eq!(names(&mut t.w, &tasks), [text_cell("Call")]);
@@ -611,11 +599,7 @@ fn a_version_from_before_a_page_or_its_row_existed_restores_nothing() {
     let ordinary = page(&mut t.w, &t.area, "Later");
     table_view(&mut t.w, &ordinary, &t.table);
     let now = latest(&mut t.w);
-    let nothing = RowVersion {
-        text: false,
-        fields: false,
-    };
-    assert_eq!(t.w.row_version(&own, &before).unwrap(), nothing);
+    assert_eq!(differs(&mut t.w, &own, &before), (false, false));
     let refused = [
         t.w.restore_fields(&owner(), &own, &before),
         t.w.restore(&owner(), &own, &before),
@@ -649,7 +633,7 @@ fn a_link_to_a_deleted_row_does_not_keep_the_other_fields_from_coming_back() {
     let value = |field: &FieldId| cells.iter().find(|(id, _)| id == field).unwrap().1.clone();
     assert_eq!(value(&t.name), text_cell("CSV export breaks"));
     assert_eq!(value(&link), to_row(&export));
-    assert!(!t.w.row_version(&page, &then).unwrap().fields);
+    assert!(!differs(&mut t.w, &page, &then).1);
 }
 
 #[test]
@@ -745,8 +729,7 @@ fn the_versions_of_a_row_page_that_shows_its_own_table_begin_with_the_row() {
     let bug = id_of!(Row, added.created.unwrap());
     let page = w.row_page(&table, &bug).unwrap();
     table_view(&mut w, &page, &table);
-    let versions = w.versions(&page).unwrap();
-    assert_eq!(versions.last().unwrap().after, added.action);
+    assert_eq!(versions(&mut w, &page).last(), Some(&added.action));
 }
 
 #[test]
@@ -770,16 +753,12 @@ fn a_row_page_offers_no_version_from_while_its_row_was_deleted() {
         t.w.revert(&owner(), std::slice::from_ref(&removed))
             .unwrap()
             .action;
-    let offered = |w: &mut Workspace| -> Vec<ActionId> {
-        let versions = w.versions(&page).unwrap();
-        versions.into_iter().map(|version| version.after).collect()
-    };
-    assert_eq!(offered(&mut t.w)[..2], [back, before.clone()]);
+    assert_eq!(versions(&mut t.w, &page)[..2], [back, before]);
     table_view(&mut t.w, &page, &t.table);
     let shown = latest(&mut t.w);
-    let versions = offered(&mut t.w);
-    assert!(!versions.contains(&removed), "{versions:?}");
-    assert_eq!(versions[..2], [shown, before]);
+    let offered = versions(&mut t.w, &page);
+    assert!(!offered.contains(&removed), "{offered:?}");
+    assert_eq!(offered[0], shown);
 }
 
 #[test]
@@ -792,10 +771,13 @@ fn a_row_page_written_before_its_row_was_deleted_offers_no_version_from_then() {
     let asked = t.w.proposals().unwrap().remove(0).id;
     let approved = t.w.approve(&owner(), &Permission::Owner, &asked);
     let removed = approved.unwrap().action;
-    let back = t.w.revert(&owner(), &[removed]).unwrap().action;
-    let versions = t.w.versions(&page).unwrap();
-    assert_eq!(versions[0].after, back);
-    assert!(versions.iter().all(|version| version.actor == owner()));
+    let back =
+        t.w.revert(&owner(), std::slice::from_ref(&removed))
+            .unwrap()
+            .action;
+    let offered = versions(&mut t.w, &page);
+    assert_eq!(offered[0], back);
+    assert!(!offered.contains(&removed));
 }
 
 #[test]

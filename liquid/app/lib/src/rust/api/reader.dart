@@ -12,8 +12,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'section.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `changed`, `part`, `reader`, `same`, `step`, `step`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Given`, `Kept`, `Rest`, `Versions`
+// These functions are ignored because they are not marked as `pub`: `changed`, `part`, `reader`, `same`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Given`, `Kept`, `Rest`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
@@ -29,7 +29,6 @@ class BridgePart {
   final List<BridgePage> pages;
   final List<BridgeParagraph> paragraphs;
   final List<BridgePending> pending;
-  final List<BridgeVersion> versions;
 
   const BridgePart({
     required this.at,
@@ -38,7 +37,6 @@ class BridgePart {
     required this.pages,
     required this.paragraphs,
     required this.pending,
-    required this.versions,
   });
 
   static Future<BridgePart> default_() =>
@@ -51,8 +49,7 @@ class BridgePart {
       more.hashCode ^
       pages.hashCode ^
       paragraphs.hashCode ^
-      pending.hashCode ^
-      versions.hashCode;
+      pending.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -64,6 +61,5 @@ class BridgePart {
           more == other.more &&
           pages == other.pages &&
           paragraphs == other.paragraphs &&
-          pending == other.pending &&
-          versions == other.versions;
+          pending == other.pending;
 }

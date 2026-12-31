@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agents_section.dart' show nextRun;
 import 'package:liquid/src/format.dart';
-import 'package:liquid/src/workspace/history_dialog.dart' show dayOf;
+import 'package:liquid/src/workspace/history_words.dart' show dayOf;
 
 void main() {
   void onEveryDay(void Function(DateTime now, DateTime Function(int) day) say) {

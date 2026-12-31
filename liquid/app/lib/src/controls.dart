@@ -190,6 +190,8 @@ abstract class const _Button({
   final FocusNode? focusNode,
   final String? semanticsLabel,
   final String? disabledReason,
+  final TextStyle? style,
+  final bool menu = false,
   final double height = WsMetrics.sizeButton,
   final bool focusable = false,
   final bool autofocus = false,
@@ -245,10 +247,16 @@ abstract class const _Button({
                   excluding: semanticsLabel != null,
                   child: OneLine(
                     label,
-                    _buttonLabel.copyWith(color: color, fontWeight: _weight),
+                    _buttonLabel
+                        .copyWith(color: color, fontWeight: _weight)
+                        .merge(style),
                   ),
                 ),
               ),
+              if (menu) ...[
+                const SizedBox(width: WsMetrics.space1),
+                Icon(LucideIcons.chevronDown, size: 12, color: color),
+              ],
             ],
           ),
         ),
@@ -775,42 +783,6 @@ class const LargeDialog({
   );
 }
 
-class const ListWithDetail({
-  super.key,
-  required final double width,
-  required final Widget list,
-  required final Widget detail,
-  final bool listLast = false,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, room) {
-      final line = context.ws.border;
-      if (room.maxWidth < width + 280) {
-        return Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            SizedBox(height: room.maxHeight * 0.45, child: list),
-            Divider(height: 1, color: line),
-            Expanded(child: detail),
-          ],
-        );
-      }
-      final side = SizedBox(width: width, child: list);
-      return Row(
-        crossAxisAlignment: .stretch,
-        children: [
-          if (!listLast) side,
-          if (!listLast) VerticalDivider(width: 1, color: line),
-          Expanded(child: detail),
-          if (listLast) VerticalDivider(width: 1, color: line),
-          if (listLast) side,
-        ],
-      );
-    },
-  );
-}
-
 class const CloseArea({
   super.key,
   required final VoidCallback onClose,
@@ -967,8 +939,10 @@ class const GhostButton({
   required VoidCallback super.onPressed,
   super.icon,
   super.focusNode,
+  super.style,
   final bool on = false,
   super.semanticsLabel,
+  super.menu,
   super.focusable,
 }) extends _Button {
   @override
@@ -1256,6 +1230,7 @@ class const Segments<T>({
   required final List<(T, String)> options,
   required final T selected,
   required final ValueChanged<T> onSelect,
+  final String? Function(T value)? disabledReason,
   final bool dense = false,
 }) extends StatelessWidget {
   @override
@@ -1268,6 +1243,7 @@ class const Segments<T>({
           selected: value == selected,
           dense: dense,
           onTap: () => onSelect(value),
+          disabledReason: disabledReason?.call(value),
         ),
     ];
     return Container(
@@ -1290,17 +1266,19 @@ class const _Segment({
   required final bool selected,
   required final bool dense,
   required final VoidCallback onTap,
+  required final String? disabledReason,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
+    final segment = Semantics(
+      enabled: disabledReason == null,
       checked: selected,
       inMutuallyExclusiveGroup: true,
       child: Shortcuts(
         shortcuts: activateKeys,
         child: InkWell(
-          onTap: onTap,
+          onTap: disabledReason == null ? onTap : null,
           borderRadius: .circular(WsMetrics.radius),
           child: Ink(
             height: dense ? 20 : 24,
@@ -1319,7 +1297,11 @@ class const _Segment({
                 label,
                 style: TextStyle(
                   fontSize: dense ? WsMetrics.fsCaption : WsMetrics.fsCompact,
-                  color: selected ? ws.accent : ws.textMuted,
+                  color: disabledReason != null
+                      ? ws.textDisabled
+                      : selected
+                      ? ws.accent
+                      : ws.textMuted,
                   fontWeight: selected
                       ? WsMetrics.fwMedium
                       : WsMetrics.fwRegular,
@@ -1330,6 +1312,10 @@ class const _Segment({
         ),
       ),
     );
+    return switch (disabledReason) {
+      final reason? => Tooltip(message: reason, child: segment),
+      null => segment,
+    };
   }
 }
 

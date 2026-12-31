@@ -99,8 +99,7 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
         }),
         ("reviews", &|| drop(space.pending_reader().read().unwrap())),
         ("versions", &|| {
-            let reader = space.versions_reader(space.page.clone()).unwrap();
-            assert!(!reader.read().unwrap().versions.is_empty());
+            assert!(space.versions_since(space.page.clone()).unwrap().is_some());
         }),
         ("chart", &|| {
             let asked = query!(Chart, page = &space.page, block = &space.block);

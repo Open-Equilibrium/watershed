@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/history_line.dart';
 
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/section.dart' show BridgeMark;
@@ -286,20 +287,21 @@ void _onThePage() {
 
     await tap(tester, find.byTooltip('Page history'));
     await loaded();
-    final history = find.byKey(const Key('page history'));
+    final history = find.byKey(const Key('history'));
     expectOne(inside(history, find.text('Status')));
 
-    await tap(tester, inside(history, find.text('You')));
+    await tap(tester, find.byType(HistoryRow).at(1));
     await loaded();
-    await tap(tester, inside(history, find.text('Restore version')));
+    await tap(tester, inside(history, find.text('Restore version…')));
+    await tap(tester, find.text('Restore version'));
     expect(status(), kit.id('open'));
     expect(kit.core.textsOf(page), ['All Steps to see it']);
 
     close();
     await loaded();
-    await tap(tester, inside(history, find.text('Save point')));
+    await tap(tester, find.byType(HistoryRow).last);
     await loaded();
-    await tap(tester, inside(history, find.text('Restore version')));
+    await tap(tester, inside(history, find.text('Restore version…')));
     await tap(tester, find.text('Restore text'));
     expect(kit.core.textsOf(page), ['Steps to see it']);
     expect(status(), kit.id('done'));

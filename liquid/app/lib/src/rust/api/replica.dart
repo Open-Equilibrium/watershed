@@ -552,7 +552,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeAgentsAnswer agents,
   });
 
-  Future<LiquidWorkspace> preview({required String page, required String to});
+  Future<BridgeVersion?> preview({
+    required String page,
+    required String to,
+    List<String>? of,
+  });
 
   Future<BridgeProposedChanges> proposedChanges({required String proposal});
 
@@ -610,9 +614,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> renameSource({required String sourceId, required String name});
 
-  Future<BridgeLeft?> restore({required String page, required String to});
-
-  Future<void> restoreFields({required String page, required String to});
+  Future<BridgeRestored> restore({
+    required String page,
+    required String to,
+    required bool fields,
+    String? told,
+  });
 
   Future<bool> retryStart({required String start});
 
@@ -637,11 +644,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<AssignedRow?> rowOfThread({
     required String host,
     required String thread,
-  });
-
-  Future<BridgeRowVersion> rowVersion({
-    required String page,
-    required String to,
   });
 
   Future<List<BridgeDependent>> rowsDependents({
@@ -763,12 +765,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String block,
   });
 
-  Future<BridgeVersionMarks> versionMarks({
-    required String page,
-    required String to,
-  });
-
-  BridgeReader versionsReader({required String page});
+  Future<int?> versionsSince({required String page});
 
   Future<BridgeNamedRange> wholeTable({required String table});
 

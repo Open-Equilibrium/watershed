@@ -11,6 +11,9 @@ pub enum BridgeMarkKind {
     Link,
     Value,
     Mention,
+    Added,
+    Removed,
+    Was,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

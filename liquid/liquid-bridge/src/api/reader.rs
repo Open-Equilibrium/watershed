@@ -1,17 +1,15 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
 
-use liquid_core::{AreaId, BlockId, PageId, VersionWalk, Workspace};
+use liquid_core::{AreaId, BlockId, PageId};
 
-use super::history::{BridgePending, BridgeVersion};
+use super::history::BridgePending;
 use super::replica::LiquidWorkspace;
 use super::section::BridgeParagraph;
 use super::workspace::{BridgePage, MAX_WINDOW};
 use crate::given::given;
 use crate::message::message;
 use crate::mirror::Mirror;
-use crate::replica_store::Replica;
 use crate::state::{Inner, locked, open_state};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -22,23 +20,12 @@ pub struct BridgePart {
     pub pages: Vec<BridgePage>,
     pub paragraphs: Vec<BridgeParagraph>,
     pub pending: Vec<BridgePending>,
-    pub versions: Vec<BridgeVersion>,
 }
-
-pub(crate) const STEP: usize = 256;
-const BETWEEN: Duration = Duration::from_millis(1);
 
 enum Given {
     Pages(AreaId, Kept<BridgePage>),
     Section(PageId, BlockId, Kept<BridgeParagraph>),
     Pending(Kept<BridgePending>),
-    Versions(Box<Versions>),
-}
-
-struct Versions {
-    page: PageId,
-    walk: Option<VersionWalk>,
-    given: u32,
 }
 
 pub(crate) struct Kept<T> {
@@ -60,15 +47,6 @@ pub struct BridgeReader {
 
 impl BridgeReader {
     pub fn read(&self) -> Result<BridgePart, String> {
-        loop {
-            if let Some(part) = self.step()? {
-                return Ok(part);
-            }
-            std::thread::sleep(BETWEEN);
-        }
-    }
-
-    fn step(&self) -> Result<Option<BridgePart>, String> {
         let shared = self.inner.upgrade().ok_or("the Workspace is closed")?;
         let mut given = locked(&self.given);
         let mut inner = open_state(&shared)?;
@@ -83,47 +61,24 @@ impl BridgeReader {
                 let (part, pages) = kept.part(changes, || {
                     Ok(workspace.pages(area).map_err(message)?.mirror())
                 })?;
-                Some(BridgePart { pages, ..part })
+                BridgePart { pages, ..part }
             }
             Given::Section(page, block, kept) => {
                 let (part, paragraphs) = kept.part(changes, || {
                     let now = workspace.section(page, block).map_err(message)?;
                     Ok(now.unwrap_or_default().mirror())
                 })?;
-                Some(BridgePart { paragraphs, ..part })
+                BridgePart { paragraphs, ..part }
             }
             Given::Pending(kept) => {
                 let (part, pending) = kept.part(changes, || {
                     Ok(workspace.to_review().map_err(message)?.mirror())
                 })?;
-                Some(BridgePart { pending, ..part })
+                BridgePart { pending, ..part }
             }
-            Given::Versions(versions) => versions.step(workspace)?,
         };
         inner.release_unfollowed();
         Ok(read)
-    }
-}
-
-impl Versions {
-    fn step(&mut self, workspace: &mut Workspace<Replica>) -> Result<Option<BridgePart>, String> {
-        let walk = match &mut self.walk {
-            Some(walk) => walk,
-            none => none.insert(workspace.walk_versions(&self.page).map_err(message)?),
-        };
-        let versions = workspace.next_versions(walk, STEP).map_err(message)?;
-        let more = !walk.ended();
-        if versions.is_empty() && more {
-            return Ok(None);
-        }
-        let at = self.given;
-        self.given += versions.len() as u32;
-        Ok(Some(BridgePart {
-            at,
-            more,
-            versions: versions.mirror(),
-            ..BridgePart::default()
-        }))
     }
 }
 
@@ -142,15 +97,6 @@ impl LiquidWorkspace {
     #[flutter_rust_bridge::frb(sync)]
     pub fn pending_reader(&self) -> BridgeReader {
         self.reader(Given::Pending(Kept::default()))
-    }
-
-    #[flutter_rust_bridge::frb(sync)]
-    pub fn versions_reader(&self, page: String) -> Result<BridgeReader, String> {
-        Ok(self.reader(Given::Versions(Box::new(Versions {
-            page: given(&page, "page")?,
-            walk: None,
-            given: 0,
-        }))))
     }
 
     fn reader(&self, given: Given) -> BridgeReader {

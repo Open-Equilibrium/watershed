@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../editing/text_change.dart';
 import '../rust/api/workspace.dart';
 import '../text.dart';
-import 'history_dialog.dart' show LiveFocusNode;
+import 'undo_scope.dart' show LiveFocusNode;
 import 'page_block.dart';
 import 'page_views.dart';
 import 'text_edit.dart';

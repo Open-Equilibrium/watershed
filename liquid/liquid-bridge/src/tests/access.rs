@@ -7,7 +7,8 @@ use super::space::{Space, all_of, every_entry, mutation, number, query, written}
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
 use crate::api::database::BridgeCellKind;
 use crate::api::history::{
-    BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeLeft, BridgeReviewMarkKind,
+    BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeLeft, BridgeRestoring,
+    BridgeReviewMarkKind,
 };
 use crate::api::role::{
     BridgeAgentRole, BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind,
@@ -445,6 +446,12 @@ fn an_agents_change_waits_for_review_marked_on_its_page_until_kept() {
         })
     };
     assert_eq!(waiting().len(), 1);
+    let mine = space.entries(BridgeEntryQuery {
+        mine: true,
+        ..every_entry()
+    });
+    let person = |entry: &BridgeEntry| entry.actor.kind == BridgeActorKind::Person;
+    assert!(!mine.is_empty() && mine.iter().all(person));
     let heard = space.hear(1, all_of(BridgeResourceKind::Reviews));
     let before = heard.lock().unwrap().len();
     space.keep(vec![action]).unwrap();
@@ -476,11 +483,23 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     let reverted = space.revert(vec![typed.clone()]).unwrap();
     assert!(!reverted.conflict && !reverted.purged);
     assert_eq!(space.text(block), ["Five days"]);
-    let marks = space.version_marks(page.clone(), typed.clone()).unwrap();
-    assert_eq!(marks.changing.len(), 1);
-    let versions = space.versions(page);
-    let preview = space.preview(page.clone(), versions[0].after.clone());
-    let preview = preview.unwrap();
+    let restore = |told: Option<BridgeRestoring>| {
+        let told = told.map(|told| told.mark);
+        let restored = space.restore(page.clone(), typed.clone(), false, told);
+        restored.unwrap()
+    };
+    let told = restore(None).asks.unwrap();
+    let texts = |told: &BridgeRestoring| {
+        let change = told.changes[0].clone();
+        assert_eq!(change.place.block.as_ref(), Some(block));
+        (change.before.unwrap(), change.after.unwrap())
+    };
+    assert_eq!(texts(&told), ("Five days".into(), "Ours: Five days".into()));
+    assert!(space.versions_since(page.clone()).unwrap().is_some());
+    let compared = space.preview(page.clone(), typed.clone(), None);
+    let compared = compared.unwrap().unwrap();
+    assert_eq!((&compared.changes, compared.newest), (&told.changes, false));
+    let preview = space.version(page);
     assert!(
         preview
             .apply(splice("x"))
@@ -489,7 +508,12 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     );
     let imported = preview.import_markdown(space.area.clone(), None, vec!["/nowhere".into()]);
     assert!(imported.unwrap_err().contains("read-only"));
-    space.restore(page.clone(), typed.clone()).unwrap();
+    space.make(super::workspace::typed(page, block, 1, "All "));
+    let asked = restore(Some(told));
+    assert!(asked.left.is_none());
+    let now = asked.asks.unwrap();
+    assert_eq!(texts(&now).0, "All Five days");
+    assert!(restore(Some(now)).left.is_some());
     assert_eq!(space.text(block), ["Ours: Five days"]);
     space.purge(Some(page.clone()), None, None, None).unwrap();
     assert!(space.revert(vec![typed]).unwrap().purged);

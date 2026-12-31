@@ -9,7 +9,7 @@ import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/moving.dart';
 import 'automations.dart' show tableName;
-import 'history_dialog.dart' show actorName;
+import 'history_words.dart' show actorName;
 import 'lookup.dart';
 import 'move_rows.dart';
 import 'row_agents.dart';

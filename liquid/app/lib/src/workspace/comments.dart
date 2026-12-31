@@ -19,7 +19,7 @@ import '../theme/tokens.g.dart';
 import 'cell_values.dart' show linksValue;
 import 'comment_mentions.dart';
 import 'follow.dart';
-import 'history_dialog.dart' show actorName, agentName;
+import 'history_words.dart' show actorName, agentName;
 import 'open_aside.dart';
 import 'page_icon.dart';
 import 'section/section_editor.dart' show SectionMarkdown;

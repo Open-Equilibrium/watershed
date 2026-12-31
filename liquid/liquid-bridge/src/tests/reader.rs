@@ -38,10 +38,6 @@ fn a_change_between_two_parts_of_a_long_read_is_not_lost() {
 #[test]
 fn a_reader_hands_over_only_what_it_has_not_given_yet() {
     let space = Space::new("reader-new");
-    let versions = space.versions_reader(space.page.clone()).unwrap();
-    assert!(!versions.read().unwrap().versions.is_empty());
-    assert!(versions.read().unwrap().versions.is_empty());
-
     let pages = space.pages_reader(space.area.clone()).unwrap();
     pages.read().unwrap();
     space.make(mutation!(CreatePage, area = &space.area, text = "Porto"));

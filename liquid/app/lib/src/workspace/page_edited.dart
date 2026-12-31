@@ -10,7 +10,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'follow.dart';
-import 'history_dialog.dart' show actorName, agentName, dayOf;
+import 'history_words.dart' show actorName, agentName, dayOf;
 import 'page_views.dart';
 import '../format.dart';
 import '../owns.dart';
@@ -168,7 +168,7 @@ class _PageEditedState() extends State<PageEdited> with Owns {
       width: 352,
       listenable: _first,
       onOpen: () => unawaited(_details()),
-      onSelected: (_) => state.pageHistory.value = widget.views.page,
+      onSelected: (_) => state.showHistory(widget.views.page),
       entries: (choose) => [
         _line('Last edited', last),
         _line('Created', _first.value),

@@ -12,7 +12,7 @@ import 'package:liquid/src/rust/api/session.dart' show BridgeThreadSummary;
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/history_dialog.dart' show byLine;
+import 'package:liquid/src/workspace/history_words.dart' show byLine;
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'core_kit.dart';

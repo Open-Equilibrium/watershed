@@ -180,6 +180,17 @@ class Para {
     ],
   );
 
+  String get spokenChanges => [
+    for (final (:start, :end, :marks) in runs(0, text.length))
+      switch (text.substring(start, end)) {
+        final shown when marks.containsKey(BridgeMarkKind.added) =>
+          'added: $shown',
+        final shown when marks.containsKey(BridgeMarkKind.removed) =>
+          'removed: $shown',
+        final shown => shown,
+      },
+  ].join();
+
   bool same(Para other) {
     if (other.text != text ||
         other.style != style ||
@@ -297,6 +308,13 @@ class SectionModel(
   var _ended = false;
   String? _seen;
   ParagraphOutline? _outline;
+
+  String? get spokenChanges {
+    bool changed(Span span) =>
+        span.mark.kind == .added || span.mark.kind == .removed;
+    if (!paras.any((para) => para.marks.any(changed))) return null;
+    return [for (final para in paras) para.spokenChanges].join('\n');
+  }
 
   bool get writing => _writing;
   bool get holding => _held != null;

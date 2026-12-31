@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use crate::page_sheet::{Sheet, whole};
-use crate::revision_changes::{CONTEXT, LIMIT, ObjectChange};
+use crate::revision_changes::{CONTEXT, ChangePlace, LIMIT, ObjectChange};
 use crate::value_link::{Place, Values};
 
 type Told = Vec<(char, bool)>;
@@ -123,5 +123,6 @@ fn replaced(old: &Told, new: &Told) -> ObjectChange {
         values_after: values(&after),
         before: before.as_ref().map(text),
         after: after.as_ref().map(text),
+        place: ChangePlace::default(),
     }
 }

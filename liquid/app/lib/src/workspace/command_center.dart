@@ -20,7 +20,7 @@ import '../theme/tokens.g.dart';
 import '../theme/tumbled.dart';
 import 'app_picker.dart';
 import 'block_insert.dart';
-import 'history_dialog.dart' show agentName;
+import 'history_words.dart' show agentName;
 import 'lookup.dart';
 import 'markdown_export.dart';
 import 'media_block.dart';
@@ -408,7 +408,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
           group: 'This Page',
           icon: LucideIcons.clock,
           label: 'Page history',
-          run: () async => _state.pageHistory.value = views.page,
+          run: () async => _state.showHistory(views.page),
         ),
       CommandItem(
         group: 'Workspace',

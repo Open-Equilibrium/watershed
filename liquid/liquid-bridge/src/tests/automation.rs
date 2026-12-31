@@ -1,10 +1,12 @@
+use super::several_rows::{asks, every};
+use super::t3::assert_refused;
+use crate::api::several_rows::BridgeRowsPress;
+use crate::mirror::Mirror;
 use liquid_core::{Attention, Dependent, FieldKind};
 
-use super::several_rows::{asks, every};
 use super::space::{
     Space, all_of, cell, every_entry, filter, links_to, mutation, number, query, written,
 };
-use super::t3::assert_refused;
 use crate::api::automation::{
     BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
     BridgeNamedAgent, BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell,
@@ -12,9 +14,7 @@ use crate::api::automation::{
 };
 use crate::api::database::{BridgeCellKind, BridgeMatch};
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
-use crate::api::several_rows::BridgeRowsPress;
 use crate::api::workspace::{BridgeDependent, BridgeDependentKind, BridgeResourceKind};
-use crate::mirror::Mirror;
 
 pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
     BridgeStep {
@@ -148,8 +148,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     assert_eq!(press(&flag).unwrap().len(), 1);
     assert!(press(&amount).is_err());
     assert_eq!(space.test(automation.clone()).unwrap().failure, None);
-    let version = space.versions(&space.page).remove(0).after;
-    let preview = space.preview(space.page.clone(), version).unwrap();
+    let preview = space.version(&space.page);
     let refused = preview.press(table.clone(), row.clone(), flag.clone());
     assert_refused(refused, "read-only");
     let refused = preview.test(automation.clone());

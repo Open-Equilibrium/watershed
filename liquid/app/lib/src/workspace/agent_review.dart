@@ -14,7 +14,7 @@ import '../theme/icons.dart';
 import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'history_dialog.dart' show agentName, whenOf;
+import 'history_words.dart' show agentName, whenOf;
 import 'reread.dart';
 import 'workspace_state.dart';
 import '../owns.dart';

@@ -13,9 +13,9 @@ use liquid_core::{
     ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error, FieldChange, FieldId,
     FieldKind, Filter, Grant, GroupUnit, Layout, LineId, LineSetup, LineStyle, Match, MemoryStore,
     ModelPick, Mutation, NewThread, NumberFormat, OptionId, Origin, PageId, PersonId, Place, Ran,
-    Region, Request, RoleId, RoleSetup, RowId, RowQuery, RowsDeed, RowsShown, SectionEdit,
-    Sensitive, Sort, Step, Store, TabChange, Target, Template, ThreadPermissions, Trigger, ViewId,
-    Write,
+    Region, Request, Restored, RoleId, RoleSetup, RowId, RowQuery, RowsDeed, RowsShown,
+    SectionEdit, Sensitive, Sort, Step, Store, TabChange, Target, Template, ThreadPermissions,
+    Trigger, ViewId, Write,
 };
 
 pub use worker::worker_program;
@@ -282,6 +282,25 @@ pub fn private_page(title: &str) -> (Workspace, AreaId, PageId) {
     (workspace, area, page)
 }
 
+pub fn create_page(area: &AreaId, parent: Option<&PageId>, title: &str) -> Mutation {
+    Mutation::CreatePage {
+        table: None,
+        id: None,
+        area: area.clone(),
+        parent: parent.cloned(),
+        title: title.into(),
+    }
+}
+
+pub fn add_section(page: &PageId, after: Option<&ViewId>, text: &str) -> Mutation {
+    Mutation::AddSection {
+        id: None,
+        page: page.clone(),
+        after: after.cloned(),
+        text: text.into(),
+    }
+}
+
 pub fn rename_page(page: &PageId, title: &str) -> Mutation {
     Mutation::RenamePage {
         page: page.clone(),
@@ -326,6 +345,18 @@ pub fn show_table(page: &PageId, table: &BlockId) -> Mutation {
         title: String::new(),
         tabs: Vec::new(),
     }
+}
+
+pub fn first_field(w: &mut Workspace, table: &BlockId) -> FieldId {
+    w.database(table).unwrap().unwrap().fields[0].id.clone()
+}
+
+#[track_caller]
+pub fn titled(w: &mut Workspace, table: &BlockId, title: &str) -> RowId {
+    let row = row(w, table);
+    let first = first_field(w, table);
+    set_cell(w, table, &row, &first, Cell::Text(title.into()));
+    row
 }
 
 pub fn section(
@@ -469,10 +500,6 @@ pub fn row(workspace: &mut Workspace, table: &BlockId) -> RowId {
 
 pub fn row_with(w: &mut Workspace, table: &BlockId, cells: Vec<(FieldId, Cell)>) -> RowId {
     self::id_of!(Row, created(w, new_row(table, cells)))
-}
-
-pub fn first_field(w: &mut Workspace, table: &BlockId) -> FieldId {
-    w.database(table).unwrap().unwrap().fields[0].id.clone()
 }
 
 #[track_caller]
@@ -958,6 +985,36 @@ pub fn newest(limit: usize) -> EntryQuery {
 
 pub fn entries<S: Store>(w: &mut liquid_core::Workspace<S>) -> Vec<Entry> {
     w.entries(&newest(10)).unwrap().entries
+}
+
+pub fn versions(w: &mut Workspace, page: &PageId) -> Vec<ActionId> {
+    let query = EntryQuery {
+        page: Some(page.clone()),
+        limit: 500,
+        ..EntryQuery::default()
+    };
+    let listed = w.entries(&query).unwrap().entries.into_iter();
+    let mut found: Vec<ActionId> = listed
+        .filter_map(|entry| entry.actions.first().cloned())
+        .collect();
+    found.retain(|at| match w.version_documents(page, at, &[]) {
+        Err(Error::NotFound | Error::Purged) => false,
+        read => read.map(|_| true).unwrap(),
+    });
+    found
+}
+
+pub fn differs(w: &mut Workspace, page: &PageId, to: &ActionId) -> (bool, bool) {
+    let mut part = |fields| match w.restore_told(&owner(), (page, to), fields, None) {
+        Ok(Restored::Asks(told)) => !told.changes.is_empty() || told.arranged,
+        Err(Error::NotFound) => false,
+        other => panic!("{other:?}"),
+    };
+    (part(false), part(true))
+}
+
+pub fn latest(w: &mut Workspace) -> ActionId {
+    w.history(None, 1).unwrap().remove(0).id
 }
 
 pub fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {

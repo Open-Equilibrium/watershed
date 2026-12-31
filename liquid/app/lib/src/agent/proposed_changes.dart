@@ -8,7 +8,7 @@ import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../workspace/follow.dart';
-import '../workspace/history_dialog.dart' show changeRow;
+import '../workspace/history_words.dart' show changeRow;
 import '../workspace/workspace_state.dart';
 import '../owns.dart';
 

@@ -473,8 +473,11 @@ class WorkspaceState(
   late final rowPages = RowPages(this, found: _openWanted)
     ..addListener(_followMoved);
 
-  final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
+
+  void showHistory(String? page) =>
+      history.value = (block: null, name: '', page: page);
+
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
   late final _pending = KeptRead(
@@ -2272,7 +2275,6 @@ class WorkspaceState(
     roles.dispose();
     agentRoles.dispose();
     apps.dispose();
-    pageHistory.dispose();
     history.dispose();
     edits.dispose();
     pendingValues.dispose();

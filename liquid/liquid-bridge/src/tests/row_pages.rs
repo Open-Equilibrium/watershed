@@ -1,6 +1,6 @@
 use super::space::{Space, all_of, every_entry, filter, links_to, mutation, query, written};
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeMatch};
-use crate::api::history::{BridgeEntryQuery, BridgeRowVersion};
+use crate::api::history::BridgeEntryQuery;
 use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind, BridgeRowPage};
 
 struct Epics {
@@ -150,19 +150,21 @@ fn an_earlier_version_of_a_row_page_returns_its_text_or_its_fields() {
     let to = e.space.entries(of_page).remove(0).actions.remove(0);
     let renamed = written(BridgeCellKind::Text, "Exports");
     e.space.fill(&e.epics, &e.exports, &e.name, renamed);
-    let version = || e.space.row_version(e.page.clone(), to.clone()).unwrap();
-    let differ = |text, fields| BridgeRowVersion { text, fields };
-    assert_eq!(version(), differ(false, true));
+    let ask = |fields, told| e.space.restore(e.page.clone(), to.clone(), fields, told);
+    let differs = |fields| !ask(fields, None).unwrap().asks.unwrap().changes.is_empty();
+    let version = || (differs(false), differs(true));
+    assert_eq!(version(), (false, true));
     e.space
         .make(mutation!(AddSection, page = &e.page, text = "Second"));
-    assert_eq!(version(), differ(true, true));
+    assert_eq!(version(), (true, true));
     let text = || {
         let export = e.space.export_markdown(e.page.clone(), false);
         export.unwrap().files.remove(0).text
     };
     let before = text();
-    e.space.restore_fields(e.page.clone(), to.clone()).unwrap();
-    assert_eq!(version(), differ(true, false));
+    let told = ask(true, None).unwrap().asks.unwrap();
+    assert!(ask(true, Some(told.mark)).unwrap().left.is_some());
+    assert_eq!(version(), (true, false));
     let row = query!(Rows, block = &e.epics, row = &e.exports);
     let cells = e.space.find(row).rows.remove(0).cells;
     assert_eq!(cells[0].value, reliable());

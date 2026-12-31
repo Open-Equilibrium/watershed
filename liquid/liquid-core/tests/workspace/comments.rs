@@ -1,6 +1,6 @@
 use liquid_core::{
-    ActionId, Actor, AreaId, BlockId, Cell, CommentId, Created, Document, Error, Found,
-    MAX_COMMENT, MemoryStore, Mutation, PageId, Place, Purge, RowId, Store, Template, Write,
+    Actor, AreaId, BlockId, Cell, CommentId, Created, Document, Error, Found, MAX_COMMENT,
+    MemoryStore, Mutation, PageId, Place, Purge, RowId, Store, Template, Write,
 };
 
 use super::entries;
@@ -90,10 +90,6 @@ fn holds(w: &mut Workspace, page: &PageId, text: &str) -> bool {
             .windows(text.len())
             .any(|part| part == text.as_bytes())
     })
-}
-
-fn latest(w: &mut Workspace) -> ActionId {
-    entries(w)[0].actions[0].clone()
 }
 
 #[test]
@@ -252,9 +248,7 @@ fn restoring_a_version_leaves_the_comments_alone() {
     let (text, _) = section(&mut b.w, &b.page, None, "Plan");
     let then = latest(&mut b.w);
     apply(&mut b.w, splice(&b.page, &text, 5, 0, " B")).unwrap();
-    let versions = b.w.versions(&b.page).unwrap();
     say(&mut b.w, &b.page, "Which plan?", None);
-    assert_eq!(b.w.versions(&b.page).unwrap(), versions);
     b.w.restore(&owner(), &b.page, &then).unwrap();
     assert_eq!(texts(&mut b.w, &b.page)[0], ["Plan"]);
     assert_eq!(said(&mut b.w, &b.page), ["Which plan?"]);

@@ -1,0 +1,163 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/workspace/section/section_model.dart';
+
+import 'core_kit.dart';
+import 'focus_kit.dart';
+
+const _minute = Duration(minutes: 1);
+const _pause = Duration(minutes: 10);
+const _edited = 'Edited text on “Launch plan”';
+
+Finder inHistory(Finder finder) =>
+    inside(find.byKey(const Key('history')), finder);
+
+Finder row(String title) =>
+    find.bySemanticsLabel(RegExp('^\\d+:\\d+, ${RegExp.escape(title)}, by '));
+
+Finder button(String label) => inHistory(find.text(label));
+
+final opened = inside(
+  find.byKey(const Key('filter page')),
+  find.text('Launch plan'),
+);
+
+extension on CoreKit {
+  void write(BridgeSectionEdit edit, {Duration after = _minute}) {
+    core.pass(after);
+    change(
+      mutation(.editSection, page: page, block: blockAt(0), edits: [edit]),
+    );
+  }
+
+  Future<void> plan(WidgetTester tester) async {
+    await show(tester, const [TextPart('Reach 200 visitors')]);
+    change(mutation(.renamePage, page: page, text: 'Launch plan'));
+    write(edit(.splice, at: 7, end: 10, text: '400'), after: _pause);
+    write(edit(.style, at: 0, style: .heading1));
+    write(edit(.style, at: 0, style: .todo));
+  }
+}
+
+Future<void> settled(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pumpAndSettle();
+}
+
+Future<void> openHistory(WidgetTester tester) async {
+  await tap(tester, find.byTooltip('Page history'));
+  await settled(tester);
+}
+
+Future<void> choose(WidgetTester tester, Finder target) async {
+  await tap(tester, target);
+  await settled(tester);
+}
+
+void main() {
+  testWidgets('from a Page the window opens on it, shows quick changes as one '
+      'line on the Page as it was then, and reverts them together', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final kit = CoreKit();
+    await kit.plan(tester);
+    await openHistory(tester);
+
+    expectOne(opened);
+    expectOne(row('$_edited and 2 more'));
+    expectNone(row(_edited));
+    expect(find.semantics.byValue(RegExp('added: 400')), findsOne);
+    expect(find.semantics.byValue(RegExp('removed: 200')), findsOne);
+
+    await tap(tester, inHistory(find.byTooltip('Show the 3 changes')).first);
+    expect(row(_edited), findsNWidgets(3));
+    await tap(tester, button('Revert 3 changes…'));
+    expectOne(find.text('Revert these 3 changes?'));
+    await tap(tester, find.text('Revert'));
+    expect(kit.texts, ['Reach 200 visitors']);
+    semantics.dispose();
+  });
+
+  testWidgets('a version compares with now, and Restore lists what changes, '
+      'asking anew when something changed in between', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final kit = CoreKit();
+    await kit.plan(tester);
+    await openHistory(tester);
+    await tap(tester, inHistory(find.byTooltip('Show the 3 changes')).first);
+    await choose(tester, row(_edited).last);
+    await choose(tester, button('Compare with now'));
+    expectOne(
+      find.text(
+        'Restoring brings back what is underlined and removes what is '
+        'struck through.',
+      ),
+    );
+    await tap(tester, button('Restore version…'));
+    expectOne(find.text('Reach 400 visitors'));
+    expectOne(find.text('Comes back: Paragraph'));
+
+    kit.write(edit(.insert, at: 1, text: 'We '));
+    await tap(tester, find.text('Restore version'));
+    expectOne(find.text('Something changed since. This is the new list.'));
+    final earlier = kit.core.gate = Completer<void>();
+    unawaited(
+      kit.workspace.apply(
+        mutation(.createPage, area: kit.core.areas.first.id, text: 'Other'),
+      ),
+    );
+    final before = kit.core.called('restore').length;
+    await tester.tap(find.text('Restore version'));
+    await tester.tap(find.text('Restore version'));
+    await tester.pump(_minute);
+    expect(kit.texts, ['We Reach 400 visitors']);
+    kit.core.gate = null;
+    earlier.complete();
+    await settled(tester);
+    expect(kit.texts, ['Reach 400 visitors']);
+    expectNone(find.textContaining('Restore “Launch plan” from'));
+    expect(kit.core.called('restore').length, before + 1);
+    semantics.dispose();
+  });
+
+  for (final action in ['Revert 9 changes…', 'Restore version…']) {
+    testWidgets('all nine changes can be read before $action', (tester) async {
+      final kit = CoreKit();
+      await kit.show(tester, [
+        for (var i = 0; i < 9; i++) TextPart('Before $i'),
+      ]);
+      kit.change(mutation(.renamePage, page: kit.page, text: 'Launch plan'));
+      kit.write(edit(.insert, at: 1, text: 'Old '), after: _pause);
+      kit.core.pass(_pause);
+      for (var i = 0; i < 9; i++) {
+        kit.change(
+          mutation(
+            .editSection,
+            page: kit.page,
+            block: kit.blockAt(i),
+            edits: [edit(.insert, at: 1, text: 'New ')],
+          ),
+        );
+        kit.core.pass(_minute);
+      }
+      await openHistory(tester);
+      if (action == 'Restore version…') {
+        await choose(tester, row(_edited).first);
+      }
+      await tap(tester, button(action));
+      final rows = find.textContaining('Comes back: ', findRichText: true);
+      expect(rows, findsNWidgets(8));
+      final more = find.text('Show 1 more change');
+      expectOne(more);
+      await tester.ensureVisible(more);
+      await tap(tester, more);
+      expect(rows, findsNWidgets(9));
+      await tap(tester, find.text('Cancel'));
+      expect(kit.core.called('revert'), isEmpty);
+    });
+  }
+}

@@ -60,11 +60,11 @@ import '../workspace/messages_place.dart';
 import '../workspace/fill_dialogs.dart';
 import '../workspace/moved_rows.dart' show offerMoveBack;
 import '../workspace/open_aside.dart';
-import '../workspace/page_history.dart';
 import '../workspace/repository_list.dart' show SwitchPartIntent;
 import '../workspace/roles.dart';
 import '../workspace/row_agents.dart';
 import '../workspace/section/section_links.dart' show Links;
+import '../workspace/undo_scope.dart';
 import '../workspace/unopened_workspace.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
@@ -706,10 +706,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     (_filePicker, false),
     (_projectSearch, false),
     (_page, null),
-    if (widget.workspace case final workspace?) ...[
-      (workspace.history, null),
-      (workspace.pageHistory, null),
-    ],
+    if (widget.workspace case final workspace?) ...[(workspace.history, null)],
   ];
 
   Iterable<(ValueNotifier<Object?>, Object?)> get _overlaying =>
@@ -1871,7 +1868,6 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         _commandCenter,
         _automations,
         workspace.history,
-        workspace.pageHistory,
         ?widget.state?.agents.list,
       ]),
       builder: (context, _) => Stack(
@@ -1880,21 +1876,11 @@ class _AgentShellState() extends State<AgentShell> with Owns {
           if (workspace.history.value case final shown?)
             Positioned.fill(
               child: HistoryDialog(
-                key: ValueKey(shown.block),
+                key: ValueKey(shown),
                 state: workspace,
                 agents: widget.state?.agents.list.value ?? const [],
-                block: shown,
+                shown: shown,
                 onClose: () => _closeOverlay(workspace.history, null),
-              ),
-            ),
-          if (workspace.pageHistory.value case final page?)
-            Positioned.fill(
-              child: PageHistoryDialog(
-                key: ValueKey(page),
-                state: workspace,
-                agents: widget.state?.agents.list.value ?? const [],
-                page: page,
-                onClose: () => _closeOverlay(workspace.pageHistory, null),
               ),
             ),
           if (_automations.value)

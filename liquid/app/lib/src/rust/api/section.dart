@@ -71,7 +71,18 @@ class BridgeMark {
           problem == other.problem;
 }
 
-enum BridgeMarkKind { bold, italic, strike, code, link, value, mention }
+enum BridgeMarkKind {
+  bold,
+  italic,
+  strike,
+  code,
+  link,
+  value,
+  mention,
+  added,
+  removed,
+  was,
+}
 
 class BridgeParagraph {
   final String id;
