@@ -358,7 +358,7 @@ impl Drop for Service {
             task.abort();
         }
         self.shared.agents.stop_all();
-        drop(crate::util::lock(&self.shared.remote).listening.take());
+        crate::util::lock(&self.shared.remote).listening.clear();
         let _ = self.stopping.send(true);
         let _ = std::fs::remove_file(&self.connection_file);
     }

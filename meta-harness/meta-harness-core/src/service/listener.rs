@@ -18,113 +18,104 @@ const OUTPUT: u64 = 64 * 1024;
 #[derive(Default)]
 pub(super) struct Remote {
     port: Option<u16>,
-    pub(super) listening: Option<Listening>,
+    pub(super) listening: Vec<Listening>,
     waiting: Option<String>,
 }
 
 pub(super) struct Listening {
-    port: u16,
-    addresses: Vec<SocketAddr>,
-    tasks: Vec<JoinHandle<()>>,
-    ends: tokio::sync::watch::Sender<bool>,
+    address: SocketAddr,
+    task: JoinHandle<()>,
+    _ends: tokio::sync::watch::Sender<bool>,
 }
 
 impl Drop for Listening {
     fn drop(&mut self) {
-        for task in &self.tasks {
-            task.abort();
-        }
+        self.task.abort();
     }
 }
 
-impl Listening {
-    async fn stop(mut self) {
-        for task in self.tasks.drain(..) {
-            task.abort();
-            let _ = task.await;
-        }
-    }
-
-    fn status(&self) -> RemoteStatus {
-        RemoteStatus {
-            port: self.port,
-            addresses: self.addresses.iter().map(|a| format!("ws://{a}")).collect(),
-            waiting: None,
-        }
+async fn addresses(shared: &Shared) -> Result<Vec<IpAddr>, String> {
+    match &shared.remote_bind {
+        Some(ips) => Ok(ips.clone()),
+        None => tailscale_addresses().await,
     }
 }
 
-async fn sockets(shared: &Shared, port: u16) -> Result<Vec<std::net::TcpListener>, String> {
-    let ips = match &shared.remote_bind {
-        Some(ips) => ips.clone(),
-        None => tailscale_addresses().await?,
-    };
-    ips.into_iter()
-        .map(|ip| {
-            let socket = std::net::TcpListener::bind((ip, port))
+impl Remote {
+    pub(super) fn refresh(
+        &mut self,
+        shared: &Arc<Shared>,
+        port: u16,
+        ips: Result<Vec<IpAddr>, String>,
+    ) -> Result<(), String> {
+        self.port = Some(port);
+        let mut failure = "No Tailscale address is available.".to_owned();
+        let ips = match ips {
+            Ok(ips) => {
+                self.listening
+                    .retain(|l| l.address.port() == port && ips.contains(&l.address.ip()));
+                ips
+            }
+            Err(error) => {
+                failure = error;
+                Vec::new()
+            }
+        };
+        for ip in ips {
+            let address = SocketAddr::new(ip, port);
+            if self.listening.iter().any(|l| l.address == address) {
+                continue;
+            }
+            let socket = std::net::TcpListener::bind(address)
                 .and_then(|socket| socket.set_nonblocking(true).map(|()| socket))
-                .map_err(|e| format!("Could not listen on {ip}:{port}: {e}"))?;
-            Ok(socket)
-        })
-        .collect()
-}
-
-fn serve_on(
-    shared: &Arc<Shared>,
-    port: u16,
-    sockets: Vec<std::net::TcpListener>,
-) -> Result<Listening, String> {
-    let (ends, _) = tokio::sync::watch::channel(false);
-    let mut listening = Listening {
-        port,
-        addresses: Vec::new(),
-        tasks: Vec::new(),
-        ends,
-    };
-    for socket in sockets {
-        listening.addresses.extend(socket.local_addr().ok());
-        let listener = TcpListener::from_std(socket)
-            .map_err(|e| format!("Could not serve the remote listener: {e}"))?;
-        listening.tasks.push(tokio::spawn(accept(
-            listener,
-            shared.clone(),
-            Listener::Remote,
-            listening.ends.subscribe(),
-        )));
+                .and_then(TcpListener::from_std);
+            match socket {
+                Ok(listener) => {
+                    let (ends, stopped) = tokio::sync::watch::channel(false);
+                    let task =
+                        tokio::spawn(accept(listener, shared.clone(), Listener::Remote, stopped));
+                    self.listening.push(Listening {
+                        address,
+                        task,
+                        _ends: ends,
+                    });
+                }
+                Err(error) => failure = format!("Could not listen on {address}: {error}"),
+            }
+        }
+        self.waiting = self.listening.is_empty().then_some(failure);
+        self.waiting.clone().map_or(Ok(()), Err)
     }
-    Ok(listening)
+
+    fn status(&self) -> Option<RemoteStatus> {
+        Some(RemoteStatus {
+            port: self.port?,
+            addresses: self
+                .listening
+                .iter()
+                .map(|l| format!("ws://{}", l.address))
+                .collect(),
+            waiting: self.waiting.clone(),
+        })
+    }
 }
 
 pub(super) async fn start(shared: &Arc<Shared>, port: u16) -> Result<(), String> {
-    let bound = match sockets(shared, port).await {
-        Ok(sockets) => serve_on(shared, port, sockets),
-        Err(error) => Err(error),
-    };
-    let mut remote = lock(&shared.remote);
-    remote.port = Some(port);
-    match bound {
-        Ok(listening) => {
-            remote.listening = Some(listening);
-            remote.waiting = None;
-            Ok(())
-        }
-        Err(error) => {
-            remote.waiting = Some(error.clone());
-            Err(error)
-        }
-    }
+    let ips = addresses(shared).await;
+    lock(&shared.remote).refresh(shared, port, ips)
 }
 
 pub(super) async fn retry(shared: Arc<Shared>) {
     loop {
         tokio::time::sleep(RETRY).await;
+        if lock(&shared.remote).port.is_none() {
+            continue;
+        }
+        let ips = addresses(&shared).await;
         let _serial = shared.remote_serial.lock().await;
-        let pending = {
-            let remote = lock(&shared.remote);
-            remote.port.filter(|_| remote.listening.is_none())
-        };
-        if let Some(port) = pending {
-            let _ = start(&shared, port).await;
+        let mut remote = lock(&shared.remote);
+        if let Some(port) = remote.port {
+            let _ = remote.refresh(&shared, port, ips);
         }
     }
 }
@@ -139,13 +130,11 @@ pub(super) async fn on(shared: &Arc<Shared>, port: u16) -> Result<RemoteStatus, 
     {
         return Ok(status);
     }
-    let listening = serve_on(shared, port, sockets(shared, port).await?)?;
-    let status = listening.status();
+    let mut remote = Remote::default();
+    remote.refresh(shared, port, addresses(shared).await)?;
     hosts::set_remote_port(&shared.store.db(), Some(port))?;
-    let mut remote = lock(&shared.remote);
-    remote.port = Some(port);
-    remote.listening = Some(listening);
-    remote.waiting = None;
+    let status = remote.status().expect("the port is set");
+    *lock(&shared.remote) = remote;
     Ok(status)
 }
 
@@ -153,28 +142,15 @@ pub(super) async fn off(shared: &Arc<Shared>) -> Result<(), String> {
     let _serial = shared.remote_serial.lock().await;
     hosts::set_remote_port(&shared.store.db(), None)?;
     let stopped = std::mem::take(&mut *lock(&shared.remote));
-    if let Some(listening) = stopped.listening {
-        listening.stop().await;
+    for mut listener in stopped.listening {
+        listener.task.abort();
+        let _ = (&mut listener.task).await;
     }
     Ok(())
 }
 
 pub(super) fn status(shared: &Shared) -> Option<RemoteStatus> {
-    let remote = lock(&shared.remote);
-    let port = remote.port?;
-    Some(match &remote.listening {
-        Some(listening) => listening.status(),
-        None => RemoteStatus {
-            port,
-            addresses: Vec::new(),
-            waiting: Some(
-                remote
-                    .waiting
-                    .clone()
-                    .unwrap_or_else(|| "it has not tried yet".to_owned()),
-            ),
-        },
-    })
+    lock(&shared.remote).status()
 }
 
 pub(super) async fn call(shared: &Arc<Shared>, call: RemoteCall) -> Result<Value, String> {
@@ -186,12 +162,8 @@ pub(super) async fn call(shared: &Arc<Shared>, call: RemoteCall) -> Result<Value
 }
 
 async fn tailscale_addresses() -> Result<Vec<IpAddr>, String> {
-    let mut found = Vec::new();
-    for family in ["-4", "-6"] {
-        if let Some(text) = tailscale_output(&["ip", family]).await {
-            found.extend(parse_addresses(&text));
-        }
-    }
+    let answer = tailscale_output(&["ip"]).await;
+    let found = parse_addresses(&answer.unwrap_or_default());
     if found.is_empty() {
         return Err(
             "Remote access needs Tailscale: install Tailscale and sign in, so this computer has a \

@@ -575,7 +575,7 @@ async fn unpublished_t3_refuses_host_invitations_and_pairing_but_devices_still_p
     assert!(session.call(invite(ClientKind::Host)).await.is_ok());
     let refused = session.call(invite(ClientKind::Host)).await;
     assert!(
-        matches!(&refused, Err(e) if e.contains("Tailscale") && e.contains("T3CODE_TAILSCALE_SERVE"))
+        matches!(&refused, Err(e) if e.contains("Tailscale") && e.contains("T3CODE_TAILSCALE_SERVE") && e.contains("--operator") && e.contains("443"))
     );
     assert!(session.call(invite(ClientKind::Device)).await.is_ok());
 
@@ -600,4 +600,53 @@ async fn t3_counts_as_lost_once_its_process_ended_and_status_fails_without_its_c
     fake.close();
     crate::tests::until("disconnected".into(), || !host.client.connected()).await;
     assert!(status().await.is_err());
+}
+
+#[tokio::test]
+async fn partial_binds_recover_the_other_address_on_retry() {
+    let home = Dir::new();
+    let fake = Fake::start(|_, _, _| Vec::new()).await;
+    let mut shared = session(&home, &fake).await.shared;
+    let busy = TcpListener::bind("[::1]:0").await.unwrap();
+    let port = busy.local_addr().unwrap().port();
+    let setup = Arc::get_mut(&mut shared).unwrap();
+    setup.remote_bind = Some(vec!["127.0.0.1".parse().unwrap(), "::1".parse().unwrap()]);
+    setup.remote_handshakes = Arc::new(Semaphore::new(1));
+    let first = listener::on(&shared, port).await.unwrap();
+    assert_eq!(first.addresses, [format!("ws://127.0.0.1:{port}")]);
+    let code = hosts::invite(
+        &shared.store.db(),
+        ClientKind::Device,
+        Access::Auto,
+        now_ms(),
+    )
+    .unwrap();
+    let address = &first.addresses[0];
+    let device = crate::remote::pair(address, &code, "phone").await.unwrap();
+    let client = crate::remote::Host::connect_to(address, &device.token, "test")
+        .await
+        .unwrap();
+    client.status().await.unwrap();
+    drop(busy);
+    tokio::time::pause();
+    let retry = tokio::spawn(listener::retry(shared.clone()));
+    tokio::task::yield_now().await;
+    tokio::time::advance(std::time::Duration::from_secs(31)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(listener::status(&shared).unwrap().addresses.len(), 2);
+    retry.abort();
+    tokio::time::resume();
+    let unknown = Err("Tailscale did not answer".into());
+    let _ = crate::util::lock(&shared.remote).refresh(&shared, port, unknown);
+    assert_eq!(listener::status(&shared).unwrap().addresses.len(), 2);
+    client.status().await.unwrap();
+    crate::util::lock(&shared.remote)
+        .refresh(&shared, port, Ok(vec!["::1".parse().unwrap()]))
+        .unwrap();
+    assert_eq!(
+        listener::status(&shared).unwrap().addresses,
+        [format!("ws://[::1]:{port}")]
+    );
+    assert!(client.status().await.is_err());
+    listener::off(&shared).await.unwrap();
 }
