@@ -20,7 +20,6 @@ class const SettingMenu({
     entries: entries,
     onSelected: (change) => change(),
     trigger: (open) => SecondaryButton(
-      focusable: true,
       label: shown,
       semanticsLabel: '$title: $shown',
       onPressed: open,

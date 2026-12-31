@@ -9,6 +9,7 @@ import '../../theme/glass.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
+import '../../told.dart';
 import '../page_block.dart';
 import '../paste.dart' show writeClipboard;
 import '../section/section_links.dart';
@@ -282,8 +283,8 @@ class const WebEmbedView({
             children: [
               if (embed.kept && !running) AddressText('${embed.shown}'),
               if (_said case final said?)
-                Semantics(
-                  liveRegion: true,
+                Told(
+                  said,
                   child: Text(said, style: compactStyle(ws.textMuted)),
                 ),
             ],
@@ -292,14 +293,12 @@ class const WebEmbedView({
         if (!running && !embed.refused && _loads)
           SecondaryButton(
             label: 'Load',
-            focusable: true,
             onPressed: () => unawaited(embeds.load(embed)),
           )
         else if (embed.elsewhere ?? (running ? null : '${embed.address}')
             case final url?)
           SecondaryButton(
             label: 'Open in browser',
-            focusable: true,
             onPressed: () => _browse(url),
           ),
       ],

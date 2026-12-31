@@ -35,7 +35,7 @@ void main() {
     child: Focus(child: SizedBox(width: 80, height: 40, child: Text('Inside'))),
   );
   Widget button(VoidCallback? open) =>
-      GhostButton(label: 'Filter', focusable: true, onPressed: open!);
+      GhostButton(label: 'Filter', onPressed: open!);
 
   for (final (name, popover) in [
     (

@@ -262,7 +262,6 @@ class _CustomModelsState() extends State<CustomModels> {
           offset: Offset(widget.models.isEmpty ? -buttonPadding : 0, 0),
           child: GhostButton(
             label: 'Add custom model',
-            focusable: true,
             onPressed: () => setState(() => _adding = true),
           ),
         ),

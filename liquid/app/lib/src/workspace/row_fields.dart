@@ -350,6 +350,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       field,
       TapButton(
         key: Key('pick ${field.id}'),
+        focusable: false,
         label: titled(field.name),
         onTap: () => _pick(field),
         child: Align(alignment: .centerLeft, child: _shown(field)),
@@ -456,6 +457,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     .checkbox => TapButton(
       behavior: .deferToChild,
       button: false,
+      focusable: false,
       label: titled(field.name),
       onTap: () => _tick(field),
       child: _shown(field),

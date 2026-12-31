@@ -66,6 +66,7 @@ class _HandleState() extends State<_Handle> with Owns {
       onFocusChange: (_) => setState(() {}),
       child: TapButton(
         label: 'Move section',
+        focusable: false,
         key: Key('block-handle-${widget.id}'),
         onTap: () => _focus.requestFocus(),
         child: SizedBox(

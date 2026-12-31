@@ -10,6 +10,7 @@ import '../menu.dart';
 import '../pasted_keys/name_text.dart';
 import '../rust/api/database.dart';
 import '../search_menu.dart';
+import '../told.dart';
 import '../session/thread_search.dart' show holdsWords, searchWords;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -286,6 +287,9 @@ class _DatePickerState() extends State<DatePicker> with Owns {
   );
 
   bool _invalid = false;
+  String get _check => widget.allowTime
+      ? 'Check the date, time (00:00–23:59) and time zone.'
+      : 'Check the date.';
   var _choosing = false;
 
   DateTime get _today {
@@ -493,15 +497,7 @@ class _DatePickerState() extends State<DatePicker> with Owns {
                 ),
               ),
               if (_invalid)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    widget.allowTime
-                        ? 'Check the date, time (00:00–23:59) and time zone.'
-                        : 'Check the date.',
-                    style: smallStyle(ws.danger),
-                  ),
-                ),
+                Told(_check, child: Text(_check, style: smallStyle(ws.danger))),
               MonthDays(
                 locale: widget.locale,
                 day: _day,
@@ -565,6 +561,7 @@ class _MonthDaysState() extends State<MonthDays> {
     final weeks = ((lead + length) / 7).ceil();
     Widget step(Key key, IconData icon, int by) => TapButton(
       key: key,
+      focusable: false,
       label: by < 0 ? 'Previous month' : 'Next month',
       onTap: () =>
           setState(() => _month = .utc(_month.year, _month.month + by)),
@@ -709,6 +706,7 @@ class _HoveredState() extends State<_Hovered> {
     onEnter: (_) => setState(() => _hovered = true),
     onExit: (_) => setState(() => _hovered = false),
     child: TapButton(
+      focusable: false,
       selected: widget.selected,
       onTap: widget.onTap,
       child: Container(

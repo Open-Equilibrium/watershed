@@ -160,7 +160,6 @@ class const _ModelDialog({
               Align(
                 alignment: .centerRight,
                 child: SecondaryButton(
-                  focusable: true,
                   label: 'Close',
                   onPressed: () => Navigator.of(context).pop(),
                 ),

@@ -13,6 +13,7 @@ import '../session/host_notices.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'host_model_row.dart';
 import 'host_setting_list.dart';
 import 'host_settings_pane.dart';
@@ -288,7 +289,6 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
         SettingRow.text(
           addProviderText,
           control: SecondaryButton(
-            focusable: true,
             label: 'Add…',
             semanticsLabel: 'Add provider',
             onPressed: () => _add(statuses),
@@ -335,6 +335,8 @@ class const _ProviderStatusRow({
       .disabled => ws.textFaint,
       .neutral => ws.textMuted,
     };
+    final resetFor =
+        'Reset because they used ${status.name}: ${reset.join(', ')}.';
     return Column(
       crossAxisAlignment: .start,
       spacing: WsMetrics.space2,
@@ -385,12 +387,9 @@ class const _ProviderStatusRow({
             onDone: onUpdated,
           ),
         if (reset.isNotEmpty)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              'Reset because they used ${status.name}: ${reset.join(', ')}.',
-              style: smallStyle(ws.textMuted),
-            ),
+          Told(
+            resetFor,
+            child: Text(resetFor, style: smallStyle(ws.textMuted)),
           ),
         if (status.unusedHome case final unused?)
           WarningNotice(
@@ -398,7 +397,6 @@ class const _ProviderStatusRow({
             info: true,
             actions: [
               SecondaryButton(
-                focusable: true,
                 label: 'Got it',
                 semanticsLabel:
                     'Got it, ${status.name} does not use ${unused.folder}',

@@ -206,7 +206,6 @@ class _UsageAccessChoicesState() extends State<_UsageAccessChoices> with Waits {
       Builder(
         builder: (context) => PrimaryButton(
           label: 'Allow',
-          focusable: true,
           onPressed: blocked == null
               ? () => unawaited(_answer(allow: true))
               : null,
@@ -215,7 +214,6 @@ class _UsageAccessChoicesState() extends State<_UsageAccessChoices> with Waits {
       ),
       SecondaryButton(
         label: "Don't allow",
-        focusable: true,
         onPressed: waiting ? null : () => unawaited(_answer(allow: false)),
         disabledReason: waiting ? 'Saving…' : null,
       ),

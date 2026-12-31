@@ -13,6 +13,7 @@ import '../session/backend.dart';
 import '../sign_in_page.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import '../waits.dart';
 import 'setting_menu.dart';
 
@@ -184,11 +185,7 @@ class _ProviderSetupLinesState()
           'Could not follow the setup of $_name: $lost',
           danger: true,
           actions: [
-            SecondaryButton(
-              label: 'Retry',
-              focusable: true,
-              onPressed: () => setState(_follow),
-            ),
+            SecondaryButton(label: 'Retry', onPressed: () => setState(_follow)),
           ],
         )
       else if (!_offer.installed)
@@ -206,7 +203,6 @@ class _ProviderSetupLinesState()
     bool known = true,
     bool enabled = true,
   }) => SecondaryButton(
-    focusable: true,
     label: label,
     semanticsLabel: told,
     onPressed: waiting || !known || !enabled ? null : () => unawaited(run()),
@@ -436,7 +432,6 @@ class _ProviderSetupLinesState()
       ValueListenableBuilder(
         valueListenable: _pasted,
         builder: (context, pasted, _) => SecondaryButton(
-          focusable: true,
           label: 'Continue',
           semanticsLabel: 'Continue the sign-in',
           onPressed: waiting || pasted.text.trim().isEmpty
@@ -451,7 +446,6 @@ class _ProviderSetupLinesState()
   List<Widget> _docs() => [
     if (_offer.docs case final docs?)
       SecondaryButton(
-        focusable: true,
         label: 'Open docs',
         semanticsLabel: 'Open the $_name docs',
         onPressed: () => unawaited(_open(docs)),
@@ -491,8 +485,8 @@ class const _SetupLine({
           crossAxisAlignment: .start,
           children: [
             Text(title),
-            Semantics(
-              liveRegion: true,
+            Told(
+              text,
               child: Text(text, style: smallStyle(context.ws.textMuted)),
             ),
           ],

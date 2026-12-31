@@ -12,6 +12,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'area_header.dart';
 import 'area_meta.dart';
 import 'area_page.dart';
@@ -55,14 +56,12 @@ class const HostLine({
                 SecondaryButton(
                   label: 'Retry',
                   color: ws.danger,
-                  focusable: true,
                   onPressed: () => unawaited(sync.retry(failure.address)),
                 ),
                 if (openAgentHosts case final open?)
                   SecondaryButton(
                     label: 'Agent hosts',
                     color: ws.danger,
-                    focusable: true,
                     onPressed: open,
                   ),
               ],
@@ -78,7 +77,6 @@ class const HostLine({
             action: SecondaryButton(
               label: 'Review',
               color: ws.warning,
-              focusable: true,
               onPressed: review,
             ),
           ),
@@ -91,8 +89,11 @@ class const _Lines(final List<Widget> lines) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => lines.isEmpty
       ? const SizedBox.shrink()
-      : Semantics(
-          liveRegion: true,
+      : Told(
+          [
+            for (final bar in lines.whereType<AreaBar>())
+              for (final (text, _) in bar.line) text,
+          ].join(' '),
           child: Padding(
             padding: const .symmetric(horizontal: 40),
             child: Column(crossAxisAlignment: .stretch, children: lines),
@@ -272,14 +273,12 @@ class const _HostSection({
                       PrimaryButton(
                         label: 'Import $count',
                         semanticsLabel: 'Import $count from $name',
-                        focusable: true,
                         disabledReason: wait,
                         onPressed: wait == null ? onImport : null,
                       ),
                       SecondaryButton(
                         label: 'Replace on $name',
                         color: ws.danger,
-                        focusable: true,
                         disabledReason: wait,
                         onPressed: wait == null ? onReplace : null,
                       ),

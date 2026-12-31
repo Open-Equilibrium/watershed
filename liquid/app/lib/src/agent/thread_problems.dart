@@ -139,7 +139,6 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Owns {
     actions: [
       SecondaryButton(
         key: const Key('end work here'),
-        focusable: true,
         label: '${endingLabel(1, _thread.queuedMessages)}…',
         onPressed: () => showEndWork(context, widget.state, [_thread.place]),
       ),
@@ -163,7 +162,6 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Owns {
       actions: [
         if (open != null)
           SecondaryButton(
-            focusable: true,
             label: 'Set up ${status.name}',
             onPressed: () => open(_thread.address, status.instance),
           ),
@@ -253,7 +251,6 @@ class _FoldedTextState() extends State<_FoldedText> {
             offset: const Offset(-buttonPadding, 0),
             child: GhostButton(
               label: _open ? 'Show less' : 'Show full error',
-              focusable: true,
               onPressed: () => setState(() => _open = !_open),
             ),
           ),

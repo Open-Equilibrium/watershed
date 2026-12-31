@@ -361,14 +361,12 @@ class const _ImportMessage({
           SecondaryButton(
             key: const Key('import ask'),
             label: 'Ask an agent',
-            focusable: true,
             onPressed: closing(ask),
           ),
         if (undo case final undo?)
           SecondaryButton(
             key: const Key('import undo'),
             label: 'Undo',
-            focusable: true,
             onPressed: closing(undo),
           ),
       ],

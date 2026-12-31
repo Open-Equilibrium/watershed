@@ -405,6 +405,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     );
     Widget shown = TapButton(
       key: const Key('board card'),
+      focusable: false,
       onTap: () => _tapTicks ? _tick(row, cell, card) : showRow(card),
       onSecondaryTapUp: (details) =>
           unawaited(_cardMenu(row, cell, card, details.globalPosition)),

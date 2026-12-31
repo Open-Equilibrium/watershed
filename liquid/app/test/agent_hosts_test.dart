@@ -651,7 +651,7 @@ void main() {
     expectNone(find.text('Ops team'));
     expect(
       tester.getSemantics(
-        find.bySemanticsLabel('Studio mini follows Hiring team'),
+        find.bySemanticsLabel(RegExp('^Studio mini follows Hiring team')),
       ),
       isSemantics(isEnabled: false),
     );

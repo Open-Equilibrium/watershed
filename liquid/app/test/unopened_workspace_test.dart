@@ -76,7 +76,8 @@ void main() {
   }
 
   Future<void> tryAgain(WidgetTester tester, Workspaces workspaces) async {
-    await tester.tap(find.text('Try again'));
+    await tabTo(tester, find.widgetWithText(InkWell, 'Try again'));
+    await tester.sendKeyEvent(.enter);
     await answer(tester, 'The Workspace', () => workspaces.current != null);
     await tester.pumpAndSettle();
     expectNone(find.text(title));

@@ -406,7 +406,6 @@ class _UsagePageState() extends State<UsagePage> with Owns {
     label: label,
     icon: LucideIcons.chevronDown,
     onPressed: open ?? () {},
-    focusable: true,
   );
 
   final _hostOrder = HostOrder();

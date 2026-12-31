@@ -161,7 +161,6 @@ class const HistoryRow({
       excludeSemantics: true,
       button: true,
       selected: chosen,
-      focusable: true,
       focused: focused,
       expanded: open,
       label: [

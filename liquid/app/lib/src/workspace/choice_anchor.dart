@@ -44,8 +44,12 @@ class QueryAnchorState() extends State<QueryAnchor> with Owns {
   void _close() {
     if (!_mayClose()) return;
     setState(_menu.hide);
-    final back = _anchor.traversalDescendants.firstOrNull ?? _before;
-    if (back?.context != null) back!.requestFocus();
+    if (_anchor.hasFocus) return;
+    final back = switch (_before) {
+      null || FocusScopeNode() => null,
+      final before => before.context == null ? null : before,
+    };
+    (back ?? _anchor.traversalDescendants.firstOrNull)?.requestFocus();
   }
 
   @override

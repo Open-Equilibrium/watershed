@@ -15,6 +15,7 @@ import 'theme/glass.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
+import 'told.dart';
 import 'while_shown.dart';
 
 const double readingWidth = WsMetrics.widthReading;
@@ -87,9 +88,6 @@ bool shownWhole(BuildContext context) {
 class const FocusableButtons({super.key, required final Widget child})
     extends StatelessWidget {
   static final _presses = _Presses();
-
-  static bool around(BuildContext context) =>
-      context.findAncestorWidgetOfExactType<FocusableButtons>() != null;
 
   @override
   Widget build(BuildContext context) => Focus(
@@ -182,6 +180,8 @@ class _RenderStanding() extends RenderProxyBox {
   }
 }
 
+String refusedLabel(String label, String reason) => '$label, $reason';
+
 abstract class const _Button({
   super.key,
   required final String label,
@@ -194,7 +194,6 @@ abstract class const _Button({
   final TextStyle? style,
   final bool menu = false,
   final double height = WsMetrics.sizeButton,
-  final bool focusable = false,
   final bool autofocus = false,
 }) extends StatelessWidget {
   this
@@ -215,21 +214,19 @@ abstract class const _Button({
     final enabled = onPressed != null;
     final color = enabled ? _foreground(ws) : ws.textDisabled;
     final fill = _background(ws);
+    final spoken = enabled
+        ? semanticsLabel
+        : refusedLabel(semanticsLabel ?? label, disabledReason!);
     final button = Semantics(
       container: true,
       button: true,
       enabled: enabled,
       expanded: MenuOpen.of(context),
-      label: semanticsLabel,
+      label: spoken,
       child: _Pressable(
         onTap: onPressed,
         focusNode: focusNode,
         autofocus: autofocus,
-        canRequestFocus:
-            focusable ||
-            focusNode != null ||
-            ActionDialog.startsOnCancel(context) ||
-            FocusableButtons.around(context),
         shape: const StadiumBorder(),
         fill: fill == null || enabled ? fill : ws.hoverCard,
         child: Container(
@@ -245,7 +242,7 @@ abstract class const _Button({
               ],
               Flexible(
                 child: ExcludeSemantics(
-                  excluding: semanticsLabel != null,
+                  excluding: spoken != null,
                   child: OneLine(
                     label,
                     _buttonLabel
@@ -263,7 +260,13 @@ abstract class const _Button({
         ),
       ),
     );
-    if (!enabled) return Tooltip(message: disabledReason!, child: button);
+    if (!enabled) {
+      return Tooltip(
+        message: disabledReason!,
+        excludeFromSemantics: true,
+        child: button,
+      );
+    }
     final hint = shortcut;
     if (hint == null || hint.isEmpty || !ShortcutReveal.shown(context)) {
       return button;
@@ -287,7 +290,6 @@ class const _Pressable({
 
 class _PressableState() extends State<_Pressable> {
   var _hovered = false;
-  var _focused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -303,11 +305,9 @@ class _PressableState() extends State<_Pressable> {
         customBorder: widget.shape,
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         onHover: (hovered) => setState(() => _hovered = hovered),
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        child: FocusRing(
-          shown: _focused,
-          shape: widget.shape,
-          child: DecoratedBox(
+        child: _Ringed(
+          widget.shape,
+          DecoratedBox(
             decoration: ShapeDecoration(
               shape: widget.shape,
               color: widget.fill ?? (enabled && _hovered ? ws.hoverCard : null),
@@ -354,8 +354,21 @@ class const InkButton({
   final bool button = true,
 }) extends InkWell {
   @override
+  Widget? get child => switch (super.child) {
+    final child? => _Ringed(
+      customBorder ??
+          (borderRadius == null
+              ? roundedShape
+              : RoundedRectangleBorder(borderRadius: borderRadius!)),
+      child,
+    ),
+    null => null,
+  };
+
+  @override
   Widget build(BuildContext context) => Semantics(
     button: button && onTap != null,
+    enabled: onTap == null ? null : true,
     label: label,
     selected: selected,
     expanded: expanded ?? (onTap == null ? null : MenuOpen.of(context)),
@@ -377,15 +390,119 @@ class TapButton({
   final bool? selected,
   final bool? expanded,
   final bool button = true,
+  final bool focusable = true,
+  final FocusNode? focusNode,
 }) extends GestureDetector {
+  @override
+  Widget? get child => switch (super.child) {
+    final child? when focusable => _Ringed(roundedShape, child),
+    final child => child,
+  };
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: button && onTap != null && !excludeFromSemantics,
+    enabled: onTap == null || excludeFromSemantics ? null : true,
     label: label,
     selected: selected,
     expanded: expanded ?? (onTap == null ? null : MenuOpen.of(context)),
-    child: super.build(context),
+    child: focusable
+        ? FocusableActionDetector(
+            enabled: onTap != null,
+            focusNode: focusNode,
+            shortcuts: activateKeys,
+            actions: {
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) => onTap!(),
+              ),
+            },
+            child: super.build(context),
+          )
+        : super.build(context),
   );
+}
+
+const roundedShape = RoundedRectangleBorder(
+  borderRadius: .all(.circular(WsMetrics.radius)),
+);
+
+class const _Ringed(final ShapeBorder shape, final Widget child)
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => FocusRing(
+    shown:
+        Focus.of(context).hasPrimaryFocus &&
+        FocusManager.instance.highlightMode == .traditional,
+    shape: shape,
+    child: child,
+  );
+}
+
+class const Revealed({
+  super.key,
+  required final bool shown,
+  required final Widget child,
+}) extends StatefulWidget {
+  @override
+  State<Revealed> createState() => _RevealedState();
+}
+
+class _RevealedState() extends State<Revealed> {
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    includeSemantics: false,
+    onFocusChange: (focused) => setState(() => _focused = focused),
+    child: _Unseen(
+      opacity: widget.shown || _focused ? 1 : 0,
+      child: widget.child,
+    ),
+  );
+}
+
+class const _Unseen({required super.opacity, required super.child})
+    extends Opacity {
+  @override
+  RenderOpacity createRenderObject(BuildContext context) =>
+      _RenderUnseen(opacity: opacity, alwaysIncludeSemantics: true);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderOpacity renderObject) =>
+      renderObject.opacity = opacity;
+}
+
+class _RenderUnseen({
+  required super.opacity,
+  required super.alwaysIncludeSemantics,
+}) extends RenderOpacity {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      opacity > 0 && super.hitTest(result, position: position);
+}
+
+class const OneStop({super.key, required final Widget child})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) =>
+      FocusTraversalGroup(policy: _OneStopPolicy(), child: child);
+}
+
+class _OneStopPolicy() extends ReadingOrderTraversalPolicy {
+  @override
+  Iterable<FocusNode> sortDescendants(
+    Iterable<FocusNode> descendants,
+    FocusNode currentNode,
+  ) {
+    final here = descendants.where(
+      (node) => node == currentNode || currentNode.ancestors.contains(node),
+    );
+    return here.isNotEmpty
+        ? [here.first]
+        : super.sortDescendants(descendants, currentNode).take(1);
+  }
 }
 
 List<BoxShadow> focusRing(WsPalette ws) => [
@@ -477,6 +594,7 @@ class _ChromeButtonState() extends State<ChromeButton> {
   Widget build(BuildContext context) {
     final button = Semantics(
       button: true,
+      enabled: true,
       selected: widget.selected,
       expanded: widget.expanded ?? MenuOpen.of(context),
       label: widget.label,
@@ -583,7 +701,6 @@ class const PrimaryButton({
   super.focusNode,
   super.semanticsLabel,
   super.disabledReason,
-  super.focusable,
   super.autofocus,
 }) extends _Button {
   @override
@@ -651,10 +768,6 @@ class const ActionDialog({
   final bool primaryDismiss = false,
   final double width = 520,
 }) extends StatelessWidget {
-  static bool startsOnCancel(BuildContext context) =>
-      context.findAncestorWidgetOfExactType<ActionDialog>()?.cancelFirst ??
-      false;
-
   VoidCallback? get _main => switch (actions.firstOrNull) {
     _ when cancelFirst => null,
     PrimaryButton(:final onPressed) ||
@@ -712,10 +825,20 @@ class const ActionDialog({
                         crossAxisAlignment: .stretch,
                         spacing: WsMetrics.space4,
                         children: [
-                          Text(
-                            title,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+                          Semantics(
+                            header: true,
+                            namesRoute: true,
+                            child: Told(
+                              title,
+                              live: false,
+                              child: Text(
+                                title,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(
+                                      fontWeight: WsMetrics.fwSemibold,
+                                    ),
+                              ),
+                            ),
                           ),
                           ...children,
                         ],
@@ -732,7 +855,6 @@ class const ActionDialog({
                         PrimaryButton(
                           label: dismiss ?? 'Cancel',
                           autofocus: cancelFirst,
-                          focusable: true,
                           onPressed: () => Navigator.of(context).pop(cancelled),
                         )
                       else
@@ -916,7 +1038,6 @@ class const SecondaryButton({
   super.focusNode,
   super.semanticsLabel,
   super.disabledReason,
-  super.focusable,
   super.autofocus,
   final Color? background,
   super.height,
@@ -938,7 +1059,6 @@ class const GhostButton({
   final bool on = false,
   super.semanticsLabel,
   super.menu,
-  super.focusable,
 }) extends _Button {
   @override
   Color _foreground(WsPalette ws) => on ? ws.accent : ws.textMuted;
@@ -1010,7 +1130,9 @@ class const LiquidIconButton({
       enabled: enabled,
       selected: on,
       expanded: MenuOpen.of(context),
-      label: semanticsLabel ?? tooltip,
+      label: enabled
+          ? semanticsLabel ?? tooltip
+          : refusedLabel(semanticsLabel ?? tooltip, disabledReason!),
       child: _Pressable(
         onTap: onPressed,
         focusNode: focusNode,
@@ -1040,7 +1162,11 @@ class const LiquidIconButton({
         ),
       ),
     );
-    return Tooltip(message: enabled ? tooltip : disabledReason!, child: button);
+    return Tooltip(
+      message: enabled ? tooltip : disabledReason!,
+      excludeFromSemantics: !enabled,
+      child: button,
+    );
   }
 }
 

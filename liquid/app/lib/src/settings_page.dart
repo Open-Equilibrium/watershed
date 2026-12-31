@@ -343,7 +343,6 @@ class _SettingsPageState() extends State<SettingsPage> with Owns {
             child: GhostButton(
               label: 'All settings',
               icon: LucideIcons.arrowLeft,
-              focusable: true,
               onPressed: () => _showList(true),
             ),
           ),

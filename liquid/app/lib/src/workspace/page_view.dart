@@ -1201,6 +1201,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
             SliverToBoxAdapter(
               child: TapButton(
                 key: const Key('page end'),
+                focusable: false,
                 label: _write == null ? null : 'Write at the end',
                 onTap: _write,
                 child: const SizedBox(height: _beforeComments),

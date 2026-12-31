@@ -483,7 +483,6 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
             SecondaryButton(
               label: 'All changes',
               icon: LucideIcons.arrowLeft,
-              focusable: true,
               onPressed: _toList,
             ),
             const Spacer(),
@@ -513,7 +512,6 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
                         label: 'Only “${titled(only.name)}”',
                         icon: LucideIcons.x,
                         on: true,
-                        focusable: true,
                         onPressed: () => _filter(() => _only = null),
                       ),
                     ),
@@ -529,7 +527,6 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
                 key: const Key('filter to review'),
                 label: 'To review',
                 on: _toReview,
-                focusable: true,
                 onPressed: () => _filter(() => _toReview = !_toReview),
               ),
             ],
@@ -584,7 +581,6 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
       style: style,
       on: on,
       menu: true,
-      focusable: true,
       onPressed: open!,
     ),
   );

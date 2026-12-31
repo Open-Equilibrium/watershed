@@ -15,6 +15,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 
 const runningTurnsText =
     'Running turns continue. If an update waits for them, new messages to '
@@ -166,10 +167,8 @@ class _UpdateAllDialogState() extends State<UpdateAllDialog> {
     return hosts;
   }
 
-  Widget _sub(BuildContext context, String text) => Semantics(
-    liveRegion: true,
-    child: Text(text, style: smallStyle(context.ws.textMuted)),
-  );
+  Widget _sub(BuildContext context, String text) =>
+      Told(text, child: Text(text, style: smallStyle(context.ws.textMuted)));
 
   Widget _question(
     BuildContext context,
@@ -402,11 +401,7 @@ class const UpdatesLine({
               style: compactStyle(context.ws.text, WsMetrics.fwMedium),
             ),
           ),
-          PrimaryButton(
-            label: 'Update all…',
-            focusable: true,
-            onPressed: onUpdateAll,
-          ),
+          PrimaryButton(label: 'Update all…', onPressed: onUpdateAll),
         ],
       );
     },

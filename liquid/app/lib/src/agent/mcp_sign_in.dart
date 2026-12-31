@@ -74,7 +74,6 @@ class const McpSignInNotice({
             actions: [
               SecondaryButton(
                 label: 'Sign in',
-                focusable: true,
                 semanticsLabel: 'Sign in to ${asked.server}',
                 onPressed: () => _begin(context, state, state.thread, asked),
               ),
