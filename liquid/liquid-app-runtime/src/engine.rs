@@ -1,20 +1,22 @@
 use crate::{
     AppError, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES,
     bridge::Channel,
+    builtin::{SDK_MODULE, compiled},
     canvas, css,
     error::{build, worker},
     fault::Faults,
-    transform::{Modules, SDK_MODULE, resolve, sdk_for},
+    transform::{Modules, resolve, sdk_for},
 };
 use rquickjs::{
     ArrayBuffer, Context, Ctx, Error as JsError, Function, IntoJs, Module, Object, Persistent,
     Runtime, Value,
     loader::{ImportAttributes, Loader, Resolver},
-    module::{Declared, WriteOptions},
+    module::Declared,
     prelude::{List, Rest},
 };
 use serde_json::Value as Json;
 use std::{
+    borrow::Cow,
     cell::{OnceCell, RefCell},
     rc::Rc,
 };
@@ -37,7 +39,7 @@ fn kanji() -> String {
 #[derive(Clone)]
 pub struct Program {
     pub modules: Rc<Modules>,
-    sdk: Rc<OnceCell<Option<Vec<u8>>>>,
+    sdk: Rc<OnceCell<Option<Cow<'static, [u8]>>>>,
 }
 
 impl Program {
@@ -49,8 +51,17 @@ impl Program {
     }
 
     fn compile(&self) {
-        self.sdk
-            .get_or_init(|| compiled(&sdk_for(&self.modules)).ok());
+        self.sdk.get_or_init(|| {
+            let sdk = sdk_for(&self.modules);
+            #[cfg(native_sdk)]
+            if sdk == crate::builtin::SDK_SOURCE {
+                return Some(Cow::Borrowed(include_bytes!(concat!(
+                    env!("OUT_DIR"),
+                    "/sdk.bin"
+                ))));
+            }
+            compiled(&sdk).ok().map(Cow::Owned)
+        });
     }
 
     fn sdk<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<Module<'js, Declared>> {
@@ -59,11 +70,6 @@ impl Program {
             _ => Module::declare(ctx.clone(), SDK_MODULE, sdk_for(&self.modules).as_ref()),
         }
     }
-}
-
-fn compiled(sdk: &str) -> rquickjs::Result<Vec<u8>> {
-    let context = Context::full(&Runtime::new()?)?;
-    context.with(|ctx| Module::declare(ctx, SDK_MODULE, sdk)?.write(WriteOptions::default()))
 }
 
 impl Resolver for Program {
@@ -417,8 +423,12 @@ export default app({
         let whole = compiled(&sdk_for(&filled(0).modules)).unwrap();
         let opens = |program: &Program| {
             let opened = answers(program).is_ok();
-            let kept = program.sdk.get().and_then(Option::as_ref);
-            assert!(kept == Some(&whole), "{:?} bytes", kept.map(Vec::len));
+            let kept = program.sdk.get().and_then(Option::as_deref);
+            assert!(
+                kept == Some(whole.as_slice()),
+                "{:?} bytes",
+                kept.map(<[u8]>::len)
+            );
             opened
         };
         for eighths in 4..8 {
