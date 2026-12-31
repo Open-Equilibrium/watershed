@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
+import '../text.dart';
 import 'browser_files.dart';
 
 typedef FrameDecoder = Future<ui.Image> Function(Uint8List jpeg);
@@ -111,6 +112,7 @@ class ServerView(
   final String tab, {
   final FrameDecoder _decode = decodeFrame,
   final ValueChanged<String>? onPopup,
+  final ValueChanged<String>? onError,
 }) extends ChangeNotifier {
   ui.Image? frame;
   Size? viewport;
@@ -133,6 +135,7 @@ class ServerView(
   var _heard = false;
   var _started = false;
   Future<void> _sending = Future.value();
+  String? _refused;
   Timer? _retry;
   Timer? _settleTimer;
   Timer? _drawTimer;
@@ -203,8 +206,17 @@ class ServerView(
     }
     _sending = _sending
         .then((_) => _session.browserInput(connection, message))
-        .catchError((Object _) {});
+        .then(
+          (_) => _refused = null,
+          onError: (Object error) => _refuse(connection, messageOf(error)),
+        );
     return true;
+  }
+
+  void _refuse(String connection, String reason) {
+    if (_disposed || connection != _connection || reason == _refused) return;
+    _refused = reason;
+    onError?.call('The page did not take your input: $reason');
   }
 
   void choose(int index) {
@@ -478,6 +490,11 @@ class ServerView(
       case {'type': 'clipboard', 'text': final String copied}:
         if (inControl) {
           unawaited(Clipboard.setData(ClipboardData(text: copied)));
+        }
+        return;
+      case {'type': 'clipboardTooLarge'}:
+        if (inControl) {
+          onError?.call('That copy is too large to bring here from the page.');
         }
         return;
       case {'type': 'popup', 'tabId': final String popup}:

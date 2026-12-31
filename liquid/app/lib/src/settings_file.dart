@@ -17,11 +17,7 @@ class SettingsFile(
 
   Future<Map<String, Object?>?> load() async {
     try {
-      if (await file.length() > most) throw const FormatException(_tooLarge);
-      return switch (jsonDecode(await file.readAsString())) {
-        final Map<String, Object?> json => json,
-        _ => throw const FormatException('it holds something else'),
-      };
+      return await _read();
     } on PathNotFoundException {
       return null;
     } on FileSystemException catch (error) {
@@ -30,6 +26,23 @@ class SettingsFile(
       await cannotRead(error.message);
     }
     return null;
+  }
+
+  Future<Map<String, Object?>> _read() async {
+    if (await file.length() > most) throw const FormatException(_tooLarge);
+    return switch (jsonDecode(await file.readAsString())) {
+      final Map<String, Object?> json => json,
+      _ => throw const FormatException('it holds something else'),
+    };
+  }
+
+  Future<Map<String, Object?>?> kept() async {
+    if (unread) return null;
+    try {
+      return await _read();
+    } on Object {
+      return null;
+    }
   }
 
   Future<void> cannotRead(String why) async {
@@ -71,6 +84,23 @@ class SettingsFile(
   }
 
   static var _saves = 0;
+}
+
+List<T> mergedList<T>(
+  List<T> mine,
+  Iterable<T>? kept,
+  Set<String> known,
+  String Function(T entry) key,
+) {
+  if (kept == null) return mine;
+  final here = {...mine.map(key)};
+  final there = {...kept.map(key)};
+  return [
+    for (final entry in mine)
+      if (there.contains(key(entry)) || !known.contains(key(entry))) entry,
+    for (final entry in kept)
+      if (!here.contains(key(entry)) && !known.contains(key(entry))) entry,
+  ];
 }
 
 Future<void> deleteSettings(String folder, String name) async {

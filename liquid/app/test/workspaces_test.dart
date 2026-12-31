@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -86,6 +87,34 @@ void main() {
     await workspaces.saved;
     expect(workspaces.entries.last.icon, '🏡');
     expect(await File('${list.path}.unread').readAsString(), '{"open":');
+  });
+
+  test('a Workspace another Liquid added stays in the saved list', () async {
+    final workspaces = await load();
+    await workspaces.create();
+    await workspaces.saved;
+    final list = file().file;
+    final json = jsonDecode(await list.readAsString()) as Map<String, Object?>;
+    final other = 'Workspace-${newId()}';
+    (json['list']! as List<Object?>).add({
+      'dir': other,
+      'name': 'Elsewhere',
+      'icon': '',
+    });
+    await list.writeAsString(jsonEncode(json));
+    await workspaces.create();
+    await workspaces.saved;
+    final saved = await file().load();
+    expect(
+      [
+        for (final entry in saved!['list']! as List<Object?>)
+          (entry! as Map<String, Object?>)['dir'],
+      ],
+      unorderedEquals([
+        for (final entry in workspaces.entries) entry.dir,
+        other,
+      ]),
+    );
   });
 
   test('an unreadable list still exposes a missing replica', () async {

@@ -156,7 +156,7 @@ Future<void> main(List<String> args) async {
     bridge: RustAgentHostBridge(
       home: Platform.environment['META_HARNESS_HOME'],
     ),
-    save: (next) => agentHostsFile.save(next.toJson()),
+    save: AgentHostsSettings.savedIn(agentHostsFile, agentHosts),
     links: links,
     workspaces: () => followable(workspaces, hosts.value.areas),
   );

@@ -71,6 +71,7 @@ class _ServerBrowserTabState() extends State<ServerBrowserTab> with Owns {
     widget.tab.tab,
     decode: widget.decode,
     onPopup: (tab) => widget.onPopup(tab),
+    onError: (text) => widget.onError(text),
   )..fillsBox = deviceViewport(widget.tab.viewport) == null;
 
   @override
@@ -317,6 +318,7 @@ class _ServerFloatingViewState() extends State<ServerFloatingView> with Owns {
       widget.session,
       widget.tab.tab,
       onPopup: (tab) => widget.onPopup(tab),
+      onError: (text) => widget.onError(text),
     )..fillsBox = false,
   );
 

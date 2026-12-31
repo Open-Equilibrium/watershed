@@ -115,11 +115,6 @@ pub(crate) fn pair_with(
     code: &str,
     client: &str,
 ) -> Result<BridgePairing, String> {
-    if tokens.read(address)?.is_some() {
-        return Err(format!(
-            "Liquid already holds a device token for {address}; forget that agent host before pairing it again."
-        ));
-    }
     let paired = run(remote::pair(address, code, client))?;
     if let Err(error) = device_answers(address, &paired.token, client) {
         return Err(if error == REFUSED_CALL {

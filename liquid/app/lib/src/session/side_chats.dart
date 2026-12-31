@@ -137,7 +137,11 @@ extension SideChatActions on ThreadSession {
     sides.openSideChat(key, side.thread);
     var forked = false;
     try {
-      if (!await _canContinue(session)) throw 'This thread needs Full Access.';
+      if (!await _canContinue(session)) {
+        throw _left || !identical(session, _session)
+            ? 'You left the thread before it began.'
+            : 'This thread needs Full Access.';
+      }
       await session.sideChat(side.thread);
       forked = true;
       if (message != null) await _askAside(side.thread, message);

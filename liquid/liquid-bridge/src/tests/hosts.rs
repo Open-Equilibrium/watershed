@@ -120,16 +120,14 @@ fn agent_hosts_pair_connect_reach_and_are_forgotten_here_only() {
     let kept = || tokens.read(url).unwrap();
     assert!(pair_with(&tokens, url, "AAAA-AAAA", CLIENT).is_err());
     assert_eq!(kept(), None, "a refused pairing keeps nothing");
-    let pair = || pair_with(&tokens, url, &remote.code(ClientKind::Device), CLIENT);
-    let pairing = pair().expect("the device pairs");
+    let pair = |client| pair_with(&tokens, url, &remote.code(ClientKind::Device), client);
+    pair("liquid-lost").expect("a device pairs");
+    let lost = kept().expect("the first token is filed");
+    let pairing = pair(CLIENT).expect("the device pairs");
     assert!(!pairing.host.is_empty());
     assert_eq!(pairing.client, CLIENT);
     let token = kept().expect("the token is filed under the address");
-    assert!(
-        pair().is_err(),
-        "an address that holds a token stays paired"
-    );
-    assert_eq!(kept().as_ref(), Some(&token));
+    assert_ne!(token, lost, "a new pairing replaces the token kept before");
 
     let reach = || reach_remote_with(&tokens, url);
     assert_eq!(reach(), Ok(BridgeReach::Connected));

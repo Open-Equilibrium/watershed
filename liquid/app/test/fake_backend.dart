@@ -2162,7 +2162,10 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<void> browserInput(
     String connection,
     Map<String, Object?> message,
-  ) async => browserInputs.add(message);
+  ) async {
+    if (failures.remove('browserInput') case final error?) throw error;
+    browserInputs.add(message);
+  }
 
   @override
   Future<String> browserDownloadSave(String tab, String id, String name) async {
