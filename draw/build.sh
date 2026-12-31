@@ -4,8 +4,14 @@ mkdir -p observations
 platform=$1
 git rev-parse HEAD > observations/machine.txt
 if [[ $platform = windows ]]; then
+  pwsh -NoProfile -Command 'Get-ChildItem C:\Windows\Fonts -File | Sort-Object Name | Select-Object -ExpandProperty Name' > observations/fonts.txt
   pwsh -NoProfile -Command 'Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors; Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List' >> observations/machine.txt
 else
+  if [[ $platform = linux ]]; then
+    bash draw/fonts.sh before
+    bash draw/fonts.sh desktop
+    if [[ -f draw/subset ]]; then python draw/affected.py; fi
+  fi
   lscpu | grep -E '^Model name|^CPU\(s\):' >> observations/machine.txt
   nproc >> observations/machine.txt
   pkg-config --modversion webkit2gtk-4.1 >> observations/machine.txt
