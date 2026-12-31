@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../random_hex.dart';
+import '../../text.dart';
 import '../../rust/third_party/liquid_core.dart';
 import '../../rust/api/workspace.dart';
 import '../follow.dart';
@@ -343,14 +344,11 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
       case 'offline' when embed.at == null:
         embeds._offlineAt(embed, said['why'] as String);
       case 'gone' || 'offline':
-        final (over, note) = switch (said['why']) {
-          'crash' => (true, 'The web page stopped working.'),
-          'memory' => (true, 'Closed, because it used too much memory.'),
-          final why => (embed.at == null, '$why'),
-        };
-        over
-            ? await embeds.end(embed, note)
-            : embed._tell(() => embed.note = note);
+        final why = said['why'];
+        final stopped = webStopped(why);
+        stopped != null || embed.at == null
+            ? await embeds.end(embed, stopped ?? '$why')
+            : embed._tell(() => embed.note = '$why');
       case 'left':
         embeds.fill(embed, full: false);
       case 'entered':

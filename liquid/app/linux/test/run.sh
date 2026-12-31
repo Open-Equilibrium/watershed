@@ -11,13 +11,36 @@ timeout 10s dbus-run-session "$home/notifications"
 g++ -std=c++17 -Wall -Werror test/spelling.cc runner/spelling.cc -o "$home/spelling" $(pkg-config --cflags --libs enchant-2 glib-2.0)
 HOME="$home" XDG_CONFIG_HOME="$home/.config" LANGUAGE=de_DE:en_US timeout 15s "$home/spelling"
 exe="$home/web-test"
-g++ -std=c++17 -Wall -Werror test/web.cc runner/web.cc -o "$exe" $(pkg-config --cflags --libs webkit2gtk-4.1)
+g++ -DLIQUID_WEB_TEST -std=c++17 -Wall -Werror test/web.cc runner/web.cc runner/selection.cc -ldl -Wl,--wrap=webkit_get_minor_version -o "$exe" $(pkg-config --cflags --libs webkit2gtk-4.1)
 if [ "${GITHUB_ACTIONS:-}" = true ] && [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
   sudo install -D "$exe" /opt/liquid-test/liquid
   exe=/opt/liquid-test/liquid
   sed 's@profile liquid /opt/liquid/@profile liquid-test /opt/liquid-test/@' package/opt.liquid.liquid | sudo apparmor_parser -r
 fi
-for test in navigation keys stores windows memory; do
-  mkdir "$home/$test"
-  HOME="$home/$test" timeout 60s xvfb-run -a dbus-run-session "$exe" "$PWD/../assets/web.json" "$test"
+mkdir "$home/desktop"
+env -u GST_REGISTRY_1_0 HOME="$home" XDG_CACHE_HOME="$home/cache" GST_REGISTRY="$home/registry" \
+  GST_DEBUG_FILE= GST_PLUGIN_PATH="$home/plugins" "$exe" - environment
+xvfb-run -a dbus-run-session -- sh test/desktop.sh "$home/desktop" "$exe"
+mkdir "$home/book" "$home/office"
+python3 test/files.py "$home"
+for test in navigation keys stores windows memory refused; do
+  mkdir -p "$home/$test"
+  GDK_BACKEND=x11 LIQUID_WEB_TEST="$test" HOME="$home/$test" timeout 60s xvfb-run -a dbus-run-session "$exe" "$PWD/../assets/web.json" "$test"
+done
+export XDG_RUNTIME_DIR="$home" GDK_BACKEND=wayland WAYLAND_DISPLAY=wayland-0 LIBGL_ALWAYS_SOFTWARE=1
+weston --socket="$WAYLAND_DISPLAY" --backend=headless-backend.so --use-pixman --idle-time=0 &
+weston=$!
+trap 'kill "$weston" || true; rm -rf "$home"' EXIT
+timeout 10s sh -c 'until [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do sleep 0.1; done'
+check() {
+  echo "Wayland: $1"
+  mkdir -p "$home/$1"
+  LIQUID_WEB_TEST="$1" HOME="$home/$1" timeout 60s dbus-run-session "$exe" "$PWD/../assets/web.json" "${2:-$1}"
+}
+SNAP=/snap/liquid check snap refused
+FLATPAK_ID=app.liquid check flatpak refused
+WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 check sandbox refused
+check old refused
+for test in storage limits sealed policy filter proxy book diagram office render; do
+  check "$test"
 done

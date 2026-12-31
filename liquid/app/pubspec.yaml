@@ -26,6 +26,7 @@ dependencies:
   vector_math: ^2.4.4
   perfect_freehand: 2.5.2+1
   webview_flutter: 4.14.1
+  webview_flutter_platform_interface: 2.15.1
   webview_flutter_wkwebview: 3.27.2
 dev_dependencies:
   flutter_test:

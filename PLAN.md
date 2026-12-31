@@ -5,7 +5,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 ## Dependency follow-ups
 
 - Before Android Liquid builds, add keyring-core with platform stores.
-- Choose the web engine for HTML renders and other web views on Linux and Windows; until then Liquid names the gap there. Renders stay interactive pages under the same [isolation](SECURITY.md#liquid-html-renders) as on macOS, never pictures or a conversion to App CSS.
+- Choose the web engine for HTML renders and other web views on Windows. Until then Liquid names the gap there. Renders stay interactive pages under the same [isolation](SECURITY.md#liquid-html-renders) as on macOS, never pictures or a conversion to App CSS.
 - Before Windows ARM64 or Android Liquid builds, provide clang in CI for aws-lc-sys.
 - Before each product's first release, include third-party notices for SQLCipher, OpenSSL and linked Rust crates in every applicable bundle.
 

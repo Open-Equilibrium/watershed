@@ -5,6 +5,7 @@
 #include <gtk/gtk.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "web.h"
 
 GtkWidget* web_areas(FlView* view);
 void install_clipboard(FlView* view, FlMethodChannel* clipboard, FlMethodChannel* image);
@@ -35,9 +36,40 @@ static void show_file(GtkWindow* window, FlMethodCall* call) {
                          nullptr, answer_shown_file, g_object_ref(call));
 }
 
+static void open_target(FlMethodCall* call) {
+  g_autoptr(GError) error = nullptr;
+  auto target = fl_value_get_string(fl_method_call_get_args(call));
+  g_autoptr(GSubprocess) child =
+      g_subprocess_launcher_spawn(Web::launcher(), &error, "xdg-open", target, nullptr);
+  if (!child) {
+    fl_method_call_respond_error(call, "open", error->message, nullptr, nullptr);
+    return;
+  }
+  g_subprocess_communicate_utf8_async(
+      child, nullptr, nullptr,
+      [](GObject* object, GAsyncResult* result, gpointer data) {
+        g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
+        auto child = G_SUBPROCESS(object);
+        g_autofree char* message = nullptr;
+        g_autoptr(GError) error = nullptr;
+        if (!g_subprocess_communicate_utf8_finish(child, result, nullptr, &message, &error)) {
+          fl_method_call_respond_error(call, "open", error->message, nullptr, nullptr);
+          return;
+        }
+        auto status = g_subprocess_get_if_exited(child) ? g_subprocess_get_exit_status(child)
+                                                        : -g_subprocess_get_term_sig(child);
+        g_autoptr(FlValue) reply = fl_value_new_list();
+        fl_value_append_take(reply, fl_value_new_int(status));
+        fl_value_append_take(reply, fl_value_new_string(message ? message : ""));
+        fl_method_call_respond_success(call, reply, nullptr);
+      },
+      g_object_ref(call));
+}
+
 static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   GtkWindow* window = GTK_WINDOW(data);
   const gchar* name = fl_method_call_get_name(call);
+  if (g_strcmp0(name, "open") == 0) return open_target(call);
   if (g_strcmp0(name, "showFile") == 0) return show_file(window, call);
   const gboolean closes = g_strcmp0(name, "close") == 0;
   const gboolean fills = g_strcmp0(name, "fullScreen") == 0;
@@ -227,6 +259,7 @@ static void open_window(GApplication* application, gpointer) {
 }
 
 int main(int argc, char** argv) {
+  Web::prepare();
   g_set_prgname(APPLICATION_ID);
   if (argc == 2 && g_strcmp0(argv[1], "--render-app") == 0) return draw_hidden(argv + 1);
   g_autofree gchar* kept = g_build_filename(g_get_home_dir(), ".local/share/liquid", nullptr);

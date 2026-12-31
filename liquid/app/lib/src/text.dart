@@ -13,6 +13,14 @@ String get thisMacName =>
 const notOnLinux = 'Liquid cannot show this on Linux yet.';
 const noPdfOnLinux = 'Liquid cannot show PDFs on Linux yet.';
 
+const waylandRequired = 'This preview needs Wayland. It cannot run under X11.';
+
+String? webStopped(Object? why) => switch (why) {
+  'crash' => 'The web page stopped working.',
+  'memory' => 'Closed, because it used too much memory.',
+  _ => null,
+};
+
 mixin OwnsText<T extends StatefulWidget> on State<T> {
   TextEditingController get input;
 
