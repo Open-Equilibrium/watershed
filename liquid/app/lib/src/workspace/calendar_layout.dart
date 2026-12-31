@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
@@ -71,6 +73,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   int _weeks = 5;
   String? _entering;
   BridgeRow? _dragged;
+  var _narrow = false;
 
   @override
   void didChangeDependencies() {
@@ -92,6 +95,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   }
 
   void _span() {
+    _listed = null;
     final begins = widget.data.views.state.weekBegins;
     if (widget.tab.week) {
       _first = weekStart(widget.month, begins);
@@ -179,6 +183,14 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       _undated.any((row) => rowKey(row) == id) ||
       _days.values.any((rows) => rows.any((row) => rowKey(row) == id));
 
+  @override
+  String placeOf(String card) {
+    if (!_narrow) return card;
+    bool holds(MapEntry<String, List<BridgeRow>> day) =>
+        day.value.any((row) => rowKey(row) == card);
+    return _days.entries.where(holds).firstOrNull?.key ?? card;
+  }
+
   BridgeCell _dayValue(String day) => textValue(.date, day);
 
   String? _refusal(BridgeRow row, String day) =>
@@ -199,16 +211,24 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   }
 
   void _openList(String? day) {
-    setState(() => _listed = day);
+    setState(() {
+      _listed = day;
+      _dragged = null;
+    });
     if (day == '') unawaited(load());
   }
 
-  String _chipText(BridgeRow row) {
+  String? _time(BridgeRow row) {
+    final value = widget.data.valueIn(row, widget.date!)?.text;
+    return value != null && value.length > 10
+        ? formatClock(DateTime.parse("${value.split('[').first}Z"))
+        : null;
+  }
+
+  String _chipText(BridgeRow row, {bool listed = false}) {
     final data = widget.data;
     return [
-      if (data.valueIn(row, widget.date!)?.text case final value?
-          when value.length > 10)
-        formatClock(DateTime.parse("${value.split('[').first}Z")),
+      if (!listed) _time(row) ?? '',
       rowTitle(row, data.of(row).database),
       if (widget.tab.cards != null)
         for (final column in cardFields)
@@ -220,21 +240,30 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     ].where((text) => text.isNotEmpty).join(' · ');
   }
 
-  Widget _chip(BridgeRow row, {bool listed = false}) {
+  Widget _chip(BridgeRow row, {bool listed = false, bool inMenu = false}) {
     final ws = context.ws;
-    final text = _chipText(row);
+    final text = _chipText(row, listed: listed);
     Widget face({bool lifted = false}) => Container(
-      height: 20,
+      height: listed ? 34 : 20,
       padding: const .symmetric(horizontal: WsMetrics.space2),
       alignment: .centerLeft,
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: .all(color: ws.border),
-        borderRadius: .circular(WsMetrics.radius),
-        boxShadow: lifted ? ws.shadow : null,
-      ),
+      decoration: listed
+          ? BoxDecoration(
+              border: Border(top: BorderSide(color: ws.border)),
+            )
+          : BoxDecoration(
+              color: ws.surface,
+              border: .all(color: ws.border),
+              borderRadius: .circular(WsMetrics.radius),
+              boxShadow: lifted ? ws.shadow : null,
+            ),
       child: Row(
         children: [
+          if (listed)
+            SizedBox(
+              width: clockIs24Hour ? 52 : 68,
+              child: OneLine(_time(row) ?? '', compactStyle(ws.textMuted)),
+            ),
           if (row.page) ...[
             const ExcludeSemantics(child: RowPageMark(size: 12)),
             const SizedBox(width: WsMetrics.space1),
@@ -245,7 +274,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
               semanticsLabel: spokenTitle(row, text),
               maxLines: 1,
               overflow: .ellipsis,
-              style: smallStyle(ws.text),
+              style: listed ? uiStyle(ws.text) : smallStyle(ws.text),
             ),
           ),
           if (row.comments > 0) ...[
@@ -257,35 +286,33 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     );
     Widget spaced(Widget chip) =>
         Padding(padding: const .only(top: 2), child: chip);
-    return Draggable<BridgeRow>(
+    final reviewed = reviewedCard(
+      context,
+      row.table ?? widget.data.block,
+      row.id,
+      face(),
+    );
+    final drag = listed && touchFirst
+        ? LongPressDraggable<BridgeRow>.new
+        : Draggable<BridgeRow>.new;
+    return drag(
       data: row,
-      onDragStarted: joined == null
-          ? null
-          : () => setState(() => _dragged = row),
-      onDragEnd: joined == null ? null : (_) => setState(() => _dragged = null),
+      onDragStarted: () => setState(() => _dragged = row),
+      onDragEnd: (_) => setState(() => _dragged = null),
       feedback: Material(
         color: Colors.transparent,
         child: SizedBox(width: 140, child: spaced(face(lifted: true))),
       ),
       childWhenDragging: Opacity(opacity: 0.4, child: spaced(face())),
-      child: TapButton(
-        onTap: () {
-          _listed = null;
-          showRow(rowKey(row));
-        },
-        child: focusable(
-          row,
-          spaced(
-            reviewedCard(
-              context,
-              row.table ?? widget.data.block,
-              row.id,
-              face(),
+      child: inMenu
+          ? reviewed
+          : TapButton(
+              onTap: () {
+                _listed = null;
+                showRow(rowKey(row));
+              },
+              child: focusable(row, spaced(reviewed), listed: listed),
             ),
-          ),
-          listed: listed,
-        ),
-      ),
     );
   }
 
@@ -301,18 +328,56 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     return withPopover(open, child, key: key);
   }
 
-  Widget _list(String title, List<BridgeRow> rows, Widget child) {
+  Widget _list(
+    String title,
+    List<BridgeRow> rows,
+    Widget child, {
+    VoidCallback? add,
+  }) {
+    void close() => _openList(null);
+    void leave() {
+      final day = _listed!;
+      close();
+      afterBuild(() => focusCard(day));
+    }
+
     return AnchoredMenu(
-      height: 320,
-      onTapOutside: (_) => setState(() => _listed = null),
-      menu: (_) => Menu(
-        key: const Key('day list'),
-        width: _listWidth,
-        keys: false,
-        entries: [
-          MenuHeading(title),
-          for (final row in rows) MenuWidget(_chip(row, listed: true)),
-        ],
+      width: _listWidth,
+      onTapOutside: (_) => close(),
+      menu: (_) => CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): leave},
+        child: IgnorePointer(
+          ignoring: _dragged != null,
+          child: Opacity(
+            opacity: _dragged == null ? 1 : 0,
+            child: Menu(
+              key: const Key('day list'),
+              width: _listWidth,
+              keys: add != null,
+              tall: true,
+              entries: [
+                MenuHeading(title),
+                for (final row in rows)
+                  if (add == null)
+                    MenuWidget(_chip(row, listed: true))
+                  else
+                    MenuRow.custom(
+                      onTap: () {
+                        close();
+                        showRow(rowKey(row));
+                      },
+                      child: _chip(row, listed: true, inMenu: true),
+                    ),
+                if (add != null)
+                  MenuRow(
+                    label: 'Add a row',
+                    icon: LucideIcons.plus,
+                    onTap: add,
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
       child: child,
     );
@@ -325,7 +390,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final inMonth = widget.tab.week || day.month == widget.month.month;
     final today = key == isoDay(.now());
     final more = rows.length - _shownPerDay;
-    final narrow = width < 56;
+    final narrow = _narrow;
     final number = Container(
       padding: .symmetric(horizontal: narrow ? 2 : 5),
       decoration: roundedBox(today ? ws.accent : null),
@@ -341,13 +406,20 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         ),
       ),
     );
+    void create() {
+      if (_listed != null) _openList(null);
+      if (joined == null) {
+        unawaited(addRow({widget.date!.id: _dayValue(key)}));
+      } else {
+        setState(() => _entering = key);
+      }
+    }
+
     final add = TapButton(
       key: Key('add on $key'),
       label: 'Add a row on ${DateFormat.MMMd().format(day)}',
       behavior: .deferToChild,
-      onTap: () => joined == null
-          ? unawaited(addRow({widget.date!.id: _dayValue(key)}))
-          : setState(() => _entering = key),
+      onTap: create,
       child: Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
     );
     Widget moreLabel = TapButton(
@@ -361,10 +433,31 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         ),
       ),
     );
-    if (_listed == key) {
+    if (!narrow && _listed == key) {
       moreLabel = _list(DateFormat.MMMd().format(day), rows, moreLabel);
     }
+    final cell = narrow ? Ink.new : Container.new;
+    Widget dayCell(Widget child) {
+      if (!narrow) return child;
+      final title = DateFormat('EEEE d MMMM', daysLocale(context)).format(day);
+      final button = Semantics(
+        label: '$title, ${plural(rows.length, 'entry', 'entries')}',
+        button: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            focusNode: focusOf(key),
+            focusColor: ws.accentSubtle,
+            onTap: () => _openList(key),
+            child: child,
+          ),
+        ),
+      );
+      return _listed == key ? _list(title, rows, button, add: create) : button;
+    }
+
     return MouseRegion(
+      key: Key('day $key'),
       onEnter: (_) => _hovered.value = key,
       onExit: (_) {
         if (_hovered.value == key) _hovered.value = null;
@@ -375,54 +468,59 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         onAcceptWithDetails: (dropped) => _moveTo(dropped.data, key),
         builder: (context, offered, _) => _withPopover(
           rows,
-          Container(
-            key: Key('day $key'),
-            width: width,
-            height: _dayHeight,
-            padding: const .all(WsMetrics.space1),
-            decoration: BoxDecoration(
-              color: offered.isNotEmpty
-                  ? ws.accentSubtle
-                  : inMonth
-                  ? ws.card
-                  : ws.subtle,
-              border: Border(
-                right: BorderSide(color: ws.border),
-                bottom: BorderSide(color: ws.border),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                SizedBox(
-                  height: 20,
-                  child: narrow
-                      ? ValueListenableBuilder(
-                          valueListenable: _hovered,
-                          builder: (context, hovered, number) => Align(
-                            alignment: .centerLeft,
-                            child: hovered == key ? add : number,
-                          ),
-                          child: number,
-                        )
-                      : Row(
-                          children: [
-                            number,
-                            const Spacer(),
-                            ValueListenableBuilder(
-                              valueListenable: _hovered,
-                              builder: (context, hovered, add) =>
-                                  hovered == key || touchFirst
-                                  ? add!
-                                  : const SizedBox.shrink(),
-                              child: add,
-                            ),
-                          ],
-                        ),
+          dayCell(
+            cell(
+              width: width,
+              height: narrow ? 48 : _dayHeight,
+              padding: const .all(WsMetrics.space1),
+              decoration: BoxDecoration(
+                color: offered.isNotEmpty
+                    ? ws.accentSubtle
+                    : inMonth
+                    ? ws.card
+                    : ws.subtle,
+                border: Border(
+                  right: BorderSide(color: ws.border),
+                  bottom: BorderSide(color: ws.border),
                 ),
-                for (final row in rows.take(_shownPerDay)) _chip(row),
-                if (more > 0) moreLabel,
-              ],
+              ),
+              child: Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  SizedBox(
+                    height: 20,
+                    child: narrow
+                        ? ValueListenableBuilder(
+                            valueListenable: _hovered,
+                            builder: (context, hovered, number) => Align(
+                              alignment: .centerLeft,
+                              child: hovered == key ? add : number,
+                            ),
+                            child: ExcludeSemantics(child: number),
+                          )
+                        : Row(
+                            children: [
+                              number,
+                              const Spacer(),
+                              ValueListenableBuilder(
+                                valueListenable: _hovered,
+                                builder: (context, hovered, add) =>
+                                    hovered == key || touchFirst
+                                    ? add!
+                                    : const SizedBox.shrink(),
+                                child: add,
+                              ),
+                            ],
+                          ),
+                  ),
+                  if (narrow && rows.isNotEmpty)
+                    Center(child: ColourDot(ws.accent, size: 5))
+                  else if (!narrow) ...[
+                    for (final row in rows.take(_shownPerDay)) _chip(row),
+                    if (more > 0) moreLabel,
+                  ],
+                ],
+              ),
             ),
           ),
           key: ValueKey('open day $key'),
@@ -486,6 +584,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = (constraints.maxWidth - 1) / 7;
+        _narrow = width < 56;
         final height = widget.height;
         final weeks = [
           for (var week = 0; week < _weeks; week++)

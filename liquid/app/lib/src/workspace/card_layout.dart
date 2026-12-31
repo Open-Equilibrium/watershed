@@ -96,11 +96,16 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
 
   String? cardOf(String row) => row;
 
+  String placeOf(String card) => card;
+
+  FocusNode focusOf(String card) =>
+      _cards.putIfAbsent(card, () => FocusNode(debugLabel: 'Card $card'));
+
   void showAdded() {
     if (_returning case final row? when shows(row)) {
       _returning = null;
       final card = cardOf(row);
-      afterBuild(() => _cards[card]?.requestFocus());
+      afterBuild(() => card == null ? null : focusCard(card));
     }
     final added = _added;
     if (added == null || !shows(added)) return;
@@ -138,16 +143,19 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   void showRow(String row) => setState(() => openRow = row);
 
   void _closeRow() {
-    final card = _cards[openRow];
+    final card = openRow;
     setState(() => openRow = null);
     afterBuild(() {
-      if (mounted && card?.context != null) card!.requestFocus();
+      if (mounted && card != null) focusCard(card);
     });
   }
 
   KeyEventResult? pickKey(String card, KeyEvent event) => null;
 
-  void focusCard(String card) => _cards[card]?.requestFocus();
+  void focusCard(String card) {
+    final at = _cards[placeOf(card)];
+    if (at?.context != null) at!.requestFocus();
+  }
 
   KeyEventResult _cardKey(BridgeRow row, String card, KeyEvent event) {
     if (event is KeyUpEvent) return .ignored;
@@ -178,12 +186,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     final ws = context.ws;
     final key = card ?? rowKey(row);
     return Focus(
-      focusNode: listed
-          ? null
-          : _cards.putIfAbsent(
-              key,
-              () => FocusNode(debugLabel: 'Card ${row.id}'),
-            ),
+      focusNode: listed ? null : focusOf(key),
       onKeyEvent: (_, event) => _cardKey(row, key, event),
       onFocusChange: onFocus,
       child: Builder(
