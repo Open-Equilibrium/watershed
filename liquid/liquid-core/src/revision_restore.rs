@@ -54,19 +54,43 @@ fn lost_views(doc: &AutoCommit, at: &[ChangeHash], gone: &HashSet<String>) -> Ve
 
 pub type VersionDocuments = (Vec<(Document, Vec<u8>)>, Vec<ObjectChange>);
 
-fn shown_tables(then: &AutoCommit) -> Vec<BlockId> {
-    let shown = Order::read(then);
-    let mut tables = Vec::new();
-    for view in shown.placed_views() {
-        if view.joined.is_some() {
-            tables.extend(view.tables().to_vec());
-        }
-        let source = chart::stored(then, &view.block).and_then(|setup| setup.source);
-        if let Some(ChartSource::Table(table)) = source {
-            tables.push(table);
+fn formula_documents(formula: &str, linked: &mut Vec<Document>) {
+    let Ok(formula) = crate::Formula::parse(formula) else {
+        return;
+    };
+    for reference in formula.references() {
+        match reference.ids() {
+            [id, _] => {
+                linked.extend(BlockId::parse(id).map(Document::Table));
+                linked.extend(PageId::parse(id).map(Document::Page));
+            }
+            [page, _, _] => linked.extend(PageId::parse(page).map(Document::Page)),
+            _ => {}
         }
     }
-    tables
+}
+
+fn preview_links(
+    then: &AutoCommit,
+    linked: &mut Vec<Document>,
+    mut live: Option<&mut Vec<Document>>,
+) {
+    for view in Order::read(then).placed_views() {
+        if view.kind == BlockKind::Calculation {
+            for formula in crate::calculation::formulas(then, &view.block) {
+                formula_documents(&formula, linked);
+            }
+        }
+        let shown = live.as_deref_mut().unwrap_or(linked);
+        if view.joined.is_some() {
+            shown.extend(view.tables().iter().cloned().map(Document::Table));
+        }
+        if let Some(ChartSource::Table(table)) =
+            chart::stored(then, &view.block).and_then(|setup| setup.source)
+        {
+            shown.push(Document::Table(table));
+        }
+    }
 }
 
 fn heads_of(action: &Action, document: &Document) -> Option<Vec<ChangeHash>> {
@@ -725,15 +749,11 @@ impl<S: Store> Workspace<S> {
             self.heads_at(&documents, &action)?.into_iter().collect();
         let gone = self.gone_at(shown.as_deref())?;
         let hidden = self.hidden_blocks()?;
-        for table in shown.iter().flat_map(|then| shown_tables(then)) {
-            let table = Document::Table(table);
-            if !documents.contains(&table) {
-                documents.push(table);
-            }
-        }
+        let mut seen: HashSet<_> = documents.iter().cloned().collect();
         let mut saved: Vec<(Document, Vec<u8>)> = Vec::new();
         loop {
             let mut linked = Vec::new();
+            let mut live = Vec::new();
             for document in documents {
                 let doc = match self.doc(&document) {
                     Err(Error::NotFound) => continue,
@@ -743,15 +763,17 @@ impl<S: Store> Workspace<S> {
                     (_, Some(heads)) if model::has_all(doc, heads) => {
                         model::only_until(doc, heads)?
                     }
+                    (Document::Page(id), _) if id != page => continue,
                     (Document::Page(_), _) => return Err(Error::Purged),
                     _ => doc.fork(),
                 };
                 match &document {
-                    Document::Page(_) => {
+                    Document::Page(id) => {
                         comparison.mark(&document, &mut then)?;
                         let at = then.get_heads();
                         let hidden = lost_views(&then, &at, &gone);
                         hide(&mut then, hidden)?;
+                        preview_links(&then, &mut linked, (id == page).then_some(&mut live));
                     }
                     Document::Area(_) => {
                         for source in &purged {
@@ -766,23 +788,27 @@ impl<S: Store> Workspace<S> {
                         }
                     }
                     Document::Table(table) => {
-                        let targets = database::link_targets(&then, table);
-                        linked.extend(targets.into_iter().flatten());
+                        if let Some(schema) = database::read(&then, table)? {
+                            for field in schema.fields {
+                                linked.extend(field.link.map(Document::Table));
+                                if field.kind == FieldKind::Formula {
+                                    formula_documents(&field.formula, &mut linked);
+                                }
+                            }
+                        }
                     }
                     _ => {}
                 }
                 saved.push((document, then.save_nocompress()));
             }
-            documents = Vec::new();
-            for table in linked.into_iter().map(Document::Table) {
-                if !documents.contains(&table) && saved.iter().all(|(known, _)| *known != table) {
-                    documents.push(table);
-                }
-            }
-            if documents.is_empty() {
+            live.retain(|doc| seen.insert(doc.clone()));
+            linked.retain(|doc| seen.insert(doc.clone()));
+            if live.is_empty() && linked.is_empty() {
                 return Ok((saved, comparison.told().0));
             }
-            targets = self.heads_at(&documents, &action)?.into_iter().collect();
+            targets = self.heads_at(&linked, &action)?.into_iter().collect();
+            documents = live;
+            documents.extend(linked);
         }
     }
 }

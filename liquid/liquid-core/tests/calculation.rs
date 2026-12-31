@@ -536,3 +536,29 @@ fn a_chart_groups_csv_dates_in_order_and_releases_the_source_when_repointed() {
     assert!(w.chart(&page, &plot).unwrap().unwrap().points.is_empty());
     assert!(w.source_users(&source).unwrap().is_empty());
 }
+
+#[test]
+fn preview_calculations_read_tables_without_restoring_them() {
+    let (mut w, first, page, table, amount) = budget();
+    let r = Report::new(&mut w, &page);
+    let sum = format!("SUM({{{table}.{amount}}})");
+    r.set(&mut w, &r.first, line("Expenses", &sum, Plain));
+    let at = versions(&mut w, &page)[0].clone();
+    let expected = liquid_core::Value::Number(1284.5);
+    assert_eq!(r.read(&mut w).lines[0].value, expected);
+    let mut preview = w.preview(&page, &at).unwrap();
+    assert_eq!(r.read(&mut preview).lines[0].value, expected);
+    let total = Report::new(&mut w, &first);
+    total.set(
+        &mut w,
+        &total.first,
+        line("Total", &r.reference(&r.first), Plain),
+    );
+    let before = versions(&mut w, &first)[0].clone();
+    filled_row(&mut w, &table, &amount, Cell::Number(25.0));
+    r.set(&mut w, &r.first, line("Expenses", "0", Plain));
+    let mut earlier = w.preview(&first, &before).unwrap();
+    assert_eq!(total.read(&mut earlier).lines[0].value, expected);
+    w.restore(&owner(), &page, &at).unwrap();
+    assert_eq!(r.read(&mut w).lines[0].value.to_string(), "1309.5");
+}
