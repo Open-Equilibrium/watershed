@@ -9,6 +9,7 @@ import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'capabilities_kit.dart';
+import 'comments_kit.dart' show openComments;
 import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -51,6 +52,13 @@ void main() {
   );
 
   Matcher toggled(bool on) => isSemantics(hasToggledState: true, isToggled: on);
+
+  testWidgets('a capability opens its comments on demand', (tester) async {
+    await show(tester);
+    await tap(tester, inSidebar('budget-check'));
+    await openComments(tester);
+    expectOne(find.byKey(const Key('write comment')));
+  });
 
   testWidgets('a new MCP server is in no set until its popover puts it in '
       'one, and the set’s page follows', (tester) async {

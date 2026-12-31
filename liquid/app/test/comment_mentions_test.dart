@@ -76,6 +76,7 @@ class _Asking() extends CommentKit {
     await showTickets(tester, session: session);
     if (!away) await session.agents.load();
     await openRow(tester, 't1');
+    await openComments(tester);
   }
 
   Iterable<String> get startCalls => core.calls

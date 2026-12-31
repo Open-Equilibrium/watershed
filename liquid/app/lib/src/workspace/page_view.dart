@@ -78,7 +78,7 @@ class const WorkspacePage({
   final Map<String, int> shownElsewhere = const {},
   final List<HostAgent> agents = const [],
   final SessionState? sessions,
-  final Widget? header,
+  final Widget Function(Widget comments)? header,
   final Widget? meta,
   final Future<void> Function(String title)? rename,
   final Widget Function(PageViews views, BridgeView view)? conversation,
@@ -422,11 +422,13 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     }
   }
 
+  Widget get _commentsButton =>
+      CommentsButton(comments: _comments!, onPressed: _toComments);
+
   void _toComments() {
-    final comments = _comments;
-    if (comments == null) return;
-    comments.writing.requestFocus();
-    unawaited(_showWriting(comments));
+    final comments = _comments!;
+    comments.enter();
+    afterBuild(() => unawaited(_showWriting(comments)));
   }
 
   Future<void> _showWriting(PageComments comments) async {
@@ -786,18 +788,17 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       crossAxisAlignment: .stretch,
       children: [
         if (widget.closed)
-          ?widget.header
+          ?widget.header?.call(const SizedBox.shrink())
         else if (!widget.version)
           ValueListenableBuilder(
             valueListenable: _views.arranging,
             builder: (context, arranging, _) => arranging
                 ? ArrangeBar(views: _views, title: _title.controller.text)
-                : widget.header ??
+                : widget.header?.call(_commentsButton) ??
                       _Breadcrumb(
                         state: widget.state,
                         open: widget.open,
-                        comments: _comments!,
-                        onComments: _toComments,
+                        comments: _commentsButton,
                         onArrange: _views.startArranging,
                         outline: _views.outline,
                       ),
@@ -1124,10 +1125,17 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                 left: _contentStart,
                 right: WsMetrics.reviewMargin,
               ),
-              sliver: CommentsSliver(
-                comments: comments,
-                agents: widget.agents,
-                column: _column,
+              sliver: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                includeSemantics: false,
+                onFocusChange: comments.focusMoved,
+                onKeyEvent: comments.onKey,
+                child: CommentsSliver(
+                  comments: comments,
+                  agents: widget.agents,
+                  column: _column,
+                ),
               ),
             ),
           ],
@@ -1229,8 +1237,7 @@ class _RenderFloor(
 class const _Breadcrumb({
   required final WorkspaceState state,
   required final OpenPage open,
-  required final PageComments comments,
-  required final VoidCallback onComments,
+  required final Widget comments,
   required final VoidCallback onArrange,
   required final PageOutline outline,
 }) extends StatelessWidget {
@@ -1306,7 +1313,7 @@ class const _Breadcrumb({
                         ),
                       ),
                     ),
-                    if (!unsaved) ...[
+                    if (!unsaved)
                       MenuButton<VoidCallback>(
                         key: const Key('page menu'),
                         onOpen: outline.read.call,
@@ -1446,7 +1453,8 @@ class const _Breadcrumb({
                             ),
                         ],
                       ),
-                      CommentsButton(comments: comments, onPressed: onComments),
+                    comments,
+                    if (!unsaved) ...[
                       LiquidIconButton(
                         icon: LucideIcons.clock,
                         tooltip: 'Page history',

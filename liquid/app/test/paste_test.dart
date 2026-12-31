@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
+import 'comments_kit.dart' show openComments;
 import 'core_kit.dart';
 import 'focus_kit.dart' show chord, copied, undo;
 
@@ -234,6 +235,7 @@ void main() {
     tester,
   ) async {
     await copyMention(tester);
+    await openComments(tester);
     final field = find.descendant(
       of: find.byKey(const Key('write comment')),
       matching: find.byType(TextField),

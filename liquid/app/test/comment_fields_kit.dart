@@ -75,6 +75,7 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
     final kit = CommentKit();
     await kit.showTickets(tester);
     await kit.openRow(tester, 't1');
+    await openComments(tester);
     return (
       field: inside(_key('write comment'), find.byType(TextField)),
       sent: () => kit.commentsOn(kit.pageOf('t1')).map((made) => made.text),

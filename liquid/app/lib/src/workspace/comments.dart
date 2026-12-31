@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../agent/agents_section.dart' show agentFace;
 import '../comment_field.dart';
@@ -71,6 +72,49 @@ class PageComments(
   var _writes = 0;
   var _reads = 0;
   var _disposed = false;
+
+  var _entered = false;
+  var _focused = false;
+  var _pressed = false;
+
+  bool get visible =>
+      open > 0 ||
+      showsResolved ||
+      (closed ? resolved > 0 : _entered || _started);
+
+  bool get _started => state.commentDrafts.containsKey(_draft);
+  String get _draft => 'page $page';
+
+  void enter() {
+    _entered = true;
+    writing.requestFocus();
+    notifyListeners();
+  }
+
+  void attend({bool? focused, bool? pressed}) {
+    _focused = focused ?? _focused;
+    _pressed = pressed ?? _pressed;
+    final entered = writing.hasFocus || (_focused || _pressed) && _entered;
+    if (entered == _entered) return;
+    _entered = entered;
+    notifyListeners();
+  }
+
+  void focusMoved(bool focused) {
+    final app = WidgetsBinding.instance.lifecycleState ?? .resumed;
+    if (focused || app == .resumed) attend(focused: focused);
+  }
+
+  KeyEventResult onKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != .escape ||
+        !writing.hasFocus ||
+        _started) {
+      return .ignored;
+    }
+    writing.unfocus(disposition: .previouslyFocusedChild);
+    return .handled;
+  }
 
   bool get showsResolved => _showsResolved && resolved > 0;
   var _showsResolved = false;
@@ -250,9 +294,11 @@ class const CommentsButton({
         LiquidIconButton(
           key: const Key('go to comments'),
           icon: LucideIcons.messageCircle,
-          tooltip: 'Go to the comments',
-          semanticsLabel: comments.open == 0
+          tooltip: comments.visible
               ? 'Go to the comments'
+              : 'Open the comments',
+          semanticsLabel: comments.open == 0
+              ? null
               : 'Go to the comments, ${comments.open} open',
           onPressed: onPressed,
         ),
@@ -280,31 +326,29 @@ class const CommentsSliver({
     listenable: comments,
     builder: (context, _) {
       final shown = comments.shown;
-      if (comments.closed && comments.open + comments.resolved == 0) {
-        return const SliverToBoxAdapter();
-      }
       return SliverMainAxisGroup(
         slivers: [
           if (!comments.closed) _LinkedFrom(this),
-          SliverToBoxAdapter(
-            child: column(
-              _Heading(
-                key: comments.heading,
-                label: 'Comments',
-                count: comments.open,
-                counted: '${comments.open} open',
-                trailing: comments.resolved == 0
-                    ? null
-                    : GhostButton(
-                        key: const Key('resolved comments'),
-                        label: comments.showsResolved
-                            ? 'Hide resolved'
-                            : '${comments.resolved} resolved',
-                        onPressed: comments.toggleResolved,
-                      ),
+          if (comments.visible)
+            SliverToBoxAdapter(
+              child: column(
+                _Heading(
+                  key: comments.heading,
+                  label: 'Comments',
+                  count: comments.open,
+                  counted: '${comments.open} open',
+                  trailing: comments.resolved == 0
+                      ? null
+                      : GhostButton(
+                          key: const Key('resolved comments'),
+                          label: comments.showsResolved
+                              ? 'Hide resolved'
+                              : '${comments.resolved} resolved',
+                          onPressed: comments.toggleResolved,
+                        ),
+                ),
               ),
             ),
-          ),
           SliverList.builder(
             itemCount: shown.length,
             findChildIndexCallback: (key) {
@@ -358,13 +402,13 @@ class const CommentsSliver({
               );
             },
           ),
-          if (!comments.closed)
+          if (comments.visible && !comments.closed)
             SliverToBoxAdapter(
               child: column(
                 CommentBox(
                   key: const Key('write comment'),
                   state: comments.state,
-                  draft: 'page ${comments.page}',
+                  draft: comments._draft,
                   hint: 'Write a comment…',
                   send: 'Comment',
                   focusNode: comments.writing,
