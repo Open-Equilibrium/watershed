@@ -14,6 +14,7 @@ import 'src/workspace/workspaces.dart';
 import 'src/workspace/web/web_embeds.dart';
 import 'src/agent_hosts/agent_hosts.dart';
 import 'src/app.dart';
+import 'src/browser/linux_pages.dart';
 import 'src/app_locale.dart' show systemFormats;
 import 'src/appearance.dart';
 import 'src/diff/diff_settings.dart';
@@ -38,6 +39,7 @@ Future<void> main(List<String> args) async {
   if (Platform.isLinux) systemFormats = Platform.environment;
   if (args.contains(renderFlag)) return renderApp();
   LiquidBinding();
+  if (Platform.isLinux) LinuxPages.install();
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(

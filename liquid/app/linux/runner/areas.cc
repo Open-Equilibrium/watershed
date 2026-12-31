@@ -11,7 +11,7 @@ struct Area {
 struct Areas {
   GtkWidget *flutter, *events;
   GtkLayout* layout;
-  FlMethodChannel* channel;
+  FlMethodChannel *channel, *previews;
   Web* web;
   std::map<int64_t, Area> areas;
   guint color = 0;
@@ -80,7 +80,8 @@ struct Areas {
   void tell(const Event& e, Answer answer) {
     g_autoptr(FlValue) map = fl_value_new_map();
     fl_value_set_string_take(map, "id", fl_value_new_int(e.id));
-    if (!e.url.empty()) fl_value_set_string_take(map, "url", fl_value_new_string(e.url.c_str()));
+    if (e.what == "said" || !e.url.empty())
+      fl_value_set_string_take(map, "url", fl_value_new_string(e.url.c_str()));
     if (!e.file.empty()) fl_value_set_string_take(map, "file", fl_value_new_string(e.file.c_str()));
     if (!e.why.empty()) fl_value_set_string_take(map, "why", fl_value_new_string(e.why.c_str()));
     if (e.what == "may") {
@@ -95,8 +96,8 @@ struct Areas {
       auto value = response ? fl_method_response_get_result(response, nullptr) : nullptr;
       (*answer)(value && fl_value_get_type(value) == FL_VALUE_TYPE_BOOL && fl_value_get_bool(value));
     };
-    fl_method_channel_invoke_method(channel, e.what.c_str(), map, nullptr, answer ? reply : nullptr,
-                                    answer ? new Answer(answer) : nullptr);
+    fl_method_channel_invoke_method(e.id < 0 ? previews : channel, e.what.c_str(), map, nullptr,
+                                    answer ? reply : nullptr, answer ? new Answer(answer) : nullptr);
   }
 };
 
@@ -114,8 +115,7 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   auto args = fl_method_call_get_args(call);
   auto key = fl_value_lookup_string(args, "id");
   int64_t id = key ? fl_value_get_int(key) : 0;
-  if (method == "open" || method == "clear") {
-    auto store = fl_value_get_string(fl_value_lookup_string(args, "store"));
+  if (method == "open" || method == "clear" || method == "openSealed") {
     g_object_ref(call);
     Done done = [call, method](const char* error) {
       if (error)
@@ -124,6 +124,11 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
         fl_method_call_respond_success(call, nullptr, nullptr);
       g_object_unref(call);
     };
+    if (method == "openSealed")
+      return web->sealed(id, fl_value_get_bool(fl_value_lookup_string(args, "network")),
+                         fl_value_get_bool(fl_value_lookup_string(args, "scripts")),
+                         fl_value_get_string(fl_value_lookup_string(args, "channel")), done);
+    auto store = fl_value_get_string(fl_value_lookup_string(args, "store"));
     return method == "open" ? web->open(id, store, done) : web->clear(store, done);
   }
   if (method == "close") {
@@ -138,6 +143,35 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
                          fl_value_get_bool(fl_value_lookup_string(args, "covered"))};
       self->color = fl_value_get_int(fl_value_lookup_string(args, "color"));
       self->schedule();
+    } else if (id < 0) {
+      if (method == "pressed") {
+        g_autoptr(FlValue) answer = fl_value_new_bool(web->takePress(id));
+        fl_method_call_respond_success(call, answer, nullptr);
+        return;
+      }
+      if (method == "loadHtml")
+        web->loadHtml(id, fl_value_get_string(fl_value_lookup_string(args, "html")));
+      else if (method == "run") {
+        auto code = fl_value_get_string(fl_value_lookup_string(args, "code"));
+        if (fl_value_get_bool(fl_value_lookup_string(args, "result"))) {
+          g_object_ref(call);
+          return webkit_web_view_evaluate_javascript(
+              view, code, -1, nullptr, nullptr, nullptr,
+              [](GObject* object, GAsyncResult* result, gpointer data) {
+                auto call = FL_METHOD_CALL(data);
+                g_autoptr(JSCValue) value =
+                    webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(object), result, nullptr);
+                if (value && jsc_value_is_number(value)) {
+                  g_autoptr(FlValue) number = fl_value_new_float(jsc_value_to_double(value));
+                  fl_method_call_respond_success(call, number, nullptr);
+                } else
+                  fl_method_call_respond_error(call, "script", "No page height.", nullptr, nullptr);
+                g_object_unref(call);
+              },
+              call);
+        }
+        webkit_web_view_evaluate_javascript(view, code, -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+      }
     } else if (method == "load") {
       webkit_web_view_load_uri(view, fl_value_get_string(fl_value_lookup_string(args, "url")));
     } else if (method == "back")
@@ -203,6 +237,9 @@ GtkWidget* web_areas(FlView* view) {
   self->channel = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
                                         "liquid/web", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->channel, called, self, nullptr);
+  self->previews = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+                                         "liquid/pages", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->previews, called, self, nullptr);
   g_autofree char* path = g_file_read_link("/proc/self/exe", nullptr);
   g_autofree char* dir = g_path_get_dirname(path);
   g_autofree char* rules = g_build_filename(dir, "data/web.json", nullptr);
@@ -216,7 +253,9 @@ GtkWidget* web_areas(FlView* view) {
                      g_signal_handlers_disconnect_by_data(self->events, self);
                      g_signal_handlers_disconnect_by_data(self->layout, self);
                      fl_method_channel_set_method_call_handler(self->channel, nullptr, nullptr, nullptr);
+                     fl_method_channel_set_method_call_handler(self->previews, nullptr, nullptr, nullptr);
                      delete self->web;
+                     g_object_unref(self->previews);
                      g_object_unref(self->channel);
                      delete self;
                    }),

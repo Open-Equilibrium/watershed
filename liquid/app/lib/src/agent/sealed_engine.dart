@@ -117,7 +117,10 @@ class _WebKitEngine(
           },
           onWebResourceError: (error) {
             if (!_closed && error.errorType == .webContentProcessTerminated) {
-              onGone('');
+              onGone(switch (error.description) {
+                'wayland' || 'preview-too-large' => error.description,
+                _ => '',
+              });
             }
           },
         ),

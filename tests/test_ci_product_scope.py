@@ -21,7 +21,7 @@ CASES = (
                   "scripts/check-html-render.mjs scripts/design_tokens.py scripts/module_boundaries.py scripts/module_cycles.txt scripts/mac_check.py scripts/native_test_failures.py .github/dependabot.yml"),
     ({"tooling", "flutter"}, "liquid/app/test/main_test.dart liquid/app/benchmarks/chat_scroll.dart liquid/app/linux/runner/main.cc scripts/package_liquid_deb.py scripts/logo-icons.mjs"),
     ({"tooling", "macos_app"}, "liquid/app/macos/Runner/AppDelegate.swift tests/test_macos_app_worker.py scripts/check_release_bundle.py"),
-    ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart"),
+    ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart liquid/viewers.lock scripts/install-viewers.mjs"),
     ({"tooling", "installer"}, "meta-harness/install.sh tests/test_meta_harness_install.py"),
     ({"tooling", "installer", "rust", "meta_harness"}, "scripts/package-meta-harness.mjs scripts/package_meta_harness.py"),
     (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge-library/rust-toolchain.toml"),

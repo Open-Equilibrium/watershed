@@ -36,14 +36,16 @@ add_executable(${BINARY_NAME}
   "runner/spelling.cc"
   "runner/spelling_channel.cc"
   "runner/web.cc"
+  "runner/selection.cc"
   "runner/areas.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 apply_standard_settings(${BINARY_NAME})
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_17)
-target_link_options(${BINARY_NAME} PRIVATE "-Wl,--export-dynamic-symbol=liquid_web_hold")
+target_link_options(${BINARY_NAME} PRIVATE "-Wl,--export-dynamic-symbol=liquid_web_hold"
+  "-Wl,--export-dynamic-symbol=gtk_clipboard_set_with_data" "-Wl,--export-dynamic-symbol=gtk_clipboard_clear")
 target_compile_definitions(${BINARY_NAME} PRIVATE APPLICATION_ID="${APPLICATION_ID}")
-target_link_libraries(${BINARY_NAME} PRIVATE flutter PkgConfig::GTK PkgConfig::WEBKIT PkgConfig::ENCHANT)
+target_link_libraries(${BINARY_NAME} PRIVATE flutter PkgConfig::GTK PkgConfig::WEBKIT PkgConfig::ENCHANT ${CMAKE_DL_LIBS})
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 add_dependencies(${BINARY_NAME} flutter_assemble)
 pkg_check_modules(EPOXY REQUIRED IMPORTED_TARGET epoxy)
@@ -52,6 +54,10 @@ set_target_properties(${BINARY_NAME} PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/intermediates_do_not_run")
 
 get_filename_component(REPOSITORY "${CMAKE_SOURCE_DIR}/../../.." ABSOLUTE)
+add_custom_target(viewers ALL
+  COMMAND sha256sum --check --status engine/installed.txt
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../assets/office")
+add_dependencies(flutter_assemble viewers)
 add_custom_target(liq ALL
   COMMAND cargo build --release --locked -p liquid-cli --bin liq --target-dir "${REPOSITORY}/target"
   COMMAND cargo build --release --locked -p liquid-app-runtime --bin liquid-app-worker

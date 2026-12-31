@@ -196,6 +196,9 @@ class DiagramPage() {
         case {'gone': 'preview-too-large'}:
           close();
           return tooLarge;
+        case {'gone': 'wayland'}:
+          close();
+          return UndrawnDiagram(waylandRequired);
         case {'gone': _}:
           close();
           return _failed;

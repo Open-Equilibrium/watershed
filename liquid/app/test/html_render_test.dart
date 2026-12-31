@@ -9,6 +9,8 @@ import 'package:liquid/src/agent/notebook_html_webkit.dart';
 import 'package:liquid/src/agent/sealed_navigation.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart'
+    show PlatformWebViewController;
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'focus_kit.dart';
@@ -32,9 +34,14 @@ class _WebKitPage() implements WebKitWebViewController {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Unknown() implements PlatformWebViewController {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _LoadedPage() implements WebViewController {
   @override
-  final platform = _WebKitPage();
+  PlatformWebViewController platform = _WebKitPage();
   String? html;
   final gate = Completer<void>();
 
@@ -70,6 +77,10 @@ void main() {
         zoom: 1,
         onHeight: (_) {},
       );
+      final unknown = _LoadedPage()..platform = _Unknown();
+      await expectLater(loadRenderedPage(unknown, page), throwsStateError);
+      expect(unknown.html, isNull);
+
       final loaded = _LoadedPage();
       messenger.setMockMethodCallHandler(channel, (call) async {
         expect(call.method, 'encrypt');

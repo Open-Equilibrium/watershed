@@ -5,8 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../theme/glass.dart';
-import '../../theme/theme.dart';
+import 'theme/glass.dart';
+import 'theme/theme.dart';
 
 const _channel = MethodChannel('liquid/web');
 final _runner = DynamicLibrary.process();
