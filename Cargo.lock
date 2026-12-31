@@ -1790,6 +1790,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "liquid-bridge-library"
+version = "0.0.0"
+dependencies = [
+ "liquid_bridge",
+]
+
+[[package]]
 name = "liquid-channel"
 version = "0.0.0"
 dependencies = [

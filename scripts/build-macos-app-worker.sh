@@ -37,6 +37,10 @@ ship() {
     else
         lipo -create "$@" -output "$target"
     fi
+    if [ "${CONFIGURATION:-Release}" != Debug ]; then
+        xcrun dsymutil "$target" -o "$DWARF_DSYM_FOLDER_PATH/$binary.dSYM"
+        xcrun strip -x -S "$target"
+    fi
 
     if [ "${CODE_SIGNING_ALLOWED:-YES}" = YES ]; then
         identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"

@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 
 const DAY = 24 * 60 * 60 * 1000;
 const CHECKS = /^\.github\/workflows\/|^scripts\/(ci-main|ci-product-scope|gate)\.mjs$/;
+const ONLY_RELEASED = /^liquid\/app\/(hook|macos\/Runner(\.xcodeproj|\/Configs))\/|^liquid\/app\/macos\/Runner\/[^/]+\.(entitlements|plist)$|^scripts\/build-macos-app-worker\.sh$/;
 const shards = (name, total) => Array.from({ length: total }, (_, i) => `${name} (ubuntu-24.04, ${i + 1}/${total})`);
 const GROUPS = {
-  tooling: { scopes: ["tooling"], jobs: ["Checks"], caches: [] },
+  tooling: { scopes: ["tooling"], jobs: ["Checks"], caches: ["target-v2-checks-Linux"] },
   linux_rust: { scopes: ["rust"], jobs: [...shards("Tests", 3), "Rust coverage"], caches: ["target-v2-test-Linux"] },
   linux_flutter: { scopes: ["flutter"], jobs: [...shards("Liquid", 4), "Liquid coverage", "Liquid checks"],
     caches: ["target-v2-liquid-Linux", "target-v2-liquid-checks-Linux", "native-v3-Linux"] },
@@ -115,11 +116,14 @@ export function reuse({ event, paths, selected, rust, native, now = Date.now(), 
       console.error(`Running macos_rust in full: ${error.message}`);
     }
   }
+  if (push && paths.some(path => ONLY_RELEASED.test(path)) && proven.delete("macos_liquid")) {
+    console.error("Running macos_liquid: a pull request does not build the released app");
+  }
   const pending = { ...selected };
   try {
     const saved = push && proven.size ? complete(get("actions/caches?ref=refs/heads/main&per_page=100"), "actions_caches") : [];
     for (const name of proven) {
-      const missing = push && GROUPS[name].caches.some(key => !hit(saved, `${key}-${key.startsWith("native-") ? native : rust}`));
+      const missing = push && (name !== "tooling" || selected.linux_rust) && GROUPS[name].caches.some(key => !hit(saved, `${key}-${key.startsWith("native-") ? native : rust}`));
       if (missing) console.error(`Running ${name} to write its cache`);
       else pending[name] = false;
     }

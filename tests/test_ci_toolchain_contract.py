@@ -94,6 +94,12 @@ GATES = {
     "Run the Liquid macOS app tests": ("macos-liquid", MAC_APP,
                                        "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' "
                                        "-resultBundlePath build/macos-tests.xcresult LIQUID_TEST_IDENTITY=.tests"),
+    "Build the Liquid macOS app as released": ("macos-liquid", "github.event_name == 'push'",
+                                               "rm ~/.cargo/config.toml\nflutter build macos --release"),
+    "Check the Liquid macOS app as released": ("macos-liquid", "github.event_name == 'push'", "node scripts/run-python.mjs "
+                                               "scripts/check_release_bundle.py liquid/app/build/macos/Build/Products/Release/Liquid.app"),
+    "Start the Liquid macOS app as released": ("macos-liquid", "github.event_name == 'push'", "sh liquid/app/macos/RunnerTests/start.sh "
+                                               "liquid/app/build/macos/Build/Products/Release/Liquid.app"),
     "Say why the Liquid macOS app tests failed": ("macos-liquid", "failure()", "node scripts/run-python.mjs scripts/native_test_failures.py "
                                                   "liquid/app/build/macos-tests.xcresult"),
     "Start the Liquid macOS app": ("macos-liquid", MAC_APP, "sh liquid/app/macos/RunnerTests/start.sh "
@@ -192,7 +198,7 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertIn("engines.node", step_run(workflow, "Select minimum Node"))
         self.assertIn("packageManager", step_run(workflow, "Enable Corepack"))
         toolchains = []
-        for path in ("rust-toolchain.toml", "liquid/liquid-bridge/rust-toolchain.toml"):
+        for path in ("rust-toolchain.toml", "liquid/liquid-bridge-library/rust-toolchain.toml"):
             with (ROOT / path).open("rb") as file:
                 toolchains.append({k: v for k, v in tomllib.load(file)["toolchain"].items() if k != "targets"})
         self.assertEqual(toolchains[0], toolchains[1])
@@ -202,18 +208,22 @@ class CiWorkflowContractTest(unittest.TestCase):
         workflow = workflow_text()
         scope = step_lines(workflow, "Classify changes")
         self.assertIn("github.event_name == 'push'", field(scope, "GH_TOKEN"))
+        self.assertEqual(field(scope, "RUST_HASH"), "${{ steps.rust-key.outputs.key }}")
+        self.assertIn("      rust_key: ${{ steps.rust-key.outputs.key }}", jobs(workflow)["scope"])
+        self.assertIn("node scripts/run-python.mjs scripts/rust_build_key.py", step_run(workflow, "Key the builds of foreign crates"))
         for job in ("liquid", "macos-liquid"):
             steps = list(all_steps(workflow)[job])
             self.assertLess(steps.index("Restore Rust build"), steps.index("Install pinned Zig and Ghostty source"))
         for restore, save, inputs in (
-            ("Restore Rust build", "Save Rust build", ("rust-toolchain.toml", "**/Cargo.lock")),
+            ("Restore Rust build", "Save Rust build", ("needs.scope.outputs.rust_key",)),
             ("Restore native builds", "Save native builds",
              ("env.ZIG_VERSION", "env.GHOSTTY_COMMIT", "liquid/app/pubspec.yaml", "liquid/app/pubspec.lock")),
         ):
             with self.subTest(cache=restore):
                 key, id_ = (field(step_lines(workflow, restore), name) for name in ("key", "id"))
                 self.assertTrue(all(value in key for value in inputs), key)
-                self.assertTrue(key.endswith(field(scope, "RUST_HASH" if id_ == "target" else "NATIVE_HASH")))
+                if id_ == "native":
+                    self.assertTrue(key.endswith(field(scope, "NATIVE_HASH")))
                 self.assertEqual(field(step_lines(workflow, save), "if"),
                                  f"{FIRST_ON_MAIN} && steps.{id_}.outputs.cache-hit != 'true'")
                 self.assertEqual(field(step_lines(workflow, save), "key"), f"${{{{ steps.{id_}.outputs.cache-primary-key }}}}")
