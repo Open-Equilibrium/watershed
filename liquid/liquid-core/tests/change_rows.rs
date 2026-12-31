@@ -30,10 +30,6 @@ struct Plans {
     automation: Option<AutomationId>,
 }
 
-fn first_field(w: &mut Workspace, table: &BlockId) -> FieldId {
-    w.database(table).unwrap().unwrap().fields[0].id.clone()
-}
-
 fn links(rows: &[&RowId]) -> Cell {
     Links(rows.iter().map(|row| (*row).clone()).collect())
 }

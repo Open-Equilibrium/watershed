@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use liquid_core::{
-    ActionId, BlockId, Cell, Document, Error, FieldId, FieldKind, Mutation, PageId, RowId,
-    SectionEdit, TextMark,
+    ActionId, BlockId, Cell, Document, Error, FieldId, FieldKind, Mutation, Operation, PageId,
+    RowId, SectionEdit, TextMark,
 };
 
 use super::undo::{Steps, seeds};
@@ -349,7 +349,7 @@ impl Walk {
             }
             self.workspace.undo(&owner()).unwrap().unwrap();
             let undo = self.workspace.history(None, 1).unwrap().remove(0);
-            let liquid_core::Operation::Revert { reverted, .. } = undo.operation else {
+            let Operation::Revert { reverted, .. } = undo.operation else {
                 panic!("an undo")
             };
             let mut known = self.entries.iter();
@@ -374,6 +374,37 @@ impl Walk {
         }
     }
 
+    fn counting(&mut self, table: &str) -> Slots {
+        let mut undone: HashSet<ActionId> = HashSet::new();
+        for action in self.workspace.history(None, usize::MAX).unwrap() {
+            if let Operation::Revert { reverted, .. } = action.operation
+                && !undone.contains(&action.id)
+            {
+                undone.extend(reverted);
+            }
+        }
+        let mut left = self.entries[0].before[table].slots.clone();
+        for entry in self
+            .entries
+            .iter()
+            .filter(|entry| !undone.contains(&entry.id))
+        {
+            let [before, after] = [&entry.before, &entry.after].map(|held| &held[table].slots);
+            let keys = before.keys().chain(after.keys());
+            for key in keys.filter(|key| key.split(' ').count() == 2) {
+                let (row, field) = key.split_once(' ').unwrap();
+                let sets = entry.told.starts_with("SetCell")
+                    && [row, field].iter().all(|id| entry.told.contains(id));
+                let restores = entry.told.starts_with("restore");
+                if sets || restores && before.get(key) != after.get(key) {
+                    left.remove(key);
+                    left.extend(after.get(key).map(|value| (key.clone(), value.clone())));
+                }
+            }
+        }
+        left
+    }
+
     fn revert(&mut self) {
         let open: Vec<usize> = (0..self.entries.len())
             .filter(|at| self.entries[*at].open)
@@ -393,7 +424,7 @@ impl Walk {
         let before = (self.shown(), self.exact());
         let told = format!("revert {group:?}");
         let table = key(&Document::Table(self.table.clone()));
-        let wanted = Wanted::of(&self.entries, &group, &before.0, (&table, &self.rows));
+        let mut wanted = Wanted::of(&self.entries, &group, &before.0, (&table, &self.rows));
         let reverted = self.workspace.revert(&owner(), &ids);
         if let Err(error) = &reverted {
             let all = self.told();
@@ -438,6 +469,7 @@ impl Walk {
         }
         self.enter(told.clone(), before.clone(), held);
         let now = self.shown();
+        wanted.counts = self.counting(&table);
         wanted.met(
             &now,
             &before.0,
@@ -460,6 +492,7 @@ impl Walk {
 
 struct Wanted {
     ways: Vec<Held>,
+    counts: Slots,
     later: HashSet<char>,
     passing: HashSet<char>,
     left: Vec<BTreeSet<String>>,
@@ -480,6 +513,7 @@ impl Wanted {
     ) -> Self {
         let mut wanted = Self {
             ways: vec![now.clone(); 6],
+            counts: BTreeMap::new(),
             later: HashSet::new(),
             passing: HashSet::new(),
             left: vec![BTreeSet::new(); 6],
@@ -714,6 +748,7 @@ impl Wanted {
                 let mut met =
                     met.map(|met| met == value || link && met.is_some() == value.is_some());
                 let met = met.any(|met| met);
+                let met = met || !link && self.counts.get(key) == value;
                 assert!(met || self.hides(key), "{key} is {value:?}: {told}");
             }
         }

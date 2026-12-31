@@ -8,7 +8,7 @@ use automerge::{
     ValueRef,
 };
 
-use crate::{CopiedRun, Document, Error, inverse_shown, marks};
+use crate::{CopiedRun, Document, Error, marks};
 
 pub(crate) type Heads<'a> = Option<&'a [ChangeHash]>;
 
@@ -115,11 +115,7 @@ impl Units {
 pub(crate) fn fields(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Vec<(String, Held)> {
     let read = range(doc, map, heads).map(|item| {
         let id = item.id();
-        let several = (item.conflict)
-            .then(|| inverse_shown::shown_in(doc, map, &item.key, heads))
-            .flatten();
-        let held = several.unwrap_or_else(|| Held::of(item.value, || id));
-        (item.key.to_string(), held)
+        (item.key.to_string(), Held::of(item.value, || id))
     });
     read.collect()
 }
@@ -345,6 +341,11 @@ type Unread = HashMap<ChangeHash, Vec<ObjId>>;
 pub(crate) struct Open([Unread; 2]);
 
 impl Open {
+    pub(crate) fn until(unread: Vec<ChangeHash>) -> Self {
+        let unread = unread.into_iter().map(|made| (made, Vec::new()));
+        Self([unread.collect(), [(ChangeHash([0; 32]), Vec::new())].into()])
+    }
+
     fn of(
         doc: &AutoCommit,
         copies: &Copies,

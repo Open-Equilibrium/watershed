@@ -84,6 +84,7 @@ mod import_plan;
 mod import_reading;
 mod import_write;
 mod inverse;
+mod inverse_cells;
 mod inverse_moment;
 mod inverse_sequence;
 mod inverse_shown;

@@ -350,20 +350,39 @@ fn values_that_a_field_no_longer_shows_after_its_kind_returned_are_named() {
     desk.person(desk.set(1, &state, Cell::Options(both.to_vec())));
     let told = went(&mut desk, &[several]);
     assert_eq!(told, ["Set “State” on 1 row in “Tasks”"]);
+    let (added, third) = desk.add_option(&state, "C");
+    desk.person(desk.set(0, &state, Cell::Select(third.clone())));
+    let told = went(&mut desk, &[added]);
+    assert_eq!(told, ["Set “State” on 1 row in “Tasks”"]);
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(desk.cells(&state)[0], Cell::Select(third));
 }
 
 #[test]
 fn work_that_the_agent_wrote_over_before_both_went_is_named() {
     let mut desk = Desk::new();
-    let (added, effort) = desk.add_field("Effort", FieldKind::Number);
-    desk.person(desk.set(1, &effort, Cell::Number(5.)));
-    let (over, _) = desk.act(desk.set(1, &effort, Cell::Number(7.)));
-    let told = went(&mut desk, std::slice::from_ref(&over));
-    assert_eq!(told, [""; 0]);
-    assert_eq!(desk.cells(&effort)[1], Cell::Number(5.));
-    desk.w.undo(&owner()).unwrap().unwrap();
-    let told = went(&mut desk, &[over, added]);
-    assert_eq!(told, ["Set “Effort” on 1 row in “Tasks”"]);
+    for kind in [FieldKind::Number, FieldKind::Select] {
+        let (added, effort) = desk.add_field("Effort", kind);
+        let [first, second] = ["5", "7"].map(|name| match kind {
+            FieldKind::Number => Cell::Number(name.parse().unwrap()),
+            _ => Cell::Select(option(&mut desk.w, &desk.table.clone(), &effort, name)),
+        });
+        let (early, _) = desk.act(desk.set(0, &effort, second.clone()));
+        desk.person(desk.set(1, &effort, first.clone()));
+        let (over, _) = desk.act(desk.set(1, &effort, second.clone()));
+        for both in [&[over.clone()][..], &[over.clone(), early.clone()]] {
+            assert_eq!(went(&mut desk, both), [""; 0]);
+            assert_eq!(desk.cells(&effort)[1], first);
+            desk.w.undo(&owner()).unwrap().unwrap();
+        }
+        let told = went(&mut desk, &[over, early, added]);
+        assert!(
+            told.contains(&"Set “Effort” on 1 row in “Tasks”".into()),
+            "{told:?}"
+        );
+        desk.w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(desk.cells(&effort)[1], second);
+    }
 
     let (made, notes) = agents_page(&mut desk);
     let add = new_section(&notes, "Hotels");

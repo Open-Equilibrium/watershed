@@ -511,7 +511,7 @@ fn text_from_outside_names_no_new_option() {
 }
 
 #[test]
-fn overwritten_text_from_outside_returns_with_its_mark_once_its_run_was_reverted_elsewhere() {
+fn overwritten_text_from_outside_stays_away_once_its_run_was_reverted_elsewhere() {
     let mut d = Desk::new(true, false);
     let own = d.own("own");
     let from = d.stranger("Guest");
@@ -523,6 +523,21 @@ fn overwritten_text_from_outside_returns_with_its_mark_once_its_run_was_reverted
     receive(&mut d.w, &mut other.w, &table);
     d.w.undo(&owner()).unwrap();
     let table = d.table.clone();
+    assert_eq!(d.marked(&table), [(false, false), (true, true)]);
+}
+
+#[test]
+fn a_restored_version_marks_its_text_from_outside_itself() {
+    let mut d = Desk::new(true, false);
+    let own = d.own("own");
+    let from = d.stranger("Guest");
+    let run = d.spread(&from).unwrap();
+    let mut other = d.other_device();
+    d.write(&own, "mine");
+    d.w.restore(&owner(), &d.page, &run).unwrap();
+    other.w.revert(&owner(), &[run]).unwrap();
+    let table = d.table.clone();
+    receive(&mut d.w, &mut other.w, &Document::Table(table.clone()));
     assert_eq!(d.marked(&table), [(true, true), (true, true)]);
 }
 

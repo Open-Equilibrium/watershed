@@ -256,9 +256,9 @@ fn undo_passes_over_what_already_is_as_it_was() {
     set_cell(&mut w, &costs, &hotel, &name, hut);
     let mutation = cell_change(&costs, &hotel, &name, tent.clone());
     apply_as(&mut w, &scribe, mutation).unwrap();
+    assert_eq!(shown(&mut w, &costs), [[(name.clone(), tent.clone())]]);
+    assert_eq!(w.undo(&owner()), Err(Error::Conflict));
     assert_eq!(shown(&mut w, &costs), [[(name, tent)]]);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(shown(&mut w, &costs), [Vec::new()]);
 }
 
 const HABITS: &str = r#"import { app, table, text } from "liquid:app";

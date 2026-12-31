@@ -15,11 +15,12 @@ use crate::joined::{RANKS, own_column, own_value};
 use crate::link_index::LINKS;
 use crate::model::{BLOCK, BLOCKS, DELETED, PARENT, SORT, TEXT, VIEWS};
 use crate::proposal::PROPOSALS;
-use crate::review_stand::{Path, cell_of, is_aside, read, value_in};
+use crate::review_stand::{Path, cell_of, entries_at, is_aside, read, value_in};
 use crate::review_text::excerpt;
 use crate::revision::Known;
 use crate::revision_changes::{Reading, written_by, written_paths};
 use crate::revision_hidden::{Spot, by, spot};
+use crate::revision_undo::{reverted_by, undone_by};
 use crate::row_page::id_of;
 use crate::section::{TextMark, VALUE};
 use crate::section_value::REGISTRY;
@@ -233,6 +234,8 @@ struct Wrote {
 
 struct Search<'a> {
     reverted: HashSet<&'a ActionId>,
+    undone: HashSet<&'a ActionId>,
+    taken: &'a [Action],
     later: &'a [Action],
     wrote: HashMap<Document, HashMap<ActorId, BTreeMap<u64, Wrote>>>,
     copies: HashMap<Document, Copies>,
@@ -298,6 +301,7 @@ impl Search<'_> {
                 id: by, operation, ..
             } = &self.later[action];
             let is_reverted = self.reverted.contains(by);
+            let is_undone = !is_reverted && self.undone.contains(by);
             let (undone, stands) = match operation {
                 _ if is_reverted => (vec![hash], None),
                 Operation::Revert { reverted, .. } => {
@@ -305,8 +309,12 @@ impl Search<'_> {
                     let undone = wrote.filter(|one| reverted.contains(&self.later[one.action].id));
                     (undone.map(|undone| undone.hash).collect(), Some([hash]))
                 }
+                _ if is_undone => (vec![hash], Some([hash])),
                 _ => return self.blame(action, document, None),
             };
+            if is_reverted {
+                self.loses_beside(doc, document, (path, &hash));
+            }
             let stands = stands.as_ref().map(|stands| &stands[..]);
             let stands = value_in(doc, path, stands).map(|(value, _)| value);
             let is_gone = path.iter().any(|key| holds(key, &self.gone));
@@ -319,8 +327,38 @@ impl Search<'_> {
             });
             id = match older {
                 Some(older) => older,
+                None if is_undone => {
+                    let changes = self.taken.iter().flat_map(|action| &action.changes);
+                    let mut changes = changes.filter(|(on, _)| on == document);
+                    let is_equal_reverted = changes.any(|(_, hash)| {
+                        let wrote = value_in(doc, path, Some(std::slice::from_ref(hash)));
+                        wrote.map(|(value, _)| value) == stands
+                    });
+                    let stood = value_in(doc, path, self.heads(document));
+                    let is_shown = stood.map(|(value, _)| value) == stands;
+                    if is_shown && !is_equal_reverted {
+                        self.blame(action, document, None);
+                    }
+                    return;
+                }
                 None => return self.missed |= !is_reverted && is_told(document, path),
             };
+        }
+    }
+
+    fn loses_beside(
+        &mut self,
+        doc: &mut AutoCommit,
+        document: &Document,
+        (path, by): (&Path, &ChangeHash),
+    ) {
+        let before = doc.get_change_meta_by_hash(by).map(|change| change.deps);
+        for (beside, id) in entries_at(doc, path, &before.unwrap_or_default()) {
+            let stands = |heads| value_in(doc, &beside, heads).is_some();
+            let is_gone = beside.iter().any(|key| holds(key, &self.gone));
+            if !stands(Some(std::slice::from_ref(by))) && (is_gone || !stands(None)) {
+                self.loses(doc, document, (&beside, &id));
+            }
         }
     }
 
@@ -552,6 +590,8 @@ impl<S: Store> Workspace<S> {
         }
         Ok(Search {
             reverted: reverted.iter().map(|action| &action.id).collect(),
+            taken: reverted,
+            undone: undone_by(later.iter().filter_map(reverted_by)),
             later,
             wrote,
             copies,

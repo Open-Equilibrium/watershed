@@ -9,6 +9,7 @@ use crate::revision_hidden::by;
 use crate::revision_undo::left_standing;
 use crate::row_move::{Moved, RowAt, moved_key, moved_row};
 use crate::store::Store;
+use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, FieldId, Mutation, Operation, RowId,
@@ -166,7 +167,7 @@ impl<S: Store> Workspace<S> {
                 {
                     let at = (table.clone(), RowId::stored(row));
                     if rows.contains(&at) {
-                        found.push((at, FieldId::stored(field)));
+                        found.push((at, FieldId::stored(field_of(field))));
                     }
                 }
             }

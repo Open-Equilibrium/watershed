@@ -3,9 +3,10 @@ use std::collections::HashMap;
 use automerge::{ActorId, AutoCommit, ChangeHash, ObjId, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::ai_mark::beside_cell;
-use crate::database::{CELLS, ROWS};
+use crate::database::{CELLS, ROWS, shape};
 use crate::patch::is_mark_key;
-use crate::values::field_of;
+use crate::values::{field_of, ids};
+use crate::{BlockId, FieldId, FieldKind};
 
 pub(crate) type Path = Vec<String>;
 
@@ -55,6 +56,21 @@ pub(crate) fn value_in(doc: &AutoCommit, path: &[String], heads: Heads) -> Optio
         found = read(doc, &found.1, key.as_str(), heads)?;
     }
     Some(found)
+}
+
+pub(crate) fn entries_at(
+    doc: &AutoCommit,
+    path: &[String],
+    heads: &[ChangeHash],
+) -> Vec<(Path, ObjId)> {
+    let Some((_, field)) = cell_of(path) else {
+        return Vec::new();
+    };
+    let within = format!("{field}/")..format!("{field}0");
+    let cells = value_in(doc, &path[..CELL], Some(heads)).into_iter();
+    let items = cells.flat_map(|(_, cells)| doc.map_range_at(cells, within.clone(), heads));
+    let entries = items.map(|item| (of_cell(path, &item.key), item.id()));
+    entries.collect()
 }
 
 pub(crate) struct Order {
@@ -128,6 +144,19 @@ pub(crate) fn is_shown_over(
     one: &ChangeHash,
     other: &ChangeHash,
 ) -> bool {
+    if let Some((_, field)) = cell_of(path)
+        && let Ok(shape) = shape(doc, &BlockId::stored(&path[1]), &FieldId::stored(field))
+        && shape.kind == FieldKind::Select
+        && !shape.several
+    {
+        let held = |heads: &[ChangeHash]| -> Vec<String> {
+            let entries = entries_at(doc, path, heads).into_iter();
+            let ids = entries.filter_map(|(path, _)| Some(path[CELL].split_once('/')?.1.into()));
+            ids.collect()
+        };
+        let (own, shown) = (held(&[*one]), shape.cell(held(&[*one, *other])));
+        return ids(&shown).iter().any(|id| own.iter().any(|own| own == id));
+    }
     let last = doc.get_change_meta_by_hash(one).map(|by| by.max_op);
     let first = doc.get_change_meta_by_hash(other).map(|by| by.start_op);
     if first.is_none() || first > last {
