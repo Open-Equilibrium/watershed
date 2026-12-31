@@ -104,6 +104,8 @@ class AssignedRow {
           others == other.others;
 }
 
+enum CalloutKind { note, tip, important, warning, caution }
+
 class CapabilityFolder {
   final String id;
   final FolderKind kind;
@@ -300,6 +302,8 @@ class LineSetup {
 }
 
 enum LineStyle { plain, heading, subtotal, total }
+
+enum LinkKind { field, page, row, comment }
 
 class LinkedAgentHost {
   final String id;

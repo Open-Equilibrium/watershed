@@ -2,7 +2,7 @@ use liquid_app_runtime::SentTree;
 use liquid_core::{
     Actor, AgentGrant, AgentProfileId, AppDraft, AppFontFamily, AppSummary, AppVersion, Applied,
     Area, BlockKind, ChangeKind, Created, Dependent, DiffLine, DraftChange, FieldLoss, GrantState,
-    IdOffer, Loss, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, View,
+    Heading, IdOffer, Loss, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, View,
 };
 
 use super::{Mirror, mirrors, same_kinds};
@@ -12,9 +12,9 @@ use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppDraft, BridgeAppFile, BridgeAppFonts, BridgeAppVersion,
     BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
-    BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState, BridgeIdOffer,
-    BridgeLoss, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle,
-    BridgeView,
+    BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState, BridgeHeading,
+    BridgeIdOffer, BridgeLoss, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable,
+    BridgeTextStyle, BridgeView,
 };
 use crate::convert::int;
 use crate::subscriptions::ViewOutcome;
@@ -37,7 +37,7 @@ fn count(lines: &[DiffLine], changed: fn(&DiffLine) -> bool) -> i64 {
 
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
-    (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
+    (page: PageEntry) -> BridgePage { id, parent, title, icon, spelling, template, protected }
     (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {
@@ -85,6 +85,7 @@ mirrors! {
     }
     (loss: Loss) -> BridgeLoss { mark, fields }
     (field: FieldLoss) -> BridgeFieldLoss { table, name, kind, links, formula, rows, shown }
+    (heading: Heading) -> BridgeHeading { view, index, paragraph, line, level, text }
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
     (place: RowPlace) -> BridgeRowPage {
         moved_to: place.moved_to.map(|(table, _)| table.to_string()),

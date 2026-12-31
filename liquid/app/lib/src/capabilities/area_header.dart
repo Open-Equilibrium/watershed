@@ -38,8 +38,9 @@ class const AreaHeader({
   factory AreaHeader.item(
     BuildContext context,
     CapabilitiesState caps,
-    CapabilityItem item,
-  ) => AreaHeader(
+    CapabilityItem item, [
+    Widget? comments,
+  ]) => AreaHeader(
     caps: caps,
     crumbs: crumbsOf(item),
     ask: !item.ours
@@ -48,7 +49,11 @@ class const AreaHeader({
         ? '[${item.name}]($pageLink${item.id}) '
         : '`${item.name}` ',
     menu: itemMenu(context, caps, item),
-    slot: item.page || !item.ours ? null : caps.seams.checkSlot(item.id),
+    slot: item.page
+        ? comments
+        : item.ours
+        ? caps.seams.checkSlot(item.id)
+        : null,
   );
 
   @override

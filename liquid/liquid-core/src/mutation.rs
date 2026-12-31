@@ -418,6 +418,7 @@ mutations! {
         RenamePage {
             title: String,
         }
+        SetPageSpelling { language: Option<String>, }
         SetPageIcon {
             icon: String,
         }
@@ -634,6 +635,8 @@ mutations! {
             id: Option<ViewId>,
         }
         PasteMarkdown {
+            #[serde(default)]
+            ours: bool,
             at: usize,
             delete: usize,
             text: String,
@@ -1207,6 +1210,7 @@ impl Mutation {
                 delete,
                 ..
             } => Self::PasteMarkdown {
+                ours: false,
                 page,
                 view,
                 at,
@@ -1328,6 +1332,7 @@ pub enum Changed {
     Views(PageId),
     Block(PageId, BlockId),
     Comments(PageId, Option<BlockId>),
+    LinkedFrom(PageId),
     Tables,
     Apps,
     Table(BlockId),

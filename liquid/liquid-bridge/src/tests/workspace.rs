@@ -1,12 +1,14 @@
 use std::path::PathBuf;
 
-use liquid_core::{TextStyle, Tile};
+use liquid_core::{CalloutKind, TextStyle, Tile};
 
 use super::opening::Memory;
 use super::space::{Space, mutation as change, query as asked};
 use crate::api::database::BridgeLayout;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::section::{BridgeMark, BridgeMarkKind, BridgeSectionEdit, BridgeSectionEditKind};
+use crate::api::section::{
+    BridgeCallout, BridgeMark, BridgeMarkKind, BridgeSectionEdit, BridgeSectionEditKind,
+};
 use crate::api::workspace::{
     BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
     BridgeTextStyle, BridgeView, MAX_WINDOW,
@@ -152,6 +154,7 @@ pub(super) fn section_edit(kind: BridgeSectionEditKind, at: i64, end: i64) -> Br
         style: BridgeTextStyle::Paragraph,
         marks: Vec::new(),
         level: 0,
+        callout: None,
     }
 }
 
@@ -258,6 +261,7 @@ fn pages_take_icons_move_copy_and_go_with_their_subpages() {
     let page = &space.page;
     space.make(change!(RenameArea, area = &space.area, text = "Travel"));
     space.make(change!(SetPageIcon, page = page, text = "🧳"));
+    space.make(change!(SetPageSpelling, page = page, text = "de-DE"));
     let budget = change!(CreatePage, area = &space.area, text = "Budget");
     let budget = space.make(budget).page.unwrap();
     space.make(change!(MovePage, page = &budget, parent = page));
@@ -265,6 +269,17 @@ fn pages_take_icons_move_copy_and_go_with_their_subpages() {
     let shown: Vec<_> = space.pages().into_iter().collect();
     let template = shown.iter().find(|page| page.template).unwrap();
     assert_eq!(Some(&template.id), copy.page.as_ref());
+    assert_eq!(template.spelling.as_deref(), Some("de-DE"));
+    space.make(change!(SetPageSpelling, page = page));
+    assert_eq!(
+        space
+            .pages()
+            .iter()
+            .find(|p| p.id == *page)
+            .unwrap()
+            .spelling,
+        None
+    );
     let from = change!(CreatePageFrom, area = &space.area, template = &template.id);
     space.make(from);
     let kept = shown.iter().find(|shown| shown.id == *page).unwrap();
@@ -351,7 +366,9 @@ fn an_edit_of_a_section_that_changes_nothing_succeeds_and_leaves_no_action() {
 
 #[test]
 fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
-    use BridgeSectionEditKind::{Append, Indent, Insert, Mark, Split, Style, Unmark, Value};
+    use BridgeSectionEditKind::{
+        Append, Callout, Indent, Insert, Mark, Split, Style, Unmark, Value,
+    };
     let space = Space::new("text");
     let (page, block) = (&space.page, &space.block);
     let mark = |kind| BridgeMark {
@@ -375,6 +392,10 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
     };
     let bold = mark(BridgeMarkKind::Bold);
     let link = mark(BridgeMarkKind::Link);
+    let callout = BridgeCallout {
+        kind: CalloutKind::Caution,
+        id: "0a".repeat(16),
+    };
     let edits = vec![
         styled(Split, 5, BridgeTextStyle::Todo),
         marked(Mark, 1, 5, bold.clone()),
@@ -386,6 +407,10 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
         BridgeSectionEdit {
             level: 1,
             ..section_edit(Indent, 5, 5)
+        },
+        BridgeSectionEdit {
+            callout: Some(callout.clone()),
+            ..section_edit(Callout, 11, 11)
         },
         written(section_edit(Value, 15, 15), "1 + 1"),
     ];
@@ -412,6 +437,10 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
     );
     assert_eq!(lines[0].runs[0].marks, [bold]);
     assert_eq!(lines[2].runs[0].marks, [link]);
+    assert_eq!(
+        (&lines[1].callout, &lines[2].callout),
+        (&None, &Some(callout))
+    );
     let value = &lines[2].runs[1].marks[0];
     assert_eq!(value.kind, BridgeMarkKind::Value);
     assert_eq!(value.formula.as_deref(), Some("1 + 1"));

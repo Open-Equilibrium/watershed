@@ -19,6 +19,7 @@ import '../controls.dart';
 import 'chat_code.dart';
 import 'chat_table.dart';
 import 'same_content.dart';
+import 'section/callout.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
@@ -115,12 +116,15 @@ const _sheet = 32;
 
 class _Block(final BridgePasted item) {
   var marker = '';
+  CalloutEdges edges = (begins: false, ends: false);
   var numbers = const <int>[];
   var task = 0;
   var tasks = 0;
   var pictures = 0;
   final taps = <TapGestureRecognizer>[];
   Widget? widget;
+
+  String? get callout => item.paragraph.callout?.id;
 
   void forget() {
     widget = null;
@@ -239,16 +243,30 @@ class _MarkdownViewState() extends State<MarkdownView> {
   }
 
   void _place(int from) {
+    if (from > 0) from--;
     final before = from == 0 ? null : _blocks[from - 1];
     final numbers = [...?before?.numbers];
     var tasks = before?.tasks ?? 0;
     _pictures.length = before?.pictures ?? 0;
-    for (final block in _blocks.skip(from)) {
+    for (var i = from; i < _blocks.length; i++) {
+      final block = _blocks[i];
       final BridgePasted(:kind, :paragraph, :source, :text) = block.item;
       final line = kind == .paragraph;
+      final id = block.callout;
+      final boundary = (i == 0 ? null : _blocks[i - 1].callout) != id;
+      if (boundary) numbers.clear();
+      final edges = (
+        begins: id != null && boundary,
+        ends: id != null && _blocks.elementAtOrNull(i + 1)?.callout != id,
+      );
       final marker = line ? _markerOf(paragraph, numbers) : '';
-      if (block.marker != marker || block.task != tasks) block.forget();
+      if (block.marker != marker ||
+          block.task != tasks ||
+          block.edges != edges) {
+        block.forget();
+      }
       block
+        ..edges = edges
         ..marker = marker
         ..task = tasks;
       if (line && (paragraph.style == .todo || paragraph.style == .done)) {
@@ -530,7 +548,6 @@ class _MarkdownViewState() extends State<MarkdownView> {
   Widget _line(BuildContext context, _Block block) {
     final paragraph = block.item.paragraph;
     final ws = context.ws;
-    final (_, _, top) = paragraphMetrics(paragraph.style);
     final done = paragraph.style == .done;
     final base = paragraphStyle(context, paragraph.style);
     Widget text = _marks.text(
@@ -586,14 +603,14 @@ class _MarkdownViewState() extends State<MarkdownView> {
       ),
       _ => text,
     };
-    return Padding(
-      padding: .only(
-        top: top,
-        bottom: WsMetrics.space1,
-        left: 24.0 * paragraph.indent,
-      ),
+    final padded = Padding(
+      padding: paragraphPadding(paragraph.style, paragraph.indent, block.edges),
       child: text,
     );
+    final kind = paragraph.callout?.kind;
+    return kind == null
+        ? padded
+        : CalloutPart(kind, block.edges, child: padded);
   }
 
   Widget _box(Widget icon, int task, bool done) {
@@ -617,6 +634,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
     final embed = widget.embed;
     if (embed == null ||
         paragraph.style != .paragraph ||
+        paragraph.callout != null ||
         paragraph.runs.length != 1) {
       return null;
     }

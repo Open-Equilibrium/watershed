@@ -233,7 +233,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "status": ["", {}],
         "pages": ["--search budget --under P --limit 3 --cursor 3",
             {"search":"budget","under":"P","limit":3,"cursor":"3"}],
-        "page read": ["P", {"page":"P"}],
+        "page read": ["P --linked-from --limit 3 --cursor 3",
+            {"page":"P","linked-from":true,"limit":3,"cursor":"3"}],
         "page new": ["Trip --template T", {"title":"Trip","template":"T","under":null}],
         "page import": ["trip --under P", {"under":"P"}],
         "chart read": ["P C", {"page":"P","chart":"C"}],
@@ -366,7 +367,7 @@ read -r asked
 printf '{"ok":true,"result":%s}\n' "$asked""#,
         &device_thread(),
     );
-    let asked = json!({"thread":"thread","command":"page read","args":{"page":"P"}});
+    let asked = json!({"thread":"thread","command":"page read","args":{"page":"P","linked-from":false,"limit":null,"cursor":null}});
     assert_eq!(home.call("page read P", "", true), asked);
 
     fs::write(home.0.join("a.md"), "# A").unwrap();

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/comment.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -7,6 +8,13 @@ import 'core_kit.dart';
 
 BridgeRow _ticket(String id, String title) =>
     rowWith(id, {'title': cell(.text, text: title)});
+
+final commentsButton = find.byKey(const Key('go to comments'));
+
+Future<void> openComments(WidgetTester tester) async {
+  await tester.tap(commentsButton);
+  await tester.pumpAndSettle();
+}
 
 class CommentKit() extends CoreKit {
   this : super(statusBar: true);

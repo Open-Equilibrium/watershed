@@ -1,3 +1,5 @@
+use liquid_core::CalloutKind;
+
 use super::workspace::BridgeTextStyle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,6 +10,7 @@ pub enum BridgeMarkKind {
     Code,
     Link,
     Value,
+    Mention,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +33,14 @@ pub enum BridgeSectionEditKind {
     Clear,
     Value,
     Indent,
+    Callout,
     Append,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCallout {
+    pub kind: CalloutKind,
+    pub id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +52,7 @@ pub struct BridgeSectionEdit {
     pub style: BridgeTextStyle,
     pub marks: Vec<BridgeMark>,
     pub level: u8,
+    pub callout: Option<BridgeCallout>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,5 +66,11 @@ pub struct BridgeParagraph {
     pub id: String,
     pub style: BridgeTextStyle,
     pub indent: u8,
+    pub callout: Option<BridgeCallout>,
     pub runs: Vec<BridgeRun>,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn mention_days(query: String, today: String) -> Vec<(String, String)> {
+    liquid_core::mention_days(&query, &today)
 }

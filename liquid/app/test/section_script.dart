@@ -41,6 +41,13 @@ const _marks = [
   BridgeMark(kind: .link, url: 'https://example.org/a'),
 ];
 
+const _callouts = [
+  null,
+  null,
+  BridgeCallout(kind: .note, id: 'a'),
+  BridgeCallout(kind: .warning, id: 'b'),
+];
+
 const _words = [
   'one',
   'two words',
@@ -59,6 +66,7 @@ List<BridgeParagraph> randomParagraphs(Random random) => [
       id: 'p$i',
       style: _one(random, BridgeTextStyle.values),
       indent: random.nextInt(3) == 0 ? random.nextInt(3) : 0,
+      callout: _one(random, _callouts),
       runs: [
         for (var j = random.nextInt(4); j > 0; j--)
           random.nextInt(8) == 0
@@ -118,6 +126,7 @@ const _typed = [
   '- ',
   '[] ',
   '> ',
+  '[!tip]',
   '🙂',
   'é',
 ];

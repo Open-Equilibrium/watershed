@@ -86,6 +86,7 @@ pub(crate) struct PagePart {
     pub(crate) parent: Option<PageId>,
     pub(crate) title: String,
     pub(crate) icon: String,
+    pub(crate) spelling: Option<String>,
     pub(crate) template: bool,
     pub(crate) doc: AutoCommit,
 }

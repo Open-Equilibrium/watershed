@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../editing/spell_checker.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -173,7 +174,7 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
       _done();
       return .handled;
     }
-    final use = reserved(command, keys);
+    final use = reserved(command, keys, spelling: checker.enabled);
     final owners = _shortcuts.value.conflicts(command, keys);
     if (use == null && owners.isEmpty) {
       _change(command, keys);
@@ -198,10 +199,14 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
   Widget build(BuildContext context) => Focus(
     focusNode: _keys,
     onKeyEvent: _onKey,
-    child: ValueListenableBuilder(valueListenable: _shortcuts, builder: _main),
+    child: ListenableBuilder(
+      listenable: Listenable.merge([_shortcuts, checker]),
+      builder: _main,
+    ),
   );
 
-  Widget _main(BuildContext context, ShortcutSettings settings, Widget? _) {
+  Widget _main(BuildContext context, Widget? _) {
+    final settings = _shortcuts.value;
     final ws = context.ws;
     final small = smallStyle(ws.textFaint);
     final left = matchingGroups(leftGroups, settings, _search.text);

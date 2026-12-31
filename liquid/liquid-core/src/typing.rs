@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use automerge::transaction::Transactable;
 use serde::{Deserialize, Serialize};
 
+use crate::revision::{STEP_WORDS, spaces};
 use crate::role::{Protection, Scope};
 use crate::section::SectionEdit;
 use crate::store::{KeptKind, Store, Write};
@@ -11,10 +12,11 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_commit::{Stamp, Turn};
 use crate::{
     Action, ActionId, Applied, AreaId, BlockId, Changed, Created, Document, Error, Mutation,
-    Operation, Origin, PageId, Permission, Request, TextMark, clock,
+    Operation, Origin, PageId, Permission, Request, clock,
 };
 
 const REST_MS: i64 = 1_000;
+const WORD_END_MS: i64 = 9_000;
 const LONGEST_MS: i64 = 10_000;
 const RETRY: Duration = Duration::from_secs(1);
 const MOST_BYTES: usize = 4_096;
@@ -141,13 +143,10 @@ impl Typing {
         let Mutation::EditSection { page, block, edits } = &request.mutation else {
             return Ok(None);
         };
-        let typed = |edit: &SectionEdit| match edit {
-            SectionEdit::Insert { marks, .. } => !marks
-                .iter()
-                .any(|mark| matches!(mark, TextMark::Value { .. })),
-            other => other.typing(),
-        };
-        if request.origin != Origin::Ui || edits.is_empty() || !edits.iter().all(typed) {
+        if request.origin != Origin::Ui
+            || edits.is_empty()
+            || !edits.iter().all(SectionEdit::typing)
+        {
             return Ok(None);
         }
         let mut typing = Self {
@@ -205,6 +204,16 @@ impl Typing {
         if (&self.page, &self.block) != (&next.page, &next.block)
             || !(0..=REST_MS).contains(&rested)
             || next.last - self.began >= LONGEST_MS
+        {
+            return None;
+        }
+        let words = |edit: &SectionEdit| spaces(edit.typed());
+        let full = || {
+            next.last - self.began >= WORD_END_MS
+                || self.edits.iter().map(words).sum::<usize>() >= STEP_WORDS
+        };
+        if self.edits.last()?.typed().ends_with('\n')
+            || edits.first()?.typed().starts_with(char::is_whitespace) && full()
         {
             return None;
         }

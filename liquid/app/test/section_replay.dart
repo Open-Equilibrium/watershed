@@ -5,6 +5,7 @@ typedef _Cell = ({
   int unit,
   BridgeTextStyle style,
   int indent,
+  BridgeCallout? callout,
   Map<BridgeMarkKind, BridgeMark> marks,
   String id,
 });
@@ -13,8 +14,9 @@ const _start = -1;
 
 class StoredSection(List<BridgeParagraph> paragraphs) {
   this {
-    for (final BridgeParagraph(:style, :indent, :runs) in paragraphs) {
-      _cells.add(_marker(style, indent, _newId()));
+    for (final BridgeParagraph(:style, :indent, :callout, :runs)
+        in paragraphs) {
+      _cells.add(_marker(style, indent, callout, _newId()));
       for (final BridgeRun(:text, :marks) in runs) {
         _cells.addAll(_units(text, marks));
       }
@@ -27,8 +29,19 @@ class StoredSection(List<BridgeParagraph> paragraphs) {
 
   String _newId() => 'p${_ids++}';
 
-  static _Cell _marker(BridgeTextStyle style, int indent, String id) =>
-      (unit: _start, style: style, indent: indent, marks: const {}, id: id);
+  static _Cell _marker(
+    BridgeTextStyle style,
+    int indent,
+    BridgeCallout? callout,
+    String id,
+  ) => (
+    unit: _start,
+    style: style,
+    indent: indent,
+    callout: callout,
+    marks: const {},
+    id: id,
+  );
 
   static Iterable<_Cell> _units(String text, List<BridgeMark> marks) => [
     for (final unit in text.codeUnits)
@@ -36,6 +49,7 @@ class StoredSection(List<BridgeParagraph> paragraphs) {
         unit: unit,
         style: .paragraph,
         indent: 0,
+        callout: null,
         marks: {for (final mark in marks) mark.kind: mark},
         id: '',
       ),
@@ -65,14 +79,19 @@ class StoredSection(List<BridgeParagraph> paragraphs) {
         );
         _cells.insert(
           above ? at - 1 : at,
-          _marker(style, _cells[line].indent, _newId()),
+          _marker(style, _cells[line].indent, _cells[line].callout, _newId()),
         );
       case .append:
-        _cells.add(_marker(style, 0, _newId()));
+        _cells.add(_marker(style, 0, null, _newId()));
       case .style:
-        _cells[at] = _marker(style, _line(at).indent, _line(at).id);
+        final (:indent, :callout, :id, unit: _, style: _, marks: _) = _line(at);
+        _cells[at] = _marker(style, indent, callout, id);
       case .indent:
-        _cells[at] = _marker(_line(at).style, level, _line(at).id);
+        final (:style, :callout, :id, unit: _, indent: _, marks: _) = _line(at);
+        _cells[at] = _marker(style, level, callout, id);
+      case .callout:
+        final (:style, :indent, :id, unit: _, callout: _, marks: _) = _line(at);
+        _cells[at] = _marker(style, indent, edit.callout, id);
       case .mark:
         _remark(at, end, (old) => {...old, marks.single.kind: marks.single});
       case .unmark:
@@ -95,12 +114,13 @@ class StoredSection(List<BridgeParagraph> paragraphs) {
     next,
   ) {
     for (var at = from; at < to; at++) {
-      final (:unit, :style, :indent, :marks, :id) = _cells[at];
+      final (:unit, :style, :indent, :callout, :marks, :id) = _cells[at];
       if (unit == _start) throw StateError('A mark covers a Paragraph start.');
       _cells[at] = (
         unit: unit,
         style: style,
         indent: indent,
+        callout: callout,
         marks: next(marks),
         id: id,
       );
@@ -109,10 +129,16 @@ class StoredSection(List<BridgeParagraph> paragraphs) {
 
   List<BridgeParagraph> get paragraphs {
     final shown = <BridgeParagraph>[];
-    for (final (:unit, :style, :indent, :marks, :id) in _cells) {
+    for (final (:unit, :style, :indent, :callout, :marks, :id) in _cells) {
       if (unit == _start) {
         shown.add(
-          BridgeParagraph(id: id, style: style, indent: indent, runs: []),
+          BridgeParagraph(
+            id: id,
+            style: style,
+            indent: indent,
+            callout: callout,
+            runs: [],
+          ),
         );
       } else {
         shown.last.runs.add(
@@ -125,8 +151,8 @@ class StoredSection(List<BridgeParagraph> paragraphs) {
 }
 
 String written(Iterable<BridgeParagraph> paragraphs) => [
-  for (final BridgeParagraph(:style, :indent, :runs) in paragraphs)
-    '${style.name}/$indent ${_marked(runs)}',
+  for (final BridgeParagraph(:style, :indent, :callout, :runs) in paragraphs)
+    '${style.name}/$indent ${callout?.id ?? ''} ${_marked(runs)}',
 ].join('\n');
 
 String _marked(List<BridgeRun> runs) {

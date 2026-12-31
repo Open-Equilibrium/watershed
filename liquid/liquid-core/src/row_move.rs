@@ -672,6 +672,7 @@ impl<S: Store> Workspace<S> {
             lines.push(Line {
                 style: TextStyle::Bullet,
                 indent: 0,
+                callout: None,
                 runs,
             });
         }
@@ -803,6 +804,7 @@ impl<S: Store> Workspace<S> {
         }
         for row in &made {
             let page = self.row_page(to, row)?;
+            written.index.extend(self.comment_writes(&page, None)?);
             if self
                 .table_index(to)?
                 .1

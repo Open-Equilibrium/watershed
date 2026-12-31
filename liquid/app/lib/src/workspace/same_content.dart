@@ -84,7 +84,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.kind, of.language, of.text, of.source, of.closed),
     of.paragraph,
   ],
-  BridgeParagraph() => [(of.id, of.style, of.indent), of.runs],
+  BridgeParagraph() => [(of.id, of.style, of.indent, of.callout), of.runs],
   BridgeRun() => [of.text, of.marks],
   _ => null,
 };

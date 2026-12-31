@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use automerge::legacy::{ElementId, Key, Op, OpId, OpType};
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ValueRef};
 
+use crate::callout::{CALLOUT, Callout};
 use crate::model::{self, STYLE};
 use crate::patch;
 use crate::section::{ID, INDENT, VALUE};
@@ -106,7 +107,7 @@ impl Replay {
             let piece = match item.value {
                 ValueRef::Object(ObjType::Map) => {
                     let mut fields = HashMap::new();
-                    for key in [ID, STYLE, INDENT] {
+                    for key in [ID, STYLE, INDENT, CALLOUT] {
                         if let Some((value, _)) = doc.get_at(&object, key, heads).ok()? {
                             let value = value.as_scalar()?.clone();
                             fields.insert(key.to_owned(), value);
@@ -207,6 +208,7 @@ impl Replay {
             match (&element.piece, found.last_mut()) {
                 (Piece::Paragraph(fields), _) => {
                     let style = fields.get(STYLE).and_then(ScalarValue::as_str);
+                    let callout = fields.get(CALLOUT).and_then(ScalarValue::as_str);
                     let indent = match fields.get(INDENT) {
                         Some(ScalarValue::Uint(level)) => u8::try_from(*level).unwrap_or(0),
                         _ => 0,
@@ -215,6 +217,7 @@ impl Replay {
                         id: ids(fields),
                         style: model::style(style),
                         indent,
+                        callout: Callout::below(found.last(), callout),
                         runs: Vec::new(),
                     });
                 }

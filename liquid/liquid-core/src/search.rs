@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{BlockId, PageId};
 
-pub const INDEX_VERSION: u32 = 9;
+pub const INDEX_VERSION: u32 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Found {
@@ -14,6 +14,7 @@ pub enum Found {
     Media,
     View,
     Comment,
+    Link,
 }
 
 impl Found {
@@ -27,6 +28,7 @@ impl Found {
             Self::Media => "media",
             Self::View => "view",
             Self::Comment => "comment",
+            Self::Link => "link",
         }
     }
 }

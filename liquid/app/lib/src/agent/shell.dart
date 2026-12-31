@@ -16,6 +16,7 @@ import '../capabilities/dialogs.dart' show newSkillAsked;
 import '../capabilities/sidebar.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
+import '../settings/spelling_settings.dart';
 import '../rust/api/hosts.dart' show savedPairing;
 import '../rust/api/moving.dart' show BridgeMovedSince;
 import '../rust/api/replica.dart' show BridgeUnopened;
@@ -1030,6 +1031,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     },
     if (widget.workspace != null) ...{
       .newPage: _newPage,
+      .outline: () => widget.workspace!.currentPage.value?.outline.toggle(),
       .commandCenter: _toggleCommandCenter,
     },
     .newTab: () => _onTabs(_tabs.openNew),
@@ -1666,6 +1668,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                       WorkspaceGeneralPane(
                         state: workspace,
                         notifications: notifications,
+                        spelling: const SpellingSettings(),
                         licenses: const LicensesSection(),
                         dir: switch (widget.workspaces) {
                           final workspaces?
@@ -1676,7 +1679,11 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                       ),
                     (null, final notifications?) => SettingsPane(
                       title: 'General',
-                      children: [notifications, const LicensesSection()],
+                      children: [
+                        notifications,
+                        const SpellingSettings(),
+                        const LicensesSection(),
+                      ],
                     ),
                     _ => null,
                   },

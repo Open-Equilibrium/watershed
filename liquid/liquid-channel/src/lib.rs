@@ -39,6 +39,8 @@ pub const COMMENTS_MAX: usize = 200;
 pub const MAX_ROUTINE_REQUESTS: usize = 10;
 pub const MAX_ROUTINE_TITLE: usize = 200;
 pub const MAX_ROUTINE_PROMPT: usize = 20_000;
+pub const LINKS_DEFAULT: usize = 50;
+pub const LINKS_MAX: usize = 200;
 pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 

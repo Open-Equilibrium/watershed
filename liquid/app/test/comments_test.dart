@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/links/thread_link.dart';
@@ -31,14 +32,48 @@ Future<void> _choose(WidgetTester tester, String id, String entry) async {
 }
 
 void main() {
+  testWidgets('Linked from folds, remembers and opens the linking comment', (
+    tester,
+  ) async {
+    final kit = CommentKit();
+    await kit.showTickets(tester);
+    final target = kit.pageOf('t1');
+    final from = kit.pageOf('t2');
+    await kit.openRow(tester, 't1');
+    final heading = find.text('Linked from');
+    expect(heading, findsNothing);
+    final text = 'Use [these prices](liquid://page/$target).';
+    final id = kit.comment(from, text);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    final sentence = find.text('Use these prices.', findRichText: true);
+    expect(sentence, findsNothing);
+    await tester.tap(heading);
+    await tester.pumpAndSettle();
+    expect(find.text('Comments'), findsNothing);
+    expect(_write, findsNothing);
+    await tester.tap(sentence);
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.page, from);
+    expect(find.byKey(ValueKey('comment menu $id')), findsOneWidget);
+    expect(kit.commentsOn(from).single.text, text);
+    await tester.tap(find.text('these prices'));
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.page, target);
+    expect(sentence, findsOneWidget);
+  });
+
   testWidgets(
     'a comment on a row shows on its Page, in the header and on its card',
     (tester) async {
       final kit = CommentKit();
       await kit.showTickets(tester);
       await kit.openRow(tester, 't1');
-      expect(find.text('Comments'), findsOneWidget);
+      expect(find.text('Comments'), findsNothing);
       expect(find.byKey(const Key('comments in header')), findsNothing);
+      await openComments(tester);
+      expect(find.text('Comments'), findsOneWidget);
 
       await _say(tester, _write, 'Which separator?');
       final page = kit.pageOf('t1');
@@ -134,6 +169,7 @@ void main() {
     await tester.pumpAndSettle();
     final page = kit.workspace.open.value!.page;
     expect(kit.workspace.unsaved.holds(page), isTrue);
+    await openComments(tester);
     await _say(tester, _write, 'A first thought');
     expect(kit.workspace.unsaved.holds(page), isFalse);
     expect(kit.commentsOn(page).single.text, 'A first thought');
@@ -145,11 +181,79 @@ void main() {
     final kit = CommentKit();
     await kit.showTickets(tester);
     await kit.openRow(tester, 't1');
+    await openComments(tester);
     await tester.enterText(_inBox(_write), 'Half a thought');
+    await tester.sendKeyEvent(.escape);
     await kit.openRow(tester, 't2');
-    expect(tester.widget<TextField>(_inBox(_write)).controller!.text, isEmpty);
+    expect(_write, findsNothing);
     await kit.openRow(tester, 't1');
     expect(find.text('Half a thought'), findsOneWidget);
+  });
+
+  testWidgets('an empty comment box closes when it is left', (tester) async {
+    final kit = CommentKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, 't1');
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Open the comments')),
+      isSemantics(label: 'Open the comments', isButton: true),
+    );
+    semantics.dispose();
+    Focus.of(
+      tester.element(
+        find.descendant(of: commentsButton, matching: find.byType(Icon)),
+      ),
+    ).requestFocus();
+    await tester.pump();
+    final button = FocusManager.instance.primaryFocus;
+    await tester.sendKeyEvent(.enter);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(_inBox(_write)).focusNode!.hasFocus,
+      isTrue,
+    );
+    await tester.sendKeyEvent(.escape);
+    await tester.pumpAndSettle();
+    expect(_write, findsNothing);
+    expect(FocusManager.instance.primaryFocus, button);
+
+    await openComments(tester);
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(.inactive);
+    await tester.pumpAndSettle();
+    binding.handleAppLifecycleStateChanged(.resumed);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(_inBox(_write)).focusNode!.hasFocus,
+      isTrue,
+    );
+    final press = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('page end'))),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(_write, findsOneWidget);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(_write, findsNothing);
+  });
+
+  testWidgets('resolved comments wait behind the button in the header', (
+    tester,
+  ) async {
+    final kit = CommentKit();
+    await kit.showTickets(tester);
+    final page = kit.pageOf('t1');
+    final done = kit.comment(page, 'Done');
+    await kit.openRow(tester, 't1');
+    await tester.tap(find.byKey(ValueKey('resolve comment $done')));
+    await tester.pumpAndSettle();
+    expect(find.text('Comments'), findsNothing);
+    await openComments(tester);
+    await tester.tap(find.text('1 resolved'), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(find.text('Done'), findsOneWidget);
   });
 
   testWidgets("an agent's comment opens its thread", (tester) async {

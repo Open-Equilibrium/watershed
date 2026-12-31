@@ -5,11 +5,7 @@ extension _TableBlockTitle on _TableBlockState {
     final views = widget.views;
     final at = views.indexOf(widget.view.id);
     final next = at == null ? null : views.textFrom(at + 1, 1);
-    if (next != null) {
-      views.moveCaret(Caret(next.id, 0));
-    } else {
-      _cells.cellsFocus.unfocus();
-    }
+    if (next != null) views.moveCaret(Caret(next.id, 0));
   }
 
   void _openTable() => _state.openTable(_block);

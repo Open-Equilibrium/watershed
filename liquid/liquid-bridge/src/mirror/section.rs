@@ -1,15 +1,25 @@
-use liquid_core::{NOT_COMPUTED, Paragraph, Run, SectionEdit, TextMark};
+use liquid_core::{Callout, NOT_COMPUTED, Paragraph, Run, SectionEdit, TextMark};
 
 use super::{Mirror, mirrors};
 use crate::api::section::{
-    BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun, BridgeSectionEdit,
+    BridgeCallout, BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun, BridgeSectionEdit,
     BridgeSectionEditKind,
 };
 use crate::given::{each, given, units};
 
 mirrors! {
-    (paragraph: Paragraph) -> BridgeParagraph { id, style, indent, runs }
+    (paragraph: Paragraph) -> BridgeParagraph { id, style, indent, callout, runs }
     (run: Run) -> BridgeRun { text, marks }
+    (callout: Callout) -> BridgeCallout { kind, id }
+}
+
+impl BridgeCallout {
+    pub(crate) fn to_core(&self) -> Result<Callout, String> {
+        Ok(Callout {
+            kind: self.kind,
+            id: given(&self.id, "callout")?,
+        })
+    }
 }
 
 impl Mirror<BridgeMark> for TextMark {
@@ -26,6 +36,11 @@ impl Mirror<BridgeMark> for TextMark {
             Self::Italic => plain(BridgeMarkKind::Italic),
             Self::Strike => plain(BridgeMarkKind::Strike),
             Self::Code => plain(BridgeMarkKind::Code),
+            Self::Mention { target, shown } => BridgeMark {
+                shown: Some(shown),
+                url: Some(target),
+                ..plain(BridgeMarkKind::Mention)
+            },
             Self::Link(url) => BridgeMark {
                 url: Some(url),
                 ..plain(BridgeMarkKind::Link)
@@ -47,6 +62,10 @@ impl BridgeMark {
             BridgeMarkKind::Italic => TextMark::Italic,
             BridgeMarkKind::Strike => TextMark::Strike,
             BridgeMarkKind::Code => TextMark::Code,
+            BridgeMarkKind::Mention => TextMark::Mention {
+                target: given(&self.url, "url")?,
+                shown: self.shown.clone().unwrap_or_default(),
+            },
             BridgeMarkKind::Link => TextMark::Link(given(&self.url, "url")?),
             BridgeMarkKind::Value => TextMark::Value {
                 formula: given(&self.formula, "formula")?,
@@ -100,6 +119,11 @@ impl BridgeSectionEdit {
                 at,
                 level: self.level,
             },
+            BridgeSectionEditKind::Callout => {
+                let callout = self.callout.as_ref().map(BridgeCallout::to_core);
+                let callout = callout.transpose()?;
+                SectionEdit::Callout { at, callout }
+            }
         })
     }
 }

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use automerge::ROOT;
 use automerge::transaction::Transactable;
@@ -153,6 +153,32 @@ impl<S: Store> Workspace<S> {
         Ok(hidden)
     }
 
+    pub(crate) fn section_references(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
+        let paragraphs = self.section(page, block)?.unwrap_or_default();
+        let marks = paragraphs
+            .into_iter()
+            .flat_map(|p| p.runs)
+            .flat_map(|r| r.marks);
+        let mut formulas = BTreeSet::new();
+        let mut targets = BTreeSet::new();
+        for mark in marks {
+            match mark {
+                crate::TextMark::Mention { target, .. } => {
+                    targets.insert(target);
+                }
+                crate::TextMark::Value { formula, .. } => {
+                    formulas.insert(formula);
+                }
+                other => targets.extend(crate::text_mention::target(&other)),
+            }
+        }
+        Ok((formulas, targets))
+    }
+
     pub(crate) fn hidden_values(
         &mut self,
         permission: &Permission,
@@ -163,7 +189,11 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         let mut hidden = Vec::new();
-        for formula in self.value_formulas(page, block)? {
+        let (formulas, targets) = self.section_references(page, block)?;
+        for target in targets {
+            self.hide_mention(permission, &target, &mut hidden)?;
+        }
+        for formula in formulas {
             let context = Context::Line(page.clone(), block.clone());
             if self.hides(permission, Root::Formula(context, formula.clone()), &[])? {
                 hidden.push(formula);

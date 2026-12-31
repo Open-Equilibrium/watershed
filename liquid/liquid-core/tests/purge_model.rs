@@ -1307,7 +1307,7 @@ impl Model {
                     let newer = &self.acts[*newer];
                     let joins = newer.typed.is_some()
                         && newer.typed == act.typed
-                        && newer.at - act.at <= 3_000;
+                        && newer.at - act.at <= 1_000;
                     if !counts || shared || !joins {
                         break;
                     }

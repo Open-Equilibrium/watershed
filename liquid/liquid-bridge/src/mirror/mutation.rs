@@ -109,6 +109,7 @@ impl BridgeMutation {
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }
             SetPageIcon { page, icon = text }
+            SetPageSpelling { page, language: self.text.clone() }
             CopyBlock { page, after, source, view }
             AddSection { page, after, text, id }
             EditSection { page, block, edits: each(&self.edits, BridgeSectionEdit::to_core)? }
@@ -117,7 +118,7 @@ impl BridgeMutation {
             EditText {
                 page, block, at: at()?, delete: units(self.delete, "delete")?, insert = text
             }
-            PasteMarkdown { page, view, at: at()?, delete: units(self.delete, "delete")?, text }
+            PasteMarkdown { page, view, ours:self.on, at: at()?, delete: units(self.delete, "delete")?, text }
             RemoveView { page, view }
             RemoveViews { page, first = view, last: last()? }
             MoveViews { page, first = view, last: last()?, after }

@@ -162,16 +162,19 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    pub(crate) fn write_page_field(
+    pub(crate) fn write_page_field<'a>(
         &mut self,
         page: &PageId,
         field: &str,
-        value: &str,
+        value: impl Into<Option<&'a str>>,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
         let area_doc = self.doc(&Document::Area(area.clone()))?;
         let entry = model::live(area_doc, PAGES, page.as_str()).ok_or(Error::NotFound)?;
-        area_doc.put(&entry, field, value)?;
+        match value.into() {
+            Some(value) => area_doc.put(&entry, field, value)?,
+            None => area_doc.delete(&entry, field)?,
+        }
         Ok(Written::new(
             Document::Area(area.clone()),
             Changed::Pages(area),

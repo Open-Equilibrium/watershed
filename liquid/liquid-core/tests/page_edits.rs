@@ -900,3 +900,29 @@ fn a_text_that_does_not_fit_the_page_never_waits_for_a_person() {
     let failure = desk.edit(&version, &[(&*total, &*code)]).unwrap_err();
     assert_eq!(failure.code, "refused");
 }
+
+#[test]
+fn an_agent_writes_changes_and_removes_callouts_as_github_writes_them() {
+    let note = "> [!NOTE]\n> Two are open.\n>\n> - Ask Jonas";
+    for (text, old, new) in [
+        (
+            "Two are open.\n\n- Ask Jonas",
+            "Two are open.\n\n- Ask Jonas",
+            note,
+        ),
+        (note, note, "Two are open.\n\n- Ask Jonas"),
+        (note, "NOTE", "WARNING"),
+        (note, "Two are", "None is"),
+        (note, "> - Ask Jonas", "> - Ask Jonas\n>\n> Soon."),
+        (note, "Ask Jonas", "Ask Jonas\n\nSoon."),
+        (note, ">\n> - Ask", "\n> [!NOTE]\n> - Ask"),
+        (note, "Two are open.\n>\n> ", ""),
+        ("End.", "End.", "Above\n\n> [!TIP]\n> End."),
+        ("End.", "End.", "> [!TIP]\n> A\n\n> [!TIP]\n> B\n\nEnd."),
+    ] {
+        let mut desk = Desk::new(text, Template::CanEdit);
+        let (version, read) = desk.read();
+        desk.edit(&version, &[(old, new)]).unwrap();
+        assert_eq!(desk.read().1, read.replacen(old, new, 1), "{new:?}");
+    }
+}

@@ -7,7 +7,7 @@ use liquid_core::{
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::BridgeLine;
 use super::chart::{BridgeChart, BridgeChartMoves, BridgeChartSetup};
-use super::comment::BridgeComments;
+use super::comment::{BridgeComments, BridgeLinkSource};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldTotal, BridgeFilter,
     BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRegroup, BridgeRow,
@@ -156,6 +156,7 @@ pub enum BridgeMutationKind {
     EditComment,
     ResolveComment,
     DeleteComment,
+    SetPageSpelling,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,6 +304,8 @@ pub enum BridgeQueryKind {
     IdOffer,
     ChartMoves,
     Comments,
+    Outline,
+    LinkedFrom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -358,6 +361,7 @@ pub struct BridgePage {
     pub parent: Option<String>,
     pub title: String,
     pub icon: String,
+    pub spelling: Option<String>,
     pub template: bool,
     pub protected: bool,
 }
@@ -583,6 +587,16 @@ pub struct BridgeRowPage {
     pub moved_to: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeHeading {
+    pub view: String,
+    pub index: i64,
+    pub paragraph: String,
+    pub line: i64,
+    pub level: i64,
+    pub text: String,
+}
+
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnswer {
@@ -605,6 +619,8 @@ pub struct BridgeAnswer {
     pub row_page: Option<BridgeRowPage>,
     pub earlier_page: Option<BridgeRowPage>,
     pub groups: Vec<BridgeGroup>,
+    #[frb(default = "const []")]
+    pub outline: Vec<BridgeHeading>,
     #[frb(default = "const []")]
     pub subs: Vec<BridgeSubGroup>,
     pub hits: Vec<BridgeHit>,
@@ -633,6 +649,8 @@ pub struct BridgeAnswer {
     pub agent_grants: Vec<BridgeAgentGrant>,
     pub id_offer: Option<BridgeIdOffer>,
     pub comments: Option<BridgeComments>,
+    #[frb(default = "const []")]
+    pub linked_from: Vec<BridgeLinkSource>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -657,7 +675,9 @@ pub enum BridgeResourceKind {
     Asks,
     LocalModel,
     Comments,
+    LinkedFrom,
     Source,
+    Outline,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

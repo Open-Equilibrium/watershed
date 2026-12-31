@@ -34,7 +34,6 @@ import 'row_offer.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_model.dart';
-import 'section/section_outline.dart';
 import 'slash_commands.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
@@ -222,7 +221,10 @@ class SectionBlockState()
     seen.shows(announced);
     model.load(stored);
     unawaited(_computeValues(block, stored));
-    if (!_loaded) setState(() => _loaded = true);
+    if (!_loaded) {
+      setState(() => _loaded = true);
+      widget.views.outline.discover();
+    }
     _loads.value++;
   }
 
@@ -275,7 +277,7 @@ class SectionBlockState()
   }
 
   bool _keepsText(BridgeSectionEdit edit) => switch (edit.kind) {
-    .style || .mark || .unmark || .clear || .indent => true,
+    .style || .mark || .unmark || .clear || .indent || .callout => true,
     .splice || .insert || .split || .value || .append => false,
   };
 
@@ -360,12 +362,34 @@ class SectionBlockState()
     }
     final wanted = _wanted;
     if (wanted == null) return;
+    if (wanted.mention case final mark?) {
+      _wanted = null;
+      editor.returnToName(mark);
+      return;
+    }
+    if (wanted.heading case final heading?) {
+      _wanted = null;
+      var index = model.paras.indexWhere((p) => p.id == heading.paragraph);
+      if (index < 0) index = heading.line.clamp(0, model.paras.length - 1);
+      model.unfold(index);
+      editor.focus.requestFocus();
+      editor.place((para: index, offset: 0));
+      return;
+    }
     final held = wanted.offset > _length && wanted.offset < caretEnd;
+    final start = model.at(wanted.offset);
+    final word = wanted.select;
+    if (word != null &&
+        (held ||
+            model.hidden[start.para] ||
+            !model.paras[start.para].text.startsWith(word, start.offset))) {
+      _wanted = null;
+      return;
+    }
     editor.focus.requestFocus();
-    editor.place(
-      wanted.offset > _length
-          ? model.end(model.paras.length - 1)
-          : model.at(wanted.offset),
+    editor.select(
+      start,
+      word == null ? null : model.at(wanted.offset + word.length),
     );
     _wanted = held ? wanted : null;
   }
@@ -618,8 +642,7 @@ class SectionBlockState()
       first: ends.first,
       last: ends.last,
     );
-    SectionMarkdown.copied = markdown;
-    await writeClipboard(markdown);
+    await SectionMarkdown.copy(markdown);
   }
 
   void _offer() {
@@ -665,6 +688,7 @@ class SectionBlockState()
     if (para == null || para >= model.paras.length) return;
     model.delete((para: para, offset: 0), model.end(para));
     editor?.select((para: para, offset: 0));
+    if (choice.callout) return model.callOut(para);
     if (choice.style case final style?) return model.restyle(para, style);
     if (choice.formula) return editor?.typeText('=');
     final views = widget.views;
@@ -782,6 +806,7 @@ class SectionBlockState()
     final Pasted pasted;
     try {
       pasted = await readClipboard();
+      await SectionMarkdown.check(pasted);
     } on Object catch (error) {
       _state.report('Liquid could not read the clipboard: $error');
       return;
@@ -871,6 +896,7 @@ class SectionBlockState()
     final (a, b) = editor.ordered;
     final at = model.flat(a);
     final delete = model.flat(b) - at;
+    final own = SectionMarkdown.copied(text)?.own;
     final kind = switch (items.last.kind) {
       .code => BridgeBlockKind.code,
       .math => BridgeBlockKind.math,
@@ -891,7 +917,8 @@ class SectionBlockState()
           view: view,
           at: at,
           delete: delete,
-          text: text,
+          text: own ?? text,
+          on: own != null,
         ),
         [block],
       );
@@ -998,13 +1025,6 @@ class SectionBlockState()
     unawaited(Links.open(url));
   }
 
-  void _jump(int para) {
-    final editor = this.editor;
-    if (editor == null) return;
-    editor.place((para: para, offset: 0));
-    editor.focus.requestFocus();
-  }
-
   void _toggleToDo() {
     final editor = this.editor;
     if (editor == null) return;
@@ -1021,7 +1041,11 @@ class SectionBlockState()
     if (!_loaded) return const SizedBox(height: WsMetrics.lhProse);
     Widget editor = SectionEditor(
       key: _editor,
+      workspace: _state,
+      comments: widget.views.comments,
+      view: () => _view,
       model: model,
+      pageIndex: widget.index,
       focusNode: _focus,
       placeholder: widget.placeholder,
       onMove: _moved,
@@ -1087,16 +1111,7 @@ class SectionBlockState()
       ),
       child: Padding(
         padding: const .only(bottom: WsMetrics.space1),
-        child: Stack(
-          children: [
-            editor,
-            Positioned(
-              top: 0,
-              right: 0,
-              child: SectionOutline(model: model, onJump: _jump),
-            ),
-          ],
-        ),
+        child: editor,
       ),
     );
   }

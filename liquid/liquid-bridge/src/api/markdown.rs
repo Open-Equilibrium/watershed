@@ -2,8 +2,8 @@ use std::sync::Mutex;
 
 use flutter_rust_bridge::frb;
 use liquid_core::{
-    GrowingMarkdown, MarkdownFile, chat_blocks, chat_task_markers, markdown_of as copied,
-    pasted_markdown as pasted,
+    GrowingMarkdown, MarkdownFile, MarkdownItem, chat_blocks, chat_task_markers,
+    clipboard_markdown as copied, pasted_markdown as pasted,
 };
 
 use super::replica::LiquidWorkspace;
@@ -49,8 +49,13 @@ pub struct BridgePasted {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn markdown_of(paragraphs: Vec<BridgeParagraph>) -> Result<String, String> {
-    Ok(copied(&each(&paragraphs, BridgeParagraph::to_line)?))
+pub fn markdown_of(paragraphs: Vec<BridgeParagraph>) -> Result<(String, String), String> {
+    Ok(copied(
+        each(&paragraphs, BridgeParagraph::to_line)?
+            .into_iter()
+            .map(MarkdownItem::Line)
+            .collect(),
+    ))
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -123,7 +128,7 @@ impl LiquidWorkspace {
         page: String,
         first: String,
         last: String,
-    ) -> Result<String, String> {
+    ) -> Result<(String, String), String> {
         let page = known(&page, NO_PAGE)?;
         let first = known(&first, "first is no Block id")?;
         let last = known(&last, "last is no Block id")?;

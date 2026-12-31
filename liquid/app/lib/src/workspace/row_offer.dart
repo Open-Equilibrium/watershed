@@ -54,7 +54,10 @@ class RowOfferState() extends State<RowOffer> {
 
   _Before? _before() {
     final editor = widget.editor();
-    if (editor == null || !editor.focus.hasFocus || !editor.collapsed) {
+    if (editor == null ||
+        !editor.focus.hasFocus ||
+        !editor.collapsed ||
+        editor.mentioning) {
       return null;
     }
     final (:para, :offset) = editor.caret;
@@ -159,40 +162,33 @@ class RowOfferState() extends State<RowOffer> {
     overlayChildBuilder: (context, info) {
       final ws = context.ws;
       final faint = smallStyle(ws.textFaint);
-      final window = info.overlaySize;
-      final up = menuRoom(
+      return caretMenu(
         _place,
-        window,
+        info.overlaySize,
+        360,
         Menu.heightOf([
           for (var row = 0; row <= _hits.length; row++)
             const MenuRow(label: ''),
         ]),
-      ).up;
-      return Positioned(
-        left: _place.left.clamp(0, window.width - 360),
-        top: up ? null : _place.bottom + 4,
-        bottom: up ? window.height - _place.top + 4 : null,
-        child: TextFieldTapRegion(
-          child: KeyedSubtree(
-            key: const Key('row offer'),
-            child: _picker().menu(
-              framed: true,
-              (index, take) => index < _hits.length
-                  ? MenuRow(
-                      icon: LucideIcons.fileText,
-                      lead: _hits[index].shownId,
-                      label: titled(_hits[index].rowPage!.title),
-                      trailing: _entered && index == _at
-                          ? Text(shownKeys('⏎'), style: faint)
-                          : null,
-                      onTap: take,
-                    )
-                  : MenuRow(
-                      label: 'Leave as text',
-                      trailing: Text('Esc', style: faint),
-                      onTap: take,
-                    ),
-            ),
+        KeyedSubtree(
+          key: const Key('row offer'),
+          child: _picker().menu(
+            framed: true,
+            (index, take) => index < _hits.length
+                ? MenuRow(
+                    icon: LucideIcons.fileText,
+                    lead: _hits[index].shownId,
+                    label: titled(_hits[index].rowPage!.title),
+                    trailing: _entered && index == _at
+                        ? Text(shownKeys('⏎'), style: faint)
+                        : null,
+                    onTap: take,
+                  )
+                : MenuRow(
+                    label: 'Leave as text',
+                    trailing: Text('Esc', style: faint),
+                    onTap: take,
+                  ),
           ),
         ),
       );

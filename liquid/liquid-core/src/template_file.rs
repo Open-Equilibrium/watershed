@@ -207,6 +207,7 @@ impl TemplateFile {
             parent: None,
             title: self.title.clone(),
             icon: self.icon.clone(),
+            spelling: None,
             template: false,
             doc: self.page(device, &given, &tables)?,
         };

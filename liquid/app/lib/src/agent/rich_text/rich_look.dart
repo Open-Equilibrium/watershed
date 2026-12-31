@@ -16,7 +16,7 @@ import '../../theme/tokens.g.dart';
 import '../../workspace/inline_math.dart' show inlineMath;
 import '../../workspace/language_picker.dart';
 import 'inline_markdown.dart';
-import 'markdown_lines.dart';
+import '../../editing/markdown_lines.dart';
 import 'code_fences.dart';
 import 'prompt_chips.dart';
 import 'rich_draft.dart';

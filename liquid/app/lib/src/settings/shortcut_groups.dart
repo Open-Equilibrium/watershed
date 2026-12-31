@@ -1,3 +1,4 @@
+import '../editing/spell_checker.dart';
 import '../shortcuts/keymap.dart';
 
 class ShortcutEntry {
@@ -16,6 +17,7 @@ class ShortcutEntry {
   String get label => command?.label ?? fixed?.label ?? system!.$1;
   String get fixedKeys => fixed?.display ?? shownKeys(system!.$2);
   bool matches(ShortcutSettings settings, String query) {
+    if (fixed?.spelling == true && !checker.enabled) return false;
     if (label.toLowerCase().contains(query)) return true;
     final action = command;
     return action == null
@@ -81,6 +83,8 @@ const List<ShortcutGroup> leftGroups = [
       ShortcutEntry(.stash),
       ShortcutEntry(.editQueued),
       .fixed(.newLine),
+      .fixed(.nextMisspelling),
+      .fixed(.spellingMenu),
       ShortcutEntry(.chooseModel),
       ShortcutEntry(.chooseEffort),
       ShortcutEntry(.chooseWorkspace),
@@ -181,7 +185,7 @@ List<ShortcutGroup> matchingGroups(
   String search,
 ) {
   final query = search.trim().toLowerCase();
-  if (query.isEmpty) return groups;
+  if (query.isEmpty && checker.enabled) return groups;
   return [
     for (final (title, entries) in groups)
       if (entries.where((entry) => entry.matches(settings, query)).toList()

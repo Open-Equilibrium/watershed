@@ -10,9 +10,9 @@ use crate::page_edit::PassageError;
 use crate::page_sheet::Sheet;
 use crate::section_value::REGISTRY;
 use crate::{
-    Actor, BlockId, BlockKind, Cell, Created, Document, Error, FieldKind, Layout, MemoryStore,
-    Mutation, PageId, Paragraph, Passage, Permission, PersonId, SectionEdit, TextMark, TextStyle,
-    ViewId, Workspace, model,
+    Actor, BlockId, BlockKind, Callout, CalloutId, CalloutKind, Cell, Created, Document, Error,
+    FieldKind, Layout, MemoryStore, Mutation, PageId, Paragraph, Passage, Permission, PersonId,
+    SectionEdit, TextMark, TextStyle, ViewId, Workspace, model,
 };
 
 const WORDS: [&str; 9] = [
@@ -361,6 +361,7 @@ impl Desk {
             text: lines.join("\n"),
         });
         let mut edits = Vec::new();
+        let callout = CalloutId::new().unwrap();
         let mut end = lines.join("\n").encode_utf16().count() + 1;
         for line in lines.iter().rev() {
             let units = |text: &str| text.encode_utf16().count();
@@ -382,6 +383,12 @@ impl Desk {
             let level = [0, 1, 2, 6][chance.below(4)];
             if level > 0 && !matches!(style, TextStyle::Paragraph | TextStyle::Heading(_)) {
                 edits.push(SectionEdit::Indent { at, level });
+            }
+            if chance.below(4) == 0 {
+                let id = callout.clone();
+                let kind = CalloutKind::Note;
+                let callout = Some(Callout { kind, id });
+                edits.push(SectionEdit::Callout { at, callout });
             }
             if chance.below(3) == 0 {
                 edits.push(SectionEdit::Mark {
@@ -975,7 +982,7 @@ fn passage(text: &str, at: Range<usize>, step: &Step) -> Passage {
     }
 }
 
-fn still_stands(line: &str, wanted: &str, at: &Range<usize>) -> bool {
+fn still_stands(line: &str, style: TextStyle, wanted: &str, at: &Range<usize>) -> bool {
     let items = markdown::text_items(wanted);
     let mut met = items
         .iter()
@@ -988,9 +995,15 @@ fn still_stands(line: &str, wanted: &str, at: &Range<usize>) -> bool {
         return false;
     };
     let whole = placed.at.start >= at.start && placed.at.end <= at.end + 1;
+    let kind = |style| {
+        (
+            matches!(style, TextStyle::Heading(_)),
+            style == TextStyle::Quote,
+        )
+    };
     whole
         && matches!(&placed.item, Item::Line(now) if now.runs == was.runs
-        && matches!(now.style, TextStyle::Heading(_)) == matches!(was.style, TextStyle::Heading(_)))
+        && kind(now.style) == kind(style))
 }
 
 fn edited_at_random(seed: u64) -> (usize, usize) {
@@ -1051,7 +1064,12 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
             let sheet = sheets
                 .position(|(sheet, _)| sheet.start <= spot.at.start && spot.at.end <= sheet.end);
             let line = &written.text[spot.at.clone()];
-            !still_stands(line, texts[sheet.unwrap()], &moved[at])
+            !still_stands(
+                line,
+                spot.paragraph.style,
+                texts[sheet.unwrap()],
+                &moved[at],
+            )
         };
         let fallen: Vec<usize> = outside.iter().filter(falls).copied().collect();
         let given = |at: &usize| {
@@ -1124,20 +1142,26 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
         for (id, formula) in desk.values() {
             assert_eq!(values.get(&id), Some(&formula), "{id} after {named}");
         }
+        let bare = |paragraph: &Paragraph| Paragraph {
+            callout: None,
+            ..paragraph.clone()
+        };
         let now = read.spots;
         let without_id =
             |paragraph: &Paragraph| (paragraph.style, paragraph.indent, paragraph.runs.clone());
         for &at in &outside {
-            let was = &written.spots[at].paragraph;
-            let kept = now.iter().any(|now| now.paragraph == *was);
+            let was = &bare(&written.spots[at].paragraph);
+            let kept = now.iter().any(|now| bare(&now.paragraph) == *was);
             let twin = touched.clone().any(|spot| {
                 without_id(&spot.paragraph) == without_id(was)
-                    && now.iter().any(|now| now.paragraph == spot.paragraph)
+                    && now
+                        .iter()
+                        .any(|now| bare(&now.paragraph) == bare(&spot.paragraph))
             });
             let needed = now.iter().any(|now| {
                 let mut old = was.clone();
                 old.indent = now.paragraph.indent;
-                now.paragraph == old && reads_otherwise(&after, &now.block, was)
+                bare(&now.paragraph) == old && reads_otherwise(&after, &now.block, was)
             });
             assert!(kept || twin || needed, "{was:?}\nafter {named}");
         }

@@ -714,6 +714,7 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
     section(&mut t.w, &login, None, "Steps");
     let (_, view) = section(&mut t.w, &page, None, "");
     let paste = Mutation::PasteMarkdown {
+        ours: false,
         page: page.clone(),
         view,
         at: 1,

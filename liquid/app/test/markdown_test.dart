@@ -7,9 +7,12 @@ import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart' show CalloutKind;
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/markdown_export.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -147,6 +150,67 @@ void main() {
     expect(kit.texts, ['Plan', 'One', 'Days']);
     expect(kit.codeText(code), 'meta serve');
     expect(kit.language(code), 'sh');
+  });
+
+  testWidgets(
+    'a pasted callout is stored, and a Markdown file shows the same',
+    (tester) async {
+      const text = '> [!TIP]\n> 1. One\n\n1. Two';
+      final semantics = tester.ensureSemantics();
+      await kit.show(tester, const [TextPart('')]);
+      await place(tester, 0, (para: 0, offset: 0));
+      editorOf(tester, 0).paste(text);
+      await settle(tester);
+      final stored = kit.core
+          .ask(.section, page: kit.page, block: kit.blockAt(0))
+          .section;
+      expect(
+        [for (final line in stored) line.callout?.kind],
+        [CalloutKind.tip, null],
+      );
+      expectOne(find.bySemanticsLabel('Tip, change kind'));
+      expect(find.text('1.'), findsNWidgets(2));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(.light),
+          home: const Material(child: MarkdownView(text: text)),
+        ),
+      );
+      expectOne(find.bySemanticsLabel('Tip'));
+      expect(find.text('1.'), findsNWidgets(2));
+      semantics.dispose();
+    },
+  );
+
+  testWidgets('cutting and pasting a whole callout leaves one callout', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('One\nTwo\nAfter')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    final editor = editorOf(tester, 0);
+    editor.model.setCallout(
+      0,
+      1,
+      const BridgeCallout(kind: .tip, id: 'abababababababababababababababab'),
+    );
+    final original = writeClipboard;
+    addTearDown(() => writeClipboard = original);
+    var clip = '';
+    writeClipboard = (text) async => clip = text;
+    editor.select((para: 0, offset: 0), (para: 1, offset: 3));
+    await chord(tester, .meta, .keyX);
+    editor.paste(clip);
+    await settle(tester);
+    final lines = kit.core
+        .ask(.section, page: kit.page, block: kit.blockAt(0))
+        .section;
+    expect(lines.map((line) => line.callout?.kind), [
+      CalloutKind.tip,
+      CalloutKind.tip,
+      null,
+      null,
+    ]);
+    expect(lines[0].callout, lines[1].callout);
   });
 
   testWidgets('pasted Markdown replaces what is selected', (tester) async {

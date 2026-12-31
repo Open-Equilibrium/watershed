@@ -805,6 +805,46 @@ fn a_recovered_text_is_what_was_left_of_the_typing_and_is_told() {
     assert!(w.take_ended().contains(&Changed::Pages(area)));
 }
 
+#[test]
+fn undo_goes_back_by_a_pause_a_line_or_twenty_words() {
+    let mut desk = Desk::with("");
+    let entries = desk.w.entries(&newest(1_000)).unwrap().entries.len();
+    let steps = |desk: &mut Desk| {
+        desk.w.finish_typing().unwrap();
+        assert_eq!(
+            desk.w.entries(&newest(1_000)).unwrap().entries.len(),
+            entries + 1
+        );
+        let mut left = Vec::new();
+        while !desk.text().is_empty() {
+            desk.w.undo(&owner()).unwrap().unwrap();
+            left.push(desk.text());
+        }
+        left
+    };
+    desk.keys(1, "one two");
+    desk.now += 950;
+    desk.keys(8, " three\n");
+    desk.keys(15, "four");
+    assert_eq!(steps(&mut desk), ["one two three\n", "one two", ""]);
+
+    for between in [0, 100] {
+        let mut desk = Desk::with("");
+        for at in 0..500 {
+            desk.now += between;
+            let letter = if at % 5 == 4 { " " } else { "x" };
+            desk.key(letters(at + 1, 0, letter)).unwrap();
+        }
+        let mut before = 100;
+        for text in steps(&mut desk) {
+            let words = text.split_whitespace().count();
+            assert!((1..=21).contains(&(before - words)), "{before} {words}");
+            assert!(text.split_whitespace().all(|word| word == "xxxx"));
+            before = words;
+        }
+    }
+}
+
 struct Pair {
     joined: Desk,
     single: Desk,

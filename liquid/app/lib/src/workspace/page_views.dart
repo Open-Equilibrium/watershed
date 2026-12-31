@@ -9,7 +9,9 @@ import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
 import '../menu.dart';
 import 'follow.dart';
+import 'comments.dart';
 import 'section/section_model.dart' show SectionModel;
+import 'section/page_outline.dart';
 import 'media_block.dart';
 import 'paste.dart';
 import 'row_picks.dart' show PicksOnPage;
@@ -25,6 +27,9 @@ class const Caret(
   final String view,
   final int offset, {
   final BridgeBlockKind kind = .section,
+  final String? mention,
+  final String? select,
+  final BridgeHeading? heading,
 });
 
 abstract interface class CaretRect() {
@@ -77,6 +82,9 @@ class PageViews(final WorkspaceState state, final String page)
     state.reveal.addListener(_offerReveal);
     _offerReveal();
   }
+
+  PageComments? comments;
+  VoidCallback? enterTitle;
 
   late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {
@@ -197,6 +205,10 @@ class PageViews(final WorkspaceState state, final String page)
   void unplaced(String view, RenderBox box) {
     if (_blockBoxes[view] == box) _blockBoxes.remove(view);
   }
+
+  Iterable<String> get placedViews => arranged || arranging.value
+      ? tileTops.keys.where((id) => _keys[id]?.currentState != null)
+      : _blockBoxes.keys;
 
   String? blockAt(Offset global) {
     for (final MapEntry(key: view, value: box) in _blockBoxes.entries) {
@@ -320,6 +332,7 @@ class PageViews(final WorkspaceState state, final String page)
   bool _disposed = false;
 
   final ready = ValueNotifier(true);
+  late final outline = PageOutline(this);
 
   void start() {
     if (state.pageWork(page) case final work?) {
@@ -328,7 +341,10 @@ class PageViews(final WorkspaceState state, final String page)
         work.whenComplete(() async {
           if (_disposed) return;
           await _views.reread();
-          if (!_disposed) ready.value = true;
+          if (!_disposed) {
+            ready.value = true;
+            outline.refresh();
+          }
         }),
       );
     }
@@ -337,6 +353,7 @@ class PageViews(final WorkspaceState state, final String page)
       state.workspace,
       BridgeResource(kind: .views, page: page),
     ).listen((_) => unawaited(_views.reread()), onError: _report);
+    outline.start();
   }
 
   BridgeView? peek(int index) => _views.peek(index);
@@ -429,8 +446,8 @@ class PageViews(final WorkspaceState state, final String page)
       if (view == null) return;
       if (view.block == reveal.block) {
         _reveal = null;
-        if (reveal.caret) {
-          seekTo(Caret(view.id, 0));
+        if (reveal.offset case final offset?) {
+          seekTo(Caret(view.id, offset));
         } else {
           selected.value = view.id;
         }
@@ -441,6 +458,7 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   void _viewsChanged() {
+    outline.discover();
     _landSeek();
     _landAfter();
     _landReveal();
@@ -737,6 +755,7 @@ class PageViews(final WorkspaceState state, final String page)
       state.newDay.leave();
       unawaited(followed.cancel());
     }
+    outline.dispose();
     _views.dispose();
     caret.dispose();
     _seek.dispose();

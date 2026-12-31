@@ -2,8 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Actor, BlockId, Cell, FieldId, FieldKind, Mutation, PageId, Purge, RoleId, RowId, SectionEdit,
-    Sensitive, Target, Template, TextMark, ViewId,
+    Actor, Allows, BlockId, Cell, FieldId, FieldKind, Grant, Mutation, PageId, Permission, Purge,
+    RoleId, RowId, SectionEdit, Sensitive, Target, Template, TextMark, TextStyle, ViewId,
 };
 use serde_json::{Value, json};
 
@@ -222,4 +222,58 @@ fn page_read_names_nothing_the_role_cannot_read_and_tells_hidden_from_deleted_in
         assert!(!seen.contains("REF"), "seed {seed}: {seen}");
     }
     assert!(links > 100 && values > 30, "{links} {values}");
+}
+
+#[test]
+fn the_outline_crosses_a_table_and_shows_a_reader_only_what_it_may_see() {
+    let (mut w, here, page) = private_page("Budget");
+    let there = area(&mut w, "Secret Area");
+    let pay = table_in_area(&mut w, &there, "Pay");
+    let amount = field(&mut w, &pay, "Amount", FieldKind::Number);
+    let paid = row(&mut w, &pay);
+    set_cell(&mut w, &pay, &paid, &amount, Cell::Number(4711.));
+    let style = |at, level| SectionEdit::Style {
+        at,
+        style: TextStyle::Heading(level),
+    };
+    let edit = |block, edits| Mutation::EditSection {
+        page: page.clone(),
+        block,
+        edits,
+    };
+    let (first, view) = section(&mut w, &page, None, "Plan\nWords");
+    apply(&mut w, edit(first, vec![style(0, 1)])).unwrap();
+    let table = Mutation::AddTableView {
+        page: page.clone(),
+        after: Some(view),
+        table: pay.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let (_, view) = block(&mut w, table);
+    let (last, _) = section(&mut w, &page, Some(&view), "Paid ");
+    let formula = format!("SUM({{{pay}.{amount}}})");
+    let edits = vec![SectionEdit::Value { at: 6, formula }, style(0, 3)];
+    apply(&mut w, edit(last, edits)).unwrap();
+
+    let mut read = |target| {
+        let allows = Allows {
+            read: true,
+            ..Allows::default()
+        };
+        let grant = Grant { target, allows };
+        let reader = Permission::Role(role(&mut w, vec![grant], Vec::new()));
+        w.outline(&reader, &page).map(|found| {
+            let shown =
+                |heading: liquid_core::Heading| (heading.index, heading.level, heading.text);
+            found.into_iter().map(shown).collect::<Vec<_>>()
+        })
+    };
+    let plan = || (0, 1, "Plan".to_owned());
+    let paid = |shown: &str| (2, 3, format!("Paid {shown}"));
+    let every = read(Target::Workspace).unwrap();
+    assert_eq!(every, [plan(), paid("4711")]);
+    let own = read(Target::Area(here)).unwrap();
+    assert_eq!(own, [plan(), paid("hidden")]);
+    assert!(read(Target::Area(there)).is_err());
 }

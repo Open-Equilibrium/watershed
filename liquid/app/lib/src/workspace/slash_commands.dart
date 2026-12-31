@@ -18,12 +18,15 @@ class const SlashCommand(
   final BridgeLayout layout = .table,
   final String? template,
   final bool formula = false,
+  final bool callout = false,
   final List<String> also = const [],
 }) {
-  String? get shortcut => block == .code
+  String? get shortcut => callout
+      ? '> [!NOTE]'
+      : block == .code
       ? codeShortcut
       : shortcuts.entries
-            .where((shortcut) => style != null && shortcut.value == style)
+            .where((shortcut) => shortcut.value == style)
             .firstOrNull
             ?.key
             .trimRight();
@@ -38,6 +41,7 @@ const slashCommands = [
   SlashCommand('Numbered list', LucideIcons.listOrdered, style: .numbered),
   SlashCommand('To-do list', LucideIcons.squareCheck, style: .todo),
   SlashCommand('Quote', LucideIcons.textQuote, style: .quote),
+  SlashCommand('Callout', LucideIcons.info, style: .paragraph, callout: true),
   SlashCommand(
     'Code',
     LucideIcons.code,

@@ -1,10 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../menu.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import '../text.dart';
@@ -26,17 +23,11 @@ class MentionOffers(
   required final UsageLimitsPanel usage,
   required final NextSend next,
   required final ValueGetter<bool> plainDraft,
-}) extends ChangeNotifier {
-  final menu = OverlayPortalController();
-  var choices = const <MentionChoice>[];
-  var chosen = 0;
+}) extends Mentions {
   var _found = const <MentionChoice>[];
   String? _foundFor;
-  ComposerTrigger? _trigger;
-  ComposerTrigger? _dismissed;
   var skills = const <String, String>{};
   Object? _skillsOf;
-  var _seen = '';
   var _lookups = 0;
   var _disposed = false;
 
@@ -44,19 +35,13 @@ class MentionOffers(
 
   void reset() {
     _lookups++;
-    if (menu.isShowing) menu.hide();
-    choices = const [];
-    chosen = 0;
+    super.clear(_draft.text);
     _found = const [];
     _foundFor = null;
-    _trigger = null;
-    _dismissed = null;
-    _seen = _draft.text;
   }
 
   void write(TextEditingValue value) {
-    _seen = value.text;
-    _trigger = null;
+    ignore(value.text);
     writeText(_draft, value);
   }
 
@@ -88,11 +73,6 @@ class MentionOffers(
     if (_foundFor?.startsWith('@') != true) _foundFor = null;
   }
 
-  void choose(int index) {
-    chosen = index;
-    notifyListeners();
-  }
-
   @override
   void dispose() {
     _lookups++;
@@ -100,22 +80,11 @@ class MentionOffers(
     super.dispose();
   }
 
-  void _follow(TextEditingValue value) {
-    final next = composerTriggerAt(value);
-    final edited = value.text != _seen;
-    _seen = value.text;
-    final dismissed = sameTrigger(_dismissed, next);
-    if (!dismissed) _dismissed = null;
-    _trigger = !dismissed && (edited || sameTrigger(_trigger, next))
-        ? next
-        : null;
-  }
-
   void offer() {
     learnSkills();
     final value = _draft.value;
-    _follow(value);
-    final trigger = state.thread.session == null ? null : _trigger;
+    follow(value);
+    final trigger = state.thread.session == null ? null : this.trigger;
     final key = trigger == null ? null : '${trigger.sign}${trigger.query}';
     if (key != _foundFor) {
       _foundFor = key;
@@ -128,11 +97,7 @@ class MentionOffers(
     final choices = trigger == null
         ? const <MentionChoice>[]
         : _choices(trigger, first: atPromptStart(value.text, trigger));
-    if (choices.isEmpty && this.choices.isEmpty) return;
-    if (!listEquals(choices, this.choices)) chosen = 0;
-    this.choices = choices;
-    notifyListeners();
-    choices.isEmpty ? menu.hide() : menu.show();
+    show(choices);
   }
 
   List<MentionChoice> _choices(ComposerTrigger trigger, {required bool first}) {
@@ -166,8 +131,7 @@ class MentionOffers(
         if (identical(hosted.host, state.thread.host) &&
             hosted.agent.named &&
             hosted != own &&
-            (hosted.name.toLowerCase().contains(wanted) ||
-                hosted.title.toLowerCase().contains(wanted)))
+            matchesMention(wanted, hosted.name, hosted.title))
           (
             name: hosted.name,
             label: hosted.title,
@@ -253,7 +217,7 @@ class MentionOffers(
   }
 
   void take(MentionChoice choice) {
-    final trigger = _trigger;
+    final trigger = this.trigger;
     if (trigger == null) return;
     void put(String text) =>
         write(withTriggerReplaced(_draft.value, trigger, text));
@@ -284,23 +248,5 @@ class MentionOffers(
     offer();
   }
 
-  KeyEventResult key(KeyEvent event) {
-    if (!menu.isShowing || event is KeyUpEvent) return .ignored;
-    if (event.logicalKey == .tab) {
-      take(choices[chosen]);
-      return .handled;
-    }
-    if (event.logicalKey == .escape) {
-      _dismissed = _trigger;
-      _trigger = null;
-      offer();
-      return .handled;
-    }
-    return Picker(
-      count: choices.length,
-      chosen: chosen,
-      onChoose: choose,
-      onTake: (index) => take(choices[index]),
-    ).key(event);
-  }
+  KeyEventResult key(KeyEvent event) => handle(event, take);
 }

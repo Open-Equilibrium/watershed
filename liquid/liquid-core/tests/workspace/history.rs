@@ -370,6 +370,7 @@ fn a_change_deleted_for_good_still_tells_what_kind_it_was() {
             column: None,
         },
         Mutation::PasteMarkdown {
+            ours: false,
             page: page.clone(),
             view: text,
             at: 1,

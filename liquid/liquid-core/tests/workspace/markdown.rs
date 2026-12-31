@@ -109,6 +109,7 @@ fn an_exported_page_imports_again_as_the_same_page() {
         "# Trip to Lisbon\n\n## Plan\n\nFive **days**, *one* in ~~Faro~~ `Porto`: see [the guide](https://example.com), 2 * 3 = 6 and a_b.\n\n- Pack\n- [ ] Book the flat\n- [x] Renew the passport\n\n1. Fly\n2. Land\n\n> Tram 28 is crowded\n>\n> before ten\n\n---\n\n1999\\. was a year\n\n```rust\nlet x = 1;\n```\n\n$$\nx^2\n$$\n\n| City | Days |\n| --- | --- |\n| Lisbon | 5 |\n",
         "# Trip\n\n- Pack\n  - Shirts\n    - Socks\n- Book\n\n1. Fly\n   - Seat\n     1. Window\n",
         "# Trip\n\n1. Fly\n   - Seat\n2. Land\n",
+        "# Prices\n\n> [!NOTE]\n> **Who keeps the old price?**\n>\n> - Yearly contracts\n>   - Schools\n>\n> ## Later\n>\n> > Slow\n> >\n> > is smooth\n>\n> - [ ] Ask \\[!TIP\\]\n\n> [!TIP]\n> One\\\n> line\n\n> [!TIP]\n> 1. Next\n\n> Said\n\n> [!IMPORTANT]\n> a\n\n> [!WARNING]\n> b\n\n> [!CAUTION]\n> c\n\nEnd\n",
     ] {
         let page = import(&mut workspace, &home, &[("Trip.md", text)]);
         let export = workspace.export_markdown(&page, false).unwrap();
@@ -180,11 +181,13 @@ fn copied_text_pastes_back_with_its_styles_and_text_from_elsewhere_keeps_its_esc
         MarkdownLine {
             style: TextStyle::Heading(2),
             indent: 0,
+            callout: None,
             runs: vec![("Plan".into(), vec![])],
         },
         MarkdownLine {
             style: TextStyle::Todo { done: false },
             indent: 0,
+            callout: None,
             runs: vec![
                 ("Book ".into(), vec![]),
                 ("the flat".into(), vec![TextMark::Bold]),
@@ -237,6 +240,7 @@ fn a_paragraph_with_line_breaks_reads_back_as_one_paragraph() {
         let kept = vec![MarkdownLine {
             style,
             indent: 0,
+            callout: None,
             runs: vec![
                 ("Note\n\n- one\n2. two\n# three\n".into(), vec![]),
                 ("+ 4".into(), vec![TextMark::Bold]),
@@ -267,6 +271,7 @@ fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
         MarkdownItem::Line(MarkdownLine {
             style: TextStyle::Paragraph,
             indent: 0,
+            callout: None,
             runs,
         })
     };
@@ -283,6 +288,40 @@ fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
             linked("Shot", "https://a.example"),
             linked("https://b.example", "https://b.example"),
         ]
+    );
+}
+
+#[test]
+fn mixed_markdown_inherits_the_callout_around_the_caret() {
+    let (mut w, area, _) = private_page("Trip");
+    let page = import(&mut w, &area, &[("Plan.md", "> [!TIP]\n> Plan")]);
+    let view = w.views(&page, 0, 1).unwrap().remove(0);
+    let home = w
+        .section(&page, &view.block)
+        .unwrap()
+        .unwrap()
+        .remove(0)
+        .callout
+        .unwrap();
+    let paste = Mutation::PasteMarkdown {
+        ours: false,
+        page: page.clone(),
+        view: view.id,
+        at: 3,
+        delete: 0,
+        text: "Intro\n\n| Header |\n| --- |\n| Cell |\n\n```\ncode\n```\nOutro\n\n> [!NOTE]\n> Own"
+            .into(),
+    };
+    apply(&mut w, paste).unwrap();
+    let sections = w.views(&page, 0, 3).unwrap();
+    let mut read = |i: usize| w.section(&page, &sections[i].block).unwrap().unwrap();
+    let (top, bottom) = (read(0), read(2));
+    assert_eq!(top.len(), 5);
+    assert!(top.iter().all(|p| p.callout.as_ref() == Some(&home)));
+    assert_eq!(bottom[0].callout.as_ref(), Some(&home));
+    assert_eq!(
+        bottom[1].callout.as_ref().unwrap().kind,
+        liquid_core::CalloutKind::Note
     );
 }
 
@@ -307,6 +346,7 @@ fn pasted_markdown_keeps_its_own_look_and_the_section_the_block_people_link_to()
     };
     apply(&mut workspace, bold).unwrap();
     let paste = |at, text: &str| Mutation::PasteMarkdown {
+        ours: false,
         page: page.clone(),
         view: view.clone(),
         at,
@@ -372,6 +412,7 @@ fn markdown_pasted_over_marked_text_keeps_no_mark_of_it() {
             (0, "- Last"),
         ] {
             let paste = Mutation::PasteMarkdown {
+                ours: false,
                 page: page.clone(),
                 view: view.clone(),
                 at: starts,
@@ -404,6 +445,7 @@ struct Pasted {
 fn pasted_on(store: &MemoryStore, page: &PageId, view: &ViewId, pasted: &Pasted) -> MemoryStore {
     let mut workspace = Workspace::open(store.clone()).unwrap();
     let paste = Mutation::PasteMarkdown {
+        ours: false,
         page: page.clone(),
         view: view.clone(),
         at: pasted.at,
@@ -518,6 +560,7 @@ fn pasted_markdown_with_code_splits_the_section_it_lands_in() {
         let at = before.find('|').unwrap() + 1;
         let (_, view) = section(&mut workspace, &page, None, &before.replace('|', ""));
         let paste = Mutation::PasteMarkdown {
+            ours: false,
             page: page.clone(),
             view,
             at,

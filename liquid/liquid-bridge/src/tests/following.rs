@@ -3,7 +3,9 @@ use std::time::{Duration, Instant};
 use liquid_core::BlockId;
 
 use super::space::{Space, all_of, mutation, query};
-use crate::api::workspace::{BridgeResource, BridgeResourceKind};
+use super::workspace::section_edit;
+use crate::api::section::{BridgeSectionEdit, BridgeSectionEditKind};
+use crate::api::workspace::{BridgeResource, BridgeResourceKind, BridgeTextStyle};
 
 #[test]
 fn followers_hear_each_change_once_with_its_page_and_sequence() {
@@ -56,4 +58,36 @@ fn the_table_read_last_leaves_memory_by_itself() {
         assert!(read.elapsed().as_secs() < 30, "the Table never leaves");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn one_subscription_tells_of_every_heading_on_a_page() {
+    let space = Space::new("outline");
+    let outline = BridgeResource {
+        page: Some(space.page.clone()),
+        ..all_of(BridgeResourceKind::Outline)
+    };
+    let heard = space.hear(1, outline);
+    let told = || heard.lock().unwrap().len();
+    let style = BridgeSectionEdit {
+        style: BridgeTextStyle::Heading2,
+        ..section_edit(BridgeSectionEditKind::Style, 0, 0)
+    };
+    let before = told();
+    for text in ["Food", "Travel"] {
+        let made = space.make(mutation!(AddSection, page = &space.page, text = text));
+        let edit = mutation!(
+            EditSection,
+            page = &space.page,
+            block = &made.block.unwrap(),
+            edits = vec![style.clone()],
+        );
+        space.make(edit);
+    }
+    assert!(told() >= before + 4);
+    let found = space.find(query!(Outline, page = &space.page)).outline;
+    let found = found
+        .iter()
+        .map(|heading| (heading.level, heading.text.as_str()));
+    assert_eq!(found.collect::<Vec<_>>(), [(2, "Travel"), (2, "Food")]);
 }

@@ -128,7 +128,7 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
             assert!(asked.comments.is_some());
         }),
         ("mention", &|| {
-            let said = space.mention(space.page.clone(), "Seen".into(), None);
+            let said = space.mention(space.page.clone(), "Seen".into(), None, None);
             assert!(said.unwrap().comment.is_some());
         }),
         ("accept mention", &|| {

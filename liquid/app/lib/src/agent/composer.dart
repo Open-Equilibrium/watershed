@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../diff/review_comments.dart';
 import '../editing/line_field.dart';
+import '../spelling/spelling.dart';
 import '../editing/line_list.dart';
 import '../format.dart';
 import '../listening.dart';
@@ -36,7 +37,6 @@ import 'composer_queue.dart';
 import 'composer_stash.dart';
 import 'file_tree.dart';
 import 'issue_picker.dart';
-import 'mention_menu.dart';
 import 'mention_offers.dart';
 import 'next_send.dart';
 import 'next_thread.dart';
@@ -710,18 +710,27 @@ class _ComposerState() extends State<Composer> with Listening {
     }
     return Actions(
       actions: _pastedKeys.actions,
-      child: TextField(
-        key: const Key('composer'),
-        controller: widget.controller,
-        focusNode: widget.focusNode,
-        inputFormatters: [_pastedKeys],
-        contextMenuBuilder: _pastedKeys.menu,
-        minLines: 2,
-        maxLines: null,
-        style: style,
-        decoration: .collapsed(
-          hintText: hint,
-          hintStyle: TextStyle(color: ws.textPlaceholder),
+      child: Spelling(
+        text: widget.controller,
+        focus: widget.focusNode,
+        keys: _pastedKeys,
+        tokens: (text) => [
+          for (final token in promptTokensIn(text))
+            TextRange(start: token.start, end: token.end),
+        ],
+        builder: (spelling) => TextField(
+          key: const Key('composer'),
+          controller: widget.controller,
+          focusNode: spelling.focus,
+          inputFormatters: [_pastedKeys],
+          contextMenuBuilder: spelling.toolbar,
+          minLines: 2,
+          maxLines: null,
+          style: style,
+          decoration: .collapsed(
+            hintText: hint,
+            hintStyle: TextStyle(color: ws.textPlaceholder),
+          ),
         ),
       ),
     );
@@ -929,17 +938,8 @@ class _ComposerState() extends State<Composer> with Listening {
                               crossAxisAlignment: .start,
                               children: [
                                 Expanded(
-                                  child: AnchoredMenu(
-                                    controller: _mentions.menu,
-                                    height: MentionMenu.heightFor(
-                                      _mentions.choices,
-                                    ),
-                                    menu: (context) => MentionMenu(
-                                      choices: _mentions.choices,
-                                      chosen: _mentions.chosen,
-                                      onChoose: _mentions.take,
-                                      onHover: _mentions.choose,
-                                    ),
+                                  child: _mentions.anchor(
+                                    _mentions.take,
                                     child: composingField(
                                       controller,
                                       ConstrainedBox(

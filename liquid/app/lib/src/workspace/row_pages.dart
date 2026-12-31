@@ -18,7 +18,7 @@ class RowPages(
   }
 
   final _known = <String, BridgeRowPage>{};
-  final _gone = <String>{};
+  final _gone = <String, String>{};
   final _followed = <String, StreamSubscription<BridgeChange>>{};
   var _disposed = false;
 
@@ -26,7 +26,7 @@ class RowPages(
 
   BridgeRowPage? operator [](String page) => _known[page];
 
-  bool gone(String page) => _gone.contains(page);
+  bool gone(String page) => _gone.containsKey(page);
 
   Future<BridgeRowPage?> find(String page) async =>
       _known[page] ??
@@ -49,7 +49,7 @@ class RowPages(
       query: query(.rowPage, block: table, row: row),
     );
     final own = answer.rowPage?.page ?? known(table, row)?.page ?? page;
-    if (answer.rowPage == null && own != null) _gone.add(own);
+    if (answer.rowPage == null && own != null) _gone[own] = table;
     return _learn(own, answer, asked: (table: table, row: row));
   }
 
@@ -57,7 +57,7 @@ class RowPages(
     final place = answer.rowPage;
     if (_disposed || page == null) return place;
     if (place == null) {
-      if (_known.remove(page) != null) _gone.add(page);
+      if (_known.remove(page) case final old?) _gone[page] = old.table;
     } else if (!_keep(place)) {
       found(place, asked);
       return place;
@@ -87,6 +87,9 @@ class RowPages(
 
   void _tablesChanged() {
     final live = {for (final table in _state.tables.value) table.id};
+    for (final table in _gone.values.toSet().intersection(live)) {
+      unawaited(_reread(table));
+    }
     for (final table in {for (final known in _known.values) known.table}) {
       if (!live.contains(table)) unawaited(_reread(table));
     }
@@ -96,6 +99,8 @@ class RowPages(
     final pages = [
       for (final known in _known.values)
         if (known.table == table) known.page,
+      for (final entry in _gone.entries)
+        if (entry.value == table) entry.key,
     ];
     try {
       for (final page in pages) {

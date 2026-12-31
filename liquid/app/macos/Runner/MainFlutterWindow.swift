@@ -30,6 +30,9 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/clipboard", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(clipboardCall)
+    FlutterMethodChannel(
+      name: "liquid/spelling", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler(spellingCall)
     pdfChannel = FlutterMethodChannel(
       name: "liquid/pdf", binaryMessenger: flutterViewController.engine.binaryMessenger)
     pdfChannel?.setMethodCallHandler(pdfPages)

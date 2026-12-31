@@ -6,6 +6,7 @@ abstract final class LucideIcons() {
   static const columns2 = IconData(0xe098, fontFamily: _family);
   static const rows2 = IconData(0xe439, fontFamily: _family);
   static const folderTree = IconData(0xe33c, fontFamily: _family);
+  static const spellCheck = IconData(0xe49a, fontFamily: _family);
   static const check = IconData(0xe06c, fontFamily: _family);
   static const star = IconData(0xe176, fontFamily: _family);
   static const terminal = IconData(0xe181, fontFamily: _family);
@@ -36,6 +37,9 @@ abstract final class LucideIcons() {
   static const eye = IconData(0xe0ba, fontFamily: _family);
   static const eyeOff = IconData(0xe0bb, fontFamily: _family);
   static const triangleAlert = IconData(0xe193, fontFamily: _family);
+  static const lightbulb = IconData(0xe1c2, fontFamily: _family);
+  static const messageSquareWarning = IconData(0xe576, fontFamily: _family);
+  static const octagonAlert = IconData(0xe127, fontFamily: _family);
   static const info = IconData(0xe0f9, fontFamily: _family);
   static const palette = IconData(0xe1dd, fontFamily: _family);
   static const folder = IconData(0xe0d7, fontFamily: _family);

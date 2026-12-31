@@ -1,5 +1,8 @@
 use super::*;
-use liquid_core::{Mutation as M, SectionEdit, Template, TextMark, TextStyle, Tile};
+use liquid_core::{
+    Callout, CalloutId, CalloutKind, Mutation as M, SectionEdit, Template, TextMark, TextStyle,
+    Tile,
+};
 use serde_json::json;
 
 pub fn texts(repeated: &mut Repeated) {
@@ -37,6 +40,17 @@ pub fn texts(repeated: &mut Repeated) {
                     at: 0,
                     level: (at % 2) as u8,
                 })
+            })
+        }),
+        ("the same callout turned to another kind", {
+            let id = CalloutId::new().unwrap();
+            Box::new(move |at, _| {
+                let kind = one_of(at, [CalloutKind::Note, CalloutKind::Warning]);
+                let callout = Some(Callout {
+                    kind,
+                    id: id.clone(),
+                });
+                on(SectionEdit::Callout { at: 0, callout })
             })
         }),
         ("the same paragraph split and joined", {

@@ -44,6 +44,8 @@ class UnsavedPages(final WorkspaceState _state) {
     _state.openNew(
       () => _state.open.value = OpenPage(area, shown, fresh: true),
     );
+    final views = _state.currentPage.value;
+    if (views?.page == shown) views!.enterTitle?.call();
   }
 
   Future<BridgeApplied> store(String page, {String title = '', String? table}) {

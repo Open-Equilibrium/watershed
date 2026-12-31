@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../agent/agents_section.dart' show agentFace;
 import '../comment_field.dart';
@@ -9,16 +10,24 @@ import '../format.dart';
 import '../links/thread_link.dart';
 import '../menu.dart';
 import '../rust/api/comment.dart';
+import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart' show linksValue;
 import 'comment_mentions.dart';
 import 'follow.dart';
 import 'history_dialog.dart' show actorName, agentName;
-import 'paste.dart' show writeClipboard;
+import 'open_aside.dart';
+import 'page_icon.dart';
+import 'section/section_editor.dart' show SectionMarkdown;
 import 'workspace_state.dart';
+import 'writing_mentions.dart';
+import 'lookup.dart';
+
+part 'linked_from.dart';
 
 const _avatar = 28.0;
 const _answerIndent = 36.0;
@@ -46,6 +55,7 @@ class PageComments(
     unawaited(read());
   }
 
+  void Function(String view, String mark)? onQuote;
   final writing = FocusNode(debugLabel: 'Write a comment');
   final heading = GlobalKey(debugLabel: 'Comments');
 
@@ -62,6 +72,49 @@ class PageComments(
   var _writes = 0;
   var _reads = 0;
   var _disposed = false;
+
+  var _entered = false;
+  var _focused = false;
+  var _pressed = false;
+
+  bool get visible =>
+      open > 0 ||
+      showsResolved ||
+      (closed ? resolved > 0 : _entered || _started);
+
+  bool get _started => state.commentDrafts.containsKey(_draft);
+  String get _draft => 'page $page';
+
+  void enter() {
+    _entered = true;
+    writing.requestFocus();
+    notifyListeners();
+  }
+
+  void attend({bool? focused, bool? pressed}) {
+    _focused = focused ?? _focused;
+    _pressed = pressed ?? _pressed;
+    final entered = writing.hasFocus || (_focused || _pressed) && _entered;
+    if (entered == _entered) return;
+    _entered = entered;
+    notifyListeners();
+  }
+
+  void focusMoved(bool focused) {
+    final app = WidgetsBinding.instance.lifecycleState ?? .resumed;
+    if (focused || app == .resumed) attend(focused: focused);
+  }
+
+  KeyEventResult onKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != .escape ||
+        !writing.hasFocus ||
+        _started) {
+      return .ignored;
+    }
+    writing.unfocus(disposition: .previouslyFocusedChild);
+    return .handled;
+  }
 
   bool get showsResolved => _showsResolved && resolved > 0;
   var _showsResolved = false;
@@ -149,13 +202,22 @@ class PageComments(
     return stored;
   }
 
-  Future<bool> add(String text, {String? to}) => _write(() async {
+  Future<bool> add(
+    String text, {
+    String? to,
+    (String, String, List<(String, bool)>)? quote,
+  }) => _write(() async {
     if (mentionedNames(text: text).isNotEmpty) {
       await state.rowAgents?.known.save();
     }
     if (state.unsaved.holds(page)) await state.unsaved.store(page);
     return state.edited(
-      state.workspace.mention(page: page, text: text, answers: to),
+      state.workspace.mention(
+        page: page,
+        text: text,
+        answers: to,
+        quote: quote,
+      ),
     );
   });
 
@@ -232,9 +294,11 @@ class const CommentsButton({
         LiquidIconButton(
           key: const Key('go to comments'),
           icon: LucideIcons.messageCircle,
-          tooltip: 'Go to the comments',
-          semanticsLabel: comments.open == 0
+          tooltip: comments.visible
               ? 'Go to the comments'
+              : 'Open the comments',
+          semanticsLabel: comments.open == 0
+              ? null
               : 'Go to the comments, ${comments.open} open',
           onPressed: onPressed,
         ),
@@ -262,14 +326,29 @@ class const CommentsSliver({
     listenable: comments,
     builder: (context, _) {
       final shown = comments.shown;
-      if (comments.closed && comments.open + comments.resolved == 0) {
-        return const SliverToBoxAdapter();
-      }
       return SliverMainAxisGroup(
         slivers: [
-          SliverToBoxAdapter(
-            child: column(_Heading(key: comments.heading, comments)),
-          ),
+          if (!comments.closed) _LinkedFrom(this),
+          if (comments.visible)
+            SliverToBoxAdapter(
+              child: column(
+                _Heading(
+                  key: comments.heading,
+                  label: 'Comments',
+                  count: comments.open,
+                  counted: '${comments.open} open',
+                  trailing: comments.resolved == 0
+                      ? null
+                      : GhostButton(
+                          key: const Key('resolved comments'),
+                          label: comments.showsResolved
+                              ? 'Hide resolved'
+                              : '${comments.resolved} resolved',
+                          onPressed: comments.toggleResolved,
+                        ),
+                ),
+              ),
+            ),
           SliverList.builder(
             itemCount: shown.length,
             findChildIndexCallback: (key) {
@@ -323,13 +402,13 @@ class const CommentsSliver({
               );
             },
           ),
-          if (!comments.closed)
+          if (comments.visible && !comments.closed)
             SliverToBoxAdapter(
               child: column(
                 CommentBox(
                   key: const Key('write comment'),
                   state: comments.state,
-                  draft: 'page ${comments.page}',
+                  draft: comments._draft,
                   hint: 'Write a comment…',
                   send: 'Comment',
                   focusNode: comments.writing,
@@ -343,12 +422,18 @@ class const CommentsSliver({
   );
 }
 
-class const _Heading(final PageComments comments, {super.key})
-    extends StatelessWidget {
+class const _Heading({
+  super.key,
+  required final String label,
+  required final int count,
+  final String? counted,
+  final bool open = false,
+  final VoidCallback? onFold,
+  final Widget? trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final PageComments(:open, :resolved) = comments;
     return Container(
       padding: const .only(top: WsMetrics.space4),
       margin: const .only(bottom: WsMetrics.space3),
@@ -359,29 +444,34 @@ class const _Heading(final PageComments comments, {super.key})
         children: [
           Semantics(
             header: true,
-            child: Text(
-              'Comments',
-              style: uiStyle(ws.text, WsMetrics.fwSemibold),
+            button: onFold != null,
+            expanded: onFold == null ? null : open,
+            child: InkWell(
+              onTap: onFold,
+              child: Row(
+                mainAxisSize: .min,
+                spacing: WsMetrics.space2,
+                children: [
+                  Text(label, style: uiStyle(ws.text, WsMetrics.fwSemibold)),
+                  if (count > 0)
+                    Text(
+                      '$count',
+                      key: counted == null ? null : const Key('open comments'),
+                      semanticsLabel: counted,
+                      style: uiStyle(ws.textFaint),
+                    ),
+                  if (onFold != null)
+                    Icon(
+                      open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                      color: ws.textFaint,
+                      size: WsMetrics.iconSm,
+                    ),
+                ],
+              ),
             ),
           ),
-          if (open > 0) ...[
-            const SizedBox(width: WsMetrics.space2),
-            Text(
-              '$open',
-              key: const Key('open comments'),
-              semanticsLabel: '$open open',
-              style: uiStyle(ws.textFaint),
-            ),
-          ],
           const Spacer(),
-          if (resolved > 0)
-            GhostButton(
-              key: const Key('resolved comments'),
-              label: comments.showsResolved
-                  ? 'Hide resolved'
-                  : '$resolved resolved',
-              onPressed: comments.toggleResolved,
-            ),
+          ?trailing,
         ],
       ),
     );
@@ -420,6 +510,24 @@ class _CommentViewState() extends State<_CommentView> {
     final BridgeComment(:id, :author, :answers, :text) = widget.comment;
     final comments = widget.comments;
     final state = comments.state;
+    Widget passage(List<(String, bool)> runs) {
+      String showPart((String, bool) run) {
+        final (text, page) = run;
+        if (!page) return text;
+        return state.areaOfPage(text) == null
+            ? 'deleted'
+            : titled(state.titleOf(text));
+      }
+
+      Widget show() {
+        final text = runs.map(showPart).join().characters.take(200);
+        return Text('“$text”', style: uiStyle(ws.textMuted));
+      }
+
+      if (!runs.any((r) => r.$2)) return show();
+      return withPageTitles(state, (_, _) => show());
+    }
+
     final (name, color, icon) = switch (author.kind) {
       .person => ('You', ws.person, LucideIcons.user),
       .agent => (
@@ -516,6 +624,15 @@ class _CommentViewState() extends State<_CommentView> {
                         ],
                       ),
                     ),
+                    if (widget.comment.quote case (
+                      final view,
+                      final mark,
+                      final quote,
+                    ))
+                      InkWell(
+                        onTap: () => comments.onQuote?.call(view, mark),
+                        child: passage(quote),
+                      ),
                     if (comments.edited == id)
                       CommentBox(
                         key: ValueKey('edit $id'),
@@ -536,9 +653,11 @@ class _CommentViewState() extends State<_CommentView> {
                         },
                       )
                     else
-                      SelectableText(
+                      commentText(
+                        context,
+                        state,
                         text,
-                        style: uiStyle(ws.text)
+                        uiStyle(ws.text)
                             .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
                       ),
                     AskedAgents(
@@ -617,7 +736,8 @@ class _CommentViewState() extends State<_CommentView> {
               key: const Key('copy comment'),
               icon: LucideIcons.copy,
               label: 'Copy text',
-              onTap: () => choose(() => unawaited(writeClipboard(text))),
+              onTap: () =>
+                  choose(() => unawaited(SectionMarkdown.copyText(text))),
             ),
             const MenuDivider(),
             MenuRow(
@@ -646,6 +766,7 @@ class const CommentBox({
   final FocusNode? focusNode,
   final bool autofocus = false,
   final bool asks = true,
+  final bool Function(String)? canSend,
 }) extends StatefulWidget {
   @override
   State<CommentBox> createState() => _CommentBoxState();
@@ -673,6 +794,8 @@ class _CommentBoxState() extends State<CommentBox> {
       send: widget.send,
       onSend: widget.onSend,
       lockedWhileSending: true,
+      canSend: widget.canSend,
+      keepOnCancel: widget.canSend != null,
       onCancel: widget.onCancel,
       focusNode: _focus,
       autofocus: widget.autofocus,
@@ -708,10 +831,20 @@ class _CommentBoxState() extends State<CommentBox> {
                 Expanded(
                   child: Padding(
                     padding: const .symmetric(vertical: 9),
-                    child: MentionField(
-                      agents: agents,
-                      text: text,
-                      child: field,
+                    child: Actions(
+                      actions: {
+                        CopySelectionTextIntent: SectionMarkdown.plainCopy(
+                          text,
+                        ),
+                      },
+                      child: !widget.asks
+                          ? field
+                          : MentionField(
+                              state: widget.state,
+                              text: text,
+                              group: widget.draft,
+                              child: field,
+                            ),
                     ),
                   ),
                 ),
@@ -720,6 +853,9 @@ class _CommentBoxState() extends State<CommentBox> {
               ],
             ),
           ),
+          if (widget.canSend != null &&
+              text.text.trim() == widget.initial.trim())
+            Text('esc   Back to the text', style: smallStyle(ws.textMuted)),
           if (agents != null) UnknownAgent(known: agents.known, text: text),
         ],
       ),

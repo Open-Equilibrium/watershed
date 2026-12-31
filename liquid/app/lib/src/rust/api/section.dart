@@ -4,12 +4,37 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'workspace.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+List<(String, String)> mentionDays({
+  required String query,
+  required String today,
+}) =>
+    RustLib.instance.api.crateApiSectionMentionDays(query: query, today: today);
+
+class BridgeCallout {
+  final CalloutKind kind;
+  final String id;
+
+  const BridgeCallout({required this.kind, required this.id});
+
+  @override
+  int get hashCode => kind.hashCode ^ id.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeCallout &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          id == other.id;
+}
 
 class BridgeMark {
   final BridgeMarkKind kind;
@@ -46,24 +71,30 @@ class BridgeMark {
           problem == other.problem;
 }
 
-enum BridgeMarkKind { bold, italic, strike, code, link, value }
+enum BridgeMarkKind { bold, italic, strike, code, link, value, mention }
 
 class BridgeParagraph {
   final String id;
   final BridgeTextStyle style;
   final int indent;
+  final BridgeCallout? callout;
   final List<BridgeRun> runs;
 
   const BridgeParagraph({
     required this.id,
     required this.style,
     required this.indent,
+    this.callout,
     required this.runs,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ style.hashCode ^ indent.hashCode ^ runs.hashCode;
+      id.hashCode ^
+      style.hashCode ^
+      indent.hashCode ^
+      callout.hashCode ^
+      runs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -73,6 +104,7 @@ class BridgeParagraph {
           id == other.id &&
           style == other.style &&
           indent == other.indent &&
+          callout == other.callout &&
           runs == other.runs;
 }
 
@@ -102,6 +134,7 @@ class BridgeSectionEdit {
   final BridgeTextStyle style;
   final List<BridgeMark> marks;
   final int level;
+  final BridgeCallout? callout;
 
   const BridgeSectionEdit({
     required this.kind,
@@ -111,6 +144,7 @@ class BridgeSectionEdit {
     required this.style,
     required this.marks,
     required this.level,
+    this.callout,
   });
 
   @override
@@ -121,7 +155,8 @@ class BridgeSectionEdit {
       text.hashCode ^
       style.hashCode ^
       marks.hashCode ^
-      level.hashCode;
+      level.hashCode ^
+      callout.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -134,7 +169,8 @@ class BridgeSectionEdit {
           text == other.text &&
           style == other.style &&
           marks == other.marks &&
-          level == other.level;
+          level == other.level &&
+          callout == other.callout;
 }
 
 enum BridgeSectionEditKind {
@@ -147,5 +183,6 @@ enum BridgeSectionEditKind {
   clear,
   value,
   indent,
+  callout,
   append,
 }

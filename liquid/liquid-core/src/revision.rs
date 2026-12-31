@@ -27,6 +27,10 @@ use crate::{
 
 pub const TYPING_PAUSE_MS: i64 = 3_000;
 
+const STEP_PAUSE_MS: i64 = 1_000;
+
+pub(crate) const STEP_WORDS: usize = 20;
+
 pub const SAVE_POINT_GAP_MS: i64 = 300_000;
 
 pub(crate) const HISTORY_BATCH: usize = 1_000;
@@ -219,6 +223,30 @@ pub(crate) fn together(newer: &Action, older: &Action) -> bool {
         && typing(newer).is_some()
         && typing(newer) == typing(older)
         && newer.started() - older.at <= TYPING_PAUSE_MS
+}
+
+fn typed(action: &Action) -> String {
+    match &action.operation {
+        Operation::Mutation(Mutation::EditSection { edits, .. }) => {
+            edits.iter().map(crate::SectionEdit::typed).collect()
+        }
+        Operation::Mutation(Mutation::EditText { insert, .. }) => insert.clone(),
+        _ => String::new(),
+    }
+}
+
+pub(crate) fn spaces(text: &str) -> usize {
+    text.matches(char::is_whitespace).count()
+}
+
+pub(crate) fn one_step(group: &[Action], older: &Action) -> bool {
+    let words = |action| spaces(&typed(action));
+    group.last().is_none_or(|newer| {
+        together(newer, older)
+            && newer.started() - older.at <= STEP_PAUSE_MS
+            && !typed(older).contains('\n')
+            && group.iter().chain([older]).map(words).sum::<usize>() <= STEP_WORDS
+    })
 }
 
 pub(crate) fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
@@ -874,6 +902,9 @@ impl<S: Store> Workspace<S> {
                 },
                 Mutation::RenamePage { title, .. } => {
                     format!("Renamed a Page to {}", quoted(title))
+                }
+                Mutation::SetPageSpelling { page: on, .. } => {
+                    format!("Changed spelling for {}", page(on))
                 }
                 Mutation::SetPageIcon { page: on, .. } => {
                     format!("Changed the icon of {}", page(on))
@@ -1633,6 +1664,11 @@ impl<S: Store> Workspace<S> {
         for page in before.without(&after) {
             index.extend(self.uncommented(page)?);
             changed.extend(self.reckoned(page)?);
+        }
+        for (page, table) in &after.pages {
+            if before.pages.get(page).is_some_and(|was| was != table) {
+                index.extend(self.comment_writes(page, None)?);
+            }
         }
         for page in after.without(&before) {
             index.extend(self.comment_writes(page, None)?);

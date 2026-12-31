@@ -12,7 +12,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_index::removed;
 use crate::{
     Actor, BlockId, Changed, CommentId, Created, Document, Error, Found, IndexEntry, IndexWrite,
-    Mutation, PageId, TextStyle, database, root_map,
+    Mutation, PageId, TextStyle, database, linked_from, root_map,
 };
 
 pub const MAX_COMMENT: usize = 10_000;
@@ -21,6 +21,7 @@ pub const MAX_COMMENTS: usize = 5_000;
 pub(crate) const COMMENTS: &str = "comments";
 const AUTHOR: &str = "author";
 const AT: &str = "at";
+const QUOTE: &str = "quote";
 const EDITED: &str = "edited";
 const ANSWERS: &str = "answers";
 const RESOLVED: &str = "resolved";
@@ -28,12 +29,20 @@ const CLOSED: &str = "/resolved";
 const FOREIGN: &str = "Only who wrote a comment can change its text.";
 const BLANK: &str = "A comment needs a text.";
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct QuotedPassage {
+    pub view: String,
+    pub mark: String,
+    pub runs: Vec<(String, bool)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Comment {
     pub id: CommentId,
     pub author: Actor,
     pub at: i64,
     pub text: String,
+    pub quote: Option<QuotedPassage>,
     pub edited: bool,
     pub answers: Option<CommentId>,
     pub resolved: bool,
@@ -72,6 +81,7 @@ fn head(doc: &AutoCommit, id: &str, entry: &ObjId) -> Option<Comment> {
         author: serde_json::from_str(&model::string(doc, entry, AUTHOR)?).ok()?,
         at,
         text: String::new(),
+        quote: model::string(doc, entry, QUOTE).and_then(|json| serde_json::from_str(&json).ok()),
         edited: flag(doc, entry, EDITED),
         answers: model::string(doc, entry, ANSWERS).map(|top| CommentId::stored(&top)),
         resolved: is_resolved(doc, entry),
@@ -155,6 +165,7 @@ pub(crate) fn items(comments: &[Comment]) -> Vec<Item> {
         Item::Line(Line {
             style,
             indent,
+            callout: None,
             runs: vec![(text, Vec::new())],
         })
     };
@@ -215,6 +226,11 @@ impl Commented {
         self.pages.get(comment.as_str()).or_else(closed)
     }
 
+    pub(crate) fn comment_at(&self, entry: &str) -> Option<CommentId> {
+        let held = self.pages.contains_key(entry);
+        held.then(|| CommentId::stored(id_of_entry(entry)))
+    }
+
     pub(crate) fn on(&self, page: &PageId) -> impl Iterator<Item = &String> {
         self.held.get(page).into_iter().flatten()
     }
@@ -227,6 +243,10 @@ impl Commented {
 
 pub(crate) fn id_of_entry(id: &str) -> &str {
     id.strip_suffix(CLOSED).unwrap_or(id)
+}
+
+fn uncommented(id: &str) -> [IndexWrite; 2] {
+    [Found::Comment, Found::Link].map(|found| removed(found, id))
 }
 
 fn checked(text: &str) -> Result<&str, Error> {
@@ -327,7 +347,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn uncommented(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let held = self.commented()?.on(page);
-        Ok(held.map(|id| removed(Found::Comment, id)).collect())
+        Ok(held.flat_map(|id| uncommented(id)).collect())
     }
 
     pub(crate) fn comment_writes(
@@ -340,6 +360,7 @@ impl<S: Store> Workspace<S> {
             return self.uncommented(page);
         }
         let held: BTreeSet<String> = self.commented()?.on(page).cloned().collect();
+        let table = self.row_of(page)?.map(|(table, _)| table);
         let mut writes = Vec::new();
         let mut shown = HashSet::new();
         self.visiting(document.clone(), |w| {
@@ -348,13 +369,16 @@ impl<S: Store> Workspace<S> {
                 let end = if comment.resolved { CLOSED } else { "" };
                 let id = format!("{}{end}", comment.id);
                 if changed.is_none() || changed == Some(&comment.id) || !held.contains(&id) {
+                    let text = text(doc, &entry).unwrap_or_default();
+                    let targets = linked_from::targets_in(&text);
+                    writes.push(linked_from::link_entry(&id, page, table.as_ref(), &targets));
                     writes.push(IndexWrite {
                         found: Found::Comment,
                         id: id.clone(),
                         entry: Some(IndexEntry {
                             page: Some(page.clone()),
                             table: None,
-                            text: text(doc, &entry).unwrap_or_default(),
+                            text,
                         }),
                     });
                 }
@@ -363,7 +387,7 @@ impl<S: Store> Workspace<S> {
             Ok::<_, Error>(())
         })?;
         let left = held.iter().filter(|id| !shown.contains(*id));
-        writes.extend(left.map(|id| removed(Found::Comment, id)));
+        writes.extend(left.flat_map(|id| uncommented(id)));
         Ok(writes)
     }
 
@@ -393,6 +417,7 @@ impl<S: Store> Workspace<S> {
         answers: Option<&CommentId>,
         id: Option<&CommentId>,
     ) -> Result<Written, Error> {
+        let quote = self.pending_quote.take();
         let text = checked(text)?;
         if let Some(id) = id
             && self.page_of_comment(id)?.is_some()
@@ -413,6 +438,9 @@ impl<S: Store> Workspace<S> {
         }
         let top = answers.map(|answered| thread(doc, answered)).transpose()?;
         let mut fields = vec![(TEXT, text)];
+        if let Some(quote) = quote.as_deref() {
+            fields.push((QUOTE, quote));
+        }
         if let Some((entry, top)) = &top {
             fields.push((ANSWERS, top.id.as_str()));
             if top.resolved {

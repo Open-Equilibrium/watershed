@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../agent/mention_menu.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../pasted_keys/key_pastes.dart';
@@ -29,6 +30,7 @@ import 'repository_add_dialog.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_search.dart';
+import 'section/page_outline.dart';
 import 'section/section_links.dart' show pageLink;
 import 'slash_commands.dart';
 import 'source_kind.dart' show sourceIcon;
@@ -126,6 +128,11 @@ class _CommandCenterState() extends State<CommandCenter> {
     super.initState();
     _text.addListener(_typed);
     _state.rowPages.addListener(_redraw);
+    unawaited(
+      _storedPage?.outline.read().then((_) {
+        if (mounted) _redraw();
+      }),
+    );
     unawaited(_state.findRecentRows());
     if (widget.sessions case final sessions?) {
       _messages = MessageSearch(sessions)..addListener(_redraw);
@@ -237,16 +244,12 @@ class _CommandCenterState() extends State<CommandCenter> {
   Future<void> _openHit(BridgeHit hit) async {
     final page = hit.page;
     if (page == null) return;
-    final opened = await _state.openPageById(page);
-    if (hit.found == .comment) {
-      _state.commentReveal.value = opened
-          ? (page: page, comment: hit.id)
-          : null;
-      return;
-    }
-    _state.reveal.value = opened
-        ? (page: page, block: hit.id, caret: hit.found == .text)
-        : null;
+    await _state.openPassage(
+      page,
+      hit.id,
+      comment: hit.found == .comment,
+      offset: hit.found == .text ? 0 : null,
+    );
   }
 
   String _authorOf(BridgeHit hit) => switch (hit.author) {
@@ -557,10 +560,7 @@ class _CommandCenterState() extends State<CommandCenter> {
 
   List<CommandItem> _mentions(String needle) => [
     for (final agent in widget.agents)
-      if ([
-        agent.name,
-        ?agent.slug,
-      ].any((name) => name.toLowerCase().contains(needle)))
+      if (matchesMention(needle, agent.name, agent.slug))
         CommandItem(
           group: 'Agents',
           icon: agent.icon,
@@ -622,6 +622,18 @@ class _CommandCenterState() extends State<CommandCenter> {
       final opened = {for (final open in widget.opens()) ?open.id};
       final finds = widget.finds(typed);
       return [
+        if (_state.currentPage.value case final views?)
+          for (final h
+              in views.outline.headings
+                  .where((h) => h.title.toLowerCase().contains(needle))
+                  .take(5))
+            CommandItem(
+              group: 'This Page',
+              icon: LucideIcons.listOrdered,
+              label: h.title,
+              detail: 'Heading',
+              run: () async => views.outline.jump(h),
+            ),
         ...finds,
         if (finds.isNotEmpty) ..._asks(typed.trim()).take(1),
         ..._opens(needle),
@@ -775,19 +787,6 @@ class _CommandCenterState() extends State<CommandCenter> {
     await item.run();
   }
 
-  Picker _picker(
-    List<CommandItem> items, {
-    Map<int, MenuEntry> before = const {},
-  }) => Picker(
-    count: items.length,
-    chosen: _chosen,
-    onChoose: (index) => setState(() => _chosen = index),
-    onTake: (index) => unawaited(_run(items[index])),
-    before: before,
-    field: _text,
-    onEscape: _close,
-  );
-
   Widget _icon(Object icon, Color color) => switch (icon) {
     final IconData icon => Icon(icon, size: WsMetrics.iconMd, color: color),
     final TumbledGlyph glyph => Tumbled(
@@ -839,16 +838,16 @@ class _CommandCenterState() extends State<CommandCenter> {
     final items = _items();
     final typed = _text.text;
     final loading = _searchable(typed) && _hits.$1 != typed;
-    final before = <int, MenuEntry>{};
-    String? group;
-    for (final (index, item) in items.indexed) {
-      if (item.group != group) {
-        group = item.group;
-        before[index] = MenuHeading(item.group);
-      }
-    }
-    if (loading) before[items.length] = const MenuWidget(LoadingRow());
-    final choices = _picker(items, before: before);
+    final choices = mentionPicker(
+      items,
+      _chosen,
+      (index) => setState(() => _chosen = index),
+      (item) => unawaited(_run(item)),
+      (item) => item.group,
+      field: _text,
+      close: _close,
+      loading: loading,
+    );
     return CallbackShortcuts(
       bindings: {const SingleActivator(.escape): _close},
       child: Stack(

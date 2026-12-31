@@ -7,9 +7,14 @@ import 'package:liquid/src/rust/api/comment.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/paste.dart' show writeClipboard;
+import 'package:liquid/src/workspace/section/section_model.dart' show agentName;
 
 import 'comments_kit.dart';
+import 'core_kit.dart';
+import 'core_workspace.dart' show canView;
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'row_agents_kit.dart' show desk;
 
 final _box = find.descendant(
@@ -57,12 +62,22 @@ class _Asking() extends CommentKit {
     return bridge;
   }
 
+  Future<void> writeName(WidgetTester tester, String prefix) async {
+    session = SessionState(host);
+    addTearDown(session.dispose);
+    await show(tester, [TextPart(prefix)], session: session);
+    await session.agents.load();
+    await place(tester, 0, (para: 0, offset: prefix.length));
+    await typeIn(tester, '@builder');
+  }
+
   Future<void> open(WidgetTester tester, {bool away = false}) async {
     session = SessionState(away ? null : host);
     addTearDown(session.dispose);
     await showTickets(tester, session: session);
     if (!away) await session.agents.load();
     await openRow(tester, 't1');
+    await openComments(tester);
   }
 
   Iterable<String> get startCalls => core.calls
@@ -93,6 +108,269 @@ Finder _asked(String agent) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('a quoted Page follows its title and deletion', (tester) async {
+    final kit = _Asking();
+    await kit.writeName(tester, 'Check ');
+    await key(tester, .enter);
+    await key(tester, .escape);
+    final state = kit.workspace;
+    final area = state.open.value!.area;
+    await state.apply(mutation(.createPage, area: area, text: 'Price list'));
+    await state.readPages(area);
+    final page = state
+        .pages(area)
+        .value
+        .firstWhere((p) => p.title == 'Price list')
+        .id;
+    await typeIn(tester, ' @price li');
+    await key(tester, .enter);
+    await tap(tester, find.text('Builder of exports').last);
+    await tap(tester, find.text('Ask Builder of exports…'));
+    final input = find.descendant(
+      of: find.byKey(const Key('ask here')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(input, '@builder check it');
+    await chord(tester, .metaLeft, .enter);
+    expect(find.text('“Check Builder of exports Price list”'), findsOneWidget);
+    await state.apply(mutation(.renamePage, page: page, text: 'Costs'));
+    await tester.pumpAndSettle();
+    expect(find.text('“Check Builder of exports Costs”'), findsOneWidget);
+    await state.apply(mutation(.deletePage, page: page));
+    await tester.pumpAndSettle();
+    expect(find.text('“Check Builder of exports deleted”'), findsOneWidget);
+  });
+
+  testWidgets('Undo leaves both comments sent from the same name', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    await kit.writeName(tester, 'Check with ');
+    await key(tester, .enter);
+    final input = find.descendant(
+      of: find.byKey(const Key('ask here')),
+      matching: find.byType(TextField),
+    );
+    for (final task in ['one', 'two']) {
+      if (task == 'two') {
+        await tap(tester, find.text('Builder of exports').first);
+        await tap(tester, find.text('Ask Builder of exports…'));
+      }
+      await tester.enterText(input, '@builder $task');
+      await chord(tester, .metaLeft, .enter);
+    }
+    await undo(tester);
+    expect(kit.commentsOn(kit.page), hasLength(2));
+    expect(kit.core.sectionsOf(kit.page).single.single, 'Check with ');
+  });
+
+  testWidgets('a matching Page cannot replace a task on send', (tester) async {
+    final kit = _Asking();
+    await kit.open(tester);
+    final state = kit.workspace;
+    await state.apply(
+      mutation(
+        .createPage,
+        area: state.open.value!.area,
+        text: 'Builder price list',
+      ),
+    );
+    await tester.pumpAndSettle();
+    const task = '@builder price list';
+    await tester.enterText(_box, task);
+    await tester.pumpAndSettle();
+    await chord(tester, .metaLeft, .enter);
+    expect(kit.sent, hasLength(1));
+    expect(kit.commentsOn(kit.ticket).single.text, task);
+  });
+
+  testWidgets(
+    'a restricted name warns before sending and a removed one stays readable',
+    (tester) async {
+      final kit = _Asking();
+      await kit.writeName(tester, 'Ask ');
+      kit.change(
+        mutation(.setAgentRole, agent: 'agent-builder', role: canView),
+      );
+      await key(tester, .enter);
+      final box = find.byKey(const Key('ask here'));
+      expect(find.textContaining('its Role does not allow'), findsOneWidget);
+      final input = find.descendant(of: box, matching: find.byType(TextField));
+      await tester.enterText(input, '@builder do it');
+      await chord(tester, .metaLeft, .enter);
+      expect(kit.commentsOn(kit.page), isEmpty);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '@builder き',
+          selection: TextSelection.collapsed(offset: 10),
+          composing: TextRange(start: 9, end: 10),
+        ),
+      );
+      await key(tester, .escape);
+      expect(box, findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(box, findsNothing);
+      kit.host.agentList = [
+        agentOf('builder', title: 'New name', thread: 'home'),
+      ];
+      await kit.session.agents.load();
+      await tester.pumpAndSettle();
+      expect(find.text('New name'), findsWidgets);
+      kit.host.agentList = [];
+      await kit.session.agents.load();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Builder of exports').last);
+      expect(find.text('This agent was removed'), findsOneWidget);
+      expect(find.text('Open Chat'), findsNothing);
+      await tap(tester, find.text('Remove'));
+      expect(kit.core.sectionsOf(kit.page).single.single, 'Ask ');
+      expect(kit.sent, isEmpty);
+    },
+  );
+
+  testWidgets('Undo in text removes just the name and Redo asks nobody', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    await kit.writeName(tester, '');
+    await key(tester, .tab);
+    final box = find.byKey(const Key('ask here'));
+    await tester.enterText(
+      find.descendant(of: box, matching: find.byType(TextField)),
+      '@builder check it',
+    );
+    await chord(tester, .metaLeft, .enter);
+    expect(kit.commentsOn(kit.page).single.quote, isNull);
+    await undo(tester);
+    expect(
+      kit.core.sectionsOf(kit.page).single.single,
+      isNot(contains('\uFFFC')),
+    );
+    expect(kit.commentsOn(kit.page), hasLength(1));
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(kit.core.sectionsOf(kit.page).single.single, '\uFFFC');
+    expect(box, findsNothing);
+    expect(kit.sent, hasLength(1));
+    final prior = writeClipboard;
+    addTearDown(() => writeClipboard = prior);
+    String? plain;
+    writeClipboard = (text) async {
+      plain = text;
+    };
+    await place(tester, 0, (para: 0, offset: 1));
+    await chord(tester, .metaLeft, .keyA);
+    await chord(tester, .metaLeft, .keyC);
+    expect(plain, 'Builder of exports\n');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a name pasted beside its copy is a name of its own', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    await kit.writeName(tester, 'Ask ');
+    await key(tester, .enter);
+    await key(tester, .escape);
+    final prior = writeClipboard;
+    addTearDown(() => writeClipboard = prior);
+    late String copied;
+    writeClipboard = (text) async => copied = text;
+    final editor = editorOf(tester, 0);
+    editor.select((para: 0, offset: 4), (para: 0, offset: 5));
+    await chord(tester, .metaLeft, .keyC);
+    editor.place((para: 0, offset: 5));
+    editor.paste(copied);
+    await tester.pumpAndSettle();
+    final names = [
+      for (final span in editor.model.paras.single.marks)
+        if (span.mark.kind == .mention) agentName(span.mark.url!),
+    ];
+    expect(names.map((name) => name.id), ['agent-builder', 'agent-builder']);
+    expect(names.map((name) => name.key).toSet(), hasLength(2));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a name opens a draft and only the task names recipients', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    const prefix = 'Check with @reviewer and ';
+    await kit.writeName(tester, prefix);
+    await tap(tester, find.text('Opens a comment'));
+    final box = find.descendant(
+      of: find.byKey(const Key('ask here')),
+      matching: find.byType(TextField),
+    );
+    TextField field() => tester.widget<TextField>(box);
+    expect(field().focusNode!.hasFocus, isTrue);
+    expect(field().controller!.text, '@builder ');
+    expect(field().controller!.selection.extentOffset, 9);
+    await chord(tester, .metaLeft, .enter);
+    expect(kit.commentsOn(kit.page), isEmpty);
+    await tester.enterText(box, '@builder check it');
+    await key(tester, .escape);
+    expect(box, findsNothing);
+    expect(kit.sent, isEmpty);
+    await typeIn(tester, ' today');
+    expect(kit.core.sectionsOf(kit.page).single.single, '$prefix\uFFFC today');
+    await tap(tester, find.text('Builder of exports').last);
+    expect(find.text('Draft'), findsOneWidget);
+    await tap(tester, find.text('Ask Builder of exports…'));
+    expect(field().controller!.text, '@builder check it');
+    await chord(tester, .metaLeft, .enter);
+    expect(kit.commentsOn(kit.page).single.text, '@builder check it');
+    expect(kit.sent, hasLength(1));
+    expect(_asked('reviewer'), findsNothing);
+    await undo(tester);
+    expect(kit.commentsOn(kit.page), hasLength(1));
+    expect(kit.core.sectionsOf(kit.page).single.single, '$prefix\uFFFC');
+    await undo(tester);
+    expect(kit.commentsOn(kit.page), hasLength(1));
+    expect(
+      kit.core.sectionsOf(kit.page).single.single,
+      isNot(contains('\uFFFC')),
+    );
+    await kit.workspace.redo();
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('“${prefix}Builder of exports today”'));
+    await typeIn(tester, '!');
+    expect(kit.core.sectionsOf(kit.page).single.single, '$prefix\uFFFC! today');
+  });
+
+  testWidgets(
+    'a comment offers agents first and draws the chosen date and links',
+    (tester) async {
+      final kit = _Asking();
+      await kit.open(tester);
+      await tester.enterText(_box, '@');
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Agents')).dy,
+        lessThan(tester.getTopLeft(find.text('Dates')).dy),
+      );
+      await tester.enterText(_box, 'See @Quotes are');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quotes are lost').last);
+      await tester.pumpAndSettle();
+      final row = tester.widget<TextField>(_box).controller!.text;
+      expect(row, contains('liquid://page/${kit.pageOf('t2')}'));
+      await tester.enterText(_box, '${row}on @next Friday');
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(.tab);
+      await tester.pumpAndSettle();
+      final date = tester.widget<TextField>(_box).controller!.text.trim();
+      expect(date, contains('liquid://date/'));
+      await kit.say(tester, '$date [report](https://example.org) @builder');
+      expect(
+        find.textContaining('liquid://date/', findRichText: true),
+        findsNothing,
+      );
+      expect(find.textContaining('report', findRichText: true), findsWidgets);
+      expect(kit.sent, hasLength(1));
+    },
+  );
+
   testWidgets('@ offers the named agents of this computer and starts the one '
       'the comment names', (tester) async {
     final kit = _Asking();

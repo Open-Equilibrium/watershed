@@ -35,9 +35,9 @@ as_is! {
 }
 
 as_is! {
-    AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CapabilityFolder, ChartKind,
+    AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CalloutKind, CapabilityFolder, ChartKind,
     ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
-    DrawnAt, Embed, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkedAgentHost,
+    DrawnAt, Embed, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkedAgentHost, LinkKind,
     LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow, OutsideState, Pen, RowTurn,
     SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
 }

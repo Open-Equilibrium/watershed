@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -29,6 +30,7 @@ class const TablePage({
   required final String table,
   final String? row,
   final int? rowReveal,
+  final BridgeFilter? filter,
 }) extends StatefulWidget {
   @override
   State<TablePage> createState() => _TablePageState();
@@ -391,7 +393,12 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                             block: widget.table,
                             title: table.name,
                             kind: .database,
-                            tabs: [tabOfLayout(.table)],
+                            tabs: [
+                              copiedTab(
+                                tabOfLayout(.table),
+                                filters: [?widget.filter],
+                              ),
+                            ],
                           ),
                         ),
                       ],

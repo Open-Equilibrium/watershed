@@ -4,7 +4,39 @@ import 'package:flutter/widgets.dart';
 import '../../editing/lines.dart';
 import '../../editing/text_change.dart';
 import '../../rust/api/section.dart';
+import '../../random_hex.dart';
 import '../../rust/api/workspace.dart';
+import '../../rust/third_party/liquid_core.dart' show CalloutKind;
+import '../../session/agents_state.dart' show HostAgent;
+import '../lookup.dart';
+import '../workspace_state.dart';
+
+typedef AgentName = ({String host, String id, String key, String title});
+
+String plainAgentName(String? title, String fallback) =>
+    title == null ||
+        title.trim().isEmpty ||
+        title.contains(RegExp(r'[@\n\r]')) ||
+        title.runes.length > 200
+    ? fallback
+    : title;
+
+AgentName agentName(String target) {
+  final parts = target.substring(6).split('/');
+  return (
+    host: parts[0],
+    id: parts[1],
+    key: parts[2],
+    title: parts.skip(3).join('/'),
+  );
+}
+
+HostAgent? localAgent(WorkspaceState state, String host, String id) {
+  final agents = state.rowAgents;
+  if (agents == null || agents.known.value?.host != host) return null;
+  final session = agents.session;
+  return session.agents.on(session.hostOf(null), (agent) => agent.id == id);
+}
 
 typedef Pos = ({int para, int offset});
 typedef Selection = ({Pos base, Pos extent});
@@ -40,12 +72,13 @@ bool listed(BridgeTextStyle style) =>
     style == .bullet || style == .numbered || style == .todo || style == .done;
 
 class Para {
-  Para([this.style = .paragraph, this.indent = 0]);
+  Para([this.style = .paragraph, this.indent = 0, this.callout]);
 
   Para.of(BridgeParagraph paragraph)
     : id = paragraph.id,
       style = paragraph.style,
-      indent = paragraph.indent {
+      indent = paragraph.indent,
+      callout = paragraph.callout {
     for (final run in paragraph.runs) {
       write(run.text, run.marks);
     }
@@ -54,6 +87,7 @@ class Para {
   String id = '';
   BridgeTextStyle style;
   int indent;
+  BridgeCallout? callout;
   String text = '';
   List<Span> marks = [];
 
@@ -95,18 +129,62 @@ class Para {
     return spans;
   }
 
-  BridgeParagraph slice(int from, int to) => BridgeParagraph(
+  BridgeMark _read(BridgeMark mark, WorkspaceState? workspace) {
+    if (mark.kind != BridgeMarkKind.mention || workspace == null) return mark;
+    final target = mark.url!;
+    if (target.startsWith('agent:')) {
+      final name = agentName(target);
+      final shown = plainAgentName(
+        localAgent(workspace, name.host, name.id)?.title,
+        name.title,
+      );
+      return BridgeMark(kind: .mention, url: target, shown: shown);
+    }
+    final id = target.substring(5);
+    return BridgeMark(
+      kind: .mention,
+      url: target,
+      shown: target.startsWith('date:')
+          ? id
+          : workspace.areaOfPage(id) == null
+          ? 'Deleted Page'
+          : titled(workspace.titleOf(id)),
+    );
+  }
+
+  String shown(WorkspaceState state) =>
+      slice(0, text.length, workspace: state).runs.map((run) {
+        final label = run.marks
+            .where((mark) => mark.kind == .mention || mark.kind == .value)
+            .firstOrNull
+            ?.shown;
+        return label == null ? run.text : run.text.replaceAll('\uFFFC', label);
+      }).join();
+
+  BridgeParagraph slice(
+    int from,
+    int to, {
+    WorkspaceState? workspace,
+    bool inCallout = true,
+  }) => BridgeParagraph(
     id: id,
     style: style,
     indent: indent,
+    callout: inCallout ? callout : null,
     runs: [
       for (final (:start, :end, :marks) in runs(from, to))
-        BridgeRun(text: text.substring(start, end), marks: [...marks.values]),
+        BridgeRun(
+          text: text.substring(start, end),
+          marks: [for (final mark in marks.values) _read(mark, workspace)],
+        ),
     ],
   );
 
   bool same(Para other) {
-    if (other.text != text || other.style != style || other.indent != indent) {
+    if (other.text != text ||
+        other.style != style ||
+        other.indent != indent ||
+        other.callout != callout) {
       return false;
     }
     final mine = runs(0, text.length).toList();
@@ -120,7 +198,7 @@ class Para {
         });
   }
 
-  Para tail(int from) => Para(style, indent)
+  Para tail(int from) => Para(style, indent, callout)
     ..text = text.substring(from)
     ..marks = [
       for (final (:mark, :start, :end) in marks)
@@ -178,6 +256,7 @@ BridgeSectionEdit edit(
   BridgeTextStyle style = .paragraph,
   Iterable<BridgeMark> marks = const [],
   int level = 0,
+  BridgeCallout? callout,
 }) => BridgeSectionEdit(
   kind: kind,
   at: at,
@@ -186,7 +265,15 @@ BridgeSectionEdit edit(
   style: style,
   marks: [...marks],
   level: level,
+  callout: callout,
 );
+
+typedef ParagraphOutline = ({
+  List<bool> hidden,
+  List<int> numbers,
+  List<bool> begins,
+  List<bool> ends,
+});
 
 class SectionModel(
   List<BridgeParagraph> paragraphs, {
@@ -209,7 +296,7 @@ class SectionModel(
   var _restyled = false;
   var _ended = false;
   String? _seen;
-  ({List<bool> hidden, List<int> numbers})? _outline;
+  ParagraphOutline? _outline;
 
   bool get writing => _writing;
   bool get holding => _held != null;
@@ -217,8 +304,10 @@ class SectionModel(
   void write(List<BridgeSectionEdit> edits) {
     if (_quiet) return;
     endComposition();
-    _send(edits);
+    _depth > 0 ? _gathered.addAll(edits) : _send(edits);
   }
+
+  var _gathered = <BridgeSectionEdit>[];
 
   void endComposition() => change(() {
     if (_held != null) _ended = true;
@@ -236,6 +325,10 @@ class SectionModel(
       return edits();
     } finally {
       if (--_depth == 0) {
+        if (_gathered case final gathered when gathered.isNotEmpty) {
+          _gathered = [];
+          _send(gathered);
+        }
         if (!_typing) show();
         _seen = field.text;
         if (_ended) _put(field.value.copyWith(composing: .empty));
@@ -387,6 +480,12 @@ class SectionModel(
     return end(paras.length - 1);
   }
 
+  void unfold(int index) {
+    while (hidden[index]) {
+      restyle(hidden.lastIndexOf(false, index), .toggle);
+    }
+  }
+
   Pos end(int para) => (para: para, offset: paras[para].text.length);
 
   ValueRun? valueAt(Pos at) {
@@ -413,6 +512,25 @@ class SectionModel(
       linksOf(at.para)
           .where((link) => link.start <= at.offset && at.offset < link.end)
           .firstOrNull;
+
+  Pos correct(TextRange range, String text) => change(() {
+    final start = at(range.start);
+    final para = paras[start.para];
+    final marks = para.marksAt(start.offset).values;
+    final rest = para.tail(start.offset + range.end - range.start);
+    para
+      ..cut(start.offset)
+      ..write(text, marks)
+      ..join(rest);
+    final from = range.start + 1;
+    final end = from + text.length;
+    write([
+      edit(.splice, at: from, end: range.end + 1, text: text),
+      edit(.clear, at: from, end: end),
+      for (final mark in marks) edit(.mark, at: from, end: end, marks: [mark]),
+    ]);
+    return (para: start.para, offset: start.offset + text.length);
+  });
 
   Pos insert(Pos at, String text, Marks wanted) => change(() {
     if (text.isEmpty) return at;
@@ -450,7 +568,7 @@ class SectionModel(
         : style ?? continued(para.style);
     final made = edit(.split, at: flat(at), style: next);
     if (at.offset == 0) {
-      paras.insert(at.para, Para(next, para.indent));
+      paras.insert(at.para, Para(next, para.indent, para.callout));
     } else {
       paras.insert(at.para + 1, para.tail(at.offset)..style = next);
       para.cut(at.offset);
@@ -470,7 +588,11 @@ class SectionModel(
       return (para: last + 1, offset: 0);
     }
     final at = end(last);
-    return at.offset == 0 ? at : split(at, style: .paragraph);
+    final inside = paras[last].callout != null;
+    if (at.offset == 0 && !inside) return at;
+    final made = split(at, style: .paragraph);
+    if (inside) setCallout(made.para, made.para, null);
+    return made;
   });
 
   void cut(int para) => change(() {
@@ -501,24 +623,82 @@ class SectionModel(
     _reshaped();
   });
 
-  List<bool> get hidden => (_outline ??= _outlined()).hidden;
-  List<int> get numbers => (_outline ??= _outlined()).numbers;
+  void callOut(int index, [CalloutKind kind = .note]) {
+    if (paras[index].callout != null) return;
+    setCallout(index, index, BridgeCallout(kind: kind, id: randomHex(16)));
+  }
 
-  ({List<bool> hidden, List<int> numbers}) _outlined() {
+  void turnCallout(int index, CalloutKind? kind) {
+    final callout = paras[index].callout;
+    if (callout == null) return;
+    final (first, last) = _calloutAt(index);
+    final next = kind == null
+        ? null
+        : BridgeCallout(kind: kind, id: callout.id);
+    setCallout(first, last, next);
+  }
+
+  bool holdsCallout(Pos a, Pos b) {
+    if (paras[a.para].callout == null) return true;
+    final (first, last) = _calloutAt(a.para);
+    return b.para > last ||
+        compare(a, (para: first, offset: 0)) == 0 && b == end(last);
+  }
+
+  (int, int) _calloutAt(int index) {
+    final id = paras[index].callout?.id;
+    bool outside(Para p) => p.callout?.id != id;
+    final first = paras.lastIndexWhere(outside, index) + 1;
+    final after = paras.indexWhere(outside, index);
+    return (first, (after < 0 ? paras.length : after) - 1);
+  }
+
+  void setCallout(int from, int to, BridgeCallout? callout) => change(() {
+    final edits = [
+      for (var index = from; index <= to; index++)
+        if (paras[index].callout != callout)
+          edit(.callout, at: marker(index), callout: callout),
+    ];
+    if (edits.isEmpty) return;
+    write(edits);
+    for (final para in paras.getRange(from, to + 1)) {
+      para.callout = callout;
+    }
+    _reshaped();
+  });
+
+  List<bool> get begins => (_outline ??= outline(paras)).begins;
+  List<bool> get ends => (_outline ??= outline(paras)).ends;
+  List<bool> get hidden => (_outline ??= outline(paras)).hidden;
+  List<int> get numbers => (_outline ??= outline(paras)).numbers;
+
+  static ParagraphOutline outline(List<Para> paras) {
     final hidden = <bool>[];
     final numbers = <int>[];
     final counts = List.filled(maxIndent + 1, 0);
+    final begins = List.filled(paras.length, false);
+    final ends = List.filled(paras.length, false);
+    int? above;
     int? fold;
-    for (final Para(:style, :indent) in paras) {
+    for (final (index, Para(:style, :indent, :callout)) in paras.indexed) {
       if (fold != null && indent <= fold) fold = null;
       hidden.add(fold != null);
+      if (fold == null) {
+        if (above == null || paras[above].callout?.id != callout?.id) {
+          begins[index] = callout != null;
+          counts.fillRange(0, counts.length, 0);
+          if (above != null) ends[above] = paras[above].callout != null;
+        }
+        above = index;
+      }
       if (fold == null && style == .folded) fold = indent;
       counts
         ..fillRange(indent + 1, counts.length, 0)
         ..[indent] = style == .numbered ? counts[indent] + 1 : 0;
       numbers.add(counts[indent]);
     }
-    return (hidden: hidden, numbers: numbers);
+    if (above != null) ends[above] = paras[above].callout != null;
+    return (hidden: hidden, numbers: numbers, begins: begins, ends: ends);
   }
 
   Iterable<(int, int, int)> _parts(Pos a, Pos b) sync* {
@@ -541,7 +721,7 @@ class SectionModel(
 
   void clear(Pos a, Pos b) => _mark(a, b, .clear, {
     for (final kind in BridgeMarkKind.values)
-      if (kind != BridgeMarkKind.value) kind,
+      if (kind != BridgeMarkKind.value && kind != BridgeMarkKind.mention) kind,
   });
 
   void _mark(

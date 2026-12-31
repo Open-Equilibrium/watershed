@@ -233,6 +233,27 @@ void main() {
     expect(bar(tester), ['[Notes]', 'Ideas', 'Plan', 'Later']);
   }, variant: TargetPlatformVariant.only(.macOS));
 
+  testWidgets('a source of Linked from opens in a tab of its own', (
+    tester,
+  ) async {
+    await show(tester, ['Plan', 'Notes', 'Ideas']);
+    for (final title in ['Notes', 'Ideas']) {
+      final text = 'Follow [it in $title](liquid://page/${pageIds['Plan']}).';
+      await kit.workspace.apply(
+        mutation(.addComment, page: pageIds[title], text: text),
+      );
+    }
+    await tester.pump(const Duration(milliseconds: 150));
+    await tap(tester, find.text('Linked from'));
+    Finder source(String title) =>
+        find.text('Follow it in $title.', findRichText: true);
+    await commandTap(tester, source('Notes'));
+    expect(bar(tester), ['Plan', '[Notes]']);
+    await tap(tester, tabs().first);
+    await tap(tester, source('Ideas'), buttons: kMiddleMouseButton);
+    expect(bar(tester), ['Plan', '[Ideas]', 'Notes']);
+  }, variant: TargetPlatformVariant.only(.macOS));
+
   testWidgets('threads and drafts open in the current tab or one of their own, '
       'and ⇧-click, then ⌘-click, selects threads without a tab', (
     tester,

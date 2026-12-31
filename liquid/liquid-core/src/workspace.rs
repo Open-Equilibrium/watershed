@@ -64,6 +64,7 @@ pub struct Workspace<S: Store> {
     pub(crate) row_pages: HashMap<PageId, crate::row_page::Home>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) pending_quote: Option<String>,
     pub(crate) computer: String,
     pub(crate) replica: Option<String>,
     pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
@@ -84,6 +85,7 @@ pub struct Workspace<S: Store> {
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
+    pub(crate) damaged: HashSet<Document>,
     pub(crate) importing: Option<crate::ImportProgress>,
 }
 
@@ -297,6 +299,7 @@ impl<S: Store> Workspace<S> {
             row_pages: HashMap::new(),
             told: HashSet::new(),
             pending: Vec::new(),
+            pending_quote: None,
             computer: String::new(),
             replica: None,
             failed_checks: HashMap::new(),
@@ -320,6 +323,7 @@ impl<S: Store> Workspace<S> {
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
             commented: None,
+            damaged: HashSet::new(),
         })
     }
 
@@ -606,8 +610,13 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
         if !self.docs.contains_key(document) {
-            let loaded = self.begun_doc(document)?;
-            self.docs.insert(document.clone(), loaded);
+            let begun = self.begun_doc(document);
+            match &begun {
+                Ok(_) => self.damaged.remove(document),
+                Err(Error::NotFound) => false,
+                Err(_) => self.damaged.insert(document.clone()),
+            };
+            self.docs.insert(document.clone(), begun?);
             self.show_draft(document);
         }
         self.uses += 1;

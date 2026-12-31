@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/table_tabs.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -147,5 +151,84 @@ void main() {
       expectNone(kit.inTable(find.text('“soon” is no date.')));
       expect(written(), [('r1', '2026-10-15')]);
     });
+  });
+
+  testWidgets('the arrows after Esc come back to the cell, never to a title', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r2', 'name'));
+    await key(tester, .escape);
+    for (var press = 0; press < 3; press++) {
+      await key(tester, .arrowDown);
+    }
+    await key(tester, .keyA);
+    expectOne(inside(cellOf('r2', 'name'), editor()));
+    expect(tester.widget<TextField>(editor()).controller!.text, 'a');
+  });
+
+  testWidgets('New opens the first cell of its row for typing', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, kit.inTable(find.text('New')));
+    expect(tester.widget<TextField>(editor()).focusNode!.hasFocus, isTrue);
+    await tester.enterText(editor(), 'Power');
+    await key(tester, .enter);
+    expect(written().single.$3.text, 'Power');
+    expect(kit.core.rowsOf(kit.views.single.block).last.cells, isNotEmpty);
+  });
+
+  testWidgets('New keeps the value its filter gives', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [
+          BridgeFilter(
+            field: kit.id('name'),
+            matches: .contains,
+            value: textValue(.text, 'Rent'),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, kit.inTable(find.text('New')));
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('page-title'))));
+    await tester.pumpAndSettle();
+    final row = kit.core.rowsOf(kit.views.single.block).last;
+    expect(row.cells.map((cell) => cell.value.text), contains('Rent'));
+  });
+
+  testWidgets('New leaves the caret where the person went meanwhile', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final gate = kit.core.gate = Completer();
+    await tester.tap(kit.inTable(find.text('New')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('page-title')));
+    await tester.pump();
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Page title');
+  });
+
+  testWidgets('the arrow after Esc finds the row again when rows above went', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenseRows)]);
+    await tap(tester, cellOf('r2', 'name'));
+    await key(tester, .escape);
+    kit.core.person({
+      'RemoveRows': {
+        'block': kit.views.single.block,
+        'rows': [kit.id('r1')],
+      },
+    });
+    await tester.pumpAndSettle();
+    await key(tester, .arrowDown);
+    await key(tester, .keyA);
+    expectOne(inside(cellOf('r2', 'name'), editor()));
   });
 }

@@ -12,7 +12,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 59;
+pub const API_VERSION: u32 = 60;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 

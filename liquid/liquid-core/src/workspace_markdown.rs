@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::markdown::{self, Item, Line};
+use crate::page_edit::line_of;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::value_link::linked;
@@ -463,11 +464,7 @@ impl<S: Store> Workspace<S> {
                             after = Some(view);
                             continue;
                         }
-                        None => Line {
-                            style: crate::TextStyle::Paragraph,
-                            indent: 0,
-                            runs: vec![(format!("![{alt}]({image})"), Vec::new())],
-                        },
+                        None => Line::plain(&format!("![{alt}]({image})")),
                     }
                 }
                 Item::Break => {
@@ -708,7 +705,22 @@ impl<S: Store> Workspace<S> {
                 items.extend(w.items_for(id, reader, left_out)?);
                 Ok::<_, Error>(items)
             })?;
-            items.extend(comment::items(&self.comments(id)?));
+            if matches!(reader.by, Permission::Owner) {
+                items.extend(comment::items(&self.comments(id)?));
+            }
+            for item in &mut items {
+                let Item::Line(line) = item else { continue };
+                for (_, marks) in &mut line.runs {
+                    let Some((_, shown)) = crate::text_mention::in_marks(marks) else {
+                        continue;
+                    };
+                    if let Some(id) = markdown::link_of(marks).and_then(linked_page) {
+                        places.entry(id.into()).or_insert_with(|| file_name(shown));
+                    } else {
+                        marks.retain(|m| !matches!(m, TextMark::Link(_)));
+                    }
+                }
+            }
             for target in linked_pages(&items) {
                 if !exported.contains_key(target)
                     && !places.contains_key(target)
@@ -807,7 +819,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         first: &ViewId,
         last: &ViewId,
-    ) -> Result<String, Error> {
+    ) -> Result<(String, String), Error> {
         let views = self.views(page, 0, usize::MAX)?;
         let from = views
             .iter()
@@ -826,7 +838,7 @@ impl<S: Store> Workspace<S> {
             (&Permission::Owner).into(),
             &mut Vec::new(),
         )?;
-        Ok(markdown::write(None, &items, &|url| url.to_string()))
+        Ok(markdown::clipboard(items))
     }
 
     pub(crate) fn page_items(
@@ -879,15 +891,7 @@ impl<S: Store> Workspace<S> {
             BlockKind::Section => {
                 let hidden = self.hidden_values(reader.by, page, &view.block)?;
                 for paragraph in self.legible_section(page, &view.block, &hidden)? {
-                    items.push(Item::Line(Line {
-                        style: paragraph.style,
-                        indent: paragraph.indent,
-                        runs: paragraph
-                            .runs
-                            .into_iter()
-                            .map(|run| (run.text, run.marks))
-                            .collect(),
-                    }));
+                    items.push(Item::Line(line_of(paragraph)));
                 }
             }
             BlockKind::Code => {
@@ -909,6 +913,7 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Line(Line {
                         style: crate::TextStyle::Paragraph,
                         indent: 0,
+                        callout: None,
                         runs: vec![(embed.name, vec![TextMark::Link(embed.address)])],
                     }));
                 }
@@ -970,7 +975,7 @@ impl<S: Store> Workspace<S> {
                 .map(|left| left.name)
                 .unwrap_or_default());
         }
-        Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
+        Ok(markdown::clipboard(items).0)
     }
 
     fn joined_table_rows(

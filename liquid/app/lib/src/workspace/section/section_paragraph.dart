@@ -13,6 +13,7 @@ import '../../theme/look.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
 import '../inline_math.dart';
+import 'callout.dart';
 import 'section_links.dart';
 import 'section_model.dart';
 
@@ -30,6 +31,19 @@ const delimiters = {
       .heading3 => (WsMetrics.fsH3, WsMetrics.lhH3, WsMetrics.space3),
       _ => (WsMetrics.fsProse, WsMetrics.lhProse, 0.0),
     };
+
+EdgeInsets paragraphPadding(
+  BridgeTextStyle style,
+  int indent,
+  CalloutEdges edges,
+) {
+  final (_, _, top) = paragraphMetrics(style);
+  return .only(
+    top: edges.begins ? 0 : top,
+    bottom: edges.ends ? 0 : WsMetrics.space1,
+    left: 24.0 * indent,
+  );
+}
 
 TextStyle paragraphStyle(BuildContext context, BridgeTextStyle style) {
   final type = Theme.of(context).textTheme;
@@ -79,7 +93,9 @@ class SectionLook(
   final SectionModel model, {
   required final Pos? Function() caret,
   required final ValueChanged<int> onDone,
+  final Widget Function(String, TextStyle)? mention,
   required final ValueChanged<int> onFold,
+  required final void Function(int line, Offset below) onKind,
 }) {
   late BuildContext _context;
   var _inside = true;
@@ -114,24 +130,47 @@ class SectionLook(
     if (line >= model.paras.length) return const LineLook();
     if (model.hidden[line]) return const LineLook(caret: false, frame: _gone);
     final para = model.paras[line];
+    final frame = _frame(line, para.style);
+    final edges = _edges(line);
+    final padding = paragraphPadding(para.style, para.indent, edges);
+    var outer = frame;
+    if (para.callout case BridgeCallout(:final kind)) {
+      final key = (kind, edges, padding, frame);
+      outer = _frames[key] ??= (text) => CalloutPart(
+        kind,
+        edges,
+        onKind: _chooseKind,
+        child: Padding(padding: padding, child: frame?.call(text) ?? text),
+      );
+    }
     return LineLook(
       pieces: _pieces(line, para),
       style: _base(para.style),
       direction: proseDirection(para.text),
-      padding: _padding(para),
-      frame: _frame(line, para.style),
+      padding: para.callout == null ? padding : .zero,
+      frame: outer,
     );
   }
 
   LineBox? box(int line) {
     if (line >= model.paras.length || model.hidden[line]) return null;
     final para = model.paras[line];
-    return (style: _base(para.style), padding: _padding(para));
+    final edges = _edges(line);
+    final padding = paragraphPadding(para.style, para.indent, edges);
+    return (
+      style: _base(para.style),
+      padding: para.callout == null ? padding : padding + edges.insets,
+    );
   }
 
-  static EdgeInsets _padding(Para para) {
-    final (_, _, top) = paragraphMetrics(para.style);
-    return .only(top: top, bottom: WsMetrics.space1, left: 24.0 * para.indent);
+  CalloutEdges _edges(int line) =>
+      (begins: model.begins[line], ends: model.ends[line]);
+
+  void _chooseKind(BuildContext context) {
+    final box = context.findRenderObject()! as RenderBox;
+    if (LineFieldState.lineOf(context) case (field: _, :final line)?) {
+      onKind(line, box.localToGlobal(box.size.bottomLeft(.zero)));
+    }
   }
 
   static Widget _gone(Widget text) => const SizedBox.shrink();
@@ -199,6 +238,17 @@ class SectionLook(
         continue;
       }
       final marks = para.marksAt(from);
+      if (marks[BridgeMarkKind.mention]?.url case final target?
+          when mention != null) {
+        final style = markedStyle(base, marks, _context.ws, _context.look);
+        final chip = _chips[(target, style)] ??= mention!(target, style);
+        for (; from < cut; from++) {
+          pieces.add(
+            .chip(1, chip, tag: (para: line, offset: from), baseline: true),
+          );
+        }
+        continue;
+      }
       if (marks[BridgeMarkKind.value] case final value?) {
         for (; from < cut; from++) {
           pieces.add(

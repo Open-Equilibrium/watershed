@@ -217,7 +217,7 @@ class _RowPageState() extends State<RowPage> {
     closed: true,
     agents: widget.agents,
     conversation: widget.conversation,
-    header: Padding(
+    header: (_) => Padding(
       padding: const .symmetric(horizontal: WsMetrics.space7),
       child: WarningNotice(
         'This row moved to ${tableName(_state, table)}. Its text, comments '

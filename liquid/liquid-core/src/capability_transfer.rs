@@ -169,7 +169,7 @@ impl<S: Store> Workspace<S> {
                 }
             };
             let skill = item.page()?;
-            written.absorb(self.write_page_field(skill, FRONT_MATTER, &md.front_matter)?);
+            written.absorb(self.write_page_field(skill, FRONT_MATTER, md.front_matter.as_str())?);
             written.absorb(self.write_text(&item, &md.body)?);
             let content = self.content()?;
             let held = content.files(skill);

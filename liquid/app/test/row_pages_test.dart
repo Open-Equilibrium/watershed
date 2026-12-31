@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/section.dart' show BridgeMark;
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
@@ -21,6 +22,55 @@ void main() {
 final _header = find.byKey(const Key('page-header'));
 
 void _opening() {
+  testWidgets('Linked from lands at the linked words on a row Page', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    final page = kit.pageOf('t2');
+    final to = kit.pageOf('e1');
+    const before = 'First line.\nSee ';
+    final added = kit.change(
+      mutation(.addSection, page: page, text: '${before}exports.'),
+    );
+    kit.change(
+      mutation(
+        .editSection,
+        page: page,
+        block: added.block,
+        edits: [
+          edit(
+            .mark,
+            at: before.length + 1,
+            end: before.length + 8,
+            marks: [BridgeMark(kind: .link, url: 'liquid://page/$to')],
+          ),
+        ],
+      ),
+    );
+    await kit.openRow(tester, kit.epics, 'e1');
+    await tap(tester, find.text('Linked from'));
+    await tap(tester, find.text('See exports.', findRichText: true));
+    expect(kit.titleShown(tester), 'Quotes are lost');
+    expect(editorOf(tester, 0).selection.extent, (para: 1, offset: 4));
+  });
+
+  testWidgets('Linked from opens only the tickets of this epic', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, kit.epics, 'e1');
+    await tap(tester, find.text('Linked from'));
+    await tap(tester, find.text('CSV export breaks', findRichText: true));
+    expectOne(kit.gridCell('t1', 'title'));
+    expectNone(kit.gridCell('t2', 'title'));
+    expectOne(find.text('Epic is Reliable exports'));
+    await tap(tester, find.bySemanticsLabel('Remove filter'));
+    expectOne(kit.gridCell('t2', 'title'));
+    expectNone(find.bySemanticsLabel('Remove filter'));
+  });
+
   testWidgets('Open on a row’s first cell shows its fields and writes nothing; '
       'the first character makes its Page', (tester) async {
     final kit = TicketKit();

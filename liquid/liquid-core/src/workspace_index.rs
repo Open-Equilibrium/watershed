@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::database_query;
+use crate::linked_from::{link_entry, target};
 use crate::row_page::{holder, id_of};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -64,6 +65,7 @@ pub(crate) fn unindexed(
         .indexed(found, id)?
         .iter()
         .map(|(row, _)| removed(found, row))
+        .chain([removed(Found::Link, id)])
         .collect())
 }
 
@@ -236,6 +238,7 @@ impl<S: Store> Workspace<S> {
             };
             if !live {
                 stale.push(removed(Found::Text, &id));
+                stale.push(removed(Found::Link, crate::block_of(&id)));
             }
         }
         Ok(stale)
@@ -362,7 +365,23 @@ impl<S: Store> Workspace<S> {
         let table = self.held_by(page)?;
         let mut writes = Vec::new();
         for block in blocks {
-            let section = model::section_text(self.page_doc(page)?, block.as_str());
+            let doc = self.page_doc(page)?;
+            let mut targets = BTreeSet::new();
+            let section = model::section_object(doc, block.as_str())
+                .map(|object| {
+                    crate::section::plain(doc, &object, |mark| {
+                        targets.extend(target(mark));
+                    })
+                })
+                .transpose()?;
+            let link = link_entry(block.as_str(), page, table.as_ref(), &targets);
+            let held = self.store.indexed(Found::Link, block.as_str())?;
+            if anew
+                || held.first().map(|(_, text)| text)
+                    != link.entry.as_ref().map(|entry| &entry.text)
+            {
+                writes.push(link);
+            }
             if section.is_none() {
                 writes.push(self.media_entry((page, table.as_ref()), block)?);
             }
@@ -494,7 +513,7 @@ impl<S: Store> Workspace<S> {
         Ok(linkers)
     }
 
-    fn came_from(
+    pub(crate) fn came_from(
         &mut self,
         table: &BlockId,
         rows: Option<&BTreeSet<RowId>>,
@@ -528,6 +547,18 @@ impl<S: Store> Workspace<S> {
         target: &BlockId,
         changed: Option<&BTreeSet<RowId>>,
     ) -> Result<Vec<RowId>, Error> {
+        let cells = self.linking_cells(linker, target, changed)?.into_iter();
+        let mut rows: Vec<RowId> = cells.map(|(_, row)| row).collect();
+        rows.dedup();
+        Ok(rows)
+    }
+
+    pub(crate) fn linking_cells(
+        &mut self,
+        linker: &BlockId,
+        target: &BlockId,
+        changed: Option<&BTreeSet<RowId>>,
+    ) -> Result<Vec<(FieldId, RowId)>, Error> {
         let Some(database) = self.database(linker)? else {
             return Ok(Vec::new());
         };
@@ -540,17 +571,17 @@ impl<S: Store> Workspace<S> {
                 })
         };
         let (_, index) = self.table_index(linker)?;
-        Ok(index
-            .entries()
-            .filter(|(_, cells)| {
-                let mut fields = database.fields.iter();
-                fields.any(|field| match cells.get(field.id.as_str()) {
-                    Some(Cell::Links(linked)) => linked.iter().any(|row| linked_by(field, row)),
-                    _ => false,
-                })
-            })
-            .map(|(row, _)| row.clone())
-            .collect())
+        let mut linking = Vec::new();
+        for (row, cells) in index.entries() {
+            for field in database.fields.iter() {
+                if let Some(Cell::Links(linked)) = cells.get(field.id.as_str())
+                    && linked.iter().any(|id| linked_by(field, id))
+                {
+                    linking.push((field.id.clone(), row.clone()));
+                }
+            }
+        }
+        Ok(linking)
     }
 
     fn text_writes(

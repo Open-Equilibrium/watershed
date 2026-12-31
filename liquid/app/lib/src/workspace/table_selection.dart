@@ -212,13 +212,25 @@ class CellSelection({
     final (read, column, cell) = target;
     if (column.kind == .checkbox) {
       _toggle(read, column, cell);
-    } else if (again && _edits(column.kind)) {
+    } else if (again) {
+      _open();
+    }
+  }
+
+  void enter(int row, int field) {
+    select(row, field);
+    cellsFocus.requestFocus();
+    _open();
+  }
+
+  void _open() {
+    if (target case (final row, final field, final cell)) {
+      if (_picks(field.kind)) return _startPick('');
+      if (!_edits(field.kind)) return;
       _startEdit(
-        _unwritten[(rowKey(read), column.id)]?.text ??
-            typedText(column, cell, numbers),
+        _unwritten[(rowKey(row), field.id)]?.text ??
+            typedText(field, cell, numbers),
       );
-    } else if (again && _picks(column.kind)) {
-      _startPick('');
     }
   }
 
@@ -745,6 +757,17 @@ class CellSelection({
     if (!cellsFocus.hasPrimaryFocus) return .ignored;
     if (_letters.takes(event)) return .skipRemainingHandlers;
     if (rangeKeys?.call(event) case final done?) return done;
+    if ((selected, _rowId, event.logicalKey) case (
+      null,
+      final String left,
+      .arrowUp || .arrowDown || .arrowLeft || .arrowRight,
+    )) {
+      final field = fields().indexWhere((shown) => shown.id == _fieldId);
+      final rows = Iterable<int>.generate(rowCount());
+      final row = rows.where((row) => _keyAt(row) == left).firstOrNull;
+      if (field >= 0 && row != null) _select(row, field);
+      return .handled;
+    }
     final row = _selectedRow;
     if (row == null || fields().isEmpty) return .ignored;
     final target = this.target;
@@ -783,13 +806,8 @@ class CellSelection({
         _move(0, 1);
       case .tab:
         _tab(back: keys.isShiftPressed);
-      case .enter || .numpadEnter when edits:
-        _startEdit(
-          _unwritten[(rowKey(row), field.id)]?.text ??
-              typedText(field, cell, numbers),
-        );
-      case .enter || .numpadEnter when picks:
-        _startPick('');
+      case .enter || .numpadEnter when edits || picks:
+        _open();
       case .enter || .numpadEnter when field?.kind == .agent:
         if (event is! KeyRepeatEvent) openAgent(row);
       case .enter || .numpadEnter when field == null:

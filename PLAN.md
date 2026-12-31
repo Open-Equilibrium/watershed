@@ -49,12 +49,9 @@ Core features before sync and further platforms, with a first Linux app early (m
 1. Finish the optimization round and what has been started. Deleting tests may lower coverage, but it stays above 85% (2026-12-28); that pull request also changes the baseline rule in [TESTING.md](TESTING.md).
 2. **First Linux app** ([what it has](liquid/README.md#linux)), tried on the maintainer's laptop. Judge every engine and dependency by Linux, Windows and Android first.
 3. **Everyday writing** (approved 2026-12-26), then **one tree in the Library**. Each mockup lists its decisions:
-   - [`@` in Page text](docs/design/mockups/liquid-mentions.html) for Pages, dates and agents, then in comments. Approved on 2026-12-28.
-   - [Linked from](docs/design/mockups/liquid-linked-from.html), after `@`.
    - [Favorites](docs/design/mockups/liquid-favorites.html).
-   - [Spelling](docs/design/mockups/liquid-spelling.html) on macOS, then one PR per system.
-   - [Callouts](docs/design/mockups/liquid-callouts.html), with “Turn into” for Blocks (approved 2026-12-15).
-   - [Outline](docs/design/mockups/liquid-outline.html).
+   - [Spelling](docs/design/guidelines.md#patterns) on Windows, Linux and Android, one PR per system. Choose a checker for Linux and verify whether Android keeps text on the device.
+   - “Turn into” for Blocks (approved 2026-12-15).
    - [One tree in the Library](docs/design/mockups/liquid-library-tree.html): Tables stand under their Page or in their Area, and the Tables section goes. Approved on 2026-12-28.
    - Open the last used Page at the start (approved 2026-12-25).
 4. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).

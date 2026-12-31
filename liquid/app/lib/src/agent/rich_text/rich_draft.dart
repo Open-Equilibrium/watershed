@@ -9,7 +9,7 @@ import 'code_fences.dart';
 import 'inline_markdown.dart';
 import 'inline_runs.dart';
 import 'list_lines.dart';
-import 'markdown_lines.dart';
+import '../../editing/markdown_lines.dart';
 import 'prompt_chips.dart';
 
 part 'rich_edits.dart';

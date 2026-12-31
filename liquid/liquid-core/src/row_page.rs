@@ -459,6 +459,7 @@ impl<S: Store> Workspace<S> {
         }
         let pages: Vec<&PageId> = match mutation {
             Mutation::RenamePage { page, .. }
+            | Mutation::SetPageSpelling { page, .. }
             | Mutation::SetPageIcon { page, .. }
             | Mutation::DeletePage { page }
             | Mutation::ProtectPage { page, .. }

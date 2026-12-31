@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/spell_checker.dart';
+import '../spelling/spelling.dart';
+import '../spelling/spelling_menu.dart';
 import '../drop_hint.dart';
 import '../menu.dart';
 import '../rust/api/history.dart' show BridgeVersionMarks;
@@ -18,6 +21,7 @@ import 'roles.dart' show pageProtected, setProtection;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../under_key.dart';
 import 'web/web_embed_view.dart';
 import 'calculation_block.dart';
 import 'chart_block.dart';
@@ -44,6 +48,9 @@ import 'start_choices.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
 import 'section_block.dart';
+import 'section/section_spelling.dart';
+import 'section/outline_view.dart';
+import 'section/page_outline.dart';
 import 'wheel_latch.dart';
 import 'whiteboard_block.dart';
 import 'move_rows.dart';
@@ -71,7 +78,7 @@ class const WorkspacePage({
   final Map<String, int> shownElsewhere = const {},
   final List<HostAgent> agents = const [],
   final SessionState? sessions,
-  final Widget? header,
+  final Widget Function(Widget comments)? header,
   final Widget? meta,
   final Future<void> Function(String title)? rename,
   final Widget Function(PageViews views, BridgeView view)? conversation,
@@ -171,6 +178,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     _views.addListener(() => _reveal(load: false));
     _views.addListener(_enterText);
     _views.addListener(_showComment);
+    _views.comments = _comments;
+    _comments?.onQuote = (view, mark) =>
+        _views.seekTo(Caret(view, 0, mention: mark));
     _comments?.addListener(_showComment);
     widget.state.commentReveal.addListener(_showComment);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -180,15 +190,19 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     if (widget.open.fresh) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if (widget.row != null) return _enterText();
-        _titleFocus.requestFocus();
-        final title = _title.controller;
-        title.selection = TextSelection(
-          baseOffset: 0,
-          extentOffset: title.text.length,
-        );
+        widget.row != null ? _enterText() : _enterTitle();
       });
     }
+    if (widget.row == null) _views.enterTitle = _enterTitle;
+  }
+
+  void _enterTitle() {
+    _titleFocus.requestFocus();
+    final title = _title.controller;
+    title.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: title.text.length,
+    );
   }
 
   @override
@@ -220,16 +234,22 @@ class _WorkspacePageState() extends State<WorkspacePage> {
   Future<void> _seek() async {
     final caret = _views.caret.value;
     if (caret == null) return;
+    _views.outline.seeking(caret.heading);
     final serial = _views.caretSerial;
     bool live() => serial == _views.caretSerial;
     var settled = 0;
     for (var tries = 0; tries < 100 && settled < 3; tries++) {
       final shown = await _scrollTo(caret.view, live);
-      if (shown == null || !shown.mounted || !live()) return;
+      if (shown == null || !shown.mounted || !live()) break;
       if (!_inView(shown, caret.view)) _showCaret(shown, caret.view);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || !live()) return;
       settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
+    }
+    if (mounted && live()) {
+      _views.outline.land(
+        settled == 3 && _scroll.hasClients ? _scroll.offset : null,
+      );
     }
   }
 
@@ -402,11 +422,13 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     }
   }
 
+  Widget get _commentsButton =>
+      CommentsButton(comments: _comments!, onPressed: _toComments);
+
   void _toComments() {
-    final comments = _comments;
-    if (comments == null) return;
-    comments.writing.requestFocus();
-    unawaited(_showWriting(comments));
+    final comments = _comments!;
+    comments.enter();
+    afterBuild(() => unawaited(_showWriting(comments)));
   }
 
   Future<void> _showWriting(PageComments comments) async {
@@ -486,7 +508,12 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       final embed = full?.page == _views.page ? full : null;
       return Listener(
         behavior: .translucent,
-        onPointerDown: (_) => _views.blockRange.value = null,
+        onPointerDown: (_) {
+          _views.blockRange.value = null;
+          _comments?.attend(pressed: true);
+        },
+        onPointerUp: (_) => _comments?.attend(pressed: false),
+        onPointerCancel: (_) => _comments?.attend(pressed: false),
         child: Stack(
           children: [
             Visibility(
@@ -761,19 +788,19 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       crossAxisAlignment: .stretch,
       children: [
         if (widget.closed)
-          ?widget.header
+          ?widget.header?.call(const SizedBox.shrink())
         else if (!widget.version)
           ValueListenableBuilder(
             valueListenable: _views.arranging,
             builder: (context, arranging, _) => arranging
                 ? ArrangeBar(views: _views, title: _title.controller.text)
-                : widget.header ??
+                : widget.header?.call(_commentsButton) ??
                       _Breadcrumb(
                         state: widget.state,
                         open: widget.open,
-                        comments: _comments!,
-                        onComments: _toComments,
+                        comments: _commentsButton,
                         onArrange: _views.startArranging,
+                        outline: _views.outline,
                       ),
           ),
         if (_review case final review?) ReviewBanner(review: review),
@@ -798,6 +825,10 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                   ),
                 ),
               ),
+              if (!widget.closed && !widget.version)
+                Positioned.fill(
+                  child: OutlineView(outline: _views.outline, scroll: _scroll),
+                ),
               if (_review case final review?)
                 ReviewLayer(review: review, scroll: _scroll),
             ],
@@ -805,10 +836,43 @@ class _WorkspacePageState() extends State<WorkspacePage> {
         ),
       ],
     );
-    return switch (_review) {
-      final review? => ReviewScope(review: review, child: page),
-      null => page,
-    };
+    return ValueListenableBuilder(
+      valueListenable: _tree,
+      builder: (context, pages, child) => PageLanguage(
+        language: pages.byId(widget.open.page)?.spelling,
+        next: (from, language, current) =>
+            nextSpelling(context, _views, from, language, current, () async {
+              final title = prose(_title.controller.text, const []);
+              if (title.trim().isEmpty) return false;
+              final hit = (await checker.check(title, language)).firstOrNull;
+              if (hit == null || !current() || !context.mounted) return false;
+              final announced = underKey(
+                title,
+                now: () => prose(_title.controller.text, const []),
+                write: () {
+                  _scroll.jumpTo(0);
+                  _titleFocus.requestFocus();
+                  _title.controller.selection = TextSelection(
+                    baseOffset: hit.range.start,
+                    extentOffset: hit.range.end,
+                  );
+                  return announceSpelling(
+                    context,
+                    hit.range.textInside(title),
+                    hit.language,
+                  );
+                },
+              );
+              await announced;
+              return announced != null;
+            }),
+        child: child!,
+      ),
+      child: switch (_review) {
+        final review? => ReviewScope(review: review, child: page),
+        null => page,
+      },
+    );
   }
 
   Widget _line({required bool offers}) => SectionBlock(
@@ -930,23 +994,31 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                                   '${widget.state.areaName(widget.open.area)}. '
                                   'Title'
                             : 'Title',
-                        child: TextField(
-                          key: const Key('page-title'),
-                          controller: _title.controller,
-                          focusNode: _titleFocus,
-                          maxLines: null,
-                          readOnly: widget.row != null && widget.rename == null,
-                          keyboardType: .text,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.deny(
-                              RegExp(r'[\n\r]'),
-                              replacementString: ' ',
+                        child: Spelling(
+                          text: _title.controller,
+                          pageIndex: -1,
+                          focus: _titleFocus,
+                          builder: (spelling) => TextField(
+                            spellCheckConfiguration: spelling.configuration,
+                            contextMenuBuilder: spelling.toolbar,
+                            key: const Key('page-title'),
+                            controller: _title.controller,
+                            focusNode: _titleFocus,
+                            maxLines: null,
+                            readOnly:
+                                widget.row != null && widget.rename == null,
+                            keyboardType: .text,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.deny(
+                                RegExp(r'[\n\r]'),
+                                replacementString: ' ',
+                              ),
+                            ],
+                            style: Theme.of(context).textTheme.displaySmall,
+                            decoration: .collapsed(
+                              hintText: untitled,
+                              hintStyle: TextStyle(color: ws.textFaint),
                             ),
-                          ],
-                          style: Theme.of(context).textTheme.displaySmall,
-                          decoration: .collapsed(
-                            hintText: untitled,
-                            hintStyle: TextStyle(color: ws.textFaint),
                           ),
                         ),
                       ),
@@ -1056,10 +1128,17 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                 left: _contentStart,
                 right: WsMetrics.reviewMargin,
               ),
-              sliver: CommentsSliver(
-                comments: comments,
-                agents: widget.agents,
-                column: _column,
+              sliver: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                includeSemantics: false,
+                onFocusChange: comments.focusMoved,
+                onKeyEvent: comments.onKey,
+                child: CommentsSliver(
+                  comments: comments,
+                  agents: widget.agents,
+                  column: _column,
+                ),
               ),
             ),
           ],
@@ -1161,9 +1240,9 @@ class _RenderFloor(
 class const _Breadcrumb({
   required final WorkspaceState state,
   required final OpenPage open,
-  required final PageComments comments,
-  required final VoidCallback onComments,
+  required final Widget comments,
   required final VoidCallback onArrange,
+  required final PageOutline outline,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -1237,13 +1316,25 @@ class const _Breadcrumb({
                         ),
                       ),
                     ),
-                    if (!unsaved) ...[
+                    if (!unsaved)
                       MenuButton<VoidCallback>(
                         key: const Key('page menu'),
+                        onOpen: outline.read.call,
+                        listenable: outline,
                         tooltip: 'More',
                         icon: LucideIcons.ellipsis,
                         onSelected: (run) => run(),
                         entries: (choose) => [
+                          if (outline.headings.isNotEmpty)
+                            MenuRow.submenu(
+                              label: 'Outline',
+                              icon: LucideIcons.listOrdered,
+                              submenu: outlineRows(
+                                context,
+                                outline,
+                                (h) => choose(() => outline.jump(h)),
+                              ),
+                            ),
                           if (!ofRow)
                             MenuRow(
                               key: const Key('duplicate page'),
@@ -1274,6 +1365,21 @@ class const _Breadcrumb({
                             ),
                           ),
                           const MenuDivider(),
+                          if (shown != null)
+                            ...spellingMenu(
+                              shown.spelling,
+                              (id) => choose(
+                                () => unawaited(
+                                  state.apply(
+                                    mutation(
+                                      .setPageSpelling,
+                                      page: open.page,
+                                      text: id,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           MenuRow(
                             key: const Key('export markdown'),
                             icon: LucideIcons.fileText,
@@ -1350,7 +1456,8 @@ class const _Breadcrumb({
                             ),
                         ],
                       ),
-                      CommentsButton(comments: comments, onPressed: onComments),
+                    comments,
+                    if (!unsaved) ...[
                       LiquidIconButton(
                         icon: LucideIcons.clock,
                         tooltip: 'Page history',

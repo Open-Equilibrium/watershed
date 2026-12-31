@@ -77,7 +77,7 @@ class const CapabilitiesContent({
         state: caps.workspace,
         open: OpenPage(tree.area, item.id, fresh: fresh),
         agents: agents,
-        header: AreaHeader.item(context, caps, item),
+        header: (comments) => AreaHeader.item(context, caps, item, comments),
         meta: Column(
           crossAxisAlignment: .stretch,
           children: [

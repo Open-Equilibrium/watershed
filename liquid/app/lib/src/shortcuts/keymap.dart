@@ -250,6 +250,13 @@ enum Fixed(
   final List<Keys> _keys, {
   final bool repeats = true,
 }) {
+  nextMisspelling('Next misspelling', .input, '⌘;', [
+    Keys(.semicolon, meta: true),
+    Keys(.semicolon, meta: true, shift: true),
+  ], repeats: false),
+  spellingMenu('Open context menu', .input, '⌃⏎', [
+    Keys(.enter, control: true),
+  ], repeats: false),
   newLine('New line', .input, '⇧⏎', [Keys(.enter, shift: true)]),
   newBlockOrLine('New block or line', .page, '⏎ ⇧⏎', [
     Keys(.enter),
@@ -276,7 +283,7 @@ enum Fixed(
     Keys(.keyW),
   ], repeats: false),
   turnMenu('Choose the turn', .diff, 'T', [Keys(.keyT)], repeats: false),
-  addLink('Add or edit a link', .page, '⌘K', [
+  addLink('Add or edit a link on selected text', .page, '⌘K', [
     Keys(.keyK, meta: true),
   ], repeats: false),
   findInDocument('Find in the document', .page, '⌘F', [
@@ -362,6 +369,8 @@ enum Fixed(
   String get display => controlLeads && _keys.length == 1
       ? keys.single.label
       : shownKeys(_display);
+
+  bool get spelling => this == nextMisspelling || this == spellingMenu;
 
   Map<ShortcutActivator, VoidCallback> bind(List<VoidCallback> actions) {
     assert(actions.length == keys.length, '$name binds ${keys.length} keys');
@@ -479,6 +488,7 @@ enum Command {
     Keys(.enter, meta: true, shift: true),
   ),
   editQueued('Edit the last queued message', .input, Keys(.arrowUp, alt: true)),
+  outline('Show Outline', .page, Keys(.keyO, meta: true, shift: true)),
   toggleToDo('Tick or untick a to-do', .page, Keys(.enter, meta: true)),
   insertRowBelow('Insert a row below', .table, Keys(.enter, shift: true)),
   fillDown('Fill down', .table, Keys(.keyD, meta: true)),
@@ -546,7 +556,12 @@ const _menuCommands = {
   Command.focusInput,
 };
 
-String? reserved(Command command, Keys keys) {
+String? reserved(Command command, Keys keys, {bool spelling = true}) {
+  if (spelling && {Area.page, Area.input, Area.app}.contains(command.area)) {
+    for (final fixed in Fixed.values) {
+      if (fixed.spelling && fixed.keys.contains(keys)) return fixed.label;
+    }
+  }
   final inMenu = keys.meta && _menuCommands.contains(command);
   for (final (area, reserved, use) in _reserved) {
     if (area == null
@@ -590,7 +605,8 @@ List<(Area?, Keys, String)> get _reserved => <(Area?, Keys, String)>[
   ])
     (null, keys._on(.app), use),
   for (final fixed in Fixed.values)
-    for (final keys in fixed.keys) (fixed.area, keys, fixed.label),
+    if (!fixed.spelling)
+      for (final keys in fixed.keys) (fixed.area, keys, fixed.label),
 ];
 
 @immutable

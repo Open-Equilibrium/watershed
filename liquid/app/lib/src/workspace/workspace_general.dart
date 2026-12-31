@@ -127,6 +127,7 @@ class const WorkspaceGeneralPane({
   required final WorkspaceState state,
   final String dir = 'Workspace',
   final Widget? notifications,
+  final Widget? spelling,
   final Widget? licenses,
 }) extends StatefulWidget {
   @override
@@ -193,6 +194,7 @@ class _WorkspaceGeneralPaneState()
         ),
         const SizedBox(height: WsMetrics.space4),
         ?widget.notifications,
+        ?widget.spelling,
         Row(
           crossAxisAlignment: .start,
           children: [
