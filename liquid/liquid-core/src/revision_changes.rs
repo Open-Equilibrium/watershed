@@ -287,6 +287,7 @@ fn block_kind(name: Option<&str>) -> &'static str {
         Some("calculation") => "Calculation",
         Some("chart") => "Chart",
         Some("conversation") => "Conversation",
+        Some("embed") => "Embed",
         Some("database") => "Table",
         _ => "Block",
     }
@@ -394,6 +395,11 @@ fn summary(
                 "Math" => model::math(doc, block)?,
                 "Media" => model::media(doc, block)?.name,
                 "Conversation" => crate::conversation::title(doc, &BlockId::stored(block)),
+                "Embed" => [NAME, crate::embed::ADDRESS]
+                    .into_iter()
+                    .filter_map(|key| model::string(doc, &obj, key))
+                    .collect::<Vec<_>>()
+                    .join(" "),
                 _ => {
                     let mut out = Vec::new();
                     scalars(doc, &obj, &mut out);

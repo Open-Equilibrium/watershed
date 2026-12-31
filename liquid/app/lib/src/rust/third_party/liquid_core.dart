@@ -237,6 +237,24 @@ class DrawnAt {
           lastChange == other.lastChange;
 }
 
+class Embed {
+  final String name;
+  final String address;
+
+  const Embed({required this.name, required this.address});
+
+  @override
+  int get hashCode => name.hashCode ^ address.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Embed &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          address == other.address;
+}
+
 enum FieldKind {
   text,
   number,

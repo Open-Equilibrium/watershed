@@ -13,9 +13,9 @@ use crate::row_move;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Area, AreaId, BlockId, Cell, Code, Conversation, Document, Error, Field,
-    FieldId, FieldKind, LinkedRow, Media, PageEntry, PageId, Permission, RowId, TableEntry, Used,
-    View, ViewId, calculation, conversation, database, drawing, total,
+    Action, ActionId, Area, AreaId, BlockId, Cell, Code, Conversation, Document, Embed, Error,
+    Field, FieldId, FieldKind, LinkedRow, Media, PageEntry, PageId, Permission, RowId, TableEntry,
+    Used, View, ViewId, calculation, conversation, database, drawing, embed, total,
 };
 
 #[cfg(test)]
@@ -113,6 +113,15 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
     ) -> Result<Option<Conversation>, Error> {
         Ok(conversation::read(self.page_doc(page)?, block))
+    }
+
+    pub fn embed(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Option<(Embed, bool)>, Error> {
+        let person = self.owner().clone();
+        Ok(embed::read(self.page_doc(page)?, block, &person))
     }
 
     pub fn name_and_icon(&mut self) -> Result<(String, String), Error> {

@@ -42,6 +42,7 @@ const NEW_THINGS: &[&str] = &[
     "AddCalculationBlock",
     "AddWhiteboardBlock",
     "AddConversationBlock",
+    "AddEmbed",
     "TurnIntoCode",
     "TurnIntoText",
     "TurnIntoMath",

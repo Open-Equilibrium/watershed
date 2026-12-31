@@ -2,6 +2,7 @@ import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
 import 'page_views.dart';
+import 'section/section_links.dart';
 import 'workspace_state.dart';
 
 typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
@@ -21,6 +22,11 @@ extension BlockInsertion on PageViews {
     String? text,
   }) => write(
     mutation(kind, page: page, after: after, id: id, text: text),
+    const [],
+  );
+
+  Future<void> addEmbed(LinkChoice link, String? after) => write(
+    mutation(.addEmbed, page: page, after: after, embed: embedOf(link)),
     const [],
   );
 

@@ -22,6 +22,7 @@ import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
+import 'web/web_embeds.dart';
 import 'agent_work.dart';
 import 'finishing.dart';
 import 'follow.dart';
@@ -126,6 +127,7 @@ BridgeMutation mutation(
   String? table,
   String? prefix,
   ConversationThread? conversation,
+  Embed? embed,
   int? height,
   List<String> tables = const [],
   String? column,
@@ -188,6 +190,7 @@ BridgeMutation mutation(
   table: table,
   prefix: prefix,
   conversation: conversation,
+  embed: embed,
   height: height,
   tables: tables,
   column: column,
@@ -424,6 +427,8 @@ class WorkspaceState(
   late final localModel = LocalModelState(this);
 
   late final templates = WorkspaceTemplates(this);
+
+  late final webEmbeds = WebEmbeds(this);
 
   void Function([String? automation])? showAutomation;
 
@@ -1954,6 +1959,7 @@ class WorkspaceState(
     pendingPlacementsDropped.dispose();
     tables.dispose();
     templates.dispose();
+    webEmbeds.dispose();
     automations.dispose();
     starts.dispose();
     localModel.dispose();

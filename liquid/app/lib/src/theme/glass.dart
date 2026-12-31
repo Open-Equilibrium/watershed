@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'theme.dart';
@@ -14,6 +16,46 @@ enum GlassRim() {
 
 final reduceTransparency = ValueNotifier(false);
 final increaseContrast = ValueNotifier(false);
+final webPagesShown = ValueNotifier(0);
+
+final _covers = <_Cover>{};
+
+class const WebCover({required super.child, super.key})
+    extends SingleChildRenderObjectWidget {
+  static bool overlaps(Rect hole) => _covers.any(
+    (cover) =>
+        cover.shown &&
+        cover.hasSize &&
+        hole.overlaps(
+          MatrixUtils.transformRect(
+            cover.getTransformTo(null),
+            cover.paintBounds,
+          ),
+        ),
+  );
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _Cover(Visibility.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _Cover).shown = Visibility.of(context);
+  }
+}
+
+class _Cover(var bool shown) extends RenderProxyBox {
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _covers.add(this);
+  }
+
+  @override
+  void detach() {
+    _covers.remove(this);
+    super.detach();
+  }
+}
 
 const _accessibility = MethodChannel('liquid/accessibility');
 
@@ -45,13 +87,19 @@ class const Glass({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([reduceTransparency, increaseContrast]),
-    builder: (context, _) => _pane(
-      context,
-      reduceTransparency.value ||
-          increaseContrast.value ||
-          MediaQuery.highContrastOf(context),
-    ),
+    listenable: .merge([reduceTransparency, increaseContrast, webPagesShown]),
+    builder: (context, _) {
+      final pane = _pane(
+        context,
+        reduceTransparency.value ||
+            increaseContrast.value ||
+            webPagesShown.value > 0 ||
+            MediaQuery.highContrastOf(context),
+      );
+      return Platform.isLinux && webPagesShown.value > 0
+          ? WebCover(child: pane)
+          : pane;
+    },
   );
 
   Widget _pane(BuildContext context, bool opaque) {

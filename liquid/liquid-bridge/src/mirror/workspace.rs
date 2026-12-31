@@ -143,6 +143,7 @@ impl Mirror<BridgeBlockKind> for BlockKind {
             Self::Math => BridgeBlockKind::Math,
             Self::App => BridgeBlockKind::App,
             Self::Conversation => BridgeBlockKind::Conversation,
+            Self::Embed => BridgeBlockKind::Embed,
             Self::Unknown(_) => BridgeBlockKind::Unknown,
         }
     }

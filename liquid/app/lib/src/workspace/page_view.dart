@@ -18,6 +18,7 @@ import 'roles.dart' show pageProtected, setProtection;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'web/web_embed_view.dart';
 import 'calculation_block.dart';
 import 'chart_block.dart';
 import 'comments.dart';
@@ -191,7 +192,14 @@ class _WorkspacePageState() extends State<WorkspacePage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!Visibility.of(context)) widget.state.webEmbeds.leave(widget.open.page);
+  }
+
+  @override
   void dispose() {
+    widget.state.webEmbeds.leave(widget.open.page);
     if (widget.state.currentPage.value == _views) {
       widget.state.currentPage.value = null;
     }
@@ -470,25 +478,42 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     }
   }
 
-  Widget _withFullBoard(Widget page) => ValueListenableBuilder(
-    valueListenable: _views.fullBoard,
-    builder: (context, board, _) => Listener(
-      behavior: .translucent,
-      onPointerDown: (_) => _views.blockRange.value = null,
-      child: Stack(
-        children: [
-          Visibility(visible: board == null, maintainState: true, child: page),
-          if (board != null)
-            Positioned.fill(
-              child: DrawingFullScreen(
-                key: ValueKey('full ${board.id}'),
-                views: _views,
-                view: board,
-              ),
+  Widget _withFullBoard(Widget page) => ListenableBuilder(
+    listenable: .merge([_views.fullBoard, widget.state.webEmbeds.full]),
+    builder: (context, _) {
+      final board = _views.fullBoard.value;
+      final full = widget.state.webEmbeds.full.value;
+      final embed = full?.page == _views.page ? full : null;
+      return Listener(
+        behavior: .translucent,
+        onPointerDown: (_) => _views.blockRange.value = null,
+        child: Stack(
+          children: [
+            Visibility(
+              visible: board == null && embed == null,
+              maintainState: true,
+              child: page,
             ),
-        ],
-      ),
-    ),
+            if (embed != null)
+              Positioned.fill(
+                child: WebEmbedView(
+                  embeds: widget.state.webEmbeds,
+                  embed: embed,
+                  full: true,
+                ),
+              ),
+            if (board != null)
+              Positioned.fill(
+                child: DrawingFullScreen(
+                  key: ValueKey('full ${board.id}'),
+                  views: _views,
+                  view: board,
+                ),
+              ),
+          ],
+        ),
+      );
+    },
   );
 
   Widget _column(
@@ -583,6 +608,11 @@ class _WorkspacePageState() extends State<WorkspacePage> {
           .whiteboard => WhiteboardBlock(views: _views, view: view),
           .calculation => CalculationBlock(views: _views, view: view),
           .chart => ChartBlock(views: _views, view: view),
+          .embed => WebEmbedBlock(
+            views: _views,
+            view: view,
+            loads: !widget.version,
+          ),
           .math => MathBlock(
             key: _views.keyFor(view.id),
             views: _views,
@@ -980,7 +1010,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                           child: Padding(
                             padding: const .only(left: _contentStart),
                             child: _Floor(
-                              floor: _views.floorOf(view.id) ?? 0,
+                              floor: view.kind == .embed
+                                  ? 0
+                                  : _views.floorOf(view.id) ?? 0,
                               onHeight: (height) =>
                                   _views.measured(view.id, height),
                               onAttach: (box) => _views.placed(view.id, box),

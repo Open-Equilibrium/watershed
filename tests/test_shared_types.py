@@ -69,6 +69,9 @@ PLAIN = {
         UsageBucket.hour_start UsagePeriod.since_day UsagePeriod.since_time
         UsagePeriod.time_zone UsagePeriod.until_day UsagePeriod.until_time
     """,
+    "editable Page content that the app reads and writes back to the same Block": """
+        Embed.address Embed.name
+    """,
     "what the person writes here": """
         FileContents.text IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title
         LineSetup.formula LineSetup.label PullRequestEdit.body PullRequestEdit.title
