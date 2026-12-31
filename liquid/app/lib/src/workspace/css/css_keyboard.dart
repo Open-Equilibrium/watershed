@@ -48,12 +48,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
     return _typed(input, box, text, step, name);
   }
   KeyEventResult after(void Function() act) {
-    events.send(
-      [step],
-      then: ({required refused}) {
-        if (!refused) act();
-      },
-    );
+    input.after(step, act, leaves: name == 'Tab');
     return .handled;
   }
 
@@ -159,11 +154,6 @@ KeyEventResult _typed(
     return .ignored;
   }
   final shift = HardwareKeyboard.instance.isShiftPressed;
-  input.events.send(
-    [step],
-    then: ({required refused}) {
-      if (!refused) text.act(name, shift: shift);
-    },
-  );
+  input.after(step, () => text.act(name, shift: shift), leaves: name == 'Tab');
   return .handled;
 }

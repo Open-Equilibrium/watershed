@@ -1,5 +1,5 @@
 const LIST = Symbol("list");
-const ORDERS = 8, WATCHED = 500;
+const ORDERS = 32, WATCHED = 500;
 const FINDS = { ids: false, picks: [] };
 const HANDLES = 0, LAYOUT = 1, LATE = 2;
 let view = null;
@@ -223,10 +223,13 @@ function flush(turn, rank = LATE) {
 function commit() {
   for (const node of view.gone.splice(0)) unmount(node);
   share();
-  view.orders = [...view.orders, [view.turn, view.order]].slice(-ORDERS);
+  const last = view.orders.at(-1)?.[1];
+  if (view.moved || last?.length !== view.order.length) view.orders = [...view.orders, [view.turn, view.order]].slice(-ORDERS);
   if (view.placed) enact();
   else view.waits = true;
 }
+
+const orderAt = (turn) => view.orders.findLast(([held]) => held <= turn)?.[1];
 
 function enact() {
   view.waits = false;
@@ -334,12 +337,12 @@ globalThis.__liquid_view = {
     return happen({ on, path, value: value !== null && typeof value === "object" ? value : { value } }, held.node);
   },
   step(step, turn) {
-    const order = view.orders.find(([held]) => held === turn)?.[1];
+    const order = orderAt(turn);
     const target = order?.[step.target];
     return happen(step, target?.order >= 0 ? target : null);
   },
   find(turn, targets) {
-    const order = view.orders.find(([held]) => held === turn)?.[1] ?? [];
+    const order = orderAt(turn) ?? [];
     return targets.map((target) => order[target]?.order ?? -1);
   },
   measured(turn, boxes) {

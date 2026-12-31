@@ -109,7 +109,8 @@ final class CssMoments(final CssInput input) {
     return true;
   }
 
-  bool key(Box box, String name) {
+  bool key(Box given, String name) {
+    final box = input.now(given);
     if (_between.contains(name)) {
       tab(box, back: false);
       return true;

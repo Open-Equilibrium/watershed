@@ -64,6 +64,38 @@ void main() {
     });
   }
 
+  for (final heard in ['', ' onKeyDown={() => say(said + "k")}']) {
+    testWidgets('typing ahead of the App loses no digit$heard', (tester) async {
+      final original = (systemFormats, clockIs24Hour);
+      addTearDown(() {
+        systemFormats = original.$1;
+        clockIs24Hour = original.$2;
+      });
+      systemFormats = {'LC_TIME': 'en_US.UTF-8'};
+      clockIs24Hour = true;
+      final app = await apps.open(
+        tester,
+        '<main$heard><input className="n" /><input className="d" type="date" />'
+        '<input className="t" type="time" /><input className="m" /></main>',
+      );
+      app.page.input.focusOf(app.box('n')).requestFocus();
+      await app.rest();
+      for (final letter in '\t05142026\t0235\t17'.split('')) {
+        await (letter == '\t'
+            ? tester.sendKeyEvent(tab)
+            : tester.sendKeyEvent(
+                LogicalKeyboardKey(letter.codeUnitAt(0)),
+                character: letter,
+              ));
+      }
+      await app.rest();
+      expect(app.value('d'), '2026-05-14');
+      expect(app.value('t'), '02:35');
+      expect(app.page.input.focusOf(app.box('m')).hasFocus, isTrue);
+      if (heard.isNotEmpty) expect(app.value('m'), '17');
+    });
+  }
+
   testWidgets('Tab after a full part does not skip one, and Clear empties', (
     tester,
   ) async {
