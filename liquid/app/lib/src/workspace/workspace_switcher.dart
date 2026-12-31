@@ -10,6 +10,7 @@ import '../theme/tokens.g.dart';
 import '../agent/side_row.dart';
 import 'menu_field.dart';
 import 'stored_name.dart';
+import 'workspace_general.dart' show askName;
 import 'workspace_state.dart';
 import 'workspaces.dart';
 
@@ -66,6 +67,18 @@ class const WorkspaceIcon({
         ),
       ),
     );
+  }
+}
+
+Future<void> _create(BuildContext context, Workspaces workspaces) async {
+  final name = (await askName(
+    context,
+    'New Workspace',
+    '',
+    action: 'Create',
+  ))?.trim();
+  if (name != null && name.isNotEmpty && context.mounted) {
+    await workspaces.create(name);
   }
 }
 
@@ -153,7 +166,8 @@ class const WorkspaceSwitcher({
                           key: const Key('new workspace'),
                           icon: LucideIcons.plus,
                           tooltip: 'New Workspace',
-                          onPressed: () => unawaited(workspaces.create()),
+                          onPressed: () =>
+                              unawaited(_create(context, workspaces)),
                         ),
                       ),
                     ),
@@ -192,14 +206,6 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
 
   @override
   Future<void> rename(String name) async => widget.state?.renameWorkspace(name);
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.workspaces?.takeFresh() ?? false) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _open());
-    }
-  }
 
   @override
   void didUpdateWidget(_Current old) {
@@ -361,7 +367,7 @@ class _MoreState() extends State<_More> {
         key: const Key('new workspace'),
         icon: LucideIcons.plus,
         label: 'New Workspace',
-        onTap: () => run(() => unawaited(widget.workspaces.create())),
+        onTap: () => run(() => unawaited(_create(context, widget.workspaces))),
       ),
     ];
     return MenuButton<void>(
