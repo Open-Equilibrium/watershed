@@ -50,10 +50,7 @@ extension FillKit on CoreKit {
   String automate(BridgeAutomationSetup setup, {bool on = true}) {
     final made = change(mutation(.createAutomation, automationSetup: setup));
     final id = made.automation!;
-    final kept = core.ask(.automations).automations;
-    if (kept.singleWhere((kept) => kept.id == id).on_ != on) {
-      change(mutation(.setAutomationOn, automation: id, on: on));
-    }
+    if (core.automation(id).on_ != on) core.switchTo(id, on: on);
     return id;
   }
 

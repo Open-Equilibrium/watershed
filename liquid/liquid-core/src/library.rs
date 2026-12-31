@@ -230,6 +230,15 @@ impl<S: Store> Workspace<S> {
                     return Err(Error::NoChange);
                 }
             }
+            Mutation::SetAutomationOn {
+                automation,
+                on: true,
+            } => {
+                let stored = self.automation(automation)?;
+                if stored.setup.sets_to_work() && named != [crate::fingerprint(&stored)?] {
+                    return Err(Error::NoChange);
+                }
+            }
             _ => {}
         }
         let mut taken = Vec::new();

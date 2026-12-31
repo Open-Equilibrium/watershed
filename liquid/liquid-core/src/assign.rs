@@ -112,14 +112,16 @@ impl AutomationSetup {
         (self.steps.iter()).any(|step| matches!(step.act, Step::Fill(_)))
     }
 
+    pub(crate) fn sets_to_work(&self) -> bool {
+        self.fills() || self.assigns().is_some()
+    }
+
     pub(crate) fn passes_outside(&self) -> bool {
         self.outside && self.fills() && self.assigns().is_some()
     }
 
     pub(crate) fn asks_first(&self) -> bool {
-        self.fills()
-            || self.assigns().is_some()
-            || self.trigger.as_ref().is_some_and(crate::Trigger::scheduled)
+        self.sets_to_work() || self.trigger.as_ref().is_some_and(crate::Trigger::scheduled)
     }
 }
 
@@ -164,7 +166,7 @@ impl Assign {
     }
 }
 
-pub(crate) fn fingerprint(automation: &Automation) -> Result<String, Error> {
+pub fn fingerprint(automation: &Automation) -> Result<String, Error> {
     let setup = encode(&automation.setup)?;
     let switch = automation
         .switched
@@ -322,8 +324,7 @@ impl<S: Store> Workspace<S> {
         let Some(stored) = self.stored_automation(id)? else {
             return Ok(());
         };
-        let consent = stored.setup.fills() || stored.setup.assigns().is_some();
-        let on = stored.on && !consent && self.was_armed(&stored)?;
+        let on = stored.on && !stored.setup.sets_to_work() && self.was_armed(&stored)?;
         if stored.on && !on && stored.setup.asks_first() {
             left.notices.push(format!(
                 "“{}” stays off. Switch it on here to allow its steps.",

@@ -158,6 +158,7 @@ Future<({bool outside})?> askSwitchOn(
   BuildContext context, {
   required BridgeAutomationSetup setup,
   required BridgeDatabase? database,
+  bool changed = false,
 }) => showOwnedDialog<({bool outside})>(
   context: context,
   builder: (context) {
@@ -177,6 +178,7 @@ Future<({bool outside})?> askSwitchOn(
           ),
         ],
         children: [
+          if (changed) const Text('It has changed since you looked.'),
           _Facts([
             (
               'Reads',

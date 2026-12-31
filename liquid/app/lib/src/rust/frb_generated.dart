@@ -35061,8 +35061,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BridgeWorkspaceAutomation(
       id: dco_decode_String(arr[0]),
       setup: dco_decode_bridge_automation_setup(arr[1]),
@@ -35075,6 +35075,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       cameWith: dco_decode_opt_String(arr[8]),
       missing: dco_decode_list_missing_part(arr[9]),
       pairing: dco_decode_chosen_pairing(arr[10]),
+      mark: dco_decode_String(arr[11]),
     );
   }
 
@@ -52145,6 +52146,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_cameWith = sse_decode_opt_String(deserializer);
     var var_missing = sse_decode_list_missing_part(deserializer);
     var var_pairing = sse_decode_chosen_pairing(deserializer);
+    var var_mark = sse_decode_String(deserializer);
     return BridgeWorkspaceAutomation(
       id: var_id,
       setup: var_setup,
@@ -52157,6 +52159,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       cameWith: var_cameWith,
       missing: var_missing,
       pairing: var_pairing,
+      mark: var_mark,
     );
   }
 
@@ -71234,6 +71237,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.cameWith, serializer);
     sse_encode_list_missing_part(self.missing, serializer);
     sse_encode_chosen_pairing(self.pairing, serializer);
+    sse_encode_String(self.mark, serializer);
   }
 
   @protected

@@ -118,7 +118,12 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
-        let guarded = mutation.kind == BridgeMutationKind::SetCell && mutation.from.is_some();
+        use BridgeMutationKind::{ChangeValues, EditSection, LinkRow, SetAutomationOn, SetCell};
+        let guarded = match mutation.kind {
+            SetCell => mutation.from.is_some(),
+            SetAutomationOn => true,
+            _ => false,
+        };
         if mutation.named.is_some() || guarded {
             let change = mutation.to_core()?;
             return self
@@ -137,10 +142,7 @@ impl LiquidWorkspace {
                         origin: liquid_core::Origin::Ui,
                         mutation: change,
                     };
-                    match &mutation.named {
-                        Some(named) => workspace.apply_named(request, named),
-                        None => workspace.apply(request),
-                    }
+                    workspace.apply_named(request, mutation.named.as_deref().unwrap_or_default())
                 })
                 .map(stamped)
                 .or_else(|error| match error {
@@ -148,7 +150,6 @@ impl LiquidWorkspace {
                     error => Err(message(error)),
                 });
         }
-        use BridgeMutationKind::{ChangeValues, EditSection, LinkRow, SetCell};
         let done = match mutation.kind {
             LinkRow => self.link_row(&mutation),
             ChangeValues if names_files(&mutation) => self.change_files(&mutation),

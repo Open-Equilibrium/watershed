@@ -107,10 +107,13 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   PendingSetup<BridgeAutomationSetup> get _pending {
     final (state, id) = (_state, widget.automation);
     final setup = _automation?.setup ?? newAutomation;
-    return PendingSetup(state, 'automation/$id', setup, setup, () async {
-      final read = await state.read(query(.automations));
-      return read.automations.firstWhere((kept) => kept.id == id).setup;
-    });
+    return PendingSetup(
+      state,
+      'automation/$id',
+      setup,
+      setup,
+      () async => (await state.automationNow(id)).setup,
+    );
   }
 
   BridgeAutomationSetup get _setup => _draft ?? _pending.value;

@@ -41834,6 +41834,7 @@ impl SseDecode for crate::api::automation::BridgeWorkspaceAutomation {
         let mut var_cameWith = <Option<String>>::sse_decode(deserializer);
         let mut var_missing = <Vec<liquid_core::MissingPart>>::sse_decode(deserializer);
         let mut var_pairing = <liquid_core::ChosenPairing>::sse_decode(deserializer);
+        let mut var_mark = <String>::sse_decode(deserializer);
         return crate::api::automation::BridgeWorkspaceAutomation {
             id: var_id,
             setup: var_setup,
@@ -41846,6 +41847,7 @@ impl SseDecode for crate::api::automation::BridgeWorkspaceAutomation {
             came_with: var_cameWith,
             missing: var_missing,
             pairing: var_pairing,
+            mark: var_mark,
         };
     }
 }
@@ -67795,6 +67797,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeWorkspaceAu
             self.came_with.into_into_dart().into_dart(),
             self.missing.into_into_dart().into_dart(),
             self.pairing.into_into_dart().into_dart(),
+            self.mark.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -79614,6 +79617,7 @@ impl SseEncode for crate::api::automation::BridgeWorkspaceAutomation {
         <Option<String>>::sse_encode(self.came_with, serializer);
         <Vec<liquid_core::MissingPart>>::sse_encode(self.missing, serializer);
         <liquid_core::ChosenPairing>::sse_encode(self.pairing, serializer);
+        <String>::sse_encode(self.mark, serializer);
     }
 }
 
