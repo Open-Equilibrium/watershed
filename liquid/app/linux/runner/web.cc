@@ -279,8 +279,13 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
   if (!opener) {
     gtk_widget_set_can_focus(GTK_WIDGET(view), FALSE);
     g_signal_connect(view, "event", G_CALLBACK(+[](GtkWidget* view, GdkEvent* event, Page* p) -> gboolean {
-                       if (event->type == GDK_KEY_PRESS ||
-                           (event->type == GDK_BUTTON_PRESS && event->button.button == 1)) {
+                       bool press = event->type == GDK_BUTTON_PRESS && event->button.button == 1;
+                       if (event->type == GDK_KEY_PRESS) {
+                         auto at = gdk_event_get_time(event);
+                         press = guint32(p->web.noted - at) >= 86400000;
+                         if (press) p->web.noted = at;
+                       }
+                       if (press) {
                          p->web.pressed = p->id;
                          p->web.until = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
                        }
@@ -296,6 +301,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
                      this);
     g_signal_connect(view, "focus-out-event",
                      G_CALLBACK(+[](GtkWidget* view, GdkEventFocus*, Page* p) -> gboolean {
+                       if (p->web.pressed == p->id) p->web.pressed = 0;
                        p->escape = 0;
                        p->stopped = true;
                        if (!gtk_window_has_toplevel_focus(GTK_WINDOW(gtk_widget_get_toplevel(view))))

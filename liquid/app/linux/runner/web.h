@@ -29,6 +29,7 @@ struct Web {
   void sealed(int64_t id, bool network, bool scripts, std::string channel, Done done);
   int64_t pressed = 0;
   gint64 until = 0;
+  guint32 noted = 0;
   bool takePress(int64_t id);
   void loadHtml(int64_t id, const char* html);
   void clear(const std::string& store, Done done);
