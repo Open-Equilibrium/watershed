@@ -1040,7 +1040,7 @@ fn restoring_an_earlier_schema_requires_confirmation_for_used_options() {
     w.run_action(&p, &app, &owner_call(), "place", json!({}))
         .unwrap();
     assert_eq!(
-        w.app_drops(&p, &app, Some(1)).unwrap(),
+        w.app_drops(&p, &app, Some(1)).unwrap().lost,
         ["the option New of status"]
     );
     let restore = |w: &mut Workspace, number, confirm| {
@@ -1251,7 +1251,7 @@ fn an_app_asks_before_a_new_type_or_a_new_link_target_loses_values() {
         .replacen("phone:text(),boss", "phone:number(),boss", 1)
         .replacen("link(people)", "link(teams)", 1);
     draft_file(&mut w, &p, &app, "app.ts", &source);
-    let drops = |w: &mut Workspace| w.app_drops(&p, &app, None).unwrap();
+    let drops = |w: &mut Workspace| w.app_drops(&p, &app, None).unwrap().lost;
     assert_eq!(drops(&mut w), Vec::<String>::new());
     for phone in ["17", "0660", "0699"] {
         w.run_action(&p, &app, &owner_call(), "add", json!({ "phone": phone }))
@@ -1368,6 +1368,62 @@ fn restoring_a_version_that_binds_nothing_disconnects_the_app() {
     };
     apply(&mut w, restore).unwrap();
     assert!(w.app(&page, &app).unwrap().connections.is_empty());
+}
+
+const LOSING: &str = r#"import { app, action, table, text, number, select, link } from "liquid:app";
+const gone = table("Gone", {name:text()});
+const people = table("People", {name:text()});
+const teams = table("Teams", {name:text()});
+const items = table("Items", {name:text(),note:text(),phone:text(),kind:select(["Old","New"]),labels:select(["A","B"],{several:true}),boss:link(people)});
+export default app({tables:{gone,people,teams,items}, actions:{
+ add:action({description:"Add"},db=>{
+   db.table(gone).insert({name:"g"});
+   const boss=[db.table(people).insert({name:"Mara"})];
+   db.table(items).insert({name:"x",note:"n",phone:"0660",kind:"Old",labels:["A","B"],boss});
+ }),
+ rename:action({description:"Rename"},db=>{
+   for(const row of db.table(items).list())db.table(items).update(row.id,{name:"y"});
+ })}});"#;
+
+#[test]
+fn a_yes_to_lost_app_data_counts_only_for_what_was_shown() {
+    for (from, to) in [
+        ("{gone,", "{"),
+        ("note:text(),", ""),
+        ("phone:text()", "phone:number()"),
+        (r#"["Old","New"]"#, r#"["New"]"#),
+        (",{several:true}", ""),
+        ("link(people)", "link(teams)"),
+    ] {
+        let (mut w, _, page) = app_workspace();
+        let (app, _) = create_app(&mut w, &page, LOSING);
+        let run = |w: &mut Workspace, action| {
+            w.run_action(&page, &app, &owner_call(), action, json!({}))
+                .unwrap();
+        };
+        run(&mut w, "add");
+        draft_file(&mut w, &page, &app, "app.ts", &LOSING.replacen(from, to, 1));
+        check_draft(&mut w, &page, &app);
+        let shown = w.app_drops(&page, &app, None).unwrap();
+        assert_eq!(shown.lost.len(), 1, "{from}");
+        run(&mut w, "rename");
+        assert_eq!(w.app_drops(&page, &app, None).unwrap(), shown, "{from}");
+        run(&mut w, "add");
+        let more = w.app_drops(&page, &app, None).unwrap();
+        let settled = Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: app.clone(),
+            draft: draft_of(&mut w, &page, &app).content,
+            number: 2,
+            confirm: true,
+        };
+        let mut agree = |mark| {
+            let request = request_by(&owner(), Origin::Ui, settled.clone());
+            w.apply_named(request, &[mark]).map(drop)
+        };
+        assert_eq!(agree(shown.mark), Err(Error::NoChange), "{from}");
+        assert_eq!(agree(more.mark), Ok(()), "{from}");
+    }
 }
 
 #[test]

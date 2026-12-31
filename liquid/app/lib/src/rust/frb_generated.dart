@@ -1972,7 +1972,7 @@ abstract class RustLibApi extends BaseApi {
     required String name,
   });
 
-  Future<List<String>> crateApiReplicaLiquidWorkspaceAppDrops({
+  Future<BridgeAppDrops> crateApiReplicaLiquidWorkspaceAppDrops({
     required LiquidWorkspace that,
     required String page,
     required String block,
@@ -16728,7 +16728,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<String>> crateApiReplicaLiquidWorkspaceAppDrops({
+  Future<BridgeAppDrops> crateApiReplicaLiquidWorkspaceAppDrops({
     required LiquidWorkspace that,
     required String page,
     required String block,
@@ -16753,7 +16753,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_String,
+          decodeSuccessData: sse_decode_bridge_app_drops,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceAppDropsConstMeta,
@@ -28439,6 +28439,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       thread: dco_decode_opt_String(arr[5]),
       changes: dco_decode_list_bridge_file_lines(arr[6]),
       connections: dco_decode_list_bridge_draft_connection(arr[7]),
+    );
+  }
+
+  @protected
+  BridgeAppDrops dco_decode_bridge_app_drops(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeAppDrops(
+      lost: dco_decode_list_String(arr[0]),
+      mark: dco_decode_String(arr[1]),
     );
   }
 
@@ -44426,6 +44438,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       changes: var_changes,
       connections: var_connections,
     );
+  }
+
+  @protected
+  BridgeAppDrops sse_decode_bridge_app_drops(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_lost = sse_decode_list_String(deserializer);
+    var var_mark = sse_decode_String(deserializer);
+    return BridgeAppDrops(lost: var_lost, mark: var_mark);
   }
 
   @protected
@@ -65423,6 +65443,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_app_drops(
+    BridgeAppDrops self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_String(self.lost, serializer);
+    sse_encode_String(self.mark, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_app_file(
     BridgeAppFile self,
     SseSerializer serializer,
@@ -82383,7 +82413,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     name: name,
   );
 
-  Future<List<String>> appDrops({
+  Future<BridgeAppDrops> appDrops({
     required String page,
     required String block,
     int? version,

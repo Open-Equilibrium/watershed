@@ -32782,6 +32782,18 @@ impl SseDecode for crate::api::workspace::BridgeAppDraft {
     }
 }
 
+impl SseDecode for crate::api::workspace::BridgeAppDrops {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_lost = <Vec<String>>::sse_decode(deserializer);
+        let mut var_mark = <String>::sse_decode(deserializer);
+        return crate::api::workspace::BridgeAppDrops {
+            lost: var_lost,
+            mark: var_mark,
+        };
+    }
+}
+
 impl SseDecode for crate::api::workspace::BridgeAppFile {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -55997,6 +56009,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppDraft>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppDrops {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.lost.into_into_dart().into_dart(),
+            self.mark.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppDrops
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppDrops>
+    for crate::api::workspace::BridgeAppDrops
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppDrops {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppFile {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -73305,6 +73338,14 @@ impl SseEncode for crate::api::workspace::BridgeAppDraft {
             self.connections,
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::workspace::BridgeAppDrops {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<String>>::sse_encode(self.lost, serializer);
+        <String>::sse_encode(self.mark, serializer);
     }
 }
 

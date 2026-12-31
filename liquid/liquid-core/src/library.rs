@@ -239,6 +239,21 @@ impl<S: Store> Workspace<S> {
                     return Err(Error::NoChange);
                 }
             }
+            Mutation::ApplyAppDraft { page, block, .. }
+            | Mutation::RestoreAppVersion { page, block, .. } => {
+                let version = match &request.mutation {
+                    Mutation::RestoreAppVersion { number, .. } => Some(*number),
+                    Mutation::ApplyAppDraft { draft, .. } => {
+                        crate::app_draft::shown_draft(self.app_doc(block)?, draft, "apply")?;
+                        None
+                    }
+                    _ => None,
+                };
+                let drops = self.app_drops(page, block, version)?;
+                if !drops.lost.is_empty() && named != [drops.mark] {
+                    return Err(Error::NoChange);
+                }
+            }
             _ => {}
         }
         let mut taken = Vec::new();

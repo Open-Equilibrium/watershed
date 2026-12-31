@@ -78,7 +78,7 @@ struct Told {
     hasher: Sha256,
 }
 
-struct Hashed<'a>(&'a mut Sha256);
+pub(crate) struct Hashed<'a>(pub(crate) &'a mut Sha256);
 
 impl io::Write for Hashed<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -91,7 +91,7 @@ impl io::Write for Hashed<'_> {
     }
 }
 
-fn mark(hasher: Sha256) -> String {
+pub(crate) fn mark(hasher: Sha256) -> String {
     hasher
         .finalize()
         .iter()
@@ -551,12 +551,12 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn losses(&mut self, changes: &[Mutation]) -> Result<Vec<FieldLoss>, Error> {
+    pub(crate) fn losses(&mut self, changes: &[Mutation]) -> Result<Option<Loss>, Error> {
         let mut told = Told::default();
         for change in changes {
             self.field_loss(change, &Made::new(), &mut told)?;
         }
-        Ok(told.fields)
+        Ok(told.loss())
     }
 
     pub fn proposed_loss(&mut self, proposal: &Proposal) -> Result<Option<Loss>, Error> {

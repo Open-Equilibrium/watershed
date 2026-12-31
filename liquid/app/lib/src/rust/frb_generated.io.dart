@@ -1321,6 +1321,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAppDraft dco_decode_bridge_app_draft(dynamic raw);
 
   @protected
+  BridgeAppDrops dco_decode_bridge_app_drops(dynamic raw);
+
+  @protected
   BridgeAppFile dco_decode_bridge_app_file(dynamic raw);
 
   @protected
@@ -6587,6 +6590,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAppDraft sse_decode_bridge_app_draft(SseDeserializer deserializer);
+
+  @protected
+  BridgeAppDrops sse_decode_bridge_app_drops(SseDeserializer deserializer);
 
   @protected
   BridgeAppFile sse_decode_bridge_app_file(SseDeserializer deserializer);
@@ -13389,6 +13395,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_app_draft(
     BridgeAppDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_app_drops(
+    BridgeAppDrops self,
     SseSerializer serializer,
   );
 

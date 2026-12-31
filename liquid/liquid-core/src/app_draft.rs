@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use crate::Limit;
 use crate::app::{CONNECTIONS, ENTRY, check_files, put_connections, read_connections};
 use crate::app_files::{AppAsset, AppFiles, put_files, read_files};
+use crate::app_tables::AppDrops;
 use crate::id;
 use crate::model;
 use crate::store::Store;
@@ -247,7 +248,7 @@ fn existing_draft(doc: &AutoCommit, action: &str) -> Result<ObjId, Error> {
     draft(doc).ok_or_else(|| Error::App(format!("the App has no draft to {action}")))
 }
 
-fn shown_draft(doc: &AutoCommit, shown: &str, action: &str) -> Result<ObjId, Error> {
+pub(crate) fn shown_draft(doc: &AutoCommit, shown: &str, action: &str) -> Result<ObjId, Error> {
     let draft = existing_draft(doc, action)?;
     if content(doc, &draft)? != shown {
         return Err(Error::DraftChanged);
@@ -508,7 +509,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
         version: Option<u32>,
-    ) -> Result<Vec<String>, Error> {
+    ) -> Result<AppDrops, Error> {
         let (entry, files) = match version {
             Some(number) => {
                 let (_, entry, files, _) = self.version_files(page, block, number)?;

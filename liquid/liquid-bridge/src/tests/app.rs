@@ -15,7 +15,8 @@ use crate::api::diff_lines::BridgeFileLines;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeGrant, BridgeTargetKind};
 use crate::api::workspace::{
-    BridgeApp, BridgeDraftConnection, BridgeMutation, BridgeResource, BridgeResourceKind,
+    BridgeApp, BridgeDraftConnection, BridgeMutation, BridgeMutationKind, BridgeResource,
+    BridgeResourceKind,
 };
 use crate::app_query;
 use crate::given::given;
@@ -420,13 +421,18 @@ fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
         ),
     ] {
         assert_eq!(kept(), dropped);
-        let refusal = live.space.apply(live.on(write.clone())).unwrap_err();
-        assert!(
-            refusal.contains(&dropped.0) && refusal.contains("rows") && refusal.contains("confirm")
-        );
-        assert_eq!(kept(), dropped);
-        live.make(BridgeMutation {
+        let write = BridgeMutation {
             confirm: true,
+            ..write
+        };
+        assert!(live.space.make(live.on(write.clone())).action.is_empty());
+        assert_eq!(kept(), dropped);
+        let version = (write.kind == BridgeMutationKind::RestoreAppVersion).then_some(1);
+        let (page, app) = (live.space.page.clone(), live.app.clone());
+        let drops = live.space.app_drops(page, app, version).unwrap();
+        assert!(drops.lost[0].contains(&dropped.0) && drops.lost[0].contains("rows"));
+        live.make(BridgeMutation {
+            named: Some(vec![drops.mark]),
             ..write
         });
         assert_eq!(kept(), made);

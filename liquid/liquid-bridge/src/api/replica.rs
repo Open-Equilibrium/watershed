@@ -25,8 +25,8 @@ use super::automation::BridgeRan;
 use super::hosts::computer_name;
 use super::local_model::built_in_model;
 use super::workspace::{
-    BridgeAnswer, BridgeAppFonts, BridgeAppPicture, BridgeAppView, BridgeApplied, BridgeChange,
-    BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource,
+    BridgeAnswer, BridgeAppDrops, BridgeAppFonts, BridgeAppPicture, BridgeAppView, BridgeApplied,
+    BridgeChange, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -118,10 +118,13 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
-        use BridgeMutationKind::{ChangeValues, EditSection, LinkRow, SetAutomationOn, SetCell};
+        use BridgeMutationKind::{
+            ApplyAppDraft, ChangeValues, EditSection, LinkRow, RestoreAppVersion, SetAutomationOn,
+            SetCell,
+        };
         let guarded = match mutation.kind {
             SetCell => mutation.from.is_some(),
-            SetAutomationOn => true,
+            ApplyAppDraft | RestoreAppVersion | SetAutomationOn => true,
             _ => false,
         };
         if mutation.named.is_some() || guarded {
@@ -444,13 +447,14 @@ impl LiquidWorkspace {
         page: String,
         block: String,
         version: Option<i64>,
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<BridgeAppDrops, String> {
         let (page, block) = app_at(&page, &block)?;
         let version = version
             .map(u32::try_from)
             .transpose()
             .map_err(|_| "no such version".to_owned())?;
         self.ask(|workspace| workspace.app_drops(&page, &block, version))
+            .map(Mirror::mirror)
     }
 }
 

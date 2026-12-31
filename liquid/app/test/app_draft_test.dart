@@ -209,6 +209,37 @@ void main() {
     expect(kit.applied(.applyAppDraft).single.confirm, isTrue);
   });
 
+  for (final restores in [false, true]) {
+    testWidgets('a yes to ${restores ? 'Restore' : 'Apply'} counts only for '
+        'the rows lost when it was asked', (tester) async {
+      final kit = await _openDraft(tester, dropsHabits: restores);
+      if (restores) {
+        await _openVersions(tester);
+        await _hover(tester, 'First version');
+      } else {
+        kit
+          ..draft('app.ts', _code(''))
+          ..check();
+        await tester.pumpAndSettle();
+      }
+      final action = find.text(restores ? 'Restore' : 'Apply as v3');
+      await tap(tester, action);
+      final tables = kit.core.tables;
+      final habits = tables.firstWhere((table) => table.name == 'Habits');
+      kit.core.person({
+        'AddRow': {'block': habits.id, 'place': 'Last', 'cells': <Object>[]},
+      });
+      await tap(tester, action.last);
+      expect(kit.core.rowsOf(habits.id), hasLength(2));
+      expectOne(mentioning(['drop', 'Habits', 'with its rows']));
+      await tap(tester, action.last);
+      expect(
+        kit.core.tables.map((table) => table.name),
+        isNot(contains('Habits')),
+      );
+    });
+  }
+
   testWidgets('a restore that would drop data waits for confirmation', (
     tester,
   ) async {
