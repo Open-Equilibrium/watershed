@@ -8,6 +8,7 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
+import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -404,6 +405,18 @@ void main() {
       expect(project.hostSettingsValue.snoozePresets, hasLength(count));
     });
 
+    testWidgets('quitting saves the focused instructions', (tester) async {
+      final bench = await show(tester);
+      await openSettings(tester, 'Threads');
+      await tapShown(tester, inSettings(find.text('Advanced')));
+      await tester.enterText(
+        setting('thread-title-instructions'),
+        'Short titles',
+      );
+      await bench.state.finish();
+      expect(project.hostSettingsValue.threadTitleInstructions, 'Short titles');
+    });
+
     testWidgets('Projects adds an action to a project, saved to T3 Code', (
       tester,
     ) async {
@@ -425,6 +438,15 @@ void main() {
       await key(tester, .enter);
       final action = project.projectSettingsOf(acmeRoot).actions.single;
       expect((action.name, action.command), ('Unit tests', 'npm test'));
+      await tapShown(tester, inSettings(find.text('Add action')));
+      await tester.enterText(find.byKey(const Key('action-name')), 'Build');
+      await tester.enterText(find.byKey(const Key('action-command')), 'make');
+      await project.updateProjectSettings(
+        acmeRoot,
+        const BridgeProjectSettingsPatch(actions: []),
+      );
+      await key(tester, .enter);
+      expect(project.projectSettingsOf(acmeRoot).actions.single.name, 'Build');
     });
   });
 }

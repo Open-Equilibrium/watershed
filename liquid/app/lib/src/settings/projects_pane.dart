@@ -86,38 +86,43 @@ class _ProjectSettingsState() extends HostPaneState<_ProjectSettings> {
     quiet: true,
   );
 
-  void _save(BridgeProjectSettings current, BridgeProjectSettingsPatch patch) {
+  Future<void> _actions(
+    ProjectScriptConfig? original,
+    ProjectScriptConfig? next,
+  ) async {
     final root = widget.project.root;
-    unawaited(
-      _settings.change(
-        .new(
-          actions: patch.actions ?? current.actions,
-          autoPull: patch.autoPull ?? current.autoPull,
-          file: current.file,
-        ),
-        () => queue((host) => host.updateProjectSettings(root, patch)),
-      ),
-    );
+    await queue((host) async {
+      final current = await host.projectSettings(root);
+      final actions = [...current.actions];
+      if (original == null) {
+        actions.add(next!);
+      } else {
+        final index = actions.indexWhere((action) => action.id == original.id);
+        if (index < 0) throw StateError('This action was removed.');
+        if (next == null) {
+          actions.removeAt(index);
+        } else {
+          actions[index] = next;
+        }
+      }
+      await host.updateProjectSettings(
+        root,
+        BridgeProjectSettingsPatch(actions: actions),
+      );
+    });
   }
 
-  Future<void> _edit(
-    BridgeProjectSettings current,
-    ProjectScriptConfig? original,
-  ) async {
-    final result = await _askAction(context, original);
-    if (result == null || !mounted) return;
-    final actions = [...current.actions];
-    if (result.delete) {
-      actions.removeWhere((action) => action.id == original?.id);
-    } else if (result.action case final action?) {
-      final index = actions.indexWhere((listed) => listed.id == original?.id);
-      if (index < 0) {
-        actions.add(action);
-      } else {
-        actions[index] = action;
-      }
+  Future<void> _edit(ProjectScriptConfig? original) async {
+    final result = await _askAction(context, original, (next) async {
+      await _actions(original, next);
+      if (mounted) await _settings.read();
+    });
+    if (mounted && result == true) {
+      await _settings.act(
+        'Could not delete the action',
+        () => _actions(original, null),
+      );
     }
-    _save(current, BridgeProjectSettingsPatch(actions: actions));
   }
 
   Future<void> _import(BridgeProjectSettings current) async {
@@ -126,9 +131,9 @@ class _ProjectSettingsState() extends HostPaneState<_ProjectSettings> {
       builder: (_) => _ImportDialog(actions: _importable(current)),
     );
     if (picked == null || !mounted) return;
-    _save(
-      current,
-      BridgeProjectSettingsPatch(actions: [...current.actions, picked]),
+    await _settings.act(
+      'Could not import the action',
+      () => _actions(null, picked),
     );
   }
 
@@ -173,16 +178,13 @@ class _ProjectSettingsState() extends HostPaneState<_ProjectSettings> {
             ),
           PrimaryButton(
             label: 'Add action',
-            onPressed: () => unawaited(_edit(settings, null)),
+            onPressed: () => unawaited(_edit(null)),
           ),
         ],
       ),
     ),
     for (final action in settings.actions)
-      _ActionRow(
-        action: action,
-        onEdit: () => unawaited(_edit(settings, action)),
-      ),
+      _ActionRow(action: action, onEdit: () => unawaited(_edit(action))),
     if (settings.file.status == .invalid) SettingRow.text(t3JsonIsInvalidText),
     _projectSettings(widget.project.root).column(
       settings,
@@ -191,7 +193,16 @@ class _ProjectSettingsState() extends HostPaneState<_ProjectSettings> {
         autoPull: false,
         file: .new(status: .missing, actions: []),
       ),
-      (patch) => _save(settings, patch),
+      (patch) => _settings.change(
+        .new(
+          actions: settings.actions,
+          autoPull: patch.autoPull ?? settings.autoPull,
+          file: settings.file,
+        ),
+        () => queue(
+          (host) => host.updateProjectSettings(widget.project.root, patch),
+        ),
+      ),
     ),
     ?widget.account,
   ];
@@ -225,11 +236,10 @@ class const _ActionRow({
   );
 }
 
-typedef _ActionEdit = ({bool delete, ProjectScriptConfig? action});
-
-Future<_ActionEdit?> _askAction(
+Future<bool?> _askAction(
   BuildContext context,
   ProjectScriptConfig? original,
+  Future<void> Function(ProjectScriptConfig) save,
 ) {
   final name = TextEditingController(text: original?.name);
   final command = TextEditingController(text: original?.command);
@@ -249,27 +259,28 @@ Future<_ActionEdit?> _askAction(
           : command.text.trim().isEmpty
           ? 'Command is required.'
           : null,
-      send: () async => (
-        delete: false,
-        action: ProjectScriptConfig(
-          id: original?.id ?? '',
-          name: name.text.trim(),
-          command: command.text.trim(),
-          icon: icon,
-          runOnWorktreeCreate: onCreate,
-          waitForSetup: onCreate && wait,
-          runOnSettle: onSettle,
-          stopOnSettle: stopOnSettle,
-          previewUrl: original?.previewUrl,
-          autoOpenPreview: original?.autoOpenPreview ?? false,
-        ),
-      ),
+      send: () async {
+        await save(
+          ProjectScriptConfig(
+            id: original?.id ?? '',
+            name: name.text.trim(),
+            command: command.text.trim(),
+            icon: icon,
+            runOnWorktreeCreate: onCreate,
+            waitForSetup: onCreate && wait,
+            runOnSettle: onSettle,
+            stopOnSettle: stopOnSettle,
+            previewUrl: original?.previewUrl,
+            autoOpenPreview: original?.autoOpenPreview ?? false,
+          ),
+        );
+        return false;
+      },
       others: (context) => [
         if (original != null)
           DangerButton(
             label: 'Delete action',
-            onPressed: () =>
-                Navigator.of(context).pop((delete: true, action: null)),
+            onPressed: () => Navigator.of(context).pop(true),
           ),
       ],
       children: (_, form) {

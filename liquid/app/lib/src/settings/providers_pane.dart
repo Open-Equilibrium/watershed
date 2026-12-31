@@ -131,12 +131,10 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     Future<void> Function(HostBackend host) write, {
     bool probe = false,
   }) async {
-    setState(() {
-      _providers.problem = null;
-      _refused.remove(status.instance);
-      _unchecked.remove(status.instance);
-      _reset.remove(status.instance);
-    });
+    _providers.problem = null;
+    _refused.remove(status.instance);
+    _unchecked.remove(status.instance);
+    _reset.remove(status.instance);
     try {
       await queue(write);
     } on Object catch (error) {
@@ -267,14 +265,14 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
                 : _switchOff(status),
           ),
           onRemove: () => unawaited(_remove(status)),
-          onModel: (model, {required added}) => unawaited(
-            _change(
-              status,
-              (host) => added
-                  ? host.addProviderModel(status.instance, model)
-                  : host.removeProviderModel(status.instance, model),
-            ),
-          ),
+          onModel: (model, {required added}) async =>
+              await _change(
+                status,
+                (host) => added
+                    ? host.addProviderModel(status.instance, model)
+                    : host.removeProviderModel(status.instance, model),
+              ) ==
+              null,
           onUnusedRead: () => unawaited(
             _change(status, (host) => host.unusedHomeRead(status.instance)),
           ),
@@ -323,7 +321,8 @@ class const _ProviderStatusRow({
   required final Future<void> Function() onSetUp,
   required final ValueChanged<bool> onEnabled,
   required final VoidCallback onRemove,
-  required final void Function(String model, {required bool added}) onModel,
+  required final Future<bool> Function(String model, {required bool added})
+  onModel,
   required final VoidCallback onUnusedRead,
 }) extends StatelessWidget {
   @override

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'agent/narrow_window.dart';
+import 'finishing.dart';
 import 'agent/session_card_settings.dart';
 import 'appearance.dart';
 import 'settings/client_pages.dart';
@@ -85,6 +86,7 @@ class const SettingsPage({
   final VoidCallback? onAutomations,
   required final ValueListenable<SaveFailure?> saveFailure,
   required final VoidCallback onDismissSaveFailure,
+  final Finishing? finishing,
   final AppearanceController? appearance,
   final SessionCardSettingsController? cardSettings,
   final Widget? general,
@@ -358,6 +360,7 @@ class _SettingsPageState() extends State<SettingsPage> with Owns {
       Expanded(
         child: SettingsFocus(
           setting: _searched,
+          finishing: widget.finishing,
           child:
               _page(widget.section) ??
               ShortcutsPane(shortcuts: widget.shortcuts),

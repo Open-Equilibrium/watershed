@@ -199,7 +199,6 @@ HostSetting _retention(
           NumberField(
             key: Key('$state-worktree-days'),
             value: after.days,
-            commitOnBlur: true,
             min: minimum,
             max: 3650,
             onCommit: (days) => save(.new(enabled: true, days: days)),

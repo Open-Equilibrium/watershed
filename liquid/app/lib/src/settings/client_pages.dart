@@ -156,25 +156,24 @@ class _NotificationsSectionState() extends State<NotificationsSection> {
   String? _refusal;
   var _asking = false;
 
-  Future<void> _save(NotificationSettings next) async {
+  Future<bool> _save(NotificationSettings next) async {
     final NotificationsSection(:settings) = widget;
     if (next.mode == settings.value.mode) return settings.change(next);
-    if (_asking) return;
+    if (_asking) return false;
     _asking = true;
     setState(() => _refusal = null);
     final refusal = await settings.choose(next.mode);
     _asking = false;
     if (mounted) setState(() => _refusal = refusal);
+    return refusal == null;
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.settings,
-    builder: (context, _) => notificationSettings(_refusal).column(
-      widget.settings.value,
-      const NotificationSettings(),
-      (next) => unawaited(_save(next)),
-    ),
+    builder: (context, _) =>
+        notificationSettings(_refusal)
+            .column(widget.settings.value, const NotificationSettings(), _save),
   );
 }
 

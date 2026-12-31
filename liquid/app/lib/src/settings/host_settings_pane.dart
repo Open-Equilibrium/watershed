@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../held.dart';
+import '../finishing.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../owns.dart';
 import '../setting_text.dart';
 
 class const LiveHost({
@@ -28,6 +28,13 @@ abstract class HostPaneState<W extends HostPane>()
     extends State<W>
     with Holds<W> {
   Future<void> _saves = Future.value();
+  HostBackend Function()? _find;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _find = context.dependOnInheritedWidgetOfExactType<LiveHost>()?.find;
+  }
 
   @override
   void didUpdateWidget(W oldWidget) {
@@ -39,7 +46,7 @@ abstract class HostPaneState<W extends HostPane>()
 
   Future<void> queue(Future<void> Function(HostBackend host) write) {
     final host = widget.host;
-    final find = context.getInheritedWidgetOfExactType<LiveHost>()?.find;
+    final find = _find;
     final save = _saves.then((_) => write(find == null ? host : find()));
     _saves = save.catchError((_) {});
     return save;
@@ -77,8 +84,12 @@ class const SettingsPane({
 class const SettingsFocus({
   super.key,
   required final SettingText? setting,
+  final Finishing? finishing,
   required super.child,
 }) extends InheritedWidget {
+  static Finishing? saves(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsFocus>()?.finishing;
+
   static SettingText? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SettingsFocus>()?.setting;
 
@@ -178,50 +189,31 @@ class const SettingResetIcon({
 class const CommitTextField({
   super.key,
   required final String value,
-  required final ValueChanged<String> onCommit,
+  required final Future<bool> Function(String) onCommit,
   final String? hint,
   final String? Function(String text)? validate,
   final int? minLines,
   final int maxLines = 1,
   final bool dense = true,
-  final bool keepsEntry = false,
   final String? name,
   final bool number = false,
-  final bool commitOnBlur = true,
   final double? width,
 }) extends StatefulWidget {
   @override
   State<CommitTextField> createState() => _CommitTextFieldState();
 }
 
-class _CommitTextFieldState() extends State<CommitTextField> with Owns {
-  late final _text = own(TextEditingController(text: widget.value));
-  late final _focus = own(FocusNode());
+class _CommitTextFieldState() extends State<CommitTextField> {
   String? _problem;
 
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(_commitOnBlur);
-  }
-
-  @override
-  void didUpdateWidget(CommitTextField old) {
-    super.didUpdateWidget(old);
-    if (!widget.keepsEntry && old.value != widget.value && !_focus.hasFocus) {
-      _text.text = widget.value;
-    }
-  }
-
-  void _commitOnBlur() {
-    if (widget.commitOnBlur && !_focus.hasFocus) _commit();
-  }
-
-  void _commit() {
-    final text = _text.text.trim();
+  Future<bool> _commit(String raw) async {
+    final text = raw.trim();
     final problem = widget.validate?.call(text);
-    setState(() => _problem = problem);
-    if (problem == null && text != widget.value) widget.onCommit(text);
+    final corrected = _problem != null;
+    if (mounted && _problem != problem) setState(() => _problem = problem);
+    if (problem != null) return false;
+    if (corrected && text == widget.value) return true;
+    return widget.onCommit(text);
   }
 
   @override
@@ -230,25 +222,29 @@ class _CommitTextFieldState() extends State<CommitTextField> with Owns {
     children: [
       SizedBox(
         width: widget.width,
-        child: WithoutKeys(
-          builder: (keys) => SettingRow.named(
-            context,
-            TextField(
-              controller: _text,
-              focusNode: _focus,
-              keyboardType: widget.number ? .number : null,
-              textAlign: widget.number ? .end : .start,
-              minLines: widget.minLines,
-              maxLines: widget.maxLines,
-              onSubmitted: (_) => _commit(),
-              decoration: InputDecoration(
-                hintText: widget.hint,
-                isDense: widget.dense,
+        child: BlurEdit(
+          finishing: SettingsFocus.saves(context),
+          value: widget.value,
+          save: _commit,
+          builder: (text, focus) => WithoutKeys(
+            builder: (keys) => SettingRow.named(
+              context,
+              TextField(
+                controller: text,
+                focusNode: focus,
+                keyboardType: widget.number ? .number : null,
+                textAlign: widget.number ? .end : .start,
+                minLines: widget.minLines,
+                maxLines: widget.maxLines,
+                decoration: InputDecoration(
+                  hintText: widget.hint,
+                  isDense: widget.dense,
+                ),
+                inputFormatters: [keys],
+                contextMenuBuilder: keys.menu,
               ),
-              inputFormatters: [keys],
-              contextMenuBuilder: keys.menu,
+              widget.name,
             ),
-            widget.name,
           ),
         ),
       ),

@@ -110,26 +110,30 @@ class SavedSettings<T>(
 
   void Function(String? failure)? saveOutcome;
 
-  Future<void> change(T next) {
+  Future<bool> change(T next) {
     value = next;
     return save();
   }
 
   @protected
-  Future<void> save() {
+  Future<bool> save() {
     final write = _save;
-    if (write == null) return Future.value();
+    if (write == null) return Future.value(true);
     final settings = value;
-    return _saving = _saving.then((_) async {
+    final saving = _saving.then((_) async {
       try {
         await write(settings);
         saveOutcome?.call(null);
+        return true;
       } on Object catch (error) {
         final failure = notSaved(_name, error);
         saveOutcome?.call(failure);
         problem(failure);
+        return false;
       }
     });
+    _saving = saving;
+    return saving;
   }
 
   void Function(String problem)? get report => _report;

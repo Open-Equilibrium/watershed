@@ -68,8 +68,7 @@ List<HostSettingGroup> threadSettings([HostBackend? host]) => [
       'Snooze options',
       'Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.',
       read: (settings) => settings.snoozePresets,
-      write: (_, presets) =>
-          .new(snoozePresets: sortSnoozePresets(presets, .now())),
+      write: (_, presets) => .new(snoozePresets: presets),
       wide: true,
       control: (_, presets, save) =>
           SnoozeOptionsEditor(presets: presets, onSave: save),
