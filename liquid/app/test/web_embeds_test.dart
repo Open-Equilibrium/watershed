@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/glass.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/web/web_linux.dart';
 import 'package:liquid/src/workspace/web/web_embed_view.dart';
 import 'package:liquid/src/workspace/web/web_embeds.dart';
 import 'package:liquid/src/workspace/web/web_engine.dart';
@@ -53,12 +55,15 @@ void main() {
     };
     messenger.setMockMethodCallHandler(_channel, (call) async {
       asked.add((call.method, call.arguments as Map<Object?, Object?>));
+      if (fails == 'unavailable' && call.method == 'open') {
+        throw PlatformException(code: 'unavailable');
+      }
       if (call.method == fails) throw PlatformException(code: 'web');
       return null;
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(_channel, null);
-      WebEngine.here = Platform.isMacOS;
+      WebEngine.here = Platform.isMacOS || Platform.isLinux;
       WebEngine.view = view;
       Links.browse = browse;
       lookUp = look;
@@ -166,6 +171,60 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a clipped Linux website leaves menus and dialogs clickable', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    var width = 400.0;
+    Widget area({bool covered = false, int id = 1}) => MaterialApp(
+      theme: liquidTheme(.light),
+      home: Stack(
+        children: [
+          SizedBox(
+            width: width,
+            height: 240,
+            child: SingleChildScrollView(
+              controller: scroll,
+              child: SizedBox(
+                height: 480,
+                child: LinuxWebView(id, key: ValueKey(id)),
+              ),
+            ),
+          ),
+          if (covered) const WebCover(child: SizedBox(width: 80, height: 20)),
+        ],
+      ),
+    );
+    Object? whenPainted;
+    tester.binding.addPostFrameCallback((_) {
+      tester.binding.addPostFrameCallback((_) {
+        whenPainted = calls('place', 'page').last;
+      });
+    });
+    await tester.pumpWidget(area());
+    expect(calls('place', 'covered').last, false);
+    scroll.jumpTo(90);
+    await tester.pump();
+    expect(whenPainted, [0, -90, 400, 480]);
+    expect(calls('place', 'page'), hasLength(2));
+    expect(calls('place', 'page').last, [0, -90, 400, 480]);
+    expect(calls('place', 'hole').last, [0, 0, 400, 240]);
+    scroll.jumpTo(159.5);
+    await tester.pump();
+    expect(calls('place', 'page').last, [0, -159, 400, 480]);
+    width = 650;
+    await tester.pumpWidget(area());
+    expect(calls('place', 'page').last, [0, -159, 650, 480]);
+    await tester.pumpWidget(area(covered: true));
+    expect(calls('place', 'covered').last, true);
+    await tester.pumpWidget(area(id: 2));
+    expect(calls('place').last, 2);
+    expect(calls('place', 'covered').last, false);
+    await tester.pumpWidget(const SizedBox());
+    expect(calls('place', 'hole').last, [0, 0, 0, 0]);
+  });
+
   test('tells the internet, the own network and this device apart', () async {
     lookUp = (host) async => [
       for (final address in host.split(' ')) InternetAddress(address),
@@ -186,6 +245,16 @@ void main() {
         expect(await reachOf(host), reach, reason: host);
       }
     }
+  });
+
+  testWidgets('an unavailable engine leaves the browser as the only option', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Sales')]);
+    fails = 'unavailable';
+    await open(tester, 'https://news.example/');
+    expect(embed().refused, isTrue);
+    expect(calls('load'), isEmpty);
   });
 
   testWidgets('only encrypted websites of the internet are loaded', (
@@ -224,6 +293,20 @@ void main() {
     expect(await may(tester, id, 'http://192.168.1.1/'), false);
     expect(embed().note, contains('Only your browser opens it'));
     expect(embed().id, id);
+    expect(
+      await say(tester, 'may', id, {
+        'url': 'http://inside.example/',
+        'main': false,
+        'pressed': true,
+      }),
+      false,
+    );
+    expect(embed().asks, isNull);
+    expect(embed().elsewhere, 'http://inside.example/');
+    expect(await may(tester, id, 'https://other.example/', main: false), true);
+    await say(tester, 'upload', id, {'url': 'https://other.example/'});
+    expect(embed().note, contains('choose a file'));
+    expect(embed().elsewhere, 'https://other.example/');
     final loads = calls('load').length;
     expect(await may(tester, id, 'http://news.example/'), false);
     expect(embed().note, 'This website offers no encrypted connection.');
@@ -389,6 +472,24 @@ void main() {
     expect(calls('open'), hasLength(2));
     await load(tester);
     expect(calls('load', 'url').last, 'https://docs.example/a');
+  });
+
+  testWidgets('reopening a Page leaves no space for a closed website', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Sales')]);
+    final page = kit.workspace.open.value!;
+    final block = await add(tester, 'https://crm.example/a');
+    await load(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await showOther(tester);
+    kit.workspace.webEmbeds.keep({});
+    kit.workspace.open.value = page;
+    await tester.pumpAndSettle();
+    expect(find.text('Load'), findsOneWidget);
+    final below =
+        tester.getBottomLeft(find.byType(WebEmbedView)) + const Offset(10, 50);
+    expect(kit.workspace.currentPage.value!.blockAt(below), isNot(block.view));
   });
 
   testWidgets('an embed loads after a press and ends when its Block changes', (

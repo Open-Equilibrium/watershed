@@ -24,14 +24,19 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
+pkg_check_modules(WEBKIT REQUIRED IMPORTED_TARGET webkit2gtk-4.1)
 
 add_executable(${BINARY_NAME}
   "runner/main.cc"
+  "runner/web.cc"
+  "runner/areas.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 apply_standard_settings(${BINARY_NAME})
+target_compile_features(${BINARY_NAME} PRIVATE cxx_std_17)
+target_link_options(${BINARY_NAME} PRIVATE "-Wl,--export-dynamic-symbol=liquid_web_hold")
 target_compile_definitions(${BINARY_NAME} PRIVATE APPLICATION_ID="${APPLICATION_ID}")
-target_link_libraries(${BINARY_NAME} PRIVATE flutter PkgConfig::GTK)
+target_link_libraries(${BINARY_NAME} PRIVATE flutter PkgConfig::GTK PkgConfig::WEBKIT)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 add_dependencies(${BINARY_NAME} flutter_assemble)
 set_target_properties(${BINARY_NAME} PROPERTIES
@@ -58,6 +63,7 @@ install(CODE "file(REMOVE_RECURSE \"${BUILD_BUNDLE_DIR}/\")" COMPONENT Runtime)
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
 install(PROGRAMS "${REPOSITORY}/target/release/liq"
   DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+install(FILES "../assets/web.json" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 install(FILES "${FLUTTER_ICU_DATA_FILE}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 install(FILES "${FLUTTER_LIBRARY}" ${PLUGIN_BUNDLED_LIBRARIES}

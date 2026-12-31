@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../random_hex.dart';
@@ -145,7 +146,12 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
       });
     } on Object catch (error) {
       if (embed.id != id) return;
-      await end(embed, 'Liquid could not open this web page: $error');
+      if (error case PlatformException(code: 'unavailable', :final message)) {
+        embed.refused = true;
+        await end(embed, message ?? 'The web engine is unavailable.');
+      } else {
+        await end(embed, 'Liquid could not open this web page: $error');
+      }
     }
   }
 
@@ -278,7 +284,12 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     final url = Uri.tryParse(said['url'] as String? ?? '') ?? Uri();
     switch (what) {
       case 'may':
-        final may = await embeds._may(embed, url, main: said['main'] == true);
+        final may = await embeds._may(
+          embed,
+          url,
+          main: said['main'] == true,
+          pressed: said['pressed'] == true,
+        );
         return may && embed.id == id;
       case 'at':
         embed._tell(() {
@@ -286,6 +297,12 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
           embed
             ..at = url
             ..back = said['back'] == true;
+        });
+      case 'upload':
+        embed._tell(() {
+          embed
+            ..note = 'Open the website in your browser to choose a file.'
+            ..elsewhere = url.hasAuthority ? '$url' : '${embed.shown}';
         });
       case 'out' when said['file'] == null:
         await Links.browse('$url');
@@ -314,7 +331,12 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
 
   String _loads(Uri own) => 'web own ${own.origin}';
 
-  Future<bool> _may(WebEmbed embed, Uri url, {required bool main}) async {
+  Future<bool> _may(
+    WebEmbed embed,
+    Uri url, {
+    required bool main,
+    required bool pressed,
+  }) async {
     final id = embed.id;
     if (main && embed._asked == null) embed._tell(() => embed._asked = url);
     final reach = await reachOf(url.host);
@@ -329,14 +351,14 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     final inside = main || await reachOf(embed.at?.host ?? 'localhost') == .own;
     if (embed.id != id) return false;
     if (loads && inside) return true;
-    if (!main) return false;
-    if (entered) {
+    if (!main && (!pressed || embed.at == null)) return false;
+    if (main && entered) {
       unawaited(end(embed));
       embed._tell(() => embed.asks = url);
       return false;
     }
     final secure = url.replace(scheme: 'https');
-    if (reach == .internet && embed._upgraded != secure) {
+    if (main && reach == .internet && embed._upgraded != secure) {
       embed._upgraded = secure;
       unawaited(WebEngine.call('load', {'id': id, 'url': '$secure'}));
       return false;
@@ -352,7 +374,11 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
       null => '“${url.host}” was not found.',
     };
     if (embed.at != null) {
-      embed._tell(() => embed.note = note);
+      embed._tell(() {
+        embed
+          ..note = note
+          ..elsewhere = '$url';
+      });
     } else {
       embed.refused = reach != null;
       unawaited(end(embed, note));
