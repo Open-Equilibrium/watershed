@@ -103,21 +103,29 @@ fn sweep_staging(dir: &Path, keep: Option<&Path>) {
 }
 
 pub(crate) fn installed_app_runtime() -> Result<AppRuntime, Error> {
-    let executable = std::env::current_exe().map_err(|error| Error::App(error.to_string()))?;
+    let executable = std::env::current_exe()
+        .map_err(|_| Error::App("Liquid cannot find its App worker.".into()))?;
+    #[cfg(test)]
+    if let Some(deps) = executable.parent().filter(|dir| dir.ends_with("deps")) {
+        return app_runtime_beside(deps);
+    }
     app_runtime_beside(&executable)
 }
 
 pub(crate) fn app_runtime_beside(executable: &Path) -> Result<AppRuntime, Error> {
-    if !cfg!(target_os = "macos") {
-        return Err(Error::App("Apps need macOS for now".into()));
+    if !cfg!(any(
+        target_os = "macos",
+        all(target_os = "linux", target_arch = "x86_64")
+    )) {
+        return Err(Error::App(
+            "Apps run only on macOS and x86-64 Linux.".into(),
+        ));
     }
     let program = liquid_app_runtime::worker_program(executable)
-        .ok()
-        .filter(|program| program.is_file())
-        .ok_or_else(|| Error::App("the App worker is missing from the app".into()))?;
+        .map_err(|error| Error::App(error.to_string()))?;
     Ok(AppRuntime {
         program,
-        confinement: Confinement::Seatbelt,
+        confinement: Confinement::SYSTEM,
     })
 }
 

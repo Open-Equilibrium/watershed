@@ -211,14 +211,33 @@ impl Live {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(target_os = "linux", target_arch = "x86_64")))]
 #[test]
-fn the_bridge_opens_a_workspace_whose_app_worker_is_seatbelt_confined() {
+fn the_bridge_opens_a_workspace_with_the_system_confined_worker() {
     let (_folder, workspace) = super::workspace::open("app-runtime");
     let runtime = workspace.with_core(|core| core.app_runtime()).unwrap();
     let runtime = runtime.unwrap();
-    assert_eq!(runtime.confinement, Confinement::Seatbelt);
-    assert!(runtime.program.ends_with("liquid-app-worker"));
+    assert_eq!(runtime.confinement, Confinement::SYSTEM);
+    assert_eq!(runtime.program, test_app_runtime().program);
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn a_bundle_named_deps_never_uses_a_worker_outside_the_bundle() {
+    let folder = super::workspace::Folder::new("bundle");
+    let bundle = folder.0.join("deps");
+    std::fs::create_dir_all(&bundle).unwrap();
+    let outside = folder.0.join("liquid-app-worker");
+    std::fs::write(&outside, b"").unwrap();
+    let missing = || {
+        let result = crate::opening::app_runtime_beside(&bundle.join("liquid"));
+        assert!(
+            matches!(result, Err(liquid_core::Error::App(reason)) if reason.contains("missing"))
+        );
+    };
+    missing();
+    std::os::unix::fs::symlink(outside, bundle.join("liquid-app-worker")).unwrap();
+    missing();
 }
 
 #[test]

@@ -115,6 +115,10 @@ fn unprotected(work: Option<&str>, error: &io::Error) -> Vec<u8> {
         "Apps cannot run on this computer: its system does not offer the protection they need ({error})"
     );
     match work {
+        Some(DATABASE_FLAG) => frame(
+            &Err::<(), _>(crate::database::Refusal::Unprotected(reason)),
+            crate::MAX_DATABASE_ANSWER_BYTES,
+        ),
         Some(FONT_FLAG) => font::answer(&Verdict::Refused { reason }, &[]),
         _ => frame(&Response::Ended(worker(reason)), MAX_WORKER_RESPONSE_BYTES),
     }

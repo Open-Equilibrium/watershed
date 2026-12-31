@@ -11,7 +11,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
-    ffi::OsStr,
     io::{BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, Stdio},
@@ -378,20 +377,14 @@ impl AppWorker {
 }
 
 pub fn worker_program(executable: &Path) -> Result<PathBuf, AppError> {
-    let directory = executable.parent().unwrap_or(Path::new(""));
-    let bundle = directory.parent().and_then(Path::parent);
-    if directory.ends_with("Contents/MacOS")
-        && bundle.and_then(Path::extension) == Some(OsStr::new("app"))
-    {
-        let program = directory.join(WORKER);
-        if program.is_file() {
-            return Ok(program);
-        }
-        let missing = format!("the App worker is missing from {}", program.display());
-        return Err(worker(missing));
+    let program = executable.with_file_name(WORKER);
+    if program.is_absolute() && program.symlink_metadata().is_ok_and(|file| file.is_file()) {
+        Ok(program)
+    } else {
+        Err(worker(
+            "Liquid cannot run Apps because its App worker is missing.",
+        ))
     }
-    let profile = directory.parent().filter(|_| directory.ends_with("deps"));
-    Ok(profile.unwrap_or(directory).join(WORKER))
 }
 
 fn stopped() -> AppError {
@@ -446,17 +439,16 @@ mod tests {
     const VALUE: &str = r#"{"status":"value","value":1}"#;
 
     #[test]
-    fn the_worker_is_found_beside_a_bundled_app_or_in_the_cargo_profile_and_never_falls_back() {
+    fn the_worker_is_found_only_beside_the_executable() {
         let root = std::env::temp_dir().join(format!("liquid-app-locate-{}", std::process::id()));
         let (bundle, debug) = (root.join("Liquid.app/Contents/MacOS"), root.join("debug"));
-        std::fs::create_dir_all(&bundle).unwrap();
-        assert!(super::worker_program(&bundle.join("Liquid")).is_err());
-        std::fs::write(bundle.join(super::WORKER), b"").unwrap();
         for (executable, folder) in [
             (bundle.join("Liquid"), &bundle),
-            (debug.join("deps/liquid_core-1a2b"), &debug),
             (debug.join("liquid"), &debug),
         ] {
+            std::fs::create_dir_all(folder).unwrap();
+            assert!(super::worker_program(&executable).is_err());
+            std::fs::write(folder.join(super::WORKER), b"").unwrap();
             let found = super::worker_program(&executable).unwrap();
             assert_eq!(found, folder.join(super::WORKER));
         }

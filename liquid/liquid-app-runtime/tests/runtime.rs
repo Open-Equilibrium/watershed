@@ -501,6 +501,9 @@ fn a_system_without_the_protection_runs_no_app_and_says_so() {
         fails(started().load("app.ts", app), sentence, Worker);
         let font = liquid_app_runtime::rebuild_font(Path::new(WORKER), Confinement::SYSTEM, b"");
         fails(font, sentence, Build);
+        let preview =
+            liquid_app_runtime::DatabaseReader::open(Path::new(WORKER), Confinement::SYSTEM, b"");
+        fails(preview.map(|_| ()), sentence, Worker);
     });
 }
 
