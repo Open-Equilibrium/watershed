@@ -105,7 +105,42 @@ final class TextFlow(
     );
   }
 
+  static final _ordinary = RegExp(r'^[!-~]+(?: [!-~]+)*$');
+
+  Line? _fitting(double width, double indent) {
+    final piece = box.drawn.singleOrNull;
+    if (piece == null ||
+        piece.kind != .text ||
+        !piece.fills ||
+        piece.host != box.parent ||
+        rubyAlign(box.parent!) != null ||
+        _base.rtl ||
+        _base.vertical ||
+        _base.tracking < 0 ||
+        resolve(_base.map['word-spacing'], _base.fontSize) < 0 ||
+        _base.str('hyphens') == 'auto' ||
+        _base.str('text-align-last') == 'justify' ||
+        !_ordinary.hasMatch(piece.text)) {
+      return null;
+    }
+    final shaped = shaper.shape(piece.text, _base);
+    if (shaped.mixed) return null;
+    final units = <Unit>[];
+    var from = 0;
+    var right = indent;
+    for (final to in [...piece.joints, piece.text.length]) {
+      if (to <= from) return null;
+      final wide = shaped.between(from, to);
+      right += shaper.raised(wide, _base);
+      if (right > width) return null;
+      units.add(Unit(0, from: from, to: to, width: wide));
+      from = to;
+    }
+    return Line(units, right, forced: true);
+  }
+
   List<Line> _broken(InlineHost host, double width, double indent) {
+    if (_fitting(width, indent) case final line?) return [line];
     final breaker = _breaker(host);
     final usual = _lines(breaker, host, width, indent);
     final count = usual.length;
