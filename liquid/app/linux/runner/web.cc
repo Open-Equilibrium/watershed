@@ -24,7 +24,7 @@ bool sandbox() {
       g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS))
     return false;
   g_autoptr(GSubprocess) probe =
-      g_subprocess_launcher_spawn(Web::launcher(), nullptr, "/usr/bin/bwrap", "--ro-bind", "/", "/", "--proc",
+      g_subprocess_launcher_spawn(Web::launcher().programs, nullptr, "/usr/bin/bwrap", "--ro-bind", "/", "/", "--proc",
                                   "/proc", "--dev", "/dev", "--unshare-all", "/usr/bin/true", nullptr);
   return probe && g_subprocess_wait_check(probe, nullptr, nullptr);
 }
@@ -395,10 +395,16 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
 }
 }
 
-GSubprocessLauncher* Web::launcher() {
-  static auto programs = g_subprocess_launcher_new(
-      GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE));
-  return programs;
+const Web::Launchers& Web::launcher() {
+  static const auto desktop = [] {
+    auto applications = g_app_launch_context_new();
+    g_auto(GStrv) env = g_app_launch_context_get_environment(applications);
+    auto programs = g_subprocess_launcher_new(
+        GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE));
+    g_subprocess_launcher_set_environ(programs, env);
+    return Launchers{programs, applications};
+  }();
+  return desktop;
 }
 
 void Web::prepare() {

@@ -40,7 +40,7 @@ static void open_target(FlMethodCall* call) {
   g_autoptr(GError) error = nullptr;
   auto target = fl_value_get_string(fl_method_call_get_args(call));
   g_autoptr(GSubprocess) child =
-      g_subprocess_launcher_spawn(Web::launcher(), &error, "xdg-open", target, nullptr);
+      g_subprocess_launcher_spawn(Web::launcher().programs, &error, "xdg-open", target, nullptr);
   if (!child) {
     fl_method_call_respond_error(call, "open", error->message, nullptr, nullptr);
     return;
@@ -71,6 +71,17 @@ static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer da
   const gchar* name = fl_method_call_get_name(call);
   if (g_strcmp0(name, "open") == 0) return open_target(call);
   if (g_strcmp0(name, "showFile") == 0) return show_file(window, call);
+  if (g_strcmp0(name, "printPage") == 0) {
+    const gchar* path = fl_value_get_string(fl_method_call_get_args(call));
+    g_autoptr(GAppInfo) browser = g_app_info_get_default_for_uri_scheme("https");
+    g_autoptr(GFile) file = g_file_new_for_path(path);
+    GList files = {file, nullptr, nullptr};
+    g_autoptr(FlValue) opened = fl_value_new_bool(
+        browser && g_str_has_suffix(path, ".html") &&
+        g_app_info_launch(browser, &files, Web::launcher().applications, nullptr));
+    fl_method_call_respond_success(call, opened, nullptr);
+    return;
+  }
   const gboolean closes = g_strcmp0(name, "close") == 0;
   const gboolean fills = g_strcmp0(name, "fullScreen") == 0;
   g_autoptr(GError) error = nullptr;

@@ -17,6 +17,7 @@ import 'section/page_outline.dart';
 import 'media_block.dart';
 import 'paste.dart';
 import 'row_picks.dart' show PicksOnPage;
+import '../rust/api/database.dart';
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
@@ -276,6 +277,8 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   final recentApps = <VoidCallback>{};
+  final tableQueries =
+      <String, ({BridgeTab tab, String? search, DateTime month}) Function()>{};
   final blockRows = <String, List<MenuEntry> Function()>{};
 
   String? _arrangeFrom;

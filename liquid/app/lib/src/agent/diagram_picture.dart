@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../downloads_folder.dart';
 import '../controls.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'bounded_picture.dart';
@@ -69,35 +70,13 @@ class _DiagramPictureState() extends State<DiagramPicture> {
     return room;
   }
 
-  DiagramWish _wish(BuildContext context, double room) {
-    final ws = context.ws;
-    final look = context.look;
-    String fonts(List<String> names) =>
-        names.map((name) => name.contains(' ') ? '"$name"' : name).join(', ');
-    return DiagramWish(
-      source: widget.source.trim(),
-      room: room,
-      density: MediaQuery.devicePixelRatioOf(context),
-      fonts: (
-        text: fonts([
-          if (look.interfaceFont.isNotEmpty) look.interfaceFont,
-          ...WsMetrics.fontUi,
-        ]),
-        code: fonts(look.codeFonts),
-      ),
-      colors: {
-        'bg': cssHex(ws.card),
-        'fg': cssHex(ws.text),
-        'muted': cssHex(ws.textMuted),
-        'line': cssHex(ws.textMuted),
-        'surface': cssHex(ws.recess),
-        'surface-alt': cssHex(ws.field),
-        'border': cssHex(ws.borderStrong),
-        'accent': cssHex(ws.accent),
-        'critical': cssHex(ws.danger),
-      },
-    );
-  }
+  DiagramWish _wish(BuildContext context, double room) => diagramWish(
+    widget.source,
+    room,
+    MediaQuery.devicePixelRatioOf(context),
+    context.ws,
+    context.look,
+  );
 
   void _expand() {
     if (_large != null) return;
@@ -224,6 +203,40 @@ class _DiagramPictureState() extends State<DiagramPicture> {
           final UndrawnDiagram refused => _refused(refused),
         },
       );
+    },
+  );
+}
+
+DiagramWish diagramWish(
+  String source,
+  double room,
+  double density,
+  WsPalette ws,
+  Look look,
+) {
+  String fonts(List<String> names) =>
+      names.map((name) => name.contains(' ') ? '"$name"' : name).join(', ');
+  return DiagramWish(
+    source: source.trim(),
+    room: room,
+    density: density,
+    fonts: (
+      text: fonts([
+        if (look.interfaceFont.isNotEmpty) look.interfaceFont,
+        ...WsMetrics.fontUi,
+      ]),
+      code: fonts(look.codeFonts),
+    ),
+    colors: {
+      'bg': cssHex(ws.card),
+      'fg': cssHex(ws.text),
+      'muted': cssHex(ws.textMuted),
+      'line': cssHex(ws.textMuted),
+      'surface': cssHex(ws.recess),
+      'surface-alt': cssHex(ws.field),
+      'border': cssHex(ws.borderStrong),
+      'accent': cssHex(ws.accent),
+      'critical': cssHex(ws.danger),
     },
   );
 }

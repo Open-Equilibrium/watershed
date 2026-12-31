@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/diagram_file.dart';
 import 'package:liquid/src/agent/diagram_page.dart';
+import 'package:liquid/src/workspace/print_html.dart';
+import 'package:liquid/src/workspace/print_pictures.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -76,6 +78,22 @@ void main() {
       chatItem(item(2, .assistantMessage, ended: !streaming), 1, reply),
     ],
     turns: [if (streaming) runningTurn(1) else turnOf(1)],
+  );
+
+  testDiagrams(
+    'a printable diagram uses the sealed image without a source notice',
+    (tester) async {
+      final html = PrintHtml();
+      final ready = html.code(_flow, 'mermaid');
+      await tester.pump();
+      expect(pages.single.asked.single['source'], _flow);
+      await say(tester, pages.single, _drawn());
+      await ready;
+      final page = await html.finish('Page', const PrintSettings(), []).join();
+      expect(page, contains('data:image/png;base64,$_dot'));
+      expect(page, isNot(contains('Source below')));
+      expect(page, isNot(contains('flowchart LR')));
+    },
   );
 
   testDiagrams('a mermaid block shows its code while the agent writes it and '

@@ -40,6 +40,8 @@ Everything an agent or AI made or changed and a person has not yet settled carri
 
 ## Patterns
 
+- [Export…](../concept/V-Spec_Liquid.html#page-printing) offers Markdown and PDF, remembers format and paper on this device and starts with regional paper. PDF offers A4 or Letter, orientation, margins and subpages. The browser may override print settings.
+
 Built parts are described by rule, reason and deviation. Their exact wording, sizes and limits stand in the code (`liquid/app/lib/src`) and its tests, and what the agent surface copies stands in the pinned T3 Code; look there before changing one.
 - The window is `chrome` with the content on an inset `card`. A 44 px top row shares the window controls and holds the Command Center entry (“Search, run or ask”, ⌘K) and the sidebar toggle (⌃⌘S, the macOS Show Sidebar key). The rail left of the sidebar holds Library and Messages, each a solid glyph with a semibold label and a soft pool when selected, and the Settings gear at its foot. The open Page row and the open Tide thread fade in from the sidebar and run into the card, solid under Increase Contrast; agent threads keep the `hover` fill.
 - The Workspace switcher asks for a name before creating a Workspace. Escape cancels. Where a file picker cannot also choose a folder, Add Source offers File and Folder separately.

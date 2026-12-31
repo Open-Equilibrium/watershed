@@ -31,6 +31,7 @@ import 'src/session/projects.dart';
 import 'src/session/sidebar_settings.dart';
 import 'src/rust/api/private_text.dart';
 import 'src/rust/frb_generated.dart';
+import 'src/print_files.dart';
 import 'src/settings_file.dart';
 import 'src/shortcuts/shortcut_store.dart';
 import 'src/theme/glass.dart';
@@ -53,6 +54,19 @@ Future<void> main(List<String> args) async {
     Platform.environment,
     defaultTargetPlatform,
   );
+  if (Platform.isMacOS || Platform.isLinux) {
+    final data = dataDirectory(Platform.environment, defaultTargetPlatform);
+    final local = PrintFiles(Directory('$data/temporary-print'));
+    final files = PrintFiles.current = Platform.isLinux
+        ? PrintFiles.linux(Platform.environment['HOME']!)
+        : local;
+    try {
+      await files.clear();
+      if (Platform.isLinux) await local.clear();
+    } on FileSystemException {
+      stderr.writeln('Liquid could not remove old print copies.');
+    }
+  }
   final unread = SavedSettings<void>(null, null, 'the settings');
   SettingsFile kept(String name) =>
       SettingsFile(File('$settings/$name.json'), unread.problem);
