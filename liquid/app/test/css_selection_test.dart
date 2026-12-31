@@ -68,6 +68,50 @@ void main() {
     expect(copied, 'One two\nThree');
   });
 
+  testWidgets('only a copy command can export selectable App text', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method.startsWith('Clipboard.')) calls.add(call);
+        return null;
+      },
+    );
+    final kit = CssKit(tester);
+    await kit.show(
+      el('main', 0, 0, [
+        el('p', 1, 0, ['One']),
+        el('div', 2, 1, [
+          'Skip',
+          el('span', 3, 2, [' this']),
+        ]),
+        el('p', 4, 0, ['Two']),
+      ]),
+      const [
+        {'display': 'block', 'font-size': 10, 'line-height': 1},
+        {'display': 'block', 'user-select': 'none'},
+        {'display': 'inline'},
+      ],
+    );
+    final mouse = await tester.startGesture(const Offset(1, 45), kind: .mouse);
+    await mouse.moveTo(const Offset(600, 400));
+    await mouse.up();
+    await tester.pump();
+    await tester.sendKeyDownEvent(.controlLeft);
+    for (final all in [false, true]) {
+      if (all) await tester.sendKeyEvent(.keyA);
+      expect(calls, isEmpty);
+      await tester.sendKeyEvent(.keyC);
+      expect(calls.single.method, 'Clipboard.setData');
+      expect(calls.single.arguments, {'text': 'One\nTwo'});
+      calls.clear();
+    }
+    await tester.sendKeyUpEvent(.controlLeft);
+    expect(kit.workspace.sent.where((e) => e.$1 != 0), isEmpty);
+  });
+
   testWidgets('a drag handler keeps its pointer and a button still acts', (
     tester,
   ) async {
