@@ -39,4 +39,19 @@ void main() {
     });
     expect(red, {0, 2});
   });
+  testWidgets('wrap around successive circles', (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><div className="disc"/><p><span className="top">A</span><br/>B<br/>'
+      '<span className="middle">C</span><br/>D<br/><span className="end">E</span></p><p><span className="disc"/><span className="inline">F</span></p></div>',
+      css: '.disc { float:left; width:100px; height:100px; shape-outside:circle(50%); } p { font:20px/1 Ahem; margin:0; }',
+    );
+    final x = app.rect(app.box('disc')).left;
+    for (final name in ['top', 'end', 'inline', 'middle']) {
+      expect(
+        app.rect(app.box(name)).left - x,
+        closeTo(name == 'middle' ? 100 : 90, 1),
+      );
+    }
+  });
 }
