@@ -12,7 +12,7 @@ use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
 use crate::row_move::{self, Landing, RowAt};
 use crate::store::Store;
-use crate::workspace::{Workspace, Written};
+use crate::workspace::{Recorded, Workspace, Written};
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
@@ -737,6 +737,7 @@ impl<S: Store> Workspace<S> {
         let row_pages = self.live_row_pages(&shown)?;
         let mut touched = Vec::new();
         let mut copied = Vec::new();
+        let mut recorded = Recorded::default();
         let mut hides = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
@@ -755,7 +756,9 @@ impl<S: Store> Workspace<S> {
             if let Document::Table(table) = &document {
                 apart.extend(row_move::moved_since(doc, table, &target)?);
             }
-            copied.extend(inverse::restore(doc, (&document, &apart), target)?);
+            let (runs, rows) = inverse::restore(doc, (&document, &apart), target)?;
+            copied.extend(runs);
+            recorded.edited.extend(rows);
             if let Some((table, waiting)) = waiting {
                 waiting.drop_others(doc, table, None)?;
             }
@@ -856,7 +859,13 @@ impl<S: Store> Workspace<S> {
         held.dedup();
         let (mut changed, index) = self.reindex(&held, before, &Parts::new())?;
         changed.append(&mut linked_changes);
-        self.record(action, &touched, Vec::new(), index, &mut changed)?;
+        self.record_noted(
+            action,
+            &touched,
+            (Vec::new(), recorded),
+            index,
+            &mut changed,
+        )?;
         self.settle_files(&mut changed);
         Ok(Applied {
             action: id,

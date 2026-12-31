@@ -17,7 +17,7 @@ use crate::run_history::run_of;
 use crate::section_value::Results;
 use crate::source::SOURCES;
 use crate::store::Store;
-use crate::workspace::{Workspace, Written};
+use crate::workspace::{Recorded, Workspace, Written};
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, BlockId, Changed, CopiedRun, Database, Document,
     Error, Left, Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target,
@@ -523,8 +523,12 @@ impl<S: Store> Workspace<S> {
         let is_table = |on: &&Document| matches!(on, Document::Table(_));
         let is_kept = taken.changed || !taken.noted.is_empty();
         let tables = stepped.iter().filter(|on| is_kept && is_table(on));
-        let noted = tables.cloned().collect();
-        let mut applied = self.settle((action, left), noted, written, (before, &parts))?;
+        let recorded = Recorded {
+            noted: tables.cloned().collect(),
+            edited: taken.edited,
+            ..Recorded::default()
+        };
+        let mut applied = self.settle((action, left), recorded, written, (before, &parts))?;
         applied.changed.extend(stopped);
         if let Some(stood) = stood {
             let revert = (actor, &applied.action);
@@ -1183,6 +1187,7 @@ impl<S: Store> Workspace<S> {
             if let Some((table, waiting)) = waiting {
                 waiting.drop_others(doc, table, only)?;
             }
+            all.edited.extend(taken.edited);
             all.copied.extend(taken.copied);
             all.changed |= taken.changed;
             all.noted.extend(taken.noted);
@@ -1223,7 +1228,7 @@ impl<S: Store> Workspace<S> {
     fn settle(
         &mut self,
         (action, left): (Action, Left),
-        noted: Vec<Document>,
+        recorded: Recorded,
         written: Written,
         (before, parts): (Listed, &Parts),
     ) -> Result<Applied, Error> {
@@ -1251,7 +1256,13 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         let id = action.id.clone();
-        self.record_noted(action, &touched, (Vec::new(), noted), index, &mut changed)?;
+        self.record_noted(
+            action,
+            &touched,
+            (Vec::new(), recorded),
+            index,
+            &mut changed,
+        )?;
         self.settle_files(&mut changed);
         Ok(Applied {
             action: id,

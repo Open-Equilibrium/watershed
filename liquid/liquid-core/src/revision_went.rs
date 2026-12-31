@@ -14,6 +14,7 @@ use crate::inverse_staying::{listed, shown};
 use crate::joined::{RANKS, own_column, own_value};
 use crate::link_index::LINKS;
 use crate::model::{BLOCK, BLOCKS, DELETED, PARENT, SORT, TEXT, VIEWS};
+use crate::patch::is_mark_key;
 use crate::proposal::PROPOSALS;
 use crate::review_stand::{Path, cell_of, entries_at, is_aside, read, value_in};
 use crate::review_text::excerpt;
@@ -629,6 +630,9 @@ impl<S: Store> Workspace<S> {
             search.then.insert(document.clone(), then.clone());
             let heads = Some(&then[..]);
             for mut path in written_paths(doc, hash) {
+                if path.last().is_some_and(|key| is_mark_key(key)) {
+                    continue;
+                }
                 path.pop_if(|last| last == DELETED);
                 let Some((value, id)) = value_in(doc, &path, heads) else {
                     continue;

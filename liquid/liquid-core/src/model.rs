@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use automerge::iter::MapRangeItem;
 use automerge::transaction::Transactable;
 use automerge::{
     ActorId, AutoCommit, AutomergeError, ChangeHash, LoadOptions, ObjId, ObjType, ROOT, ReadDoc,
@@ -313,6 +314,7 @@ pub(crate) fn live_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<ObjId> 
 pub(crate) struct Entry {
     pub id: String,
     live: bool,
+    pub merged: bool,
     fields: Vec<(String, String)>,
 }
 
@@ -321,12 +323,15 @@ impl Entry {
         Self {
             id: id.to_string(),
             live: false,
+            merged: false,
             fields: Vec::new(),
         }
     }
 
-    pub(crate) fn take(&mut self, key: &str, value: &ValueRef<'_>) {
-        match value {
+    pub(crate) fn take(&mut self, item: &MapRangeItem<'_>) {
+        let key = &*item.key;
+        self.merged |= item.conflict;
+        match &item.value {
             ValueRef::Scalar(ScalarValueRef::Str(value)) => {
                 self.fields.push((key.to_string(), value.to_string()));
             }
@@ -404,7 +409,7 @@ fn read_entry(doc: &AutoCommit, id: &str, obj: &ObjId) -> Entry {
     ENTRIES.set(ENTRIES.get() + 1);
     let mut entry = Entry::new(id);
     for field in doc.map_range(obj, ..) {
-        entry.take(&field.key, &field.value);
+        entry.take(&field);
     }
     entry
 }

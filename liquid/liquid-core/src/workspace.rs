@@ -235,6 +235,7 @@ pub(crate) struct Recorded {
     pub(crate) redact: Vec<Action>,
     pub(crate) dropped: Vec<Document>,
     pub(crate) noted: Vec<Document>,
+    pub(crate) edited: Vec<(BlockId, RowId)>,
 }
 
 pub(crate) fn header(action: &Action, table: bool) -> String {

@@ -16,8 +16,8 @@ use crate::patch::{self, Holders, object};
 use crate::review_stand::Order;
 use crate::source::SOURCES;
 use crate::{
-    CopiedRun, Document, Error, automation, connection, database, link_index, model, numbering,
-    row_move, section_value, values,
+    BlockId, CopiedRun, Document, Error, RowId, automation, connection, database, link_index,
+    model, numbering, row_move, section_value, values,
 };
 use crate::{app_draft, conversation, drawing, outside_row, root_map, tab};
 
@@ -263,6 +263,7 @@ fn begins(run: &[Change]) -> bool {
 
 #[derive(Default)]
 pub(crate) struct Taken {
+    pub(crate) edited: Vec<(BlockId, RowId)>,
     pub(crate) copied: Vec<CopiedRun>,
     pub(crate) changed: bool,
     pub(crate) noted: Vec<Document>,
@@ -363,6 +364,7 @@ pub(crate) fn take_back(
         .collect();
     taken.left.cells = cells.len();
     taken.noted.extend(plan.recorded.then(|| document.clone()));
+    taken.edited = edited(document, &plan);
     let (pending, mut copies) = (doc.pending_ops(), Made::default());
     plan.write(doc, &mut copies)?;
     taken.copied.extend(copies.noted(document));
@@ -387,11 +389,21 @@ fn entry_of(path: &[Step]) -> Vec<String> {
         .collect()
 }
 
+fn edited(document: &Document, plan: &Plan) -> Vec<(BlockId, RowId)> {
+    let Document::Table(table) = document else {
+        return Vec::new();
+    };
+    let rows = plan.edited.iter();
+    rows.map(|row| (table.clone(), row.clone())).collect()
+}
+
+pub(crate) type Restored = (Vec<CopiedRun>, Vec<(BlockId, RowId)>);
+
 pub(crate) fn restore(
     doc: &mut AutoCommit,
     (document, gone): (&Document, &Gone),
     then: Vec<ChangeHash>,
-) -> Result<Vec<CopiedRun>, Error> {
+) -> Result<Restored, Error> {
     let mut since = doc.get_changes(&then);
     since.retain(|change| !root_map::is_fixed(&change.hash()));
     let heads = (then.clone(), doc.get_heads());
@@ -410,12 +422,12 @@ pub(crate) fn restore(
             let is_mark = beside_cell(key).is_some() && was.is_none();
             !is_mark || !is_open_or_empty(key, held(doc, map, key, None).as_ref())
         });
+        let edited = edited(document, &plan);
         let mut copies = inverse.write(doc, gone)?;
         plan.write(doc, &mut copies)?;
-        Ok::<_, Error>(copies)
+        Ok::<_, Error>((copies.noted(document), edited))
     });
-    let made = made.transpose()?;
-    Ok(made.unwrap_or_default().noted(document))
+    Ok(made.transpose()?.unwrap_or_default())
 }
 
 pub(crate) type Cell = (String, String);

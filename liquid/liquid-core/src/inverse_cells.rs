@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::legacy::{Key, OpType};
-use automerge::{AutoCommit, Change, ChangeHash, ObjId, ReadDoc, ScalarValue};
+use automerge::{AutoCommit, Change, ChangeHash, ChangeMetadata, ObjId, ReadDoc, ScalarValue};
 
 use crate::ai_mark::{Choice, MARK, filled, not_sorted_key};
 use crate::copies::{Heads, Held, Made, Open, alike};
@@ -11,7 +11,7 @@ use crate::inverse_moment::Moment;
 use crate::inverse_sequence;
 use crate::review_stand::{Order, is_later};
 use crate::values::field_of;
-use crate::{Error, FieldKind, OptionId, Outside, model, patch};
+use crate::{Error, FieldKind, OptionId, Outside, RowId, model, patch};
 
 #[derive(Default)]
 pub(crate) struct Undone {
@@ -79,6 +79,7 @@ struct Event {
 }
 
 struct Spot {
+    id: String,
     row: ObjId,
     cells: ObjId,
     entry: ObjId,
@@ -137,6 +138,7 @@ fn spots(
                 && let Some((entry, row)) = now.at(&path).zip(now.at(&found.path[..4]))
             {
                 let spot = Spot {
+                    id: place.0.clone(),
                     row,
                     cells: cells.clone(),
                     is_single: database::is_single(doc, &entry),
@@ -334,7 +336,10 @@ impl Spot {
         if plan.restores && !(aside.is_empty() && cells.is_empty()) {
             cells.extend(shown.iter().map(|put| (put.key.clone(), Some(put))));
         }
-        plan.recorded |= cells.is_empty() && aside.is_empty();
+        match cells.is_empty() && aside.is_empty() {
+            true => plan.recorded = true,
+            false => drop(plan.edited.insert(RowId::stored(&self.id))),
+        }
         for put in cells.values().flatten() {
             if let Held::Object(..) | Held::Scalar(ScalarValue::Str(_)) = put.value {
                 let by = doc.hash_for_opid(&put.id);
@@ -361,6 +366,7 @@ pub(crate) struct Plan {
     writes: Vec<(ObjId, String, Option<Then>)>,
     texts: HashMap<ObjId, HashSet<Option<ChangeHash>>>,
     pub(crate) recorded: bool,
+    pub(crate) edited: BTreeSet<RowId>,
     restores: bool,
 }
 
@@ -432,8 +438,14 @@ impl Plan {
         let is_line = metas.first().is_some_and(|change| change.deps == from)
             && metas.windows(2).all(|pair| pair[1].deps == [pair[0].hash]);
         let known = undone.known.as_ref();
-        let is_unread = |by: &&ChangeHash| known.is_some_and(|known| !known.contains(*by));
-        let unread: Vec<ChangeHash> = since.iter().filter(is_unread).copied().collect();
+        let is_unread = |by: &&ChangeMetadata| {
+            by.message.is_some() && known.is_some_and(|known| !known.contains(&by.hash))
+        };
+        let unread = metas
+            .iter()
+            .filter(is_unread)
+            .map(|by| by.hash)
+            .collect::<Vec<_>>();
         let is_read = |by: &ChangeHash| {
             undone.turned.contains(by)
                 || !undone.reverts.contains(by) && !(is_line && undone.after.contains(by))

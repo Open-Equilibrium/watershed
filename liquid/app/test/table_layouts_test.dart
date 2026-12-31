@@ -170,6 +170,100 @@ void main() {
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
 
+  testWidgets('a narrow day lists untimed entries first and opens one by key', (
+    tester,
+  ) async {
+    final date = day(0, 3);
+    await layout(.calendar, tester, [
+      expenseRow(
+        'r1',
+        'Dinner',
+        '${date}T18:00[Europe/Vienna]',
+        'food',
+        22,
+        true,
+      ),
+      expenseRow('r2', 'Rent', date, 'home', 80, true),
+      expenseRow(
+        'r3',
+        'Coffee',
+        '${date}T09:30[Europe/Vienna]',
+        'food',
+        4,
+        true,
+      ),
+    ]);
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(dayCell(date));
+    await tester.pumpAndSettle();
+    await tap(tester, dayCell(date));
+    final list = find.byKey(const Key('day list'));
+    expectOne(list);
+    await key(tester, .escape);
+    expectNone(list);
+    await key(tester, .enter);
+    expectOne(list);
+    double top(String title) => tester.getTopLeft(textIn(list, title)).dy;
+    expect(top('Rent'), lessThan(top('Coffee')));
+    expect(top('Coffee'), lessThan(top('Dinner')));
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    expectNone(list);
+    expectOne(
+      find.byWidgetPredicate(
+        (w) => w is EditableText && w.controller.text == 'Rent',
+      ),
+    );
+    await key(tester, .escape);
+    await key(tester, .enter);
+    expectOne(list);
+  });
+
+  testWidgets('a full day at the edge of a small window lists every entry and '
+      'gives one to another day', (tester) async {
+    final first = DateTime(now.year, now.month, 10);
+    final saturday = 10 + (6 - first.weekday) % 7;
+    final date = day(0, saturday);
+    final other = day(0, saturday - 2);
+    await layout(.calendar, tester, [
+      for (var at = 0; at < 40; at++)
+        expenseRow('r$at', 'Entry $at ${'long ' * 30}', date, 'food', 1, true),
+      expenseRow('alone', 'Alone', other, 'food', 1, true),
+    ]);
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(dayCell(date));
+    await tester.pumpAndSettle();
+    final semantics = tester.ensureSemantics();
+    await tester.pumpAndSettle();
+    expectOne(find.bySemanticsLabel(RegExp(r', 40 entries$')));
+    expectOne(find.bySemanticsLabel(RegExp(r', 1 entry$')));
+    semantics.dispose();
+    await tap(tester, dayCell(date));
+    final list = find.byKey(const Key('day list'));
+    final room = tester.getRect(list);
+    expect(
+      (Offset.zero & const Size(400, 360)).expandToInclude(room).size,
+      const Size(400, 360),
+    );
+    await key(tester, .end);
+    await key(tester, .arrowUp);
+    final last = inside(list, find.textContaining('Entry 39'));
+    expect(room.contains(tester.getCenter(last)), isTrue);
+    final held = await tester.startGesture(tester.getCenter(last));
+    await tester.pump(const Duration(seconds: 1));
+    await held.moveTo(tester.getCenter(dayCell(other)));
+    await tester.pumpAndSettle();
+    await held.up();
+    await tester.pumpAndSettle();
+    final moved = cellsSet().single;
+    expect(
+      (kit.nameOf(moved.row), kit.nameOf(moved.cell!.text)),
+      ('r39', other),
+    );
+  });
+
   testWidgets('dragging a row to another day changes its date', (tester) async {
     await layout(.calendar, tester, [
       expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),

@@ -616,11 +616,12 @@ impl<S: Store> Workspace<S> {
         }
         self.tell_own_waits(rows)?;
         if *reader == Permission::Owner {
-            if database.fields.iter().any(|f| f.kind.from_history())
-                && let Some(edits) = &self.database_index(table)?.1.edits
-            {
+            if database.fields.iter().any(|f| f.kind.from_history()) {
+                let (_, index) = self.database_index(table)?;
                 for row in rows.iter_mut() {
-                    row.authors = edits.authors(&row.id);
+                    if let Some(entry) = index.at(&row.id) {
+                        row.authors = entry.authors();
+                    }
                 }
             }
             self.count_shared(table, rows)?;
