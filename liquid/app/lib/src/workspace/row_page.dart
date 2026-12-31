@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/database.dart';
-import '../rust/api/history.dart' show BridgeVersionMarks;
+import '../rust/api/history.dart' show BridgeObjectChange;
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
@@ -35,8 +35,7 @@ class const RowPage({
   required final WorkspaceState state,
   required final OpenPage open,
   final bool version = false,
-  final BridgeVersionMarks? marks,
-  final Map<String, int> shownElsewhere = const {},
+  final List<BridgeObjectChange> marks = const [],
   final List<HostAgent> agents = const [],
   final Widget Function(PageViews views, BridgeView view)? conversation,
 }) extends StatefulWidget {
@@ -153,6 +152,10 @@ class _RowPageState() extends State<RowPage> with Owns {
               fields: database.fields.besideTitle,
               group: _group,
               onPast: intoText,
+              marks: {
+                for (final mark in widget.marks)
+                  if (mark.place.row == row.id) ?mark.place.field: mark,
+              },
             ),
           ),
         if (_earlier case final earlier?)
@@ -236,7 +239,7 @@ class _RowPageState() extends State<RowPage> with Owns {
               GhostButton(
                 label: 'Page history',
                 focusable: true,
-                onPressed: () => _state.pageHistory.value = place.page,
+                onPressed: () => _state.showHistory(place.page),
               ),
             ],
           ),
@@ -245,6 +248,7 @@ class _RowPageState() extends State<RowPage> with Owns {
     ),
     row: (
       written: true,
+      title: null,
       titled: (_, title) => title,
       unread: () => null,
       fields: (_, _) => const SectionDivider(key: Key('row page rule')),
@@ -279,7 +283,6 @@ class _RowPageState() extends State<RowPage> with Owns {
       open: widget.open,
       version: widget.version,
       marks: widget.marks,
-      shownElsewhere: widget.shownElsewhere,
       agents: widget.agents,
       conversation: widget.conversation,
       rename: switch (first?.kind) {
@@ -288,6 +291,7 @@ class _RowPageState() extends State<RowPage> with Owns {
       },
       row: (
         written: place.written,
+        title: first?.id,
         titled: (context, title) => first == null
             ? title
             : ListenableBuilder(

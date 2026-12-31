@@ -26,6 +26,7 @@ import '../shortcuts/paste_keys.dart';
 import '../rust/api/replica.dart' show LiquidWorkspace;
 import '../rust/api/workspace.dart';
 import '../rust/api/table_files.dart' show BridgeNamedRange;
+import '../search_menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -38,7 +39,6 @@ import 'choice_anchor.dart';
 import 'condition_editor.dart';
 import 'region.dart';
 import 'block_handle.dart';
-import 'block_title_field.dart';
 import 'board_layout.dart';
 import 'calendar_layout.dart';
 import 'field_menu.dart';
@@ -124,10 +124,8 @@ class const TableBlock({
   State<TableBlock> createState() => _TableBlockState();
 }
 
-class _TableBlockState()
-    extends NamedBlockState<TableBlock>
-    implements CellDrop {
-  this : super('View title');
+class _TableBlockState() extends State<TableBlock> implements CellDrop {
+  final _titleFocus = FocusNode(debugLabel: 'View title');
 
   BridgeDatabase? _database;
   final _joinedTables = ValueNotifier<BridgeJoinedTables?>(null);
@@ -153,7 +151,6 @@ class _TableBlockState()
     report: _report,
     view: _overTables ? widget.view.id : null,
   );
-  final _totalMenus = <String, OverlayPortalController>{};
   var _footerHovered = false;
   String? _formulaTotal;
 
@@ -361,17 +358,11 @@ class _TableBlockState()
     _cells.closePick();
   }
 
-  @override
-  void finishName() {
-    super.finishName();
-    if (widget.views.pending(widget.view.id) == 0) name.show(widget.view.title);
-  }
-
   void _takeCaret() {
     final caret = widget.views.caret.value;
     if (caret == null || caret.view != widget.view.id) return;
     widget.views.caret.value = null;
-    nameFocus.requestFocus();
+    _titleFocus.requestFocus();
   }
 
   ({String row, bool Function()? stays})? _pending;
@@ -502,6 +493,7 @@ class _TableBlockState()
 
   @override
   void dispose() {
+    _titleFocus.dispose();
     if (widget.views.cellDrops[widget.view.id] == this) {
       widget.views.cellDrops.remove(widget.view.id);
       widget.views.blockRows.remove(widget.view.id);
@@ -681,7 +673,7 @@ class _TableBlockState()
                       spacing: WsMetrics.space3,
                       runSpacing: WsMetrics.space2,
                       children: [
-                        SizedBox(width: 260, child: _searchField(boxed: true)),
+                        SizedBox(width: 260, child: _searchField()),
                         _filterControl(database),
                       ],
                     )

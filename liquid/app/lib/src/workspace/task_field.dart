@@ -144,7 +144,6 @@ class _TaskFieldState() extends State<TaskField> with Owns {
             style: uiStyle(ws.text),
             decoration: .collapsed(
               hintText: widget.hint,
-              hintStyle: TextStyle(color: ws.textFaint),
             ).copyWith(counterText: ''),
           ),
         ),

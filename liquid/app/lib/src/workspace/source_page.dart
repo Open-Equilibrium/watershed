@@ -37,9 +37,7 @@ class const SourcePage({
   State<SourcePage> createState() => _SourcePageState();
 }
 
-class _SourcePageState()
-    extends State<SourcePage>
-    with NamedState<SourcePage>, Owns {
+class _SourcePageState() extends State<SourcePage> with Owns {
   BridgeFolder? _folder;
   BridgeSourceFile? _file;
   List<(String, String, String)> _users = const [];
@@ -50,18 +48,6 @@ class _SourcePageState()
   int _reads = 0;
   int _generation = 0;
   bool _opened = false;
-  @override
-  WorkspaceState get nameOwner => _state;
-
-  @override
-  String get nameLabel => 'Source name';
-
-  @override
-  String? get storedName => _entry?.name;
-
-  @override
-  Future<void> rename(String name) =>
-      _state.workspace.renameSource(sourceId: _source, name: name);
 
   WorkspaceState get _state => widget.state;
   String get _source => widget.open.source!;
@@ -105,7 +91,6 @@ class _SourcePageState()
 
   void _renamed() {
     final entry = _entry;
-    showName();
     if (entry != null && entry.kind != _kind) unawaited(_read());
     if (mounted) setState(() {});
   }
@@ -148,7 +133,7 @@ class _SourcePageState()
         _state.openedFile(_source, _inside);
       }
     } on Object catch (error) {
-      _state.readFailed(error);
+      if (mounted && read == _reads) _state.readFailed(error);
     }
   }
 
@@ -401,7 +386,16 @@ class _SourcePageState()
           const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: _inside.isEmpty
-                ? nameField('source name')
+                ? NameField(
+                    field: const Key('source name'),
+                    owner: _state,
+                    stored: entry.name,
+                    rename: (name) => _state.workspace.renameSource(
+                      sourceId: _source,
+                      name: name,
+                    ),
+                    style: Theme.of(context).textTheme.displaySmall,
+                  )
                 : Text(title, style: Theme.of(context).textTheme.displaySmall),
           ),
         ],

@@ -7,6 +7,7 @@ import '../format.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
+import '../search_menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -21,14 +22,8 @@ class const ArchivedThreadsPane({super.key, required final SessionState state})
 
 class _ArchivedThreadsPaneState() extends State<ArchivedThreadsPane> with Owns {
   late final _search = own(TextEditingController());
-  late final _focus = own(FocusNode(debugLabel: 'archive search'));
 
   SessionState get _state => widget.state;
-
-  void _clear() {
-    _search.clear();
-    _focus.requestFocus();
-  }
 
   bool _matches(HostThread listed) {
     final subject = [
@@ -58,22 +53,11 @@ class _ArchivedThreadsPaneState() extends State<ArchivedThreadsPane> with Owns {
   }
 
   Widget _searchField() => CallbackShortcuts(
-    bindings: {if (_search.text.isNotEmpty) escapeKey: _clear},
-    child: TextField(
-      key: const Key('archive search'),
+    bindings: {if (_search.text.isNotEmpty) escapeKey: _search.clear},
+    child: SearchField(
+      field: const Key('archive search'),
+      hint: 'Search archived threads',
       controller: _search,
-      focusNode: _focus,
-      decoration: InputDecoration(
-        hintText: 'Search archived threads',
-        isDense: true,
-        suffixIcon: _search.text.isEmpty
-            ? null
-            : LiquidIconButton(
-                icon: LucideIcons.x,
-                tooltip: 'Clear search',
-                onPressed: _clear,
-              ),
-      ),
     ),
   );
 

@@ -1064,13 +1064,17 @@ extension ThreadActions on ThreadSession {
     await _state.changeThread(listed, choose(listed.thread.placement));
   }
 
-  Future<void> renameSession(String title) => _state.act(() async {
-    await _onHost((host, root, id) => host.rename(root, id, title: title));
-    for (final view in _state.viewsOf(this)) {
-      view.sessionTitle.value = title;
-    }
-    await _state.loadThreadsOf(address);
-  }, 'rename the thread');
+  Future<void> renameSession(String title) {
+    final done = _state.act(() async {
+      await host!.rename(root!, key.thread, title: title);
+      for (final view in _state.viewsOf(this)) {
+        view.sessionTitle.value = title;
+      }
+      await _state.loadThreadsOf(address);
+    }, 'rename the thread');
+    _state._renamed = Future.wait([_state._renamed, done]);
+    return done;
+  }
 
   Future<String?> exportRecord({required String host, required String day}) =>
       _state.attempt<String?>(

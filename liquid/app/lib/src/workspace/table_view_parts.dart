@@ -166,22 +166,13 @@ class const MoreMenu({
 class _MoreMenuState() extends State<MoreMenu> {
   final _menu = OverlayPortalController();
 
-  void _close() {
-    if (mounted && _menu.isShowing) setState(_menu.hide);
-  }
-
   void _changed() {
     if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    void run(VoidCallback onTap) {
-      _close();
-      onTap();
-    }
-
-    List<MenuEntry> entries() => [
+    List<MenuEntry> entries(ValueChanged<VoidCallback> run) => [
       if (widget.setting?.call() case final setting?)
         MenuRow(
           icon: setting.icon,
@@ -210,13 +201,14 @@ class _MoreMenuState() extends State<MoreMenu> {
     return Opacity(
       opacity: widget.visible || _menu.isShowing ? 1 : 0,
       alwaysIncludeSemantics: true,
-      child: MenuButton<void>(
+      child: MenuButton<VoidCallback>(
         controller: _menu,
         end: true,
         icon: LucideIcons.ellipsis,
         tooltip: 'More actions',
         width: widget.width,
-        entries: (_) => entries(),
+        entries: entries,
+        onSelected: (run) => run(),
         onOpen: _changed,
         onClose: _changed,
       ),

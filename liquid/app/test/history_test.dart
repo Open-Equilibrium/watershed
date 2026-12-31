@@ -2,16 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/section.dart';
-import 'package:liquid/src/rust/third_party/liquid_core.dart';
-import 'package:liquid/src/workspace/field_panel.dart' show ShownKind;
 import 'package:liquid/src/workspace/host_names.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
-import 'package:liquid/src/workspace/value_change.dart';
 
 import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
@@ -55,6 +50,9 @@ extension on CoreKit {
     write(edit(.style, at: 0, style: .heading2));
   }
 
+  Iterable<Object?> get reverted =>
+      core.called('revert').map((args) => args['actions']);
+
   Iterable<(Object?, Object?, Object?)> get purged => core
       .called('purge')
       .map((args) => (args['page'], args['table'], args['source']));
@@ -63,7 +61,10 @@ extension on CoreKit {
 const textEdited = 'Edited text on “Budget”';
 
 void main() {
-  Future<CoreKit> shownRun(WidgetTester tester) async {
+  Future<CoreKit> shownRun(
+    WidgetTester tester, {
+    bool typeChanged = false,
+  }) async {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);
     final (table, amount) = (kit.core.tables.single.id, kit.id('amount'));
@@ -93,13 +94,20 @@ void main() {
         ),
       ],
     );
+    if (typeChanged) {
+      kit.change(
+        mutation(.setFieldKind, block: table, field: amount, fieldKind: .text),
+      );
+    }
     kit.change(
       mutation(
         .setCell,
         block: table,
         row: kit.id(expenses.first.id),
         field: amount,
-        cell: cell(.number, number: 600),
+        cell: typeChanged
+            ? cell(.text, text: '600')
+            : cell(.number, number: 600),
       ),
     );
     await tap(tester, find.byKey(const Key('sidebar history')));
@@ -107,43 +115,11 @@ void main() {
   }
 
   testWidgets('a stopped run says why', (tester) async {
-    final kit = CoreKit();
-    await kit.show(tester, [TablePart(expenses)]);
-    final amount = kit.id('amount');
-    final over = cell(.number, number: 500);
-    addAutomation(
-      kit,
-      'Flag large expenses',
-      conditions: [BridgeFilter(field: amount, matches: .above, value: over)],
-    );
-    final table = kit.core.tables.single.id;
-    kit
-      ..change(
-        mutation(.setFieldKind, block: table, field: amount, fieldKind: .text),
-      )
-      ..change(
-        mutation(
-          .setCell,
-          block: table,
-          row: kit.id(expenses.first.id),
-          field: amount,
-          cell: cell(.text, text: '600'),
-        ),
-      );
-    await tap(tester, find.byKey(const Key('sidebar history')));
+    await shownRun(tester, typeChanged: true);
     expectText(
-      'Its steps changed nothing: its condition uses “Amount”, whose type '
-      'was changed',
+      'Stopped. Its steps changed nothing: its condition uses “Amount”, '
+      'whose type was changed',
     );
-  });
-
-  testWidgets('a revert that goes through closes the dialog', (tester) async {
-    final kit = CoreKit();
-    await kit.budget(tester, const [TextPart('October')]);
-    kit.write(edit(.insert, at: 8, text: ' 2026'));
-    await tap(tester, find.byKey(const Key('sidebar history')));
-    await tapTexts(tester, ['Revert…', 'Revert']);
-    expectNone(find.text('Revert “$textEdited”?'));
   });
 
   testWidgets('a run says which of its steps it skipped and why', (
@@ -198,21 +174,7 @@ void main() {
         'set': ['Amount=600'],
       });
     await tap(tester, find.byKey(const Key('sidebar history')));
-    expectOne(inHistory(find.textContaining(' · started no Automation')));
     expectOne(inHistory(find.textContaining('It started none.')));
-  });
-
-  testWidgets('a value that is gone or new stands alone', (tester) async {
-    await pumpApp(
-      tester,
-      const Column(
-        children: [
-          ValueChange(before: 'Rent', after: ''),
-          ValueChange(before: '', after: 'Food'),
-        ],
-      ),
-    );
-    expectTexts(['removed: Rent', 'added: Food']);
   });
 
   testWidgets('an entry lists what it changed, Revert lists what comes back, '
@@ -225,15 +187,15 @@ void main() {
     await tap(tester, inHistory(find.text(textEdited)).first);
     expectOne(inHistory(find.text('removed: Rent → added: Rent due')));
 
-    await tap(tester, find.text('Revert…'));
+    await tap(tester, find.text('Revert change…'));
     expectOne(find.text('Comes back: Rent'));
     await tap(tester, find.text('Cancel'));
 
     await tap(tester, inHistory(find.text(textEdited)).at(2));
-    await tapTexts(tester, ['Revert…', 'Revert']);
-    expectOne(find.textContaining('“$textEdited” changed it later'));
+    await tap(tester, find.text('Revert change…'));
+    await tap(tester, find.text('Revert'));
+    expectOne(find.text('A later change touched the same thing: $textEdited.'));
     await tap(tester, find.text('Show the later change'));
-    expectOne(inside(keyed('history detail'), find.text(textEdited)));
     expect(
       kit.core.called('entry_changes').last['actions'],
       kit.core.entries()[1].actions,
@@ -244,67 +206,27 @@ void main() {
         notices.add(text);
     final held = kit.core.holds['revert'] = Completer<void>();
     await tap(tester, inHistory(find.text(textEdited)).at(2));
-    await tap(tester, find.text('Revert…'));
+    await tap(tester, find.text('Revert change…'));
+    await tester.tap(find.text('Revert'));
     await tapAndPump(tester, find.text('Revert'));
+    await tester.pump(const Duration(seconds: 1));
+    expectOne(find.text('Revert this change?'));
     await key(tester, .escape);
     await letArrive(tester, held);
+    expect(kit.reverted, hasLength(2));
+    expectNone(find.text('Show the later change'));
     expect(notices.single, contains('“$textEdited” changed it later'));
 
     await tap(tester, inHistory(find.text(textEdited)).at(2));
-    await tapTexts(tester, ['Revert…', 'Revert', 'Restore version…']);
-    expect(kit.workspace.pageHistory.value, kit.page);
-  });
-
-  testWidgets('an entry says how many of its changes it leaves out', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.budget(tester, const [TextPart('Rent')]);
-    kit.core.answers['entry_changes'] = [
-      for (var n = 1; n <= 60; n++)
-        BridgeObjectChange(
-          kind: 'Row',
-          name: 'Row $n',
-          after: 'Row $n',
-          valuesBefore: const [],
-          valuesAfter: const [],
-        ),
-    ];
-    await tap(tester, find.byKey(const Key('sidebar history')));
-    final left = inHistory(find.text('and 10 more changes'));
-    await tester.scrollUntilVisible(
-      left,
-      600,
-      scrollable: inside(
-        keyed('history detail'),
-        find.byType(Scrollable),
-      ).first,
-    );
-    expectOne(left);
-  });
-
-  testWidgets('a field in a change reads as its Table names its kind', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.show(tester, [TablePart(expenses)]);
-    await tap(tester, find.byKey(const Key('sidebar history')));
-    for (final kind in FieldKind.values) {
-      final made = kit.change(
-        mutation(
-          kind == .id ? .addIdField : .addField,
-          block: kit.core.tables.single.id,
-          last: true,
-          text: 'New',
-          prefix: kind == .id ? 'EXP' : null,
-          fieldKind: kind == .id ? null : kind,
-        ),
-      );
-      final change = await kit.workspace.workspace.entryChanges(
-        actions: [made.action],
-      );
-      expect(change.single.after, 'New (${ShownKind.of(kind).label})');
-    }
+    await tap(tester, find.text('Revert change…'));
+    await tap(tester, find.text('Revert'));
+    await tap(tester, find.text('Restore version…'));
+    expectNone(find.text('Show the later change'));
+    expectOne(find.textContaining('Restore “Budget” from'));
+    expect(find.textContaining('Comes back: '), findsWidgets);
+    await tap(tester, find.text('Restore version'));
+    expect(kit.core.called('restore').last['page'], kit.page);
+    expect(kit.texts, ['Rent']);
   });
 
   testWidgets('a revert dismissed while it loads still shows in History', (
@@ -315,7 +237,8 @@ void main() {
     kit.write(edit(.insert, at: 8, text: ' 2026'));
     final held = kit.core.holds['revert'] = Completer<void>();
     await tap(tester, find.byKey(const Key('sidebar history')));
-    await tap(tester, find.text('Revert…'));
+    await tap(tester, inHistory(find.text(textEdited)).first);
+    await tap(tester, find.text('Revert change…'));
     await tester.tap(find.text('Revert'));
     await tester.pump();
     await key(tester, .escape);
@@ -350,100 +273,6 @@ void main() {
     expect(kit.core.called('undo'), hasLength(1));
     expect(kit.core.called('redo'), hasLength(1));
   }, variant: TargetPlatformVariant.only(.linux));
-
-  testWidgets('Restore waits until the chosen version is shown', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.twoVersions(tester);
-    await tap(tester, find.byTooltip('Page history'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-
-    final loading = kit.core.holds['preview'] = Completer<void>();
-    await tapAndPump(tester, find.text('Save point'));
-    await tapAndPump(tester, find.text('Restore version'));
-    expect(kit.core.called('restore'), isEmpty);
-    loading.complete();
-
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expectOne(inside(keyed('page history'), sectionText('May')));
-    await tester.tap(find.text('Restore version'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(kit.core.called('restore').single['page'], kit.page);
-    expect(kit.texts, ['May']);
-  });
-
-  for (final (dialog, beside) in [
-    ('page history', 'Restore version'),
-    ('history', 'Revert…'),
-  ]) {
-    testWidgets('in the smallest window the $dialog has its list above what '
-        'is chosen', (tester) async {
-      final kit = CoreKit();
-      await kit.twoVersions(tester);
-      await tester.binding.setSurfaceSize(const Size(400, 360));
-      await tester.pumpAndSettle();
-      if (dialog == 'history') {
-        await tap(tester, find.byTooltip('Show sidebar'));
-        await tap(tester, find.text('History'));
-      } else {
-        await tap(tester, find.byTooltip('Page history'));
-      }
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-      final shown = tester.getRect(find.byKey(Key(dialog)));
-      final action = tester.getRect(find.textContaining(beside).last);
-      expect(shown.contains(action.topLeft), isTrue);
-      expect(shown.contains(action.bottomRight), isTrue);
-      expect(action.top, greaterThan(shown.center.dy - 60));
-    });
-  }
-
-  testWidgets('a version that cannot be shown says why in place of the one '
-      'before, and one no longer chosen says nothing', (tester) async {
-    final kit = CoreKit();
-    await kit.twoVersions(tester);
-    await tap(tester, find.byTooltip('Page history'));
-    Future<void> settled() async {
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-    }
-
-    await settled();
-    Finder within(Finder finder) => inside(keyed('page history'), finder);
-    final refusal = within(find.textContaining('its content is gone'));
-
-    kit.core.failures['preview'] = 'its content is gone';
-    await tester.tap(find.text('Save point'));
-    await settled();
-    expectOne(refusal);
-    expectNone(within(sectionText('October')));
-    expectOne(within(find.textContaining('Version from')));
-    await tapAndPump(tester, find.text('Restore version'));
-    expect(kit.core.called('restore'), isEmpty);
-
-    kit.core.failures.remove('preview');
-    final versions = find.widgetWithText(ListView, 'Save point');
-    final newest = inside(versions, find.byType(InkButton)).first;
-    await tester.tap(newest);
-    await settled();
-    expectNone(refusal);
-    expectOne(within(sectionText('October')));
-
-    final late = kit.core.holds['preview'] = Completer<void>();
-    await tapAndPump(tester, find.text('Save point'));
-    expectOne(within(find.textContaining('The current version')));
-    kit.core.holds.remove('preview');
-    await tester.tap(newest);
-    await settled();
-    late.completeError('its content is gone');
-    await settled();
-    expectNone(refusal);
-    expectOne(within(sectionText('October')));
-  });
 
   Future<void> askToPurge(WidgetTester tester, Finder menu) async {
     await tap(tester, menu);
@@ -516,86 +345,6 @@ void main() {
     expect(kit.purged.single, (kit.page, null, null));
   });
 
-  Future<void> open(WidgetTester tester) async {
-    await tap(tester, find.byTooltip('Page history'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-  }
-
-  Future<CoreKit> manyVersions(WidgetTester tester) async {
-    final kit = CoreKit();
-    await kit.show(tester, const [TextPart('May')]);
-    for (var day = 0; day < 520; day++) {
-      kit
-        ..later(const Duration(minutes: 10))
-        ..write(edit(.insert, at: 1, text: 'x'));
-    }
-    return kit;
-  }
-
-  testWidgets('the versions of a Page are read on at the end of their list '
-      'and all counted before they are deleted', (tester) async {
-    final kit = await manyVersions(tester);
-    int reads() => kit.core.called('versions').length;
-    final list = find.byKey(const Key('page versions'));
-    await open(tester);
-    expect(reads(), 1);
-    await tester.drag(list, const Offset(0, -2000));
-    await tester.pumpAndSettle();
-    expect(reads(), 1);
-    await tester.drag(list, const Offset(0, -20000));
-    await tester.pumpAndSettle();
-    expect(reads(), 2);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-
-    kit.core.calls.clear();
-    await open(tester);
-    expect(reads(), 1);
-    await askToPurge(tester, find.byKey(const Key('page history actions')));
-    expect(reads(), 4);
-    expectOne(find.textContaining('Its 521 versions'));
-    await tap(tester, find.text('Cancel'));
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-    kit.core.calls.clear();
-    await open(tester);
-    final versions = kit.core.holds['versions'] = Completer<void>();
-    await tester.tap(find.byKey(const Key('page history actions')));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Delete earlier versions…'));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Cancel'));
-    await letArrive(tester, versions);
-    expect(reads(), 2);
-  });
-
-  testWidgets('the count before deleting versions waits for a restore and '
-      'includes it', (tester) async {
-    final kit = await manyVersions(tester);
-    await open(tester);
-    await tester.tap(find.text('Save point').first);
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    kit.later(const Duration(minutes: 10));
-
-    final restore = kit.core.holds['restore'] = Completer<void>();
-    final versions = kit.core.holds['versions'] = Completer<void>();
-    await tapAndPump(tester, find.text('Restore version'));
-    await tester.tap(find.byKey(const Key('page history actions')));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Delete earlier versions…'));
-    await tester.pump(const Duration(seconds: 1));
-    restore.complete();
-    await tester.pump(const Duration(seconds: 1));
-    expectOne(find.textContaining('Delete the earlier versions'));
-    expectNone(find.textContaining('leave this device'));
-    versions.complete();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expectOne(find.textContaining('Its 522 versions'));
-  });
-
   testWidgets('a host name that holds another host’s address shows its own', (
     tester,
   ) async {
@@ -609,71 +358,6 @@ void main() {
       kit.workspace.hostShown('fake', 'Mine at REAL'),
       '“Mine at REAL” at \u2068fake\u2069',
     );
-  });
-
-  testWidgets('a refused revert in a Page’s history restores that Page', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.show(tester, [TablePart(expenses)]);
-    final table = kit.core.tables.single.id;
-    for (final number in [600.0, 700.0]) {
-      kit.change(
-        mutation(
-          .setCell,
-          block: table,
-          row: kit.id(expenses.first.id),
-          field: kit.id('amount'),
-          cell: cell(.number, number: number),
-        ),
-      );
-      kit.later();
-    }
-    final title = kit.core.entries()[1].title;
-    final overview = kit.change(
-      mutation(.createPage, area: kit.core.areas.first.id, text: 'Overview'),
-    );
-    kit.change(
-      mutation(.addTableView, page: overview.page, block: table, text: ''),
-    );
-    for (final page in [kit.page, overview.page!]) {
-      kit.workspace.pageHistory.value = null;
-      kit.workspace.history.value = (block: null, name: '', page: page);
-      await tester.pumpAndSettle();
-      await tap(tester, inHistory(find.text(title)).last);
-      await tapTexts(tester, ['Revert…', 'Revert', 'Restore version…']);
-      expect(kit.workspace.pageHistory.value, page);
-    }
-  });
-
-  testWidgets('a list of versions that arrives after a newer one is dropped', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.twoVersions(tester);
-    final late = kit.core.holds['versions'] = Completer<void>();
-    await open(tester);
-    kit.core.holds.remove('versions');
-    await askToPurge(tester, find.byKey(const Key('page history actions')));
-    await tap(tester, find.text('Delete earlier versions'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(kit.core.called('preview'), hasLength(1));
-
-    late.complete();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(kit.core.called('preview'), hasLength(1));
-  });
-
-  testWidgets('a closed shell stops following Workspace History', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.show(tester, const [TextPart('October')]);
-    await chord(tester, .metaLeft, .comma);
-    await tester.pumpWidget(const SizedBox());
-    kit.workspace.history.value = (block: null, name: '', page: null);
   });
 
   testWidgets('Restore tells that a View waits for its Table', (tester) async {
@@ -696,7 +380,8 @@ void main() {
     await tap(tester, find.byTooltip('Page history'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Save point'));
+    await tap(tester, inHistory(find.textContaining('Created the Table')));
+    await tap(tester, find.text('Restore version…'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Restore version'));

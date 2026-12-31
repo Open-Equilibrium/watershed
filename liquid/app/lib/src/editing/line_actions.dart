@@ -556,7 +556,7 @@ class _RenderLineSemantics(final LineFieldState field) extends RenderBox {
       ..textDirection = direction
       ..label = host.label ?? ''
       ..hint = host.semanticHint ?? (value.text.isEmpty ? host.hint ?? '' : '')
-      ..value = value.text
+      ..value = host.spoken ?? value.text
       ..validationResult = host.validation
       ..onTap = host.focusNode.requestFocus
       ..onFocus = host.focusNode.requestFocus;

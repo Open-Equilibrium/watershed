@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_page.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
+import 'package:liquid/src/capabilities/sets_popover.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
@@ -98,7 +99,11 @@ void main() {
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.bySemanticsLabel('linear in Hiring'));
-    expect(_focused(), 'Sets');
+    expect(
+      FocusManager.instance.primaryFocus!.context!
+          .findAncestorWidgetOfExactType<SetsButton>(),
+      isNotNull,
+    );
     expect(_bar(tester), 'In sets: Hiring');
 
     await tap(tester, inSidebar('Hiring'));

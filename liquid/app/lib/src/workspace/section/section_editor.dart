@@ -1141,6 +1141,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
                 onDrag: widget.onDragOut,
                 onMenu: spelling.show,
                 label: 'Text',
+                spoken: model.spokenChanges,
                 semanticHint: _text.text.isEmpty ? widget.placeholder : null,
               ),
             ),

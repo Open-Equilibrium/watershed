@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../editing/spell_checker.dart';
+import '../search_menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -235,27 +236,9 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
               ),
               const SizedBox(width: WsMetrics.space4),
               Expanded(
-                child: Container(
-                  height: 28,
-                  padding: const .symmetric(horizontal: WsMetrics.space3),
-                  alignment: .centerLeft,
-                  decoration: roundedBox(null, border: ws.borderStrong),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.search, size: 14, color: ws.textFaint),
-                      const SizedBox(width: WsMetrics.space2),
-                      Expanded(
-                        child: TextField(
-                          controller: _search,
-                          style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                          decoration: .collapsed(
-                            hintText: 'Search actions or keys',
-                            hintStyle: TextStyle(color: ws.textFaint),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                child: SearchField(
+                  hint: 'Search actions or keys',
+                  controller: _search,
                 ),
               ),
             ],

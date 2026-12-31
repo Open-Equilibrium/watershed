@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../agent/session_card_rows.dart' show CardChoice;
 import '../controls.dart';
-import '../text.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/role.dart';
 import '../rust/api/workspace.dart';
@@ -16,6 +15,7 @@ import '../ticked.dart';
 import 'automation_tokens.dart' show Token;
 import 'explorer.dart' show untitled;
 import 'lookup.dart';
+import 'stored_name.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
 import '../owns.dart';
@@ -130,9 +130,6 @@ class const RolesPane({super.key, required final WorkspaceState state})
 
 class _RolesPaneState() extends State<RolesPane> with Owns {
   String? _chosen;
-  late final _name = own(TextEditingController());
-  String? _named;
-  bool _editing = false;
   int _writes = 0;
   ({String role, BridgeRoleSetup setup, List<BridgeRole> base})? _unsaved;
 
@@ -151,7 +148,7 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
         : role.setup;
   }
 
-  void _write(
+  Future<void> _write(
     BridgeRole role,
     BridgeRoleSetup latest, {
     String? name,
@@ -166,26 +163,30 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
     _unsaved = (role: role.id, setup: setup, base: _state.roles.value);
     _writes++;
     if (mounted) setState(() {});
-    unawaited(
-      _state
-          .apply(mutation(.setRole, role: role.id, roleSetup: setup))
-          .then<void>(
-            (_) => _writes--,
-            onError: (Object _) {
-              _writes--;
-              if (mounted) {
-                setState(() {
-                  if (identical(_unsaved?.setup, setup)) _unsaved = null;
-                });
-              }
-            },
-          ),
+    final saved = _state.apply(
+      mutation(.setRole, role: role.id, roleSetup: setup),
     );
+    unawaited(
+      saved.then<void>(
+        (_) => _writes--,
+        onError: (Object _) {
+          _writes--;
+          if (mounted) {
+            setState(() {
+              if (identical(_unsaved?.setup, setup)) _unsaved = null;
+            });
+          }
+        },
+      ),
+    );
+    return saved;
   }
 
-  void _rename(BridgeRole role, String name) {
+  Future<void> _rename(BridgeRole role, String name) {
     final latest = _latest(role);
-    if (name != latest.name) _write(role, latest, name: name);
+    return name == latest.name
+        ? Future<void>.value()
+        : _write(role, latest, name: name);
   }
 
   Future<void> _create() async {
@@ -235,13 +236,6 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
         _writes == 0 &&
         !identical(_state.roles.value, unsaved.base)) {
       _unsaved = null;
-    }
-    if (role != null) {
-      final name = _latest(role).name;
-      if (_named != role.id || (!_editing && _name.text != name)) {
-        _named = role.id;
-        writeText(_name, TextEditingValue(text: name));
-      }
     }
     final automations = _state.automations.value;
     return Material(
@@ -356,24 +350,14 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
           children: [
             label('Name'),
             Expanded(
-              child: Focus(
-                onFocusChange: (focused) {
-                  _editing = focused;
-                  if (!focused) _rename(role, _name.text);
-                },
-                child: Semantics(
-                  label: 'Name',
-                  child: TextField(
-                    key: const Key('role name'),
-                    controller: _name,
-                    enabled: !fixed,
-                    onSubmitted: (name) => _rename(role, name),
-                    decoration: .collapsed(
-                      hintText: untitled,
-                      hintStyle: TextStyle(color: ws.textFaint),
-                    ),
-                  ),
-                ),
+              child: NameField(
+                key: ValueKey(role.id),
+                field: const Key('role name'),
+                owner: _state,
+                stored: latest.name,
+                live: false,
+                enabled: !fixed,
+                rename: (name) => _rename(role, name),
               ),
             ),
             if (role.template == null)

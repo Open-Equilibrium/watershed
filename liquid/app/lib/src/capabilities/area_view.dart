@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../editing/line_field.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -192,7 +191,6 @@ class _DescriptionState() extends State<_Description> with Owns {
                 style: style.copyWith(color: ws.text),
                 decoration: .collapsed(
                   hintText: 'What it does and when to use it',
-                  hintStyle: TextStyle(color: ws.textFaint),
                 ).copyWith(isDense: true),
                 inputFormatters: [keys],
                 contextMenuBuilder: keys.menu,
@@ -244,18 +242,12 @@ class const _CodeSurface({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final body = switch ((item.liquid, caps.seams.codeEditor)) {
-      (final _?, _) => SelectableText(
-        item.text ?? '',
-        style: codeStyle(context).copyWith(color: ws.text),
-      ),
-      (null, final editor?) => editor(item.id, item.fileName),
-      (null, null) => _PlainCode(
-        key: ValueKey('code ${item.id}'),
-        caps: caps,
-        code: item.id,
-      ),
-    };
+    final body = item.liquid == null
+        ? caps.seams.codeEditor(item.id, item.fileName)
+        : SelectableText(
+            item.text ?? '',
+            style: codeStyle(context).copyWith(color: ws.text),
+          );
     return AreaPage(
       header: .item(context, caps, item),
       title: item.title,
@@ -265,100 +257,8 @@ class const _CodeSurface({
           SetsBar(caps: caps, item: item)
         else
           const SizedBox(height: WsMetrics.space4),
-        body,
+        ?body,
       ],
-    );
-  }
-}
-
-class const _PlainCode({
-  super.key,
-  required final CapabilitiesState caps,
-  required final String code,
-}) extends StatefulWidget {
-  @override
-  State<_PlainCode> createState() => _PlainCodeState();
-}
-
-class _PlainCodeState() extends State<_PlainCode> with Owns {
-  late final _focus = own(FocusNode(debugLabel: 'Capability code'));
-  TextEditingController? _text;
-  String _saved = '';
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    try {
-      final text = await widget.caps.api.capabilitiesCodeText(
-        code: widget.code,
-      );
-      if (!mounted) return;
-      setState(() {
-        _saved = text;
-        _text = own(TextEditingController(text: text));
-      });
-    } on Object catch (error) {
-      widget.caps.workspace.report('Liquid could not read this file: $error');
-    }
-  }
-
-  void _typed(String _) {
-    _timer?.cancel();
-    _timer = Timer(_settle, _save);
-  }
-
-  void _save() {
-    _timer?.cancel();
-    final text = _text?.text;
-    if (text == null || text == _saved) return;
-    _saved = text;
-    unawaited(
-      widget.caps.workspace
-          .track(
-            widget.caps.api.capabilitiesSetCodeText(
-              code: widget.code,
-              text: text,
-            ),
-          )
-          .then<void>(
-            (_) {},
-            onError: (Object error) => widget.caps.workspace.report(
-              'Liquid did not save this file: $error',
-            ),
-          ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _save();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = _text;
-    if (text == null) return const SizedBox.shrink();
-    final ws = context.ws;
-    return Container(
-      padding: const .all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: .circular(WsMetrics.radius),
-      ),
-      child: LineField(
-        key: const Key('capability code'),
-        controller: text,
-        focusNode: _focus,
-        height: .whole,
-        onChanged: _typed,
-        style: codeStyle(context),
-      ),
     );
   }
 }

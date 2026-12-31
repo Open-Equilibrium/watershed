@@ -29,7 +29,7 @@ struct Stored {
     i: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TextMark {
     Bold,
     Italic,
@@ -47,6 +47,12 @@ pub enum TextMark {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<String>,
     },
+    #[serde(skip)]
+    Added,
+    #[serde(skip)]
+    Removed,
+    #[serde(skip)]
+    Was,
 }
 
 impl TextMark {
@@ -72,6 +78,9 @@ impl TextMark {
             Self::Link(_) => "link",
             Self::Mention { .. } => "mention",
             Self::Value { .. } => VALUE_MARK,
+            Self::Added => "history-added",
+            Self::Removed => "history-removed",
+            Self::Was => "history-was",
         }
     }
 
@@ -114,6 +123,9 @@ impl TextMark {
             ("mention", ScalarValue::Str(target)) if crate::text_mention::valid(target) => {
                 Some(Self::mention(target.to_string()))
             }
+            ("history-added", ScalarValue::Boolean(true)) => Some(Self::Added),
+            ("history-removed", ScalarValue::Boolean(true)) => Some(Self::Removed),
+            ("history-was", ScalarValue::Boolean(true)) => Some(Self::Was),
             ("link", ScalarValue::Str(url)) => Some(Self::Link(url.to_string())),
             (VALUE_MARK, ScalarValue::Str(stored)) => serde_json::from_str::<Stored>(stored)
                 .ok()
@@ -247,7 +259,7 @@ pub(crate) fn show_values(paragraphs: &mut [Paragraph], instead: impl Fn(&str) -
     }
 }
 
-fn width(text: &str) -> usize {
+pub(crate) fn width(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
@@ -366,7 +378,7 @@ fn range(doc: &AutoCommit, text: &ObjId, start: usize, end: usize) -> Result<(),
     }
 }
 
-fn mark(
+pub(crate) fn mark(
     doc: &mut AutoCommit,
     text: &ObjId,
     start: usize,
@@ -678,6 +690,19 @@ pub(crate) fn write_lines(
     Ok(at)
 }
 
+pub(crate) fn begin(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    at: usize,
+    line: &Paragraph,
+) -> Result<(), Error> {
+    let marker = doc.split_block(text, at)?;
+    doc.put(&marker, ID, line.id.as_str())?;
+    doc.put(&marker, STYLE, model::style_name(line.style)?)?;
+    doc.put(&marker, INDENT, u64::from(line.indent))?;
+    callout::set(doc, &marker, line.callout.as_ref().map(Callout::stored))
+}
+
 pub(crate) fn part(
     doc: &mut AutoCommit,
     text: &ObjId,
@@ -896,7 +921,7 @@ pub(crate) fn exact(
             None => {}
         }
     }
-    for kept in marks.iter().filter(|mark| mark.atomic()) {
+    for kept in marks.iter().filter(|mark| !MARKS.contains(&mark.name())) {
         mark(doc, text, start, end, kept)?;
     }
     Ok(())

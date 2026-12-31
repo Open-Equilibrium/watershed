@@ -214,7 +214,7 @@ fn an_earlier_version_includes_indirectly_linked_tables_after_later_edits() {
     }
     let then = workspace.history(None, 1).unwrap()[0].id.clone();
     let read = |workspace: &mut Workspace<Flaky>| {
-        let documents = workspace.version_documents(&page, &then).unwrap();
+        let (documents, _) = workspace.version_documents(&page, &then, &[]).unwrap();
         assert!(
             documents
                 .iter()
@@ -240,59 +240,8 @@ fn a_version_shows_its_views_and_marks() {
     let newest = workspace.history(None, 1).unwrap().remove(0).id;
     add_text(&mut workspace, &page, Some(view), "Six days");
     let mut then = workspace.preview(&page, &newest).unwrap();
-    let marks = workspace.version_marks(&page, &newest).unwrap();
     assert_eq!(then.views(&page, 0, 9).unwrap().len(), 1);
-    assert_eq!(marks.leaving, 1);
     assert!(then.store.index_entries().is_empty());
-}
-
-#[test]
-fn a_page_with_a_busy_table_shows_versions_at_the_first_step() {
-    let (mut workspace, area, page) = started::<Flaky>();
-    let (_, other) = new_page(&mut workspace);
-    let table = new_table(&mut workspace, &area, "Costs");
-    let add = |workspace: &mut Workspace<Flaky>, count: usize| {
-        for _ in 0..count {
-            let row = new_row(&table, Vec::new());
-            apply(workspace, row).unwrap();
-        }
-    };
-    add(&mut workspace, 9);
-    for shown in [&page, &other] {
-        apply(&mut workspace, show_table(shown, &table)).unwrap();
-    }
-    add(&mut workspace, 9);
-
-    for shown in [&page, &other] {
-        let all = workspace.versions(shown).unwrap();
-        assert!(!all.is_empty());
-        for step in 1..20 {
-            let mut walk = workspace.walk_versions(shown).unwrap();
-            let mut found = workspace.next_versions(&mut walk, step).unwrap();
-            assert_eq!(found, all[..1], "{step} Actions a step");
-            workspace.store.history_failing = true;
-            assert!(walk.ended() || workspace.next_versions(&mut walk, step).is_err());
-            workspace.store.history_failing = false;
-            while !walk.ended() {
-                found.extend(workspace.next_versions(&mut walk, step).unwrap());
-            }
-            assert_eq!(found, all, "{step} Actions a step");
-        }
-    }
-}
-
-pub(super) fn versions_asking<S: Store>(
-    w: &mut Workspace<S>,
-    page: &PageId,
-    asks_always: bool,
-) -> (Vec<crate::Version>, usize) {
-    let mut walk = w.walk_versions(page).unwrap();
-    walk.asks_always = asks_always;
-    let mut found = Vec::new();
-    while !walk.ended() {
-        found.extend(w.next_versions(&mut walk, 7).unwrap());
-    }
-    (found, walk.asked)
 }
 
 #[test]
@@ -314,14 +263,12 @@ fn a_row_page_lists_what_brought_its_row_back_and_an_unknown_state_is_refused() 
     apply(&mut w, remove).unwrap();
     let owner = Actor::Person(PersonId::new("benni"));
     let back = w.undo(&owner).unwrap().unwrap().action;
-    assert_eq!(w.versions(&of_row).unwrap()[0].after, back);
-
-    let mut walk = w.walk_versions(&of_row).unwrap();
-    for _ in 0..20 {
-        w.next_versions(&mut walk, 1).unwrap();
-        w.next_versions(&mut walk, 0).unwrap();
-    }
-    assert!(walk.ended());
+    let query = EntryQuery {
+        page: Some(of_row.clone()),
+        limit: 5,
+        ..EntryQuery::default()
+    };
+    assert_eq!(w.entries(&query).unwrap().entries[0].actions, [back]);
 
     let doc = w.doc(&Document::Page(of_row)).unwrap();
     let mut heads = crate::root_map::heads(doc);

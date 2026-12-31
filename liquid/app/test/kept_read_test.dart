@@ -53,5 +53,4 @@ BridgePart _part(int at, String id, {bool more = false}) => BridgePart(
   ],
   paragraphs: const [],
   pending: const [],
-  versions: const [],
 );

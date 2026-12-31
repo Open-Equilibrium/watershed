@@ -146,22 +146,12 @@ class _WorkspaceCapabilitiesState() extends State<_WorkspaceCapabilities> {
     _ => null,
   };
 
-  late final _plain = switch ((_connected, widget.workspace)) {
-    (null, final workspace?) => CapabilitiesState(
-      workspace.workspace,
-      workspace,
-    ),
-    _ => null,
-  };
-
   @override
   void dispose() {
     _connected?.dispose();
-    _plain?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      widget.builder(_connected?.state ?? _plain);
+  Widget build(BuildContext context) => widget.builder(_connected?.state);
 }

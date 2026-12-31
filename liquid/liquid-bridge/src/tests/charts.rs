@@ -174,8 +174,7 @@ fn a_chart_takes_filters_a_date_axis_and_values_over_time() {
     board.draw(&weekly);
     board.space.state().unwrap().workspace.begin_weeks(6);
     let page = &board.space.page;
-    let version = board.space.versions(page).remove(0).after;
-    let then = board.space.preview(page.clone(), version).unwrap();
+    let then = board.space.version(page);
     let asked = query!(Chart, page = page, block = &board.chart);
     let axis = then.find(asked).chart.unwrap().axis.unwrap();
     assert_eq!(axis.steps, ["2026-01-04", "2026-01-11", "2026-01-18"]);

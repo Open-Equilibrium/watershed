@@ -244,7 +244,7 @@ void main() {
     expectOne(food);
     await key(tester, .escape);
     expectNone(food);
-    final dashes = Focus.of(tester.element(outlineDashes().first));
+    final dashes = Focus.of(tester.element(outlineDashes().first)).parent!;
     dashes.requestFocus();
     await tester.pumpAndSettle();
     expectOne(food);

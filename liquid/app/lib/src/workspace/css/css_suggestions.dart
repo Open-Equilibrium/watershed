@@ -74,7 +74,7 @@ final class Suggestions({
 
   Widget around(double width, Widget child) => AnchoredMenu(
     controller: shown,
-    onTapOutside: (_) => close(),
+    onClose: close,
     menu: (context) => ListenableBuilder(
       listenable: chosen,
       builder: (context, _) {

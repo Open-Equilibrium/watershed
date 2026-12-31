@@ -22,6 +22,7 @@ import 'settings_file.dart';
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_store.dart';
 import 'settings/shortcuts_page.dart';
+import 'search_menu.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
@@ -302,13 +303,10 @@ class _SettingsPageState() extends State<SettingsPage> with Owns {
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
-          TextField(
-            key: const Key('settings-search'),
+          SearchField(
+            field: const Key('settings-search'),
+            hint: 'Search settings',
             controller: _search,
-            decoration: const InputDecoration(
-              hintText: 'Search settings',
-              isDense: true,
-            ),
             onChanged: (text) =>
                 setState(() => _query = text.trim().toLowerCase()),
           ),

@@ -19,6 +19,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
+import 'choice_anchor.dart';
 import 'condition_text.dart';
 import 'field_panel.dart';
 import 'field_rules.dart';
@@ -101,7 +102,6 @@ class const Conditions({
 }
 
 class ConditionsState() extends State<Conditions> with Owns {
-  final _menu = OverlayPortalController();
   final _nodes = <String, FocusNode>{};
   final _results = <String, FieldKind>{};
   final _names = <String, String>{};
@@ -312,11 +312,11 @@ class ConditionsState() extends State<Conditions> with Owns {
     _showTexts();
   }
 
-  bool _keep() {
+  bool _keep({bool back = true}) {
     final draft = _draft;
     if (draft == null || !draft.lost && _read() && _store()) return true;
     _refresh();
-    _focus(draft.last ? 'until' : 'value');
+    if (back) _focus(draft.last ? 'until' : 'value');
     return false;
   }
 
@@ -327,10 +327,10 @@ class ConditionsState() extends State<Conditions> with Owns {
     return false;
   }
 
-  bool _leave({bool drop = false, String? to}) {
+  bool _leave({bool drop = false, bool back = true, String? to}) {
     final draft = _draft;
     if (draft == null) return true;
-    if (!drop && !_keep()) return false;
+    if (!drop && !_keep(back: back)) return false;
     setState(() => _draft = null);
     if (to != null) _focus(draft.added || draft.original == null ? 'add' : to);
     return true;
@@ -342,14 +342,15 @@ class ConditionsState() extends State<Conditions> with Owns {
     _leave(to: to);
   }
 
-  bool _leaveByTap([String? to]) {
-    if (_leave(drop: _draft?.warned ?? false, to: to)) return true;
+  bool _leaveByTap({String? to, bool outside = false}) {
+    final warned = _draft?.warned ?? false;
+    if (_leave(drop: warned, back: !outside, to: to)) return true;
     _draft!.warned = true;
     return false;
   }
 
   bool _leaveWithin([String? to]) =>
-      widget.look is ConditionMenu ? _leaveByTap(to) : _leave(to: to);
+      widget.look is ConditionMenu ? _leaveByTap(to: to) : _leave(to: to);
 
   void _tapped(int at, _Part part) {
     final open = _draft != null && at == _openAt;
@@ -566,12 +567,7 @@ class ConditionsState() extends State<Conditions> with Owns {
     };
   }
 
-  void _toggleMenu() {
-    if (_menu.isShowing) {
-      if (_leave()) setState(_menu.hide);
-      return;
-    }
-    setState(_menu.show);
+  void _opened() {
     switch (widget.conditions) {
       case []:
         start();
@@ -591,8 +587,6 @@ class ConditionsState() extends State<Conditions> with Owns {
       final kept = draft.original;
       final part = kept == null || _said(kept).value.isEmpty ? 'test' : 'value';
       _leave(drop: true, to: '${kept == null ? 0 : _indexOf(kept)} $part');
-    } else if (_menu.isShowing) {
-      setState(_menu.hide);
     } else {
       return .ignored;
     }
@@ -647,16 +641,14 @@ class ConditionsState() extends State<Conditions> with Owns {
 
   Widget _asMenu(ConditionMenu look) {
     final shown = _shown;
-    return AnchoredMenu(
-      opener: true,
-      controller: _menu,
+    return QueryAnchor(
       group: look.group,
+      height: null,
       width: _width + 8,
-      onTapOutside: (_) {
-        if (!_menu.isShowing) return;
-        if (_leaveByTap()) setState(_menu.hide);
-      },
-      menu: (context) => _panel(
+      onOpen: _opened,
+      mayClose: ({required outside}) =>
+          outside ? _leaveByTap(outside: true) : _leave(),
+      menu: (_) => _panel(
         Column(
           mainAxisSize: .min,
           crossAxisAlignment: .stretch,
@@ -680,7 +672,7 @@ class ConditionsState() extends State<Conditions> with Owns {
         ),
         const .all(WsMetrics.space2),
       ),
-      child: look.anchor(_toggleMenu, _summary),
+      anchor: (toggle, _) => _escapable(look.anchor(toggle, _summary)),
     );
   }
 
@@ -700,7 +692,7 @@ class ConditionsState() extends State<Conditions> with Owns {
             width: _width + 8,
             above: _above,
             group: look.asked,
-            onTapOutside: (_) => _leaveByTap(),
+            onClose: () => _leaveByTap(outside: true),
             menu: (context) => _panel(_editor()),
             child: child,
           );

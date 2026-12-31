@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../finishing.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../text.dart' show OwnsText;
@@ -48,7 +49,7 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
   BridgeField? _formula;
 
   @override
-  String get focusLabel => 'Column name';
+  Finishing get finishing => widget.data.views.state.finishing;
 
   BridgeTotal? _totalOf(BridgeField field) => widget.totals
       .where((total) => total.field == field.id)
@@ -166,7 +167,7 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
         close,
         LucideIcons.pencil,
         'Rename',
-        () => startRename(option.id, option.name),
+        () => startRename(option.id),
       ),
     queryChoice(close, LucideIcons.eyeOff, 'Hide column', widget.onHide),
     const MenuDivider(),
@@ -194,6 +195,7 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final option = _option;
     final head = SizedBox(
       height: 28,
       child: Row(
@@ -202,7 +204,7 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
             child: Row(
               children: [
                 Flexible(
-                  child: renaming == null
+                  child: option == null || renaming == null
                       ? GroupLabel(
                           field: widget.field,
                           value: widget.group.value,
@@ -212,6 +214,8 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
                         )
                       : nameEditor(
                           const Key('column name'),
+                          option.id,
+                          option.name,
                           compactStyle(ws.text),
                         ),
                 ),

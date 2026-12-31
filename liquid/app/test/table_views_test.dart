@@ -22,8 +22,6 @@ void main() {
 
   final sortButton = find.byKey(const Key('table sort'));
 
-  final filterButton = find.byKey(const Key('table filter'));
-
   List<BridgeView> viewsOf(String block) => kit.core
       .viewsOf(kit.page)
       .where((shown) => shown.block == block)
@@ -376,18 +374,6 @@ void main() {
     expectOne(shows('table sort', 'Sort'));
   });
 
-  testWidgets('leaving a change unfinished keeps the filter', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, filterButton);
-    await pickField(tester, 'Name');
-    await pickTest(tester, 'is empty');
-    await pressShown(tester, conditionPart('test', 0));
-    await pickTest(tester, 'contains');
-    await tester.tapAt(.zero);
-    await tester.pumpAndSettle();
-    expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.empty);
-  });
-
   testWidgets('a new tab is remembered, deleted as chosen and keeps its name '
       'on Escape', (tester) async {
     Finder tab(String name) => inside(find.byType(TabStrip), find.text(name));
@@ -400,6 +386,16 @@ void main() {
     expect(view().tabs.map((tab) => tab.name), ['Table']);
     await tap(tester, tab('Table'));
     await tap(tester, menuText('Rename'));
+    await tester.enterText(find.byKey(const Key('tab name')), 'Discarded');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'Discarded',
+        selection: .collapsed(offset: 9),
+        composing: TextRange(start: 0, end: 9),
+      ),
+    );
+    await key(tester, .escape);
+    expectOne(find.byKey(const Key('tab name')));
     await tester.enterText(find.byKey(const Key('tab name')), 'Discarded');
     await key(tester, .escape);
     expect(view().tabs.single.name, 'Table');

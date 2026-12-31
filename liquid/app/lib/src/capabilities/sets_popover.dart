@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../entry_switch.dart';
-import '../menu.dart';
+import '../workspace/choice_anchor.dart';
 import '../rust/api/capability_sets.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -62,56 +62,33 @@ class const SetsButton({
   super.key,
   required final CapabilitiesState caps,
   required final CapabilityItem item,
-}) extends StatefulWidget {
-  @override
-  State<SetsButton> createState() => _SetsButtonState();
-}
-
-class _SetsButtonState() extends State<SetsButton> with Owns {
-  final _popover = OverlayPortalController();
-  late final _trigger = own(FocusNode(debugLabel: 'Sets'));
-
-  void _flip() {
-    if (_popover.isShowing) return _close();
-    setState(_popover.show);
-  }
-
-  void _close() {
-    setState(_popover.hide);
-    _trigger.requestFocus();
-  }
-
-  void _new() {
-    _close();
-    unawaited(newSetAsked(context, widget.caps));
-  }
-
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final open = _popover.isShowing;
-    return AnchoredMenu(
-      controller: _popover,
-      end: true,
+    return QueryAnchor(
+      height: null,
       width: _width,
-      gap: WsMetrics.space3,
-      onTapOutside: (_) => _close(),
-      menu: (_) => CallbackShortcuts(
-        bindings: {const SingleActivator(.escape): _close},
-        child: _SetsPanel(caps: widget.caps, item: widget.item, onNew: _new),
+      end: true,
+      menu: (close) => _SetsPanel(
+        caps: caps,
+        item: item,
+        onNew: () {
+          close();
+          unawaited(newSetAsked(context, caps));
+        },
       ),
-      child: Semantics(
+      anchor: (toggle, open) => Semantics(
         button: true,
         expanded: open,
-        label: 'Sets: choose which include ${widget.item.title}',
-        onTap: _flip,
+        label: 'Sets: choose which include ${item.title}',
+        onTap: toggle,
         child: ExcludeSemantics(
           child: InkWell(
-            focusNode: _trigger,
             customBorder: const StadiumBorder(),
             hoverColor: ws.hover,
             focusColor: ws.hover,
-            onTap: _flip,
+            onTap: toggle,
             child: Container(
               height: WsMetrics.sizeButton,
               padding: const .symmetric(horizontal: _inset),

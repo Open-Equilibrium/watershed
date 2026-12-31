@@ -7,9 +7,12 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::comment::COMMENTS;
+use crate::comparison::{Comparison, Content, Seen, Shown, ShownCell};
 use crate::database::{self, Named};
 use crate::dry_run::{Staged, Staging};
-use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, SORT, TABLES, TEXT, TITLE};
+use crate::model::{
+    self, APP, AREAS, BLOCK, BLOCKS, KIND, NAME, PAGES, SORT, TABLE, TABLES, TEXT, TITLE, VIEWS,
+};
 use crate::patch::{Holders, LOOKED_UP};
 use crate::revision::content_purged;
 use crate::row_move::moved_row;
@@ -40,6 +43,15 @@ pub struct ObjectChange {
     pub after: Option<String>,
     pub values_before: Vec<Range<usize>>,
     pub values_after: Vec<Range<usize>>,
+    pub place: ChangePlace,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChangePlace {
+    pub page: Option<PageId>,
+    pub block: Option<BlockId>,
+    pub row: Option<RowId>,
+    pub field: Option<FieldId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,15 +60,8 @@ pub struct ProposedChanges {
     pub follows: Vec<Changed>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct VersionMarks {
-    pub returning: Vec<BlockId>,
-    pub changing: Vec<BlockId>,
-    pub leaving: usize,
-}
-
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum Target {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Target {
     Block(String),
     Page(String),
     Row(String, String),
@@ -64,6 +69,27 @@ enum Target {
     Table(String),
     Area(String),
     Comment(String),
+    View(String, String),
+}
+
+impl Target {
+    pub(crate) fn place(&self) -> ChangePlace {
+        let mut place = ChangePlace::default();
+        let (block, row, field) = match self {
+            Self::Page(page) => {
+                place.page = Some(PageId::stored(page));
+                return place;
+            }
+            Self::Area(_) | Self::Comment(_) => return place,
+            Self::Block(block) | Self::Table(block) | Self::View(_, block) => (block, None, None),
+            Self::Row(table, row) => (table, Some(row), None),
+            Self::Field(table, field) => (table, None, Some(field)),
+        };
+        place.block = Some(BlockId::stored(block));
+        place.row = row.map(|row| RowId::stored(row));
+        place.field = field.map(|field| FieldId::stored(field));
+        place
+    }
 }
 
 fn key(prop: &Prop) -> String {
@@ -201,10 +227,22 @@ pub(crate) fn written_within(
     found
 }
 
-fn target(document: &Document, keys: &[String]) -> Option<Target> {
+fn shown_by(doc: &AutoCommit, view: &str) -> Option<String> {
+    let view = model::child(doc, &model::child(doc, &ROOT, VIEWS)?, view)?;
+    [TABLE, APP, BLOCK]
+        .iter()
+        .find_map(|key| model::string(doc, &view, key))
+}
+
+fn target(doc: &AutoCommit, document: &Document, keys: &[String]) -> Option<Target> {
     let at = |index: usize| keys.get(index).cloned();
     match (document, keys.first().map(String::as_str)) {
         (Document::Page(_), Some(BLOCKS)) => at(1).map(Target::Block),
+        (Document::Page(_), Some(VIEWS)) => {
+            let view = at(1)?;
+            let block = shown_by(doc, &view)?;
+            Some(Target::View(view, block))
+        }
         (Document::Area(_), Some(PAGES)) => at(1).map(Target::Page),
         (Document::App(app), _) => Some(Target::Block(app.to_string())),
         (Document::Code(code), _) => Some(Target::Block(code.to_string())),
@@ -223,14 +261,6 @@ fn target(document: &Document, keys: &[String]) -> Option<Target> {
         (Document::Workspace, Some(TABLES)) => at(1).map(Target::Table),
         (Document::Workspace, Some(AREAS)) => at(1).map(Target::Area),
         _ => None,
-    }
-}
-
-fn clip(text: String, ending: &str) -> String {
-    let text = text.trim();
-    match text.char_indices().nth(LIMIT) {
-        Some((cut, _)) => format!("{}…{ending}", &text[..cut]),
-        None => format!("{text}{ending}"),
     }
 }
 
@@ -294,58 +324,6 @@ fn block_kind(name: Option<&str>) -> &'static str {
     }
 }
 
-#[derive(PartialEq)]
-struct ShownCell {
-    field: FieldId,
-    cell: Cell,
-    text: String,
-}
-
-impl ShownCell {
-    fn since(&self, before: &[Self]) -> String {
-        let alike =
-            |was: &&Self| was.field == self.field && was.text == self.text && was.cell != self.cell;
-        match before.iter().find(alike) {
-            Some(was) => {
-                let note = self.cell.told_apart_from(&was.cell);
-                format!("{} ({note})", self.text).trim_start().to_owned()
-            }
-            None => self.text.clone(),
-        }
-    }
-}
-
-#[derive(PartialEq)]
-struct Shown {
-    kind: &'static str,
-    text: String,
-    ending: &'static str,
-    cells: Vec<ShownCell>,
-}
-
-impl Shown {
-    fn since(self, before: Option<&Self>) -> String {
-        let Some(before) = before else {
-            return self.text;
-        };
-        let text = if self.cells.is_empty() {
-            self.text
-        } else {
-            joined(self.cells.iter().map(|cell| cell.since(&before.cells)))
-        };
-        if text == before.text && self.ending == before.ending {
-            format!("{text} (changed)").trim_start().to_owned()
-        } else {
-            text
-        }
-    }
-}
-
-fn joined(texts: impl Iterator<Item = String>) -> String {
-    let shown: Vec<String> = texts.filter(|text| !text.is_empty()).collect();
-    shown.join(", ")
-}
-
 fn shown_row(
     doc: &AutoCommit,
     table: &str,
@@ -356,7 +334,7 @@ fn shown_row(
     let shown = cells.into_iter().filter_map(|(field, cell)| {
         let text = match (&cell, &field.link) {
             (Cell::Empty | Cell::Checkbox(false), _) => return None,
-            (Cell::Checkbox(true), _) => field.name,
+            (Cell::Checkbox(true), _) => String::new(),
             (Cell::Links(rows), Some(target)) => {
                 let titles: Vec<String> = rows
                     .iter()
@@ -368,6 +346,7 @@ fn shown_row(
         };
         Some(ShownCell {
             field: field.id,
+            name: field.name,
             cell,
             text,
         })
@@ -380,18 +359,22 @@ fn summary(
     target: &Target,
     name: &mut dyn FnMut(Named) -> String,
 ) -> Option<Shown> {
-    let mut cells = Vec::new();
     let mut ending = "";
+    let shown = |kind, content| {
+        Some(Shown {
+            kind,
+            content,
+            ending: "",
+        })
+    };
     let (kind, text) = match target {
         Target::Block(block) => {
             let obj = object(doc, &[BLOCKS, block])?;
             let kind = block_kind(model::string(doc, &obj, KIND).as_deref());
             let text = match kind {
-                "Text" => model::section(doc, block)?
-                    .iter()
-                    .map(crate::Paragraph::text)
-                    .collect::<Vec<_>>()
-                    .join(" / "),
+                "Text" => {
+                    return shown(kind, Content::Paragraphs(model::section(doc, block)?));
+                }
                 "Code" => model::code(doc, block)?.text,
                 "Math" => model::math(doc, block)?,
                 "Media" => model::media(doc, block)?.name,
@@ -414,8 +397,7 @@ fn summary(
             ("Page", model::string(doc, &obj, TITLE).unwrap_or_default())
         }
         Target::Row(table, row) => {
-            cells = shown_row(doc, table, row, name)?;
-            ("Row", joined(cells.iter().map(|cell| cell.text.clone())))
+            return shown("Row", Content::Cells(shown_row(doc, table, row, name)?));
         }
         Target::Field(table, field) => {
             object(doc, &[BLOCKS, table, "fields", field])?;
@@ -437,12 +419,23 @@ fn summary(
             }
             ("Comment", model::string(doc, &obj, TEXT)?)
         }
+        Target::View(view, block) => {
+            let view = object(doc, &[VIEWS, view])?;
+            let shows = |key| model::string(doc, &view, key).is_some();
+            if shows(TABLE) {
+                ("Table", name(Named::Table(&BlockId::stored(block))))
+            } else if shows(APP) {
+                ("App", model::string(doc, &view, TITLE).unwrap_or_default())
+            } else {
+                ("", String::new())
+            }
+        }
     };
+    let content = Content::Text(text);
     Some(Shown {
         kind,
-        text,
+        content,
         ending,
-        cells,
     })
 }
 
@@ -460,7 +453,7 @@ fn targets(
     let mut seen = HashSet::new();
     let found = written
         .iter()
-        .filter_map(|(path, _)| target(document, path));
+        .filter_map(|(path, _)| target(doc, document, path));
     let found = found.filter(|target| seen.insert(target.clone()));
     (deps, found.collect())
 }
@@ -472,6 +465,7 @@ fn in_shown_order(doc: &AutoCommit, mut found: Vec<Target>) -> Vec<Target> {
             Target::Field(table, field) => (1, vec![BLOCKS, table, "fields", field]),
             Target::Row(table, row) => (2, vec![BLOCKS, table, "rows", row]),
             Target::Block(block) => (0, vec![BLOCKS, block]),
+            Target::View(view, _) => (0, vec![VIEWS, view]),
             Target::Page(page) => (0, vec![PAGES, page]),
             Target::Area(area) => (0, vec![AREAS, area]),
             Target::Comment(comment) => (1, vec![COMMENTS, comment]),
@@ -503,41 +497,11 @@ fn named_by((table, field, row): &NameKey) -> Named<'_> {
     }
 }
 
-#[derive(Default)]
-struct Compared {
-    changes: Vec<(Option<Shown>, Option<Shown>)>,
-    position: HashMap<Target, usize>,
-}
-
 struct Step<'a> {
     document: &'a Document,
     hash: ChangeHash,
     deps: Vec<ChangeHash>,
     found: Vec<Target>,
-}
-
-fn shown(compared: Compared) -> Vec<ObjectChange> {
-    compared
-        .changes
-        .into_iter()
-        .filter(|(before, after)| before != after)
-        .map(|(before, after)| {
-            let shown = after.as_ref().or(before.as_ref());
-            ObjectChange {
-                kind: shown.map_or("Block", |shown| shown.kind).into(),
-                name: shown
-                    .map(|shown| shown.text.trim().chars().take(60).collect())
-                    .unwrap_or_default(),
-                after: after.map(|after| {
-                    let ending = after.ending;
-                    clip(after.since(before.as_ref()), ending)
-                }),
-                before: before.map(|before| clip(before.text, before.ending)),
-                values_before: Vec::new(),
-                values_after: Vec::new(),
-            }
-        })
-        .collect()
 }
 
 impl<S: Store> Workspace<S> {
@@ -581,7 +545,7 @@ impl<S: Store> Workspace<S> {
         step: &Step,
         ends: impl Fn(&Target) -> bool,
         titled: &HashSet<String>,
-        compared: &mut Compared,
+        compared: &mut Comparison,
     ) -> Result<(), Error> {
         let mut found = step.found.clone();
         found.retain(|target| ends(target) || !compared.position.contains_key(target));
@@ -613,19 +577,24 @@ impl<S: Store> Workspace<S> {
             if let Target::Page(page) = target
                 && let Some(title) = titles.get(page)
             {
-                shown.text.clone_from(title);
+                shown.content = Content::Text(title.clone());
             }
             Some(shown)
         };
         let mut new = Vec::new();
         for target in found {
-            let next = compared.changes.len();
+            let next = compared.seen.len();
             let at = *compared.position.entry(target.clone()).or_insert(next);
             if at == next {
-                compared.changes.push((None, None));
+                compared.seen.push(Seen {
+                    target: target.clone(),
+                    document: step.document.clone(),
+                    before: None,
+                    after: None,
+                });
             }
             if ends(&target) {
-                compared.changes[at].1 = summary(doc, &target);
+                compared.seen[at].after = summary(doc, &target);
             }
             if at == next {
                 new.push((at, target));
@@ -635,13 +604,17 @@ impl<S: Store> Workspace<S> {
             model::show_at(doc, &step.deps)?;
         }
         for (at, target) in new {
-            compared.changes[at].0 = summary(doc, &target);
+            compared.seen[at].before = summary(doc, &target);
         }
         doc.integrate();
         failed
     }
 
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
+        Ok(self.comparing(ids)?.told().0)
+    }
+
+    pub(crate) fn comparing(&mut self, ids: &[ActionId]) -> Result<Comparison, Error> {
         let mut actions = self.actions(ids)?;
         actions.retain(|action| !content_purged(action));
         let titled = self.titled(&actions)?;
@@ -671,7 +644,7 @@ impl<S: Store> Workspace<S> {
                 found,
             });
         }
-        let mut compared = Compared::default();
+        let mut compared = Comparison::default();
         for (at, step) in steps.iter().enumerate() {
             let Some(doc) = copies.get_mut(step.document) else {
                 continue;
@@ -679,7 +652,7 @@ impl<S: Store> Workspace<S> {
             let ends = |target: &Target| last.get(target) == Some(&at);
             self.compare(doc, step, ends, &titled, &mut compared)?;
         }
-        Ok(shown(compared))
+        Ok(compared)
     }
 
     pub fn proposed_changes(&mut self, proposal: &ProposalId) -> Result<ProposedChanges, Error> {
@@ -726,13 +699,24 @@ impl<S: Store> Workspace<S> {
         };
         let follows = self.dry_run(&steps, &mut after, |_, _, _, _| Ok(()), look)?;
         let mut names = HashMap::new();
-        let mut compared = Compared::default();
+        let mut compared = Comparison::default();
         for (document, target, after) in after {
             let before = self.shown_now(&document, &target, &mut names)?;
-            compared.changes.push((before, after));
+            compared.seen.push(Seen {
+                target,
+                document,
+                before,
+                after,
+            });
         }
         Ok(ProposedChanges {
-            changes: passages.unwrap_or_else(|| shown(compared)),
+            changes: passages.unwrap_or_else(|| {
+                let alone = compared
+                    .seen
+                    .iter()
+                    .filter(|seen| compared.told_alone(seen));
+                alone.filter_map(|seen| seen.whole(LIMIT)).collect()
+            }),
             follows,
         })
     }
@@ -772,7 +756,7 @@ impl<S: Store> Workspace<S> {
             self.doc(document).is_ok_and(|doc| {
                 written_paths(doc, hash)
                     .iter()
-                    .filter_map(|path| target(document, path))
+                    .filter_map(|path| target(doc, document, path))
                     .any(|target| match target {
                         Target::Block(id) | Target::Table(id) => id == block.as_str(),
                         Target::Row(table, _) | Target::Field(table, _) => table == block.as_str(),
@@ -833,66 +817,5 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(false)
-    }
-
-    pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {
-        let action = self.target(to)?;
-        let past = self.page_then(page, &action)?;
-        let documents = self.page_documents_at(page, past.as_deref())?;
-        let heads: std::collections::HashMap<Document, Vec<ChangeHash>> =
-            self.heads_at(&documents, &action)?.into_iter().collect();
-        let mut marks = VersionMarks::default();
-        for document in documents {
-            let Some(then) = heads.get(&document) else {
-                continue;
-            };
-            let doc = self.doc(&document)?;
-            if then
-                .iter()
-                .any(|hash| doc.get_change_meta_by_hash(hash).is_none())
-            {
-                continue;
-            }
-            match (&document, &past) {
-                (Document::Page(_), Some(past)) => {
-                    let untitled = &mut |_: Named| String::new();
-                    let live = |doc: &AutoCommit| -> Vec<String> {
-                        model::child(doc, &ROOT, BLOCKS)
-                            .map(|blocks| {
-                                doc.map_range(&blocks, ..)
-                                    .map(|item| item.key.to_string())
-                                    .filter(|key| object(doc, &[BLOCKS, key]).is_some())
-                                    .collect()
-                            })
-                            .unwrap_or_default()
-                    };
-                    let (was, now) = (live(past), live(doc));
-                    let known: HashSet<&String> = was.iter().collect();
-                    let kept: HashSet<&String> = now.iter().collect();
-                    for block in &was {
-                        let target = Target::Block(block.clone());
-                        if !kept.contains(block) {
-                            marks.returning.push(BlockId::stored(block));
-                        } else if summary(past, &target, untitled)
-                            != summary(doc, &target, untitled)
-                        {
-                            marks.changing.push(BlockId::stored(block));
-                        }
-                    }
-                    marks.leaving += now.iter().filter(|block| !known.contains(block)).count();
-                }
-                (Document::Table(table), _) => {
-                    let mut current = crate::root_map::heads(doc);
-                    let mut past = then.clone();
-                    current.sort();
-                    past.sort();
-                    if current != past {
-                        marks.changing.push(table.clone());
-                    }
-                }
-                _ => {}
-            }
-        }
-        Ok(marks)
     }
 }

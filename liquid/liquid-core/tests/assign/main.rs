@@ -277,9 +277,9 @@ fn a_row_given_to_another_thread_of_the_same_agent_reads_as_a_change() {
     let again = t.accepted("t2");
     assert_eq!(t.worker().unwrap().thread, "t2");
     let change = t.w.changes(&[again]).unwrap().remove(0);
-    let before = "CSV export breaks, In progress, Thread".to_owned();
-    assert_eq!(change.after, Some(format!("{before} (other thread)")));
-    assert_eq!(change.before, Some(before));
+    assert_eq!(change.name, "CSV export breaks");
+    assert_eq!(change.after.as_deref(), Some("Thread (other thread)"));
+    assert_eq!(change.before.as_deref(), Some("Thread"));
 }
 
 #[test]

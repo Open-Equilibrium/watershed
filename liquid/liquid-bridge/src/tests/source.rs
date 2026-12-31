@@ -162,8 +162,7 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
         space.source_path(file.clone()).unwrap().as_ref(),
         Some(&found)
     );
-    let version = space.versions(page).remove(0).after;
-    let preview = space.preview(page.clone(), version).unwrap();
+    let preview = space.version(page);
     assert!(preview.locate_source(file.clone(), found).is_err());
 
     space.rename_source(file.clone(), "Bank".into()).unwrap();

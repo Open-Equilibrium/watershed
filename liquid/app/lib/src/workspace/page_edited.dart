@@ -10,7 +10,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'follow.dart';
-import 'history_dialog.dart' show actorName, agentName, dayOf;
+import 'history_words.dart' show actorName, agentName, dayOf;
 import 'page_views.dart';
 import '../format.dart';
 import '../owns.dart';
@@ -114,17 +114,14 @@ class _PageEditedState() extends State<PageEdited> with Owns {
     if (mounted) widget.views.state.readFailed(error);
   }
 
-  final _menu = OverlayPortalController();
-  BridgeLastEdit? _first;
+  late final _first = own(ValueNotifier<BridgeLastEdit?>(null));
 
   Future<void> _details() async {
     try {
       final first = await widget.views.state.workspace.firstEdit(
         page: widget.views.page,
       );
-      if (!mounted) return;
-      _first = first;
-      _menu.show();
+      if (mounted) _first.value = first;
     } on Object catch (error) {
       _failed(error);
     }
@@ -167,30 +164,21 @@ class _PageEditedState() extends State<PageEdited> with Owns {
       ),
       .automation => (actorName(state, actor, widget.agents), ws.text),
     };
-    return AnchoredMenu(
-      controller: _menu,
+    return MenuButton<void>(
       width: 352,
-      height: 120,
-      onTapOutside: (_) => _menu.hide(),
-      menu: (_) => Menu(
-        width: 352,
-        entries: [
-          _line('Last edited', last),
-          _line('Created', _first),
-          const MenuDivider(),
-          MenuRow(
-            label: 'Page history',
-            onTap: () {
-              _menu.hide();
-              state.pageHistory.value = widget.views.page;
-            },
-          ),
-        ],
-      ),
-      child: Semantics(
+      listenable: _first,
+      onOpen: () => unawaited(_details()),
+      onSelected: (_) => state.showHistory(widget.views.page),
+      entries: (choose) => [
+        _line('Last edited', last),
+        _line('Created', _first.value),
+        const MenuDivider(),
+        MenuRow(label: 'Page history', onTap: () => choose(null)),
+      ],
+      trigger: (open) => Semantics(
         button: true,
         child: InkWell(
-          onTap: () => unawaited(_details()),
+          onTap: open,
           child: Text.rich(
             key: const Key('page edited'),
             TextSpan(

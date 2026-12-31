@@ -12,7 +12,7 @@ use crate::api::chart::BridgeChartSetup;
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
 };
-use crate::api::history::{BridgeEntry, BridgeEntryQuery, BridgeVersion};
+use crate::api::history::{BridgeEntry, BridgeEntryQuery};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{
     BridgeAnswer, BridgeApplied, BridgeChange, BridgeMutation, BridgePage, BridgeQuery,
@@ -130,17 +130,14 @@ impl Space {
         self.find(query!(Pages, area = &self.area)).pages
     }
 
-    pub(super) fn versions(&self, page: &str) -> Vec<BridgeVersion> {
-        let reader = self.versions_reader(page.into()).unwrap();
-        let mut versions = Vec::new();
-        loop {
-            let part = reader.read().unwrap();
-            assert_eq!((part.at as usize, part.removed), (versions.len(), 0));
-            versions.extend(part.versions);
-            if !part.more {
-                return versions;
-            }
-        }
+    pub(super) fn version(&self, page: &str) -> LiquidWorkspace {
+        let of_page = BridgeEntryQuery {
+            page: Some(page.into()),
+            ..every_entry()
+        };
+        let newest = self.entries(of_page).remove(0).actions.remove(0);
+        let version = self.preview(page.into(), newest, Some(Vec::new()));
+        version.unwrap().unwrap().workspace
     }
 
     pub(super) fn views(&self) -> Vec<BridgeView> {
@@ -302,6 +299,7 @@ pub(super) fn every_entry() -> BridgeEntryQuery {
     BridgeEntryQuery {
         page: None,
         automation: None,
+        mine: false,
         origin: None,
         before: None,
         block: None,

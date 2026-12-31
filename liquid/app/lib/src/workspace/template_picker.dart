@@ -7,6 +7,7 @@ import '../agent/session_menus.dart';
 import '../controls.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
+import '../search_menu.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automation_tokens.dart';
@@ -173,13 +174,12 @@ class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
         ])
           keys: () => _menuOf(chosen?.id).currentState?.openBelow(),
       },
-      child: TextField(
-        key: const Key('template search'),
+      child: SearchField(
+        field: const Key('template search'),
+        hint: 'Find a template',
         focusNode: initialFocus,
         onChanged: (text) => setState(() => _query = text),
         onSubmitted: (_) => chosen == null ? null : _use(chosen),
-        style: uiStyle(ws.text),
-        decoration: searchDecoration(ws, 'Find a template'),
       ),
     ),
   );

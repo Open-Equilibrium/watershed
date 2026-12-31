@@ -40,28 +40,12 @@ class const TablePage({
 
 typedef _Shown = ({String area, String page, String pageTitle, String title});
 
-class _TablePageState()
-    extends State<TablePage>
-    with Owns, NamedState<TablePage> {
+class _TablePageState() extends State<TablePage> with Owns {
   late var _views = PageViews(widget.state, '');
   BridgeView? _opened;
   StreamSubscription<BridgeChange>? _parent;
   var _titleHovered = false;
-  @override
-  WorkspaceState get nameOwner => widget.state;
-
-  @override
-  String get nameLabel => 'Table name';
-
-  @override
-  String get storedName => _table?.name ?? '';
-
-  @override
-  Future<void> rename(String name) => widget.state.apply(
-    mutation(.renameDatabase, block: widget.table, text: name),
-  );
-
-  late final _nameHint = own(ValueNotifier(false));
+  late final _nameFocus = own(FocusNode(debugLabel: 'Table name'));
 
   List<_Shown> _shown = const [];
   String? _pageTemplate;
@@ -73,7 +57,6 @@ class _TablePageState()
   void initState() {
     super.initState();
     listen(widget.state.tables, _tablesChanged);
-    nameFocus.addListener(() => _nameHint.value = nameFocus.hasFocus);
     own(
       follow(
         widget.state.workspace,
@@ -84,7 +67,6 @@ class _TablePageState()
 
   void _tablesChanged() {
     if (!mounted) return;
-    showName();
     unawaited(_readShown());
     setState(() {});
   }
@@ -131,7 +113,7 @@ class _TablePageState()
         _pageTemplate = database.database?.pageTemplate;
       });
     } on Object catch (error) {
-      if (mounted) widget.state.readFailed(error);
+      if (mounted && read == _reads) widget.state.readFailed(error);
     }
   }
 
@@ -214,10 +196,24 @@ class _TablePageState()
                 child: Column(
                   crossAxisAlignment: .start,
                   children: [
-                    nameField('table page name'),
-                    ValueListenableBuilder(
-                      valueListenable: _nameHint,
-                      builder: (context, shown, _) => shown && _shown.isNotEmpty
+                    NameField(
+                      field: const Key('table page name'),
+                      owner: widget.state,
+                      stored: table.name,
+                      rename: (name) => widget.state.apply(
+                        mutation(
+                          .renameDatabase,
+                          block: widget.table,
+                          text: name,
+                        ),
+                      ),
+                      focusNode: _nameFocus,
+                      style: Theme.of(context).textTheme.displaySmall,
+                    ),
+                    ListenableBuilder(
+                      listenable: _nameFocus,
+                      builder: (context, _) =>
+                          _nameFocus.hasFocus && _shown.isNotEmpty
                           ? Padding(
                               padding: const .only(top: WsMetrics.space2),
                               child: Text(

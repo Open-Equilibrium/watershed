@@ -313,7 +313,7 @@ void main() {
     expect(git.calls, contains('issue 7 state Closed'));
 
     await tap(tester, find.byTooltip('Edit title'));
-    await tester.enterText(keyed('issue title'), 'Crash at start');
+    await tester.enterText(keyed('Issue title'), 'Crash at start');
     await tap(tester, find.text('Save'));
     expect(git.calls, contains('issue 7 update title=Crash at start'));
 
@@ -686,7 +686,7 @@ void main() {
     await tester.tap(find.textContaining('omment').last);
     await tester.pump();
     await tap(tester, find.byTooltip('Edit title'));
-    await tester.enterText(find.byKey(const Key('issue title')), 'Crash');
+    await tester.enterText(keyed('Issue title'), 'Crash');
     await tester.tap(find.text('Save'));
     await tester.pump();
     posting.complete();
@@ -787,13 +787,16 @@ void main() {
       'editor', (tester) async {
     final git = await openCrash(tester);
     await tap(tester, find.byTooltip('Edit title'));
-    await tester.enterText(find.byKey(const Key('issue title')), 'New title');
+    await tester.enterText(find.byKey(const Key('Issue title')), 'New title');
     git.failures['updateIssue'] = StateError('offline');
     await tap(tester, find.text('Save'));
     expectOne(find.text('New title'));
     await tap(tester, find.text('Cancel'));
     await tap(tester, find.text('Edit description'));
-    await tester.enterText(find.byKey(const Key('issue body')), 'New words.');
+    await tester.enterText(
+      find.byKey(const Key('Issue description')),
+      'New words.',
+    );
     git.failures['updateIssue'] = StateError('offline');
     await tap(tester, find.text('Save'));
     expectOne(find.text('New words.'));
@@ -862,5 +865,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(git.calls.last, 'issues closed all');
+  });
+
+  testWidgets('a refused description is named in the notice when the issue '
+      'is closed by then', (tester) async {
+    final git = await openCrash(tester);
+    await tap(tester, find.text('Edit description'));
+    await tester.enterText(
+      find.byKey(const Key('Issue description')),
+      'New words.',
+    );
+    final saving = git.gates['updateIssue'] = Completer<void>();
+    git.failures['updateIssue'] = StateError('offline');
+    await tap(tester, find.text('Save'));
+    await tap(tester, find.byTooltip('Back to the list'));
+    saving.complete();
+    await tester.pumpAndSettle();
+    expect(
+      state.notices.value.map((notice) => notice.text),
+      contains(contains('New words.')),
+    );
   });
 }

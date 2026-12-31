@@ -179,7 +179,6 @@ class _MathBlockState() extends TextBlockState<MathBlock> {
                         style: mono,
                         decoration: .collapsed(
                           hintText: r'LaTeX, as \frac{a}{b}',
-                          hintStyle: mono.copyWith(color: ws.textFaint),
                         ),
                       ),
                     ),

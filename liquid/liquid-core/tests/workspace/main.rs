@@ -3,6 +3,7 @@ mod comments;
 mod conversations;
 mod embeds;
 mod history;
+mod history_window;
 mod joined;
 mod joined_changes;
 mod joined_copies;

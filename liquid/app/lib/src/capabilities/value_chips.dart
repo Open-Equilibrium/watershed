@@ -5,7 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../menu.dart';
+import '../workspace/choice_anchor.dart';
 import '../rust/api/capabilities.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -14,6 +14,7 @@ import '../workspace/formula_text.dart' show chipMark;
 import '../workspace/paste.dart' show writeClipboard;
 import 'sync_report.dart' show listed;
 import 'value_slots.dart';
+import '../after_build.dart';
 import '../owns.dart';
 
 String _replaceSlots(String text, String by) {
@@ -218,29 +219,13 @@ class const ValueChip({
   State<ValueChip> createState() => ValueChipState();
 }
 
-class ValueChipState() extends State<ValueChip> with Owns {
-  final _popup = OverlayPortalController();
+class ValueChipState() extends State<ValueChip> {
+  final _popup = GlobalKey<QueryAnchorState>();
   final _tooltip = GlobalKey<TooltipState>();
-  late final _copy = own(FocusNode(debugLabel: 'Copy command'));
-  FocusNode? _back;
 
-  void open() {
-    if (!widget.status.opens) {
-      _tooltip.currentState?.ensureTooltipVisible();
-      return;
-    }
-    _back = FocusManager.instance.primaryFocus;
-    setState(_popup.show);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _copy.requestFocus();
-    });
-  }
-
-  void _close() {
-    if (!_popup.isShowing) return;
-    setState(_popup.hide);
-    _back?.requestFocus();
-  }
+  void open() => widget.status.opens
+      ? _popup.currentState?.open()
+      : _tooltip.currentState?.ensureTooltipVisible();
 
   @override
   Widget build(BuildContext context) {
@@ -286,23 +271,19 @@ class ValueChipState() extends State<ValueChip> with Owns {
         ),
       );
     }
-    return AnchoredMenu(
-      controller: _popup,
-      onTapOutside: (_) => _close(),
-      menu: (context) => CallbackShortcuts(
-        bindings: {const SingleActivator(.escape): _close},
-        child: NotSetPopup(
-          keyName: widget.slot.key,
-          lacking: notSet ? null : listed(unset),
-          command: setCommand(
-            widget.server,
-            widget.slot.section,
-            widget.slot.key,
-          ),
-          copyFocus: _copy,
+    return QueryAnchor(
+      key: _popup,
+      height: null,
+      menu: (_) => NotSetPopup(
+        keyName: widget.slot.key,
+        lacking: notSet ? null : listed(unset),
+        command: setCommand(
+          widget.server,
+          widget.slot.section,
+          widget.slot.key,
         ),
       ),
-      child: Semantics(
+      anchor: (toggle, _) => Semantics(
         container: true,
         button: true,
         label: semantics,
@@ -310,7 +291,7 @@ class ValueChipState() extends State<ValueChip> with Owns {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             key: Key('value chip ${widget.slot.key}'),
-            onTap: open,
+            onTap: toggle,
             child: ExcludeSemantics(
               child: notSet ? chip : Tooltip(message: tooltip, child: chip),
             ),
@@ -327,11 +308,24 @@ class const NotSetPopup({
   required final String command,
   final String? lacking,
   final bool set = false,
-  final FocusNode? copyFocus,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
+  @override
+  State<NotSetPopup> createState() => _NotSetPopupState();
+}
+
+class _NotSetPopupState() extends State<NotSetPopup> with Owns {
+  late final _button = own(FocusNode(debugLabel: 'Copy command'));
+
+  @override
+  void initState() {
+    super.initState();
+    afterBuild(_button.requestFocus);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final NotSetPopup(:keyName, :command, :lacking, :set) = widget;
     final title = set
         ? 'Change $keyName'
         : '$keyName has no value on ${lacking ?? 'any agent host'}';
@@ -401,7 +395,7 @@ class const NotSetPopup({
                   GhostButton(
                     key: const Key('copy command'),
                     label: 'Copy',
-                    focusNode: copyFocus,
+                    focusNode: _button,
                     onPressed: () => unawaited(_copy(context)),
                   ),
                 ],
@@ -416,7 +410,7 @@ class const NotSetPopup({
   Future<void> _copy(BuildContext context) async {
     final view = View.of(context);
     final direction = Directionality.of(context);
-    await writeClipboard(command);
+    await writeClipboard(widget.command);
     await SemanticsService.sendAnnouncement(view, 'Command copied', direction);
   }
 }

@@ -185,9 +185,10 @@ extension _TableBlockTitle on _TableBlockState {
             ),
             const SizedBox(width: WsMetrics.space3),
             Expanded(
-              child: BlockTitleField(
-                controller: name.controller,
-                focusNode: nameFocus,
+              child: ViewTitle(
+                views: widget.views,
+                view: widget.view,
+                focusNode: _titleFocus,
                 selectAllOnFocus: false,
               ),
             ),

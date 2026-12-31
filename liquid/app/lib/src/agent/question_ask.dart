@@ -14,7 +14,6 @@ import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../text.dart';
 import '../theme/icons.dart';
-import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_ask.dart';
 import 'ask_choice.dart';
@@ -355,7 +354,6 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
                     ? 'Type your answer'
                     : 'Type your own answer, or leave this blank to use the '
                           'selected option',
-                hintStyle: TextStyle(color: context.ws.textFaint),
               ),
             ),
           ),

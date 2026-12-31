@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../finishing.dart';
 import '../rust/api/source.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -26,6 +27,7 @@ class const RepositoryTabStrip({
   required final ValueChanged<BridgeSourceTab> onDelete,
   required final void Function(String moved, String? after) onMove,
   required final ValueChanged<BridgeSourceTab> onAddView,
+  required final Finishing finishing,
 }) extends StatefulWidget {
   @override
   State<RepositoryTabStrip> createState() => _RepositoryTabStripState();
@@ -37,7 +39,7 @@ class _RepositoryTabStripState()
   Future<List<ViewCopies>>? _copies;
 
   @override
-  String get focusLabel => 'View tab name';
+  Finishing get finishing => widget.finishing;
 
   @override
   void rename(String id, String name) {
@@ -72,7 +74,12 @@ class _RepositoryTabStripState()
             ),
           ),
           child: editing
-              ? nameEditor(const Key('view name'), TextStyle(color: ws.text))
+              ? nameEditor(
+                  const Key('view name'),
+                  tab.id,
+                  tab.name,
+                  TextStyle(color: ws.text),
+                )
               : Text(
                   drifted ? '${tab.name} *' : tab.name,
                   style: TextStyle(
@@ -128,7 +135,7 @@ class _RepositoryTabStripState()
           close,
           LucideIcons.pencil,
           'Rename',
-          () => startRename(tab.id, tab.name),
+          () => startRename(tab.id),
         ),
         if (widget.onCopyLink case final copy?)
           queryChoice(close, LucideIcons.link, 'Copy link', () => copy(tab)),

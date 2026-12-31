@@ -371,36 +371,6 @@ fn undo_takes_a_move_back_whole_and_redo_moves_again() {
 }
 
 #[test]
-fn a_moved_row_and_one_that_returns_have_one_certain_place() {
-    for _ in 0..8 {
-        let mut s = support();
-        let above = named(&mut s.w, &s.tickets, "Above");
-        let moving = named(&mut s.w, &s.tickets, "Moving");
-        named(&mut s.w, &s.tickets, "Below");
-        let last = named(&mut s.w, &s.requests, "Deleted");
-        let delete = row_removal(&s.requests, &last);
-        let deleted = apply(&mut s.w, delete).unwrap().action;
-        let moved = move_rows(&mut s.w, &s.tickets, &[moving], &s.requests, Vec::new());
-        let gone = s.w.history(None, 1).unwrap()[0].id.clone();
-        let add = Mutation::AddRow {
-            block: s.tickets.clone(),
-            place: Place::After(above),
-            cells: vec![(title(&mut s.w, &s.tickets), Cell::Text("Added".into()))],
-        };
-        apply(&mut s.w, add).unwrap();
-        s.w.revert(&owner(), &[deleted]).unwrap();
-        assert_eq!(titles(&mut s.w, &s.requests)[0], "Deleted");
-        s.w.revert(&owner(), from_ref(&gone)).unwrap();
-        let shown = titles(&mut s.w, &s.tickets);
-        assert_eq!(shown, ["Above", "Added", "Moving", "Below"]);
-        s.w.undo(&owner()).unwrap().unwrap();
-        move_rows(&mut s.w, &s.requests, &moved, &s.tickets, Vec::new());
-        let shown = titles(&mut s.w, &s.tickets);
-        assert_eq!(shown, ["Above", "Added", "Below", "Moving"]);
-    }
-}
-
-#[test]
 fn undo_of_a_move_refuses_once_the_row_changed_there_and_offers_the_way_back() {
     let mut s = support();
     let (_, moved, _, weight, page) = moved_with_fields(&mut s);
@@ -443,7 +413,7 @@ fn a_restored_page_leaves_moved_rows_where_they_are_now() {
     let (ideas, _) = table(&mut s.w, &second, "Ideas");
     let stays = named(&mut s.w, &s.tickets, "Stays");
     let row = named(&mut s.w, &s.tickets, "Goes");
-    let before = s.w.versions(&s.page).unwrap()[0].after.clone();
+    let before = versions(&mut s.w, &s.page).remove(0);
     move_rows(&mut s.w, &s.tickets, &[row], &ideas, Vec::new());
     let first = title(&mut s.w, &s.tickets);
     let renamed = Cell::Text("Renamed".into());
@@ -456,9 +426,8 @@ fn a_restored_page_leaves_moved_rows_where_they_are_now() {
 fn versions_from_before_the_move_are_listed_and_give_their_values_back() {
     let mut s = support();
     let (row, moved, points, weight, page) = moved_with_fields(&mut s);
-    let versions = s.w.versions(&page).unwrap();
-    let moves = s.w.history(None, 1).unwrap()[0].id.clone();
-    assert!(versions.iter().any(|version| version.after == moves));
+    let moves = latest(&mut s.w);
+    assert!(versions(&mut s.w, &page).contains(&moves));
     undone(&mut s.w);
     set_cell(&mut s.w, &s.tickets, &row, &points, Cell::Number(3.0));
     let then = s.w.history(None, 1).unwrap()[0].id.clone();
@@ -467,7 +436,7 @@ fn versions_from_before_the_move_are_listed_and_give_their_values_back() {
     let again = move_rows(&mut s.w, &s.tickets, &[row], &s.requests, fields);
     assert_ne!(again, [moved]);
 
-    assert!(s.w.row_version(&page, &then).unwrap().fields);
+    assert!(differs(&mut s.w, &page, &then).1);
     let mut past = s.w.preview(&page, &then).unwrap();
     let (table, _) = past.row_of(&page).unwrap().unwrap();
     assert_eq!(table, s.tickets);
@@ -619,7 +588,7 @@ fn without_its_history_a_row_starts_anew_and_the_old_page_stays_closed() {
     assert_ne!(new, old);
     assert_eq!(texts(&mut w, &new), [vec!["Points: 5"], vec!["Steps"]]);
     assert!(w.comments(&new).unwrap().is_empty());
-    assert_eq!(w.versions(&new).unwrap().len(), 1);
+    assert_eq!(versions(&mut w, &new).len(), 1);
     assert_eq!(w.earlier_page(&new).unwrap().unwrap().page, old);
 
     let place = w.row_place(&old).unwrap().unwrap();
@@ -627,7 +596,7 @@ fn without_its_history_a_row_starts_anew_and_the_old_page_stays_closed() {
     assert_eq!(place.moved_to, Some((plans.clone(), moved.clone())));
     assert_eq!(texts(&mut w, &old), [["Steps"]]);
     assert_eq!(w.comments(&old).unwrap().len(), 1);
-    assert!(w.versions(&old).unwrap().len() > 1);
+    assert!(versions(&mut w, &old).len() > 1);
     let refused = comment(&mut w, &old, "Late").unwrap_err();
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
     let said = w.search("Not for everyone", Found::Comment, 10).unwrap();

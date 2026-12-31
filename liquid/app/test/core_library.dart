@@ -473,17 +473,6 @@ class _Api(
   );
 
   @override
-  BridgeReader crateApiReplicaLiquidWorkspaceVersionsReader({
-    required LiquidWorkspace that,
-    required String page,
-  }) => _core._reader(
-    that,
-    super.crateApiReplicaLiquidWorkspaceVersionsReader(that: that, page: page),
-    name: 'versions',
-    args: {'page': page},
-  );
-
-  @override
   Stream<BridgeListed> crateApiReplicaLiquidWorkspaceListedFiles({
     required LiquidWorkspace that,
     required String area,

@@ -27,7 +27,6 @@ import 'condition_editor.dart';
 import 'automation_role.dart';
 import 'automation_tokens.dart';
 import 'automations.dart';
-import 'explorer.dart' show untitled;
 import 'fill_dialogs.dart';
 import 'fill_trial.dart';
 import 'follow.dart';
@@ -43,6 +42,7 @@ import 'table_cells.dart' show typedText;
 import 'assign_choices.dart';
 import 'row_agents.dart';
 import 'same_content.dart';
+import 'stored_name.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'template_parts.dart' show missingText;
 import 'task_field.dart';
@@ -82,8 +82,6 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   final _hostChoices = <String, HostChoices>{};
   final _choicesRead = <String>{};
   late final _role = own(AutomationRole(_state)..addListener(_roleRead));
-  var _name = TextEditingController();
-  String _named = '';
   BridgeTriggerKind? _kind;
   String? _table;
   String? _field;
@@ -131,12 +129,6 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     _sync();
   }
 
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
   bool _seen = false;
 
   void _roleRead() => setState(() {});
@@ -152,7 +144,6 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     if (automation == null) return;
     _seen = true;
     _role.follow(automation);
-    _showName();
     _showTrigger();
     for (final table in {
       ?_table,
@@ -160,13 +151,6 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     }) {
       _need(table);
     }
-  }
-
-  void _showName() {
-    final name = _setup.name;
-    if (_name.text != _named || name == _named) return;
-    _named = name;
-    writeText(_name, TextEditingValue(text: name));
   }
 
   void _showTrigger() {
@@ -221,9 +205,8 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   void _mutate(BridgeMutation change) => _state.apply(change).ignore();
 
   Future<void> _write(
-    BridgeAutomationSetup Function(BridgeAutomationSetup now) change, {
-    VoidCallback? refused,
-  }) {
+    BridgeAutomationSetup Function(BridgeAutomationSetup now) change,
+  ) {
     final (state, automation) = (_state, widget.automation);
     final saved = _pending.edit(
       change,
@@ -238,39 +221,16 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
             shouldReport: unreported,
           ),
     );
-    final stored = saved.then(
-      (_) => true,
-      onError: (Object _) {
-        refused?.call();
-        return false;
-      },
-    );
+    final stored = saved.then((_) => true, onError: (Object _) => false);
     _saves.add(stored);
     unawaited(
       stored.whenComplete(() {
         _saves.remove(stored);
-        if (mounted) _update(_showTrigger);
+        _update(_showTrigger);
       }),
     );
     _update(() {});
     return saved;
-  }
-
-  void _rename(String name) {
-    if (name == _named) return _showName();
-    _named = name;
-    _write(
-      (now) => _with(now, name: name),
-      refused: () {
-        if (!mounted) return;
-        _named = _setup.name;
-        if (_name.text != name) return;
-        _name = adoptController(
-          _name,
-          create: (_) => TextEditingController(text: _setup.name),
-        );
-      },
-    );
   }
 
   List<Choice> _actions(BridgeAutomationSetup setup) {
@@ -373,19 +333,12 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                 const SizedBox(width: WsMetrics.space2),
               ],
               Expanded(
-                child: Focus(
-                  onFocusChange: (focused) {
-                    if (!focused) _rename(_name.text);
-                  },
-                  child: TextField(
-                    key: const Key('automation name'),
-                    controller: _name,
-                    onSubmitted: _rename,
-                    decoration: .collapsed(
-                      hintText: untitled,
-                      hintStyle: TextStyle(color: ws.textFaint),
-                    ),
-                  ),
+                child: NameField(
+                  field: const Key('automation name'),
+                  owner: _state,
+                  stored: setup.name,
+                  live: false,
+                  rename: (name) => _write((now) => _with(now, name: name)),
                 ),
               ),
             ],

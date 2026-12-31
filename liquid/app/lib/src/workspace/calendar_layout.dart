@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../after_build.dart';
@@ -346,39 +345,33 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
 
     return AnchoredMenu(
       width: _listWidth,
-      onTapOutside: (_) => close(),
-      menu: (_) => CallbackShortcuts(
-        bindings: {const SingleActivator(LogicalKeyboardKey.escape): leave},
-        child: IgnorePointer(
-          ignoring: _dragged != null,
-          child: Opacity(
-            opacity: _dragged == null ? 1 : 0,
-            child: Menu(
-              key: const Key('day list'),
-              width: _listWidth,
-              keys: add != null,
-              tall: true,
-              entries: [
-                MenuHeading(title),
-                for (final row in rows)
-                  if (add == null)
-                    MenuWidget(_chip(row, listed: true))
-                  else
-                    MenuRow.custom(
-                      onTap: () {
-                        close();
-                        showRow(rowKey(row));
-                      },
-                      child: _chip(row, listed: true, inMenu: true),
-                    ),
-                if (add != null)
-                  MenuRow(
-                    label: 'Add a row',
-                    icon: LucideIcons.plus,
-                    onTap: add,
+      onClose: leave,
+      onLeave: close,
+      menu: (_) => IgnorePointer(
+        ignoring: _dragged != null,
+        child: Opacity(
+          opacity: _dragged == null ? 1 : 0,
+          child: Menu(
+            key: const Key('day list'),
+            width: _listWidth,
+            keys: add != null,
+            tall: true,
+            entries: [
+              MenuHeading(title),
+              for (final row in rows)
+                if (add == null)
+                  MenuWidget(_chip(row, listed: true))
+                else
+                  MenuRow.custom(
+                    onTap: () {
+                      close();
+                      showRow(rowKey(row));
+                    },
+                    child: _chip(row, listed: true, inMenu: true),
                   ),
-              ],
-            ),
+              if (add != null)
+                MenuRow(label: 'Add a row', icon: LucideIcons.plus, onTap: add),
+            ],
           ),
         ),
       ),
@@ -547,7 +540,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     return AnchoredMenu(
       key: ValueKey('entry $day'),
       width: _listWidth,
-      onTapOutside: offered.isEmpty ? (_) => close() : null,
+      onClose: offered.isEmpty ? close : null,
       menu: (_) => FloatingPanel(
         width: _listWidth,
         padding: const .all(WsMetrics.space2),

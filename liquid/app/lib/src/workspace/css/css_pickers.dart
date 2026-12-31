@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../../controls.dart';
 import '../../format.dart';
 import '../../menu.dart';
-import '../../shortcuts/keymap.dart';
 import '../../text.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
@@ -145,11 +144,9 @@ class _CssPickerState() extends State<CssPicker> with Owns {
   Widget build(BuildContext context) => AnchoredMenu(
     controller: _shown,
     height: _height,
-    onTapOutside: (_) => _shown.hide(),
-    menu: (context) => CallbackShortcuts(
-      bindings: {const Keys(.escape).activator: _close},
-      child: _menu(context),
-    ),
+    onClose: _close,
+    onLeave: _shown.hide,
+    menu: _menu,
     child: widget.child,
   );
 }

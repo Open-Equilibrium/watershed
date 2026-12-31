@@ -1548,14 +1548,13 @@ impl Model {
             return;
         };
         let owned = self.known.owned.values().flatten();
-        let versions = self.w.versions(&page).unwrap();
+        let versions = versions(&mut self.w, &page);
         let on = Key::View(page.to_string(), view.to_string());
         let there = |after: &ActionId| lives(&self.acts[self.position(after)].state, &on);
-        let version = versions.iter().find(|version| there(&version.after));
-        let Some(version) = version.filter(|_| owned.clone().all(|owned| *owned != table)) else {
+        let version = versions.into_iter().find(there);
+        let Some(after) = version.filter(|_| owned.clone().all(|owned| *owned != table)) else {
             return;
         };
-        let after = version.after.clone();
         let block = BlockId::parse(&table).unwrap();
         let delete = Mutation::DeleteTable { block };
         let deleted = self.act("delete table", &owner(), delete).action;
@@ -2330,18 +2329,9 @@ impl Model {
         let Some(page) = self.dice.pick(&pages) else {
             return;
         };
-        let versions = self.w.versions(&page).unwrap();
-        let mut walk = self.w.walk_versions(&page).unwrap();
-        let mut stepped = Vec::new();
-        while !walk.ended() {
-            stepped.extend(self.w.next_versions(&mut walk, 3).unwrap());
-        }
-        assert_eq!(stepped, versions, "the versions of {page} in steps");
-        for version in &versions {
-            self.w.version_marks(&page, &version.after).unwrap();
-        }
+        let versions = versions(&mut self.w, &page);
         if let Some(version) = self.dice.pick(&versions) {
-            self.restore_to(&page, &version.after);
+            self.restore_to(&page, &version);
         }
     }
 
@@ -2654,7 +2644,7 @@ impl Model {
             text.push_str(&format!("{:?}", self.w.changes(ids).unwrap()));
         }
         for page in self.any_pages() {
-            text.push_str(&format!("{:?}", self.w.versions(&page).unwrap()));
+            text.push_str(&format!("{:?}", versions(&mut self.w, &page)));
         }
         text.push_str(&format!("{:?}", self.w.entries(&newest(10_000)).unwrap()));
         for token in &self.dead {

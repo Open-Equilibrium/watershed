@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../dialog_form.dart';
 import '../owned_subtree.dart';
-import '../pasted_keys/key_pastes.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
 import '../text.dart' show OwnsText;
@@ -153,22 +153,11 @@ class _CommitDialogState() extends State<_CommitDialog> with OwnsText {
               ],
             ),
           ),
-          Text(
-            'Commit message (optional)',
-            style: compactStyle(ws.text, WsMetrics.fwMedium),
-          ),
-          WithoutKeys(
-            builder: (keys) => TextField(
-              controller: input,
-              minLines: 1,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                isDense: true,
-                hintText: 'Leave empty to auto-generate',
-              ),
-              inputFormatters: [keys],
-              contextMenuBuilder: keys.menu,
-            ),
+          DialogField(
+            label: 'Commit message (optional)',
+            controller: input,
+            maxLines: 4,
+            placeholder: 'Leave empty to auto-generate',
           ),
         ],
       );

@@ -260,6 +260,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
         page: page,
         limit: limit,
         agents: false,
+        mine: false,
         toReview: false,
       ),
     ),

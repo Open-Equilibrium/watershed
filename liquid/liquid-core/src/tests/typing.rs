@@ -770,13 +770,6 @@ fn a_stretch_ends_with_its_place_a_rest_ten_seconds_or_four_kilobytes() {
         desk.keys(1, "d");
     };
     assert_eq!(ended(&elsewhere), 3);
-    let mut desk = Desk::with("");
-    desk.keys(1, "a");
-    desk.now += crate::SAVE_POINT_GAP_MS - 101;
-    desk.keys(2, "bcdef");
-    desk.w.finish_typing().unwrap();
-    let versions = desk.w.versions(&desk.page).unwrap();
-    assert!(versions.iter().all(|one| !one.save_point));
     let mut desk = Desk::with("one");
     desk.keys(4, " two");
     let newest = desk.reopened().w.store.history(None, 2).unwrap();

@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../dialog_form.dart';
 import '../menu.dart';
+import '../owns.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../agent/side_row.dart';
+import 'choice_anchor.dart';
 import 'menu_field.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
@@ -187,50 +189,12 @@ class const _Current({
   State<_Current> createState() => _CurrentState();
 }
 
-class _CurrentState() extends State<_Current> with NamedState<_Current> {
-  final _menu = OverlayPortalController();
+class _CurrentState() extends State<_Current> with Owns {
+  late final _focus = own(FocusNode(debugLabel: 'Workspace name'));
 
-  @override
-  WorkspaceState? get nameOwner => widget.state;
-
-  @override
-  String get nameLabel => 'Workspace name';
-
-  @override
-  String get storedName => (widget.state?.named.value ?? widget.named).name;
-
-  @override
-  Future<void> rename(String name) async => widget.state?.renameWorkspace(name);
-
-  @override
-  void didUpdateWidget(_Current old) {
-    super.didUpdateWidget(old);
-    final unedited =
-        !nameFocus.hasFocus || name.controller.text == old.named.name;
-    if (widget.named.name != old.named.name && unedited) {
-      name.show(widget.named.name);
-      if (nameFocus.hasFocus) _selectAll();
-    }
-  }
-
-  void _open() {
-    if (!mounted) return;
-    setState(_menu.show);
-    nameFocus.requestFocus();
-    _selectAll();
-  }
-
-  void _selectAll() {
-    final text = name.controller;
-    text.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: text.text.length,
-    );
-  }
-
-  void _close() {
-    name.write();
-    if (mounted && _menu.isShowing) setState(_menu.hide);
+  void _open(VoidCallback open) {
+    open();
+    _focus.requestFocus();
   }
 
   void _icon(String icon) => widget.state?.setWorkspaceIcon(icon).ignore();
@@ -239,12 +203,9 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final named = widget.named;
-    return AnchoredMenu(
-      opener: true,
-      controller: _menu,
+    return QueryAnchor(
       height: 220,
-      onTapOutside: (_) => _close(),
-      menu: (_) => FloatingPanel(
+      menu: (close) => FloatingPanel(
         key: const Key('workspace menu'),
         width: 216,
         padding: const .all(WsMetrics.space3),
@@ -257,16 +218,16 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
               ws,
               height: 30,
               padding: const .symmetric(horizontal: WsMetrics.space2),
-              child: TextField(
-                key: const Key('workspace name'),
-                controller: name.controller,
-                focusNode: nameFocus,
-                onSubmitted: (_) => _close(),
+              child: NameField(
+                field: const Key('workspace name'),
+                owner: widget.state,
+                stored: named.name,
+                rename: (name) async => widget.state?.renameWorkspace(name),
+                focusNode: _focus,
+                selectAllOnFocus: true,
+                onSubmitted: close,
                 style: uiStyle(ws.text),
-                decoration: .collapsed(
-                  hintText: unnamedWorkspace,
-                  hintStyle: TextStyle(color: ws.textFaint),
-                ),
+                decoration: .collapsed(hintText: unnamedWorkspace),
               ),
             ),
             Text('Icon', style: smallStyle(ws.textFaint)),
@@ -279,12 +240,12 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
           ],
         ),
       ),
-      child: InkButton(
+      anchor: (toggle, open) => InkButton(
         key: const Key('current workspace'),
         customBorder: sideRowShape,
         onTap: widget.state == null
             ? widget.onUnopened
-            : () => _menu.isShowing ? _close() : _open(),
+            : () => open ? toggle() : _open(toggle),
         child: Container(
           height: WsMetrics.rowSide,
           padding: const .fromSTEB(sideInset, 0, WsMetrics.space2, 0),
@@ -326,28 +287,12 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
 class const _More({
   required final List<(int, WorkspaceEntry)> hidden,
   required final Workspaces workspaces,
-}) extends StatefulWidget {
-  @override
-  State<_More> createState() => _MoreState();
-}
-
-class _MoreState() extends State<_More> {
-  final _menu = OverlayPortalController();
-
-  void _close() {
-    if (mounted && _menu.isShowing) setState(_menu.hide);
-  }
-
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    void run(VoidCallback action) {
-      _close();
-      action();
-    }
-
-    final entries = <MenuEntry>[
-      for (final (index, entry) in widget.hidden)
+    List<MenuEntry> entries(ValueChanged<VoidCallback> choose) => [
+      for (final (index, entry) in hidden)
         MenuRow(
           key: Key('workspace $index'),
           leading: WorkspaceIcon(
@@ -356,19 +301,19 @@ class _MoreState() extends State<_More> {
             icon: entry.icon,
           ),
           label: shownWorkspace(entry.name),
-          onTap: () => run(() => unawaited(widget.workspaces.switchTo(index))),
+          onTap: () => choose(() => unawaited(workspaces.switchTo(index))),
         ),
       MenuRow(
         key: const Key('new workspace'),
         icon: LucideIcons.plus,
         label: 'New Workspace',
-        onTap: () => run(() => unawaited(_create(context, widget.workspaces))),
+        onTap: () => choose(() => unawaited(_create(context, workspaces))),
       ),
     ];
-    return MenuButton<void>(
-      controller: _menu,
+    return MenuButton<VoidCallback>(
       end: true,
       width: 200,
+      onSelected: (run) => run(),
       trigger: (open) => InkButton(
         key: const Key('more workspaces'),
         label: 'More Workspaces',
@@ -378,14 +323,11 @@ class _MoreState() extends State<_More> {
           width: _cell,
           height: 28,
           child: Center(
-            child: Text(
-              '+${widget.hidden.length}',
-              style: smallStyle(ws.textMuted),
-            ),
+            child: Text('+${hidden.length}', style: smallStyle(ws.textMuted)),
           ),
         ),
       ),
-      entries: (_) => entries,
+      entries: entries,
     );
   }
 }

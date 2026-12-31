@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
+use automerge::AutoCommit;
 use automerge::legacy::OpType;
-use automerge::{AutoCommit, Patch, Prop};
 
 use crate::chart::READERS;
 use crate::model::{self, BLOCKS, PAGE, VIEWS};
@@ -46,15 +46,6 @@ pub(crate) fn is_link(document: &Document, path: &[&str], key: &str) -> bool {
             false
         }
     }
-}
-
-pub(crate) fn is_linking(document: &Document, patch: &Patch) -> bool {
-    let path = patch.path.iter().map(|(_, step)| match step {
-        Prop::Map(key) => key.as_str(),
-        Prop::Seq(_) => "",
-    });
-    let path: Vec<&str> = path.collect();
-    patch::key(patch).is_some_and(|key| is_link(document, &path, key))
 }
 
 pub(crate) fn connects(document: &Document, path: &[String], operation: &OpType) -> bool {

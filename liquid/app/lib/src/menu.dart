@@ -816,6 +816,32 @@ class MenuPlacement(final Offset at, {final double margin = 0})
       old.at != at || old.margin != margin;
 }
 
+class const EscapeCloses({
+  super.key,
+  required final OverlayPortalController menu,
+  required final VoidCallback close,
+  required final Widget child,
+  final FocusNode? focusNode,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: focusNode,
+    canRequestFocus: false,
+    skipTraversal: true,
+    includeSemantics: false,
+    onKeyEvent: (_, event) {
+      if (!menu.isShowing ||
+          event is! KeyDownEvent ||
+          event.logicalKey != .escape) {
+        return .ignored;
+      }
+      close();
+      return .handled;
+    },
+    child: child,
+  );
+}
+
 typedef MenuPanel = ({double height, Widget Function(VoidCallback hide) build});
 
 List<MenuEntry> _noEntries(Object? _) => const [];
@@ -838,6 +864,7 @@ class const MenuButton<T>({
   final OverlayPortalController? controller,
   final VoidCallback? onOpen,
   final VoidCallback? onClose,
+  final FocusNode? Function()? returnTo,
   final Object? group,
   final bool above = false,
   final bool beside = false,
@@ -874,9 +901,13 @@ class MenuButtonState<T>() extends State<MenuButton<T>> with Owns {
   }
 
   void hide() {
+    final focus = widget.returnTo?.call() ?? _returnTo;
+    if (focus?.context != null) focus!.requestFocus();
+    _leave();
+  }
+
+  void _leave() {
     _menu.hide();
-    final focus = _returnTo;
-    if (focus != null && focus.context != null) focus.requestFocus();
     widget.onClose?.call();
   }
 
@@ -910,25 +941,27 @@ class MenuButtonState<T>() extends State<MenuButton<T>> with Owns {
       };
     }
     final panel = widget.panel;
-    return AnchoredMenu(
-      opener: true,
-      controller: _menu,
-      within: widget.group,
-      above: widget.above,
-      beside: widget.beside ? widget.width : null,
-      end: widget.end,
-      width: widget.width,
-      height: panel?.height ?? Menu.heightOf(widget.entries(_choose)),
-      onTapOutside: (_) => hide(),
-      menu: (_) => panel != null
-          ? FloatingPanel(
-              width: widget.width,
-              constraints: BoxConstraints(maxHeight: panel.height),
-              child: panel.build(hide),
-            )
-          : CallbackShortcuts(
-              bindings: {const Keys(.escape).activator: hide},
-              child: ListenableBuilder(
+    return EscapeCloses(
+      menu: _menu,
+      close: hide,
+      child: AnchoredMenu(
+        opener: true,
+        controller: _menu,
+        within: widget.group,
+        above: widget.above,
+        beside: widget.beside ? widget.width : null,
+        end: widget.end,
+        width: widget.width,
+        height: panel?.height ?? Menu.heightOf(widget.entries(_choose)),
+        onClose: hide,
+        onLeave: _leave,
+        menu: (_) => panel != null
+            ? FloatingPanel(
+                width: widget.width,
+                constraints: BoxConstraints(maxHeight: panel.height),
+                child: panel.build(hide),
+              )
+            : ListenableBuilder(
                 listenable: widget.listenable ?? .merge(const []),
                 builder: (context, _) => Menu(
                   width: widget.width,
@@ -937,8 +970,8 @@ class MenuButtonState<T>() extends State<MenuButton<T>> with Owns {
                   onLeave: widget.beside ? hide : null,
                 ),
               ),
-            ),
-      child: trigger,
+        child: trigger,
+      ),
     );
   }
 }
@@ -989,7 +1022,8 @@ class const AnchoredMenu({
   final Rect? Function()? anchor,
   final double? height,
   final double gap = WsMetrics.space1,
-  final TapRegionCallback? onTapOutside,
+  final VoidCallback? onClose,
+  final VoidCallback? onLeave,
   final bool end = false,
   final double? beside,
   final double? width,
@@ -1038,11 +1072,10 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
 
   @override
   Widget build(BuildContext context) {
-    final AnchoredMenu(:height, :gap, :menu) = widget;
+    final AnchoredMenu(:height, :gap, :menu, :onClose) = widget;
     final child = widget.opener
         ? MenuOpen(open: _open, child: widget.child)
         : widget.child;
-    final tapped = widget.onTapOutside;
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _menu,
       overlayChildBuilder: (context, info) {
@@ -1057,7 +1090,7 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
         Widget shown = Material(
           type: .transparency,
           child: CallbackShortcuts(
-            bindings: {const Keys(.escape).activator: _menu.hide},
+            bindings: {const Keys(.escape).activator: onClose ?? _menu.hide},
             child: TextFieldTapRegion(
               child: widget.opener
                   ? _Opened(tell: _tell, child: menu(context))
@@ -1065,10 +1098,10 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
             ),
           ),
         );
-        if (tapped != null) {
+        if (onClose != null) {
           shown = TapRegion(
             groupId: widget.group ?? _menu,
-            onTapOutside: tapped,
+            onTapOutside: (_) => (widget.onLeave ?? onClose)(),
             child: shown,
           );
         }
@@ -1145,7 +1178,7 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
           ),
         );
       },
-      child: tapped == null
+      child: onClose == null
           ? child
           : TapRegion(groupId: widget.group ?? _menu, child: child),
     );

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::changes::{
     cell_change, filter, link_change, moved_rows, new_field, new_row, new_section, table_block,
 };
-use super::history_entries::versions_asking;
+
 use super::wander::stand_last;
 use super::{Chance, Flaky, agrees, apply, created, new_page, read, row_query, started};
 use crate::database::Index;
@@ -55,6 +55,7 @@ struct World {
     said: Vec<(ActionId, PageId, String)>,
     purged: HashSet<PageId>,
     standing: Vec<Standing>,
+    began: usize,
 }
 
 fn gives_ids(operation: &Operation) -> bool {
@@ -117,6 +118,7 @@ impl World {
             said: Vec::new(),
             purged: HashSet::new(),
             standing: Vec::new(),
+            began: 0,
         };
         for (at, name) in TABLES.iter().enumerate() {
             let on = if at < 2 { &page } else { &other };
@@ -130,6 +132,7 @@ impl World {
             }
         }
         world.look();
+        world.began = world.w.history(None, 500).unwrap().len();
         world
     }
 
@@ -671,10 +674,19 @@ impl World {
             }
             _ => {
                 let page = self.pages[self.chance.below(2)].clone();
-                let versions = self.w.versions(&page).unwrap();
-                let (always, _) = versions_asking(&mut self.w, &page, true);
-                assert_eq!(versions, always);
-                let to = versions[self.chance.below(versions.len())].after.clone();
+                let query = crate::EntryQuery {
+                    page: Some(page.clone()),
+                    limit: 500,
+                    ..Default::default()
+                };
+                let made = self.w.history(None, 500).unwrap().into_iter().rev();
+                let made: Vec<_> = made.take(self.began - 1).map(|action| action.id).collect();
+                let mut entries = self.w.entries(&query).unwrap().entries;
+                entries.retain(|entry| !made.contains(&entry.actions[0]));
+                if entries.is_empty() {
+                    return "nothing".into();
+                }
+                let to = entries[self.chance.below(entries.len())].actions[0].clone();
                 let restored = self.w.restore(&owner(), &page, &to).map(Some);
                 self.try_undone(restored);
                 "restore"

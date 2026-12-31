@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
@@ -676,7 +677,11 @@ void main() {
     kit
       ..change(mutation(.removeView, page: kit.page, view: view().id))
       ..change(mutation(.deleteTable, block: gone));
-    kit.core.now((bridge) => bridge.restore(page: kit.page, to: shown));
+    BridgeRestored restore([String? told]) => kit.core.now(
+      (bridge) =>
+          bridge.restore(page: kit.page, to: shown, fields: false, told: told),
+    );
+    restore(restore().asks!.mark);
     await tester.pumpAndSettle();
     expect(view().tables, [tickets, requests, gone]);
     kit.core.applied.clear();

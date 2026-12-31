@@ -153,8 +153,7 @@ class const Sidebar({
           key: const Key('sidebar history'),
           LucideIcons.clock,
           'History',
-          onTap: () =>
-              workspace.history.value = (block: null, name: '', page: null),
+          onTap: () => workspace.showHistory(null),
         ),
       ],
     );

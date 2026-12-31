@@ -19,7 +19,7 @@ import '../theme/tokens.g.dart';
 import 'cell_values.dart' show linksValue;
 import 'comment_mentions.dart';
 import 'follow.dart';
-import 'history_dialog.dart' show actorName, agentName;
+import 'history_words.dart' show actorName, agentName;
 import 'open_aside.dart';
 import 'page_icon.dart';
 import 'section/section_editor.dart' show SectionMarkdown;
@@ -870,10 +870,7 @@ class _CommentBoxState() extends State<CommentBox> with Owns {
       autofocus: widget.autofocus,
       maxLines: 12,
       style: uiStyle(ws.text).copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
-      decoration: .collapsed(
-        hintText: null,
-        hintStyle: TextStyle(color: ws.textFaint),
-      ),
+      decoration: .collapsed(hintText: null),
       layout: (text, field, send) => Column(
         crossAxisAlignment: .stretch,
         children: [

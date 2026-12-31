@@ -1,125 +1,54 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter/services.dart';
 
-import '../addressed_text.dart';
 import '../after_build.dart';
 import '../confirm.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
 import '../rust/api/history.dart';
-import '../rust/api/moving.dart';
-import '../rust/api/section.dart' show BridgeMark;
-import '../shortcuts/keymap.dart';
+import '../rust/api/workspace.dart' show BridgePage;
+import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'automations.dart' show DialogHeader;
-import '../session/agents_state.dart' show HostAgent;
-import 'condition_text.dart';
-import 'host_names.dart';
+import 'history_detail.dart';
+import 'history_line.dart';
+import 'history_ways.dart';
+import 'history_words.dart';
 import 'lookup.dart';
-import 'moved_rows.dart';
+import 'moved_rows.dart' show staysBehindText;
 import 'page_icon.dart';
-import 'region.dart';
-import 'roles.dart' show otherAgents;
-import 'section/section_paragraph.dart' show markedStyle;
+import 'table_view_parts.dart' show MoreMenu;
 import 'test_plan.dart' show skippedSteps;
-import 'value_change.dart';
 import 'workspace_state.dart';
-import '../format.dart';
 import '../owns.dart';
 
-const historyWidth = 1060.0;
+const historyWidth = 1080.0;
 const _limit = 60;
+const _listWidth = 372.0;
+const _narrow = 800.0;
+const _dayHeight = 34.0;
 
-String dayOf(DateTime at, DateTime now) =>
-    switch (calendarDay(now) - calendarDay(at)) {
-      0 => 'Today',
-      1 => 'Yesterday',
-      _ when at.year == now.year => DateFormat.MMMd('en_US').format(at),
-      _ => DateFormat.yMMMd('en_US').format(at),
-    };
+typedef _Choice = (
+  String label,
+  Widget? leading,
+  bool checked,
+  VoidCallback change,
+);
 
-String whenOf(int at) {
-  final time = DateTime.fromMillisecondsSinceEpoch(at);
-  return '${dayOf(time, .now())} ${formatClock(time)}';
-}
-
-DateTime timeOf(BridgeEntry entry) =>
-    .fromMillisecondsSinceEpoch(entry.at.toInt());
-
-String actorName(
-  WorkspaceState state,
-  BridgeActor actor,
-  List<HostAgent> agents,
-) => switch (actor.kind) {
-  .person => 'You',
-  .automation =>
-    state.automations.value
-            .where((automation) => automation.id == actor.id)
-            .firstOrNull
-            ?.setup
-            .name ??
-        'An Automation',
-  .agent => '${agentName(state, actor, agents)} for you',
-};
-
-String agentName(
-  WorkspaceState state,
-  BridgeActor actor,
-  List<HostAgent> agents,
-) {
-  final host = actor.host;
-  final name = switch (actor.id) {
-    final id when id == state.builtInAgent => 'Tide',
-    otherAgents => 'An agent',
-    _ when host != null && _isLinked(state, host) => 'An agent',
-    final id =>
-      agents
-              .where(
-                (hosted) => hosted.address == null && hosted.agent.id == id,
-              )
-              .firstOrNull
-              ?.name ??
-          'An agent',
-  };
-  if (host == null || !_isLinked(state, host)) return name;
-  return '$name on ${state.hostShown(host.id, host.name, ended: true)}';
-}
-
-bool _isLinked(WorkspaceState state, BridgeActorHost host) {
-  final known = state.agentWork.knownHosts.value;
-  return host.name.isNotEmpty ||
-      host.id != known.thisComputer &&
-          known.linked.any((linked) => linked.id == host.id);
-}
-
-String byLine(WorkspaceState state, BridgeEntry entry, List<HostAgent> agents) {
-  final by = actorName(state, entry.actor, agents);
-  final approver = entry.approver;
-  if (approver == null) return by;
-  return '$by, approved by ${_lowerFirst(actorName(state, approver, agents))}';
-}
-
-String _lowerFirst(String text) =>
-    text.isEmpty ? text : '${text[0].toLowerCase()}${text.substring(1)}';
-
-String originName(BridgeOrigin origin) => switch (origin) {
-  .app => 'App',
-  .api => 'API',
-  .automation => 'Automation',
-  .cli => 'CLI',
-};
+const _anyone = '';
+const _you = 'you';
+const _agents = 'agents';
 
 class const HistoryDialog({
   super.key,
   required final WorkspaceState state,
   required final List<HostAgent> agents,
+  required final HistoryShown shown,
   required final VoidCallback onClose,
-  final HistoryShown? block,
 }) extends StatefulWidget {
   @override
   State<HistoryDialog> createState() => _HistoryDialogState();
@@ -127,115 +56,292 @@ class const HistoryDialog({
 
 class _HistoryDialogState() extends State<HistoryDialog> with Owns {
   final _entries = <BridgeEntry>[];
-  BridgeEntry? _chosen;
-  List<BridgeObjectChange> _changes = const [];
-  int _changing = 0;
-  late String? _page = widget.block?.page;
-  String? _automation;
-  bool _agents = false;
-  bool _toReview = false;
+  var _lines = const <HistoryLine>[];
+  final _open = <(String, bool)>{};
+  late String? _page = widget.shown.page;
+  late HistoryShown? _only = widget.shown.block == null ? null : widget.shown;
+  var _who = _anyone;
   BridgeOrigin? _origin;
-  late HistoryShown? _block = widget.block?.block == null ? null : widget.block;
-  bool _more = true;
-  bool _reading = false;
-  int _reads = 0;
+  var _toReview = false;
+  var _more = true;
+  var _failed = false;
+  Future<void>? _reading;
+  var _reads = 0;
+  var _detailShown = false;
+  var _isNarrow = false;
+
+  late final _detail = own(
+    HistoryDetailState(widget.state, onPage: widget.shown.page != null),
+  );
+  late final _list = own(FocusNode(debugLabel: 'Changes', onKeyEvent: _key));
+  late final _beside = own(FocusScopeNode(debugLabel: 'Chosen change'));
+  late final _scroll = own(ScrollController());
+  final _chosenRow = GlobalKey(debugLabel: 'Chosen change');
 
   WorkspaceState get _state => widget.state;
 
-  late final _root = own(FocusNode(debugLabel: 'History'));
+  HistoryLine? get _chosen => _detail.line;
+
+  int get _filters => [
+    _who != _anyone,
+    _origin != null,
+    _toReview,
+    _only != null,
+  ].where((on) => on).length;
 
   @override
   void initState() {
     super.initState();
-    listen(_state.agentWork.knownHosts, _linksChanged);
+    listen(_state.agentWork.knownHosts, _rebuild);
+    listen(_list, _rebuild);
     unawaited(_read(fresh: true));
-    afterBuild(_root.requestFocus);
+    afterBuild(_list.requestFocus);
   }
 
-  void _linksChanged() => setState(() {});
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
 
-  Future<void> _read({bool fresh = false}) async {
-    if (_reading && !fresh) return;
+  Future<void> _read({bool fresh = false}) =>
+      (fresh ? null : _reading) ?? (_reading = _readPart(fresh: fresh));
+
+  Future<void> _readPart({required bool fresh}) async {
     final read = ++_reads;
-    _reading = true;
+    if (fresh) {
+      _entries.clear();
+      _lines = const [];
+      _choose(null);
+    }
+    if (_failed) setState(() => _failed = false);
     try {
-      final page = await _state.workspace.history(
+      final page = _page;
+      if (page != null && _state.areaOfPage(page) == null) {
+        await _state.rowPages.find(page);
+      }
+      final found = await _state.workspace.history(
         asked: BridgeEntryQuery(
-          page: _page,
-          automation: _automation,
+          page: page,
+          automation: switch (_who) {
+            _anyone || _you || _agents => null,
+            final automation => automation,
+          },
           origin: _origin,
-          block: _block?.block,
-          agents: _agents,
+          block: _only?.block,
+          agents: _who == _agents,
+          mine: _who == _you,
           toReview: _toReview,
           before: fresh ? null : _entries.lastOrNull?.cursor,
           limit: _limit,
         ),
       );
       if (!mounted || read != _reads) return;
-      final before = _chosen;
       setState(() {
-        if (fresh) _entries.clear();
-        _entries.addAll(page.entries);
-        _more = page.more;
+        _entries.addAll(found.entries);
+        _lines = historyLines(_entries, folded: page != null && _filters == 0);
+        _more = found.more;
       });
-      final chosen = fresh
-          ? _entries.firstOrNull
-          : _chosen ?? _entries.firstOrNull;
-      if (chosen != before || fresh) _choose(chosen);
-    } on Object catch (error) {
-      _state.readFailed(error);
-    } finally {
-      if (read == _reads) _reading = false;
-    }
-  }
-
-  void _choose(BridgeEntry? entry) {
-    setState(() {
-      _chosen = entry;
-      _changes = const [];
-    });
-    if (entry != null) unawaited(_readChanges(entry));
-  }
-
-  Future<void> _readChanges(BridgeEntry entry) async {
-    final read = ++_changing;
-    try {
-      if (entry.page case final page? when _state.areaOfPage(page) == null) {
-        await _state.rowPages.find(page);
-      }
-      final changes = await _state.workspace.entryChanges(
-        actions: entry.actions,
+      _choose(
+        fresh ? _lines.firstOrNull : _again(_chosen) ?? _lines.firstOrNull,
+        reveal: fresh,
       );
-      if (mounted && read == _changing) setState(() => _changes = changes);
     } on Object catch (error) {
+      if (!mounted || read != _reads) return;
       _state.readFailed(error);
+      _failed = true;
+      _choose(_chosen);
+    } finally {
+      if (read == _reads) _reading = null;
     }
   }
 
-  Future<void> _revert(BridgeEntry entry) async {
-    final changes = _chosen == entry ? _changes : const <BridgeObjectChange>[];
-    final outcome = await showDialog<_Reverting>(
+  HistoryLine? _again(HistoryLine? line) => line == null || line.inside
+      ? line
+      : _lines.where((shown) => shown.id == line.id).firstOrNull ?? line;
+
+  void _choose(HistoryLine? line, {bool reveal = false}) {
+    final grows =
+        line != null &&
+        line.folded &&
+        line.id == _lines.last.id &&
+        _more &&
+        !_failed;
+    setState(() => unawaited(_detail.choose(line, _page, grows: grows)));
+    if (reveal) afterBuild(_revealChosen);
+  }
+
+  void _revealChosen() {
+    final row = _chosenRow.currentContext;
+    if (row == null) return;
+    final box = row.findRenderObject()! as RenderBox;
+    box.showOnScreen(
+      rect: .fromLTRB(0, -_dayHeight, box.size.width, box.size.height),
+    );
+  }
+
+  Iterable<HistoryLine> _under(HistoryLine line) => _open.contains(line.id)
+      ? line.entries.map((entry) => HistoryLine([entry], inside: true))
+      : const [];
+
+  List<HistoryLine> get _rows => [
+    for (final line in _lines) ...[line, ..._under(line)],
+  ];
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || inTextField(primaryFocus?.context)) {
+      return .ignored;
+    }
+    final rows = _rows;
+    final at = rows.indexWhere((line) => line.id == _chosen?.id);
+    final chosen = _chosen;
+    if (chosen == null) return .ignored;
+    void go(int to) {
+      final index = to.clamp(0, rows.length - 1);
+      if (index == 0) {
+        _scroll.jumpTo(0);
+      } else if ((index - at).abs() > 1) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      }
+      _choose(rows[index], reveal: true);
+    }
+
+    switch (event.logicalKey) {
+      case .arrowDown:
+        go(at + 1);
+      case .arrowUp:
+        go(at < 0 ? 0 : at - 1);
+      case .home:
+        go(0);
+      case .end:
+        go(rows.length - 1);
+      case .arrowRight when chosen.folded && !_open.contains(chosen.id):
+        _fold(chosen);
+      case .arrowLeft when chosen.inside:
+        final fold = _lines.where(
+          (line) => line.entries.contains(chosen.first),
+        );
+        _choose(fold.first, reveal: true);
+      case .arrowLeft when _open.contains(chosen.id):
+        _fold(chosen);
+      case .enter || .space || .numpadEnter:
+        _enter();
+      default:
+        return .ignored;
+    }
+    return .handled;
+  }
+
+  void _enter() {
+    setState(() => _detailShown = true);
+    afterBuild(_beside.nextFocus);
+  }
+
+  void _fold(HistoryLine line) => setState(
+    () => _open.contains(line.id) ? _open.remove(line.id) : _open.add(line.id),
+  );
+
+  void _toList() {
+    setState(() => _detailShown = false);
+    afterBuild(() {
+      _list.requestFocus();
+      _revealChosen();
+    });
+  }
+
+  void _filter(VoidCallback change) {
+    setState(() {
+      change();
+      _detailShown = false;
+    });
+    unawaited(_read(fresh: true));
+  }
+
+  void _clear() {
+    _who = _anyone;
+    _origin = null;
+    _toReview = false;
+    _only = null;
+  }
+
+  void _toPage(String? page) {
+    _page = page;
+    _only = null;
+    _detail.show(onPage: page != null);
+  }
+
+  Future<HistoryLine?> _find(String action, {required int since}) async {
+    BridgeEntry? held() =>
+        _entries.where((entry) => entry.actions.contains(action)).firstOrNull;
+    if (held() == null) {
+      _clear();
+      await _read(fresh: true);
+    }
+    while (mounted && !_failed && held() == null) {
+      if (!_more || _entries.last.at.toInt() < since) return null;
+      await _read();
+    }
+    final entry = held();
+    final line = _lines
+        .where((line) => line.entries.contains(entry))
+        .firstOrNull;
+    if (entry == null || line == null || !line.folded) return line;
+    _open.add(line.id);
+    return HistoryLine([entry], inside: true);
+  }
+
+  Future<void> _revert(HistoryLine line) async {
+    final way = await showDialog<WayOn>(
       context: context,
-      builder: (_) => _RevertDialog(
+      builder: (_) => RevertDialog(
         state: _state,
-        entry: entry,
-        changes: changes,
+        line: line,
+        changes: _detail.changes ?? const [],
         onDone: () {
           if (mounted) unawaited(_read(fresh: true));
         },
       ),
     );
-    if (!mounted || outcome == null) return;
-    if (outcome.action == 'restore') {
-      _state.pageHistory.value = _page ?? outcome.on;
-      widget.onClose();
-    } else if (outcome.action == 'later') {
-      _choose(
-        _entries
-                .where((shown) => shown.actions.contains(outcome.on))
-                .firstOrNull ??
-            _chosen,
+    if (!mounted || way == null) return;
+    if (way.restore case final shows?) {
+      final page = _page ?? shows;
+      setState(() {
+        _toPage(page);
+        _clear();
+      });
+      unawaited(
+        _read(fresh: true).then((_) => _seek(line.actions.first, line)),
       );
+      await _restore(line, page);
+    } else if (way.later case final later?) {
+      await _seek(later, line);
+    }
+  }
+
+  Future<void> _seek(String action, HistoryLine since) async {
+    final found = await _find(action, since: since.first.at.toInt());
+    if (!mounted) return;
+    if (found != null) {
+      _choose(found, reveal: true);
+    } else if (!_failed) {
+      _state.report('Liquid did not find this change in History.');
+    }
+  }
+
+  Future<void> _restore(HistoryLine line, String page) async {
+    final restored = await showDialog<bool>(
+      context: context,
+      builder: (_) => RestoreDialog(state: _state, page: page, line: line),
+    );
+    if (mounted && restored == true) await _read(fresh: true);
+  }
+
+  Future<void> _keep(HistoryLine line) async {
+    await _state.keep(line.actions);
+    if (mounted) await _read(fresh: true);
+  }
+
+  Future<void> _deleteEarlier(String page) async {
+    if (await deleteEarlierVersions(context, _state, page) && mounted) {
+      await _read(fresh: true);
     }
   }
 
@@ -248,18 +354,17 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
     }
   }
 
-  Future<void> _purgeDeleted(BridgeEntry entry) async {
+  Future<void> _deleteForGood(BridgeEntry entry) async {
     final table = entry.deletedTable;
     final page = entry.deletedPage;
     final source = entry.deletedSource;
-    if (table == null && page == null && source == null) return;
     final stays = table == null ? '' : await _staysBehind(table);
     if (!mounted) return;
     final confirmed = await confirmDanger(
       context,
+      cancelFirst: true,
       title: 'Delete it for good?',
       action: 'Delete for good',
-      cancelFirst: true,
       text: table != null
           ? 'The deleted Table’s rows, their Pages and every earlier version '
                 'of it leave this device for good. Its deletion can no longer '
@@ -281,713 +386,375 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return LargeDialog(
-      onClose: widget.onClose,
-      child: Focus(
-        focusNode: _root,
-        child: FloatingPanel(
-          key: const Key('history'),
-          width: historyWidth,
-          constraints: const .tightFor(height: 640),
-          child: Material(
-            type: .transparency,
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                DialogHeader(
-                  title: const Text('History'),
-                  actions: const [],
-                  onClose: widget.onClose,
+  Widget build(BuildContext context) => LargeDialog(
+    onClose: widget.onClose,
+    child: FloatingPanel(
+      key: const Key('history'),
+      width: historyWidth,
+      constraints: const .tightFor(height: 680),
+      child: Material(
+        type: .transparency,
+        child: Semantics(
+          label: 'History',
+          explicitChildNodes: true,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              _isNarrow = box.maxWidth < _narrow;
+              final detail = _isNarrow && _detailShown;
+              return CallbackShortcuts(
+                bindings: {if (detail) const SingleActivator(.escape): _toList},
+                child: Column(
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    _head(context, detail: detail),
+                    Expanded(
+                      child: _isNarrow
+                          ? detail
+                                ? _right(context)
+                                : _left(context)
+                          : Row(
+                              crossAxisAlignment: .stretch,
+                              children: [
+                                SizedBox(
+                                  width: _listWidth,
+                                  child: _left(context),
+                                ),
+                                VerticalDivider(
+                                  width: 1,
+                                  color: context.ws.border,
+                                ),
+                                Expanded(child: _right(context)),
+                              ],
+                            ),
+                    ),
+                  ],
                 ),
-                Expanded(
-                  child: ListWithDetail(
-                    width: 430,
-                    list: _list(context),
-                    detail: _detail(context),
+              );
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _head(BuildContext context, {required bool detail}) {
+    final ws = context.ws;
+    final only = _only;
+    return Container(
+      height: 52,
+      padding: const .only(left: WsMetrics.space5, right: WsMetrics.space3),
+      decoration: ruledBox(ws),
+      child: Row(
+        spacing: WsMetrics.space1,
+        children: [
+          if (detail) ...[
+            SecondaryButton(
+              label: 'All changes',
+              icon: LucideIcons.arrowLeft,
+              focusable: true,
+              onPressed: _toList,
+            ),
+            const Spacer(),
+          ] else ...[
+            Expanded(
+              child: Row(
+                spacing: WsMetrics.space1,
+                children: [
+                  Text(
+                    'History',
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsProse,
+                      fontWeight: WsMetrics.fwSemibold,
+                      color: ws.text,
+                    ),
                   ),
+                  Text(
+                    '·',
+                    semanticsLabel: '',
+                    style: TextStyle(color: ws.textFaint),
+                  ),
+                  Flexible(child: _pageMenu()),
+                  if (only != null && !_isNarrow)
+                    Flexible(
+                      child: GhostButton(
+                        key: const Key('filter block'),
+                        label: 'Only “${titled(only.name)}”',
+                        icon: LucideIcons.x,
+                        on: true,
+                        focusable: true,
+                        onPressed: () => _filter(() => _only = null),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (_isNarrow)
+              _filterMenu()
+            else ...[
+              _pick('actor', [_people], on: _who != _anyone),
+              _pick('origin', [_origins], on: _origin != null),
+              GhostButton(
+                key: const Key('filter to review'),
+                label: 'To review',
+                on: _toReview,
+                focusable: true,
+                onPressed: () => _filter(() => _toReview = !_toReview),
+              ),
+            ],
+          ],
+          if (_page case final page? when !detail)
+            MoreMenu(
+              key: const Key('page history actions'),
+              items: [
+                (
+                  LucideIcons.trash,
+                  'Delete earlier versions…',
+                  () => unawaited(_deleteEarlier(page)),
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _filters(BuildContext context) {
-    final pages = [
-      for (final area in _state.areas.value)
-        for (final page in _state.pages(area.id).value) page,
-    ];
-    Widget filter(
-      String name,
-      String label,
-      List<(Widget, VoidCallback)> choices,
-    ) => MenuButton<VoidCallback>(
-      key: Key('filter $name'),
-      onSelected: (choose) {
-        choose();
-        unawaited(_read(fresh: true));
-      },
-      entries: (pick) => [
-        for (final (child, choose) in choices)
-          MenuRow.custom(child: child, onTap: () => pick(choose)),
-      ],
-      child: Padding(
-        padding: const .symmetric(
-          horizontal: WsMetrics.space2,
-          vertical: WsMetrics.space1,
-        ),
-        child: Row(
-          mainAxisSize: .min,
-          spacing: WsMetrics.space1,
-          children: [
-            Text(label, style: const TextStyle(fontSize: WsMetrics.fsCompact)),
-            const Icon(LucideIcons.chevronDown, size: 12),
-          ],
-        ),
-      ),
-    );
-    return Wrap(
-      spacing: WsMetrics.space2,
-      children: [
-        filter(
-          'page',
-          switch (pages.byId(_page)) {
-            final page? => titled(page.title),
-            null => 'All Pages',
-          },
-          [
-            (const Text('All Pages'), () => _page = null),
-            for (final page in pages)
-              (
-                Row(
-                  spacing: WsMetrics.space2,
-                  children: [PageIcon(page.icon), Text(titled(page.title))],
-                ),
-                () => _page = page.id,
-              ),
-          ],
-        ),
-        filter(
-          'actor',
-          _agents
-              ? 'Agents'
-              : switch (_state.automations.value
-                    .where((automation) => automation.id == _automation)
-                    .firstOrNull) {
-                  final automation? => automation.setup.name,
-                  null => 'Anyone',
-                },
-          [
-            (
-              const Text('Anyone'),
-              () {
-                _automation = null;
-                _agents = false;
-              },
-            ),
-            (
-              const Text('Agents'),
-              () {
-                _automation = null;
-                _agents = true;
-              },
-            ),
-            for (final automation in _state.automations.value)
-              if (automation.template == null)
-                (
-                  Text(automation.setup.name),
-                  () {
-                    _automation = automation.id;
-                    _agents = false;
-                  },
-                ),
-          ],
-        ),
-        GhostButton(
-          key: const Key('filter to review'),
-          label: 'To review',
-          on: _toReview,
-          onPressed: () {
-            setState(() => _toReview = !_toReview);
-            unawaited(_read(fresh: true));
-          },
-        ),
-        filter(
-          'origin',
-          _origin == null ? 'Any origin' : originName(_origin!),
-          [
-            (const Text('Any origin'), () => _origin = null),
-            for (final origin in BridgeOrigin.values)
-              (Text(originName(origin)), () => _origin = origin),
-          ],
-        ),
-        if (_block case final block?)
-          GhostButton(
-            key: const Key('filter block'),
-            label: 'Only “${titled(block.name)}”',
+          LiquidIconButton(
             icon: LucideIcons.x,
-            on: true,
-            onPressed: () {
-              setState(() => _block = null);
-              unawaited(_read(fresh: true));
-            },
+            tooltip: 'Close',
+            onPressed: widget.onClose,
           ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _list(BuildContext context) {
-    final ws = context.ws;
+  Widget _pick(
+    String name,
+    List<List<_Choice>> groups, {
+    String? label,
+    bool on = false,
+    IconData? icon,
+    TextStyle? style,
+  }) => MenuButton<VoidCallback>(
+    key: Key('filter $name'),
+    onSelected: _filter,
+    fromChecked: true,
+    entries: (choose) => [
+      for (final (at, group) in groups.indexed) ...[
+        if (at > 0) const MenuDivider(),
+        for (final (label, leading, checked, change) in group)
+          MenuRow(
+            label: label,
+            leading: leading,
+            checked: checked,
+            onTap: () => choose(change),
+          ),
+      ],
+    ],
+    trigger: (open) => GhostButton(
+      label: label ?? groups.single.firstWhere((choice) => choice.$3).$1,
+      icon: icon,
+      style: style,
+      on: on,
+      menu: true,
+      focusable: true,
+      onPressed: open!,
+    ),
+  );
+
+  Widget _pageMenu() {
+    final page = _page;
+    return _pick(
+      'page',
+      [
+        [('All Pages', null, page == null, () => _toPage(null))],
+        [
+          for (final area in _state.areas.value)
+            for (final BridgePage(:id, :title, :icon)
+                in _state.pages(area.id).value)
+              (titled(title), PageIcon(icon), id == page, () => _toPage(id)),
+        ],
+      ],
+      label: page == null ? 'All Pages' : titled(_state.titleOf(page)),
+      style: TextStyle(
+        fontSize: WsMetrics.fsProse,
+        fontWeight: WsMetrics.fwRegular,
+        color: context.ws.text,
+      ),
+    );
+  }
+
+  Widget _filterMenu() => _pick(
+    'all',
+    [
+      [
+        if (_only case final only?)
+          ('Only “${titled(only.name)}”', null, true, () => _only = null),
+        ('To review', null, _toReview, () => _toReview = !_toReview),
+      ],
+      _people,
+      _origins,
+    ],
+    label: _filters == 0 ? 'Filter' : 'Filter: $_filters',
+    icon: LucideIcons.listFilter,
+    on: _filters > 0,
+  );
+
+  List<_Choice> get _people => [
+    for (final (id, name) in [
+      (_anyone, 'Anyone'),
+      (_you, 'You'),
+      (_agents, 'Agents'),
+      for (final automation in _state.automations.value)
+        if (automation.template == null) (automation.id, automation.setup.name),
+    ])
+      (name, null, _who == id, () => _who = id),
+  ];
+
+  List<_Choice> get _origins => [
+    for (final origin in [null, ...BridgeOrigin.values])
+      (
+        origin == null ? 'Any origin' : originName(origin),
+        null,
+        _origin == origin,
+        () => _origin = origin,
+      ),
+  ];
+
+  Widget _left(BuildContext context) => Focus(
+    focusNode: _list,
+    child: ColoredBox(
+      color: context.ws.glassOpaque,
+      child: _lines.isEmpty ? _none(context) : _changesByDay(context),
+    ),
+  );
+
+  Widget _none(BuildContext context) {
+    if (_failed) {
+      return HistoryProblem(
+        'Liquid could not read the History.',
+        again: () => unawaited(_read(fresh: true)),
+      );
+    }
+    if (_reading != null) return const Center(child: LoadingRow());
+    if (_filters > 0) {
+      return HistoryProblem(
+        'No results',
+        label: 'Clear filters',
+        again: () => _filter(_clear),
+      );
+    }
+    return Center(
+      child: Text('No changes yet', style: compactStyle(context.ws.textMuted)),
+    );
+  }
+
+  Widget _changesByDay(BuildContext context) {
     final now = DateTime.now();
+    final days = <String, List<HistoryLine>>{};
+    for (final line in _lines) {
+      days.putIfAbsent(dayOf(timeOf(line.first), now), () => []).addAll([
+        line,
+        ..._under(line),
+      ]);
+    }
     final gone = {
       for (final host in _state.agentWork.knownHosts.value.linked)
         if (!host.linked) host.id,
     };
-    final rows = <Widget>[];
-    String? day;
-    for (final entry in _entries) {
-      final at = timeOf(entry);
-      final shown = dayOf(at, now);
-      if (shown != day) {
-        day = shown;
-        rows.add(
-          Padding(
-            padding: const .fromLTRB(
-              WsMetrics.space4,
-              WsMetrics.space4,
-              WsMetrics.space4,
-              WsMetrics.space1,
-            ),
-            child: Text(shown, style: smallStyle(ws.textFaint)),
-          ),
-        );
-      }
-      rows.add(
-        _EntryRow(
-          entry: entry,
-          chosen: entry == _chosen,
-          by: [
-            byLine(_state, entry, widget.agents),
-            if (entry.quiet) 'started no Automation',
-            if (entry.skipped.isNotEmpty) skippedSteps(entry.skipped.length),
-          ].join(' · '),
-          hostId: switch (entry.actor.host) {
-            final host? when gone.contains(host.id) => host.id,
-            _ => null,
-          },
-          review: _review(entry),
-          onTap: () => _choose(entry),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Padding(
-          padding: const .all(WsMetrics.space3),
-          child: _filters(context),
-        ),
-        Divider(height: 1, color: ws.border),
-        Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (scroll) {
-              if (_more &&
-                  scroll.metrics.pixels >=
-                      scroll.metrics.maxScrollExtent - 200) {
-                unawaited(_read());
-              }
-              return false;
-            },
-            child: ListView(children: rows),
-          ),
-        ),
-      ],
-    );
-  }
-
-  String? _review(BridgeEntry entry) => entry.toReview
-      ? 'To review'
-      : switch (entry.keptBy) {
-          final by? =>
-            'Kept by ${_lowerFirst(actorName(_state, by, widget.agents))}',
-          null => null,
-        };
-
-  Future<void> _keep(BridgeEntry entry) async {
-    await _state.keep(entry.actions);
-    if (mounted) await _read(fresh: true);
-  }
-
-  Widget _detail(BuildContext context) {
-    final ws = context.ws;
-    final entry = _chosen;
-    if (entry == null) {
-      return Center(
-        child: Text('No changes yet', style: TextStyle(color: ws.textFaint)),
-      );
-    }
-    final page = entry.page;
-    final pageTitle = page == null || _state.areaOfPage(page) == null
-        ? null
-        : _state.titleOf(page);
-    final facts = [
-      (
-        'By',
-        '${byLine(_state, entry, widget.agents)}, ${switch (entry.origin) {
-          .app => 'in the app',
-          .api => 'through the API',
-          .automation => 'as an Automation',
-          .cli => 'from the CLI',
-        }}',
-      ),
-      ('When', whenOf(entry.at.toInt())),
-      ('Allowed by', entry.allowedBy),
-      if (pageTitle != null) ('On', titled(pageTitle)),
-      if (entry.quiet)
-        (
-          'Automations',
-          'It started none. Only a person’s own change or click does.',
-        ),
-      if (entry.stopped case final reason?)
-        ('Stopped', 'Its steps changed nothing: $reason'),
-      if (entry.skipped.isNotEmpty)
-        (
-          'Skipped',
-          [
-            for (final skip in entry.skipped)
-              'Step ${skip.step}, ${skip.what}: '
-                  '${saidText(skip.reason, numbersIn(context), daysIn(context))}',
-          ].join('\n'),
-        ),
-      if (_review(entry) case final review?) ('Review', review),
-    ];
-    return ListView(
-      key: const Key('history detail'),
-      padding: const .all(WsMetrics.space6),
-      children: [
-        Row(
-          crossAxisAlignment: .start,
-          spacing: WsMetrics.space3,
-          children: [
-            Expanded(
-              child: Text(
-                entry.title,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsH3,
-                  fontWeight: WsMetrics.fwSemibold,
-                  color: ws.text,
+    return CustomScrollView(
+      key: const Key('history changes'),
+      controller: _scroll,
+      slivers: [
+        for (final MapEntry(key: day, value: rows) in days.entries)
+          SliverPadding(
+            padding: const .symmetric(horizontal: WsMetrics.space2),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                PinnedHeaderSliver(child: _day(context, day)),
+                SliverPadding(
+                  padding: const .symmetric(vertical: 4),
+                  sliver: SliverList.builder(
+                    itemCount: rows.length,
+                    itemBuilder: (context, at) => _change(rows[at], gone),
+                  ),
                 ),
-              ),
-            ),
-            if (entry.deletedTable != null ||
-                entry.deletedPage != null ||
-                entry.deletedSource != null)
-              DangerButton(
-                label: 'Delete for good…',
-                onPressed: () => unawaited(_purgeDeleted(entry)),
-              ),
-            SecondaryButton(
-              label: 'Revert…',
-              icon: LucideIcons.undo2,
-              onPressed: entry.revertable
-                  ? () => unawaited(_revert(entry))
-                  : null,
-              disabledReason: 'This change cannot be reverted',
-            ),
-            if (entry.toReview)
-              PrimaryButton(
-                key: const Key('history keep'),
-                label: 'Keep',
-                onPressed: () => unawaited(_keep(entry)),
-              ),
-          ],
-        ),
-        const SizedBox(height: WsMetrics.space5),
-        for (final (label, value) in facts)
-          Padding(
-            padding: const .only(bottom: WsMetrics.space2),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 120,
-                  child: Text(label, style: TextStyle(color: ws.textMuted)),
-                ),
-                Expanded(child: AddressedText(value)),
               ],
             ),
           ),
-        if (_changes.isNotEmpty) ...[
-          const SizedBox(height: WsMetrics.space4),
-          for (final change in _changes.take(50)) changeRow(context, change),
-          if (_changes.length > 50)
-            Text('and ${_changes.length - 50} more changes'),
-        ],
-        if (entry.purged || (!entry.revertable && !entry.undone))
-          Padding(
-            padding: const .only(top: WsMetrics.space4),
-            child: Text(
-              entry.purged
-                  ? 'Its content was deleted for good, so it cannot be reverted.'
-                  : 'This entry cannot be reverted.',
-              style: smallStyle(ws.textFaint),
-            ),
-          ),
-        if (entry.undone)
-          Padding(
-            padding: const .only(top: WsMetrics.space4),
-            child: Text(
-              'Undone by a later entry.',
-              style: smallStyle(ws.textFaint),
+        if (_more)
+          SliverLayoutBuilder(
+            builder: (context, sliver) => SliverToBoxAdapter(
+              child: sliver.remainingCacheExtent > 0 ? _older() : null,
             ),
           ),
       ],
     );
   }
-}
 
-class const _EntryRow({
-  required final BridgeEntry entry,
-  required final bool chosen,
-  required final String by,
-  required final String? hostId,
-  required final String? review,
-  required final VoidCallback onTap,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final faint = smallStyle(ws.textFaint);
-    final by = AddressedText(
-      '${this.by} · ${originName(entry.origin)}',
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: faint,
-    );
-    return InkButton(
-      selected: chosen,
-      onTap: onTap,
-      child: Container(
-        padding: const .fromLTRB(
-          WsMetrics.space4,
-          WsMetrics.space2,
-          WsMetrics.space3,
-          WsMetrics.space2,
-        ),
-        decoration: ruledBox(ws, chosen ? ws.selected : null),
-        child: Row(
-          crossAxisAlignment: .start,
-          children: [
-            SizedBox(
-              width: 48,
-              child: Text(formatClock(timeOf(entry)), style: faint),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: .start,
-                spacing: 2,
-                children: [
-                  Text(
-                    entry.title,
-                    maxLines: 2,
-                    overflow: .ellipsis,
-                    style: TextStyle(
-                      color: entry.purged || entry.undone
-                          ? ws.textFaint
-                          : ws.text,
-                    ),
-                  ),
-                  Row(
-                    spacing: WsMetrics.space2,
-                    children: [
-                      Flexible(
-                        child: hostId == null
-                            ? by
-                            : Tooltip(message: 'Host ID: $hostId', child: by),
-                      ),
-                      if (entry.undone) Text('Undone', style: faint),
-                      if (review case final review?)
-                        Container(
-                          padding: const .symmetric(horizontal: 6),
-                          decoration: roundedBox(
-                            entry.toReview ? ws.accentSubtle : ws.subtle,
-                          ),
-                          child: Text(
-                            review,
-                            style: smallStyle(
-                              entry.toReview ? ws.accent : ws.textMuted,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class const UndoIntent() extends Intent;
-
-class const RedoIntent() extends Intent;
-
-TextSpan _told(BuildContext context, String text, List<BridgeTextSpan> values) {
-  const value = BridgeMark(kind: .value);
-  final style = markedStyle(
-    const TextStyle(),
-    const {.value: value},
-    context.ws,
-    context.look,
-  );
-  final spans = <TextSpan>[];
-  var from = 0;
-  for (final BridgeTextSpan(:start, :end) in values) {
-    final shown = text.substring(start, end);
-    spans.addAll([
-      TextSpan(text: text.substring(from, start)),
-      TextSpan(text: shown, style: style, semanticsLabel: '$shown, calculated'),
-    ]);
-    from = end;
-  }
-  return TextSpan(
-    children: [
-      ...spans,
-      TextSpan(text: text.substring(from)),
-    ],
-  );
-}
-
-const _oneLine = 80;
-
-Widget changeRow(
-  BuildContext context,
-  BridgeObjectChange change, {
-  bool back = false,
-}) {
-  final ws = context.ws;
-  final BridgeObjectChange(:before, :after) = change;
-  final onOneLine = switch ((before, after)) {
-    (final before?, final after?)
-        when !back &&
-            change.valuesBefore.isEmpty &&
-            change.valuesAfter.isEmpty &&
-            !'$before$after'.contains('\n') &&
-            before.length + after.length < _oneLine =>
-      ValueChange(before: before, after: after),
-    _ => null,
-  };
-  return Padding(
-    padding: const .only(bottom: WsMetrics.space2),
-    child: Column(
-      crossAxisAlignment: .start,
-      children: [
-        Text(change.kind, style: smallStyle(ws.textMuted)),
-        if (onOneLine != null)
-          onOneLine
-        else ...[
-          if (!back)
-            Text.rich(_told(context, after ?? 'Deleted', change.valuesAfter)),
-          Text.rich(
-            TextSpan(
-              children: before == null
-                  ? [
-                      TextSpan(
-                        text: back
-                            ? 'Goes away: it did not exist before'
-                            : 'New',
-                      ),
-                    ]
-                  : [
-                      TextSpan(text: back ? 'Comes back: ' : 'Was: '),
-                      _told(context, before, change.valuesBefore),
-                    ],
-            ),
-            style: smallStyle(ws.textFaint),
-          ),
-        ],
-      ],
-    ),
-  );
-}
-
-typedef _Reverting = ({String action, String on});
-
-class const _RevertDialog({
-  required final WorkspaceState state,
-  required final BridgeEntry entry,
-  required final List<BridgeObjectChange> changes,
-  required final VoidCallback onDone,
-}) extends StatefulWidget {
-  @override
-  State<_RevertDialog> createState() => _RevertDialogState();
-}
-
-class _RevertDialogState() extends State<_RevertDialog> {
-  Future<BridgeReverted?>? _reverting;
-
-  void _revert() {
-    final reverting = widget.state.revertChanges(
-      widget.entry.actions,
-      explain: false,
-    );
-    setState(() {
-      _reverting = reverting;
-    });
-    unawaited(
-      reverting.then((reverted) {
-        if (reverted != null && !reverted.refused) widget.onDone();
-        if (!mounted) {
-          if (reverted case final refused? when refused.refused) {
-            widget.state.reportConflict(refused);
-          }
-        } else if (reverted == null || !reverted.refused) {
-          Navigator.of(context).pop();
-        }
-      }),
-    );
-  }
-
-  Widget _movedSince(BridgeMovedSince since) => ActionDialog(
-    title: 'Revert “${widget.entry.title}”?',
-    actions: [
-      if (since.back case final back?)
-        PrimaryButton(
-          label: 'Move back…',
-          onPressed: () {
-            final page = Navigator.of(context).context;
-            Navigator.of(context).pop();
-            unawaited(moveBack(page, widget.state, back));
-          },
-        ),
-    ],
-    children: [
-      Text(
-        movedSinceText(widget.state, since),
-        style: DangerDialog.text(context),
-      ),
-    ],
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final entry = widget.entry;
-    final title = 'Revert “${entry.title}”?';
-    final reverting = _reverting;
-    if (reverting == null) {
-      final changes = widget.changes;
-      return ActionDialog(
-        title: title,
-        actions: [PrimaryButton(label: 'Revert', onPressed: _revert)],
-        children: [
-          for (final change in changes.take(8))
-            changeRow(context, change, back: true),
-          if (changes.length > 8)
-            Text('and ${changes.length - 8} more changes'),
-          Text(
-            'This adds a new Action that undoes it. The original stays in '
-            'History.',
-            style: DangerDialog.text(context),
-          ),
-        ],
+  Widget _older() {
+    if (_failed) {
+      return HistoryProblem(
+        'Liquid could not read the History.',
+        again: () => unawaited(_read()),
       );
     }
-    return FutureBuilder<BridgeReverted?>(
-      future: reverting,
-      builder: (context, snapshot) {
-        final reverted = snapshot.data;
-        if (reverted == null || !reverted.refused) {
-          return ActionDialog(
-            title: title,
-            actions: const [],
-            children: const [LoadingRow()],
-          );
-        }
-        if (reverted.moved case final since?) return _movedSince(since);
-        final page = reverted.page;
-        final later = reverted.laterAction;
-        return ActionDialog(
-          title: title,
-          actions: [
-            if (page != null)
-              PrimaryButton(
-                label: 'Restore version…',
-                onPressed: () =>
-                    Navigator.of(context).pop((action: 'restore', on: page)),
-              ),
-            if (later != null)
-              SecondaryButton(
-                label: 'Show the later change',
-                onPressed: () =>
-                    Navigator.of(context).pop((action: 'later', on: later)),
-              ),
-          ],
-          children: [
-            Text(
-              [
-                conflictOf(reverted),
-                if (page != null)
-                  'Restore version returns the Page to how it was, and the '
-                      'later change stays in History.',
-              ].join(' '),
-              style: DangerDialog.text(context),
-            ),
-          ],
-        );
+    afterBuild(() => unawaited(_read()));
+    return const LoadingRow();
+  }
+
+  Widget _day(BuildContext context, String day) => Container(
+    height: _dayHeight,
+    alignment: .bottomLeft,
+    padding: const .fromLTRB(
+      WsMetrics.space3,
+      0,
+      WsMetrics.space3,
+      WsMetrics.space2,
+    ),
+    color: context.ws.glassOpaque,
+    child: Semantics(
+      header: true,
+      child: Text(day, style: smallStyle(context.ws.textFaint)),
+    ),
+  );
+
+  Widget _change(HistoryLine line, Set<String> gone) {
+    final entry = line.first;
+    final chosen = line.id == _chosen?.id;
+    return HistoryRow(
+      key: chosen ? _chosenRow : ValueKey(line.id),
+      line: line,
+      by: [
+        byLine(_state, entry, widget.agents),
+        if (entry.origin != .app) originName(entry.origin),
+        if (entry.skipped.isNotEmpty) skippedSteps(entry.skipped.length),
+      ].join(' · '),
+      hostId: switch (entry.actor.host) {
+        final host? when gone.contains(host.id) => host.id,
+        _ => null,
       },
+      review: reviewOf(_state, entry, widget.agents),
+      chosen: chosen,
+      focused: chosen && _list.hasPrimaryFocus,
+      open: line.folded ? _open.contains(line.id) : null,
+      onTap: () {
+        _list.requestFocus();
+        _choose(line);
+        if (_isNarrow) _enter();
+      },
+      onFold: () => _fold(line),
     );
   }
-}
 
-class LiveFocusNode({super.debugLabel, super.onKeyEvent}) extends FocusNode;
-
-class _HistoryAction<T extends Intent>(
-  final Future<void> Function() run,
-  final bool Function() active,
-) extends Action<T> {
-  @override
-  bool isEnabled(T intent) {
-    if (!active()) return false;
-    final focus = primaryFocus;
-    return !inTextField(focus?.context) || focus is LiveFocusNode;
-  }
-
-  @override
-  Object? invoke(T intent) {
-    unawaited(run());
-    return null;
-  }
-}
-
-class const UndoScope({
-  super.key,
-  required final WorkspaceState? state,
-  required final bool Function() active,
-  required final Widget child,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final state = this.state;
-    if (state == null) return child;
-    bool paged() => active() && state.open.value != null;
-    return Shortcuts(
-      shortcuts: {
-        withLead(.keyZ): const UndoIntent(),
-        withLead(.keyZ, shift: true): const RedoIntent(),
-        if (controlLeads) withLead(.keyY): const RedoIntent(),
-      },
-      child: Actions(
-        actions: {
-          UndoIntent: _HistoryAction<UndoIntent>(state.undo, paged),
-          RedoIntent: _HistoryAction<RedoIntent>(state.redo, paged),
-        },
-        child: child,
+  Widget _right(BuildContext context) => FocusScope(
+    node: _beside,
+    child: ColoredBox(
+      color: context.ws.card,
+      child: HistoryDetail(
+        detail: _detail,
+        agents: widget.agents,
+        state: _state,
+        onKeep: (line) => unawaited(_keep(line)),
+        onRevert: (line) => unawaited(_revert(line)),
+        onRestore: (line, page) => unawaited(_restore(line, page)),
+        onDeleteForGood: (entry) => unawaited(_deleteForGood(entry)),
       ),
-    );
-  }
+    ),
+  );
 }

@@ -395,10 +395,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
     focusNode: _focus,
     selectAllOnFocus: false,
     style: compactStyle(context.ws.text),
-    decoration: .collapsed(
-      hintText: titled(_data.database.fields.title?.name),
-      hintStyle: TextStyle(color: context.ws.textFaint),
-    ),
+    decoration: .collapsed(hintText: titled(_data.database.fields.title?.name)),
   );
 
   Widget? _refusal() => _shown.refusal == null

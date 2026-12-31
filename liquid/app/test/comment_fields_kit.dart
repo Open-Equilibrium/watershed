@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/issue_detail.dart';
 import 'package:liquid/src/agent/pull_request_composer.dart';
+import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/pull_request_thread.dart';
 import 'package:liquid/src/diff/review_comment_views.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -161,15 +162,42 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
   },
 };
 
-final issueFields = <String, Future<Finder> Function(WidgetTester)>{
+Future<void> _pullRequest(WidgetTester tester) => _pump(
+  tester,
+  (state, git) => SizedBox(
+    height: 560,
+    child: PullRequestView(
+      state: state,
+      git: git,
+      environment: null,
+      project: null,
+      onRefresh: () async {},
+      pr: pullRequestOf(),
+      detail: pullRequestDetailOf(can: abilitiesOf(edit: true)),
+    ),
+  ),
+);
+
+final editedFields = <String, Future<Finder> Function(WidgetTester)>{
+  'title of a pull request': (tester) async {
+    await _pullRequest(tester);
+    await tap(tester, find.byTooltip('Edit title'));
+    return _key('Pull request title');
+  },
+  'description of a pull request': (tester) async {
+    await _pullRequest(tester);
+    await tap(tester, find.text('Summary'));
+    await tap(tester, find.text('Edit description'));
+    return _key('Pull request description');
+  },
   'title of an issue': (tester) async {
     await _issue(tester);
     await tap(tester, find.byTooltip('Edit title'));
-    return _key('issue title');
+    return _key('Issue title');
   },
   'description of an issue': (tester) async {
     await _issue(tester);
     await tap(tester, find.text('Edit description'));
-    return _key('issue body');
+    return _key('Issue description');
   },
 };

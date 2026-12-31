@@ -1,8 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import '../rust/api/workspace.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
@@ -58,32 +60,28 @@ class BlockWatch(
   }
 }
 
-abstract class NamedBlockState<T extends PageBlock>(
-  @override final String nameLabel,
-) extends State<T> with NamedState<T> {
+class const ViewTitle({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+  final FocusNode? focusNode,
+  final bool? selectAllOnFocus,
+}) extends StatelessWidget {
   @override
-  WorkspaceState get nameOwner => widget.views.state;
-
-  @override
-  String get storedName => widget.view.title;
-
-  @override
-  Future<void> rename(String name) => widget.views.write(
-    mutation(
-      .renameView,
-      page: widget.views.page,
-      view: widget.view.id,
-      text: name,
+  Widget build(BuildContext context) => NameField(
+    label: 'Title',
+    owner: views.state,
+    stored: view.title,
+    rename: (name) => views.write(
+      mutation(.renameView, page: views.page, view: view.id, text: name),
+      [view.id],
     ),
-    [widget.view.id],
+    focusNode: focusNode,
+    selectAllOnFocus: selectAllOnFocus,
+    style: TextStyle(
+      fontSize: WsMetrics.fsProse,
+      fontWeight: WsMetrics.fwSemibold,
+      color: context.ws.text,
+    ),
   );
-
-  @override
-  void didUpdateWidget(T oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.view.title != oldWidget.view.title &&
-        widget.views.pending(widget.view.id) == 0) {
-      showName();
-    }
-  }
 }

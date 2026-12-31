@@ -162,6 +162,7 @@ extension _TableBlockTabs on _TableBlockState {
   }
 
   Widget _tabStrip() => TabStrip(
+    finishing: _state.finishing,
     tabs: _tabs,
     active: _tab.id,
     onSelect: _select,

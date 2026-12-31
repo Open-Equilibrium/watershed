@@ -1,19 +1,18 @@
 use std::ops::Range;
 
 use liquid_core::{
-    ActionId, Actor, BlockId, ChangeLine, Entry, EntryQuery, Left, ObjectChange, Origin, Pending,
-    Permission, ProposedChanges, ReviewMarks, ReviewState, RevisedPlace, Role, RoleId, RowVersion,
-    SkippedStep, ThreadChanges, Version, VersionMarks, Went,
+    ActionId, Actor, BlockId, ChangeLine, ChangePlace, Entry, EntryQuery, Left, ObjectChange,
+    Origin, Pending, Permission, ProposedChanges, Restoring, ReviewMarks, ReviewState,
+    RevisedPlace, Role, RoleId, SkippedStep, ThreadChanges, Went,
 };
 use meta_harness_core::visible_name;
 
 use super::{Mirror, mirrors};
 use crate::api::history::{
-    BridgeActor, BridgeActorHost, BridgeActorKind, BridgeChangeLine, BridgeEntry, BridgeEntryQuery,
-    BridgeLeft, BridgeObjectChange, BridgeOrigin, BridgePending, BridgePlace,
-    BridgeProposedChanges, BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks,
-    BridgeRowVersion, BridgeSkippedStep, BridgeTextSpan, BridgeThreadChanges, BridgeVersion,
-    BridgeVersionMarks, BridgeWent,
+    BridgeActor, BridgeActorHost, BridgeActorKind, BridgeChangeLine, BridgeChangePlace,
+    BridgeEntry, BridgeEntryQuery, BridgeLeft, BridgeObjectChange, BridgeOrigin, BridgePending,
+    BridgePlace, BridgeProposedChanges, BridgeRestoring, BridgeReviewMark, BridgeReviewMarkKind,
+    BridgeReviewMarks, BridgeSkippedStep, BridgeTextSpan, BridgeThreadChanges, BridgeWent,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;
@@ -28,16 +27,16 @@ mirrors! {
         name,
         before,
         after,
+        place,
     }
+    (place: ChangePlace) -> BridgeChangePlace { page, block, row, field }
+    (told: Restoring) -> BridgeRestoring { changes, arranged, mark }
     (proposed: ProposedChanges) -> BridgeProposedChanges {
         follows: proposed.follows.iter().map(BridgeResource::of).collect(),
         changes,
     }
     (pending: Pending) -> BridgePending { action, at, actor, title, pages, tables }
-    (version: RowVersion) -> BridgeRowVersion { text, fields }
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
-    (version: Version) -> BridgeVersion { after, at, actor, save_point }
-    (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
     (went: Went) -> BridgeWent { title, words, by_others }
     (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by }
     (thread: ThreadChanges) -> BridgeThreadChanges { actor, at, lines, elsewhere }

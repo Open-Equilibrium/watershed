@@ -231,7 +231,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
         widget.data.of(open).database.fields.length,
         named: joined != null,
       ),
-      onTapOutside: (_) => setState(() => openRow = null),
+      onClose: () => setState(() => openRow = null),
       menu: (_) => RowPopover(
         data: widget.data,
         row: open,

@@ -52,7 +52,6 @@ void main() {
     tester,
   ) async {
     final workspaces = await show(tester);
-    expectOne(find.byTooltip('Capabilities'));
     await tap(tester, find.byKey(const Key('new workspace')));
     await key(tester, .escape);
     expect(opened, hasLength(1));

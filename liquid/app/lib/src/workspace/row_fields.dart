@@ -9,6 +9,7 @@ import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../text.dart';
+import '../rust/api/history.dart' show BridgeObjectChange;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
@@ -24,6 +25,7 @@ import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'unsaved_value.dart';
+import 'value_change.dart';
 import 'value_picker.dart';
 
 class const RowFields({
@@ -34,6 +36,7 @@ class const RowFields({
   required final Object group,
   final VoidCallback? onSubmitted,
   final VoidCallback? onPast,
+  final Map<String, BridgeObjectChange> marks = const {},
 }) extends StatefulWidget {
   @override
   State<RowFields> createState() => _RowFieldsState();
@@ -131,12 +134,12 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     );
   }
 
-  void _closePick() {
+  void _closePick({bool back = true}) {
     _day = null;
     for (final MapEntry(key: field, value: pick) in _picks.entries) {
       if (!pick.isShowing) continue;
       pick.hide();
-      _nodeOf(field).requestFocus();
+      if (back) _nodeOf(field).requestFocus();
     }
   }
 
@@ -148,7 +151,12 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   }
 
   KeyEventResult _key(BridgeField field, KeyEvent event) {
-    if (event is KeyUpEvent || _picking) return .ignored;
+    if (event is KeyUpEvent) return .ignored;
+    if (_picking) {
+      if (event.logicalKey != .escape) return .ignored;
+      _closePick();
+      return .handled;
+    }
     final keys = HardwareKeyboard.instance;
     if (keys.isShiftPressed ||
         keys.isMetaPressed ||
@@ -250,9 +258,10 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     controller: _picks.putIfAbsent(field.id, OverlayPortalController.new),
     group: widget.group,
     height: ValuePicker.heightFor(field, _mark(field)) ?? 320,
-    onTapOutside: (_) {
+    onClose: _closePick,
+    onLeave: () {
       _enterDay();
-      _closePick();
+      _closePick(back: false);
     },
     menu: (_) => ValuePicker(
       data: _data,
@@ -311,10 +320,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
                     style: compactStyle(
                       address == null ? ws.text : const Color(0x00000000),
                     ),
-                    decoration: .collapsed(
-                      hintText: 'Empty',
-                      hintStyle: TextStyle(color: ws.textFaint),
-                    ),
+                    decoration: .collapsed(hintText: 'Empty'),
                   ),
                 ),
                 if (address != null)
@@ -352,6 +358,11 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     .date || .select || .link => _picked(field),
     _ => _shown(field),
   };
+  static Widget _marked(BridgeObjectChange mark) => ValueChange(
+    before: mark.before ?? '',
+    after: mark.after ?? '',
+    style: const TextStyle(fontSize: WsMetrics.fsCompact),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -360,8 +371,8 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       mainAxisSize: .min,
       children: [
         for (final field in widget.fields)
-          SizedBox(
-            height: 30,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 30),
             child: Row(
               children: [
                 SizedBox(
@@ -380,9 +391,11 @@ class _RowFieldsState() extends State<RowFields> with Owns {
                 Expanded(
                   child: DefaultTextStyle.merge(
                     style: TextStyle(fontSize: WsMetrics.fsCompact),
-                    child: field.kind.typed
-                        ? _value(field)
-                        : _focusable(field, _value(field)),
+                    child: switch (widget.marks[field.id]) {
+                      final mark? => _marked(mark),
+                      null when field.kind.typed => _value(field),
+                      null => _focusable(field, _value(field)),
+                    },
                   ),
                 ),
               ],

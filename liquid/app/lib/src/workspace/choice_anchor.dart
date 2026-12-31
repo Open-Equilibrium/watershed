@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
+import '../owns.dart';
 
 typedef Choice = (String label, bool chosen, VoidCallback onTap);
 
@@ -9,17 +10,42 @@ class const QueryAnchor({
   required final Widget Function(VoidCallback toggle, bool open) anchor,
   required final Widget Function(VoidCallback close) menu,
   final double? height = 360,
+  final double? width,
+  final bool above = false,
+  final bool end = false,
   final Object? group,
+  final VoidCallback? onOpen,
+  final bool Function({required bool outside})? mayClose,
 }) extends StatefulWidget {
   @override
-  State<QueryAnchor> createState() => _QueryAnchorState();
+  State<QueryAnchor> createState() => QueryAnchorState();
 }
 
-class _QueryAnchorState() extends State<QueryAnchor> {
+class QueryAnchorState() extends State<QueryAnchor> with Owns {
   final _menu = OverlayPortalController();
+  late final _anchor = own(FocusNode());
+  FocusNode? _before;
+
+  void open() {
+    _before = FocusManager.instance.primaryFocus;
+    setState(_menu.show);
+    widget.onOpen?.call();
+  }
+
+  bool _mayClose({bool outside = false}) =>
+      mounted &&
+      _menu.isShowing &&
+      (widget.mayClose?.call(outside: outside) ?? true);
+
+  void _leave() {
+    if (_mayClose(outside: true)) setState(_menu.hide);
+  }
 
   void _close() {
-    if (mounted && _menu.isShowing) setState(_menu.hide);
+    if (!_mayClose()) return;
+    setState(_menu.hide);
+    final back = _anchor.traversalDescendants.firstOrNull ?? _before;
+    if (back?.context != null) back!.requestFocus();
   }
 
   @override
@@ -28,9 +54,21 @@ class _QueryAnchorState() extends State<QueryAnchor> {
     controller: _menu,
     group: widget.group,
     height: widget.height,
-    onTapOutside: (_) => _close(),
+    width: widget.width,
+    above: widget.above,
+    end: widget.end,
+    onClose: _close,
+    onLeave: _leave,
     menu: (_) => widget.menu(_close),
-    child: widget.anchor(() => setState(_menu.toggle), _menu.isShowing),
+    child: EscapeCloses(
+      menu: _menu,
+      close: _close,
+      focusNode: _anchor,
+      child: widget.anchor(
+        () => _menu.isShowing ? _close() : open(),
+        _menu.isShowing,
+      ),
+    ),
   );
 }
 

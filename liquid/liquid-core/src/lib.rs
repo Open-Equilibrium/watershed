@@ -58,6 +58,7 @@ mod clock;
 #[cfg(feature = "test-clock")]
 pub use clock::passed;
 mod comment;
+mod comparison;
 mod connection;
 mod conversation;
 mod copies;
@@ -101,6 +102,7 @@ mod loss;
 mod markdown;
 mod markdown_escape;
 mod markdown_growing;
+mod marked_version;
 mod marks;
 mod mcp_value;
 mod mean;
@@ -129,6 +131,7 @@ mod proposal;
 mod purge;
 mod references;
 mod repository_link;
+mod restoring;
 mod review;
 mod review_lines;
 mod review_replay;
@@ -274,6 +277,7 @@ pub use clipboard_cells::{
     read_cells,
 };
 pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS, QuotedPassage};
+pub use comparison::TEXT_LIMIT;
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
     MIN_CONVERSATION_HEIGHT,
@@ -342,15 +346,16 @@ pub use places::RevisedPlace;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
+pub use restoring::{Restored, Restoring};
 pub use review::{
     CodeReview, FieldMark, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable,
     settled, targets,
 };
 pub use review_lines::{ChangeLine, ThreadChanges};
 pub use review_work::WorkedOn;
-pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
-pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
-pub use revision_restore::{RowVersion, VersionWalk};
+pub use revision::{Entry, EntryQuery, TYPING_PAUSE_MS};
+pub use revision_changes::{ChangePlace, ObjectChange, ProposedChanges};
+pub use revision_restore::VersionDocuments;
 pub use revision_went::Went;
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,

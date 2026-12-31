@@ -916,6 +916,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> with Owns {
         _titleBlock(context, ws, scope, tall: tall),
         if (tab != null)
           RepositoryTabStrip(
+            finishing: _place.finishing,
             tabs: _tabs,
             selected: tab,
             copies: _place.copies,

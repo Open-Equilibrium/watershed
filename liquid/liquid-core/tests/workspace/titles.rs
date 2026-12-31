@@ -108,21 +108,21 @@ fn titles_name_the_area_table_and_rows_that_changed() {
             .changes(std::slice::from_ref(action))
             .unwrap()
             .into_iter()
-            .map(|change| (change.kind, change.before))
+            .map(|change| (change.kind, change.before, change.place.row.is_some()))
             .collect::<Vec<_>>()
     };
     assert_eq!(
         changed(&mut workspace, "Renamed an area to “House”"),
-        [("Area".to_owned(), Some("Home".to_owned()))]
+        [("Area".to_owned(), Some("Home".to_owned()), false)]
     );
     assert_eq!(
         changed(&mut workspace, "Renamed a Table to “Spend”"),
-        [("Table".to_owned(), Some("Costs".to_owned()))]
+        [("Table".to_owned(), Some("Costs".to_owned()), false)]
     );
     assert!(
         changed(&mut workspace, "Changed cells of “Spend”")
             .iter()
-            .all(|(kind, _)| kind == "Row")
+            .all(|(_, _, in_row)| *in_row)
     );
     let mut titles: Vec<String> = entries(&mut workspace)
         .into_iter()

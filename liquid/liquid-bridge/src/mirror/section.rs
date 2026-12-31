@@ -41,6 +41,9 @@ impl Mirror<BridgeMark> for TextMark {
                 url: Some(target),
                 ..plain(BridgeMarkKind::Mention)
             },
+            Self::Added => plain(BridgeMarkKind::Added),
+            Self::Removed => plain(BridgeMarkKind::Removed),
+            Self::Was => plain(BridgeMarkKind::Was),
             Self::Link(url) => BridgeMark {
                 url: Some(url),
                 ..plain(BridgeMarkKind::Link)
@@ -72,6 +75,9 @@ impl BridgeMark {
                 shown: given(&self.shown, "shown")?,
                 id: None,
             },
+            BridgeMarkKind::Added | BridgeMarkKind::Removed | BridgeMarkKind::Was => {
+                return Err("only a version shows this mark".into());
+            }
         })
     }
 }

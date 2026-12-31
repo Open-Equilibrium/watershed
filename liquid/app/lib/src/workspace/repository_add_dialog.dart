@@ -9,6 +9,7 @@ import '../menu.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
+import '../search_menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -114,7 +115,6 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> with Owns {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _model,
     builder: (context, _) {
-      final ws = context.ws;
       final host = _model.readThroughHost;
       final blocked = _model.blocked;
       _order.clear();
@@ -139,15 +139,11 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> with Owns {
           Focus(
             onKeyEvent: (_, event) =>
                 _isDown(event) ? _focusFirstRow() : .ignored,
-            child: TextField(
-              key: const Key('repository search'),
+            child: SearchField(
+              field: const Key('repository search'),
+              hint: 'Search your projects’ repositories',
               focusNode: _search,
               onChanged: _model.setQuery,
-              style: const TextStyle(fontSize: WsMetrics.fsCompact),
-              decoration: searchDecoration(
-                ws,
-                'Search your projects’ repositories',
-              ),
             ),
           ),
           ..._options(),

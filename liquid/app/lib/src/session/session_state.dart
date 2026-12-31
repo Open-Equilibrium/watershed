@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../agent/chat_settings.dart';
 import '../agent_hosts/agent_hosts.dart';
+import '../finishing.dart';
 import '../format.dart';
 import '../pasted_keys/pasted_keys.dart';
 import '../random_hex.dart';
@@ -88,6 +89,8 @@ enum NoticeLevel() {
   warning,
   error,
 }
+
+const quitWait = Duration(seconds: 3);
 
 typedef ThreadKey = ({String? environment, String thread});
 
@@ -509,15 +512,27 @@ class SessionState {
     notices.value = const [];
   }
 
-  Future<void> dispose() async {
+  final finishing = Finishing();
+  Future<void> _renamed = .value();
+
+  Future<void> finish() {
+    finishing.run();
+    return Future.wait([
+      _renamed,
+      for (final beside in _beside) beside.finish(),
+    ]).timeout(quitWait, onTimeout: () => const []);
+  }
+
+  Future<void> dispose({bool finished = false}) async {
     if (main case final main? when !main._beside.remove(this)) return;
+    if (!finished) await finish();
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
     _current.leave();
     repositoryPages.close();
     if (main != null) return composerDrafts.close();
     for (final beside in [..._beside]) {
-      await beside.dispose();
+      await beside.dispose(finished: true);
     }
     unawaited(_moves.close());
     unawaited(_usageAccess.close());

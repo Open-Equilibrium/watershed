@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../text.dart';
-import '../theme/theme.dart';
 import 'explorer.dart' show untitled;
 import 'workspace_state.dart';
 
@@ -26,6 +25,9 @@ class StoredName(
 
   String _named;
   int _renames = 0;
+  int _open = 0;
+
+  bool get renaming => _open > 0;
 
   void typed() {
     if ((!live || composing) && !quitting()) return;
@@ -39,16 +41,22 @@ class StoredName(
     if (name == _named) return;
     _named = name;
     final asked = ++_renames;
+    _open++;
     unawaited(
-      rename(name).then<void>(
-        (_) {},
-        onError: (Object _) async {
-          if (asked != _renames) return;
-          final stored = await restore();
-          if (stored == null || asked != _renames) return;
-          _controller.text == name ? show(stored) : _named = stored;
-        },
-      ),
+      rename(name)
+          .then<void>(
+            (_) {},
+            onError: (Object _) async {
+              if (asked != _renames) return;
+              final stored = await restore();
+              if (stored == null || asked != _renames) return;
+              _controller.text == name ? show(stored) : _named = stored;
+            },
+          )
+          .whenComplete(() {
+            _open--;
+            replaced();
+          }),
     );
   }
 
@@ -63,63 +71,103 @@ class StoredName(
     replaced();
   }
 
+  void selectAll() => _controller.selection = TextSelection(
+    baseOffset: 0,
+    extentOffset: _controller.text.length,
+  );
+
   void dispose() {
-    write();
+    scheduleMicrotask(write);
     _controller.dispose();
   }
 }
 
-mixin NamedState<T extends StatefulWidget> on State<T> {
-  late final name = StoredName(
-    storedName ?? '',
-    rename: rename,
-    restore: () async => mounted ? storedName : null,
-    quitting: () => nameOwner?.quitting ?? false,
+class const NameField({
+  super.key,
+  final Key? field,
+  final String label = 'Name',
+  required final WorkspaceState? owner,
+  required final String stored,
+  required final Future<void> Function(String name) rename,
+  final FocusNode? focusNode,
+  final bool live = true,
+  final bool enabled = true,
+  final bool? selectAllOnFocus,
+  final TextStyle? style,
+  final InputDecoration? decoration,
+  final VoidCallback? onSubmitted,
+}) extends StatefulWidget {
+  @override
+  State<NameField> createState() => _NameFieldState();
+}
+
+class _NameFieldState() extends State<NameField> {
+  late final _focus = widget.focusNode ?? FocusNode();
+  late String _seen = widget.stored;
+  late final _name = StoredName(
+    _seen,
+    live: widget.live,
+    rename: (name) => widget.rename(name),
+    restore: () async => mounted ? widget.stored : null,
+    quitting: () => widget.owner?.quitting ?? false,
     replaced: () {
-      if (mounted) setState(() {});
+      if (mounted) setState(_follow);
     },
   );
-  late final nameFocus = FocusNode(debugLabel: nameLabel);
-  VoidCallback? _nameFinished;
-
-  WorkspaceState? get nameOwner;
-  String get nameLabel;
-  String? get storedName;
-  Future<void> rename(String name);
+  VoidCallback? _finished;
 
   @override
   void initState() {
     super.initState();
-    _nameFinished = nameOwner?.finishing.add(name.typed);
-    nameFocus.addListener(() {
-      if (!nameFocus.hasFocus) finishName();
-    });
+    _finished = widget.owner?.finishing.add(_name.typed);
+    _focus.addListener(_left);
   }
 
-  void finishName() => name.write();
+  void _left() {
+    if (_focus.hasFocus) return;
+    _name.write();
+    _follow();
+  }
 
-  Widget nameField(String key) => TextField(
-    key: Key(key),
-    controller: name.controller,
-    focusNode: nameFocus,
-    style: Theme.of(context).textTheme.displaySmall,
-    decoration: .collapsed(
-      hintText: untitled,
-      hintStyle: TextStyle(color: context.ws.textFaint),
-    ),
-  );
-
-  void showName() {
-    if (storedName case final stored? when !nameFocus.hasFocus) {
-      name.show(stored);
+  void _follow() {
+    final stored = widget.stored;
+    final TextEditingValue(:text, :selection) = _name.controller.value;
+    if (stored == _seen || _name.renaming) return;
+    if (_focus.hasFocus && text != _seen && text != stored) return;
+    _seen = stored;
+    _name.show(stored);
+    if (!selection.isCollapsed && selection.textInside(text) == text) {
+      _name.selectAll();
     }
   }
 
   @override
+  void didUpdateWidget(NameField old) {
+    super.didUpdateWidget(old);
+    _follow();
+  }
+
+  @override
   void dispose() {
-    _nameFinished?.call();
-    name.dispose();
-    nameFocus.dispose();
+    _finished?.call();
+    _focus.removeListener(_left);
+    if (widget.focusNode == null) _focus.dispose();
+    _name.dispose();
     super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: widget.label,
+    child: TextField(
+      key: widget.field,
+      controller: _name.controller,
+      focusNode: _focus,
+      enabled: widget.enabled,
+      selectAllOnFocus: widget.selectAllOnFocus,
+      onSubmitted: (_) => widget.onSubmitted?.call(),
+      style: widget.style,
+      decoration: widget.decoration ?? .collapsed(hintText: untitled),
+    ),
+  );
 }

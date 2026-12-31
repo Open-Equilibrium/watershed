@@ -25,7 +25,7 @@ import 'pull_request_checkout.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
 import 'pull_request_composer.dart';
-import 'pull_request_edit.dart';
+import 'remote_text.dart';
 import 'pull_request_guide.dart';
 import 'pull_request_prompts.dart';
 import 'pull_request_review.dart';
@@ -112,8 +112,8 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
   late Future<core.PullRequestActivity> _reading;
   core.PullRequestActivity? _activity;
   late final _text = own(TextEditingController());
-  late final _title = own(PullRequestEdit());
-  late final _description = own(PullRequestEdit());
+  late final _title = own(RemoteEdit());
+  late final _description = own(RemoteEdit());
   late final _composer = own(FocusNode(debugLabel: 'Pull request composer'));
   Timer? _follow;
   BridgePullRequestDetail? _newer;
@@ -462,7 +462,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
                     ),
                   ),
                   Expanded(
-                    child: PullRequestText(
+                    child: RemoteText(
                       state: widget.state,
                       edit: _title,
                       text: detail?.rawTitle ?? detail?.title ?? pr.title,
