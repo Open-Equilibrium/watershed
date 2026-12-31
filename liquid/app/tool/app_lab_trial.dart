@@ -157,6 +157,7 @@ class _StageState() extends State<_Stage> {
   final _scroll = ScrollController();
   final _navigator = GlobalKey<NavigatorState>();
   final _before = FocusNode(debugLabel: 'before');
+  final _afterText = TextEditingController();
   final _after = FocusNode(debugLabel: 'after');
   final _text = TextEditingController(text: 'Text');
   var _apps = <TrialApp>[];
@@ -276,6 +277,12 @@ class _StageState() extends State<_Stage> {
           'focus': _focused(),
           'shortcuts': _shortcuts,
           'text': _text.text,
+          'pageUnchanged': _text.text == 'Text' && _afterText.text.isEmpty,
+          'fieldKind': [
+            for (final app in _apps)
+              if (app.held?.surface case final AndroidSurface surface)
+                surface.fieldKind,
+          ],
           'pointers': _pointers.reversed.take(4).toList(),
           'servers': [for (final app in _apps) app.link.pid],
           'boxes': [
@@ -543,7 +550,7 @@ class _StageState() extends State<_Stage> {
                 _app(app, null),
               Text(_story * 3),
             ],
-            TextField(focusNode: _after),
+            TextField(focusNode: _after, controller: _afterText),
             Text(_story * 60),
           ],
         ),

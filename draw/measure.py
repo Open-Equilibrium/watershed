@@ -176,6 +176,9 @@ def measure():
             adb('shell','input','text','05142026')
             pause(.5)
             shot('dates')
+            check=ask('state')
+            log(inputCheck={key:check[key] for key in ('focus','pageUnchanged','fieldKind')})
+            assert check['pageUnchanged'], 'Input escaped to the surrounding Page'
             adb('shell','input','keyevent','KEYCODE_ESCAPE')
         else:
             if platform=='linux':
@@ -286,7 +289,7 @@ with socket.socket() as listener:
             survey=Path('draw/public').is_dir()
             subset=out/'affected.txt'
             if survey:cases=[row.split()[0] for row in subset.read_text().splitlines()] if subset.exists() else sorted(p.name for p in Path('draw/public').iterdir())
-            for scene in cases if survey else ['opening'] if os.getenv('ONLY_OPENINGS') else ['empty','opening','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000',*([] if phone else ['trace'])]:
+            for scene in cases if survey else ['quiet'] if os.getenv('ONLY_FOCUS') else ['opening'] if os.getenv('ONLY_OPENINGS') else ['empty','opening','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000',*([] if phone else ['trace'])]:
                 try: census() if survey else measure()
                 except ValueError as e:
                     errors+=1

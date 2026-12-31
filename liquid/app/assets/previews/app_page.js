@@ -628,7 +628,7 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
     if (event.target === first || event.target === final) return edge(event.target);
     const node = nodeOf(event.target);
     if (node) say([{ on: 'onFocus', node }]);
-    tell({ type: 'focused', field: Boolean(event.target.matches('input, textarea, select')) });
+    tell({ type: 'focused', kind: event.target.type ?? event.target.localName, field: Boolean(event.target.matches('input, textarea, select')) });
   });
   hear('focusout', event => { const node = nodeOf(event.target); if (node) say([{ on: 'onBlur', node, value: marks(node.dom) }], { must: node.now !== undefined }); });
   document.addEventListener('scroll', event => { const node = nodeOf(event.target); if (node && (hears('onScroll', node) || refs.size > 0)) requestAnimationFrame(() => say([{ on: 'onScroll', node }])); }, true);

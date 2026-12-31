@@ -39,7 +39,7 @@ final class AndroidEngine implements AppEngine {
               if ((place as List).cast<num>() case [final x, final y, final w, final h]) Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()),
           ];
         case 'focused':
-          page?.field = given['field'] == true;
+          page?.fieldKind = given['kind'] as String?;
         default:
           page?._said(given);
       }
@@ -75,7 +75,7 @@ final class AndroidSurface implements AppSurface {
   final void Function(Json said) _said;
   final _loaded = Completer<void>();
   var _areas = <Rect>[];
-  var field = false;
+  String? fieldKind;
   @override
   void place(Rect inWindow) {}
 
