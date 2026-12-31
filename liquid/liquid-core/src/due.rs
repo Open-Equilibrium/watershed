@@ -245,7 +245,12 @@ impl<S: Store> Workspace<S> {
                 }
                 let passed = mark(&clock);
                 self.pending.push(passed.clone());
-                let mut results = self.run_triggered(std::slice::from_ref(&automation), &row, None);
+                let mut results = self.run_triggered(
+                    std::slice::from_ref(&automation),
+                    &row,
+                    None,
+                    &mut Default::default(),
+                );
                 if results.last().is_none_or(|run| run.outcome.is_err()) {
                     self.pending.retain(|w| {
                         !matches!(

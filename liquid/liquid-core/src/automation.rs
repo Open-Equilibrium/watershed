@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use std::slice;
@@ -1324,9 +1324,10 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::Asks);
         }
         let mut known = Triggered::default();
+        let mut stopped = HashSet::new();
         for (trigger, row) in fired {
             let automations = known.by(self, trigger);
-            let here = self.run_triggered(&automations, row, Some(cause));
+            let here = self.run_triggered(&automations, row, Some(cause), &mut stopped);
             if !here.is_empty() {
                 known = Triggered::default();
             }
@@ -1340,21 +1341,38 @@ impl<S: Store> Workspace<S> {
         automations: &[Automation],
         row: &RowId,
         cause: Option<&ActionId>,
+        stopped: &mut HashSet<AutomationId>,
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
         for automation in automations {
+            if stopped.contains(&automation.id) {
+                continue;
+            }
             let reader = crate::Permission::Role(automation.role.clone());
             self.reading_as(&reader, |w| {
-                let top = w.broken_condition(automation);
-                if let Some(stopped) = w.stopped(automation, cause, top) {
-                    ran.push(stopped);
+                let mut broken = w.broken_condition(automation);
+                if matches!(broken, Ok(None)) {
+                    match w.meets(&automation.setup, row) {
+                        Ok(true) => broken = w.broken_step(automation),
+                        Ok(false) => return,
+                        Err(error) => {
+                            ran.push(failed(automation, error));
+                            return;
+                        }
+                    }
+                }
+                if matches!(broken, Ok(Some(_))) {
+                    stopped.insert(automation.id.clone());
+                }
+                if let Some(stop) = w.stopped(automation, cause, broken) {
+                    ran.push(stop);
                     return;
                 }
-                match w.meets(&automation.setup, row) {
-                    Ok(true) => ran.extend(w.run(automation, row, cause.cloned(), false)),
-                    Ok(false) => {}
-                    Err(error) => ran.push(failed(automation, error)),
-                }
+                let course = Course {
+                    cause: cause.cloned(),
+                    ..Course::default()
+                };
+                ran.extend(w.begin_run(automation, row, &course));
             });
         }
         ran
@@ -1537,13 +1555,7 @@ impl<S: Store> Workspace<S> {
             self.choose_pairing(&automation.id)?;
             automation.pairing = ChosenPairing::Same;
         }
-        let (_, row) = self.test_row(&automation)?;
-        let top = self.broken_condition(&automation);
-        let stopped = self.stopped(&automation, None, top);
-        Ok(match stopped {
-            Some(stopped) => stopped,
-            None => joined(self.run(&automation, &row, None, true)),
-        })
+        self.test_run(&automation, false)
     }
 
     pub fn test_without_agent(
@@ -1553,18 +1565,21 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Ran, Error> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
-        let (_, row) = self.test_row(&automation)?;
-        let broken = self.broken(&automation);
-        let stopped = self.stopped(&automation, None, broken);
+        self.test_run(&automation, true)
+    }
+
+    fn test_run(&mut self, automation: &Automation, alone: bool) -> Result<Ran, Error> {
+        let (_, row) = self.test_row(automation)?;
+        let broken = self.broken(automation);
+        if let Some(stopped) = self.stopped(automation, None, broken) {
+            return Ok(stopped);
+        }
         let course = Course {
             test: true,
-            alone: true,
+            alone,
             ..Course::default()
         };
-        Ok(match stopped {
-            Some(stopped) => stopped,
-            None => joined(self.begin_run(&automation, &row, &course)),
-        })
+        Ok(joined(self.begin_run(automation, &row, &course)))
     }
 
     pub(crate) fn test_row(&mut self, automation: &Automation) -> Result<(BlockId, RowId), Error> {
@@ -1577,25 +1592,6 @@ impl<S: Store> Workspace<S> {
         let row = index.rows.iter().rev().find(open);
         let row = row.ok_or(Error::NotFound)?.id.clone();
         Ok((table, row))
-    }
-
-    pub(crate) fn run(
-        &mut self,
-        automation: &Automation,
-        row: &RowId,
-        cause: Option<ActionId>,
-        test: bool,
-    ) -> Vec<Ran> {
-        let steps = self.broken_step(automation);
-        if let Some(stopped) = self.stopped(automation, cause.as_ref(), steps) {
-            return vec![stopped];
-        }
-        let course = Course {
-            cause,
-            test,
-            ..Course::default()
-        };
-        self.begin_run(automation, row, &course)
     }
 
     pub(crate) fn run_steps(
