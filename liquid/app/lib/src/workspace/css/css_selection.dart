@@ -34,6 +34,7 @@ final class CssSelection(final CssInput input) {
 
   void _read() {
     final text = StringBuffer();
+    Box? fraction;
     void visit(Box box) {
       if (box.gone || box.acts || undrawn(box)) return;
       if (!box.isText) {
@@ -47,7 +48,13 @@ final class CssSelection(final CssInput input) {
         } else if (piece.kind == .text &&
             piece.text.isNotEmpty &&
             _allowed(piece.host)) {
-          if (text.isNotEmpty && !_starts.containsKey(box)) text.writeln();
+          if (!_starts.containsKey(box)) {
+            final row = box.parent?.parent;
+            if (text.isNotEmpty) {
+              text.write(fraction != null && fraction == row ? '/' : '\n');
+            }
+            fraction = row?.tag == 'mfrac' ? row : null;
+          }
           (_starts[box] ??= {})[index] = text.length;
           text.write(piece.text);
         }

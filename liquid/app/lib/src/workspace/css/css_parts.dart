@@ -110,6 +110,10 @@ final class SceneParts(final Scene scene, final CssInput input) {
         );
         return;
       }
+      if (seen && box.tag == 'mfrac' && !box.all.any(acts)) {
+        say(box, Semantics(container: true, label: wordsOf(box)));
+        return;
+      }
       if (tableWords(box) case final words? when seen) {
         say(box, Semantics(container: true, label: words));
         box.children.forEach(visit);

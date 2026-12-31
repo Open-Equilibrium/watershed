@@ -27,7 +27,7 @@ String wordsOf(Box box) {
   return [
     for (final child in box.children)
       if (!child.shape && !unspoken(child, box)) wordsOf(child),
-  ].where((part) => part.isNotEmpty).join(' ');
+  ].where((part) => part.isNotEmpty).join(box.tag == 'mfrac' ? '/' : ' ');
 }
 
 String spokenOf(Piece piece, [Box? within]) {

@@ -4,7 +4,7 @@ export const Fragment = Symbol.for("liquid.fragment");
 
 const words = (text) => new Set(text.split(" "));
 const SHAPES = words("svg g path rect circle ellipse line polyline polygon text tspan textPath title desc symbol use clipPath mask defs linearGradient radialGradient stop marker pattern filter feGaussianBlur feOffset feDropShadow feFlood feMerge feMergeNode feComposite feBlend feColorMatrix feMorphology feComponentTransfer feFuncR feFuncG feFuncB feFuncA");
-const TAGS = words("div span a p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd button input textarea select option optgroup datalist label legend output img br wbr hr strong b em i u s big del ins small sub sup code pre kbd samp var dfn abbr ruby rt rp cite q data mark bdi blockquote section article search header footer main nav aside form figure figcaption fieldset address canvas progress meter time table caption colgroup col thead tbody tfoot tr td th details summary dialog");
+const TAGS = words("math mn mo mfrac div span a p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd button input textarea select option optgroup datalist label legend output img br wbr hr strong b em i u s big del ins small sub sup code pre kbd samp var dfn abbr ruby rt rp cite q data mark bdi blockquote section article search header footer main nav aside form figure figcaption fieldset address canvas progress meter time table caption colgroup col thead tbody tfoot tr td th details summary dialog");
 const HINTS = {
   style: "put CSS in a .css file and import it", link: "import \"./styles.css\" in ui.tsx", script: "import the file in ui.tsx",
   iframe: "Apps cannot show web pages", video: "video is not supported yet; animate with @keyframes or <canvas>",
@@ -13,12 +13,13 @@ const HINTS = {
   slot: "write a component with children", feTurbulence: "put a picture with the noise in the App's files", feImage: "draw the picture as a shape under this one",
   feTile: "use <pattern>", feDisplacementMap: "draw the bent shape as a <path>",
   feDiffuseLighting: "use a gradient or <feDropShadow>", feSpecularLighting: "use a gradient or <feDropShadow>", feConvolveMatrix: "use <feGaussianBlur> or <feMorphology>",
-  ...Object.fromEntries([...words("math mrow mi mn mo mtext mfrac msup msub msubsup msqrt mroot munderover mover munder mtable")].map((name) => [name, "write formulas with <span>, <sup> and <sub>; a fraction is an inline-grid whose first row has a border-bottom"])),
+  ...Object.fromEntries([...words("mrow mi mtext msup msub msubsup msqrt mroot munderover mover munder mtable")].map((name) => [name, "write formulas with <span>, <sup> and <sub>; a fraction is an inline-grid whose first row has a border-bottom"])),
 };
 const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang dir translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning contentEditable suppressContentEditableWarning");
 const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onMouseDown onMouseMove onMouseUp onMouseEnter onMouseLeave onScroll onTransitionEnd onAnimationStart onAnimationIteration onAnimationEnd onReset onInvalid onToggle onClose onCancel onSelect onPaste onContextMenu");
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
+  math: words("display"),
   a: words("href target rel hrefLang type name"), img: words("src alt width height loading decoding"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
   input: words(`${SENDS} checked defaultValue defaultChecked placeholder min max step pattern required readOnly multiple minLength maxLength size list autoComplete accept`),
   textarea: words("value defaultValue placeholder rows cols wrap name disabled required readOnly minLength maxLength form autoComplete"),
@@ -127,12 +128,15 @@ function takes(type, name) {
 function audit([type, known, named]) {
   try {
     element(type, known);
+    if (type === "mfrac" && !named.includes("children")) throw new Error(fractionHint);
     named.forEach((name) => name === "children" || takes(type, name));
     return null;
   } catch (error) {
     return error.message;
   }
 }
+
+const fractionHint = "<mfrac> is not supported without two <mn> children; for other fractions use inline-grid with a border-bottom on the first row";
 
 function element(type, props) {
   const shape = SHAPES.has(type);
@@ -172,5 +176,6 @@ export function h(type, props, ...children) {
   }
   if (typeof type !== "string") return { type, props: props ?? {}, children };
   const made = element(type, props);
+  if (type === "mfrac" && (children.length !== 2 || children.some(child => child?.type !== "mn"))) throw new Error(fractionHint);
   return { type, props: made, children: EDITS.has(made.contentEditable) ? editable(type, made, children) : children };
 }

@@ -41,9 +41,10 @@ fn read(path: &str, source: &str, found: &mut Vec<Written>) {
         .semantic;
     let places = Places::new(path, source);
     for node in semantic.nodes().iter() {
-        let AstKind::JSXOpeningElement(element) = node.kind() else {
+        let AstKind::JSXElement(jsx) = node.kind() else {
             continue;
         };
+        let element = &jsx.opening_element;
         let JSXElementName::Identifier(tag) = &element.name else {
             continue;
         };
@@ -62,6 +63,9 @@ fn read(path: &str, source: &str, found: &mut Vec<Written>) {
                 Some(value) => _ = known.insert(name, value),
                 None => named.push(name),
             }
+        }
+        if !jsx.children.is_empty() {
+            named.push("children".into());
         }
         found.push(Written {
             place: places.of(element.span.start as usize),

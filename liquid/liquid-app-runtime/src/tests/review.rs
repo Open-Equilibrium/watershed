@@ -224,3 +224,11 @@ fn a_file_of_many_elements_on_one_line_is_reviewed_in_time() {
     let took = start.elapsed();
     assert!(took < std::time::Duration::from_secs(30), "{took:?}");
 }
+
+#[test]
+fn a_fraction_can_be_reviewed_before_it_is_shown() {
+    let source = r#"export default () => <math display="block">
+      <mfrac><mn>3</mn><mn>8</mn></mfrac><mo>=</mo><mn>0.375</mn>
+    </math>;"#;
+    assert_eq!(reviewed(source, "").0, Vec::<String>::new());
+}
