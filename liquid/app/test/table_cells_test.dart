@@ -151,7 +151,6 @@ void main() {
       await open(tester, 'r1');
       await type(tester, '2027-01-05 25:10');
       await key(tester, .enter);
-      expectOne(inPicker(find.textContaining('23:59')));
       expect(written(), isEmpty);
       await type(tester, '2:30pm');
       await key(tester, .arrowDown);

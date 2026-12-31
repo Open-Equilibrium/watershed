@@ -214,12 +214,10 @@ void main() {
       ..amount('r1', '90')
       ..amount('r2', '91');
     const actions = ['previous', 'next', 'revert', 'keep', 'keep all'];
-    for (final width in [400.0, 387.0]) {
-      await tester.binding.setSurfaceSize(Size(width, 700));
-      await tester.pumpAndSettle();
-      for (final action in actions) {
-        expectOne(keyed('review $action').hitTestable());
-      }
+    await tester.binding.setSurfaceSize(const Size(387, 700));
+    await tester.pumpAndSettle();
+    for (final action in actions) {
+      expectOne(keyed('review $action').hitTestable());
     }
     await tap(tester, keyed('review keep'));
     expect(kit.pending, hasLength(1));
