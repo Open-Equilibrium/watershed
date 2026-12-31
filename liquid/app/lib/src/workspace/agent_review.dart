@@ -704,34 +704,29 @@ class _ReviewLayerState() extends State<ReviewLayer> {
   @override
   Widget build(BuildContext context) {
     final bar = ReviewBar(review: widget.review);
-    if (!_atChange) {
-      return Positioned(
-        left: WsMetrics.space5,
-        right: WsMetrics.space5,
-        bottom: WsMetrics.space2,
-        child: Center(child: bar),
-      );
-    }
     final direction = Directionality.of(context);
-    return Positioned.fill(
-      child: ClipRect(
-        child: Stack(
-          children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              child: CompositedTransformFollower(
-                link: widget.review.link,
-                showWhenUnlinked: false,
-                targetAnchor: AlignmentDirectional.bottomEnd.resolve(direction),
-                followerAnchor: AlignmentDirectional.topEnd.resolve(direction),
-                offset: Offset(direction == .ltr ? _overhang : -_overhang, 0),
-                child: bar,
-              ),
+    return LayoutBuilder(
+      builder: (context, room) {
+        if (!_atChange || room.maxWidth < WsMetrics.widthReading) {
+          return Align(
+            alignment: .bottomCenter,
+            child: Padding(padding: const .all(WsMetrics.space2), child: bar),
+          );
+        }
+        return ClipRect(
+          child: Align(
+            alignment: .topLeft,
+            child: CompositedTransformFollower(
+              link: widget.review.link,
+              showWhenUnlinked: false,
+              targetAnchor: AlignmentDirectional.bottomEnd.resolve(direction),
+              followerAnchor: AlignmentDirectional.topEnd.resolve(direction),
+              offset: Offset(direction == .ltr ? _overhang : -_overhang, 0),
+              child: bar,
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -840,8 +835,9 @@ class const ReviewFrame({
           height: WsMetrics.lhCompact / WsMetrics.fsCompact,
           color: ws.textMuted,
         ),
-        child: Row(
-          mainAxisSize: .min,
+        child: Wrap(
+          alignment: .center,
+          crossAxisAlignment: .center,
           spacing: 2,
           children: [
             AddressedText(
