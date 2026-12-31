@@ -193,9 +193,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
 
   void redraw(Box canvas, (Picture, bool) drawing) {
     canvas.drawing?.$1.dispose();
-    canvas
-      ..drawing = drawing
-      ..owner.record = null;
+    canvas.drawing = drawing;
     painted();
   }
 
@@ -282,6 +280,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
 
   void step(double time) {
     now = time;
+    if (movers.isEmpty) return;
     _sample(movers);
     for (final box in movers) {
       final due = box.motion!.happened.toList();
