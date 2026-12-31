@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -25,6 +26,7 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
   ScrollPosition? _scroll;
   bool _inside = false;
   Offset? _pressed;
+  double _slice = 0;
 
   AppHeld get _app => widget.app;
 
@@ -36,6 +38,17 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
       ..place = _place
       ..heard = _heard
       ..addListener(_changed);
+  }
+
+  void _moved() {
+    final h = _app.height ?? 0;
+    if (h <= 2048 || !(Platform.isWindows || Platform.isAndroid)) return;
+    final sight = _sight();
+    if (sight == null) return;
+    final next = (sight.$1 - 512).clamp(0.0, h - 2048).roundToDouble();
+    if (next == _slice) return;
+    _app.tell('slice', {'top': next});
+    setState(() => _slice = next);
   }
 
   void _changed() {
@@ -63,7 +76,10 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
     final next = Scrollable.maybeOf(context)?.position;
     if (next != _scroll) {
       _scroll?.removeListener(_app.surfaces.scrolled);
-      _scroll = next?..addListener(_app.surfaces.scrolled);
+      _scroll?.removeListener(_moved);
+      _scroll = next
+        ?..addListener(_app.surfaces.scrolled)
+        ..addListener(_moved);
     }
     _app.window = MediaQuery.sizeOf(context).height;
   }
@@ -132,6 +148,7 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
       ..sight = (() => null)
       ..place = (() => null)
       ..heard = null;
+    _scroll?.removeListener(_moved);
     _focus.dispose();
     super.dispose();
   }
@@ -156,7 +173,10 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
           return Stack(
             fit: .expand,
             children: [
-              if (_app.showsLive) ExcludeFocus(child: _app.surface!.view()),
+              if (_app.showsLive)
+                if ((Platform.isWindows || Platform.isAndroid) && size.maxHeight > 2048)
+                  Positioned(top: _slice, left: 0, right: 0, height: 2048, child: ExcludeFocus(child: _app.surface!.view()))
+                else ExcludeFocus(child: _app.surface!.view()),
               if (_app.picture case final still? when _app.showsPicture)
                 Listener(
                   onPointerDown: _press,

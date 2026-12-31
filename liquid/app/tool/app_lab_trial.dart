@@ -19,6 +19,7 @@ import 'surface/app_held.dart';
 import 'surface/app_surface.dart';
 import 'surface/app_surface_macos.dart';
 import 'surface/app_surface_linux.dart';
+import 'surface/app_surface_windows.dart';
 import 'surface/app_surface_view.dart';
 
 const _lab = MethodChannel('trial/lab');
@@ -35,7 +36,7 @@ final class TrialApp(final String folder, final LabWorkspace link)
   static final setting = Platform.environment;
   static int _number(String name, int other) =>
       int.tryParse(setting[name] ?? '') ?? other;
-  static final AppEngine engine = Platform.isLinux ? LinuxEngine() : WebKitEngine();
+  static final AppEngine engine = Platform.isWindows ? HostedEngine() : Platform.isLinux ? LinuxEngine() : WebKitEngine();
   static AppSurfaces? surfaces;
   static Future<AppSurfaces> ready() async {
     final [page, controls, rules, css] = await Future.wait([
@@ -50,9 +51,10 @@ final class TrialApp(final String folder, final LabWorkspace link)
     final extra = Platform.isLinux
         ? await rootBundle.loadString('assets/previews/app_page_linux.css')
         : '';
+    final input = Platform.isWindows ? await rootBundle.loadString('assets/previews/app_input.js') : '';
     return surfaces ??= AppSurfaces(
       engine: engine,
-      script: '$page\n$controls\n$rules\nconst CONTROLS = ${jsonEncode(css + extra)};',
+      script: '$input\n$page\n$controls\n$rules\nconst CONTROLS = ${jsonEncode(css + extra)};',
       covers: _number('TRIAL_COVERS', 0) == 1,
       ticks: _number('TRIAL_TICKS', 0) == 1,
       limit: _number('TRIAL_LIMIT', 3),
@@ -239,6 +241,7 @@ class _StageState() extends State<_Stage> {
         };
       case 'state':
         return {
+          'runtime': HostedEngine.runtime,
           'tall': {for (final app in _apps) app.folder: app.held?.height},
           'scroll': _scroll.hasClients ? _scroll.offset : 0,
           'most': _scroll.hasClients ? _scroll.position.maxScrollExtent : 0,

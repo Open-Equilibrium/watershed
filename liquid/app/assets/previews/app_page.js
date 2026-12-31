@@ -739,6 +739,7 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
       dom?.closest(TABS)?.focus({ focusVisible: false });
       dom?.click?.();
     },
+    slice({ top }) { window.scrollTo(0, top); },
     seen({ seen: next, top, height }) {
       if (height !== view.height) { view = { top, height }; look(around); }
       view = { top, height };

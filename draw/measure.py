@@ -1,24 +1,30 @@
 from pathlib import Path
-import json, os, socket, subprocess as sp, sys, time
+from pixels import watch
+import ctypes as c
+import tempfile, json, os, socket, subprocess as sp, sys, time
 platform, ways = sys.argv[1:]
 out = Path('observations')
 phone = platform == 'android'
 windows = platform == 'windows'
 suffix = '.exe' if windows else ''
-lab = Path('target/debug/examples/app_lab'+suffix).resolve()
-worker = Path('target/debug/liquid-app-worker'+suffix).resolve()
+lab = Path('target/release/examples/app_lab'+suffix).resolve()
+worker = Path('target/release/liquid-app-worker'+suffix).resolve()
 env = dict(os.environ, APP_LAB=str(lab), APP_WORKER=str(worker), TRIAL_GUESS='400', TRIAL_RULES='1', TRIAL_SPARES='0', TRIAL_EAGER='2', TRIAL_TICKS='1')
 pause = time.sleep
 clock = time.perf_counter
 def log(**fields):
     row = dict(platform=platform, way=way, scene=scene, **fields)
-    if windows: row['warning']='worker not confined'
+    if windows:
+        row['warning']='worker not confined'
+        row['webView2']=runtime
     with (out/'results.jsonl').open('a', encoding='utf8') as f:
         print(json.dumps(row), file=f)
     print(way,scene,list(fields),fields.get('error',''))
 def ask(op,**args):
     file.write((json.dumps(dict(do=op,**args))+'\n').encode())
-    reply=json.loads(file.readline())
+    raw=file.readline()
+    if not raw: raise RuntimeError('Liquid closed before '+op)
+    reply=json.loads(raw)
     if 'error' in reply: raise ValueError(reply['error'])
     return reply['answer']
 def adb(*args):
@@ -31,13 +37,24 @@ def shot(name):
     else: sp.run(['import','-window',wid,str(p)],check=True,timeout=10)
 def click(x,y):
     if phone: adb('shell','input','tap',int(2*x),int(2*y))
-    elif windows: sp.run(['pwsh','-NoProfile','-File','draw/window.ps1',str(child.pid),'click',str(round(x)),str(round(y))],check=True)
+    elif windows:
+        pt=(c.c_long*2)(round(x),round(y))
+        user=c.windll.user32
+        if not user.ClientToScreen(c.c_void_p(int(wid)),pt):raise RuntimeError('No window')
+        user.SetCursorPos(*pt)
+        user.mouse_event(2,0,0,0,0)
+        user.mouse_event(4,0,0,0,0)
     else: sp.run(['xdotool','mousemove','--window',wid,str(round(x)),str(round(y)),'click','1'],check=True)
 def usage():
     if phone:
         log(memory=adb('shell','dumpsys','meminfo','com.example.drawtrial').decode())
     elif windows:
-        log(family=sp.check_output(['pwsh','-NoProfile','-File','draw/window.ps1',str(child.pid),'usage']).decode())
+        def sample():return json.loads(sp.check_output(['pwsh','-NoProfile','-File','draw/window.ps1',str(child.pid),'usage']))
+        first=sample()
+        then=clock()
+        pause(5)
+        last=sample()
+        log(first=first,last=last,seconds=clock()-then)
     else:
         def snapshot():
             pending=[child.pid]
@@ -61,10 +78,14 @@ def usage():
 def measure():
     count={'empty':0,'ten':10,'three':3}.get(scene,1)
     start=clock()
-    opened=ask('open',apps=['quiet' if count>1 else scene]*count,sealed=way=='B',wide=390 if phone else 760)
-    log(callbackMs=opened,allMs=(clock()-start)*1000)
+    opening=lambda:ask('open',apps=['quiet' if count>1 else scene]*count,sealed=way=='B',wide=390 if phone else 760)
+    watched=scene in ('quiet','ten')
+    opened,samples=watch(platform,wid,(270,175,470,380),opening,.8) if watched else (opening(),None)
+    log(callbackMs=opened,openPixels=samples)
     pause(1)
+    global runtime
     state=ask('state')
+    runtime=state.get('runtime')
     log(state=state)
     shot('start')
     if scene in ('empty','quiet','three','ten','blink','motion'):usage()
@@ -79,10 +100,10 @@ def measure():
     if scene in ('quiet','big','compact'):
         for i in range(3):
             start=clock()
-            click(x+42,y+30)
-            pause(.6)
+            _,samples=watch(platform,wid,(round(x)+12,round(y)+60,250,18 if scene=='quiet' else 200),lambda:click(x+42,y+30),1.2)
+            if phone:pause(1)
             shot('change'+str(i))
-            log(click=i+1,captureMs=(clock()-start)*1000,sent=ask('state')['sent'])
+            log(click=i+1,clickPixels=samples,sent=ask('state')['sent'])
     if scene=='quiet':
         log(semantics=ask('semantics'))
         ask('dark',on=True)
@@ -99,8 +120,8 @@ def measure():
     if scene=='ten':
         for to,speed in [(3800,600),(0,2400),(3800,2400),(0,600)]:
             start=clock()
-            ask('scroll',to=to,ms=round(3800000/speed))
-            log(speed=speed,to=to,seconds=clock()-start)
+            _,samples=watch(platform,wid,(270,80,470,470),lambda:ask('scroll',to=to,ms=round(3800000/speed)),.25)
+            log(speed=speed,to=to,scrollPixels=samples)
             pause(.5)
             shot(f'{speed}-{to}')
 with socket.socket() as listener:
@@ -110,7 +131,11 @@ with socket.socket() as listener:
     listener.settimeout(45)
     for way in ways:
         scene='startup'
-        if phone: adb('shell','am','start','-n','com.example.drawtrial/.MainActivity')
+        runtime=None
+        if windows:env['PAGE_CACHE']=tempfile.mkdtemp(prefix='liquid-trial-')
+        if phone:
+            adb('shell','am','force-stop','com.example.drawtrial')
+            adb('shell','am','start','-W','-n','com.example.drawtrial/.MainActivity')
         else:
             child=sp.Popen(['display/drawtrial.exe' if windows else '/opt/liquid/liquid'],env=env)
             log(installedBytes=sum(p.stat().st_size for p in Path('display').rglob('*') if p.is_file())+lab.stat().st_size+worker.stat().st_size)
@@ -119,6 +144,8 @@ with socket.socket() as listener:
             assert file.readline().strip()==b'ready'
             pause(1)
             if platform=='linux':wid=sp.check_output(['xdotool','search','--onlyvisible','--name','^Liquid$']).splitlines()[-1].decode()
+            if windows:wid=sp.check_output(['pwsh','-NoProfile','-Command',f'(Get-Process -Id {child.pid}).MainWindowHandle']).decode().strip()
+            if phone:wid=None
             errors=0
             for scene in ['empty','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000']:
                 try: measure()

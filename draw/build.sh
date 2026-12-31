@@ -23,7 +23,8 @@ case "$platform" in
     library=liquid_app_layout.dll
     shell=windows/x64/runner/Profile
     features=worker,unconfined-for-tests
-    python draw/win-trial.py;;
+    python draw/win-trial.py
+    bash draw/windows/setup.sh;;
   android)
     library=libliquid_app_layout.so
     rustup target add x86_64-linux-android
@@ -31,19 +32,19 @@ case "$platform" in
     export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ndk/x86_64-linux-android28-clang";;
 esac
 if [[ $platform = android ]]; then
-  cargo rustc --target x86_64-linux-android --locked -q -p liquid-app-layout --lib --crate-type cdylib
-  cp target/x86_64-linux-android/debug/"$library" liquid/app/
+  cargo rustc --release --target x86_64-linux-android --locked -q -p liquid-app-layout --lib --crate-type cdylib
+  cp target/x86_64-linux-android/release/"$library" liquid/app/
   (cd liquid/app && flutter pub get && flutter build apk --profile --target-platform android-x64 -t tool/measure.dart)
 else
-  cargo rustc --locked -q -p liquid-app-layout --lib --crate-type cdylib
-  cp target/debug/"$library" liquid/app/
+  cargo rustc --release --locked -q -p liquid-app-layout --lib --crate-type cdylib
+  cp target/release/"$library" liquid/app/
   (cd liquid/app && flutter pub get && flutter build "$platform" --profile --no-pub -t tool/measure.dart)
   cp -R "liquid/app/build/$shell" display
 fi
-cargo build -q --locked -p liquid-core --example app_lab
-cargo build -q --locked -p liquid-app-runtime --features "$features" --bin liquid-app-worker
-mkdir -p target/debug/examples/fixtures
-cp -R draw/{quiet,blink,big,compact,motion,controls,t[0-9]*} target/debug/examples/fixtures/
+cargo build --release -q --locked -p liquid-core --example app_lab
+cargo build --release -q --locked -p liquid-app-runtime --features "$features" --bin liquid-app-worker
+mkdir -p target/release/examples/fixtures
+cp -R draw/{quiet,blink,big,compact,motion,controls,t[0-9]*} target/release/examples/fixtures/
 case "$platform" in
   linux)
     sudo cp -R display /opt/liquid

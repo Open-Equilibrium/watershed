@@ -11,7 +11,7 @@ jobs:
       matrix:
         target: ${{ fromJSON(contains(github.ref_name, '-linux-') && '["linux"]' || contains(github.ref_name, '-windows-') && '["windows"]' || contains(github.ref_name, '-android-') && '["android"]' || '["linux","windows","android"]') }}
     runs-on: ${{ matrix.target == 'windows' && 'windows-2025' || 'ubuntu-24.04' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

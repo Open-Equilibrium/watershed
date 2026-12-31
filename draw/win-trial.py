@@ -59,13 +59,3 @@ p.write_text(s)
 p=Path("liquid/app/tool/app_lab_workspace.dart")
 s=p.read_text().replace("server.stderr.transform(utf8.decoder).listen(stderr.write);","server.stderr.transform(utf8.decoder).listen((text)=>File('diagnostics.txt').writeAsStringSync(text,mode:FileMode.append));")
 p.write_text(s)
-
-p=Path("Cargo.toml")
-p.write_text(p.read_text()+'''
-[profile.dev.package.rquickjs-sys]
-opt-level = 2
-[profile.dev.package.rquickjs-core]
-opt-level = 2
-[profile.dev.package.liquid-app-runtime]
-opt-level = 2
-''')
