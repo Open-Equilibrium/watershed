@@ -10,8 +10,9 @@ void main() async {
   final canvas=Canvas(rec);
   const clip=Rect.fromLTWH(50,30,200,60);
   canvas..drawColor(const Color(0xff0000ff),BlendMode.src)..drawRect(const Rect.fromLTWH(0,0,320,120),Paint()..color=const Color(0xffff0000));
+  canvas.drawRect(const Rect.fromLTWH(0,65,320,55),Paint()..color=const Color(0xff00ff00));
   final pic=rec.endRecording();
-  for(final name in ['base','unflip','origin','both','basic']){
+  for(final name in [Platform.environment['FILTER']!]){
     final blur=ui.ImageFilter.blur(sigmaX:8,sigmaY:8,tileMode:TileMode.decal);
     ui.ImageFilter filter=blur;
     if(name!='basic'){

@@ -44,4 +44,6 @@ jobs:
           cp ../draw/*.frag .
           printf '\n  shaders:\n    - base.frag\n    - unflip.frag\n    - origin.frag\n    - both.frag\n' >> pubspec.yaml
           flutter build linux --profile
-          timeout 75 xvfb-run -a -s '-screen 0 1600x1000x24' build/linux/x64/profile/bundle/round_test
+          for example in base unflip origin both basic; do
+            FILTER=$example timeout 75 xvfb-run -a -s '-screen 0 1600x1000x24' build/linux/x64/profile/bundle/round_test
+          done
