@@ -32,6 +32,7 @@ final class TrialApp(final String folder, final LabWorkspace link)
     implements AppLink {
   late final view = AppView(link, page: '', block: '', refused: stderr.writeln);
   final shown = Completer<double>();
+  final failure = ValueNotifier<String?>(null);
   final key = GlobalKey();
   static final clock = Stopwatch()..start();
   static final setting = Platform.environment;
@@ -98,7 +99,12 @@ final class TrialApp(final String folder, final LabWorkspace link)
       .openAppView(view: 0, page: '', block: '')
       .where((event) {
         if (event.kind == .tree) return true;
-        stderr.writeln(event.text);
+        if (event.kind == .crashed || !shown.isCompleted) {
+          failure.value = event.text;
+          if (!shown.isCompleted) shown.completeError(StateError(event.text));
+        } else {
+          stderr.writeln(event.text);
+        }
         return false;
       })
       .map((event) => event.text);
@@ -221,6 +227,7 @@ class _StageState() extends State<_Stage> {
             TrialApp.heights[app.folder] = tall;
           }
           app.held?.dispose();
+          app.failure.dispose();
           app.link.stop();
         }
         _scroll.jumpTo(0);
@@ -413,7 +420,13 @@ class _StageState() extends State<_Stage> {
   Widget _app(TrialApp app, double? height) => KeyedSubtree(
     key: app.key,
     child: _sealed
-        ? _Sealed(app: app, height: height, note: _note)
+        ? ValueListenableBuilder<String?>(
+            valueListenable: app.failure,
+            child: _Sealed(app: app, height: height, note: _note),
+            builder: (_, message, child) => message == null
+                ? child!
+                : SizedBox(height: 40, child: Text(message)),
+          )
         : _Own(app: app, height: height),
   );
 
