@@ -768,10 +768,12 @@ mutations! {
         }
         DiscardAppDraft {
             block: BlockId,
+            #[serde(default, skip_serializing_if = "String::is_empty")]
             draft: String,
         }
         ApplyAppDraft {
             block: BlockId,
+            #[serde(default, skip_serializing_if = "String::is_empty")]
             draft: String,
             number: u32,
             confirm: bool,
