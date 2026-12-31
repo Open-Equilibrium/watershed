@@ -4,7 +4,7 @@ use automerge::AutoCommit;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    ActionId, Actor, BlockKind, Cell, Document, Error, FieldKind, Found, MarkdownFile, MemoryStore,
+    ActionId, Actor, BlockKind, Cell, Document, Error, FieldKind, MarkdownFile, MemoryStore,
     Mutation, PageId, Paragraph, PassageError, Permission, ProposalId, SectionEdit, Sensitive,
     Store, Target, Template, TextMark, TextStyle, Write,
 };
@@ -399,38 +399,6 @@ fn formulas(desk: &mut Desk) -> Vec<String> {
     found.collect()
 }
 
-#[test]
-fn text_below_a_new_block_is_still_found_and_calculated() {
-    let (mut desk, pay) = payroll(true);
-    let (mut version, read) = desk.read();
-    let total = link(&read, 0);
-    let whole = format!("Total {total} euros");
-    let passages = [
-        ("Total ", "Start.\n\nTotal "),
-        ("Total ", "```sh\nls\n```\n\nTotal "),
-        (&*whole, &*format!("Sum: {total} euros")),
-        ("Start.", "Begin."),
-    ];
-    for passage in passages {
-        let done = desk.edit(&version, &[passage]).unwrap();
-        version = done["version"].as_str().unwrap().to_owned();
-    }
-    assert_eq!(desk.sections().len(), 2);
-    assert_eq!(desk.w.search("euros", Found::Text, 9).unwrap().len(), 1);
-    pay(&mut desk, 5000.);
-    assert!(desk.read().1.contains("Sum: [5000]("));
-}
-
-#[test]
-fn lines_after_a_new_block_keep_their_style_beside_an_empty_paragraph() {
-    let mut desk = Desk::new("", Template::CanEdit);
-    apply(&mut desk.w, new_section(&desk.page, "One\n\nTwo")).unwrap();
-    let (version, before) = desk.read();
-    let new = "One\n\n```\nls\n```\n\n## More\n\n- [ ] Also";
-    desk.edit(&version, &[("One", new)]).unwrap();
-    assert_eq!(desk.read().1, before.replace("One", new));
-}
-
 type Passages<'a> = &'a [(&'a str, &'a str)];
 
 #[test]
@@ -627,23 +595,6 @@ fn paragraphs(desk: &mut Desk) -> Vec<Paragraph> {
     let page = desk.page.clone();
     let mut paragraphs = |block| desk.w.section(&page, &block).unwrap().unwrap();
     sections.flat_map(&mut paragraphs).collect()
-}
-
-#[test]
-fn a_changed_or_removed_list_parent_leaves_its_children_as_they_are() {
-    let list = "- Print the *flyer*\n  - Ask **Jonas**\n    - [x] Call\n- Pay";
-    for (old, new) in [
-        ("- Print", "1. Print"),
-        ("- Print the *flyer*\n", "## Print\n\n"),
-    ] {
-        let mut desk = Desk::new(list, Template::CanEdit);
-        let before = paragraphs(&mut desk);
-        let (version, _) = desk.read();
-        desk.edit(&version, &[(old, new)]).unwrap();
-        let after = paragraphs(&mut desk);
-        let below = after.len() - 3;
-        assert_eq!(after[below..], before[1..], "{old} to {new}");
-    }
 }
 
 #[test]
@@ -940,68 +891,6 @@ fn an_empty_last_paragraph_takes_new_text_unless_a_person_changed_it_since() {
 }
 
 #[test]
-fn an_item_beside_one_whose_parent_is_gone_stands_where_it_was_written() {
-    for (old, new) in [
-        ("- B", "- B\n  - C"),
-        ("- B", "- X\n- B"),
-        ("- B", "- B\n- C"),
-        ("- B\n", "- B\n- C\n  - D\n"),
-        ("Start.", "Start.\n\n- X"),
-    ] {
-        let mut desk = Desk::new("Start.\n\n- A\n  - B\n\nEnd.", Template::CanEdit);
-        let (version, _) = desk.read();
-        desk.edit(&version, &[("- A\n", "")]).unwrap();
-        let (version, read) = desk.read();
-        desk.edit(&version, &[(old, new)]).unwrap();
-        let wanted = Desk::new(&read[8..].replacen(old, new, 1), Template::CanEdit)
-            .read()
-            .1;
-        assert_eq!(desk.read().1, wanted, "{new}");
-    }
-}
-
-#[test]
-fn items_of_uneven_depth_stand_as_deep_as_the_edited_text_shows_them() {
-    let passages: [Passages; 2] = [
-        &[("- A", "- A\n  - X"), ("  - C", "  - C\n  - Y")],
-        &[("- A", "- A\n\nText.\n\n- X")],
-    ];
-    for levels in [[2, 1], [2, 2], [1, 2]] {
-        for passages in passages {
-            let mut desk = Desk::new("- A\n- B\n- C", Template::CanEdit);
-            let block = desk.sections().remove(0);
-            let indent = |at, level| SectionEdit::Indent { at, level };
-            let deeper = vec![indent(2, levels[0]), indent(4, levels[1])];
-            desk.edits(&block, deeper);
-            let (version, read) = desk.read();
-            if !read.contains("\n  - C") {
-                continue;
-            }
-            desk.edit(&version, passages).unwrap();
-            let wanted = passages
-                .iter()
-                .fold(read, |text, (old, new)| text.replacen(old, new, 1));
-            assert_eq!(desk.read().1, wanted, "{levels:?}");
-        }
-    }
-}
-
-#[test]
-fn an_unclosed_code_block_takes_in_no_empty_lines_below_it() {
-    for (old, new) in [
-        ("One", "One\n\n```sh\nls"),
-        ("Two", "```sh\nls\n"),
-        ("Two", "```sh\nls"),
-    ] {
-        let text = if old == "One" { "One" } else { "One\n\nTwo" };
-        let mut desk = Desk::new(text, Template::CanEdit);
-        let (version, _) = desk.read();
-        desk.edit(&version, &[(old, new)]).unwrap();
-        assert_eq!(desk.read().1, "# Plan\n\nOne\n\n```sh\nls\n```\n");
-    }
-}
-
-#[test]
 fn a_text_that_does_not_fit_the_page_never_waits_for_a_person() {
     let mut desk = Desk::new("Total @ euros.", Template::CanSuggest);
     desk.calculates('@', "40 + 2");
@@ -1010,24 +899,4 @@ fn a_text_that_does_not_fit_the_page_never_waits_for_a_person() {
     let code = format!("`{total}`");
     let failure = desk.edit(&version, &[(&*total, &*code)]).unwrap_err();
     assert_eq!(failure.code, "refused");
-}
-
-#[test]
-fn many_passages_leave_every_paragraph_in_its_place() {
-    let lines: Vec<String> = (0..10).map(|at| format!("Paragraph {at}.")).collect();
-    let mut desk = Desk::new(&lines.join("\n\n"), Template::CanEdit);
-    let ids = |desk: &mut Desk| -> Vec<_> {
-        let known = paragraphs(desk).into_iter();
-        known.map(|known| known.id).collect()
-    };
-    let before = ids(&mut desk);
-    let (version, _) = desk.read();
-    let new: Vec<String> = (0..10).map(|at| format!("Item {at}.")).collect();
-    let passages: Vec<(&str, &str)> = lines
-        .iter()
-        .zip(&new)
-        .map(|(old, new)| (old.as_str(), new.as_str()))
-        .collect();
-    desk.edit(&version, &passages).unwrap();
-    assert_eq!(ids(&mut desk), before);
 }

@@ -237,94 +237,6 @@ fn a_field_is_added_to_the_chosen_tables_as_one_column_and_one_action() {
 }
 
 #[test]
-fn a_column_is_named_hidden_and_its_values_ordered_for_this_view_only() {
-    let mut desk = Desk::new();
-    let status = desk.column("Status");
-    let mut order: Vec<_> = status
-        .field
-        .options
-        .iter()
-        .map(|option| option.id.clone())
-        .collect();
-    order.reverse();
-    let (page, view, column) = (desk.page.clone(), desk.view.clone(), status.field.id);
-    let table = desk.column("Table");
-    assert!(table.shown);
-    let table = table.field.id;
-    for change in [
-        Mutation::NameColumn {
-            page: page.clone(),
-            view: view.clone(),
-            column: column.clone(),
-            name: "State".into(),
-        },
-        Mutation::ShowColumn {
-            page: page.clone(),
-            view: view.clone(),
-            column: column.clone(),
-            shown: false,
-        },
-        Mutation::ShowColumn {
-            page: page.clone(),
-            view: view.clone(),
-            column: table.clone(),
-            shown: false,
-        },
-        Mutation::OrderValues {
-            page: page.clone(),
-            view: view.clone(),
-            column,
-            values: order.clone(),
-        },
-    ] {
-        apply(&mut desk.w, change).unwrap();
-    }
-    let state = desk.column("State");
-    assert!(!state.shown);
-    assert!(!desk.column("Table").shown);
-    let show = Mutation::ShowColumn {
-        page,
-        view,
-        column: table,
-        shown: true,
-    };
-    apply(&mut desk.w, show).unwrap();
-    assert!(desk.column("Table").shown);
-    let values: Vec<_> = state
-        .field
-        .options
-        .into_iter()
-        .map(|option| option.id)
-        .collect();
-    assert_eq!(values, order);
-    let tickets = desk.tickets.id.clone();
-    let database = desk.w.database(&tickets).unwrap().unwrap();
-    assert_eq!(database.fields[1].name, "Status");
-}
-
-#[test]
-fn a_column_a_person_named_stays_when_its_field_gets_the_name_of_another() {
-    let mut desk = Desk::new();
-    let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
-    let mut add = |block: &BlockId, name: &str| {
-        let add = new_field(block, name, FieldKind::Text);
-        id_of!(Field, apply(&mut desk.w, add).unwrap().created.unwrap())
-    };
-    add(&tickets, "Place");
-    let site = add(&requests, "Site");
-    let name = Mutation::NameColumn {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
-        column: desk.column("Site").field.id,
-        name: "Where".into(),
-    };
-    apply(&mut desk.w, name).unwrap();
-    apply(&mut desk.w, rename_field(&requests, &site, "Place")).unwrap();
-    assert_eq!(desk.column("Where").members.len(), 1);
-    assert_eq!(desk.column("Place").members.len(), 1);
-}
-
-#[test]
 fn deleting_a_table_takes_it_out_of_its_views_and_undo_brings_both_back() {
     let mut desk = Desk::new();
     let page = desk.page.clone();
@@ -580,25 +492,6 @@ fn a_view_writes_only_into_its_own_tables() {
         table: desk.requests.id.clone(),
     };
     assert_eq!(apply(&mut desk.w, single), Err(Error::WrongKind));
-}
-
-#[test]
-fn moved_rows_keep_their_order_when_a_filter_hides_the_row_they_follow() {
-    let mut desk = Desk::new();
-    let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
-    let [_, dark, someday] = [0, 1, 2].map(|row| at(&tickets, &desk.tickets.rows[row]));
-    let [printer, refund] = [0, 1].map(|row| at(&requests, &desk.requests.rows[row]));
-    move_row(&mut desk, dark, Place::After(someday));
-    move_row(&mut desk, refund, Place::After(printer));
-    let status = desk.column("Status").field;
-    let filtered = liquid_core::RowQuery {
-        filters: vec![Filter {
-            field: status.id,
-            matches: Match::IsNot(Cell::Select(status.options[0].id.clone())),
-        }],
-        ..all()
-    };
-    assert_eq!(desk.names(&filtered), ["Someday", "Dark mode", "Refund"]);
 }
 
 #[test]

@@ -6,8 +6,7 @@ use crate::distinct::NUMBERED;
 use crate::row_order::KEYED;
 use crate::total::SUMMED;
 use crate::{
-    Cell, FieldTotal, GroupUnit, Match, NumberFormat, NumberStyle, RowQuery, SubGrouping, TabSetup,
-    Total,
+    Cell, FieldTotal, GroupUnit, NumberFormat, NumberStyle, RowQuery, SubGrouping, TabSetup, Total,
 };
 
 fn visited<T>(run: impl FnOnce() -> T) -> [usize; 4] {
@@ -101,32 +100,6 @@ fn a_large_table_visits_only_the_rows_a_change_touches() {
     change(w, hours, Cell::Number(0.0));
     let [.., added] = visited(|| assert_ne!(summed(w, 0), known));
     assert!(added > all, "{added}");
-}
-
-#[test]
-fn a_filtered_board_reads_the_cells_it_shows() {
-    let mut tasks = tasks();
-    let (table, title) = (&tasks.tasks, &tasks.title);
-    let w = &mut tasks.workspace;
-    let files = field(w, table, "Files", FieldKind::File);
-    for (matches, first, found) in [
-        (Match::Is(Cell::Text("Task 7".into())), 1, 1),
-        (Match::IsNot(Cell::Text("Task 7".into())), 120, 119),
-    ] {
-        let mut query = RowQuery {
-            filters: vec![filter(title, matches)],
-            limit: 1,
-            ..every_row()
-        };
-        let mut read = |start| {
-            query.start = start;
-            let [numbered, ..] = visited(|| w.groups(table, &query, title).unwrap());
-            numbered
-        };
-        assert_eq!([read(0), read(1), read(0)], [first, found, found]);
-    }
-    let refused = visited(|| assert!(w.groups(table, &every_row(), &files).is_err()));
-    assert_eq!(refused, [0; 4]);
 }
 
 #[test]

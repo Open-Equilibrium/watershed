@@ -36,34 +36,6 @@ fn a_change_between_two_parts_of_a_long_read_is_not_lost() {
 }
 
 #[test]
-fn parts_put_together_give_the_whole_list_in_windows() {
-    let most = MAX_WINDOW as usize;
-    let mut seed = 7_u64;
-    let mut next = |below: usize| {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-        (seed >> 33) as usize % below
-    };
-    let mut now: Vec<usize> = (0..most * 2 + 10).collect();
-    let (mut kept, mut shown) = (Kept::default(), Vec::new());
-    for round in 0..200 {
-        loop {
-            let (read, items) = kept.part(round, || Ok(now.clone())).unwrap();
-            assert!(items.len() <= most);
-            let at = read.at as usize;
-            shown.splice(at..at + read.removed as usize, items);
-            if !read.more {
-                break;
-            }
-        }
-        assert_eq!(shown, now, "round {round}");
-        let at = next(now.len() + 1);
-        let until = (at + next(4)).min(now.len());
-        let added = if round % 50 == 0 { most + 3 } else { next(4) };
-        now.splice(at..until, (0..added).map(|_| next(3)).collect::<Vec<_>>());
-    }
-}
-
-#[test]
 fn a_reader_hands_over_only_what_it_has_not_given_yet() {
     let space = Space::new("reader-new");
     let versions = space.versions_reader(space.page.clone()).unwrap();

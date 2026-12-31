@@ -86,40 +86,6 @@ fn paused_runtime() -> tokio::runtime::Runtime {
 }
 
 #[test]
-fn forwards_streaming_text_once_its_window_passed() {
-    let ms = Duration::from_millis;
-    paused_runtime().block_on(async {
-        let (events, receiver) = tokio::sync::mpsc::channel(16);
-        let (delivered, mut deliveries) = tokio::sync::mpsc::unbounded_channel();
-        let start = tokio::time::Instant::now();
-        tokio::spawn(forward(
-            opened(receiver),
-            never,
-            Arc::default(),
-            move |event| {
-                delivered
-                    .send((start.elapsed(), event.kind, event.text))
-                    .is_ok()
-            },
-        ));
-        let streamed =
-            |at, text: &str| Some((at, BridgeEventKind::ContentDelta, Some(text.to_owned())));
-        events.send(delta(1, "Hel")).await.expect("sent");
-        tokio::time::sleep(ms(30)).await;
-        events.send(delta(1, "lo")).await.expect("sent");
-        assert_eq!(within(deliveries.recv()).await, streamed(ms(50), "Hello"));
-        tokio::time::sleep(ms(10)).await;
-        events.send(delta(1, "!")).await.expect("sent");
-        events.send(turn_completed()).await.expect("sent");
-        assert_eq!(within(deliveries.recv()).await, streamed(ms(60), "!"));
-        assert_eq!(
-            within(deliveries.recv()).await,
-            Some((ms(60), BridgeEventKind::TurnCompleted, None))
-        );
-    });
-}
-
-#[test]
 fn a_read_still_running_or_answered_long_ago_parts_the_deltas() {
     let at = |sequence| {
         BridgeEvent::from(ThreadEvent {

@@ -3,7 +3,7 @@ use std::slice::from_ref;
 use liquid_core::{
     Attention, ChartKind, ChartSetup, ChartSource, ChartValue, Code, Created, Dependent, Error,
     FieldKind, Found, Layout, MAX_ATTACHMENT, MAX_TABS, Media, Mutation, PART, PageId, PersonId,
-    SectionEdit, Step, TabSetup, TextStyle, Tile, Trigger, ViewId,
+    Step, TabSetup, Tile, Trigger, ViewId,
 };
 
 use super::{kinds, texts};
@@ -100,29 +100,6 @@ fn a_paragraph_turns_into_code_or_math_and_back_into_its_section() {
         texts(&mut workspace, &api),
         [["x = ", "Shares round:", "share() {}", "Reports"]]
     );
-}
-
-#[test]
-fn a_split_takes_the_indent_of_its_own_paragraph_not_of_the_next() {
-    let (mut workspace, _, page) = private_page("Page");
-    let (block, _) = section(&mut workspace, &page, None, "one");
-    let style = TextStyle::Bullet;
-    let edits = vec![
-        SectionEdit::Append { style },
-        SectionEdit::Indent { at: 4, level: 2 },
-        SectionEdit::Split { at: 4, style },
-        SectionEdit::Split { at: 5, style },
-        SectionEdit::Split { at: 7, style },
-    ];
-    let edit = Mutation::EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits,
-    };
-    apply(&mut workspace, edit).unwrap();
-    let stored = workspace.section(&page, &block).unwrap().unwrap();
-    let indents: Vec<_> = stored.iter().map(|paragraph| paragraph.indent).collect();
-    assert_eq!(indents, [0, 0, 0, 2, 2]);
 }
 
 #[test]

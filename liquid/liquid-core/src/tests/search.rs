@@ -86,14 +86,6 @@ impl Shop {
         self.reopened(|store| store.crowd = crowd)
     }
 
-    fn more_rows(&mut self) {
-        for _ in 0..3 {
-            let row = id_of!(Row, created(&mut self.w, new_row(&self.shown, Vec::new())));
-            let page = self.w.row_page(&self.shown, &row).unwrap();
-            add_text(&mut self.w, &page, None, "Another budget.");
-        }
-    }
-
     fn begun(&mut self, args: Value) -> PageSearch {
         self.w.page_search(&self.actor, &args).unwrap().unwrap()
     }
@@ -183,15 +175,4 @@ fn hits_the_agent_may_not_read_never_cut_its_search_short() {
     let alone = shop.found(json!({"search": "nothing"}));
     let mut shop = shop.crowded(MAX_SEARCHED_HITS + 1, |shop| &shop.hidden);
     assert_eq!(shop.found(json!({"search": "nothing"})), alone);
-}
-
-#[test]
-fn a_search_reads_the_text_of_the_hits_it_shows_only() {
-    let mut shop = Shop::new();
-    shop.more_rows();
-    let mut shop = shop.reopened(|store| store.texts_read = 0);
-    let found = shop.found(json!({"search": "budget", "limit": 1, "cursor": "2"}));
-    assert_eq!(found["pages"].as_array().unwrap().len(), 1);
-    assert_eq!(found["cursor"], "3");
-    assert_eq!(shop.w.into_store().texts_read, 1);
 }

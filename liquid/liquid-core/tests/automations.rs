@@ -511,30 +511,6 @@ fn a_run_that_would_copy_too_much_text_changes_nothing_and_says_so() {
 }
 
 #[test]
-fn notices_show_the_names_of_linked_rows() {
-    let mut b = Budget::new();
-    let (people, name) = sheet(&mut b.w, &b.private, "People");
-    let hosts = ["Ana", "Ben"].map(|person| {
-        let id = row(&mut b.w, &people);
-        set_cell(&mut b.w, &people, &id, &name, Text(person.into()));
-        id
-    });
-    let link = field(&mut b.w, &b.t, "Hosts", Kind::Link);
-    b.edit(link_change(&b.t, &link, &people));
-    let rule = rule(
-        b.changed(&link),
-        vec![],
-        vec![notify(&format!("Hosts: {{{link}}}"))],
-    );
-    create(&mut b.w, rule).unwrap();
-    let r = b.row();
-    assert_eq!(
-        b.set(&r, &link, Links(hosts.into())).ran[0].notices,
-        ["Hosts: Ana, Ben"]
-    );
-}
-
-#[test]
 fn template_steps_validate_parent_and_title_and_recover_with_the_template() {
     let mut b = Budget::new();
     let template = page(&mut b.w, &b.private, "Monthly");

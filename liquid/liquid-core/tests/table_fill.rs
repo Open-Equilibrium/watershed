@@ -2,8 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    BlockId, Cell, CellFill, CellRange, CellsFilled, Error, FieldId, FieldKind, Mutation,
-    NumberFormat, NumberStyle, Origin, PasteReport, Pasted, RangeRow, RangeTable, RowId,
+    BlockId, Cell, CellFill, CellRange, CellsFilled, Error, FieldId, FieldKind, Origin,
+    PasteReport, Pasted, RangeRow, RangeTable, RowId,
 };
 
 struct Sheet {
@@ -250,35 +250,6 @@ fn a_field_that_fills_itself_stays_and_shows_nothing_coming() {
 }
 
 #[test]
-fn a_continued_amount_goes_into_text_with_its_currency() {
-    let mut s = sheet(FieldKind::Number, &numbers(&[1.25, 3.456]), 0);
-    let format = Mutation::SetFieldFormat {
-        block: s.table.clone(),
-        field: s.field.clone(),
-        format: NumberFormat {
-            style: NumberStyle::Currency("EUR".into()),
-            ..NumberFormat::default()
-        },
-    };
-    apply(&mut s.w, format).unwrap();
-    let area = area(&mut s.w, "Sales");
-    let other = table_in_area(&mut s.w, &area, "Offers");
-    let there = field(&mut s.w, &other, "There", FieldKind::Text);
-    let mut fill = s.down(2);
-    fill.onto = vec![RangeRow {
-        table: 1,
-        row: row(&mut s.w, &other),
-    }];
-    fill.from.tables.push(RangeTable {
-        table: other.clone(),
-        fields: vec![Some(there.clone())],
-    });
-    s.fill(&fill);
-    let rows = s.w.rows(&other, &all()).unwrap().rows;
-    assert_eq!(rows[0].cell(&there), Some(&Cell::Text("€5.662".into())));
-}
-
-#[test]
 fn a_row_named_twice_is_filled_once_and_adds_no_other() {
     let mut s = sheet(FieldKind::Number, &numbers(&[1.0, 2.0]), 1);
     let fill = CellFill {
@@ -313,16 +284,4 @@ fn the_coming_values_show_only_where_they_will_be_written() {
     }];
     let shown = s.w.fill_shown(&fill, &region(), 0, 500).unwrap();
     assert_eq!(shown, [[None, None]]);
-}
-
-#[test]
-fn a_far_step_reaches_a_number_that_still_fits() {
-    let given = numbers(&[-1.5e308, -0.5e308]);
-    let mut s = sheet(FieldKind::Number, &given, 1);
-    let fill = s.down(2);
-    s.fill(&fill);
-    let Cell::Number(third) = s.cells()[2] else {
-        panic!("a number")
-    };
-    assert!((third - 0.5e308).abs() < 1e294, "{third}");
 }

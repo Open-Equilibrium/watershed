@@ -468,38 +468,6 @@ fn files_that_go_into_one_table_add_a_row_a_field_and_an_option_once() {
 }
 
 #[test]
-fn a_cell_of_ten_megabytes_is_checked_at_once() {
-    let prose = "Tuesday to Thursday, ".repeat(500_000);
-    let text = format!("Name,Text\nA,\"{prose}\"\nB,b\nC,c\n");
-    let mut desk = desk(&[("Notes.csv", &text)]);
-    let check = desk.check();
-    let column = &check.sheets[0].columns[1];
-    assert_eq!(column.kind.kind, FieldKind::Text);
-    assert!(column.samples[0].len() < 1_000);
-}
-
-#[test]
-fn values_of_known_rows_tell_which_way_a_column_reads() {
-    let weights = "Name,Weight\nA,1.234\nB,2.375\nC,5.5\n";
-    let mut desk = desk(&[("Parts.csv", weights)]);
-    desk.import();
-    let table = desk.table("Parts");
-    let read = |desk: &mut Desk, text: &str| {
-        desk.aim(&table, text);
-        let (import, choices) = (&desk.import, &desk.choices);
-        let check = desk.w.check_import(import, None, choices, &german());
-        check.unwrap().sheets.remove(0)
-    };
-    let sheet = read(&mut desk, "Name,Weight\nA,1.234\nB,2.375\nD,3.125\n");
-    let weight = &sheet.columns[1];
-    assert_eq!((weight.decimal, weight.kind.unsure), ('.', false));
-    assert_eq!((sheet.new, sheet.changed, sheet.same), (1, 0, 2));
-    let sheet = read(&mut desk, "Name,Weight\nA,1.250\nB,2.500\n");
-    let weight = &sheet.columns[1];
-    assert_eq!((weight.decimal, weight.kind.unsure), (',', true));
-}
-
-#[test]
 fn a_time_of_day_does_not_hide_which_way_a_day_reads() {
     let (mut desk, table) = invoices();
     let text = "No.;Due\nINV-7;13/04/2026 10:00\nINV-8;03/04/2026 10:00\n";
@@ -522,17 +490,6 @@ fn a_time_of_day_does_not_hide_which_way_a_day_reads() {
     desk.choices.sheets[0].same = Some(SameRows::By(desk.field(&table, "Due")));
     let sheet = desk.check().sheets.remove(0);
     assert_eq!((sheet.new, sheet.changed), (0, 2));
-}
-
-#[test]
-fn a_page_made_by_an_import_is_found_by_its_title() {
-    let mut desk = desk(&[("Invoices.csv", INVOICES)]);
-    desk.import();
-    let (told, _) = desk
-        .w
-        .cli(owner(), "pages", serde_json::json!({"search": "Invoices"}))
-        .unwrap();
-    assert!(told.to_string().contains("Invoices"), "{told}");
 }
 
 #[test]

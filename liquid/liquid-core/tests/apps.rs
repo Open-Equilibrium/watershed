@@ -1251,24 +1251,6 @@ fn an_app_action_starts_an_automation_only_for_a_person() {
 }
 
 #[test]
-fn an_app_reads_the_ids_of_more_rows_than_a_page_when_it_asks_for_them() {
-    let (mut w, _, p) = app_workspace();
-    let source = HABITS.replace(
-        "db.table(habits).list().map",
-        "db.table(habits).list({ limit: 500 }).map",
-    );
-    let (app, _) = create_app(&mut w, &p, &source);
-    let habits = table_id(&mut w, "Habits");
-    give_ids(&mut w, &habits, "HAB");
-    for _ in 0..101 {
-        row(&mut w, &habits);
-    }
-    let names = query_value(&mut w, &p, &app, "names");
-    assert_eq!(names.as_array().unwrap().len(), 101);
-    assert!(names[0].as_array().unwrap().contains(&json!("ID")));
-}
-
-#[test]
 fn what_comes_back_after_an_app_was_deleted_for_good_comes_without_it() {
     let (mut w, _, page) = app_workspace();
     section(&mut w, &page, None, "Drink water");

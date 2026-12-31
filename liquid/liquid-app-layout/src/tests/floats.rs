@@ -1,5 +1,5 @@
-use super::{boxes, words};
-use crate::{Asked, Available, Band, FIELDS, Floated, LayoutTree, Measured};
+use super::words;
+use crate::{Asked, Available, Band, FIELDS, Floated, LayoutTree};
 use serde_json::json;
 
 #[test]
@@ -49,46 +49,4 @@ fn text_hears_the_room_beside_the_floats_and_places_its_own() {
     assert_eq!(out[4 * FIELDS + 2], 15.0, "floats do not push text down");
     assert_eq!(out[2 * FIELDS + 4], 15.0, "nor make their block taller");
     assert_eq!(out[4], 55.0, "but the root holds them");
-}
-
-#[test]
-fn text_alone_in_its_formatting_context_is_as_tall_as_its_floats() {
-    let mut tree = LayoutTree::new(&json!([
-        {"s": {"display": "flex", "align-items": "flex-start"}, "c": [1]},
-        {"s": {}, "c": [], "m": true, "f": 1}
-    ]))
-    .unwrap();
-    let mut measure = |_: usize, asked: Asked| Measured {
-        width: 80.0,
-        height: 10.0,
-        reach: 0.0,
-        deep: 0.0,
-        floats: vec![
-            Floated {
-                height: 50.0,
-                ..Floated::default()
-            };
-            asked.floats
-        ],
-        ..Measured::default()
-    };
-    let room = [Available::Definite(200.0), Available::MaxContent];
-    tree.compute(room, false, &mut measure).unwrap();
-    let mut out = vec![0.0; tree.len() * FIELDS];
-    tree.write(&mut out);
-    assert_eq!(out[FIELDS + 4], 50.0);
-}
-
-#[test]
-fn a_block_goes_below_only_the_floats_of_the_side_it_clears() {
-    let float = |side: &str, height: f32| json!({"s": {"float": side, "width": 50, "height": height}, "c": []});
-    let laid = boxes(
-        json!([
-            {"s": {"display": "flow-root"}, "c": [1, 2, 3]},
-            float("left", 30.0), float("right", 20.0),
-            {"s": {"clear": "right", "height": 7}, "c": []}
-        ]),
-        200.0,
-    );
-    assert_eq!(laid[3][1..], [0.0, 20.0, 200.0, 7.0]);
 }

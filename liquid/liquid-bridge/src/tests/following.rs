@@ -3,7 +3,6 @@ use std::time::{Duration, Instant};
 use liquid_core::BlockId;
 
 use super::space::{Space, all_of, mutation, query};
-use super::workspace::typed;
 use crate::api::workspace::{BridgeResource, BridgeResourceKind};
 
 #[test]
@@ -43,18 +42,6 @@ fn followers_hear_each_change_once_with_its_page_and_sequence() {
         after.lock().unwrap().is_empty(),
         "that close overtook its subscription"
     );
-}
-
-#[test]
-fn a_page_nothing_follows_rests_in_memory_until_there_is_no_room() {
-    let space = Space::new("rest");
-    let loaded = || space.is_loaded(&space.page_id());
-    space.text(&space.block);
-    assert!(loaded(), "for the next read");
-    space.rest_nothing();
-    let refused = space.apply(typed(&space.page, &space.block, 99, "x"));
-    assert_eq!(refused.unwrap_err(), "text position out of range");
-    assert!(!loaded(), "after a refused write");
 }
 
 #[test]

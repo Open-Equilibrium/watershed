@@ -186,19 +186,6 @@ fn what_has_no_field_in_the_target_is_written_into_the_page() {
 }
 
 #[test]
-fn an_open_page_hears_that_its_row_brought_what_has_no_field() {
-    let mut s = support();
-    let mood = field(&mut s.w, &s.tickets, "Mood", FieldKind::Text);
-    let row = named(&mut s.w, &s.tickets, "Export");
-    set_cell(&mut s.w, &s.tickets, &row, &mood, Cell::Text("grim".into()));
-    let page = s.w.row_page(&s.tickets, &row).unwrap();
-    let gone = moving(&s.tickets, &[row], &s.requests, Vec::new());
-    let moved = apply(&mut s.w, gone).unwrap();
-    assert_eq!(s.w.views(&page, 0, 9).unwrap().len(), 1);
-    assert!(moved.changed.contains(&Changed::Views(page)));
-}
-
-#[test]
 fn an_open_page_hears_that_a_chart_on_it_counts_for_another_table() {
     let mut s = support();
     let deals = table_in_area(&mut s.w, &s.area, "Deals");

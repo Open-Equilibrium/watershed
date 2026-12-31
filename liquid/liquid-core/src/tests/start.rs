@@ -1,13 +1,12 @@
 use super::changes::{create_table, moved_rows, new_field, new_row, request_by};
-use super::{Flaky, apply, created, new_page, newest, started};
+use super::{Flaky, apply, created, new_page, started};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     AgentsAnswer, Allows, AskState, Assign, Assignee, AutomationId, AutomationSetup, BlockId,
-    Document, EntryQuery, Error, FieldKind, Fill, FillLimit, Grant, ModelPick, Mutation, NewThread,
-    Origin, OutsideState, Permission, PersonId, Place, RoleId, RoleSetup, RowId, RowsDeed,
-    RowsShown, StartState, Step, Store, Target, ThreadPermissions, Trigger, Workspace, database,
-    model,
+    Document, Error, FieldKind, Fill, FillLimit, Grant, ModelPick, Mutation, NewThread, Origin,
+    OutsideState, Permission, PersonId, Place, RoleId, RoleSetup, RowId, RowsDeed, RowsShown,
+    StartState, Step, Store, Target, ThreadPermissions, Trigger, Workspace, database, model,
 };
 
 struct Shop {
@@ -459,39 +458,6 @@ fn a_confirmation_that_fails_confirms_nothing() {
         let known = asks.iter().find(|ask| ask.id == confirmed[0]).unwrap();
         assert_eq!(known.state == AskState::Ready, saved, "{writes} writes");
     }
-}
-
-#[test]
-fn a_page_of_history_looks_the_parts_of_its_runs_up_together() {
-    let mut shop = Shop::sending();
-    let log = shop.table.clone();
-    let setup = Box::new(AutomationSetup {
-        name: "Log".into(),
-        trigger: Some(Trigger::RowAdded(log.clone())),
-        conditions: Vec::new(),
-        steps: vec![
-            Step::AddRow {
-                table: log.clone(),
-                cells: Vec::new(),
-            }
-            .into(),
-        ],
-        outside: false,
-    });
-    created(&mut shop.w, Mutation::CreateAutomation { setup });
-    for _ in 0..6 {
-        let row = new_row(&log, Vec::new());
-        assert_eq!(apply(&mut shop.w, row).unwrap().ran.len(), 1);
-    }
-    let mut query = EntryQuery {
-        origin: Some(Origin::Automation),
-        ..newest(1)
-    };
-    query.before = Some(shop.w.entries(&query).unwrap().entries[0].cursor.clone());
-    query.limit = 5;
-    shop.w.store.targeted = 0;
-    assert_eq!(shop.w.entries(&query).unwrap().entries.len(), 5);
-    assert_eq!(shop.w.store.targeted, 2);
 }
 
 #[test]

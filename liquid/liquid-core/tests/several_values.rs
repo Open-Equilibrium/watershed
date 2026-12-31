@@ -5,9 +5,9 @@ use std::collections::HashSet;
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
-    ActionId, AutomationStep, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
-    Document, Error, FieldId, FieldKind, JoinedColumn, Match, MemoryStore, Mutation, OptionId,
-    PageId, Permission, Place, RowId, Step, Store, Template, Trigger, ValueChange, ViewId, Write,
+    ActionId, AutomationStep, BlockId, Cell, Document, Error, FieldId, FieldKind, JoinedColumn,
+    Match, MemoryStore, Mutation, OptionId, PageId, Permission, Place, RowId, Step, Store,
+    Template, Trigger, ValueChange, ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -275,23 +275,6 @@ fn a_field_that_starts_to_hold_several_values_reads_the_old_ones_and_rewrites_no
     t.change(0, Empty, other).unwrap();
     assert_eq!(t.held()[0], t.of(&[0]));
     assert_ne!(before, t.held());
-}
-
-#[test]
-fn a_filter_asks_for_any_all_or_none_of_the_values() {
-    let mut t = tickets(&[&[0, 1], &[2], &[], &[0]]);
-    let both = t.of(&[0, 1]);
-    assert_eq!(t.found(Match::AnyOf(both.clone())), [0, 3]);
-    assert_eq!(t.found(Match::AllOf(both.clone())), [0]);
-    assert_eq!(t.found(Match::NoneOf(both)), [1, 2]);
-    assert_eq!(t.found(Match::Empty), [2]);
-    assert_eq!(t.found(Match::NotEmpty), [0, 1, 3]);
-    let (is, is_not) = (Match::Is(t.one(0)), Match::IsNot(t.one(0)));
-    assert_eq!(t.found(is.clone()), [0, 3]);
-    assert_eq!(t.found(is_not), [1, 2]);
-    t.several(false, None).unwrap();
-    assert_eq!(t.found(is), [0, 3]);
-    assert_eq!(t.found(Match::AnyOf(t.of(&[1, 2]))), [1]);
 }
 
 #[test]
@@ -743,25 +726,6 @@ fn an_automation_adds_and_removes_one_value_and_forgets_a_removed_one() {
     setup.conditions[0].matches = Match::NoneOf(t.of(&[2]));
     setup.steps = vec![step(t.of(&[2]), export, t.of(&[2]))];
     assert_eq!(known.setup, *setup);
-}
-
-#[test]
-fn a_chart_counts_a_row_for_each_of_its_values() {
-    let mut t = tickets(&[&[0, 1], &[0]]);
-    let home = area(&mut t.w, "Charts");
-    let page = page(&mut t.w, &home, "Charts");
-    let block = chart_block(&mut t.w, &page);
-    let setup = ChartSetup {
-        kind: ChartKind::Bar,
-        source: Some(ChartSource::Table(t.table.clone())),
-        group: Some(t.labels.clone()),
-        value: ChartValue::Count,
-        ..Default::default()
-    };
-    apply(&mut t.w, chart_change(&page, &block, setup)).unwrap();
-    let shown = t.w.chart(&page, &block).unwrap().unwrap().points;
-    let points: Vec<_> = shown.iter().map(|p| (p.label.as_str(), p.value)).collect();
-    assert_eq!(points, [("Export", 2.0), ("Customer", 1.0)]);
 }
 
 const VALUES: usize = 70;

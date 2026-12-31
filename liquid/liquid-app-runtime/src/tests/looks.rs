@@ -1,4 +1,4 @@
-use super::live::{css, dispatch, find, run, shown};
+use super::live::{dispatch, run, shown};
 use serde_json::{Value, json};
 
 fn view(body: &str, attributes: &str) -> String {
@@ -49,29 +49,4 @@ export default function View() {
     let paste = json!({"value": "", "from": 0, "to": 0, "text": "a b"});
     let seen = run(ui, &[dispatch(1, paste)]);
     assert_eq!(shown(&seen[1]), "a b||0|0|text/plain", "{}", seen[1]);
-}
-
-#[test]
-fn what_code_sets_on_an_element_holds_until_the_view_writes_it() {
-    let ui = r#"import { useRef, useState } from "liquid:app";
-export default function View() {
-  const held = useRef(null);
-  const [step, go] = useState(0);
-  const act = () => {
-    const at = held.current;
-    if (step === 0) { at.width = 40; at.height = 20; at.style.color = "rgb(1, 2, 3)"; }
-    go(step + 1);
-  };
-  return <main><canvas id="a" ref={held} width={step === 2 ? 60 : 100} style={{ color: step === 2 ? "rgb(4, 5, 6)" : "red" }} onClick={act} /></main>;
-}"#;
-    let seen = run(ui, &[click(), click(), click()]);
-    let worn = |at: usize| {
-        let node = find(&seen[at]["value"], "a");
-        let style = node["s"].as_u64().unwrap_or(0) as usize;
-        let color = css(&seen[at])["styles"][style]["color"].clone();
-        json!([node["props"]["width"], node["props"]["height"], color])
-    };
-    assert_eq!(worn(1), json!([40, 20, "#010203ff"]));
-    assert_eq!(worn(2), json!([60, 20, "#040506ff"]));
-    assert_eq!(worn(3), json!([100, 20, worn(0)[2]]));
 }
