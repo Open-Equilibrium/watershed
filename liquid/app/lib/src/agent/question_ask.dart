@@ -50,10 +50,8 @@ class QuestionAsk(
 }
 
 class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
-  int _index = 0;
-  bool _done = false;
-  final _chosen = <String, List<String>>{};
-  final _typed = <String, String>{};
+  late final _draft = widget.thread.answersFor(widget.request);
+  int get _index => _draft.index;
   final _texts = <String, TextEditingController>{};
   final _keys = <String, PastedKeys>{};
   final _card = GlobalKey<AgentAskCardState>();
@@ -61,8 +59,6 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
   late final _around = own(FocusNode(debugLabel: 'question'));
   late var _rows = _newRows();
   Timer? _advance;
-
-  late final VoidCallback _keep;
 
   List<GlobalKey> _newRows() => [
     for (final _ in _question.options) GlobalKey(),
@@ -73,8 +69,8 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
   bool get _last => _index == _questions.length - 1;
 
   List<String> _values(BridgeQuestion question) {
-    final typed = (_typed[question.id] ?? '').trim();
-    return typed.isNotEmpty ? [typed] : _chosen[question.id] ?? const [];
+    final typed = (_draft.typed[question.id] ?? '').trim();
+    return typed.isNotEmpty ? [typed] : _draft.chosen[question.id] ?? const [];
   }
 
   bool _answers(BridgeQuestion question) =>
@@ -95,8 +91,8 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
   void _type(BridgeQuestion question, String text) {
     _advance?.cancel();
     setState(() {
-      _typed[question.id] = text;
-      if (text.trim().isNotEmpty) _chosen.remove(question.id);
+      _draft.typed[question.id] = text;
+      if (text.trim().isNotEmpty) _draft.chosen.remove(question.id);
     });
   }
 
@@ -112,7 +108,7 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
       keys,
       into: (files) {
         if (!mounted) return false;
-        final typed = _typed[question.id] ?? '';
+        final typed = _draft.typed[question.id] ?? '';
         final references = keys.secure(files, typed);
         if (references.isNotEmpty) {
           _write(question, withAppended(typed, references));
@@ -125,16 +121,6 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
   @override
   void initState() {
     super.initState();
-    final QuestionAsk(:state, :thread, :request) = widget;
-    _keep = () {
-      final typed = [
-        for (final question in request.questions)
-          if (_typed[question.id]?.trim() case final text? when text.isNotEmpty)
-            text,
-      ].join('\n\n');
-      if (typed.isEmpty) return;
-      state.composerDrafts.merge(draftOfThread(thread.key), typed);
-    };
     afterBuild(() {
       if (AskList.of(context) == null) _around.requestFocus();
     });
@@ -147,20 +133,19 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
     final pasted = [for (final keys in _keys.values) ...keys.items];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (pasted.isNotEmpty) thread.takeKeys(pasted);
-      if (!_done) _keep();
     });
     super.dispose();
   }
 
   TextEditingController _textOf(BridgeQuestion question) => _texts.putIfAbsent(
     question.id,
-    () => own(CitationText(text: _typed[question.id], onOpen: (_) {})),
+    () => own(CitationText(text: _draft.typed[question.id], onOpen: (_) {})),
   );
 
   String? _go(int index) {
     _advance?.cancel();
     setState(() {
-      _index = index;
+      _draft.index = index;
       _rows = _newRows();
     });
     arm();
@@ -170,14 +155,14 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
 
   void _pick(BridgeQuestion question, String label) {
     if (_card.currentState?.sending ?? false) return;
-    final unsent = (_typed[question.id] ?? '').trim();
+    final unsent = (_draft.typed[question.id] ?? '').trim();
     if (unsent.isNotEmpty) {
       final QuestionAsk(:state, :thread) = widget;
       state.composerDrafts.merge(draftOfThread(thread.key), unsent);
       _write(question, '');
     }
     setState(() {
-      final chosen = _chosen.putIfAbsent(question.id, () => []);
+      final chosen = _draft.chosen.putIfAbsent(question.id, () => []);
       if (!question.multiSelect) {
         chosen
           ..clear()
@@ -196,10 +181,14 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
 
   Future<String?> _finish(Future<String?> Function() send) async {
     _advance?.cancel();
-    _done = true;
+    final drafts = widget.state.composerDrafts;
+    final target = draftOfThread(widget.thread.key);
+    final draft = _draft..sending = true;
     final failure = await send();
-    _done = failure == null;
-    if (!_done && !mounted) _keep();
+    if (failure != null) {
+      draft.sending = false;
+      if (!draft.pending) drafts.recoverAnswer(target, draft);
+    }
     return failure;
   }
 
@@ -209,14 +198,14 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
         BridgeQuestionAnswer(
           question: question.id,
           values: _values(question),
-          typed: (_typed[question.id] ?? '').trim().isNotEmpty,
+          typed: (_draft.typed[question.id] ?? '').trim().isNotEmpty,
         ),
     ]),
   );
 
   AskAnswer get _main {
     final pasted = _keysOf(_question);
-    final typed = _typed[_question.id] ?? '';
+    final typed = _draft.typed[_question.id] ?? '';
     final ready = _last ? _questions.every(_answers) : _answers(_question);
     final blocked = ready
         ? null
@@ -301,7 +290,8 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
                       row: _rows[index],
                       label: option,
                       meaning: question.descriptions.elementAtOrNull(index),
-                      chosen: _chosen[question.id]?.contains(option) ?? false,
+                      chosen:
+                          _draft.chosen[question.id]?.contains(option) ?? false,
                       onTap: () => decided(() => _pick(question, option)),
                     ),
                 ],
@@ -330,7 +320,7 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
   Widget _answerField(BridgeQuestion question) {
     if (!question.custom) return const SizedBox.shrink();
     final pasted = _keysOf(question);
-    final typed = _typed[question.id] ?? '';
+    final typed = _draft.typed[question.id] ?? '';
     return Column(
       crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,

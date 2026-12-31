@@ -91,6 +91,7 @@ class ApprovalAsk(
     );
     final host = state.hostNameOf(thread.address);
     return AgentAsk(
+      readFirst: true,
       box: [
         AskText(
           approval.prompt,

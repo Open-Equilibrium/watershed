@@ -39,6 +39,9 @@ class ThreadSession._(
   final items = ValueNotifier(Joined<ItemView>(const []));
   final readingChat = ValueNotifier(false);
   final earlier = ValueNotifier(EarlierTurns.none);
+  QuestionDraft answersFor(BridgeRequest request) =>
+      _state.composerDrafts.answersFor(draftOfThread(key), request);
+
   final request = ValueNotifier<BridgeRequest?>(null);
   final requests = ValueNotifier<List<BridgeRequest>>(const []);
   final secretRequest = ValueNotifier<BridgeRequest?>(null);
@@ -46,7 +49,6 @@ class ThreadSession._(
   final renaming = ValueNotifier<bool>(false);
   final sessionBuiltIn = ValueNotifier(false);
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
-  final savingQueued = ValueNotifier<Set<int>>(const {});
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
   late final statistics = WatchedValue<BridgeStatistics?>(
     null,

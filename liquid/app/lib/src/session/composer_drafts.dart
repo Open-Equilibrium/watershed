@@ -1,8 +1,13 @@
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../agent/composer_attachments.dart';
 import '../editing/line_history.dart';
 import '../pasted_keys/pasted_keys.dart';
+import '../rust/api/attachments.dart';
+import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../text.dart';
 import 'assistant_citation.dart';
@@ -29,7 +34,49 @@ typedef DraftContent = ({
   List<PastedKey> keys,
 });
 
+class QuestionDraft(final BridgeRequest request) {
+  bool sending = false;
+  bool pending = true;
+
+  bool matches(BridgeRequest? other) {
+    if (other == request) return true;
+    if (other == null ||
+        request.turn != other.turn ||
+        request.questions.length != other.questions.length) {
+      return false;
+    }
+    for (final (i, q) in request.questions.indexed) {
+      final next = other.questions[i];
+      if (q.id != next.id ||
+          q.header != next.header ||
+          q.question != next.question ||
+          q.custom != next.custom ||
+          q.multiSelect != next.multiSelect ||
+          !listEquals(q.options, next.options) ||
+          !listEquals(q.descriptions, next.descriptions)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  int index = 0;
+  final chosen = <String, List<String>>{};
+  final typed = <String, String>{};
+}
+
+class _QueueEdit(
+  final int turn,
+  final String original,
+  var TextEditingValue aside,
+) {
+  bool saving = false;
+  bool queued = true;
+}
+
 class _KeptDrafts() {
+  final edits = <DraftKey, _QueueEdit>{};
+  final answers = <DraftKey, Map<String, QuestionDraft>>{};
   final stored = <DraftKey, TextEditingValue>{};
   final files = <DraftKey, ComposerAttachments>{};
   final reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
@@ -126,12 +173,10 @@ class ComposerDrafts({
   SendIntent intentOf(DraftKey key) =>
       _kept.intents.putIfAbsent(key, SendIntent.new);
 
-  PastedKeys keysOf(DraftKey key) => _kept.keys.putIfAbsent(
-    key,
-    () => PastedKeys()..addListener(_keysChanged),
-  );
+  PastedKeys keysOf(DraftKey key) =>
+      _kept.keys.putIfAbsent(key, () => PastedKeys()..addListener(_changed));
 
-  void _keysChanged() {
+  void _changed() {
     for (final drafts in [..._kept.live]) {
       drafts.notifyListeners();
     }
@@ -145,7 +190,7 @@ class ComposerDrafts({
     final there = _kept.keys[to];
     if (there == null) {
       _kept.keys[to] = keys;
-      _keysChanged();
+      _changed();
     } else {
       there.add(keys.items);
     }
@@ -315,6 +360,8 @@ class ComposerDrafts({
 
   void drop(DraftKey key) {
     _dropped.add(key);
+    _kept.edits.remove(key);
+    _kept.answers.remove(key);
     _stored.remove(key);
     _storedFiles.remove(key)?.clear();
     _reviews.remove(key);
@@ -348,7 +395,99 @@ class ComposerDrafts({
     if (typed != null) merge(to, typed.text);
   }
 
+  QuestionDraft answersFor(DraftKey target, BridgeRequest request) => _kept
+      .answers
+      .putIfAbsent(target, () => {})
+      .putIfAbsent(request.id, () => QuestionDraft(request));
+
+  void retainAnswers(DraftKey target, Map<String, BridgeRequest> pending) {
+    final answers = _kept.answers[target];
+    if (answers == null) return;
+    answers.removeWhere((id, draft) {
+      if (draft.matches(pending[id])) return false;
+      draft.pending = false;
+      if (!draft.sending) recoverAnswer(target, draft);
+      return true;
+    });
+    if (answers.isEmpty) _kept.answers.remove(target);
+  }
+
+  void recoverAnswer(DraftKey target, QuestionDraft draft) {
+    final typed = [
+      for (final question in draft.request.questions)
+        if (draft.typed[question.id]?.trim() case final text?
+            when text.isNotEmpty)
+          text,
+    ].join('\n\n');
+    if (typed.isNotEmpty) merge(target, typed);
+  }
+
+  int? get editing => _kept.edits[_key]?.turn;
+  bool get savingEdit => _kept.edits[_key]?.saving ?? false;
+
+  void editQueued(int turn, String prompt) {
+    if (savingEdit || editing == turn) return;
+    final aside = _kept.edits[_key]?.aside ?? _composer.value;
+    _kept.edits[_key] = _QueueEdit(turn, prompt, aside);
+    replace(prompt);
+    _changed();
+  }
+
+  void cancelEdit() {
+    if (!savingEdit) _finishEdit(_key);
+  }
+
+  void queuedTurns(DraftKey target, Iterable<int> turns) {
+    final edit = _kept.edits[target];
+    if (edit == null) return;
+    edit.queued = turns.contains(edit.turn);
+    if (!edit.queued && !edit.saving) _finishEdit(target, recover: true);
+  }
+
+  Future<void> saveEdit(Future<bool> Function() save) async {
+    final target = _key;
+    final edit = _kept.edits[target];
+    if (edit == null || edit.saving) return;
+    final text = _composer.text;
+    edit.saving = true;
+    _changed();
+    try {
+      final saved = await save();
+      if (saved && _textOf(target) == text) _finishEdit(target);
+    } finally {
+      edit.saving = false;
+      if (!edit.queued) _finishEdit(target, recover: true);
+      _changed();
+    }
+  }
+
+  void _finishEdit(DraftKey target, {bool recover = false}) {
+    final edit = _kept.edits.remove(target);
+    if (edit == null) return;
+    final text = _textOf(target);
+    final next = recover && text.isNotEmpty && text != edit.original
+        ? _merged(edit.aside, text)
+        : edit.aside;
+    final live = _liveAt(target);
+    live == null ? _keep(target, next) : live._write(next);
+    _changed();
+  }
+
+  ValueChanged<List<Uint8List>?> reserveFiles(
+    DraftKey target,
+    List<BridgeAttachment> files,
+  ) {
+    final collection =
+        _liveAt(target)?._files ?? _storedFiles.putIfAbsent(target, _newFiles);
+    final finish = collection.reserve(files, target.environment);
+    return (bytes) => finish(_dropped.contains(target) ? null : bytes);
+  }
+
   void merge(DraftKey target, String draft) {
+    if (_kept.edits[target] case final edit?) {
+      edit.aside = _merged(edit.aside, draft);
+      return;
+    }
     final live = _liveAt(target);
     if (live != null) {
       live._write(_merged(live._composer.value, draft));
@@ -361,12 +500,8 @@ class ComposerDrafts({
 
   void replace(String text) => _write(textAtEnd(text));
 
-  TakenDraft takeSent({bool withReply = true}) {
-    final taken = (
-      key: _key,
-      text: _composer.text,
-      reply: withReply ? reply : null,
-    );
+  TakenDraft takeSent() {
+    final taken = (key: _key, text: _composer.text, reply: reply);
     if (taken.reply != null) replyTo(null);
     _write(.empty);
     return taken;

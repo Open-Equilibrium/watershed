@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -28,7 +30,7 @@ BridgeAttachment _file(String name) => BridgeAttachment(
   name: name,
   shown: name,
   mimeType: name.endsWith('.png') ? 'image/png' : 'text/plain',
-  sizeBytes: 68,
+  sizeBytes: name.endsWith('.png') ? _png.bytes.length : 68,
 );
 
 BridgeTurn _queued(
@@ -78,6 +80,123 @@ void main() {
   );
 
   Future<void> stash(ChatBench chat) => chat.press(.keyS);
+
+  final edit = find.byTooltip('Edit in the composer');
+
+  testWidgets('a failed queue save keeps the edit open for retry', (
+    tester,
+  ) async {
+    final chat = await show(tester, [_queued(2, 'Original')]);
+    await tap(tester, edit);
+    chat.session.failures['editQueued'] = 'offline';
+    await chat.enter('Revision');
+    expect(chat.draft.text, 'Revision');
+    chat.session.failures.clear();
+    await chat.enter('Retry');
+    expect(chat.actions.last, 'edit 2 Retry');
+  });
+
+  testWidgets('a pending save cannot clear newer typing or send it twice', (
+    tester,
+  ) async {
+    final chat = await show(tester, [_queued(2, 'Original')]);
+    await chat.type('Next');
+    await tap(tester, edit);
+    final gate = chat.session.gates['editQueued'] = Completer<void>();
+    await chat.enter('Revision');
+    await chat.enter('Newer');
+    await letArrive(tester, gate);
+    expect(chat.actions, ['edit 2 Revision']);
+    expect(chat.draft.text, 'Newer');
+    await tap(tester, find.text('Cancel'));
+    expect(chat.draft.text, 'Next');
+  });
+
+  testWidgets(
+    'a queue edit still updates the same turn after switching threads',
+    (tester) async {
+      final chat = await show(tester, [_queued(2, 'Original')]);
+      final session = chat.session;
+      await tap(tester, edit);
+      await chat.type('Revision');
+      await chat.open('thread-2');
+      await chat.open('thread-1', session);
+      await tester.tap(chat.composer);
+      await tester.sendKeyEvent(.enter);
+      await tester.pumpAndSettle();
+      expect(chat.actions.last, 'edit 2 Revision');
+    },
+  );
+
+  testWidgets('cancelling and saving a queue edit restore the unsent draft', (
+    tester,
+  ) async {
+    final chat = await show(tester, [_queued(2, 'Original')]);
+    await chat.type('Next');
+    await tap(tester, edit);
+    await tap(tester, find.text('Cancel'));
+    expect(chat.draft.text, 'Next');
+    await tap(tester, edit);
+    await chat.enter('Revision');
+    expect(chat.draft.text, 'Next');
+  });
+
+  Future<ChatBench> rewindChat(WidgetTester tester) => showChat(
+    tester,
+    turns: [turnOf(1, prompt: 'Look')],
+    transcript: [
+      chatItem(
+        item(1, .userMessage, files: [_file('a.png')], ended: true),
+        1,
+        'Look',
+      ),
+    ],
+  );
+
+  testWidgets(
+    'rewind preserves the chat on a missing file and the draft on refusal',
+    (tester) async {
+      final chat = await rewindChat(tester);
+      await chat.type('Next');
+      Future<bool> rewind() => chat.state.thread.revert(1, restoreFiles: false);
+      expect(await rewind(), isFalse);
+      expect(chat.actions, isNot(contains('revert 1 files=false')));
+      chat.session.media['host-a.png'] = _png;
+      chat.session.failures['revert'] = 'refused';
+      expect(await rewind(), isFalse);
+      expect(chat.actions.last, 'revert 1 files=false');
+      expect(chat.state.composerDrafts.attachments.idle, isTrue);
+      expect(chat.draft.text, 'Next');
+    },
+  );
+
+  for (final lost in [false, true]) {
+    testWidgets(
+      'rewind follows its thread with a ${lost ? "lost" : "late"} reply',
+      (tester) async {
+        final chat = await rewindChat(tester);
+        final session = chat.session;
+        session.media['host-a.png'] = _png;
+        session.revertedPrompt = 'Look';
+        if (lost) session.failures['revert'] = 'closed before it answered';
+        final gate = session.gates['revert'] = Completer<void>();
+        final result = chat.state.thread.revert(1, restoreFiles: false);
+        await tester.pump();
+        expect(session.gates, isNot(contains('revert')));
+        await chat.type('Next');
+        await chat.open('thread-2');
+        gate.complete();
+        expect(await result, !lost);
+        expect(chat.draft.text, isEmpty);
+        expect(chat.state.composerDrafts.attachments.idle, isTrue);
+        await chat.open('thread-1', session);
+        expect(chat.draft.text, 'Look\n\nNext');
+        final files = chat.state.composerDrafts.attachments;
+        expect(files.ready.single.name, 'a.png');
+        expect(files.imageOf(files.items.single), _png.bytes);
+      },
+    );
+  }
 
   testWidgets('a queued message moved to the end goes before none', (
     tester,

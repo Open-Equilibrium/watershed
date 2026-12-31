@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../agent/chat_settings.dart';
+import '../agent/composer_attachments.dart' show attachmentOnlyPrompt;
 import '../agent_hosts/agent_hosts.dart';
 import '../finishing.dart';
 import '../format.dart';

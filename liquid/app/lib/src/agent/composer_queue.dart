@@ -249,15 +249,13 @@ class _ComposerQueueState() extends State<ComposerQueue> with Waits {
           child: Column(
             crossAxisAlignment: .start,
             children: [
-              ValueListenableBuilder(
-                valueListenable: thread.savingQueued,
-                builder: (context, saving, _) => Text(
-                  saving.contains(turn.number)
-                      ? 'Saving'
-                      : 'Queued message ${index + 1} of '
-                            '${widget.turns.length}, not sent',
-                  style: small,
-                ),
+              Text(
+                widget.state.composerDrafts.savingEdit &&
+                        turn.number == widget.editing?.number
+                    ? 'Saving'
+                    : 'Queued message ${index + 1} of '
+                          '${widget.turns.length}, not sent',
+                style: small,
               ),
               ?_source(context, turn.queued),
               _message(context, turn),

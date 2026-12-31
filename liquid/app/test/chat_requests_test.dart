@@ -260,6 +260,7 @@ void main() {
     expect(chat.actions, ['respond a1 decline']);
 
     chat = await showRunning(tester, requests: [approvalOf('a1')]);
+    await tester.pump(answerStands);
     await repeatOn(tester, find.widgetWithText(PrimaryButton, 'Approve'));
     expect(chat.actions, isEmpty);
 
@@ -575,7 +576,8 @@ void main() {
       );
       await tap(tester, find.byKey(const Key('waiting asks')));
       await chat.open('thread-2', other);
-      expect(chat.state.composerDrafts.composer.text, 'Only the import');
+      expect(chat.state.composerDrafts.composer.text, isEmpty);
+      expectOne(find.text('Only the import'));
     });
 
     testWidgets('asks nothing of a lost host, and shows what it asks now once '
@@ -639,5 +641,63 @@ void main() {
       expectOne(find.textContaining('Stops the build'));
       expectNone(find.byTooltip('More approval options'));
     });
+  });
+
+  testWidgets('a typed answer stays with its question', (tester) async {
+    final chat = await showChat(
+      tester,
+      requests: [
+        questionsOf('q1', [
+          questionOf('scope', 'Which scope?'),
+          questionOf('style', 'Which styles?'),
+        ]),
+      ],
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    final answer = find.byKey(const Key('answer'));
+    String current() => tester.widget<TextField>(answer).controller!.text;
+    await tester.enterText(answer, 'Whole repo');
+    await tester.pump();
+    await tap(tester, find.text('Next question'));
+    await tester.enterText(answer, 'Docs only');
+    await tester.pump();
+    await tap(tester, find.text('Previous'));
+    expect(current(), 'Whole repo');
+    final session = chat.session;
+    await chat.open('thread-2', FakeSession()..current = session.current);
+    expect(current(), isEmpty);
+    await chat.open('thread-1', session);
+    expect(current(), 'Whole repo');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tap(tester, find.text('Next question'));
+    expect(current(), 'Docs only');
+    await chat.emit(.requestResolved, requestId: 'q1');
+    await chat.emit(
+      .requestOpened,
+      request: questionsOf('q1', [questionOf('scope', 'Again?')]),
+    );
+    expect(current(), isEmpty);
+  });
+
+  testWidgets('a fresh approval ignores rapid clicks and keyboard activation', (
+    tester,
+  ) async {
+    final chat = await showRunning(tester, requests: [approvalOf('a')]);
+    final approve = find.text('Approve');
+    await tap(tester, approve);
+    await chat.emit(.requestResolved, requestId: 'a');
+    await chat.emit(.requestOpened, request: approvalOf('b'));
+    await tester.tapAt(tester.getCenter(approve));
+    await tester.pump();
+    expect(chat.actions, ['respond a accept']);
+    Focus.of(tester.element(approve)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(.enter);
+    await tester.pump();
+    expect(chat.actions, ['respond a accept']);
+    await tester.pump(answerStands);
+    await tester.sendKeyEvent(.enter);
+    await tester.pumpAndSettle();
+    expect(chat.actions, ['respond a accept', 'respond b accept']);
   });
 }

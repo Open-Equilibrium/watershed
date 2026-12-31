@@ -13,6 +13,7 @@ import '../text.dart' show messageOf;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'read_delay.dart';
 
 class const AskHead({
   required final SessionState state,
@@ -68,6 +69,7 @@ enum AskTone() {
 
 class const AgentAsk({
   required final List<Widget> box,
+  final bool readFirst = false,
   final String? then,
   final bool lasting = false,
   final AskAnswer? refusal,
@@ -110,7 +112,9 @@ class const AgentAskCard(final AskHead head, final AgentAsk ask, {super.key})
 
 class AgentAskCardState()
     extends State<AgentAskCard>
-    with Owns, AutomaticKeepAliveClientMixin {
+    with Owns, AutomaticKeepAliveClientMixin, ReadDelay {
+  @override
+  bool get needsDelay => _ask.readFirst;
   late final _main = own(FocusNode(debugLabel: 'answer an ask'));
   late final _refusal = own(FocusNode(debugLabel: 'refuse an ask'));
   bool _sending = false;
@@ -157,7 +161,9 @@ class AgentAskCardState()
   }
 
   Future<void> answer(AskAnswer given) async {
-    if (!mounted || _busy || given.blocked != null) return;
+    if (!mounted || _busy || given.blocked != null || needsDelay && !armed) {
+      return;
+    }
     final head = _head;
     for (final node in [_main, _refusal]) {
       if (node.hasFocus) _held = (node, _means);

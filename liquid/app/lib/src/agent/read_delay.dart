@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import '../after_build.dart';
 
 mixin ReadDelay<T extends StatefulWidget> on State<T> {
+  bool get needsDelay => true;
+  bool get armed => _armed;
   bool _armed = false;
   Timer? _arming;
 
@@ -28,6 +30,7 @@ mixin ReadDelay<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
+    if (!needsDelay) return;
     _front = AppLifecycleListener(onStateChange: (_) => arm());
     afterBuild(arm);
   }
@@ -44,7 +47,7 @@ mixin ReadDelay<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     _arming?.cancel();
-    _front.dispose();
+    if (needsDelay) _front.dispose();
     super.dispose();
   }
 }
