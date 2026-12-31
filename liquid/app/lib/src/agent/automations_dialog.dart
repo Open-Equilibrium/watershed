@@ -169,7 +169,7 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
         title: 'New Automation',
         action: 'Create Automation',
         runs: runs,
-        setup: () => setup = TaskSetupDraft(_state, hosts, on),
+        setup: () => setup = TaskSetupDraft(_state, on),
         save: (id, task) => _tasks!.add(setup.on, id, task),
       ),
     );
@@ -185,10 +185,11 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
         task: task,
         setup: task.setup == null || entry.agent != null
             ? null
-            : () => TaskSetupDraft(_state, _tasks!.hosts, on, task: task),
+            : () => TaskSetupDraft(_state, on, task: task),
         address: task.automation.schedule.kind == .webhook
             ? SavedWebhookAddress(
-                read: () => on.host.taskWebhook(entry.id),
+                read: () async =>
+                    _tasks!.current(on).host.taskWebhook(entry.id),
                 rotate: () => _tasks!.renewWebhook(on, task.automation),
               )
             : null,

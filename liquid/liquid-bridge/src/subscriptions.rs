@@ -205,6 +205,12 @@ impl Subscriptions {
             .collect()
     }
 
+    pub(crate) fn follows_history(&self) -> bool {
+        self.open
+            .values()
+            .any(|(resource, _)| resource.kind == BridgeResourceKind::History)
+    }
+
     pub(crate) fn linked_from(&self) -> HashSet<BridgeResource> {
         let followed = self.open.values().map(|(resource, _)| resource);
         let footers = followed.filter(|resource| resource.kind == BridgeResourceKind::LinkedFrom);

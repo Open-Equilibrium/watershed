@@ -384,6 +384,11 @@ void main() {
     await chat.press(.keyW);
     expectNone(_panel);
     expect(chat.composerFocused, isTrue, reason: 'closed');
+
+    await chat.press(.keyP);
+    expect(chat.composerFocused, isFalse);
+    await key(tester, .escape);
+    expect(chat.composerFocused, isTrue, reason: 'file picker closed');
   });
 
   test('looking at a kept file again keeps it', () {

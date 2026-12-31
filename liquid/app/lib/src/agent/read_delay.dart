@@ -30,7 +30,10 @@ mixin ReadDelay<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
-    if (!needsDelay) return;
+    if (!needsDelay) {
+      _armed = true;
+      return;
+    }
     _front = AppLifecycleListener(onStateChange: (_) => arm());
     afterBuild(arm);
   }

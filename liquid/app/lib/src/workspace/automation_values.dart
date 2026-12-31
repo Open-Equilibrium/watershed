@@ -3,7 +3,7 @@ part of 'automation_editor.dart';
 extension _ValueEditing on _AutomationEditorState {
   TextEditingController _text(String key, String stored) {
     final text = _texts.putIfAbsent(key, () => own(TextEditingController()));
-    if (!_focused.contains(key) && text.text != stored) {
+    if (!_focused.containsKey(key) && text.text != stored) {
       writeText(text, TextEditingValue(text: stored));
     }
     return text;
@@ -22,10 +22,7 @@ extension _ValueEditing on _AutomationEditorState {
       controller: text,
       width: width,
       hint: hint,
-      onFocus: (focused) {
-        focused ? _focused.add(key) : _focused.remove(key);
-        if (!focused) submit(text.text);
-      },
+      onFocus: _saveOnBlur(key, () => submit(text.text)),
       onSubmitted: submit,
     );
   }

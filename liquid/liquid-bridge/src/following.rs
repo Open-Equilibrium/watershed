@@ -94,6 +94,9 @@ impl Inner {
         if let Some(waker) = self.tidy.as_ref().filter(|_| !changed.is_empty()) {
             let _ = waker.send(());
         }
+        if !changed.is_empty() && self.subscriptions.follows_history() {
+            self.notify_all_of(BridgeResourceKind::History);
+        }
         for footer in self.subscriptions.linked_from() {
             let own = |page: &PageId| footer.page.as_deref() == Some(page.as_str());
             if changed.iter().any(|change| match change {

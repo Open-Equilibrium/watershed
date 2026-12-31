@@ -4,16 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../agent/read_delay.dart';
 import '../confirm.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
 import '../rust/api/history.dart';
-import '../rust/api/workspace.dart' show BridgePage;
+import '../rust/api/workspace.dart' show BridgePage, BridgeResource;
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'follow.dart';
+import 'reread.dart';
 import 'history_detail.dart';
 import 'history_line.dart';
 import 'history_ways.dart';
@@ -54,8 +57,11 @@ class const HistoryDialog({
   State<HistoryDialog> createState() => _HistoryDialogState();
 }
 
-class _HistoryDialogState() extends State<HistoryDialog> with Owns {
-  final _entries = <BridgeEntry>[];
+class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
+  @override
+  bool get needsDelay => false;
+
+  var _entries = <BridgeEntry>[];
   var _lines = const <HistoryLine>[];
   final _open = <(String, bool)>{};
   late String? _page = widget.shown.page;
@@ -94,7 +100,15 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
     super.initState();
     listen(_state.agentWork.knownHosts, _rebuild);
     listen(_list, _rebuild);
-    unawaited(_read(fresh: true));
+    final refresh = Reread(() async {
+      if (mounted) await _read(refresh: true);
+    });
+    own(
+      follow(
+        _state.workspace,
+        const BridgeResource(kind: .history),
+      ).listen((_) => unawaited(refresh()), onError: _state.readFailed),
+    );
     afterBuild(_list.requestFocus);
   }
 
@@ -102,10 +116,11 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
     if (mounted) setState(() {});
   }
 
-  Future<void> _read({bool fresh = false}) =>
-      (fresh ? null : _reading) ?? (_reading = _readPart(fresh: fresh));
+  Future<void> _read({bool fresh = false, bool refresh = false}) =>
+      (fresh || refresh ? null : _reading) ??
+      (_reading = _readPart(fresh, refresh));
 
-  Future<void> _readPart({required bool fresh}) async {
+  Future<void> _readPart(bool fresh, bool refresh) async {
     final read = ++_reads;
     if (fresh) {
       _entries.clear();
@@ -118,32 +133,67 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
       if (page != null && _state.areaOfPage(page) == null) {
         await _state.rowPages.find(page);
       }
-      final found = await _state.workspace.history(
-        asked: BridgeEntryQuery(
-          page: page,
-          automation: switch (_who) {
-            _anyone || _you || _agents => null,
-            final automation => automation,
-          },
-          origin: _origin,
-          block: _only?.block,
-          agents: _who == _agents,
-          mine: _who == _you,
-          toReview: _toReview,
-          before: fresh ? null : _entries.lastOrNull?.cursor,
-          limit: _limit,
-        ),
-      );
-      if (!mounted || read != _reads) return;
-      setState(() {
-        _entries.addAll(found.entries);
-        _lines = historyLines(_entries, folded: page != null && _filters == 0);
-        _more = found.more;
-      });
+      final entries = refresh ? <BridgeEntry>[] : _entries;
+      final last = _entries.lastOrNull;
+      bool more;
+      do {
+        final found = await _state.workspace.history(
+          asked: BridgeEntryQuery(
+            page: page,
+            automation: switch (_who) {
+              _anyone || _you || _agents => null,
+              final automation => automation,
+            },
+            origin: _origin,
+            block: _only?.block,
+            agents: _who == _agents,
+            mine: _who == _you,
+            toReview: _toReview,
+            before: entries.lastOrNull?.cursor,
+            limit: _limit,
+          ),
+        );
+        if (!mounted) return;
+        if (read != _reads) return await _reading;
+        entries.addAll(found.entries);
+        more = found.more;
+      } while (refresh &&
+          more &&
+          last != null &&
+          (entries.length < _entries.length || entries.last.at > last.at));
+      final chosen = _chosen;
+      final at = _lines.indexWhere((line) => line.id == chosen?.id);
+      final top = refresh ? _chosenTop : null;
+      final open = {for (final (action, _) in _open) action};
+      _entries = entries;
+      _lines = historyLines(entries, folded: page != null && _filters == 0);
+      _more = more;
+      for (final line in _lines) {
+        if (line.entries.any((entry) => open.contains(entry.actions.first))) {
+          _open.add(line.id);
+        }
+      }
+      final kept = chosen == null
+          ? null
+          : _lineFor(chosen.id.$1, inside: !chosen.folded);
+      if (_toReview && chosen != null && kept == null) arm();
       _choose(
-        fresh ? _lines.firstOrNull : _again(_chosen) ?? _lines.firstOrNull,
+        kept ?? _lines.elementAtOrNull(at < 0 ? 0 : at) ?? _lines.lastOrNull,
         reveal: fresh,
       );
+      if (kept != null && top != null) {
+        afterBuild(() {
+          if (_chosenTop case final now? when _scroll.offset > 0) {
+            _scroll.jumpTo(_scroll.offset + now - top);
+          }
+        });
+      }
+      if (refresh &&
+          kept != null &&
+          _detail.ready &&
+          (_detail.newest || _detail.comparing)) {
+        _detail.again();
+      }
     } on Object catch (error) {
       if (!mounted || read != _reads) return;
       _state.readFailed(error);
@@ -153,10 +203,6 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
       if (read == _reads) _reading = null;
     }
   }
-
-  HistoryLine? _again(HistoryLine? line) => line == null || line.inside
-      ? line
-      : _lines.where((shown) => shown.id == line.id).firstOrNull ?? line;
 
   void _choose(HistoryLine? line, {bool reveal = false}) {
     final grows =
@@ -168,6 +214,12 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
     setState(() => unawaited(_detail.choose(line, _page, grows: grows)));
     if (reveal) afterBuild(_revealChosen);
   }
+
+  double? get _chosenTop =>
+      switch (_chosenRow.currentContext?.findRenderObject()) {
+        final RenderBox row => row.localToGlobal(.zero).dy,
+        _ => null,
+      };
 
   void _revealChosen() {
     final row = _chosenRow.currentContext;
@@ -279,13 +331,20 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
       if (!_more || _entries.last.at.toInt() < since) return null;
       await _read();
     }
-    final entry = held();
-    final line = _lines
-        .where((line) => line.entries.contains(entry))
-        .firstOrNull;
-    if (entry == null || line == null || !line.folded) return line;
-    _open.add(line.id);
-    return HistoryLine([entry], inside: true);
+    return _lineFor(action, inside: true);
+  }
+
+  HistoryLine? _lineFor(String action, {required bool inside}) {
+    for (final line in _lines) {
+      final entry = line.entries
+          .where((entry) => entry.actions.contains(action))
+          .firstOrNull;
+      if (entry == null) continue;
+      if (!line.folded || !inside) return line;
+      _open.add(line.id);
+      return HistoryLine([entry], inside: true);
+    }
+    return null;
   }
 
   Future<void> _revert(HistoryLine line) async {
@@ -295,9 +354,6 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
         state: _state,
         line: line,
         changes: _detail.changes ?? const [],
-        onDone: () {
-          if (mounted) unawaited(_read(fresh: true));
-        },
       ),
     );
     if (!mounted || way == null) return;
@@ -332,11 +388,6 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
       builder: (_) => RestoreDialog(state: _state, page: page, line: line),
     );
     if (mounted && restored == true) await _read(fresh: true);
-  }
-
-  Future<void> _keep(HistoryLine line) async {
-    await _state.keep(line.actions);
-    if (mounted) await _read(fresh: true);
   }
 
   Future<void> _deleteEarlier(String page) async {
@@ -631,7 +682,7 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
         again: () => unawaited(_read(fresh: true)),
       );
     }
-    if (_reading != null) return const Center(child: LoadingRow());
+    if (_more || _reading != null) return const Center(child: LoadingRow());
     if (_filters > 0) {
       return HistoryProblem(
         'No results',
@@ -750,8 +801,8 @@ class _HistoryDialogState() extends State<HistoryDialog> with Owns {
         detail: _detail,
         agents: widget.agents,
         state: _state,
-        onKeep: (line) => unawaited(_keep(line)),
-        onRevert: (line) => unawaited(_revert(line)),
+        onKeep: (line) => decided(() => unawaited(_state.keep(line.actions))),
+        onRevert: (line) => decided(() => unawaited(_revert(line))),
         onRestore: (line, page) => unawaited(_restore(line, page)),
         onDeleteForGood: (entry) => unawaited(_deleteForGood(entry)),
       ),

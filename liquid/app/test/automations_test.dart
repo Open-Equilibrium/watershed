@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart' show SecondaryButton;
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -194,6 +195,56 @@ void main() {
     expect(saved(kit).conditions, isEmpty);
   });
 
+  testWidgets(
+    'an incomplete trigger waits and invalid time restores the saved value',
+    (tester) async {
+      final kit = CoreKit(statusBar: true);
+      final table = await showBudget(tester, kit);
+      addAutomation(
+        kit,
+        'Daily',
+        trigger: BridgeTrigger(
+          kind: .timeComes,
+          table: table,
+          repeat: (.daily, 1),
+          minute: 480,
+        ),
+        steps: const [BridgeStep(kind: .notify, cells: [], message: 'Hello')],
+      );
+      await openAutomations(tester);
+      await tap(tester, find.text('Daily'));
+      final time = inside(keyed('time'), find.byType(TextField));
+      final before = textIn(tester, time).controller.text;
+      String? warning;
+      kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+          warning = text;
+      await tester.enterText(time, '25:99');
+      await pressDone(tester);
+      expect(warning, contains('25:99'));
+      expect(textIn(tester, time).controller.text, before);
+      expect(saved(kit).trigger!.minute, 480);
+      await choose(tester, 'when', 'a field changes');
+      expect(tester.widget<Switch>(keyed('automation on')).onChanged, isNull);
+      final test = tester.widget<SecondaryButton>(
+        find.widgetWithText(SecondaryButton, 'Test'),
+      );
+      expect(test.onPressed, isNull);
+      expect(test.disabledReason, contains('field'));
+    },
+  );
+
+  testWidgets('quit finishes the active rule condition', (tester) async {
+    final kit = CoreKit();
+    await showBudget(tester, kit);
+    addAutomation(kit, 'Flag expenses');
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag expenses'));
+    await addCondition(tester, 'Amount');
+    await tester.enterText(keyed('condition value'), '95');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+    expect(saved(kit).conditions.single.value?.number, 95);
+  });
+
   testWidgets('a live rule keeps its last steps until a value is chosen', (
     tester,
   ) async {
@@ -289,6 +340,9 @@ void main() {
     await tester.enterText(keyed('automation name'), 'Flag large expenses');
     await pressDone(tester);
     expect(lastSetup(kit).name, 'Flag large expenses');
+    await tester.enterText(keyed('message 0'), 'Check receipts');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+    expect(saved(kit).steps.first.message, 'Check receipts');
   });
 
   testWidgets(

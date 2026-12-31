@@ -38340,6 +38340,7 @@ impl SseDecode for crate::api::workspace::BridgeResourceKind {
             21 => crate::api::workspace::BridgeResourceKind::Source,
             22 => crate::api::workspace::BridgeResourceKind::Outline,
             23 => crate::api::workspace::BridgeResourceKind::Minute,
+            24 => crate::api::workspace::BridgeResourceKind::History,
             _ => unreachable!("Invalid variant for BridgeResourceKind: {}", inner),
         };
     }
@@ -63100,6 +63101,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeResourceKind
             Self::Source => 21.into_dart(),
             Self::Outline => 22.into_dart(),
             Self::Minute => 23.into_dart(),
+            Self::History => 24.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -76720,6 +76722,7 @@ impl SseEncode for crate::api::workspace::BridgeResourceKind {
                 crate::api::workspace::BridgeResourceKind::Source => 21,
                 crate::api::workspace::BridgeResourceKind::Outline => 22,
                 crate::api::workspace::BridgeResourceKind::Minute => 23,
+                crate::api::workspace::BridgeResourceKind::History => 24,
                 _ => {
                     unimplemented!("");
                 }
