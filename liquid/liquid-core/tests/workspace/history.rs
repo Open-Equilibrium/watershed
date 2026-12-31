@@ -962,3 +962,23 @@ fn a_page_counts_its_renames_as_edits_and_no_other_pages() {
     let versions = budget.workspace.versions(&page).unwrap();
     assert!(versions.iter().all(|version| version.after != costs));
 }
+
+#[test]
+fn typing_after_a_mark_leaves_it_revertible_and_reports_the_edits() {
+    let (mut w, _, page) = private_page("Notes");
+    let (block, _) = section(&mut w, &page, None, "Some words about the plan");
+    let mark = SectionEdit::Mark {
+        start: 1,
+        end: 5,
+        mark: liquid_core::TextMark::Bold,
+    };
+    let marked = apply(&mut w, section_edit(&page, &block, mark)).unwrap();
+    let edits: Vec<_> = (0..60)
+        .map(|at| {
+            let edit = section_edit(&page, &block, letters(8 + at, 0, "x"));
+            apply(&mut w, edit).unwrap().action
+        })
+        .collect();
+    assert!(!w.changes(&edits).unwrap().is_empty());
+    assert_eq!(w.later_change(&[marked.action]).unwrap(), None);
+}

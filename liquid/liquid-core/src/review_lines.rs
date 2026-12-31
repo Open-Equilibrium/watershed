@@ -75,8 +75,6 @@ impl Whole {
             let field = [BLOCKS, &path[1], FIELDS, field].map(str::to_owned);
             places.get(&field[..])
         });
-        #[cfg(test)]
-        crate::tests::worked(1);
         let within = (0..=path.len()).filter_map(|end| places.get(&path[..end]));
         within.chain(field.flatten()).any(is)
     }

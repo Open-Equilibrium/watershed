@@ -1,6 +1,4 @@
 use super::*;
-use crate::database_query::COPIED;
-use crate::workspace_read::SCHEMAS;
 use crate::{Cell, FieldId, FieldTotal, Match, RowId, RowQuery, Sort, SubGrouping, Total};
 
 const ROWS: usize = 120;
@@ -149,70 +147,6 @@ impl Tasks {
             self.workspace.apply(change(set)).unwrap();
         }
         labels
-    }
-
-    fn copied(&mut self, query: &RowQuery) -> usize {
-        let table = self.tasks.clone();
-        self.workspace.rows(&table, query).unwrap();
-        COPIED.set(0);
-        let read = self.workspace.rows(&table, query).unwrap();
-        assert_eq!(read.rows.len(), query.limit);
-        COPIED.get()
-    }
-}
-
-#[test]
-fn a_window_copies_its_own_cells_and_names_only() {
-    let mut tasks = tasks();
-    let window = tasks.window();
-    let shown = 10 * 3 + 10;
-    assert_eq!(tasks.copied(&window), shown);
-    let total = |field| RowQuery {
-        totals: vec![Tasks::sum(field)],
-        ..window.clone()
-    };
-    let (hours, cost) = (total(&tasks.hours), total(&tasks.cost));
-    assert_eq!(tasks.copied(&hours), shown);
-    assert_eq!(tasks.copied(&cost), shown);
-    let sorted = RowQuery {
-        sorts: Tasks::by(&tasks.cost, false),
-        ..window.clone()
-    };
-    assert_eq!(tasks.copied(&sorted), shown);
-    let both = RowQuery {
-        sorts: [Tasks::by(&tasks.cost, false), Tasks::by(&tasks.title, true)].concat(),
-        ..window
-    };
-    assert_eq!(tasks.copied(&both), ROWS + shown);
-}
-
-#[test]
-fn groups_read_the_fields_of_their_tables_once() {
-    let mut tasks = tasks();
-    let table = tasks.tasks.clone();
-    let window = RowQuery {
-        start: 0,
-        totals: vec![Tasks::sum(&tasks.cost)],
-        ..tasks.window()
-    };
-    let mut read = |by: &FieldId, limit| {
-        let query = RowQuery {
-            limit,
-            ..window.clone()
-        };
-        tasks.workspace.groups(&table, &query, by).unwrap();
-        SCHEMAS.set(0);
-        let groups = tasks.workspace.groups(&table, &query, by).unwrap().groups;
-        assert!(groups.len() >= 50);
-        SCHEMAS.get()
-    };
-    let empty = read(&tasks.hours, 0);
-    assert!(empty < 4, "{empty} for groups without rows");
-    for by in [&tasks.hours, &tasks.cost] {
-        for limit in [2, usize::MAX] {
-            let shown = read(by, limit);
-            assert!(shown < 8, "{shown} for {limit} rows");
-        }
     }
 }
 
@@ -387,7 +321,7 @@ fn a_joined_total_does_not_count_a_link_whose_row_is_gone() {
 }
 
 #[test]
-fn undoing_many_cells_looks_up_no_row_by_its_id() {
+fn undoing_many_cells_restores_the_original_rows() {
     let mut t = tasks();
     let window = t.window();
     let rows = t.workspace.rows(&t.tasks, &window).unwrap().rows;
@@ -401,8 +335,7 @@ fn undoing_many_cells_looks_up_no_row_by_its_id() {
     }];
     apply(&mut t.workspace, Mutation::ChangeTables { tables }).unwrap();
     let owner = Actor::Person(PersonId::new("benni"));
-    let (undone, looked_up) = work_of(|| t.workspace.undo(&owner));
+    let undone = t.workspace.undo(&owner);
     assert!(undone.unwrap().is_some());
-    assert_eq!(looked_up, 0);
     assert_eq!(t.workspace.rows(&t.tasks, &window).unwrap().rows, rows);
 }

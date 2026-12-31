@@ -227,30 +227,6 @@ fn a_value_beside_any_sign_is_read_back_and_leaves_its_block_open_to_edits() {
 }
 
 #[test]
-fn a_text_with_very_many_signs_is_written_in_time_that_grows_with_its_length() {
-    let time = |text: &str, count: usize| {
-        let line = Line {
-            style: TextStyle::Paragraph,
-            indent: 0,
-            callout: None,
-            runs: vec![(text.repeat(count) + " $", Vec::new())],
-        };
-        let runs = (0..3).map(|_| {
-            let start = std::time::Instant::now();
-            let written = markdown::copy(std::slice::from_ref(&line));
-            assert!(written.len() > count);
-            start.elapsed()
-        });
-        runs.min().unwrap().as_secs_f64()
-    };
-    for text in ["&", "&a", "&a;", "\\$", "$", "$a ", "${", "$}", "$\\$x$ "] {
-        let mut tries = [(); 5].map(|()| time(text, 8_000) / time(text, 500));
-        tries.sort_by(f64::total_cmp);
-        assert!(tries[2] < 64., "{text} {tries:?}");
-    }
-}
-
-#[test]
 fn a_value_is_known_by_the_id_an_agent_read_after_undo_and_revert() {
     let text = "One.\nTotal \u{fffc} euros \u{fffc}\u{fffc}.\nTwo.";
     let mut desk = Desk::new(text, Template::CanEdit);

@@ -193,8 +193,6 @@ impl<'a> Undos<'a> {
             if !seen.insert(id) {
                 continue;
             }
-            #[cfg(test)]
-            crate::tests::worked(1);
             let undone = self.reverted.get(id).copied().unwrap_or_default().iter();
             let undone: Option<Vec<_>> = undone.map(|undo| self.reverted.get(undo)).collect();
             match undone.filter(|undone| !undone.is_empty()) {

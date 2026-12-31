@@ -24,11 +24,6 @@ pub(crate) const HIDDEN: &str = "hidden";
 pub const NOT_COMPUTED: &str = "Not computed yet: Liquid cannot read a Source it uses.";
 pub(crate) const MAX_VALUES: usize = 200;
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static RECALCULATED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 pub(crate) fn or_dash(text: &str) -> &str {
     if text.is_empty() { EMPTY } else { text }
 }
@@ -627,8 +622,6 @@ impl<S: Store> Workspace<S> {
             let due = self.is_due(section, &runs, value.as_ref(), note.as_ref(), turned);
             let unknown = value.is_none();
             if due || unknown {
-                #[cfg(test)]
-                RECALCULATED.with(|count| count.set(count.get() + 1));
                 evaluated = true;
                 let now = self.evaluated_alike(&runs[0].formula, page, alike);
                 let mut reads = self.reads_of(&formula, &now, page);

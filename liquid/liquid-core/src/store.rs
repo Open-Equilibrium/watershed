@@ -413,11 +413,6 @@ impl MemoryStore {
             .rev()
             .filter(|action| keep(action))
             .take(limit);
-        #[cfg(test)]
-        let actions = actions.inspect(|_| {
-            use crate::tests::HISTORY_READS;
-            HISTORY_READS.set(HISTORY_READS.get() + 1);
-        });
         Ok(actions.cloned().collect())
     }
 

@@ -48,11 +48,6 @@ pub(crate) struct Asked {
     gone: Gone,
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static KEYED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 pub(crate) fn positions<'a>(database: &'a Database, column: &FieldId) -> HashMap<&'a str, usize> {
     let options = database.field(column).map(|field| field.options.as_slice());
     options
@@ -139,8 +134,6 @@ impl Keys {
     }
 
     pub(crate) fn push(&mut self, key: Key) {
-        #[cfg(test)]
-        KEYED.set(KEYED.get() + 1);
         self.keys.push(key);
     }
 
