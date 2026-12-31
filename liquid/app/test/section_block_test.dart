@@ -52,11 +52,16 @@ void main() {
 
   testWidgets('mention boundaries leave ordinary prose intact', (tester) async {
     await showAt(tester, 'meet ', 5);
-    for (final word in ['@ school', '@today.']) {
+    for (final word in ['@ school', '@today.', 'https://a.org/b,@today']) {
       await typeIn(tester, word);
       await key(tester, .enter);
     }
-    expect(sections().single, ['meet @ school', '@today.', '']);
+    expect(sections().single, [
+      'meet @ school',
+      '@today.',
+      'https://a.org/b,@today',
+      '',
+    ]);
     await typeIn(tester, '(@today');
     await key(tester, .enter);
     expect(sections().single.last, '(\uFFFC');
