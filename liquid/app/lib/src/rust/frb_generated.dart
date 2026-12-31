@@ -31592,13 +31592,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeOutgoing dco_decode_bridge_outgoing(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeOutgoing(
       model: dco_decode_opt_box_autoadd_bridge_model_choice(arr[0]),
       attachments: dco_decode_list_bridge_attachment(arr[1]),
       reviewComments: dco_decode_list_bridge_review_comment(arr[2]),
       threads: dco_decode_list_bridge_thread_reference(arr[3]),
+      sendId: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -48103,11 +48104,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     var var_threads = sse_decode_list_bridge_thread_reference(deserializer);
+    var var_sendId = sse_decode_opt_String(deserializer);
     return BridgeOutgoing(
       model: var_model,
       attachments: var_attachments,
       reviewComments: var_reviewComments,
       threads: var_threads,
+      sendId: var_sendId,
     );
   }
 
@@ -67973,6 +67976,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_attachment(self.attachments, serializer);
     sse_encode_list_bridge_review_comment(self.reviewComments, serializer);
     sse_encode_list_bridge_thread_reference(self.threads, serializer);
+    sse_encode_opt_String(self.sendId, serializer);
   }
 
   @protected

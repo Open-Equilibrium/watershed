@@ -783,10 +783,12 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     bool fresh = false,
     bool compact = false,
     BridgeModelChoice? model,
+    String? id,
   }) => _session.send(
     text: text,
     steer: steer,
     outgoing: BridgeOutgoing(
+      sendId: id,
       model: model,
       attachments: attachments,
       reviewComments: reviewComments,

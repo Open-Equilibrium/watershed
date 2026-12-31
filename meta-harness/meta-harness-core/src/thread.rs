@@ -13,7 +13,7 @@ use crate::event::{
 };
 use crate::handoff::Handoff;
 use crate::t3::answer::Answer;
-use crate::t3::{Client, Projection, Subscription, Using, fresh_id};
+use crate::t3::{Client, Projection, Subscription, Using, fresh_id, is_id};
 use crate::util::json_size;
 use crate::{Attachment, Outgoing};
 
@@ -514,6 +514,11 @@ impl Thread {
         outgoing: &Outgoing,
     ) -> Result<(), String> {
         let (text, context) = crate::composer::message(text, outgoing)?;
+        let id = match &outgoing.send_id {
+            Some(id) if is_id("msg", id) => id.clone(),
+            Some(_) => return Err("This is not a message ID.".into()),
+            None => fresh_id("msg"),
+        };
         let mut compacting = false;
         let dispatch = if outgoing.fresh {
             Dispatch::Fresh
@@ -524,7 +529,7 @@ impl Thread {
             Dispatch::Auto { steer }
         };
         self.post(
-            &fresh_id("msg"),
+            &id,
             &text,
             dispatch,
             &outgoing.attachments,
@@ -616,6 +621,9 @@ impl Thread {
             "creationSource": "web",
             "dispatchMode": mode,
         });
+        if let Some(id) = id.strip_prefix("msg-") {
+            command["commandId"] = json!(format!("cmd-{id}"));
+        }
         if let Some(model) = model {
             command["modelSelection"] = model.to_t3();
         }

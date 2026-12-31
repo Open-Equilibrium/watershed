@@ -85,33 +85,19 @@ void main() {
   BridgeEvent requestResolved(int sequence, String id) =>
       event(.requestResolved, sequence, requestId: id);
 
-  test(
-    'an unanswered send is checked again before risking a second turn',
-    () async {
-      session.turnList = [turnOf(1, prompt: _prompt)];
-      await open();
-      session.sendError = 'The host closed before it answered.';
-      final lookup = session.gates['turns'] = Completer<void>();
-      final sent = state.thread.send(_prompt);
-      await pumpEventQueue();
-      expect(session.gates, isNot(contains('turns')));
-      expect(state.notice.value, isNull);
-      lookup.complete();
-      expect(await sent, isFalse);
-      expect(state.notice.value!.text, contains('could not confirm'));
-      await leave();
-      session.sendError = null;
-      session.turnList = [turnOf(2, prompt: _prompt)];
-      await open();
-      expect(await state.thread.send(_prompt), isFalse);
-      expect(state.notice.value!.text, contains('same text'));
-      expect(
-        session.calls.where((call) => call == 'send $_prompt'),
-        hasLength(1),
-      );
-      expect(await state.thread.send(_prompt), isTrue);
-    },
-  );
+  test('a message whose answer was lost keeps its ID until it is '
+      'sent', () async {
+    await open();
+    session.sendError = 'The host closed before it answered.';
+    expect(await state.thread.send(_prompt), isFalse);
+    expect(state.notice.value!.text, contains('could not confirm'));
+    session.sendError = null;
+    expect(await state.thread.send(_prompt), isTrue);
+    expect(await state.thread.send(_prompt), isTrue);
+    final [first, again, next] = session.sendIds;
+    expect(again, first);
+    expect(next, isNot(first));
+  });
 
   test('the provider catalog is asked with the tool switches of the open '
       'thread', () async {

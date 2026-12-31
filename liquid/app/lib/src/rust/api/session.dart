@@ -1175,12 +1175,14 @@ class BridgeOutgoing {
   final List<BridgeAttachment> attachments;
   final List<BridgeReviewComment> reviewComments;
   final List<BridgeThreadReference> threads;
+  final String? sendId;
 
   const BridgeOutgoing({
     this.model,
     required this.attachments,
     required this.reviewComments,
     required this.threads,
+    this.sendId,
   });
 
   static Future<BridgeOutgoing> default_() =>
@@ -1191,7 +1193,8 @@ class BridgeOutgoing {
       model.hashCode ^
       attachments.hashCode ^
       reviewComments.hashCode ^
-      threads.hashCode;
+      threads.hashCode ^
+      sendId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1201,7 +1204,8 @@ class BridgeOutgoing {
           model == other.model &&
           attachments == other.attachments &&
           reviewComments == other.reviewComments &&
-          threads == other.threads;
+          threads == other.threads &&
+          sendId == other.sendId;
 }
 
 enum BridgePermissions { supervised, autoAcceptEdits, auto, fullAccess }

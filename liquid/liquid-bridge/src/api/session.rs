@@ -623,6 +623,7 @@ pub struct BridgeOutgoing {
     pub attachments: Vec<BridgeAttachment>,
     pub review_comments: Vec<BridgeReviewComment>,
     pub threads: Vec<BridgeThreadReference>,
+    pub send_id: Option<String>,
 }
 
 impl TryFrom<BridgeOutgoing> for Outgoing {
@@ -654,6 +655,7 @@ impl TryFrom<BridgeOutgoing> for Outgoing {
                     title: thread.title,
                 })
                 .collect(),
+            send_id: outgoing.send_id,
             ..Self::default()
         })
     }

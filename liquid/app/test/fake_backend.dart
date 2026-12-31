@@ -1759,6 +1759,7 @@ class FakeSession({@override var String id = 'thread-1'})
   void dropEarlier() => calls.add('drop earlier');
 
   final sentModels = <BridgeModelChoice?>[];
+  final sendIds = <String?>[];
   final reviewComments = <BridgeReviewComment>[];
   final threads = <BridgeThreadReference>[];
 
@@ -1772,7 +1773,9 @@ class FakeSession({@override var String id = 'thread-1'})
     bool fresh = false,
     bool compact = false,
     BridgeModelChoice? model,
+    String? id,
   }) async {
+    sendIds.add(id);
     calls.add(
       '${steer ? 'steer' : 'send'}${fresh ? ' fresh' : ''}'
       '${compact ? ' compact' : ''} $text${_attached(attachments)}',

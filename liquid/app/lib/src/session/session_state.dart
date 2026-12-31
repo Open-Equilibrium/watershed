@@ -283,7 +283,7 @@ class SessionState {
   late final repositoryPages = GitPages(this);
   late final Map<String?, int> _gitProjectReads = main?._gitProjectReads ?? {};
 
-  late final Map<(ThreadKey, String), int> _unconfirmed =
+  late final Map<(ThreadKey, int), String> _unconfirmed =
       main?._unconfirmed ?? {};
   final _drafts = <ThreadSession>[];
 

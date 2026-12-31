@@ -37188,11 +37188,13 @@ impl SseDecode for crate::api::session::BridgeOutgoing {
             <Vec<crate::api::session::BridgeReviewComment>>::sse_decode(deserializer);
         let mut var_threads =
             <Vec<crate::api::session::BridgeThreadReference>>::sse_decode(deserializer);
+        let mut var_sendId = <Option<String>>::sse_decode(deserializer);
         return crate::api::session::BridgeOutgoing {
             model: var_model,
             attachments: var_attachments,
             review_comments: var_reviewComments,
             threads: var_threads,
+            send_id: var_sendId,
         };
     }
 }
@@ -61621,6 +61623,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeOutgoing {
             self.attachments.into_into_dart().into_dart(),
             self.review_comments.into_into_dart().into_dart(),
             self.threads.into_into_dart().into_dart(),
+            self.send_id.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -75976,6 +75979,7 @@ impl SseEncode for crate::api::session::BridgeOutgoing {
             serializer,
         );
         <Vec<crate::api::session::BridgeThreadReference>>::sse_encode(self.threads, serializer);
+        <Option<String>>::sse_encode(self.send_id, serializer);
     }
 }
 

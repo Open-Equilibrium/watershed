@@ -88,8 +88,9 @@ class ThreadSession._(
 
   final restricted = ValueNotifier(false);
 
-  Future<bool> _canContinue(SessionBackend session) async {
+  Future<bool> _canContinue(SessionBackend session, {bool away = false}) async {
     final mode = await session.permissions();
+    if (away && _left) return mode == .fullAccess;
     if (_left || !identical(session, _session)) return false;
     restricted.value = mode != .fullAccess;
     return !restricted.value;
