@@ -10,7 +10,7 @@ Observational evidence for the repository Source lists, kept under the [evidence
 
 ## Workloads
 
-| Workload | Command | Input | Exclusions |
+| Workload | Historical command at `0e68c9c5e9` | Input | Exclusions |
 | --- | --- | --- | --- |
 | Open and merge a repository list | `flutter test test/repository_list_perf_test.dart` | 50 pull requests through the fake host; open the list, then one refresh that adds one pull request and shows it through the pill | Refreshes over several loaded pages, real network and Meta-Harness reads, Rust, font loading beyond the test host |
 

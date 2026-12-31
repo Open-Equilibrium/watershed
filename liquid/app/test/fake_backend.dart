@@ -3049,8 +3049,6 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   BridgeArtifactHtml? artifactHtml;
   List<Reaction> bodyReactions = [];
   bool activityTruncated = false;
-  final sizes = <int, LineCount>{};
-  final measured = <int>[];
   PullRequestStack? stack;
   BridgeReviewerCandidates reviewerChoices = const BridgeReviewerCandidates(
     candidates: [],
@@ -3065,8 +3063,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   @override
   Future<List<LineCount?>> pullRequestSizes(List<PullRequestAt> pulls) async {
     await hook('pullRequestSizes');
-    measured.addAll(pulls.map((pull) => pull.number));
-    return [for (final pull in pulls) sizes[pull.number]];
+    return List.filled(pulls.length, null);
   }
 
   @override

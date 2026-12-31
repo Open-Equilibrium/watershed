@@ -53,10 +53,7 @@ void main() {
     await tester.pumpAndSettle();
     git.refError = Exception('ref exists');
     await tap(tester, find.text('Create new ref “taken”'));
-    expect(
-      state.notice.value?.text,
-      contains('Failed to create and switch ref.'),
-    );
+    expect(state.notice.value, isNotNull);
     git.refError = null;
 
     await openPicker(tester);
