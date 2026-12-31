@@ -845,24 +845,26 @@ class _WorkspacePageState() extends State<WorkspacePage> {
               final title = prose(_title.controller.text, const []);
               if (title.trim().isEmpty) return false;
               final hit = (await checker.check(title, language)).firstOrNull;
-              if (hit == null ||
-                  !current() ||
-                  !context.mounted ||
-                  title != prose(_title.controller.text, const [])) {
-                return false;
-              }
-              _scroll.jumpTo(0);
-              _titleFocus.requestFocus();
-              _title.controller.selection = TextSelection(
-                baseOffset: hit.range.start,
-                extentOffset: hit.range.end,
+              if (hit == null || !current() || !context.mounted) return false;
+              final announced = underKey(
+                title,
+                now: () => prose(_title.controller.text, const []),
+                write: () {
+                  _scroll.jumpTo(0);
+                  _titleFocus.requestFocus();
+                  _title.controller.selection = TextSelection(
+                    baseOffset: hit.range.start,
+                    extentOffset: hit.range.end,
+                  );
+                  return announceSpelling(
+                    context,
+                    hit.range.textInside(title),
+                    hit.language,
+                  );
+                },
               );
-              await announceSpelling(
-                context,
-                hit.range.textInside(title),
-                hit.language,
-              );
-              return true;
+              await announced;
+              return announced != null;
             }),
         child: child!,
       ),
@@ -1081,9 +1083,10 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                             padding: const .only(left: _contentStart),
                             child: _Floor(
                               floor: view.kind == .embed
-                                  ? null
-                                  : _views.floorOf(view.id),
-                              onSize: (size) => _views.measured(view.id, size),
+                                  ? 0
+                                  : _views.floorOf(view.id) ?? 0,
+                              onHeight: (height) =>
+                                  _views.measured(view.id, height),
                               onAttach: (box) => _views.placed(view.id, box),
                               onDetach: (box) => _views.unplaced(view.id, box),
                               child: ValueListenableBuilder(

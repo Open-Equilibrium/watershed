@@ -22,7 +22,6 @@ import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
-import '../under_key.dart';
 import 'web/web_embeds.dart';
 import 'agent_work.dart';
 import 'finishing.dart';
@@ -1984,7 +1983,6 @@ class WorkspaceState(
     pendingPlacementsDropped.dispose();
     tables.dispose();
     templates.dispose();
-    _due?.cancel();
     webEmbeds.dispose();
     automations.dispose();
     starts.dispose();

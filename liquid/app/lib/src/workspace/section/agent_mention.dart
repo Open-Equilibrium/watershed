@@ -74,13 +74,17 @@ extension on _PageMentions {
         !editor.widget.comments!.closed;
     final agents = state.rowAgents;
     final live = localAgent(state, name.host, name.id);
+    void at(ValueChanged<Pos> run) {
+      if (locate(name.key) case final end?) run(end);
+    }
+
     final host =
         agents?.hosts
             .where((h) => h.environment == name.host)
             .firstOrNull
             ?.shown ??
         state.hostShown(name.host, '');
-    final choice = await showContextMenu<String>(
+    final chosen = await showContextMenu<VoidCallback>(
       editor.context,
       editor.caretRect(pos)?.bottomLeft ?? place.bottomLeft,
       (choose) => [
@@ -90,11 +94,16 @@ extension on _PageMentions {
             detail: state.commentDrafts.containsKey(draft(name))
                 ? 'Draft'
                 : null,
-            onTap: () => choose('ask'),
+            onTap: () => choose(
+              () => at((end) {
+                editor.place(end);
+                ask(target);
+              }),
+            ),
           ),
           MenuRow(
             label: 'Open Chat',
-            onTap: live == null ? null : () => choose('chat'),
+            onTap: live == null ? null : () => choose(() => agents!.show(live)),
             disabledReason: live == null ? 'This computer is offline' : null,
           ),
         ] else
@@ -103,19 +112,17 @@ extension on _PageMentions {
                 ? 'This agent was removed'
                 : 'On $host',
           ),
-        MenuRow(label: 'Remove', onTap: () => choose('remove')),
+        MenuRow(
+          label: 'Remove',
+          onTap: () => choose(
+            () => at(
+              (end) => _put((para: end.para, offset: end.offset - 1), end, ''),
+            ),
+          ),
+        ),
       ],
     );
-    if (!editor.mounted || choice == null) return;
-    if (choice == 'chat') return agents!.show(live!);
-    final end = locate(name.key);
-    if (end == null) return;
-    if (choice == 'remove') {
-      _put((para: end.para, offset: end.offset - 1), end, '');
-    } else {
-      editor.place(end);
-      ask(target);
-    }
+    if (editor.mounted) chosen?.call();
   }
 
   void ask(String target) {
@@ -203,11 +210,12 @@ extension on _PageMentions {
                   text,
                   quote: (editor.widget.view?.call() ?? '', name.key, passage),
                 );
-                if (sent &&
-                    editor.mounted &&
-                    asking.isShowing &&
-                    asked == target) {
-                  closeBox();
+                if (sent && editor.mounted) {
+                  underKey(
+                    target,
+                    now: () => asking.isShowing ? asked : null,
+                    write: closeBox,
+                  );
                 }
                 return sent;
               },

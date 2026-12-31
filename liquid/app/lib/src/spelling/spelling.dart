@@ -13,6 +13,7 @@ import '../menu.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
+import '../under_key.dart';
 import 'spelling_menu.dart';
 
 typedef Exclusions = Iterable<TextRange>? Function(int line);
@@ -333,12 +334,9 @@ class SpellingState() extends State<Spelling> {
       );
       return;
     }
-    _select(hit.range);
-    await announceSpelling(
-      context,
-      hit.range.textInside(_text.text),
-      hit.language,
-    );
+    final (:range, :language) = hit;
+    underKey(revision, now: () => _revision, write: () => _select(range));
+    await announceSpelling(context, range.textInside(_text.text), language);
   }
 
   Future<void> show(Offset at) async {
@@ -355,7 +353,13 @@ class SpellingState() extends State<Spelling> {
     final guesses = await checker.guesses(word, hit.language);
     if (!mounted || !_active || _here != hit || text != _text.text) return;
     final items = _buttons(hit, text, guesses);
-    if (menu == null) return _field!.showMenu(at, items);
+    if (menu == null) {
+      return underKey(
+        hit,
+        now: () => _here,
+        write: () => _field!.showMenu(at, items),
+      );
+    }
     _menu = true;
     await menu(
       at,
