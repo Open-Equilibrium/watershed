@@ -52,6 +52,7 @@ class AppView(
   required final String page,
   required final String block,
   required final void Function(String message) refused,
+  final Set<VoidCallback>? recent,
 }) extends ChangeNotifier {
   this : view = _opened++;
 

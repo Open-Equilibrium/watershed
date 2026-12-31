@@ -43,6 +43,7 @@ abstract interface class CssTextControl() {
   Size get range;
   void slide(double? left, double? top);
   void shut();
+  void write(String letter);
 }
 
 final class CssInput({
@@ -80,7 +81,9 @@ final class CssInput({
   DateTime? _touchedAt;
   VoidCallback? _move;
   var _tabbing = false;
+  var _leaving = false;
   final _ignored = <PhysicalKeyboardKey>{};
+  final _ahead = <KeyEvent>[];
   var _moving = false;
   MouseCursor cursor = .defer;
 
@@ -576,6 +579,7 @@ final class CssInput({
           final now = FocusManager.instance.primaryFocus;
           final left = now is FocusScopeNode? || identical(now, from);
           if (left && _built(node) && node.canRequestFocus) _reach(node);
+          _catchUp();
         });
     } else if (back) {
       focusOf(box).previousFocus();
@@ -584,10 +588,42 @@ final class CssInput({
     }
   }
 
+  void after(CssStep step, VoidCallback act, {required bool leaves}) {
+    _leaving |= leaves;
+    events.send(
+      [step],
+      then: ({required refused}) {
+        if (leaves) _leaving = false;
+        if (!refused) act();
+        _catchUp();
+      },
+    );
+  }
+
+  void _catchUp() {
+    if (_ahead.isEmpty) return;
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    while (_ahead.isNotEmpty && !_tabbing && !_leaving) {
+      final event = _ahead.removeAt(0);
+      final box = _focused;
+      if (box != null && key(box, event) == .ignored) {
+        texts[box.token]?.write(event.character ?? '');
+      }
+    }
+  }
+
   KeyEventResult key(Box box, KeyEvent event) {
     final pressed = event.physicalKey;
+    final {'metaKey': meta, 'ctrlKey': control} = heldKeys();
+    final led = meta == true || control == true;
+    if (_leaving && !led) {
+      _ahead.add(event);
+      return .handled;
+    }
     if (_tabbing && event is! KeyUpEvent) {
       if (event is KeyDownEvent) _ignored.add(pressed);
+      final name = keyName(event);
+      if (!led && name.length == 1 && name != ' ') _ahead.add(event);
       return .handled;
     }
     if (_ignored.remove(pressed) && event is KeyUpEvent) return .handled;

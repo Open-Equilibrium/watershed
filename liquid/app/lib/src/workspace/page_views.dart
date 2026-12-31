@@ -251,6 +251,7 @@ class PageViews(final WorkspaceState state, final String page)
         at <= last;
   }
 
+  final recentApps = <VoidCallback>{};
   final blockRows = <String, List<MenuEntry> Function()>{};
 
   String? _arrangeFrom;

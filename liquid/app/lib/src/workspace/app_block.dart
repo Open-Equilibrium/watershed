@@ -49,6 +49,7 @@ class _AppBlockState() extends State<AppBlock> {
       page: widget.views.page,
       block: widget.view.block,
       refused: widget.views.state.report,
+      recent: widget.views.recentApps,
     )..open();
     _changes = follow(
       widget.views.state.workspace,

@@ -751,6 +751,45 @@ fn a_view_that_adds_many_rows_in_one_action_adds_them_all_and_one_undo_takes_the
 }
 
 #[test]
+fn an_idle_view_reports_its_worker_exit_and_takes_the_next_press() {
+    let (_folder, workspace, page, app) =
+        app_with_ui("app-view-idle-exit", &EAGER_UI.replace("i < 65", "i < 3"));
+    let seen = watch(&workspace, 9, &page, &app, None);
+    let first = wait_for(&workspace, 9, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace.crash_app_view_worker(9, 0);
+    let fresh = wait_for(&workspace, 9, &seen, |tree| {
+        tree["css"]["opened"] != first["css"]["opened"]
+            && tree["css"]["asks"]
+                .to_string()
+                .contains("lost what was not saved: the App worker stopped")
+            && shows_text(tree, "0 rows")
+    });
+    press(&workspace, 9, &fresh);
+    let mut shown = wait_for(&workspace, 9, &seen, |tree| shows_text(tree, "3 rows"));
+    let mut restarts = 1;
+    loop {
+        styled(&workspace, 9, &shown, 1);
+        shown = wait_for(&workspace, 9, &seen, |tree| tree["css"]["turn"] == 1);
+        workspace.crash_app_view_worker(9, 0);
+        let opened = shown["css"]["opened"].clone();
+        let again = || tree_of(&seen).filter(|tree| tree["css"]["opened"] != opened);
+        let until = Instant::now() + Duration::from_secs(2);
+        while again().is_none() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let Some(tree) = again() else { break };
+        (shown, restarts) = (tree, restarts + 1);
+        assert!(restarts < 9, "a worker nobody uses is started without end");
+    }
+    press(&workspace, 9, &shown);
+    let before = shown["css"]["opened"].clone();
+    let fresh = wait_for(&workspace, 9, &seen, |tree| tree["css"]["opened"] != before);
+    press(&workspace, 9, &fresh);
+    wait_for(&workspace, 9, &seen, |tree| shows_text(tree, "6 rows"));
+    workspace.close_app_view(9);
+}
+
+#[test]
 fn a_view_and_its_app_calls_recover_with_current_data_after_the_app_worker_stops() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-restart");
     let seen = watch(&workspace, 9, &page, &app, None);

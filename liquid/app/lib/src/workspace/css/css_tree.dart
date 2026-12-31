@@ -7,6 +7,7 @@ import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_limits.dart';
 import 'css_marker.dart';
+import 'css_moment_parts.dart';
 import 'css_motion.dart';
 import 'css_ruby.dart';
 import 'css_spots.dart';
@@ -19,6 +20,7 @@ final class KeptBoxes() {
   var _of = Map<Json, Box>.identity();
   final reused = Set<Box>.identity();
   var fresh = false;
+  MomentFormat? format;
 
   Box? _take(Json node, int number, bool standing) {
     final box = fresh ? null : _of[node];
@@ -173,7 +175,10 @@ final class _Builder(
         ..markerStyle = styles[look]
         ..markerText = text == null ? null : '$text';
     }
-    final children = (node['children'] as List?) ?? const [];
+    var children = (node['children'] as List?) ?? const [];
+    if ((_kept?.format, tag) case (final format?, '::-webkit-datetime-edit')) {
+      children = localParts(children, format);
+    }
     if (tag == 'svg') {
       _shapes(box, children);
       return box;

@@ -218,6 +218,12 @@ export default function View() {
         let said = &find(tree(&seen[2]), "said")["children"][0];
         assert_eq!(said, "pressed ", "{change}");
     }
+    let presses: Vec<Value> = (0..40)
+        .map(|at| press(["a", "b", "c"][at % 3], version))
+        .collect();
+    let seen = run(ui, &presses);
+    let said = &find(tree(seen.last().expect("an answer")), "said")["children"][0];
+    assert_eq!(said, "pressed a", "forty presses ahead of the answers");
 }
 
 #[test]

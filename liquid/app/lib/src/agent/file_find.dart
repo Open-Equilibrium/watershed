@@ -114,13 +114,14 @@ class FileFind() extends ChangeNotifier {
 class const FileFindBar({
   super.key,
   required final FileFind find,
+  final String hint = 'Find in file',
   required final VoidCallback onClose,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: find,
     builder: (context, _) => DocumentFind(
-      hint: 'Find in file',
+      hint: hint,
       closeTooltip: 'Close find',
       controller: find._field,
       focusNode: find._focus,

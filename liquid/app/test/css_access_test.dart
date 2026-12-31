@@ -58,6 +58,29 @@ void main() {
     },
   );
 
+  testWidgets('a screen reader hears columns one after the other', (
+    tester,
+  ) async {
+    final outer = ScrollController();
+    addTearDown(outer.dispose);
+    await apps.open(
+      tester,
+      '<main>{[0, 1].map((side) => <div key={side}><p>Top {side}</p>'
+      '<p>End {side}</p></div>)}</main>',
+      css:
+          'main { display: grid; grid-template-columns: 1fr 1fr; } '
+          'p { margin: 0 0 800px; }',
+      around: _within(outer),
+    );
+    final nodes = tester.semantics.simulatedAccessibilityTraversal();
+    expect(nodes.map((node) => node.label).skip(1), [
+      'Top 0',
+      'End 0',
+      'Top 1',
+      'End 1',
+    ]);
+  });
+
   testWidgets('a screen reader hears an open dialog alone, then the whole App '
       'in reading order', (tester) async {
     final (speech, outer) = (tester.ensureSemantics(), ScrollController());

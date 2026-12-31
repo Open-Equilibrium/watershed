@@ -45,6 +45,13 @@ class _AppPageState() extends State<AppPage> {
   late final AppView _app;
   late var _part = widget.review ? _Part.code : _Part.app;
   BridgeApp? _summary;
+  late bool _visited = !widget.review;
+
+  @override
+  void dispose() {
+    _app.dispose();
+    super.dispose();
+  }
 
   AppEntry get _entry =>
       AppEntry(id: widget.block, page: widget.page, name: widget.title);
@@ -127,7 +134,10 @@ class _AppPageState() extends State<AppPage> {
                   (.versions, 'Versions'),
                 ],
                 selected: _part,
-                onSelect: (part) => setState(() => _part = part),
+                onSelect: (part) => setState(() {
+                  _part = part;
+                  _visited |= part == _Part.app;
+                }),
               ),
             ],
           ),
@@ -158,42 +168,41 @@ class _AppPageState() extends State<AppPage> {
             ),
           ),
         Expanded(
-          child: switch (_part) {
-            _Part.code => _CodeView(
-              state: widget.state,
-              page: widget.page,
-              block: widget.block,
-              draft: _summary?.draft,
-              review: widget.review,
-            ),
-            _Part.versions => SingleChildScrollView(
-              padding: const .all(WsMetrics.space7),
-              child: Align(
-                alignment: .topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: WsMetrics.widthReading),
-                  child: AppVersionsView(
-                    state: widget.state,
-                    agents: widget.agents,
-                    versions: versions,
-                    onRestore: (version) => unawaited(
-                      applyAppVersion(
-                        context,
-                        widget.state,
-                        page: widget.page,
-                        block: widget.block,
-                        version: version.number,
-                        restore: true,
-                      ).then((_) => _load(fresh: true)),
+          child: Stack(
+            fit: .expand,
+            children: [
+              if (_visited)
+                Visibility(
+                  visible: _part == _Part.app,
+                  maintainState: true,
+                  child: LayoutBuilder(
+                    builder: (context, size) => ListenableBuilder(
+                      listenable: _app,
+                      builder: (context, _) => SingleChildScrollView(
+                        padding: const .all(WsMetrics.space7),
+                        child: Align(
+                          alignment: .topCenter,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: WsMetrics.widthReading,
+                            ),
+                            child: _tree(size.maxHeight - WsMetrics.space7 * 2),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            _Part.app => LayoutBuilder(
-              builder: (context, size) => ListenableBuilder(
-                listenable: _app,
-                builder: (context, _) => SingleChildScrollView(
+              switch (_part) {
+                _Part.app => const SizedBox.shrink(),
+                _Part.code => _CodeView(
+                  state: widget.state,
+                  page: widget.page,
+                  block: widget.block,
+                  draft: _summary?.draft,
+                  review: widget.review,
+                ),
+                _Part.versions => SingleChildScrollView(
                   padding: const .all(WsMetrics.space7),
                   child: Align(
                     alignment: .topCenter,
@@ -201,13 +210,27 @@ class _AppPageState() extends State<AppPage> {
                       constraints: BoxConstraints(
                         maxWidth: WsMetrics.widthReading,
                       ),
-                      child: _tree(size.maxHeight - WsMetrics.space7 * 2),
+                      child: AppVersionsView(
+                        state: widget.state,
+                        agents: widget.agents,
+                        versions: versions,
+                        onRestore: (version) => unawaited(
+                          applyAppVersion(
+                            context,
+                            widget.state,
+                            page: widget.page,
+                            block: widget.block,
+                            version: version.number,
+                            restore: true,
+                          ).then((_) => _load(fresh: true)),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          },
+              },
+            ],
+          ),
         ),
       ],
     );

@@ -116,7 +116,10 @@ Map<String, Object?> relative(Map<String, Object?> tree) {
   return told(tree)! as Map<String, Object?>;
 }
 
-final class CssKit(final WidgetTester tester) {
+final class CssKit(
+  final WidgetTester tester, {
+  final Set<VoidCallback>? recent,
+}) {
   final workspace = CssWorkspace();
   final reported = <String>[];
   int _opened = 0;
@@ -125,6 +128,7 @@ final class CssKit(final WidgetTester tester) {
     page: 'p',
     block: 'b',
     refused: reported.add,
+    recent: recent,
   )..open();
 
   CssViewState get state => tester.state(find.byType(CssOpening));
