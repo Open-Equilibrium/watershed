@@ -61,6 +61,42 @@ void main() {
   }
 
   testWidgets(
+    'copy chart labels alone and with surrounding text',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<div className="a">Before</div>'
+            '<svg className="chart" width="400" height="80" viewBox="0 0 200 40">'
+            '<g transform="translate(5 0)"><text y="12">First <tspan className="pass">Second</tspan></text></g>'
+            '<text y="26" className="skip">Skip</text>'
+            '<defs><path id="line" d="M5 36 H195"/></defs>'
+            '<text><textPath href="#line">On path</textPath></text></svg>'
+            '<div className="b">After</div>',
+        '.pass { pointer-events:none } .skip { user-select:none }',
+      );
+      final first = app.rect(app.box('chart')).topLeft + const Offset(11, 16);
+      final second = first.translate(160, 0);
+      for (var i = 1; i <= 3; i++) {
+        await tester.tapAt(second, kind: .mouse);
+        if (i > 1) {
+          await app.lead(.keyC);
+          expect(copied()?.trim(), i == 2 ? 'Second' : 'First Second');
+        }
+      }
+      await (await app.drag(first, second)).up();
+      await tester.sendKeyDownEvent(.shiftLeft);
+      await app.tapAt(app.at('b', 60));
+      await tester.sendKeyUpEvent(.shiftLeft);
+      await app.lead(.keyC);
+      expect(copied(), 'First Second\nOn path\nAfter');
+      await (await app.drag(app.at('a', 1), app.at('b', 60))).up();
+      await app.lead(.keyC);
+      expect(copied(), 'Before\nFirst Second\nOn path\nAfter');
+    },
+  );
+
+  testWidgets(
     'drag across controls without activating them',
     variant: desktops,
     (tester) async {

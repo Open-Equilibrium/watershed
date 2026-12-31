@@ -378,7 +378,7 @@ final class CssInput({
     move?.call();
   }
 
-  (DateTime, Offset) _clicked = (DateTime(0), .zero);
+  (DateTime, Offset, int) _clicked = (DateTime(0), .zero, 0);
 
   void up(PointerUpEvent event) {
     if (touch.pans(event)) return touch.end(event);
@@ -405,12 +405,14 @@ final class CssInput({
       if (far) return;
     }
     final now = DateTime.now();
-    final (before, place) = _clicked;
-    final twice =
+    final (before, place, last) = _clicked;
+    final count =
         now.difference(before) < kDoubleTapTimeout &&
-        (place - at).distance < kDoubleTapSlop * scene.scale;
-    if (selection.up(event, twice: twice) || _clickFrom == null) {
-      _clicked = (DateTime(0), at);
+            (place - at).distance < kDoubleTapSlop * scene.scale
+        ? last % 3 + 1
+        : 1;
+    if (selection.up(event, count: count) || _clickFrom == null) {
+      _clicked = (DateTime(0), at, 0);
       return;
     }
     if (menus.asked) return;
@@ -422,8 +424,8 @@ final class CssInput({
     if (common.writes && focusable(common)) focusOf(common).requestFocus();
     click(common, at, pointed(event, 0));
     inner.up(common);
-    if (twice) _emit('onDoubleClick', common, event, 0);
-    _clicked = (twice ? DateTime(0) : now, at);
+    if (count == 2) _emit('onDoubleClick', common, event, 0);
+    _clicked = (now, at, count);
   }
 
   void cancel(PointerEvent event) {
