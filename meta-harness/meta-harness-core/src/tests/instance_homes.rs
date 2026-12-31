@@ -376,6 +376,17 @@ async fn blocks_count_as_applied_once_every_account_has_them() {
     assert_eq!(states(&marked), applied);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_skill_whose_name_a_folder_already_has_counts_as_failed_and_nothing_else_does() {
+    let host = Host::new(|_| json!({})).await;
+    put(host.homes.claude.join("skills/review/SKILL.md"), "mine");
+    let report = host.take(&blocks("Test first."));
+    assert_eq!(host.push().await, None);
+    let marked = states(&host.tools.outcome().mark(report, false));
+    assert_eq!(marked[0], BlockState::Applied);
+    assert!(matches!(&marked[1], BlockState::Failed(reason) if reason.contains("review")));
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removed_account_leaves_no_home_and_every_login_and_own_file() {

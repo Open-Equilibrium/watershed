@@ -4,7 +4,11 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::{Dir, put, read};
-use crate::config::{Blocks, Homes, McpServer, provider_instances, sign_out_codex};
+use crate::config::kept::answered;
+use crate::config::{
+    ApplyReport, BlockState, Blocks, Change, Choices, Homes, McpServer, provider_instances,
+    sign_out_codex,
+};
 
 fn blocks() -> Blocks {
     Blocks {
@@ -276,15 +280,195 @@ fn an_edit_writes_only_the_skill_it_changes_and_mends_what_was_changed_by_hand()
     write(&homes, &wanted, &dir);
     assert_eq!(read(&first.join("notes/a.md")), "a");
     assert!(first.join("agents/openai.yaml").exists());
-    assert!(!homes.claude.join("skills/first/extra.md").exists());
-    assert!(!left.exists(), "a folder the skill does not name goes");
+    assert!(homes.claude.join("skills/first/extra.md").exists() && left.exists());
     assert_eq!(read(&homes.claude.join("skills/third/notes/a.md")), "a");
 
     wanted.skills.remove("third");
-    assert_eq!(rewritten(&wanted).len(), 2);
+    assert_eq!(rewritten(&wanted).len(), 4);
     for home in [&homes.claude, &homes.codex] {
         assert!(!home.join("skills/third").exists());
     }
+}
+
+#[test]
+fn what_a_script_leaves_in_a_skill_stays_until_the_skill_goes_and_is_then_moved_aside() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let first = [("SKILL.md", "first"), ("scripts/old.py", "old")];
+    write(&homes, &skill("review", &first), &dir);
+    let folder = homes.claude.join("skills/review");
+    put(folder.join("scripts/cache/run.pyc"), "made by the script");
+    put(folder.join("SKILL.md"), "changed in place");
+    put(folder.join("node_modules/other/SKILL.md"), "another skill");
+    put(folder.join("node_modules/other/index.js"), "code");
+
+    let second = [("SKILL.md", "second"), ("scripts/new.py", "new")];
+    write(&homes, &skill("review", &second), &dir);
+    assert_eq!(read(&folder.join("SKILL.md")), "second");
+    assert_eq!(read(&folder.join("scripts/new.py")), "new");
+    assert!(!folder.join("scripts/old.py").exists());
+    assert_eq!(
+        read(&folder.join("scripts/cache/run.pyc")),
+        "made by the script"
+    );
+    assert!(folder.join("node_modules/other/index.js").exists());
+    assert!(!folder.join("node_modules/other/SKILL.md").exists());
+
+    write(&homes, &Blocks::default(), &dir);
+    assert_eq!(listing(&homes.claude.join("skills")), Vec::<PathBuf>::new());
+    let kept = texts(&homes.claude.join("kept"));
+    let mut expected = ["another skill", "code", "made by the script"];
+    expected.sort_unstable();
+    assert_eq!(kept, expected);
+    assert!(!homes.codex.join("skills/review").exists() && !homes.codex.join("kept").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_a_skill_stays_unless_it_leads_to_another_skill() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let blocks = skill("review", &[("SKILL.md", "ours"), ("scripts/run.sh", "run")]);
+    write(&homes, &blocks, &dir);
+    put(dir.join("data/table.csv"), "data");
+    put(dir.join("others/deep/SKILL.md"), "another skill");
+    let folder = homes.claude.join("skills/review");
+    for name in ["data", "others"] {
+        std::os::unix::fs::symlink(dir.join(name), folder.join(name)).unwrap();
+    }
+    put(dir.join("outside/run.sh"), "not ours");
+    std::fs::remove_dir_all(folder.join("scripts")).unwrap();
+    std::os::unix::fs::symlink(dir.join("outside"), folder.join("scripts")).unwrap();
+
+    write(&homes, &blocks, &dir);
+    assert!(folder.join("data/table.csv").exists() && !folder.join("others").exists());
+    assert_eq!(read(&folder.join("scripts/run.sh")), "run");
+    assert_eq!(read(&dir.join("outside/run.sh")), "not ours");
+    assert_eq!(read(&dir.join("others/deep/SKILL.md")), "another skill");
+
+    std::fs::remove_dir_all(folder.join("scripts")).unwrap();
+    std::os::unix::fs::symlink(dir.join("outside"), folder.join("scripts")).unwrap();
+    write(&homes, &Blocks::default(), &dir);
+    assert!(!folder.exists());
+    assert_eq!(read(&dir.join("outside/run.sh")), "not ours");
+}
+
+#[test]
+fn a_tampered_file_list_never_removes_files_outside_the_skill() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    write(&homes, &skill("review", &[("SKILL.md", "ours")]), &dir);
+    let (near, far) = (homes.claude.join("settings.json"), dir.join("far"));
+    put(&near, "keep");
+    put(&far, "keep");
+    let files = json!({"instructions": [], "skills": {
+        "review": ["../../settings.json", far, "", "..", "SKILL.md"]}});
+    put(
+        homes.claude.join(".meta-harness-files.json"),
+        files.to_string(),
+    );
+    write(&homes, &Blocks::default(), &dir);
+    assert_eq!(
+        (read(&near), read(&far)),
+        ("keep".to_owned(), "keep".to_owned())
+    );
+}
+
+#[test]
+fn a_folder_someone_made_is_never_replaced_by_a_skill_of_its_name() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let own = homes.claude.join("skills/review");
+    put(own.join("SKILL.md"), "my own");
+    put(own.join("notes.md"), "mine");
+    let mut wanted = skill("review", &[("SKILL.md", "ours")]);
+    wanted
+        .skills
+        .extend(skill("ship", &[("SKILL.md", "ship")]).skills);
+    write(&homes, &wanted, &dir);
+    assert_eq!(read(&own.join("SKILL.md")), "my own");
+    assert_eq!(read(&homes.claude.join("skills/ship/SKILL.md")), "ship");
+    assert_eq!(read(&homes.codex.join("skills/review/SKILL.md")), "ours");
+    assert!(homes.refused_skills().keys().eq(["review"]));
+
+    write(&homes, &Blocks::default(), &dir);
+    assert_eq!(read(&own.join("notes.md")), "mine");
+    assert!(homes.refused_skills().is_empty());
+
+    put(own.join("SKILL.md"), "ours");
+    write(&homes, &wanted, &dir);
+    assert!(homes.refused_skills().is_empty());
+    assert_eq!(read(&own.join("notes.md")), "mine");
+}
+
+#[test]
+fn text_written_into_the_global_instructions_is_kept_and_shown_until_someone_answers() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    write(&homes, &blocks(), &dir);
+    let file = homes.claude.join("CLAUDE.md");
+    let shown = |blocks: &Blocks| {
+        let mut report = ApplyReport {
+            revision: 1,
+            blocks: Vec::new(),
+            newer: Vec::new(),
+            values: BTreeMap::new(),
+            deletes: BTreeMap::new(),
+        };
+        homes.report_written(&mut report, blocks);
+        let states = report.blocks.into_iter().map(|entry| match entry.state {
+            BlockState::Differs(change) => change,
+            state => panic!("{state:?}"),
+        });
+        states.collect::<Vec<_>>()
+    };
+    let ours = read(&file);
+    for _ in 0..2 {
+        put(&file, format!("{ours}\nRemember the release day.\n"));
+        write(&homes, &blocks(), &dir);
+        assert_eq!(read(&file), ours);
+    }
+    let found = shown(&blocks());
+    let [Change::Instruction { name, text }] = &found[..] else {
+        panic!("{found:?}");
+    };
+    assert_eq!(text.as_deref(), Some("Remember the release day."));
+
+    let mut taken = blocks();
+    taken
+        .instructions
+        .insert(name.clone(), text.clone().unwrap());
+    assert!(shown(&taken).is_empty());
+
+    let mut choices = Choices {
+        seen: found,
+        ..Choices::default()
+    };
+    answered(&homes.take_answers(&mut choices, &blocks()));
+    assert!(choices.seen.is_empty() && shown(&blocks()).is_empty());
+    assert_eq!(texts(&homes.claude.join("kept")).len(), 1);
+
+    let mut changed = blocks();
+    changed
+        .instructions
+        .insert("Tone".to_owned(), "Dry.".to_owned());
+    write(&homes, &changed, &dir);
+    write(&homes, &Blocks::default(), &dir);
+    assert!(!file.exists() && shown(&Blocks::default()).is_empty());
+    put(&file, "Written while there were none.");
+    write(&homes, &Blocks::default(), &dir);
+    assert!(!file.exists());
+    assert_eq!(shown(&Blocks::default()).len(), 1);
+}
+
+fn texts(root: &Path) -> Vec<String> {
+    let files = listing(root).into_iter().map(|path| root.join(path));
+    let mut texts: Vec<String> = files
+        .filter(|path| path.is_file())
+        .map(|path| read(&path))
+        .collect();
+    texts.sort();
+    texts
 }
 
 #[test]
@@ -474,5 +658,5 @@ fn a_file_whose_name_is_no_text_does_not_stand_for_the_one_it_resembles() {
     std::fs::rename(folder.join(name), &odd).unwrap();
     write(&homes, &wanted, &dir);
     assert_eq!(read(&folder.join(name)), "a");
-    assert!(!odd.exists());
+    assert!(odd.exists());
 }
