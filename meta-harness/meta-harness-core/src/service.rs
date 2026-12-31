@@ -858,12 +858,17 @@ impl Session {
                 sets::before(&self.shared, call.begins(), liquid).await?;
                 listener::call(&self.shared, call).await
             }
-            Call::Invite { kind, access } => to(hosts::invite(
-                &self.shared.store.db(),
-                kind,
-                access,
-                now_ms(),
-            )?),
+            Call::Invite { kind, access } => {
+                if kind == ClientKind::Host {
+                    self.pairing_url().await?;
+                }
+                to(hosts::invite(
+                    &self.shared.store.db(),
+                    kind,
+                    access,
+                    now_ms(),
+                )?)
+            }
             Call::Hosts(call) => self.hosts_call(call, liquid).await,
             Call::WriteToDeviceLine { connection, data } => {
                 let device = self.pairing.as_ref();
@@ -950,15 +955,26 @@ impl Session {
         transfer::Destination::lock(shared, handle).await
     }
 
+    async fn pairing_url(&self) -> Result<String, String> {
+        let url = self.host().peer_url().await?;
+        let local = self.shared.remote_bind.as_ref().is_some_and(|ips| {
+            !ips.is_empty() && ips.iter().all(|ip| ip.to_canonical().is_loopback())
+        });
+        if !local {
+            hosts::check_published(&url)?;
+        }
+        Ok(url)
+    }
+
     async fn hosts_call(&self, call: HostsCall, liquid: bool) -> Result<Value, String> {
         let shared = &self.shared;
         sets::before(shared, call.begins(), liquid).await?;
         match call {
             HostsCall::T3Pairing { label } => {
+                let url = self.pairing_url().await?;
                 shared.device_threads.linked()?;
                 let host = matches!(self.caller, Caller::Host(_)).then_some(self.client.as_str());
                 let environment = self.host().environment_id().await?;
-                let url = self.host().peer_url().await?;
                 to(shared
                     .links
                     .pairing_code(

@@ -557,3 +557,35 @@ fn a_program_that_starts_meanwhile_does_not_keep_the_home_locked() {
         assert_eq!(kept, 0);
     });
 }
+
+#[tokio::test]
+async fn unpublished_t3_refuses_host_invitations_and_pairing_but_devices_still_pair() {
+    let home = Dir::new();
+    let published = AtomicBool::new(true);
+    let fake = Fake::start(move |_, _, id| {
+        let config = if published.swap(false, Ordering::Relaxed) {
+            json!({"directEndpoints":[{"kind":"tailnet","httpBaseUrl":"https://desk.tail.ts.net"}]})
+        } else {
+            json!({})
+        };
+        vec![ok(id, config)]
+    })
+    .await;
+    let mut session = session(&home, &fake).await;
+    let invite = |kind| Call::Invite {
+        kind,
+        access: Access::Auto,
+    };
+    assert!(session.call(invite(ClientKind::Host)).await.is_ok());
+    let refused = session.call(invite(ClientKind::Host)).await;
+    assert!(
+        matches!(&refused, Err(e) if e.contains("Tailscale") && e.contains("T3CODE_TAILSCALE_SERVE"))
+    );
+    assert!(session.call(invite(ClientKind::Device)).await.is_ok());
+
+    session.caller = Caller::Host(Access::Auto);
+    let pairing = Call::Hosts(HostsCall::T3Pairing {
+        label: "Desk".into(),
+    });
+    assert_eq!(session.call(pairing).await, refused);
+}

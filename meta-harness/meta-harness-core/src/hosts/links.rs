@@ -302,6 +302,7 @@ impl Links {
         })
         .await
         .map_err(|_| format!("{} did not answer in time.", host.name))??;
+        check_link(&host.address, &other.url)?;
         t3::link(
             &self.t3,
             &self.t3_home,
@@ -316,6 +317,32 @@ impl Links {
     }
 }
 
+pub(crate) fn check_published(url: &str) -> Result<(), String> {
+    if !url.contains(char::is_whitespace)
+        && reqwest::Url::parse(url).is_ok_and(|parsed| {
+            parsed.scheme() == "https"
+                && parsed.domain().is_some_and(|name| {
+                    name.trim_end_matches('.').rsplit('.').next() != Some("localhost")
+                })
+        })
+    {
+        return Ok(());
+    }
+    Err("Other computers cannot reach T3 on the inviting host. Publish T3 over Tailscale or remove \
+         T3CODE_TAILSCALE_SERVE from the service environment and restart Meta-Harness.".into())
+}
+
+fn check_link(address: &str, url: &str) -> Result<(), String> {
+    if address
+        .strip_prefix("ws://")
+        .and_then(|host| host.parse::<std::net::SocketAddr>().ok())
+        .is_some_and(|peer| peer.ip().to_canonical().is_loopback())
+    {
+        return Ok(());
+    }
+    check_published(url)
+}
+
 #[cfg(test)]
 impl Links {
     pub(crate) fn disconnected(t3: t3::Verified) -> Self {
@@ -327,4 +354,20 @@ impl Links {
             pairing: tokio::sync::Semaphore::new(0),
         }
     }
+}
+
+#[test]
+fn only_an_explicit_loopback_host_can_link_a_local_t3() {
+    let remote = "ws://100.64.0.1:3774";
+    let local = "http://127.0.0.1:3773";
+    for url in [
+        local,
+        "https://127.0.0.2",
+        "https://[::1]",
+        "https://localhost.",
+    ] {
+        assert!(check_link(remote, url).is_err());
+    }
+    assert!(check_link("ws://127.0.0.1:3774", local).is_ok());
+    assert!(check_link(remote, "https://desk.tail.ts.net").is_ok());
 }
