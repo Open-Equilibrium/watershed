@@ -1084,9 +1084,10 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                             padding: const .only(left: _contentStart),
                             child: _Floor(
                               floor: view.kind == .embed
-                                  ? null
-                                  : _views.floorOf(view.id),
-                              onSize: (size) => _views.measured(view.id, size),
+                                  ? 0
+                                  : _views.floorOf(view.id) ?? 0,
+                              onHeight: (height) =>
+                                  _views.measured(view.id, height),
                               onAttach: (box) => _views.placed(view.id, box),
                               onDetach: (box) => _views.unplaced(view.id, box),
                               child: ValueListenableBuilder(
