@@ -6,9 +6,11 @@ import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
 import 'capabilities_kit.dart';
 import 'chat_kit.dart';
+import 'core_kit.dart' hide key;
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -214,6 +216,29 @@ void main() {
       expectOne(find.text('No $name yet.').hitTestable());
       expectNone(find.byType(Sidebar));
     }
+  });
+
+  testWidgets('text that was narrow leaves no gap in a wide window, also when '
+      'the Page is opened again', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, [
+      TextPart('Yearly contracts keep their price. ' * 8),
+      const TextPart('After'),
+    ]);
+    double top() => tester.getTopLeft(section(1)).dy;
+    final before = top();
+    await resize(tester, _smallest);
+    await resize(tester, _wide);
+    expect(top(), before);
+
+    await resize(tester, _smallest);
+    await tester.pump(const Duration(seconds: 2));
+    final open = kit.workspace.open.value!;
+    kit.workspace.open.value = null;
+    await resize(tester, _wide);
+    kit.workspace.open.value = OpenPage(open.area, open.page);
+    await tester.pumpAndSettle();
+    expect(top(), before);
   });
 
   testWidgets('the sidebar leaves the rail clear in RTL', (tester) async {

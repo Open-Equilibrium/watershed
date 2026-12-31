@@ -99,17 +99,17 @@ class PageViews(final WorkspaceState state, final String page)
     kept: keptViewWindows,
   );
 
-  final _floors = <String, double>{};
-  final _floorsKept = <String, double>{};
+  final _floors = <String, Size>{};
+  final _floorsKept = <String, Size>{};
   Timer? _keepFloors;
 
-  double? floorOf(String view) => _floors[view];
+  Size? floorOf(String view) => _floors[view];
 
   double? measuredTop(int index) {
     final heights = <double?>[
       for (var at = 0; at < index; at++)
         switch (peek(at)) {
-          final view? => floorOf(view.id),
+          final view? => floorOf(view.id)?.height,
           null => null,
         },
     ];
@@ -136,8 +136,12 @@ class PageViews(final WorkspaceState state, final String page)
     }
     final heights = {
       for (final one in (kept ?? '').split(' '))
-        if (one.split(':') case [final view, final height])
-          view: ?double.tryParse(height),
+        if (one.split(':') case [final view, final height, final width])
+          if ((double.tryParse(height), double.tryParse(width)) case (
+            final height?,
+            final width?,
+          ))
+            view: Size(width, height),
     };
     for (final view in views) {
       if (heights[_short(view.id)] case final height?) {
@@ -147,11 +151,13 @@ class PageViews(final WorkspaceState state, final String page)
     }
   }
 
-  void measured(String view, double height) {
-    if ((_floors[view] ?? -1) - height case final diff when diff.abs() < 1) {
+  void measured(String view, Size size) {
+    if (_floors[view] case final known?
+        when known.width == size.width &&
+            (known.height - size.height).abs() < 1) {
       return;
     }
-    _floors[view] = height;
+    _floors[view] = size;
     _keepFloors?.cancel();
     _keepFloors = Timer(const Duration(seconds: 1), _keep);
   }
@@ -168,8 +174,8 @@ class PageViews(final WorkspaceState state, final String page)
       final heights = [
         for (var at = start; at < start + windowItems; at++)
           if (peek(at) case final view?)
-            if (floorOf(view.id) case final height?)
-              '${_short(view.id)}:${height.round()}',
+            if (floorOf(view.id) case Size(:final height, :final width))
+              '${_short(view.id)}:${height.round()}:$width',
       ];
       state.workspace
           .remember(key: _floorsKey(start), value: heights.join(' '))
