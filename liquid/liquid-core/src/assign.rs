@@ -17,6 +17,7 @@ use crate::{
 pub const MAX_TASK: usize = 4_000;
 pub(crate) const MAX_NAME: usize = 200;
 pub(crate) const MAX_FIELD_NAME: usize = 80;
+const MAX_ALLOWED: usize = 50;
 const PERSONS: &str = "Assign takes only the task as text, and outside is not yours to turn on: \
                        only a person chooses the agent, host, project and access.";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -313,6 +314,34 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
+    pub(crate) fn restore_switch(
+        &mut self,
+        id: &AutomationId,
+        left: &mut crate::Left,
+    ) -> Result<(), Error> {
+        let Some(stored) = self.stored_automation(id)? else {
+            return Ok(());
+        };
+        let consent = stored.setup.fills() || stored.setup.assigns().is_some();
+        let on = stored.on && !consent && self.was_armed(&stored)?;
+        if stored.on && !on && stored.setup.asks_first() {
+            left.notices.push(format!(
+                "“{}” stays off. Switch it on here to allow its steps.",
+                stored.setup.name
+            ));
+        }
+        self.arm_stored(stored, on, false)
+    }
+
+    fn was_armed(&mut self, stored: &Automation) -> Result<bool, Error> {
+        if self.armed(stored)? {
+            return Ok(true);
+        }
+        let print = fingerprint(stored)?;
+        let before = self.store.kept(KeptKind::Allowed, stored.id.as_str())?;
+        Ok(before.is_some_and(|before| before.split(' ').any(|known| known == print)))
+    }
+
     pub(crate) fn arm(&mut self, arming: Arming, made: Option<&Created>) -> Result<(), Error> {
         let automation = match (arming.automation, made) {
             (Some(automation), _) => automation,
@@ -323,8 +352,12 @@ impl<S: Store> Workspace<S> {
             let chosen = self.pairing_now(&automation)?;
             self.pending.extend(chosen);
         }
-        let (kind, id) = (KeptKind::Armed, automation.to_string());
-        let (on, stored) = (arming.on, self.automation(&automation)?);
+        let stored = self.automation(&automation)?;
+        self.arm_stored(stored, arming.on, arming.keep_clock)
+    }
+
+    fn arm_stored(&mut self, stored: Automation, on: bool, keep_clock: bool) -> Result<(), Error> {
+        let (kind, id) = (KeptKind::Armed, stored.id.to_string());
         let print = match on && stored.setup.asks_first() {
             true => Some(fingerprint(&stored)?),
             false => None,
@@ -334,7 +367,7 @@ impl<S: Store> Workspace<S> {
             .trigger
             .as_ref()
             .is_some_and(crate::Trigger::scheduled);
-        if !arming.keep_clock && (scheduled || self.store.kept(KeptKind::Clock, &id)?.is_some()) {
+        if !keep_clock && (scheduled || self.store.kept(KeptKind::Clock, &id)?.is_some()) {
             let value =
                 (scheduled && on).then(|| crate::due::Clock::start(crate::clock::now_ms() / 1000));
             self.pending.push(Write::Keep {
@@ -343,8 +376,25 @@ impl<S: Store> Workspace<S> {
                 value,
             });
         }
-        if print.is_none() && self.store.kept(kind, &id)?.is_none() {
+        let held = self.store.kept(kind, &id)?;
+        if print.is_none() && held.is_none() {
             return Ok(());
+        }
+        if let Some(held) = held.filter(|held| scheduled && Some(held) != print.as_ref()) {
+            let before = self.store.kept(KeptKind::Allowed, &id)?.unwrap_or_default();
+            let older = before
+                .split(' ')
+                .filter(|known| !known.is_empty() && *known != held);
+            let prints: Vec<_> = [held.as_str()]
+                .into_iter()
+                .chain(older)
+                .take(MAX_ALLOWED)
+                .collect();
+            self.pending.push(Write::Keep {
+                kind: KeptKind::Allowed,
+                id: id.clone(),
+                value: Some(prints.join(" ")),
+            });
         }
         let value = print;
         self.pending.push(Write::Keep { kind, id, value });

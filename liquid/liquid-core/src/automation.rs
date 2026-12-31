@@ -668,12 +668,18 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn automation(&mut self, automation: &AutomationId) -> Result<Automation, Error> {
-        let doc = self.doc(&Document::Workspace)?;
-        let mut found = model::entry(doc, AUTOMATIONS, automation.as_str())
-            .and_then(|listed| from_entry(doc, listed))
-            .ok_or(Error::NotFound)?;
+        let mut found = self.stored_automation(automation)?.ok_or(Error::NotFound)?;
         self.on_this_device(&mut found)?;
         Ok(found)
+    }
+
+    pub(crate) fn stored_automation(
+        &mut self,
+        automation: &AutomationId,
+    ) -> Result<Option<Automation>, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        Ok(model::entry(doc, AUTOMATIONS, automation.as_str())
+            .and_then(|listed| from_entry(doc, listed)))
     }
 
     fn on_this_device(&mut self, automation: &mut Automation) -> Result<(), Error> {
