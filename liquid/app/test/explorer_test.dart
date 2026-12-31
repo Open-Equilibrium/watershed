@@ -150,6 +150,28 @@ void main() {
     variant: TargetPlatformVariant.only(.macOS),
   );
 
+  testWidgets('a Page opened while another is deleted stays open', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.core.areas.single.id;
+    for (final title in ['Hotels', 'Notes']) {
+      await kit.workspace.apply(mutation(.createPage, area: area, text: title));
+    }
+    await tester.pumpAndSettle();
+    OpenPage named(String title) =>
+        OpenPage(area, kit.pages.firstWhere((p) => p.title == title).id);
+    kit.workspace.open.value = named('Trip');
+    await tester.pumpAndSettle();
+    final deleting = kit.workspace.deletePage(area, named('Trip').page);
+    kit.workspace.open.value = named('Notes');
+    await deleting;
+    await tester.pumpAndSettle();
+    expectNone(inSidebar('Trip'));
+    expect(kit.workspace.open.value?.page, named('Notes').page);
+  });
+
   testWidgets('a deleted favorite returns on Undo with its current title', (
     tester,
   ) async {

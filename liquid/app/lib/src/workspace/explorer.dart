@@ -241,7 +241,7 @@ class _RowShellState() extends State<_RowShell> {
     super.dispose();
   }
 
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
+  KeyEventResult _press(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || !_node.hasPrimaryFocus) return .ignored;
     if (HardwareKeyboard.instance.logicalKeysPressed.length != 1) {
       return .ignored;
@@ -327,7 +327,7 @@ class _RowShellState() extends State<_RowShell> {
     if (onOpen == null) return row;
     return Focus(
       canRequestFocus: false,
-      onKeyEvent: _key,
+      onKeyEvent: _press,
       child: ListenableBuilder(
         listenable: _node,
         builder: (_, child) => FocusRing(

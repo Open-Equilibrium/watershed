@@ -1404,7 +1404,6 @@ class WorkspaceState(
     final next = above > 0
         ? visible[above - 1]
         : visible.where((known) => !branch.contains(known.id)).firstOrNull;
-    final opened = open.value;
     final BridgePage(:title, :template) = tree[at];
     final what = template ? 'template' : 'Page';
     final BridgeApplied deleted;
@@ -1415,9 +1414,11 @@ class WorkspaceState(
       return true;
     }
     if (deleted.action.isEmpty) return false;
-    if (opened != null && opened.area == area && branch.contains(opened.page)) {
-      _leave(next == null ? null : OpenPage(area, next.id));
-    }
+    underKey(
+      true,
+      now: () => branch.contains(open.value?.page),
+      write: () => _leave(next == null ? null : OpenPage(area, next.id)),
+    );
     _notify(
       .info,
       'Deleted the $what “${title.isEmpty ? 'Untitled' : title}”',
@@ -1435,9 +1436,11 @@ class WorkspaceState(
         shouldReport: unreported,
       );
       if (deleted.action.isEmpty) return false;
-      if (open.value?.page == place.page) {
-        _leave(.table(place.table));
-      }
+      underKey(
+        place.page,
+        now: () => open.value?.page,
+        write: () => _leave(.table(place.table)),
+      );
     } on Object catch (error) {
       report('Liquid did not delete this row: $error');
       return true;
@@ -1766,7 +1769,7 @@ class WorkspaceState(
       mutation(.deleteTable, block: table, named: named),
     );
     if (deleted.action.isEmpty) return false;
-    if (open.value?.table == table) _leave(_back);
+    underKey(table, now: () => open.value?.table, write: () => _leave(_back));
     _notify(.info, 'Deleted the Table “$name”', undo: undoFor(deleted));
     return true;
   }

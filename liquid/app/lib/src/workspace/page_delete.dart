@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart' show joinedWithAnd;
 import '../rust/api/workspace.dart';
+import '../under_key.dart';
 import 'lookup.dart';
 import 'table_view_parts.dart';
 import 'workspace_state.dart';
@@ -90,31 +91,36 @@ Future<bool> askToDelete<T>(
 }) async {
   final overlay = Navigator.of(context, rootNavigator: true).overlay!;
   for (var changed = false; ; changed = true) {
-    if (!overlay.mounted) return false;
     final load = read();
-    final confirmed = await showDialog<bool>(
-      context: overlay.context,
-      builder: (_) => LoadedDialog(
-        title: title(null),
-        onError: onError,
-        load: load,
-        settle: (read) => changed || asks(read) ? null : true,
-        builder: (context, read) {
-          Widget line(String text) =>
-              Text(text, style: DangerDialog.text(context));
-          return DangerDialog(
-            title: title(read),
-            action: action,
-            children: [
-              if (changed)
-                line('What will be deleted has changed. Check the list again.'),
-              ...lines(read).map(line),
-              if (uses(read).isNotEmpty)
-                DependentsList(uses(read), deleting: what),
-              if (end != null) line(end),
-            ],
-          );
-        },
+    final confirmed = await underKey(
+      true,
+      now: () => overlay.mounted,
+      write: () => showDialog<bool>(
+        context: overlay.context,
+        builder: (_) => LoadedDialog(
+          title: title(null),
+          onError: onError,
+          load: load,
+          settle: (read) => changed || asks(read) ? null : true,
+          builder: (context, read) {
+            Widget line(String text) =>
+                Text(text, style: DangerDialog.text(context));
+            return DangerDialog(
+              title: title(read),
+              action: action,
+              children: [
+                if (changed)
+                  line(
+                    'What will be deleted has changed. Check the list again.',
+                  ),
+                ...lines(read).map(line),
+                if (uses(read).isNotEmpty)
+                  DependentsList(uses(read), deleting: what),
+                if (end != null) line(end),
+              ],
+            );
+          },
+        ),
       ),
     );
     if (confirmed != true) return false;
