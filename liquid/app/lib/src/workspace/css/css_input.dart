@@ -19,6 +19,7 @@ import 'css_notes.dart';
 import 'css_presses.dart';
 import 'css_scene.dart';
 import 'css_scroll.dart';
+import 'css_selection.dart';
 import 'css_svg_shape.dart';
 import 'css_touch.dart';
 import 'css_value.dart';
@@ -64,6 +65,7 @@ final class CssInput({
   late final moments = CssMoments(this);
   late final inner = CssPresses(this);
   late final touch = CssTouch(this);
+  late final selection = CssSelection(this);
   late final menus = CssMenus(this);
   final _nodes = <Object, FocusNode>{};
   var _boxes = <Object, Box>{};
@@ -102,6 +104,7 @@ final class CssInput({
   );
 
   void rebind() {
+    selection.clear();
     _boxes = {for (final box in scene.root!.all) box.token: box};
     marked();
     scrolls.boxes = _boxes;
@@ -146,6 +149,7 @@ final class CssInput({
     inner.stop();
     touch.stop();
     menus.stop();
+    selection.dispose();
     note.dispose();
     _move = null;
     FocusManager.instance.removeListener(_refocused);
@@ -314,6 +318,7 @@ final class CssInput({
     }
     menus.down(event);
     if (hit != null) inner.down(hit, event);
+    if (!inner.pulls) selection.down(event, hit);
     _changed(const [], _chain(hit), _active);
   }
 
@@ -329,7 +334,7 @@ final class CssInput({
 
   void move(PointerEvent event) {
     if (touch.pans(event)) return touch.pan(event);
-    if (inner.move(event)) return;
+    if (inner.move(event) || selection.move(event)) return;
     if (event.kind != .touch) hover(event);
     _moves(event);
     touch.moved(event);
@@ -385,6 +390,15 @@ final class CssInput({
       touch.stop();
       if (far) return;
     }
+    final now = DateTime.now();
+    final (before, place) = _clicked;
+    final twice =
+        now.difference(before) < kDoubleTapTimeout &&
+        (place - at).distance < kDoubleTapSlop * scene.scale;
+    if (selection.up(event, twice: twice)) {
+      _clicked = (DateTime(0), at);
+      return;
+    }
     if (menus.asked) return;
     menus.settle();
     inner.stop();
@@ -394,16 +408,12 @@ final class CssInput({
     if (common.writes && focusable(common)) focusOf(common).requestFocus();
     click(common, at, pointed(event, 0));
     inner.up(common);
-    final now = DateTime.now();
-    final (before, place) = _clicked;
-    final twice =
-        now.difference(before) < kDoubleTapTimeout &&
-        (place - at).distance < kDoubleTapSlop * scene.scale;
     if (twice) _emit('onDoubleClick', common, event, 0);
     _clicked = (twice ? DateTime(0) : now, at);
   }
 
   void cancel(PointerEvent event) {
+    selection.clear();
     inner.stop();
     menus.stop();
     if (event is PointerCancelEvent) touch.stop();
