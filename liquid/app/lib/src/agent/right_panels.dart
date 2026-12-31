@@ -133,6 +133,7 @@ class RightPanels({
       session,
       onError: _fail,
       onExit: closeTerminal,
+      onLost: (text, back) => state.notify(.warning, text, until: back),
       running: (id) => _keptRuns(session, id),
     ),
     (terminals) => terminals.dispose(),

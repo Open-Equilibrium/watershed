@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, AttachmentKind, ContentSearch, ContextWindow, Delivery, FileAsset, FileContents,
     FileListing, FileShell, HostResources, Lineage, LineageChanges, LocalServer, ModelFavorite,
     Outgoing, Placement, ProjectScript, ProviderStatus, Reach, Repository, Resumed, ReviewComment,
-    Signals, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadPullRequest,
+    Signals, StartThread, StreamPoint, TerminalEvent, ThreadChange, ThreadEvent, ThreadPullRequest,
     ThreadReference, ThreadState, ThreadSummary, TurnStatus, UsageLimits, Workspace, default_home,
     from_visible, visible, visible_name,
 };
@@ -34,7 +34,7 @@ use crate::linked::Linked;
 use crate::mirror::Mirror;
 use crate::state::locked;
 use crate::stream::{
-    self, Missed, Opened, Subscribed, attach, attach_results, next_item, until_ended,
+    self, Items, Missed, Opened, Subscribed, attach, attach_results, follow_items, until_ended,
 };
 use crate::threads;
 use liquid_core::LIQUID_AI;
@@ -969,6 +969,12 @@ impl Drop for AgentSession {
     }
 }
 
+impl Items<TerminalEvent> for Stream<TerminalEvent> {
+    async fn next(&mut self) -> Result<Option<TerminalEvent>, String> {
+        self.recv().await
+    }
+}
+
 impl AgentSession {
     #[flutter_rust_bridge::frb(ignore)]
     pub fn follow(thread: Thread, root: String) -> Self {
@@ -1547,18 +1553,12 @@ impl AgentSession {
         let thread = self.thread.clone();
         attach_results(sink, move |mut deliver| {
             RUNTIME.spawn(async move {
-                let mut events = match thread.terminal_events(&terminal, cols, rows).await {
-                    Ok(events) => events,
-                    Err(error) => {
-                        deliver(Err(error));
-                        return;
-                    }
-                };
-                while let Some(event) = next_item(&mut ended, events.recv()).await {
-                    if !deliver(event.map(BridgeTerminalEvent::from)) {
-                        return;
-                    }
-                }
+                follow_items(
+                    &mut ended,
+                    || thread.terminal_events(&terminal, cols, rows),
+                    |event| deliver(event.map(BridgeTerminalEvent::from)),
+                )
+                .await;
             });
             Ok(())
         })

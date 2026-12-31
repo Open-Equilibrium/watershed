@@ -22,7 +22,7 @@ Future<void> showPublishDialog(
   final repository = TextEditingController();
   var public = false;
   String named() => repository.text.trim();
-  final published = await askForm<String>(
+  final published = await askForm<({String name, bool pushed})>(
     context,
     FormDialog(
       title: 'Publish repository',
@@ -33,10 +33,15 @@ Future<void> showPublishDialog(
       missing: () =>
           _named(named()) ? null : 'Name the repository as owner/repo',
       send: () async {
-        await checkCheckout(git, shown, checkFiles: false, checkRemote: true);
+        final now = await checkCheckout(
+          git,
+          shown,
+          checkFiles: false,
+          checkRemote: true,
+        );
         if (!context.mounted) throw StateError('The project closed.');
         await git.publish('github', named(), public: public);
-        return named();
+        return (name: named(), pushed: now.headSha != null);
       },
       failed: (error) => 'Publish failed. $error',
       unseen: (error) => state.failed('Publish failed', error),
@@ -90,10 +95,17 @@ Future<void> showPublishDialog(
           spacing: WsMetrics.space3,
           children: [
             Icon(LucideIcons.check, size: 16, color: context.ws.success),
-            const DialogLabel('Repository published'),
+            DialogLabel(
+              published.pushed ? 'Repository published' : 'Repository created',
+            ),
           ],
         ),
-        Text(published, style: monoStyle(context)),
+        Text(published.name, style: monoStyle(context)),
+        if (!published.pushed)
+          Text(
+            'Nothing was pushed, as there is no commit yet.',
+            style: DangerDialog.text(context),
+          ),
       ],
     ),
   );

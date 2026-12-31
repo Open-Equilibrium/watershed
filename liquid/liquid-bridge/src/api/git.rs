@@ -1,7 +1,7 @@
-use meta_harness_core::remote::Git;
+use meta_harness_core::remote::{Git, Stream};
 use meta_harness_core::{
     ArtifactPage, BranchCommits, BranchPullRequest, FileEntry, GitAction, GitActionRequest,
-    IssueComment, IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueRef, IssueScope,
+    GitStatus, IssueComment, IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueRef, IssueScope,
     IssueSummary, IssueThread, IssueTracker, LineCount, PullRequestAbilities, PullRequestAction,
     PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestCheck, PullRequestEdit,
     PullRequestLabel, PullRequestStack, PullRequestSummary, Reaction, ReadProblem,
@@ -15,7 +15,7 @@ use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::given::each;
 use crate::mirror::Mirror;
-use crate::stream::{Generation, attach_results, next_item};
+use crate::stream::{Generation, Items, attach_results, follow_items};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueQuery {
@@ -428,6 +428,12 @@ pub struct BridgeCheckedOut {
     pub worktree: Option<String>,
 }
 
+impl Items<GitStatus> for Stream<GitStatus> {
+    async fn next(&mut self) -> Result<Option<GitStatus>, String> {
+        self.recv().await
+    }
+}
+
 #[flutter_rust_bridge::frb(opaque)]
 pub struct GitCheckout {
     git: Git,
@@ -460,14 +466,15 @@ impl GitCheckout {
         &self,
         mut deliver: impl FnMut(Result<BridgeGitStatus, String>) -> bool + Send + 'static,
     ) -> Result<(), String> {
-        let mut statuses = run(self.git.watch())?;
+        let git = self.git.clone();
         let mut ended = self.status.replace();
         RUNTIME.spawn(async move {
-            while let Some(status) = next_item(&mut ended, statuses.recv()).await {
-                if !deliver(status.map(convert::git_status)) {
-                    return;
-                }
-            }
+            follow_items(
+                &mut ended,
+                || git.watch(),
+                |status| deliver(status.map(convert::git_status)),
+            )
+            .await;
         });
         Ok(())
     }

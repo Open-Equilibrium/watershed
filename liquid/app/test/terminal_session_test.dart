@@ -15,6 +15,18 @@ BridgeTerminalEvent _event(BridgeTerminalKind kind, [String text = '']) =>
       hasRunningSubprocess: false,
     );
 
+class _SlowWrites() extends FakeSession {
+  final writing = <Completer<void>>[];
+
+  @override
+  Future<void> terminalWrite(String terminal, String data) async {
+    await super.terminalWrite(terminal, data);
+    final written = Completer<void>();
+    writing.add(written);
+    await written.future;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -85,5 +97,63 @@ void main() {
     session.emitTerminal('term-1', _event(.output, 'fresh'));
     await pumpEventQueue();
     expect(shown.format(), contains('fresh'));
+  });
+
+  test(
+    'a terminal that lost its host comes back and takes input again',
+    () async {
+      final session = FakeSession();
+      final lost = <Future<void>>[];
+      final terminal = ThreadTerminal(
+        'term-1',
+        session,
+        onError: fail,
+        onExit: () => fail('still running'),
+        onLost: (_, back) => lost.add(back),
+      );
+      addTearDown(terminal.dispose);
+      await terminal.attach();
+      session.emitTerminal('term-1', _event(.snapshot, 'prompt'));
+      session.terminalOutput['term-1']!.addError('offline');
+      await pumpEventQueue();
+      var back = false;
+      unawaited(lost.single.then((_) => back = true));
+      terminal.type('unsent');
+      await pumpEventQueue();
+      expect(back, isFalse);
+      session.emitTerminal('term-1', _event(.snapshot, 'prompt again'));
+      await pumpEventQueue();
+      expect(back, isTrue);
+      terminal.type('ls');
+      await pumpEventQueue();
+      expect(session.calls.where((call) => call.startsWith('terminal write')), [
+        'terminal write term-1 "ls"',
+      ]);
+    },
+  );
+
+  test('typed keys reach the shell in their order', () async {
+    final session = _SlowWrites();
+    final terminal = ThreadTerminal(
+      'term-1',
+      session,
+      onError: fail,
+      onExit: () {},
+    );
+    addTearDown(terminal.dispose);
+    await terminal.attach();
+    Iterable<String> written() =>
+        session.calls.where((call) => call.startsWith('terminal write'));
+    'git'.split('').forEach(terminal.type);
+    session.emitTerminal('term-1', _event(.output, 'prompt'));
+    await pumpEventQueue();
+    expect(written(), ['terminal write term-1 "git"']);
+    terminal.type('!');
+    await pumpEventQueue();
+    expect(written(), hasLength(1));
+    session.writing.single.complete();
+    await pumpEventQueue();
+    expect(written().last, 'terminal write term-1 "!"');
+    session.writing.last.complete();
   });
 }
