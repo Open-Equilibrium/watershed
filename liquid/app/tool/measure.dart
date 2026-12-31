@@ -11,7 +11,7 @@ Future<void> main() async {
   await for (final line in pipe.cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter())) {
     try {
       final job = jsonDecode(line) as Map<String, Object?>;
-      if (!const {'open', 'close', 'state', 'size', 'width', 'scroll', 'dark', 'semantics', 'focus', 'endRenderer'}.contains(job['do'])) {
+      if (!const {'open', 'close', 'state', 'size', 'width', 'scroll', 'dark', 'semantics', 'focus', 'endRenderer', 'prepare', 'history'}.contains(job['do'])) {
         throw 'Unknown measurement';
       }
       final result = await act(job);

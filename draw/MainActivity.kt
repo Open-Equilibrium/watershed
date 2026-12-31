@@ -25,7 +25,19 @@ private const val SILENT = "for (const name of ['RTCPeerConnection', 'webkitRTCP
 @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
 class Page(context: Context, private val id: Int, ask: JSONObject, private val tell: (JSONObject) -> Unit) {
     val profile = "liquid-trial-app-" + java.util.UUID.randomUUID().toString()
-    val view = WebView(context)
+    private fun mark(stage: String) {
+        tell(JSONObject().put("id", id).put("stage", stage).put("ms", System.currentTimeMillis()))
+    }
+    val view = object : WebView(context) {
+        private var first = true
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (first) {
+                first = false
+                mark("first draw")
+            }
+        }
+    }
     private val scale = context.resources.displayMetrics.density
     private val home = "https://app-$id.invalid/"
     private var loaded = false
@@ -38,8 +50,10 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
     }
 
     init {
+        mark("view ready")
         val rules = true
         WebViewCompat.setProfile(view, profile)
+        mark("profile ready")
         view.setBackgroundColor(Color.TRANSPARENT)
         view.isVerticalScrollBarEnabled = false
         view.overScrollMode = View.OVER_SCROLL_NEVER
@@ -65,7 +79,9 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
                 view.post { note((if (rules) "blocked " else "let through ") + to.take(200)) }
                 return if (rules) WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", mapOf(), ByteArrayInputStream(ByteArray(0))) else null
             }
+            override fun onPageCommitVisible(view: WebView, url: String) = mark("visible commit")
             override fun onPageFinished(view: WebView, url: String) {
+                mark("navigation finished")
                 if (!loaded) note("Document finished before App initialization")
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -85,7 +101,7 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
         val origins = setOf(home.dropLast(1))
         val listener = WebViewCompat.WebMessageListener { _, message, _, _, proxy ->
             reply = proxy
-            if (!loaded) { loaded = true; if (!apart) note("no world of its own") }
+            if (!loaded) { mark("bridge ready"); loaded = true; if (!apart) note("no world of its own") }
             tell(JSONObject().put("id", id).put("said", message.data))
         }
         if (rules) WebViewCompat.addDocumentStartJavaScript(view, SILENT, origins)
@@ -100,7 +116,9 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
             WebViewCompat.addDocumentStartJavaScript(view, "addEventListener('DOMContentLoaded', () => { $script })", origins)
         }
         size(ask.getDouble("w"), ask.getDouble("h"))
+        mark("navigate")
         view.loadUrl(home)
+        mark("request returned")
     }
 
     private fun size(wide: Double, high: Double) {
@@ -159,13 +177,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        WebView.setWebContentsDebuggingEnabled(false)
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "trial/page")
         channel.setMethodCallHandler { call, answer ->
             val ask = JSONObject(call.arguments as String)
             val id = ask.optInt("id")
             when (ask.getString("op")) {
-                "open" -> { pages[id] = Page(this, id, ask) { channel.invokeMethod("heard", it.toString()) }; answer.success(null) }
+                "open" -> {
+                    fun mark(stage: String) = channel.invokeMethod("heard", JSONObject().put("id", id).put("stage", stage).put("ms", System.currentTimeMillis()).toString())
+                    mark("start provider")
+                    WebView.setWebContentsDebuggingEnabled(false)
+                    mark("request view")
+                    pages[id] = Page(this, id, ask) { channel.invokeMethod("heard", it.toString()) }
+                    answer.success(null)
+                }
                 "close" -> { pages.remove(id)?.close(); answer.success(null) }
                 else -> answer.success(pages[id]?.act(ask))
             }

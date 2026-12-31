@@ -1,3 +1,4 @@
+#include <chrono>
 #include "page_webview2.h"
 
 #include <d3d11.h>
@@ -66,6 +67,13 @@ static ComPtr<ICoreWebView2Environment3> environment;
 
 static void tell(const json& words) {
   channel->InvokeMethod("heard", std::make_unique<flutter::EncodableValue>(words.dump(-1, ' ', false, json::error_handler_t::replace)));
+}
+
+static void mark(int id, const char* stage, int pid = 0) {
+  const auto now = std::chrono::system_clock::now().time_since_epoch();
+  tell({{"id", id}, {"stage", stage}, {"ms", std::chrono::duration<double, std::milli>(now).count()},
+        {"pid", pid}, {"visible", bool(IsWindowVisible(window_))}, {"minimized", bool(IsIconic(window_))},
+        {"foreground", GetForegroundWindow() == window_}});
 }
 
 struct Texture {
@@ -151,6 +159,7 @@ struct Page {
       context->Flush();
     }
     FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(textures, texture->id);
+    if (!frames) mark(id, "first texture");
     tell({{"id", id}, {"frame", ++frames}});
   }
 
@@ -237,6 +246,7 @@ struct Page {
     }).Get(), &token);
     view->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) {
       if (loaded) return S_OK;
+      mark(id, "navigation finished");
       loaded = true;
       tell({{"id", id}, {"said", "{\"type\":\"loaded\"}"}});
       return S_OK;
@@ -264,7 +274,7 @@ struct Page {
     std::string without = "for (const one of ['RTCPeerConnection', 'webkitRTCPeerConnection']) delete globalThis[one];\n";
     if (!without.empty()) call("Page.addScriptToEvaluateOnNewDocument", {{"source", without}});
     call("Page.addScriptToEvaluateOnNewDocument", {{"source", without + "addEventListener('DOMContentLoaded', () => { const tell = text => liquidTell(text);\n" + script + "\n});"}, {"worldName", "liquid"}},
-         [this](HRESULT, std::string) { view->Navigate(home.c_str()); });
+         [this](HRESULT, std::string) { mark(id, "navigate"); view->Navigate(home.c_str()); });
     size();
     capture();
     auto asked = std::move(waiting);
@@ -357,6 +367,7 @@ static void open_page(int id) {
       FAILED(options->put_IsInPrivateModeEnabled(TRUE)) ||
       FAILED(options->put_ProfileName((L"app" + std::to_wstring(id)).c_str())))
     return tell({{"id", id}, {"ended", "no private profile"}});
+  mark(id, "request controller");
   tenth->CreateCoreWebView2CompositionControllerWithOptions(window_, options.Get(), Callback<ICoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler>([id](HRESULT result, ICoreWebView2CompositionController* hand) {
     auto found = pages.find(id);
     if (found == pages.end()) return S_OK;
@@ -365,6 +376,9 @@ static void open_page(int id) {
     page->hand = hand;
     page->hand.As(&page->control);
     page->control->get_CoreWebView2(&page->view);
+    UINT32 process = 0;
+    page->view->get_BrowserProcessId(&process);
+    mark(id, "controller ready", int(process));
     page->visual = compositor.CreateContainerVisual();
     page->visual.IsVisible(true);
     hand->put_RootVisualTarget(reinterpret_cast<IUnknown*>(winrt::get_abi(page->visual)));
@@ -378,6 +392,7 @@ static void heard(const json& ask) {
   int id = ask.value("id", 0);
   if (op == "open") {
     auto made = std::make_unique<Page>();
+    mark(id, "open view");
     made->id = id, made->wide = ask["w"], made->high = ask["h"], made->scale = ask["scale"], made->html = ask["html"], made->script = ask["script"];
     made->texture = made_[ask["texture"].get<int64_t>()].get();
     made->home = L"https://app-" + std::to_wstring(id) + L".invalid/";
@@ -392,6 +407,7 @@ static void heard(const json& ask) {
 
 static bool begin() {
   if (compositor) return true;
+  mark(0, "begin graphics");
   DispatcherQueueOptions options = {sizeof options, DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE};
   if (!winrt::Windows::System::DispatcherQueue::GetForCurrentThread())
     CreateDispatcherQueueController(options, reinterpret_cast<ABI::Windows::System::IDispatcherQueueController**>(winrt::put_abi(queue)));
@@ -418,8 +434,10 @@ static bool begin() {
   with->put_AdditionalBrowserArguments(flags.c_str());
   std::wstring folder = wide_of(env_of("PAGE_CACHE"));
   if (folder.empty()) return false;
+  mark(0, "request environment");
   CreateCoreWebView2EnvironmentWithOptions(nullptr, folder.c_str(), with.Get(), Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([](HRESULT result, ICoreWebView2Environment* made) {
     if (FAILED(result)) return fprintf(stderr, "no WebView2: %lx\n", result), S_OK;
+    mark(0, "environment ready");
     made->QueryInterface(IID_PPV_ARGS(&environment));
     LPWSTR version = nullptr;
     made->get_BrowserVersionString(&version);
@@ -429,6 +447,7 @@ static bool begin() {
     early.clear();
     return S_OK;
   }).Get());
+  mark(0, "request returned");
   return true;
 }
 

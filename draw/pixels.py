@@ -39,6 +39,18 @@ def windows(wid,rect):
         user.ReleaseDC(ptr(int(wid)),source)
     return read,close
 
+def android(wid,rect):
+    import struct,subprocess
+    x,y,w,h=rect
+    def read():
+        raw=subprocess.check_output(['adb','exec-out','screencap'],timeout=12)
+        wide,high,kind=struct.unpack_from('<III',raw)
+        skip=len(raw)-wide*high*4
+        if skip not in (12,16) or kind not in (1,2,5):raise RuntimeError('Unknown screen format')
+        start=skip+4*(y*wide+x)
+        return b''.join(raw[row:row+4*w] for row in range(start,start+4*wide*h,4*wide))
+    return read,lambda:None
+
 def lines(frame,width):
     def lane(x):
         data=frame[x*4:]
@@ -48,7 +60,6 @@ def lines(frame,width):
     return sum(left),sum(right),sum(i!=j for i,j in zip(left,right))
 
 def watch(platform,wid,rect,action,tail,markers=False):
-    if platform=='android':return action(),None
     started=threading.Event()
     stop=threading.Event()
     samples=[]

@@ -15,11 +15,16 @@ const _pages = MethodChannel('trial/page');
 final class AndroidEngine implements AppEngine {
   static var way = 'texture';
   static final _open = <int, AndroidSurface>{};
+  static final history = <Json>[];
   static final _answers = <int, Completer<Object?>>{};
   static var _next = 1, _seq = 0;
 
   static Future<Object?> _heard(MethodCall call) async {
     final said = jsonDecode(call.arguments as String) as Json;
+    if (said.containsKey('stage')) {
+      history.add(said);
+      return;
+    }
     final page = _open[said['id']];
     if (said['ended'] case final Object why) {
       if (page != null) unawaited(page.close());

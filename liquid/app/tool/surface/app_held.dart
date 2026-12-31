@@ -377,6 +377,10 @@ final class AppSurfaces({
     return surface;
   }
 
+  Future<void> prepare() async {
+    if (_spare.isEmpty) _spare.add(await _make());
+  }
+
   void _fill() {
     if (moving || _making != null || _spare.length >= spares) return;
     if (!ready && (_apps.isEmpty || _apps.every((app) => app.live))) return;

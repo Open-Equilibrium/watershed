@@ -68,7 +68,7 @@ def device_sample():
         stats=adb('shell','dumpsys','meminfo',pid).decode()
         size=re.search(r'TOTAL PSS:\s*(\d+)',stats)
         ticks=0
-        for part in elapsed.split(':'):ticks=ticks*60+int(part)
+        for part in elapsed.split(':'):ticks=ticks*60+int(float(part))
         rows[pid]=[name,int(size[1]) if size else None,ticks]
     return rows
 def usage():
@@ -98,12 +98,40 @@ def reappeared(old=None):
             return ask('state')
         pause(.25)
 
+def openings():
+    global runtime
+    def background():
+        if not windows:return None
+        command='@(Get-Process -Name MsMpEng,smartscreen -ErrorAction SilentlyContinue | Select-Object Name,CPU) | ConvertTo-Json -Compress'
+        return sp.run(['pwsh','-NoProfile','-Command',command],capture_output=True,text=True,timeout=12).stdout.strip()
+    for part in ('first','second','prepared'):
+        if part=='prepared':
+            start=clock()
+            ask('prepare')
+            log(preparationMs=(clock()-start)*1000,history=ask('history'))
+            ask('close')
+            pause(.4)
+        def opening():
+            return ask('open',apps=['quiet'],sealed=way=='B',wide=390 if phone else 760,more=part=='second')
+        rect=(20,428,740,696) if phone else (150,180,520,355) if windows else (275,180,520,355)
+        before=background()
+        opened,samples=watch(platform,wid,rect,opening,1.3)
+        state=ask('state')
+        runtime=state.get('runtime')
+        log(part=part,backgroundBefore=before,backgroundAfter=background(),openingMs=opened,history=ask('history'),pixels=samples,ids=state['ids'])
+        shot(part)
+        if part=='first':
+            x,y,*_=state['boxes'][0]
+            click(x+42,y+30)
+            pause(.75)
+
 def measure():
+    if scene=='opening':return openings()
     count={'empty':0,'ten':10,'trace':10,'three':3}.get(scene,1)
     start=clock()
     opening=lambda:ask('open',apps=['marked' if scene=='trace' else 'quiet' if count>1 else scene]*count,sealed=way=='B',wide=390 if phone else 760)
     watched=scene in ('quiet','ten')
-    opened,samples=watch(platform,wid,(270,175,470,380),opening,.8) if watched else (opening(),None)
+    opened,samples=watch(platform,wid,(20,428,740,696) if phone else (270,175,470,380),opening,.8) if watched else (opening(),None)
     log(callbackMs=opened,openPixels=samples)
     pause(1)
     global runtime
@@ -123,7 +151,7 @@ def measure():
     if scene in ('quiet','big','compact'):
         for i in range(3):
             start=clock()
-            _,samples=watch(platform,wid,(round(x)+12,round(y)+60,250,18 if scene=='quiet' else 200),lambda:click(x+42,y+30),1.2)
+            _,samples=watch(platform,wid,(round(x*2)+20,round(y*2)+110,500,40 if scene=='quiet' else 400) if phone else (round(x)+12,round(y)+60,250,18 if scene=='quiet' else 200),lambda:click(x+42,y+30),1.2)
             if phone:pause(1)
             shot('change'+str(i))
             log(click=i+1,clickPixels=samples,sent=ask('state')['sent'])
@@ -206,7 +234,7 @@ def measure():
     if scene=='ten':
         for to,speed in [(3800,600),(0,2400),(3800,2400),(0,600)]:
             start=clock()
-            _,samples=watch(platform,wid,(270,80,470,470),lambda:ask('scroll',to=to,ms=round(3800000/speed)),.25)
+            _,samples=watch(platform,wid,(20,160,740,940) if phone else (270,80,470,470),lambda:ask('scroll',to=to,ms=round(3800000/speed)),.25)
             log(speed=speed,to=to,scrollPixels=samples)
             pause(.5)
             shot(f'{speed}-{to}')
@@ -254,7 +282,7 @@ with socket.socket() as listener:
             survey=Path('draw/public').is_dir()
             subset=out/'affected.txt'
             if survey:cases=[row.split()[0] for row in subset.read_text().splitlines()] if subset.exists() else sorted(p.name for p in Path('draw/public').iterdir())
-            for scene in cases if survey else ['empty','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000',*([] if phone else ['trace'])]:
+            for scene in cases if survey else ['empty','opening','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000',*([] if phone else ['trace'])]:
                 try: census() if survey else measure()
                 except ValueError as e:
                     errors+=1

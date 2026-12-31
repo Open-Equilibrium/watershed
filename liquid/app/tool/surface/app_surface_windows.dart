@@ -26,6 +26,7 @@ abstract interface class TrialSurface implements AppSurface {
 }
 final class HostedEngine implements AppEngine {
   static final _pages = <int, HostedSurface>{};
+  static final history = <Json>[];
   static final _answers = <int, Completer<Object?>>{};
   static var _seq = 0, _next = 1;
   static double scale = 1;
@@ -44,6 +45,10 @@ final class HostedEngine implements AppEngine {
   static void _heard(String line) {
     if (!line.startsWith('{')) return stderr.writeln('host: $line');
     final said = jsonDecode(line) as Json;
+    if (said.containsKey('stage')) {
+      history.add(said);
+      return;
+    }
     if (said['driver'] case final String used) driver = used;
     if (said['runtime'] case final String version) runtime = version;
     if (said['seq'] case final int seq) {

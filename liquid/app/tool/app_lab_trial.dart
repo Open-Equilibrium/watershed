@@ -196,10 +196,17 @@ class _StageState() extends State<_Stage> {
         setState(() {
           _full = asked['full'] == true;
           _wide = (asked['wide'] as num? ?? 760).toDouble();
-          _apps = apps;
+          _apps = asked['more'] == true ? [...apps, ..._apps] : apps;
         });
         return await Future.wait([for (final app in apps) app.shown.future])
             .timeout(const Duration(seconds: 40));
+      case 'prepare':
+        if (_sealed) await (await TrialApp.ready()).prepare();
+      case 'history':
+        return {
+          'host': [...HostedEngine.history, ...AndroidEngine.history],
+          'stage': TrialApp.marks,
+        };
       case 'close':
         final gone = _apps;
         setState(() => _apps = []);
@@ -582,6 +589,7 @@ class const _Sealed({
     if (!app.shown.isCompleted) {
       app.held!.addListener(() {
         if (!app.shown.isCompleted && app.held!.drawn) {
+          TrialApp.mark('App ready');
           app.shown.complete(TrialApp.clock.elapsedMicroseconds / 1000);
         }
       });
