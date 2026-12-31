@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'agent/narrow_window.dart';
 import 'agent/session_card_settings.dart';
 import 'appearance.dart';
 import 'settings/client_pages.dart';
@@ -89,6 +90,7 @@ class _SettingsPageState() extends State<SettingsPage> {
   final _search = TextEditingController();
   String _query = '';
   SettingText? _searched;
+  var _listShown = false;
 
   @override
   void initState() {
@@ -156,7 +158,14 @@ class _SettingsPageState() extends State<SettingsPage> {
       _query = '';
       _searched = setting;
     });
+    _showList(false);
     widget.onSection(section);
+  }
+
+  void _showList(bool shown) {
+    if (_listShown == shown) return;
+    setState(() => _listShown = shown);
+    _focus.requestFocus();
   }
 
   Widget _navItem(SettingsSection section) {
@@ -250,76 +259,96 @@ class _SettingsPageState() extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return CallbackShortcuts(
       bindings: {escapeKey: _escape},
       child: Focus(
         focusNode: _focus,
-        child: Row(
-          crossAxisAlignment: .stretch,
-          children: [
-            Container(
-              key: const Key('settings-nav'),
-              width: 200,
-              padding: const .all(WsMetrics.space4),
-              decoration: BoxDecoration(
-                color: ws.subtle,
-                border: Border(right: BorderSide(color: ws.border)),
-              ),
-              child: Material(
-                type: .transparency,
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    TextField(
-                      key: const Key('settings-search'),
-                      controller: _search,
-                      decoration: const InputDecoration(
-                        hintText: 'Search settings',
-                        isDense: true,
-                      ),
-                      onChanged: (text) =>
-                          setState(() => _query = text.trim().toLowerCase()),
-                    ),
-                    const SizedBox(height: WsMetrics.space3),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: _query.isEmpty ? _groupList() : _results(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: .stretch,
-                children: [
-                  ValueListenableBuilder(
-                    valueListenable: widget.saveFailure,
-                    builder: (context, failure, _) => failure == null
-                        ? const SizedBox.shrink()
-                        : _SaveNotice(
-                            text: failure.text,
-                            onDismiss: widget.onDismissSaveFailure,
-                          ),
-                  ),
-                  Expanded(
-                    child: SettingsFocus(
-                      setting: _searched,
-                      child:
-                          _page(widget.section) ??
-                          ShortcutsPane(shortcuts: widget.shortcuts),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final beside = box.maxWidth >= listBesideFrom;
+            return Row(
+              crossAxisAlignment: .stretch,
+              children: [
+                if (beside || _listShown) _nav(beside ? 200 : box.maxWidth),
+                if (beside || !_listShown)
+                  Expanded(child: _shownPage(narrow: !beside)),
+              ],
+            );
+          },
         ),
       ),
     );
   }
+
+  Widget _nav(double width) => Container(
+    key: const Key('settings-nav'),
+    width: width,
+    padding: const .all(WsMetrics.space4),
+    decoration: BoxDecoration(
+      color: context.ws.subtle,
+      border: Border(right: BorderSide(color: context.ws.border)),
+    ),
+    child: Material(
+      type: .transparency,
+      child: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          TextField(
+            key: const Key('settings-search'),
+            controller: _search,
+            decoration: const InputDecoration(
+              hintText: 'Search settings',
+              isDense: true,
+            ),
+            onChanged: (text) =>
+                setState(() => _query = text.trim().toLowerCase()),
+          ),
+          const SizedBox(height: WsMetrics.space3),
+          Expanded(
+            child: SingleChildScrollView(
+              child: _query.isEmpty ? _groupList() : _results(),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _shownPage({required bool narrow}) => Column(
+    crossAxisAlignment: .stretch,
+    children: [
+      if (narrow)
+        Padding(
+          padding: const .all(WsMetrics.space2),
+          child: Align(
+            alignment: .centerLeft,
+            child: GhostButton(
+              label: 'All settings',
+              icon: LucideIcons.arrowLeft,
+              focusable: true,
+              onPressed: () => _showList(true),
+            ),
+          ),
+        ),
+      ValueListenableBuilder(
+        valueListenable: widget.saveFailure,
+        builder: (context, failure, _) => failure == null
+            ? const SizedBox.shrink()
+            : _SaveNotice(
+                text: failure.text,
+                onDismiss: widget.onDismissSaveFailure,
+              ),
+      ),
+      Expanded(
+        child: SettingsFocus(
+          setting: _searched,
+          child:
+              _page(widget.section) ??
+              ShortcutsPane(shortcuts: widget.shortcuts),
+        ),
+      ),
+    ],
+  );
 }
 
 class const SettingsDialog({

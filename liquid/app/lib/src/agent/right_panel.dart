@@ -48,8 +48,22 @@ class const RightPanel({
 
   static const double chatMinWidth = 360;
 
-  static double maxWidthOf(double viewport, double container) =>
-      math.max(minWidth, math.min(viewport * 0.7, container - chatMinWidth));
+  static const double chatStrip = 48;
+
+  static double widthOf(
+    double? chosen, {
+    required double viewport,
+    required double container,
+    required bool over,
+  }) => over
+      ? math.min(chosen ?? defaultWidth, container - chatStrip)
+      : (chosen ?? defaultWidth).clamp(
+          minWidth,
+          math.max(
+            minWidth,
+            math.min(viewport * 0.7, container - chatMinWidth),
+          ),
+        );
 
   @override
   State<RightPanel> createState() => _RightPanelState();

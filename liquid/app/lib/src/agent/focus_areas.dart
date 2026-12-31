@@ -60,7 +60,7 @@ class FocusAreas({
   bool _shown(FocusArea area) =>
       _visible(_nodes[area]!) && _within(area).isNotEmpty;
 
-  void _enter(FocusArea area) {
+  void enter(FocusArea area) {
     final last = _last[area];
     if (last != null &&
         last.canRequestFocus &&
@@ -87,7 +87,7 @@ class FocusAreas({
     final focused = FocusManager.instance.primaryFocus;
     final current = (focused == null ? null : _areaOf(focused)) ?? _at;
     final at = current == null ? -1 : areas.indexOf(current);
-    _enter(
+    enter(
       at < 0
           ? (by > 0 ? areas.first : areas.last)
           : areas[(at + by) % areas.length],

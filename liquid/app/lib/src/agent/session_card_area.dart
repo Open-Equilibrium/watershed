@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../session/turn_scope.dart';
 import '../session/session_state.dart';
@@ -9,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
 import 'instruction_list.dart';
+import 'narrow_window.dart';
 import 'right_panel.dart';
 import 'session_card.dart';
 import 'session_card_layout.dart';
@@ -84,12 +86,16 @@ class const SessionCardArea({
   required final ValueChanged<ProjectScript> onRunScript,
   required final VoidCallback onPullRequest,
   required final VoidCallback onDismiss,
+  required final bool panelOver,
+  required final VoidCallback onPanelDismiss,
   required final Widget child,
   final WorkspaceState? workspace,
   final SourceOpener? sourceOpener,
   final Widget? panel,
   final bool maximized = false,
 }) extends StatelessWidget {
+  bool get _over => panel != null && !maximized && panelOver;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: .merge([visibility, diffSettings]),
@@ -99,6 +105,7 @@ class const SessionCardArea({
         shown: visibility.shown,
         hasPanel: panel != null,
         maximized: maximized,
+        over: _over,
         panelWidth: diffSettings.value.width,
         viewportWidth: viewportWidth,
         visibility: visibility,
@@ -107,14 +114,25 @@ class const SessionCardArea({
       children: [
         LayoutId(
           id: _Area.chat,
-          child: ExcludeFocus(
-            excluding: maximized,
-            child: ExcludeSemantics(excluding: maximized, child: child),
-          ),
+          child: Covered(covered: maximized || _over, child: child),
         ),
         if (visibility.shown && !maximized)
           LayoutId(id: _Area.card, child: _card()),
-        if (panel case final panel?) LayoutId(id: _Area.panel, child: panel),
+        if (_over)
+          LayoutId(
+            id: _Area.scrim,
+            child: CloseArea(onClose: onPanelDismiss, colour: context.ws.scrim),
+          ),
+        if (panel case final panel?)
+          LayoutId(
+            id: _Area.panel,
+            child: CallbackShortcuts(
+              bindings: {
+                if (_over) const Keys(.escape).activator: onPanelDismiss,
+              },
+              child: ColoredBox(color: context.ws.card, child: panel),
+            ),
+          ),
       ],
     ),
   );
@@ -145,6 +163,7 @@ class const SessionCardArea({
 enum _Area() {
   chat,
   card,
+  scrim,
   panel,
 }
 
@@ -152,6 +171,7 @@ class _CardArea({
   required final bool shown,
   required final bool hasPanel,
   required final bool maximized,
+  required final bool over,
   required final double? panelWidth,
   required final double viewportWidth,
   required final CardVisibility visibility,
@@ -161,16 +181,21 @@ class _CardArea({
   void performLayout(Size size) {
     var areaWidth = size.width;
     if (hasChild(_Area.panel)) {
-      final max = RightPanel.maxWidthOf(viewportWidth, size.width);
       final width = maximized
           ? size.width
-          : (panelWidth ?? RightPanel.defaultWidth).clamp(
-              RightPanel.minWidth,
-              max,
+          : RightPanel.widthOf(
+              panelWidth,
+              viewport: viewportWidth,
+              container: size.width,
+              over: over,
             );
       layoutChild(_Area.panel, .tightFor(width: width, height: size.height));
       positionChild(_Area.panel, Offset(size.width - width, 0));
-      if (!maximized) areaWidth = size.width - width;
+      if (!maximized && !over) areaWidth = size.width - width;
+    }
+    if (hasChild(_Area.scrim)) {
+      layoutChild(_Area.scrim, .tight(size));
+      positionChild(_Area.scrim, .zero);
     }
     final area = Size(areaWidth, size.height);
     visibility.place(!hasChild(_Area.panel) && cardFitsBeside(area));
@@ -199,6 +224,7 @@ class _CardArea({
       oldDelegate.shown != shown ||
       oldDelegate.hasPanel != hasPanel ||
       oldDelegate.maximized != maximized ||
+      oldDelegate.over != over ||
       oldDelegate.panelWidth != panelWidth ||
       oldDelegate.viewportWidth != viewportWidth ||
       oldDelegate.widest != widest;

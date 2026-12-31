@@ -12,6 +12,7 @@ const double cardInset = 12;
 const double cardClearance = 32;
 
 const double lanePadding = 48;
+const double _narrowLane = 544;
 
 const double minChatWidth = 640;
 const double minCardHeight = 160;
@@ -42,12 +43,16 @@ bool cardFitsBeside(Size canvas) =>
   required bool beside,
   double widest = WsMetrics.widthReading,
 }) {
+  final padding = ((canvasWidth - _narrowLane) / 2).clamp(
+    WsMetrics.space5,
+    lanePadding,
+  );
   final laneRight = beside
       ? canvasWidth - cardInset - cardWidth - cardClearance
-      : canvasWidth - lanePadding;
-  final width = math.min(widest, laneRight - lanePadding);
+      : canvasWidth - padding;
+  final width = math.min(widest, laneRight - padding);
   final left = math.max(
-    lanePadding,
+    padding,
     math.min((canvasWidth - width) / 2, laneRight - width),
   );
   return (left: left, width: width);

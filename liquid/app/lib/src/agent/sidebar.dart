@@ -23,6 +23,7 @@ import 'side_row.dart';
 class const Sidebar({
   super.key,
   final RailItem section = .messages,
+  final bool underTopRow = true,
   final SessionState? state,
   final WorkspaceState? workspace,
   final String? workspaceProblem,
@@ -42,9 +43,9 @@ class const Sidebar({
   @override
   Widget build(BuildContext context) => Container(
     width: WsMetrics.widthSide,
-    padding: const .fromSTEB(
+    padding: .fromSTEB(
       WsMetrics.space1,
-      WsMetrics.rowHeader,
+      underTopRow ? WsMetrics.rowHeader : WsMetrics.space3,
       WsMetrics.space4,
       WsMetrics.space4,
     ),
