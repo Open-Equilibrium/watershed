@@ -363,6 +363,14 @@ class _CommandCenterState() extends State<CommandCenter> {
           detail: 'in ${_nameOf(area)}',
           run: () => _state.pickSource(area),
         ),
+        if (SourcePlatform.separateFolders)
+          CommandItem(
+            group: 'Workspace',
+            icon: LucideIcons.folderOpen,
+            label: 'Add folder Source…',
+            detail: 'in ${_nameOf(area)}',
+            run: () => _state.pickSource(area, folder: true),
+          ),
         if (widget.sessions case final sessions?)
           CommandItem(
             group: 'Workspace',

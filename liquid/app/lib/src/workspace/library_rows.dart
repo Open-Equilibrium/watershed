@@ -45,6 +45,11 @@ extension on _AreaState {
         }
       }),
       RowAction('Add a Source inside…', () => _addSource(id)),
+      if (SourcePlatform.separateFolders)
+        RowAction(
+          'Add a folder Source inside…',
+          () => _addSource(id, folder: true),
+        ),
     ];
 
     final app = table?.app;

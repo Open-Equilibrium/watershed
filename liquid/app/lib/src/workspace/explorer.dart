@@ -860,9 +860,11 @@ class _AreaState() extends State<_Area> {
     );
   }
 
-  void _addSource(String parent) {
+  void _addSource(String parent, {bool folder = false}) {
     setState(() => _expanded.add(parent));
-    unawaited(widget.state.pickSource(widget.area.id, parent: parent));
+    unawaited(
+      widget.state.pickSource(widget.area.id, parent: parent, folder: folder),
+    );
   }
 
   bool _within(String page, String target) {

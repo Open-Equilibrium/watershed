@@ -341,6 +341,8 @@ class const OpenPage._({
 }
 
 abstract final class SourcePlatform() {
+  static bool get separateFolders => !Platform.isMacOS;
+
   static Future<List<String>> Function({bool multiple}) pick =
       ({bool multiple = false}) async {
         if (Platform.isMacOS) {
@@ -1063,8 +1065,11 @@ class WorkspaceState(
     String area, {
     String? parent,
     bool Function()? here,
+    bool folder = false,
   }) async {
-    final path = (await SourcePlatform.pick()).firstOrNull;
+    final path = folder
+        ? await SourcePlatform.pickFolder()
+        : (await SourcePlatform.pick()).firstOrNull;
     if (path == null) return;
     await addSource(area, parent: parent, path: path, here: here);
   }
