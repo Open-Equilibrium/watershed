@@ -29,7 +29,7 @@ void main() {
           'height': 60,
           'background-color': '#0000ffff',
         },
-        bar(60),
+        bar(60)..['height'] = 35,
         bar(120),
         {
           'display': 'block',
@@ -44,6 +44,8 @@ void main() {
         },
       ],
     );
+    expect((await kit.pixel(70, 60)).r, greaterThan(0.9));
+    expect((await kit.pixel(70, 85)).b, greaterThan(0.9));
     final inside = await kit.pixel(120, 85);
     expect(inside.r, inExclusiveRange(0.4, 0.6));
     final near = await kit.pixel(137, 85);

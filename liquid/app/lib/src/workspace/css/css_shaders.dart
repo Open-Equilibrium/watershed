@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -126,6 +127,7 @@ final class const CssShaders._() {
       place.storage[12],
       place.storage[13],
       reach,
+      Platform.isLinux ? 0 : 1,
     ]);
     return shader == null ? null : .shader(shader);
   }
