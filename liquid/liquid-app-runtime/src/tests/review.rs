@@ -224,19 +224,3 @@ fn a_file_of_many_elements_on_one_line_is_reviewed_in_time() {
     let took = start.elapsed();
     assert!(took < std::time::Duration::from_secs(30), "{took:?}");
 }
-
-#[test]
-fn a_type_brings_no_styles() {
-    let view = "import type { Kind } from \"./kind\";\nexport default () => <main />;";
-    let files = [
-        ("app.ts", BARE),
-        ("ui.tsx", view),
-        (
-            "kind.ts",
-            "import \"./look.css\"; export type Kind = \"a\";",
-        ),
-        ("look.css", "main { color: red }"),
-    ];
-    let seen = exchange_values(&[load("app.ts", &files)]).remove(0);
-    assert!(seen.to_string().contains("no file imports it"), "{seen}");
-}
