@@ -70,6 +70,7 @@ void main() {
             '<svg className="chart" width="400" height="80" viewBox="0 0 200 40">'
             '<g transform="translate(5 0)"><text y="12">First <tspan className="pass">Second</tspan></text></g>'
             '<text y="26" className="skip">Skip</text>'
+            '<text x="198" y="26">Clipped</text><text fill="none" y="26">Clear</text>'
             '<defs><path id="line" d="M5 36 H195"/></defs>'
             '<text><textPath href="#line">On path</textPath></text></svg>'
             '<div className="b">After</div>',
@@ -84,6 +85,12 @@ void main() {
           expect(copied()?.trim(), i == 2 ? 'Second' : 'First Second');
         }
       }
+      await (await app.drag(
+        first.translate(0, 48),
+        first.translate(142, 48),
+      )).up();
+      await app.lead(.keyC);
+      expect(copied(), 'On path');
       await (await app.drag(first, second)).up();
       await tester.sendKeyDownEvent(.shiftLeft);
       await app.tapAt(app.at('b', 60));

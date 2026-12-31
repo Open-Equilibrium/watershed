@@ -20,6 +20,7 @@ typedef SvgBrush = Paint? Function(Box owner, String name, Rect bounds);
 typedef SvgSpan = ({
   Box owner,
   int index,
+  int from,
   String text,
   Rect rect,
   int Function(Offset) offset,
@@ -230,39 +231,64 @@ final class SvgText(
       }) ??
       .zero;
 
-  Iterable<SvgSpan> spans(Matrix4 matrix) sync* {
+  Iterable<SvgSpan> spans(Matrix4 matrix, Rect clip) sync* {
     for (final (index, run) in _runs.indexed) {
       final owner = run.owner;
       final style = owner.style;
       bool visible(String kind) =>
-          style.n('$kind-opacity', 1) > 0 && colourOf(style.map[kind])?.a != 0;
+          style.n('$kind-opacity', 1) > 0 &&
+          style.map[kind] is! Map &&
+          colourOf(style.map[kind])?.a != 0;
       if (!owner.visible ||
           !(fills(owner) && visible('fill') ||
-              strokes(owner) && visible('stroke') && strokeOf(owner, view) > 0))
+              strokes(owner) &&
+                  visible('stroke') &&
+                  strokeOf(owner, view) > 0)) {
         continue;
+      }
       final place = run.turn == null
           ? matrix
           : (matrix.clone()..multiply(run.turn!));
       final inverse = Matrix4.tryInvert(place);
       if (inverse == null) continue;
       final local = _local(run);
-      final rect = MatrixUtils.transformRect(place, local);
+      final full = MatrixUtils.transformRect(place, local);
+      final rect = full.intersect(clip);
+      if (!full.isFinite ||
+          rect.isEmpty ||
+          !clip.contains(Offset(rect.center.dx, full.center.dy))) {
+        continue;
+      }
       final text = run.letter ?? run.shaped.text;
+      int offset(Offset at) {
+        final x = MatrixUtils.transformPoint(inverse, at).dx;
+        if (run.letter != null) {
+          return x < local.center.dx
+              ? text.length - text.trimLeft().length
+              : text.length;
+        }
+        return run.shaped.paragraph
+            .getPositionForOffset(Offset(x - local.left + run.shaped.lead, 0))
+            .offset;
+      }
+
+      var from = 0;
+      var to = text.length;
+      if (rect.left > full.left || rect.right < full.right) {
+        if (run.turn != null || place[1] != 0 || place[4] != 0) continue;
+        final left = offset(rect.centerLeft);
+        final right = offset(rect.centerRight);
+        from = math.min(left, right);
+        to = math.max(left, right);
+        if (from == to) continue;
+      }
       yield (
         owner: owner,
         index: index,
-        text: text,
+        from: from,
+        text: text.substring(from, to),
         rect: rect,
-        offset: (Offset at) {
-          final x = MatrixUtils.transformPoint(inverse, at).dx;
-          if (run.letter != null)
-            return x < local.center.dx
-                ? text.length - text.trimLeft().length
-                : text.length;
-          return run.shaped.paragraph
-              .getPositionForOffset(Offset(x - local.left + run.shaped.lead, 0))
-              .offset;
-        },
+        offset: (at) => offset(at).clamp(from, to) - from,
       );
     }
   }

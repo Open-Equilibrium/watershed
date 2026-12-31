@@ -35,9 +35,8 @@ Iterable<(Box, SvgSpan)> chartText(Box svg, TextShaper shaper) sync* {
           final text = label is SvgText
               ? label
               : SvgText(shaper, child, view.size);
-          for (final span in text.spans(next)) {
-            if (span.rect.isFinite && span.rect.overlaps(clip))
-              yield (child, span);
+          for (final span in text.spans(next, clip)) {
+            yield (child, span);
           }
       }
     }

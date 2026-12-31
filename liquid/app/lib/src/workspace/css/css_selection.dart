@@ -33,7 +33,6 @@ final class CssSelection(final CssInput input) {
   Offset _point = .zero;
   Duration? _last;
   Box? _origin;
-  Box? _moving;
 
   bool _allowed(Box host, {bool start = false}) {
     String? choice;
@@ -91,8 +90,13 @@ final class CssSelection(final CssInput input) {
           input.scene.measure.shaper,
         )) {
           if (!_allowed(span.owner) ||
-              seenArea(box, reach: true, part: span.rect).deflate(0.5).isEmpty)
+              seenArea(
+                box,
+                reach: true,
+                part: span.rect,
+              ).deflate(0.5).isEmpty) {
             continue;
+          }
           if (!_labels.containsKey(label) && text.length > before) gap = '\n';
           (_labels[label] ??= (svg: box, spans: {})).spans[span.index] = span;
           add(label, span.index, span.text);
@@ -199,11 +203,14 @@ final class CssSelection(final CssInput input) {
     for (final MapEntry(key: box, value: starts) in _starts.entries) {
       for (final MapEntry(key: index, value: start) in starts.entries) {
         final label = _labels[box];
-        final length =
-            label?.spans[index]?.text.length ?? box.pieces![index].text.length;
+        final span = label?.spans[index];
+        final length = span?.text.length ?? box.pieces![index].text.length;
+        final shift = span?.from ?? 0;
         final from = (_range.start - start).clamp(0, length);
         final to = (_range.end - start).clamp(0, length);
-        final next = from < to ? TextRange(start: from, end: to) : null;
+        final next = from < to
+            ? TextRange(start: shift + from, end: shift + to)
+            : null;
         if (next == box.selection?[index]) continue;
         final chosen = box.selection ??= {};
         next == null ? chosen.remove(index) : chosen[index] = next;
@@ -220,16 +227,19 @@ final class CssSelection(final CssInput input) {
     _text = '';
   }
 
+  void _cancelFrame() {
+    if (_frame case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+    }
+    _frame = null;
+  }
+
   void stop() {
     _hold?.cancel();
     _pointer = null;
     _origin = null;
-    if (_frame case final id?)
-      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
-    _frame = null;
+    _cancelFrame();
     _last = null;
-    if (_moving case final box?) input.scrolls.rested(box);
-    _moving = null;
   }
 
   void clear() {
@@ -240,7 +250,8 @@ final class CssSelection(final CssInput input) {
   }
 
   void renew() {
-    if (_dragged) stop();
+    if (_frame != null) stop();
+    if (_origin case final box?) _origin = input.now(box);
     if (_text.isEmpty) return;
     if (!input.scene.relayout) return _renew();
     SchedulerBinding.instance.addPostFrameCallback((_) => _renew());
@@ -339,15 +350,13 @@ final class CssSelection(final CssInput input) {
     if (origin == null || scene.relayout) return stop();
     final page = input.scrolls.page;
     final scale = scene.scale;
-    Offset point() =>
-        _point.translate(0, ((page?.pixels ?? 0) - _pageStart) * scale);
-    final at = point();
+    final at = _point.translate(0, ((page?.pixels ?? 0) - _pageStart) * scale);
     final window = scene.root!.window!;
     final view = Rect.fromLTWH(0, window.from, scene.whole.width, window.view);
     final seconds = time == null || _last == null
         ? 0.0
         : ((time - _last!).inMicroseconds / 1e6).clamp(0.0, 0.05);
-    _last = time;
+    _last = time ?? _last;
     double speed(double x, double low, double high) =>
         ((x - x.clamp(low, high)) * 20).clamp(-1200 * scale, 1200 * scale);
     void follow(Offset end) {
@@ -359,17 +368,15 @@ final class CssSelection(final CssInput input) {
       final style = box.style;
       if (!style.scrollsX && !style.scrollsY) continue;
       final port = seenArea(box, reach: false, part: box.inner).intersect(view);
-      if (port.isEmpty) continue;
+      if (port.deflate(0.5).isEmpty) continue;
       final velocity = Offset(
         style.scrollsX ? speed(at.dx, port.left, port.right) : 0,
         style.scrollsY ? speed(at.dy, port.top, port.bottom) : 0,
       );
       if (box.bounded(box.scroll + velocity) == box.scroll) continue;
-      if (_moving != box) {
-        if (_moving case final old?) input.scrolls.rested(old);
-        _moving = box;
+      if (seconds > 0) {
+        input.scrolls.by(box, velocity * seconds, snap: false);
       }
-      if (seconds > 0) input.scrolls.by(box, velocity * seconds);
       return follow(
         Offset(
           at.dx.clamp(port.left, port.right - 0.01),
@@ -404,7 +411,8 @@ final class CssSelection(final CssInput input) {
       if (_dragged) _reach(event.localPosition);
     } else if (_dragged || far) {
       _point = event.localPosition;
-      if (_frame == null) _extend();
+      _cancelFrame();
+      _extend();
     }
     return _dragged;
   }

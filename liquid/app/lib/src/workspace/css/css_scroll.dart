@@ -48,10 +48,12 @@ final class CssScroll(
     return null;
   }
 
-  void by(Box box, Offset by) {
+  void by(Box box, Offset by, {bool snap = true}) {
     _gliding.remove(box.token)?.dispose();
     _settling.remove(box.token)?.cancel();
-    if (box.style.snaps != null) _loose.add(box.token);
+    if (box.style.snaps != null) {
+      snap ? _loose.add(box.token) : _loose.remove(box.token);
+    }
     _shift(box, by);
   }
 
