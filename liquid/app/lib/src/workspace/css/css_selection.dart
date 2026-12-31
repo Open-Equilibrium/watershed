@@ -26,13 +26,14 @@ final class CssSelection(final CssInput input) {
   Timer? _hold;
   bool _dragged = false;
 
-  bool _allowed(Box host) {
+  bool _allowed(Box host, {bool start = false}) {
     String? choice;
     for (final box in host.chain) {
       final own = box.style.str('user-select', 'auto');
       if (choice == null && own != 'auto') choice = own;
       if (choice == 'none' ||
-          box.acts ||
+          box.acts && box.tag != 'button' ||
+          start && (box.links || box.tag == 'button' && choice != 'text') ||
           box.isPart ||
           box.tag == markerTag ||
           undrawn(box) ||
@@ -65,7 +66,7 @@ final class CssSelection(final CssInput input) {
     final text = StringBuffer();
     var gap = '';
     void visit(Box box) {
-      if (box.gone || box.acts || undrawn(box)) return;
+      if (box.gone || box.acts && box.tag != 'button' || undrawn(box)) return;
       final before = text.length;
       if (!box.isText) {
         box.children.forEach(visit);
@@ -214,8 +215,9 @@ final class CssSelection(final CssInput input) {
     final further = focus.hasFocus && HardwareKeyboard.instance.isShiftPressed;
     if (!further) clear();
     if (hit == null ||
-        !_allowed(hit) ||
-        hit.chain.any((box) => box.links || box.tag == 'label') ||
+        !_allowed(hit, start: !further) ||
+        event.kind == .touch &&
+            hit.chain.any((box) => box.tag == 'label' || box.tag == 'button') ||
         const [
           'onPointerDown',
           'onPointerMove',

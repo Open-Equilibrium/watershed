@@ -72,6 +72,7 @@ final class CssInput({
   var _boxes = <Object, Box>{};
   var _hovered = <Box>[];
   Box? _pressed;
+  Offset? _clickFrom;
   Box? _captured;
   Box? _focused;
   Box? _picked;
@@ -283,6 +284,7 @@ final class CssInput({
     }
     _keyboard = false;
     _pressed = hit;
+    _clickFrom = event.localPosition;
     _captured = event.kind == .mouse ? null : hit;
     final target = _chain(hit).where(focusable).firstOrNull;
     final touched = event.kind != .mouse;
@@ -340,6 +342,12 @@ final class CssInput({
 
   void move(PointerEvent event) {
     if (touch.pans(event)) return touch.pan(event);
+    if (_clickFrom case final start?
+        when owns(event) &&
+            event.kind == .mouse &&
+            (event.localPosition - start).distance > kTouchSlop) {
+      _clickFrom = null;
+    }
     if (inner.move(event) || selection.move(event)) return;
     if (event.kind != .touch) hover(event);
     _moves(event);
@@ -401,7 +409,7 @@ final class CssInput({
     final twice =
         now.difference(before) < kDoubleTapTimeout &&
         (place - at).distance < kDoubleTapSlop * scene.scale;
-    if (selection.up(event, twice: twice)) {
+    if (selection.up(event, twice: twice) || _clickFrom == null) {
       _clicked = (DateTime(0), at);
       return;
     }

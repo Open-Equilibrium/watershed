@@ -60,6 +60,32 @@ void main() {
     return all.isEmpty ? null : all.single;
   }
 
+  testWidgets(
+    'drag across controls without activating them',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<label className="a">First</label>'
+            '<button className="b" onClick={() => say("pressed")}>Button</button>'
+            '<a className="link" href="#end">Link</a>'
+            '<div className="row" onClick={() => say("row")}>Second</div>'
+            '<div className="s">{said}</div>',
+        'label,button,a { display:block; font:inherit; padding:0; border:0 }',
+      );
+      for (final name in ['b', 'link', 'row']) {
+        await (await app.drag(app.at(name, 1), app.at(name, 31))).up();
+        await app.lead(.keyC);
+        expect((copied(), app.text('s')), (name == 'row' ? 'Sec' : null, ''));
+      }
+      await (await app.drag(app.at('a', 1), app.at('row', 65))).up();
+      await app.lead(.keyC);
+      expect(copied(), 'First\nButton\nLink\nSecond');
+      await app.press('b');
+      expect(app.text('s'), 'pressed');
+    },
+  );
+
   testWidgets('read and copy fractions', variant: desktops, (tester) async {
     final app = await open(
       tester,
@@ -153,7 +179,7 @@ void main() {
       await app.lead(.keyA);
       expect(copied(), isNull);
       await app.lead(.keyC);
-      expect(copied(), 'Seen\nYes\nx\na\t\tb\nc\n1\n2\n3');
+      expect(copied(), 'Seen\nYes\nx\nGo\na\t\tb\nc\n1\n2\n3');
     },
   );
 
