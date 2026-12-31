@@ -221,8 +221,11 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
       G_CALLBACK(+[](WebKitWebView*, WebKitLoadEvent, const char*, GError* error, Page* p) -> gboolean {
         if (!p->window && !g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) &&
             !g_error_matches(error, WEBKIT_POLICY_ERROR,
-                             WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
-          p->web.tell({p->id, "gone", "", error->message}, {});
+                             WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
+          bool offline = error->domain == G_RESOLVER_ERROR || error->domain == G_IO_ERROR ||
+                         error->domain == WEBKIT_NETWORK_ERROR;
+          p->web.tell({p->id, offline ? "offline" : "gone", "", error->message}, {});
+        }
         return TRUE;
       }),
       this);

@@ -12,6 +12,16 @@ use crate::api;
 use crate::remote::{Host, connection_lost};
 
 #[tokio::test]
+async fn refused_remote_is_a_lost_connection_not_a_local_installation_problem() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let error = Host::connect_to(&url, "", "test").await.err().unwrap();
+    assert!(connection_lost(&error));
+    assert!(!error.contains("meta service install"));
+}
+
+#[tokio::test]
 async fn a_stream_distinguishes_failures_from_clean_completion() {
     for (count, last, reason) in [
         (1, Some(json!({"end":null})), ""),

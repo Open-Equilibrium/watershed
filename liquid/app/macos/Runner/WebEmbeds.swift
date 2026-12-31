@@ -408,7 +408,11 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
     let error = error as NSError
     if leftToOthers.contains(error.code) { return }
     if let popup { return popup.subtitle = error.localizedDescription }
-    owner?.tell("gone", self, ["why": error.localizedDescription])
+    let offline = error.domain == NSURLErrorDomain && [
+      NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost,
+      NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed, NSURLErrorNotConnectedToInternet,
+    ].contains(error.code)
+    owner?.tell(offline ? "offline" : "gone", self, ["why": error.localizedDescription])
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

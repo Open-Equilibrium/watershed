@@ -429,6 +429,10 @@ extension ThreadActions on ThreadSession {
     return _left;
   }
 
+  void _mustAnswer() {
+    if (viewHost == null) throw _state._unanswered(address);
+  }
+
   HostBackend hostToStart(String? address) =>
       _state.liveHost(address, environment, ' Choose the project again.');
 
@@ -535,6 +539,7 @@ extension ThreadActions on ThreadSession {
       if (!draft) {
         final session = _session;
         if (session == null) return false;
+        _mustAnswer();
         if (!await _canContinue(session)) return false;
         final mention = _state.agents.isMention(this, text);
         if (mention &&
@@ -561,6 +566,7 @@ extension ThreadActions on ThreadSession {
           if (!await change || _left) return false;
         }
         if (!await tools.settled() || _left) return false;
+        _mustAnswer();
         final before = turns.value.fold<int>(
           0,
           (n, turn) => max(n, turn.number),

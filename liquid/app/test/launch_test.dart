@@ -241,6 +241,71 @@ void main() {
       },
     );
 
+    testWidgets('reconnect while opening keeps the thread on the new host', (
+      tester,
+    ) async {
+      final first = FakeAgentHost()..hold = Completer();
+      final next = FakeAgentHost();
+      final answers = <String?, Object>{null: first};
+      final (:launch, :links) = windowFor(environment, answers: answers);
+      final state = launch.state;
+      await links.connect(null);
+      final opening = state.openThread('one', root: first.root);
+      state.failHost(null, 'offline');
+      answers[null] = next;
+      links.networkChanged();
+      await tester.pump();
+      first.hold!.complete();
+      await opening;
+      await tester.pump();
+      expect(state.thread.session, same(next.session));
+    });
+
+    testWidgets('a send stays with the thread while its host reconnects', (
+      tester,
+    ) async {
+      final first = FakeAgentHost();
+      final next = FakeAgentHost();
+      final answers = <String?, Object>{null: first};
+      final (:launch, :links) = windowFor(environment, answers: answers);
+      final state = launch.state;
+      await links.connect(null);
+      await state.openThread('one', root: first.root);
+      state.failHost(null, 'offline');
+      first.closed = false;
+      final sent = await state.thread.send('hello');
+      final told = state.notice.value?.text;
+      answers[null] = next;
+      links.networkChanged();
+      await tester.pump();
+      expect(sent, isFalse);
+      expect(told, 'Could not send the message: offline');
+      expect(first.session.calls, isNot(contains('send hello')));
+      expect(await state.thread.send('hello'), isTrue);
+      expect(
+        next.session.calls.where((call) => call == 'send hello'),
+        hasLength(1),
+      );
+    });
+
+    testWidgets('another host at the address is told once', (tester) async {
+      final answers = <String?, Object>{null: FakeAgentHost()};
+      final (:launch, :links) = windowFor(environment, answers: answers);
+      final state = launch.state;
+      await links.connect(null);
+      await state.openThread('one', root: FakeAgentHost().root);
+      for (var lost = 0; lost < 3; lost++) {
+        state.failHost(null, 'offline');
+        answers[null] = FakeAgentHost()..environment = 'env-new';
+        links.networkChanged();
+        await tester.pump();
+      }
+      expect(
+        state.notices.value.where((told) => told.text.contains('Another')),
+        hasLength(1),
+      );
+    });
+
     testWidgets('a changed network connects the lost hosts at once', (
       tester,
     ) async {

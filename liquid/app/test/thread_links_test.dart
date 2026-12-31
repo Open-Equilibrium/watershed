@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart' show Dialog, TextField, showDialog;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart' show noticeFade;
@@ -107,6 +108,27 @@ void main() {
 
     await ask(tester, linkTo(bench.host.environment, 'gone'));
     expect(bench.state.notice.value!.text, contains('not on its agent host'));
+  });
+
+  testWidgets('a link leaves an open dialog and its field alone', (
+    tester,
+  ) async {
+    final bench = await show(tester);
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    unawaited(
+      showDialog<void>(
+        context: tester.element(find.byType(TabStrip)),
+        builder: (_) => Dialog(child: TextField(focusNode: field)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    field.requestFocus();
+    await tester.pump();
+    await ask(tester, linkTo(bench.host.environment, 'two'));
+    expect(bench.state.thread.key.thread, 'two');
+    expectOne(find.byType(Dialog));
+    expect(field.hasFocus, isTrue);
   });
 
   testWidgets('a link to a message shows that message', (tester) async {

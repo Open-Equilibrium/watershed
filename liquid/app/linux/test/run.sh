@@ -5,6 +5,9 @@ trap 'rm -rf "$home"' EXIT
 g++ -std=c++17 -Wall -Werror test/clipboard.cc runner/clipboard.cc runner/image_fit.cc \
   -o "$home/clipboard" $(pkg-config --cflags --libs gtk+-3.0)
 timeout 30s xvfb-run -a dbus-run-session "$home/clipboard"
+g++ -std=c++17 -Wall -Werror -DAPPLICATION_ID='"org.openequilibrium.liquid"' test/notifications.cc \
+  -o "$home/notifications" $(pkg-config --cflags --libs gio-2.0)
+timeout 10s dbus-run-session "$home/notifications"
 exe="$home/web-test"
 g++ -std=c++17 -Wall -Werror test/web.cc runner/web.cc -o "$exe" $(pkg-config --cflags --libs webkit2gtk-4.1)
 if [ "${GITHUB_ACTIONS:-}" = true ] && [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then

@@ -401,7 +401,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         onOpen: (listed) {
           final stays = state.isOpenThread(listed) && _threadShows();
           _tabs.aside(() => _openThread(listed));
-          if (!stays) _focus.requestFocus();
+          if (!stays && _onTop) _focus.requestFocus();
         },
       );
       listen(state.current, _closeOtherFind);

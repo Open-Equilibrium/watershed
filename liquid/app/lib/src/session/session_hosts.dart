@@ -393,11 +393,11 @@ extension SessionHosts on SessionState {
     }
     _checkoutIfIdle(address);
     final current = thread;
-    if (current.session != null && address == current.address) {
+    if (!current.draft && current.host != null && address == current.address) {
       if (environment == current.key.environment) {
         final ThreadSession(:key, :root) = current;
         unawaited(_load(_select(key, host, address: address, root: root)));
-      } else {
+      } else if (!current.openFailed.value) {
         current._end('Another agent host answers at this address now.');
       }
     }

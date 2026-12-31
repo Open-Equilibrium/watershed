@@ -2,7 +2,8 @@
 Type=Application
 Name=Liquid
 Comment=Pages, Tables and Chat with agents
-Exec=/opt/liquid/liquid
+Exec=/opt/liquid/liquid %u
+MimeType=x-scheme-handler/liquid;
 Icon=org.openequilibrium.liquid
 Categories=Office;
 StartupWMClass=org.openequilibrium.liquid

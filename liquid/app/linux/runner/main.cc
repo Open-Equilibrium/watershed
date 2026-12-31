@@ -8,6 +8,8 @@
 
 GtkWidget* web_areas(FlView* view);
 void install_clipboard(FlView* view);
+void desktop_notifications(GtkWindow* window, FlMethodChannel* channel);
+void desktop_network(GtkWindow* window, FlMethodChannel* channel);
 
 static void answer_shown_file(GObject* bus, GAsyncResult* result, gpointer data) {
   g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
@@ -162,6 +164,31 @@ static int draw_hidden(char** args) {
   return 0;
 }
 
+static void listen_links(FlMethodChannel* channel, FlMethodCall* call, gpointer) {
+  if (g_strcmp0(fl_method_call_get_name(call), "listen") != 0)
+    return (void)fl_method_call_respond_not_implemented(call, nullptr);
+  g_object_set_data(G_OBJECT(channel), "ready", GINT_TO_POINTER(1));
+  g_autoptr(FlValue) waiting = static_cast<FlValue*>(g_object_steal_data(G_OBJECT(channel), "waiting"));
+  fl_method_call_respond_success(call, waiting, nullptr);
+}
+
+static int launch(GApplication* app, GApplicationCommandLine* command, gpointer) {
+  g_application_activate(app);
+  g_auto(GStrv) args = g_application_command_line_get_arguments(command, nullptr);
+  if (!args[1] || g_ascii_strncasecmp(args[1], "liquid:", 7) != 0) return 0;
+  auto window = gtk_application_get_active_window(GTK_APPLICATION(app));
+  auto links = FL_METHOD_CHANNEL(g_object_get_data(G_OBJECT(window), "links"));
+  auto raw = args[1];
+  g_autoptr(FlValue) link =
+      fl_value_new_string(strlen(raw) <= 1024 && g_utf8_validate(raw, -1, nullptr) ? raw : "");
+  if (g_object_get_data(G_OBJECT(links), "ready"))
+    fl_method_channel_invoke_method(links, "open", link, nullptr, nullptr, nullptr);
+  else
+    g_object_set_data_full(G_OBJECT(links), "waiting", fl_value_ref(link),
+                           reinterpret_cast<GDestroyNotify>(fl_value_unref));
+  return 0;
+}
+
 static void open_window(GApplication* application, gpointer) {
   if (GtkWindow* shown = gtk_application_get_active_window(GTK_APPLICATION(application))) {
     return gtk_window_present(shown);
@@ -181,12 +208,19 @@ static void open_window(GApplication* application, gpointer) {
   install_clipboard(view);
 
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
-  FlMethodChannel* channel =
-      fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
-                            "liquid/window", FL_METHOD_CODEC(codec));
+  auto make = [&](const char* name) {
+    return fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)), name,
+                                 FL_METHOD_CODEC(codec));
+  };
+  auto channel = make("liquid/window");
   fl_method_channel_set_method_call_handler(channel, answer_window_call, window, nullptr);
   g_object_set_data_full(G_OBJECT(window), "liquid-window", channel, g_object_unref);
 
+  desktop_notifications(GTK_WINDOW(window), make("liquid/notifications"));
+  desktop_network(GTK_WINDOW(window), make("liquid/network"));
+  auto links = make("liquid/links");
+  fl_method_channel_set_method_call_handler(links, listen_links, nullptr, nullptr);
+  g_object_set_data_full(G_OBJECT(window), "links", links, g_object_unref);
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -198,10 +232,11 @@ int main(int argc, char** argv) {
     g_warning("%s could not be closed to other accounts", kept);
   }
   g_autoptr(GtkApplication) application =
-      gtk_application_new(APPLICATION_ID, static_cast<GApplicationFlags>(0));
+      gtk_application_new(APPLICATION_ID, G_APPLICATION_HANDLES_COMMAND_LINE);
   g_type_class_ref(GTK_TYPE_IM_CONTEXT);
   g_signal_add_emission_hook(g_signal_lookup("preedit-changed", GTK_TYPE_IM_CONTEXT), 0,
                              before_preedit, nullptr, nullptr);
+  g_signal_connect(application, "command-line", G_CALLBACK(launch), nullptr);
   g_signal_connect(application, "activate", G_CALLBACK(open_window), nullptr);
   return g_application_run(G_APPLICATION(application), argc, argv);
 }

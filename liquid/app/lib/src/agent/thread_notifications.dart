@@ -78,7 +78,7 @@ class ThreadNotifications(
     _unwatch(rows.keys.toSet());
     _withdraw([
       for (final thread in _shown.keys)
-        if (!rows.containsKey(thread.environment)) thread,
+        if (rows[thread.environment]?[thread.thread] == null) thread,
     ]);
     for (final MapEntry(key: environment, value: threads) in rows.entries) {
       final gate = _gates[environment] ??= NotificationGate(
@@ -92,10 +92,19 @@ class ThreadNotifications(
       gate.retain(threads.keys.toSet());
       for (final MapEntry(key: id, value: rows) in threads.entries) {
         final thread = _answering(rows).thread;
-        _seen((environment: environment, thread: id), thread);
+        final target = (environment: environment, thread: id);
+        final observed = _observation(thread);
+        final answered = gate.awaitingInput(id) && observed.attention == null;
+        final before = _shown[target];
+        if (answered || thread.archived) {
+          _closeNotices((notified) => notified == target);
+          _withdraw([target]);
+        } else if (before != null && (thread.visitedMs ?? 0) > before) {
+          _withdraw([target]);
+        }
         gate.observe(
           id,
-          _observation(thread),
+          observed,
           archived: thread.archived,
           silenced:
               thread.signals.quiet || !rows.any(_inScope) || _snoozed(thread),
@@ -228,13 +237,6 @@ class ThreadNotifications(
   void _openNotified(NotifiedThread thread) {
     _withdraw([thread]);
     _open(thread);
-  }
-
-  void _seen(NotifiedThread notified, BridgeThreadSummary thread) {
-    final before = _shown[notified];
-    if (before != null && (thread.visitedMs ?? 0) > before) {
-      _withdraw([notified]);
-    }
   }
 
   void _withdraw(List<NotifiedThread> threads) {

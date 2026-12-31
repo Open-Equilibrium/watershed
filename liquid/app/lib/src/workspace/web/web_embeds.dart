@@ -57,6 +57,25 @@ class WebEmbed(
 class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
   static final _running = <int, (WebEmbeds, WebEmbed)>{};
   static var _last = 0;
+  static final _offline = <WebEmbed, WebEmbeds>{};
+
+  static void networkChanged() {
+    for (final entry in _offline.entries.toList()) {
+      unawaited(entry.value._retry(entry.key));
+    }
+  }
+
+  Future<void> _retry(WebEmbed embed) async {
+    final block = await _standsIn(embed).onError((_, _) => null);
+    if (!_offline.containsKey(embed) || _running.length >= _most) return;
+    if (block == null) return close(embed);
+    await load(embed);
+  }
+
+  void _offlineAt(WebEmbed embed, String note) {
+    unawaited(end(embed, note));
+    _offline[embed] = this;
+  }
 
   final _places = <(String, String), WebEmbed>{};
   final full = ValueNotifier<WebEmbed?>(null);
@@ -122,6 +141,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
 
   Future<void> load(WebEmbed embed) async {
     if (embed.id != null) return;
+    _offline.remove(embed);
     final asked = embed.asks;
     final over = math.max(0, _running.length - _most + 1);
     for (final (embeds, first) in [..._running.values.take(over)]) {
@@ -214,6 +234,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
   }
 
   Future<void> end(WebEmbed embed, [String? note]) async {
+    _offline.remove(embed);
     embed._place?.dispose();
     embed._place = null;
     final id = embed.id;
@@ -239,7 +260,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     final ended = {
       from,
       for (final embed in _places.values)
-        if (embed.id != null) embed,
+        if (embed.id != null || _offline.containsKey(embed)) embed,
     };
     var note = 'Cookies and all other website data are cleared.';
     try {
@@ -319,7 +340,9 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
             ..note = '“${said['file']}” is not saved here.'
             ..elsewhere = '$url';
         });
-      case 'gone':
+      case 'offline' when embed.at == null:
+        embeds._offlineAt(embed, said['why'] as String);
+      case 'gone' || 'offline':
         final (over, note) = switch (said['why']) {
           'crash' => (true, 'The web page stopped working.'),
           'memory' => (true, 'Closed, because it used too much memory.'),
@@ -387,8 +410,12 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
           ..elsewhere = '$url';
       });
     } else {
-      embed.refused = reach != null;
-      unawaited(end(embed, note));
+      if (reach == null) {
+        _offlineAt(embed, note);
+      } else {
+        embed.refused = true;
+        unawaited(end(embed, note));
+      }
     }
     return false;
   }
