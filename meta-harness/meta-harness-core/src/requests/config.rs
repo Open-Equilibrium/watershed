@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::config::{
     ApplyReport, Blocks, Change, Choices, Current, Follows, HostSets, LogEntry, McpServer,
-    Proposal, ServerTools, Sets, SyntaxCheck, ToolChoice, ValueKind, Versions,
+    Proposal, Sets, SyntaxCheck, ValueKind, Versions,
 };
 use crate::event::Secret;
 use crate::requests::Begins::{self, *};
@@ -33,10 +33,5 @@ requests! {
         [Nothing] SetVersionCheck(on: bool) => set_version_check -> ();
         [Nothing] FixVersion(server: McpServer) => fix_version -> McpServer;
         [Nothing] SetThreads => set_threads -> BTreeMap<String, u64>;
-        [Nothing] ToolChoice { server: String, thread: String } => tool_choice -> Option<ToolChoice>;
-        [Nothing] SawTools { server: String, given: String, tools: ServerTools }
-            => saw_tools -> ();
-        [Nothing] LookUpTools(server: String) => look_up_tools -> ServerTools;
-        [Nothing] ServerTools => server_tools -> BTreeMap<String, ServerTools>;
     }
 }

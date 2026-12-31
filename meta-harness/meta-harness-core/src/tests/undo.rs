@@ -100,7 +100,7 @@ async fn a_successful_migration_must_leave_the_pinned_database_before_preparatio
         let config = ServiceConfig {
             home: home.to_path_buf(),
             t3,
-            relay: Default::default(),
+            meta: Default::default(),
             liq: Default::default(),
             acp_agents: vec![],
         };
@@ -144,7 +144,7 @@ async fn an_interrupted_first_start_is_resumed_only_by_the_same_pin() {
         let config = ServiceConfig {
             home: data.clone(),
             t3: t3.clone(),
-            relay: Default::default(),
+            meta: Default::default(),
             liq: Default::default(),
             acp_agents: vec![],
         };
@@ -208,7 +208,7 @@ async fn a_trial_refuses_incompatible_meta_before_t3_opens_its_database() {
     let config = ServiceConfig {
         home: home.to_path_buf(),
         t3,
-        relay: Default::default(),
+        meta: Default::default(),
         liq: Default::default(),
         acp_agents: vec![],
     };

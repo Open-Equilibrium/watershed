@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/set_rules.dart';
-import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/backend.dart';
@@ -66,7 +64,6 @@ void main() {
       name: 'Night shift',
       skills: [],
       servers: [],
-      tools: [],
     );
     final state = await showThread(tester, SetsHost(), open: null);
     await state.addHost(
@@ -268,7 +265,6 @@ void main() {
           name: 'Recruiting',
           skills: [],
           servers: [],
-          tools: [],
         ),
       ],
     );
@@ -383,29 +379,5 @@ void main() {
     await key(tester, .enter);
     expectOne(inPicker('Everyday'));
     semantics.dispose();
-  });
-
-  test('every server a set limits is named for an agent that may miss '
-      'it', () {
-    BridgeToolChoice reading(String server) =>
-        BridgeToolChoice(server: server, mode: .readOnly, tools: const []);
-    final limited = BridgeHostSet(
-      id: 'set-hiring',
-      name: 'Hiring',
-      skills: const [],
-      servers: const ['github', 'mail'],
-      tools: [reading('mail'), reading('github')],
-    );
-    const agent = BridgeProvider(
-      instance: 'cursor',
-      driver: 'cursor',
-      name: 'Agent',
-      available: true,
-      models: [],
-    );
-    expect(
-      providerNote([agent], 'cursor', hostSetsOf(sets: [limited])),
-      contains('github, mail are off here'),
-    );
   });
 }

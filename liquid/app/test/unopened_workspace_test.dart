@@ -132,7 +132,12 @@ void main() {
     final workspaces = await show(tester);
 
     expectOne(find.text(title));
-    expectOne(find.textContaining('It comes from an older version of Liquid'));
+    expectOne(
+      find.textContaining(
+        'This Workspace comes from an older version of Liquid',
+      ),
+    );
+    expectOne(find.textContaining(folder));
     expectOne(find.text(kept));
     expectNone(find.text('Try again'));
 

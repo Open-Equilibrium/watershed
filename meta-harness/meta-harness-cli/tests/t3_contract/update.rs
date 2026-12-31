@@ -240,7 +240,7 @@ async fn a_person_updates_from_a_signed_release_and_goes_back() {
     for args in [&["update"][..], &["update", "1.1.0"], &["update", "back"]] {
         let mut command = host.command("1.0.0_1", args).unwrap();
         command
-            .env(meta_harness_core::relay::THREAD, "t")
+            .env(meta_harness_core::T3_THREAD, "t")
             .stdin(Stdio::piped());
         let (done, said) = host.told(&mut command, "yes\n").await;
         assert!(!done && said.contains("inside an agent"), "{said}");

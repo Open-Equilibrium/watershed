@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/entry_switch.dart';
-import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -168,33 +167,5 @@ void main() {
     await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
     expectNone(_dialog);
-  });
-
-  testWidgets('a server whose tools the set limits says so', (tester) async {
-    const limited = BridgeHostSet(
-      id: 'set-hiring',
-      name: 'Hiring',
-      skills: [],
-      servers: ['github', 'playwright'],
-      tools: [
-        BridgeToolChoice(server: 'github', mode: .readOnly, tools: []),
-        BridgeToolChoice(
-          server: 'playwright',
-          mode: .selected,
-          tools: [
-            BridgeToolSwitch(name: 'click', enabled: true),
-            BridgeToolSwitch(name: 'open', enabled: false),
-          ],
-        ),
-      ],
-    );
-    final host = SetsHost(sets: hostSetsOf(sets: const [limited]));
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    await _adjust(tester);
-    expectOne(find.text('read only'));
-    expectOne(find.text('1 of 2 tools'));
-    await tap(tester, toolSwitch('github'));
-    expectNone(find.text('read only'));
-    expectOne(find.text('Off here'));
   });
 }

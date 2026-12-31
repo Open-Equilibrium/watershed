@@ -10,8 +10,8 @@ use crate::{
     HostSettingsPatch, InstanceChange, IssueEdit, IssueQuery, IssueRef, IssueScope, ItemId,
     McpServer, Media, ModelChoice, NewAgent, NewLimitSource, NewRoutine, NewTask, Outgoing,
     Permissions, ProjectSettingsPatch, PullRequestAction, PullRequestEdit, PullRequestQuery, Reach,
-    RequestId, ReviewVerdict, Secret, ServerTools, SetChoice, SignInCode, TaskChange, ThreadChange,
-    ToolChanges, UsageAnswer, UsagePeriod, UsageRead, ValueKind,
+    RequestId, ReviewVerdict, Secret, SetChoice, SignInCode, TaskChange, ThreadChange, ToolChanges,
+    UsageAnswer, UsagePeriod, UsageRead, ValueKind,
 };
 
 pub trait Field {
@@ -218,4 +218,4 @@ borrowed!(
     UsagePeriod
 );
 
-taken!(BTreeMap<String, bool>, Blocks, CarriedTools, Choices, ContentQuery, Follows, InstanceChange, McpServer, Media, NewAgent, NewRoutine, NewTask, Outgoing, Secret, ServerTools, SetChoice, SignInCode, TaskChange, ToolChanges, Value);
+taken!(BTreeMap<String, bool>, Blocks, CarriedTools, Choices, ContentQuery, Follows, InstanceChange, McpServer, Media, NewAgent, NewRoutine, NewTask, Outgoing, Secret, SetChoice, SignInCode, TaskChange, ToolChanges, Value);

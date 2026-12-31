@@ -207,14 +207,6 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
 
   @override
-  Future<List<BridgeServerTools>> capabilitiesServerTools() =>
-      _host.capabilitiesServerTools();
-
-  @override
-  Future<BridgeServerTools> capabilitiesLookUpTools(String server) =>
-      _host.capabilitiesLookUpTools(server: server);
-
-  @override
   Future<void> capabilitiesSetVersionCheck(bool enabled) =>
       _host.capabilitiesSetVersionCheck(enabled: enabled);
 

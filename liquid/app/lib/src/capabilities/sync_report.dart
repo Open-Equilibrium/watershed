@@ -287,10 +287,6 @@ String setsText(BridgeHostSets? sets) => [
     (set.id, set.name),
     set.skills,
     set.servers,
-    for (final choice in set.tools) ...[
-      (choice.server, choice.mode),
-      for (final tool in choice.tools) (tool.name, tool.enabled),
-    ],
   ],
 ].toString();
 

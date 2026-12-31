@@ -96,15 +96,7 @@ void main() {
   testWidgets('a host whose sets would be lost waits for the person, and the '
       'foot leads to where it asks', (tester) async {
     links.hosts[laptop]!.sets = const BridgeHostSets(
-      sets: [
-        BridgeHostSet(
-          id: 's1',
-          name: 'Hiring',
-          skills: [],
-          servers: [],
-          tools: [],
-        ),
-      ],
+      sets: [BridgeHostSet(id: 's1', name: 'Hiring', skills: [], servers: [])],
       skills: [],
       servers: [],
       liquidSkills: [],

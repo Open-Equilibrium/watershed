@@ -406,7 +406,7 @@ pub unsafe extern "C" fn liquid_test_open(
         Err(error) => {
             locked(&WORKSPACES).pending.remove(&port);
             let mut told = SseSerializer::new();
-            BridgeUnopened::from(error).sse_encode(&mut told);
+            BridgeUnopened::at(folder, error).sse_encode(&mut told);
             keep_for(port, told.cursor.into_inner());
             0
         }

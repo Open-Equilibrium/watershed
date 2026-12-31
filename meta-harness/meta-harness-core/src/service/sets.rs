@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, OwnedMutexGuard, oneshot};
 use tokio::time::Instant;
 
-use super::{Shared, agents, carry, carry::LAST_RETRY, liquid, to, tools};
+use super::{Shared, agents, carry, liquid, to};
 use crate::device_threads::{Pairing, Starting};
 use crate::host::{HostThread, workflows};
 use crate::instruction_sources::{self, Found};
@@ -30,7 +30,6 @@ const ANSWERS: &str = "The turn that asked this question has ended, so an answer
                        Dismiss the question or stop the thread, then send your answer as a \
                        message.";
 const OTHERS: &str = "Something else changes the thread's tools in T3.";
-const SLOW_MAKER: &str = "T3 did not answer in time.";
 const SLOW: &str = "T3 did not take the thread's tools in time.";
 const MOVED: &str = "The tools of this agent host changed just now. Try again.";
 
@@ -367,7 +366,7 @@ impl ThreadSets {
         thread: &str,
         need: Need,
     ) -> Result<(), String> {
-        let (mut own, mut asked) = (None, false);
+        let mut own = None;
         let (mut pushed, mut refused) = (None, None);
         loop {
             let wanted = {
@@ -378,9 +377,8 @@ impl ThreadSets {
             let Some(wanted) = wanted else {
                 return Ok(());
             };
-            let asks = wanted.asks && !asked;
             let pushes = wanted.loses || need == Need::Exactly && !wanted.held;
-            if !asks && !pushes {
+            if !pushes {
                 return Ok(());
             }
             if let Some(refusal) = refused {
@@ -389,9 +387,6 @@ impl ThreadSets {
             if own.is_none() {
                 let alone = tokio::time::timeout(self.answer, self.alone_with(thread));
                 own = Some(alone.await.map_err(|_| format!("{OWED} {SLOW}"))?);
-            } else if asks {
-                self.ask(client, store, thread).await;
-                asked = true;
             } else {
                 let again = pushed.as_ref() == Some(&wanted.tools);
                 refused = match self.push(client, store, thread, wanted.tools.clone()).await {
@@ -401,28 +396,6 @@ impl ThreadSets {
                 pushed = Some(wanted.tools);
             }
         }
-    }
-
-    async fn ask(&self, client: &Client, store: &Store, thread: &str) {
-        let asked = tools::inherited(client, store, thread, self.answer);
-        let asked = tokio::time::timeout(self.answer, asked).await;
-        let asked = asked.unwrap_or_else(|_| Err(SLOW_MAKER.to_owned()));
-        if matches!(asked, Ok(Some(_))) {
-            self.changes.fetch_add(1, Ordering::SeqCst);
-        }
-        let mut threads = lock(&self.threads);
-        let Some(row) = threads.rows.get_mut(thread) else {
-            return;
-        };
-        row.ask = match (asked, row.ask) {
-            (Err(error), Some(ask)) => {
-                if ask.pause.is_zero() {
-                    eprintln!("meta: who made thread {thread} is unknown: {error}");
-                }
-                Some(ask.after(self.retry))
-            }
-            _ => None,
-        };
     }
 
     async fn reconcile(&self, client: &Client, store: &Store) -> Result<Option<Instant>, String> {
@@ -455,7 +428,7 @@ impl ThreadSets {
     ) -> Result<Option<Instant>, String> {
         let (mut own, mut pushed) = (None, None);
         loop {
-            let (wanted, ask, retry) = {
+            let (wanted, retry) = {
                 let mut threads = lock(&self.threads);
                 if threads.read != self.changes.load(Ordering::SeqCst) {
                     self.renew(&mut threads, store)?;
@@ -471,20 +444,16 @@ impl ThreadSets {
                 } else if row.retry.is_none() && pushed.as_ref() == Some(&wanted.tools) {
                     row.retry = Some(Instant::now() + self.retry);
                 }
-                let ask = row.ask.filter(|_| wanted.asks).map(|ask| ask.at);
                 let retry = (!wanted.held).then_some(row.retry);
-                (wanted, ask, retry)
+                (wanted, retry)
             };
             let now = Instant::now();
-            let asks = ask.is_some_and(|at| at <= now);
             let pushes = retry.is_some_and(|at| at.is_none_or(|at| at <= now));
-            if !asks && !pushes {
-                return Ok(ask.into_iter().chain(retry.flatten()).min());
+            if !pushes {
+                return Ok(retry.flatten());
             }
             if own.is_none() {
                 own = Some(self.alone_with(thread).await);
-            } else if asks {
-                self.ask(client, store, thread).await;
             } else {
                 pushed = Some(wanted.tools.clone());
                 let refused = self.push(client, store, thread, wanted.tools).await.err();
@@ -511,7 +480,6 @@ struct Wanted {
     tools: ToolChanges,
     held: bool,
     loses: bool,
-    asks: bool,
 }
 
 #[derive(Default)]
@@ -640,41 +608,14 @@ impl Threads {
                 }
             }
         };
-        let limited = tools.limited();
         let unanswered = self.unanswered.get(thread);
         let mut held = std::iter::once(&row.tools).chain(unanswered.into_iter().flatten());
         let sets = self.offered.sets.is_some();
         Some(Wanted {
-            asks: bound.is_none() && limited && row.ask.is_some(),
             loses: held.any(|held| held.may_lose(&tools, sets)),
             held: unanswered.is_none() && row.tools == tools,
             tools,
         })
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Ask {
-    at: Instant,
-    pause: Duration,
-}
-
-impl Default for Ask {
-    fn default() -> Self {
-        Self {
-            at: Instant::now(),
-            pause: Duration::ZERO,
-        }
-    }
-}
-
-impl Ask {
-    fn after(self, retry: Duration) -> Self {
-        let pause = (self.pause * 2).max(retry).min(LAST_RETRY);
-        Self {
-            at: Instant::now() + pause,
-            pause,
-        }
     }
 }
 
@@ -683,7 +624,6 @@ struct Row {
     sequence: u64,
     idle: bool,
     departed: bool,
-    ask: Option<Ask>,
     retry: Option<Instant>,
 }
 
@@ -706,10 +646,6 @@ fn row(thread: &Value, sequence: u64, before: Option<Row>) -> Row {
     let idle = thread["handoff"].is_null() && !crate::thread_state::at_work(thread);
     let before = before.filter(|before| before.tools == tools && before.idle == idle);
     Row {
-        ask: match &before {
-            Some(before) => before.ask,
-            None => Some(Ask::default()),
-        },
         retry: before.and_then(|before| before.retry),
         tools,
         sequence,

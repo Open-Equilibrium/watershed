@@ -64,7 +64,7 @@ impl Server {
                 .current_dir(home)
                 .env(HOME, home)
                 .envs(QUIET_ENV)
-                .env_remove(crate::relay::THREAD)
+                .env_remove(crate::T3_THREAD)
                 .stdin(starting(home)?)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());

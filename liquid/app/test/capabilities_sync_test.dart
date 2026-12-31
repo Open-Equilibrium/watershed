@@ -6,7 +6,6 @@ import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
-import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/text.dart';
 
@@ -17,7 +16,6 @@ BridgeHostSets _sets({
   String? defaultSet,
   List<String> servers = const ['github'],
   List<BridgeHostSet> more = const [],
-  List<BridgeToolChoice> tools = const [],
   List<BridgeSetEntry> catalog = const [
     BridgeSetEntry(name: 'github', id: 'm1'),
     BridgeSetEntry(name: 'linear', id: 'm2'),
@@ -25,13 +23,7 @@ BridgeHostSets _sets({
 }) => BridgeHostSets(
   defaultSet: defaultSet,
   sets: [
-    BridgeHostSet(
-      id: 's1',
-      name: name,
-      skills: [],
-      servers: servers,
-      tools: tools,
-    ),
+    BridgeHostSet(id: 's1', name: name, skills: [], servers: servers),
     ...more,
   ],
   skills: [],
@@ -44,18 +36,11 @@ const _review = BridgeHostSet(
   name: 'Review',
   skills: [],
   servers: [],
-  tools: [],
 );
 
 final _theirs = BridgeHostSets(
   sets: const [
-    BridgeHostSet(
-      id: 't1',
-      name: 'Hiring',
-      skills: [],
-      servers: ['github'],
-      tools: [],
-    ),
+    BridgeHostSet(id: 't1', name: 'Hiring', skills: [], servers: ['github']),
   ],
   skills: const [],
   servers: const [],
@@ -258,20 +243,7 @@ void main() {
     await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
 
-    BridgeToolChoice only(List<String> tools) => BridgeToolChoice(
-      server: 'github',
-      mode: .selected,
-      tools: [
-        for (final tool in tools) BridgeToolSwitch(name: tool, enabled: true),
-      ],
-    );
-    await change(
-      _sets(
-        tools: [
-          only(['read']),
-        ],
-      ),
-    );
+    await change(_sets(servers: []));
     expect(result(), 'Changes wait');
     await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
@@ -285,7 +257,6 @@ void main() {
       name: 'Release',
       skills: [],
       servers: [],
-      tools: [],
     );
     await change(_sets(servers: [], more: [release], defaultSet: 's2'));
     expect(result(), 'Changes wait');

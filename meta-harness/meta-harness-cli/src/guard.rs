@@ -1,13 +1,13 @@
 use std::path::Path;
 
-use meta_harness_core::{relay, remote, running_t3};
+use meta_harness_core::{T3_THREAD, remote, running_t3};
 
 const REFUSED: &str = "This command acts for a person, so it does not run inside an agent's \
      session or a thread's terminal. An agent uses its T3 Code tools, which keep to its \
      permissions; a person uses another terminal or Liquid.";
 
 pub(crate) async fn person(home: &Path) -> Result<remote::Host, String> {
-    let thread = std::env::var_os(relay::THREAD);
+    let thread = std::env::var_os(T3_THREAD);
     if thread.is_some_and(|thread| !thread.is_empty()) {
         return Err(REFUSED.to_owned());
     }
