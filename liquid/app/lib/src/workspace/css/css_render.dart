@@ -121,6 +121,14 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
   }
 
   @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config
+      ..isSemanticBoundary = true
+      ..explicitChildNodes = true;
+  }
+
+  @override
   bool get alwaysNeedsCompositing => scene.heavy;
 
   @override
