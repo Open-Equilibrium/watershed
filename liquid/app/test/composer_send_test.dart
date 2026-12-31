@@ -258,6 +258,32 @@ void main() {
     expect(chat.state.composerDrafts.composer.text, 'Then test it');
   });
 
+  testWidgets('a message is sent anew after its unconfirmed draft was cleared '
+      'or changed', (tester) async {
+    final chat = await showChat(tester);
+    final session = chat.session;
+    Future<void> lose() async {
+      session.sendError = 'The host closed before it answered.';
+      await chat.submit('Continue');
+      expect(chat.draft.text, 'Continue');
+      session.sendError = null;
+    }
+
+    await lose();
+    await chat.type('');
+    await chat.submit('Continue');
+    await lose();
+    await chat.submit('Continue, please');
+    await chat.submit('Continue');
+    await lose();
+    await chat.submit();
+
+    final ids = session.sendIds;
+    expect(ids, hasLength(7));
+    expect(ids.toSet(), hasLength(6));
+    expect(ids.last, ids[5]);
+  });
+
   testWidgets('a review comment is sent once, also when Send is clicked twice, '
       'and a refused message brings it back', (tester) async {
     final chat = await showChat(tester);

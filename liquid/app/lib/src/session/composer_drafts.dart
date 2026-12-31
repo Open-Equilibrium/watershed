@@ -86,6 +86,7 @@ class _KeptDrafts() {
   final keys = <DraftKey, PastedKeys>{};
   final keyHosts = <String, String?>{};
   final live = <ComposerDrafts>{};
+  final unconfirmed = <DraftKey, ({int content, String id})>{};
   VoidCallback? changed;
 
   void tell() => changed?.call();
@@ -113,6 +114,8 @@ class ComposerDrafts({
       _kept.reviews;
   Map<DraftKey, AssistantCitation> get _replies => _kept.replies;
   Set<DraftKey> get _dropped => _kept.dropped;
+  Map<DraftKey, ({int content, String id})> get unconfirmed =>
+      _kept.unconfirmed;
   DraftKey _key;
   DraftPreview? _arrived;
   late var _files = _newFiles();
@@ -178,6 +181,7 @@ class ComposerDrafts({
 
   void _mirror() {
     _kept.tell();
+    if (_preview(_key) == null) unconfirmed.remove(_key);
     final value = _composer.value;
     for (final other in [..._kept.live]) {
       if (identical(other, this) ||
@@ -555,7 +559,9 @@ class ComposerDrafts({
   TakenDraft takeSent() {
     final taken = (key: _key, text: _composer.text, reply: reply);
     if (taken.reply != null) replyTo(null);
+    final before = unconfirmed[_key];
     _write(.empty);
+    if (before != null) unconfirmed[_key] = before;
     return taken;
   }
 

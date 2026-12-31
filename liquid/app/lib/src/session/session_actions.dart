@@ -542,6 +542,8 @@ extension ThreadActions on ThreadSession {
         session = _session;
         if (session == null) return false;
         _mustAnswer();
+        final unconfirmed = _state.composerDrafts.unconfirmed;
+        final before = unconfirmed[draftOfThread(key)];
         release = session.hold();
         final mention = _state.agents.isMention(this, text);
         if (!await _canContinue(session, away: true)) return _unsent();
@@ -572,9 +574,11 @@ extension ThreadActions on ThreadSession {
         }
         _mustAnswer();
         final content = [text, ...attachments, ...reviewComments, ...threads];
-        final attempt = (key, Object.hashAll(content));
-        final id =
-            _state._unconfirmed.remove(attempt) ?? 'msg-${randomHex(12)}';
+        final hash = Object.hashAll(content);
+        final id = before?.content == hash
+            ? before!.id
+            : 'msg-${randomHex(12)}';
+        unconfirmed.remove(draftOfThread(key));
         try {
           await session.send(
             text,
@@ -588,7 +592,7 @@ extension ThreadActions on ThreadSession {
           );
         } on Object catch (error) {
           if (!session.outcomeUnknown(error)) rethrow;
-          _state._unconfirmed[attempt] = id;
+          unconfirmed[draftOfThread(key)] = (content: hash, id: id);
           _state.notify(
             .warning,
             'Liquid could not confirm whether the message arrived. Sending it '
