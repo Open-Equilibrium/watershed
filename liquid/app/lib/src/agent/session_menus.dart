@@ -11,6 +11,7 @@ import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../system_open.dart';
 import '../theme/icons.dart';
+import '../workspace/confirm_danger.dart';
 import '../workspace/section/section_links.dart' show Links;
 import 'deleted_agents.dart';
 
@@ -141,21 +142,13 @@ Future<void> confirmArchiveSession(
   SessionState state,
   HostThread listed,
 ) async {
-  if (state.chatSettings?.value.confirmArchive ?? false) {
-    final confirmed = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
+  if ((state.chatSettings?.value.confirmArchive ?? false) &&
+      !await confirmAction(
+        context,
         title: 'Archive thread “${listed.thread.title}”?',
-        actions: [
-          PrimaryButton(
-            label: 'Archive thread',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: const [],
-      ),
-    );
-    if (confirmed != true) return;
+        action: 'Archive thread',
+      )) {
+    return;
   }
   await state.archive(listed, archived: true);
 }

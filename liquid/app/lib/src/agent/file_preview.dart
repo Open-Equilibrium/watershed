@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../text.dart';
+import '../format.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/pdf_pages.dart';
@@ -80,6 +82,57 @@ class const PreviewBar({super.key, required final Widget child})
     decoration: ruledBox(context.ws),
     child: child,
   );
+}
+
+class const PreviewSteps(
+  final String kind, {
+  super.key,
+  required final int at,
+  required final int count,
+  required final ValueChanged<int> onShow,
+  final int? previous,
+  final int? next,
+  final TextDirection? textDirection,
+  final Widget? child,
+}) extends StatelessWidget {
+  Widget _step(IconData icon, String way, String end, int to) =>
+      LiquidIconButton(
+        icon: icon,
+        tooltip: '$way $kind',
+        disabledReason: 'This is the $end $kind',
+        onPressed: to < 0 || to >= count ? null : () => onShow(to),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final rightToLeft = textDirection == .rtl;
+    const left = LucideIcons.chevronLeft;
+    const right = LucideIcons.chevronRight;
+    return PreviewBar(
+      child: Row(
+        textDirection: textDirection,
+        spacing: WsMetrics.space2,
+        children: [
+          _step(
+            rightToLeft ? right : left,
+            'Previous',
+            'first',
+            previous ?? at - 1,
+          ),
+          Expanded(
+            child:
+                child ??
+                Text(
+                  '${capitalized(kind)} ${at + 1} of $count',
+                  textAlign: .center,
+                  style: smallStyle(context.ws.text),
+                ),
+          ),
+          _step(rightToLeft ? left : right, 'Next', 'last', next ?? at + 1),
+        ],
+      ),
+    );
+  }
 }
 
 class const PreviewNotice(final String text, {super.key})

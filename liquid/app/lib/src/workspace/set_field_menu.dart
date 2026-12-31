@@ -16,6 +16,7 @@ import 'field_panel.dart' show ShownField;
 import 'link_cells.dart';
 import 'link_menu.dart';
 import 'lookup.dart';
+import 'menu_field.dart';
 import 'row_picks.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
@@ -258,15 +259,9 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
         spacing: WsMetrics.space3,
         children: [
           Text(heading, style: smallStyle(ws.textMuted, WsMetrics.fwSemibold)),
-          Container(
+          menuField(
+            ws,
             height: widget.tall ? touchTarget : WsMetrics.rowMenu,
-            padding: const .symmetric(horizontal: WsMetrics.space3),
-            alignment: .centerLeft,
-            decoration: roundedBox(
-              ws.card,
-              border: ws.focus,
-              width: WsMetrics.focusWidth,
-            ),
             child: TextField(
               key: const Key('set value'),
               controller: _text,

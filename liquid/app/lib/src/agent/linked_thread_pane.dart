@@ -20,62 +20,34 @@ import 'chat_view.dart';
 import 'notice_box.dart';
 import 'subagent_pane.dart';
 
-typedef _Failed = ({String title, String detail, bool retryable});
-
-_Failed _failed(BridgeLinkedThreadFailure failure, String label, String via) {
-  final text = failure.message;
-  return switch (failure.problem) {
-    .disabled => (
-      title: 'Linked environments is off on $via',
-      detail: text,
-      retryable: false,
-    ),
-    .unknownLink => (
-      title: '$via is no longer linked to $label',
-      detail:
-          "Link it again in $via's Settings → Connections to read its "
-          'threads from here.',
-      retryable: false,
-    ),
-    .expired => (
-      title: 'The link from $via to $label expired',
-      detail:
-          "Link it again in $via's Settings → Connections with a new "
-          'pairing code.',
-      retryable: false,
-    ),
-    .rejected => (
-      title: '$label refused the read',
-      detail: text,
-      retryable: false,
-    ),
-    .threadNotFound => (
-      title: 'This thread is no longer on $label',
-      detail: 'It may have been deleted there.',
-      retryable: false,
-    ),
-    .incompatible => (
-      title: '$label needs an update',
-      detail: text,
-      retryable: false,
-    ),
-    .tooLarge => (
-      title: 'This thread is too large to read here',
-      detail: 'Open it on $label.',
-      retryable: false,
-    ),
-    .unreachable => (
-      title: '$label is not answering $via',
-      detail: text,
-      retryable: true,
-    ),
-    .unknown => (
-      title: 'Could not read this thread through $via',
-      detail: '$via may need an update before it can read linked threads.',
-      retryable: true,
-    ),
-  };
-}
+(String, String) _failed(
+  BridgeLinkedThreadFailure failure,
+  String label,
+  String via,
+) => switch (failure.problem) {
+  .disabled => ('Linked environments is off on $via', failure.message),
+  .unknownLink => (
+    '$via is no longer linked to $label',
+    "Link it again in $via's Settings → Connections to read its threads from "
+        'here.',
+  ),
+  .expired => (
+    'The link from $via to $label expired',
+    "Link it again in $via's Settings → Connections with a new pairing code.",
+  ),
+  .rejected => ('$label refused the read', failure.message),
+  .threadNotFound => (
+    'This thread is no longer on $label',
+    'It may have been deleted there.',
+  ),
+  .incompatible => ('$label needs an update', failure.message),
+  .tooLarge => ('This thread is too large to read here', 'Open it on $label.'),
+  .unreachable => ('$label is not answering $via', failure.message),
+  .unknown => (
+    'Could not read this thread through $via',
+    '$via may need an update before it can read linked threads.',
+  ),
+};
 
 class const LinkedThreadPane({
   super.key,
@@ -125,7 +97,7 @@ class _LinkedThreadPaneState() extends State<LinkedThreadPane> {
     final failure = _linked.failure.value;
     if (failure == null) return const SizedBox.shrink();
     final label = failure.label ?? _label;
-    final (:title, :detail, :retryable) = _failed(failure, label, widget.via);
+    final (title, detail) = _failed(failure, label, widget.via);
     return NoticeBox(
       icon: LucideIcons.triangleAlert,
       iconColor: shown ? context.ws.warning : context.ws.danger,
@@ -135,7 +107,7 @@ class _LinkedThreadPaneState() extends State<LinkedThreadPane> {
         if (shown) 'Showing what was read before.',
       ].join(' '),
       actions: [
-        if (retryable)
+        if (failure.problem case .unreachable || .unknown)
           GhostButton(label: 'Try again', onPressed: _linked.retry),
       ],
     );

@@ -88,6 +88,14 @@ void main() {
     await settle(tester);
 
     expectOne(inSidebar('bank-export.csv'));
+    final field = inSource(find.byKey(const Key('source name')));
+    await tester.tap(field);
+    await tester.pump();
+    final focus = tester.widget<TextField>(field).focusNode!;
+    expect(focus.hasFocus, isTrue);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(focus.hasFocus, isFalse);
     expectNone(inSource(find.text('REWE')));
     expectOne(inSource(find.text('-84.20')));
     expect(
@@ -184,6 +192,9 @@ void main() {
     await settle(tester);
     expect(kit.core.called('locate_source').single['path'], moved);
     expect(watched.last, moved);
+    expectOne(
+      inSource(find.text('Liquid shows no preview for this kind of file.')),
+    );
     await tester.tap(find.text('Open in default app'));
     await settle(tester);
     expect(opened.last, [moved]);
@@ -200,6 +211,27 @@ void main() {
     expect(kit.core.sourcesOf(area()), isEmpty);
     expectNone(inSidebar('gone.csv'));
   });
+
+  testWidgets(
+    'a file too large or no longer a file explains why it has no preview',
+    (tester) async {
+      await kit.show(tester, const [TextPart('October')]);
+      final file = File(write('notes.txt', ''));
+      file.openSync(mode: FileMode.write)
+        ..truncateSync(50 * 1024 * 1024 + 1)
+        ..closeSync();
+      await addFrom(tester, 'add file source');
+      await tester.tap(inSidebar('notes.txt'));
+      await settle(tester);
+      expectOne(inSource(find.text('Liquid reads at most 50 MiB of a file.')));
+      file.deleteSync();
+      Directory(file.path).createSync();
+      changed.add(null);
+      await tester.pump(const Duration(milliseconds: 300));
+      await settle(tester);
+      expectOne(inSource(find.text('Liquid can’t read this file as text.')));
+    },
+  );
 
   testWidgets('a Source deleted for good keeps its place under its Page and in '
       'its Chart, says so and can only be removed', (tester) async {

@@ -16,6 +16,16 @@ const noNotificationsOnLinux =
     'In-app notifications work.';
 const noPdfOnLinux = 'Liquid cannot show PDFs on Linux yet.';
 
+mixin OwnsText<T extends StatefulWidget> on State<T> {
+  TextEditingController get input;
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+}
+
 bool writeText(TextEditingController controller, TextEditingValue value) {
   if (controller.text != value.text) {
     controller.value = value;

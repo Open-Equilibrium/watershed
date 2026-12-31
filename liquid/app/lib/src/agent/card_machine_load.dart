@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../format.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
-import '../theme/theme.dart';
 import 'fill_bar.dart';
 import 'session_card_rows.dart';
 import 'session_card_statistics.dart';
@@ -68,13 +67,6 @@ class _MachineLoadSectionState() extends State<MachineLoadSection> {
   Widget build(BuildContext context) {
     final load = _load;
     if (load == null) return const SizedBox.shrink();
-    final ws = context.ws;
-    FillBar bar(double fraction) => FillBar(
-      fraction: fraction.clamp(0.0, 1.0),
-      track: ws.borderStrong,
-      fill: ws.textFaint,
-      mark: ws.textMuted,
-    );
     final cpu = load.cpuUtilization;
     final used = load.totalMemoryBytes - load.availableMemoryBytes;
     final diskFree = load.diskFreeBytes;
@@ -84,13 +76,13 @@ class _MachineLoadSectionState() extends State<MachineLoadSection> {
       children: [
         StatisticsRow(
           label: 'CPU',
-          bar: cpu == null ? null : bar(cpu),
+          bar: cpu == null ? null : FillBar(fraction: cpu),
           value: Text(cpu == null ? 'Unavailable' : formatPercent(cpu)),
         ),
         StatisticsRow(
           label: 'Memory',
           bar: load.totalMemoryBytes > 0
-              ? bar(used / load.totalMemoryBytes)
+              ? FillBar(fraction: used / load.totalMemoryBytes)
               : null,
           value: Text(
             '${formatBytes(used)} / ${formatBytes(load.totalMemoryBytes)}',
@@ -99,7 +91,7 @@ class _MachineLoadSectionState() extends State<MachineLoadSection> {
         if (diskFree != null && diskTotal != null && diskTotal > 0)
           StatisticsRow(
             label: 'Disk',
-            bar: bar((diskTotal - diskFree) / diskTotal),
+            bar: FillBar(fraction: (diskTotal - diskFree) / diskTotal),
             value: Text('${formatBytes(diskFree)} free'),
           ),
       ],

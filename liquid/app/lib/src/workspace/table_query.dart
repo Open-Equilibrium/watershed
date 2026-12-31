@@ -48,12 +48,7 @@ class const QueryChip({
             ],
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 240),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: smallStyle(ws.accent),
-              ),
+              child: OneLine(label, smallStyle(ws.accent)),
             ),
           ],
         ),

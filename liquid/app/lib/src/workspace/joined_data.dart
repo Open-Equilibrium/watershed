@@ -183,10 +183,7 @@ class JoinedData(
       return '“${titled(column.name)}” in ${nameOf(table)} links to another '
           'Table';
     }
-    final name = column.options
-        .where((option) => option.id == group.text)
-        .firstOrNull
-        ?.name;
+    final name = column.options.byId(group.text)?.name;
     return '${nameOf(table)} has no “${titled(name)}”';
   }
 

@@ -1,11 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../agent/model_picker.dart';
 import '../controls.dart';
 import '../rust/api/host_settings.dart';
-import '../rust/api/session.dart';
 import '../session/backend.dart';
 import 'host_model_row.dart';
 import 'host_settings_pane.dart';
@@ -28,7 +24,7 @@ class const ThreadsPane({
         crossAxisAlignment: .start,
         children: [
           const SettingsSectionTitle('New threads'),
-          _FallbackModelRow(host: host),
+          HostModelRow(host: host, model: .fallback),
           const SettingsSectionTitle('New projects'),
           textSetting(
             addProjectStartsInText,
@@ -46,7 +42,6 @@ class const ThreadsPane({
           switchSetting(
             cloneIntoHostFoldersText,
             key: const Key('clone-into-host-folders'),
-            resetLabel: 'Reset clone into host folders to default',
             defaultValue: false,
             value: settings.ghqCloneLayout,
             onChanged: (on) => save(
@@ -167,7 +162,6 @@ class const ThreadsPane({
           switchSetting(
             suggestNextPromptText,
             key: const Key('suggest-prompts'),
-            resetLabel: 'Reset suggest next prompt to default',
             defaultValue: true,
             value: settings.suggestPrompts,
             onChanged: (on) => save(
@@ -181,7 +175,6 @@ class const ThreadsPane({
           switchSetting(
             continueAfterRestartsText,
             key: const Key('continue-after-restarts'),
-            resetLabel: 'Reset continue threads after restarts to default',
             defaultValue: true,
             value: settings.continueAfterRestarts,
             onChanged: (on) => save(
@@ -194,7 +187,6 @@ class const ThreadsPane({
           switchSetting(
             keepAwakeText,
             key: const Key('keep-awake'),
-            resetLabel: 'Reset keep awake while agents work to default',
             defaultValue: true,
             value: settings.keepAwake,
             onChanged: (on) => save(
@@ -209,7 +201,6 @@ class const ThreadsPane({
                 fieldKey: const Key('thread-title-instructions'),
                 value: settings.threadTitleInstructions,
                 hint: 'Keep titles to a few words. Lead with the main subject.',
-                resetLabel: 'Reset thread title instructions to default',
                 multiline: true,
                 onCommit: (value) => save(
                   BridgeHostSettingsPatch(
@@ -223,51 +214,6 @@ class const ThreadsPane({
         ],
       );
     },
-  );
-}
-
-class const _FallbackModelRow({required super.host}) extends HostPane {
-  @override
-  State<_FallbackModelRow> createState() => _FallbackModelRowState();
-}
-
-class _FallbackModelRowState() extends HostModelRowState<_FallbackModelRow> {
-  @override
-  String get what => 'fallback model';
-
-  @override
-  Future<BridgeModelChoice?> load(HostBackend host) => host.fallbackModel();
-
-  @override
-  Future<void> store(HostBackend host, BridgeModelChoice? next) =>
-      host.setFallbackModel(next);
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: .start,
-    children: [
-      SettingRow.text(
-        fallbackModelText,
-        reset: choice == null
-            ? null
-            : SettingResetIcon(
-                label: 'Reset fallback model to default',
-                onPressed: () => unawaited(choose(null)),
-              ),
-        below: switch (providers) {
-          final offered? => ModelMenu(
-            providers: offered,
-            favorites: favorites,
-            choice: choice,
-            unset: 'None',
-            onChanged: (next) => unawaited(choose(next)),
-            onFavorite: (model) => unawaited(star(model)),
-          ),
-          null => null,
-        },
-      ),
-      if (problem case final problem?) WarningNotice(problem, danger: true),
-    ],
   );
 }
 
@@ -301,10 +247,6 @@ const workflowsText = SettingText(
 
 const labsTexts = [workflowsText];
 
-const fallbackModelText = SettingText(
-  'Fallback model',
-  "Used for new threads when the default model's provider is out of usage.",
-);
 const continueAfterRestartsText = SettingText(
   'Continue threads after restarts',
   'Automatically resume interrupted threads after an update, crash, or restart of this agent host.',

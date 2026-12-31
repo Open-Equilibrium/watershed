@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../agent_hosts/host_capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/thread_tools.dart';
 import 'host_readings.dart';
@@ -12,8 +13,8 @@ class ServerVersions(CapabilitiesSync sync, {super.clock})
   this : super(sync, 'versions', const Duration(minutes: 10));
 
   @override
-  Future<BridgeVersions> read(String? address, String? environment) =>
-      links.host(address, environment).capabilitiesVersions();
+  Future<BridgeVersions> read(HostCapabilities host) =>
+      host.capabilitiesVersions();
 
   BridgeServerVersion? of(BridgeCapabilityEntry server) {
     final fixed = server.fixedVersion;
@@ -40,9 +41,7 @@ class ServerVersions(CapabilitiesSync sync, {super.clock})
   Future<List<String>?> fix(String server) async {
     for (final address in online) {
       try {
-        return await links
-            .host(address, links.environmentOf(address))
-            .capabilitiesFixVersion(server);
+        return await hostAt(address).capabilitiesFixVersion(server);
       } on Object {
         return null;
       }
@@ -53,11 +52,7 @@ class ServerVersions(CapabilitiesSync sync, {super.clock})
   Future<int?> threadsWith(String set) async {
     final counts = await Future.wait([
       for (final address in online)
-        Future.sync(
-              () => links
-                  .host(address, links.environmentOf(address))
-                  .capabilitiesSetThreads(),
-            )
+        Future.sync(() => hostAt(address).capabilitiesSetThreads())
             .timeout(_patience)
             .then<int?>(
               (threads) => threads[set] ?? 0,

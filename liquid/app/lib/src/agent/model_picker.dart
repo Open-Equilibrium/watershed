@@ -316,10 +316,7 @@ class ModelMenuState() extends State<ModelMenu> {
     _pick(
       starred
           ? _favoritesSection
-          : pickable
-                    .where((provider) => provider.instance == current)
-                    .firstOrNull
-                    ?.instance ??
+          : providerOf(pickable, current)?.instance ??
                 pickable.firstOrNull?.instance ??
                 _favoritesSection,
     );
@@ -531,11 +528,7 @@ class ModelMenuState() extends State<ModelMenu> {
   Widget _panel(BuildContext context) {
     final ws = context.ws;
     final choice = widget.choice;
-    final model = widget.providers
-        .where((provider) => provider.instance == choice?.instance)
-        .expand((provider) => provider.models)
-        .where((model) => model.id == choice?.model)
-        .firstOrNull;
+    final model = modelOf(widget.providers, choice);
     return CallbackShortcuts(
       bindings: {const Keys(.escape).activator: _close},
       child: FocusScope(
@@ -611,12 +604,7 @@ class ModelMenuState() extends State<ModelMenu> {
       })
         ProviderMark(
           instance: instance,
-          name:
-              widget.providers
-                  .where((provider) => provider.instance == instance)
-                  .firstOrNull
-                  ?.name ??
-              instance,
+          name: providerOf(widget.providers, instance)?.name ?? instance,
         ),
     ];
     return StartChip(
@@ -638,10 +626,8 @@ class ModelMenuState() extends State<ModelMenu> {
   Widget _chip() {
     if (widget.several != null) return _severalChip();
     final choice = widget.choice;
-    final model = choice == null ? null : modelOf(widget.providers, choice);
-    final provider = widget.providers
-        .where((provider) => provider.instance == choice?.instance)
-        .firstOrNull;
+    final model = modelOf(widget.providers, choice);
+    final provider = providerOf(widget.providers, choice?.instance);
     return StartChip(
       icon: LucideIcons.bot,
       bare: widget.docked,

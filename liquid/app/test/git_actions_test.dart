@@ -219,6 +219,26 @@ void main() {
     expect(state.notice.value?.text, 'Publish failed. Exception: offline');
   });
 
+  testWidgets('polling stops when the last pull request reader leaves', (
+    tester,
+  ) async {
+    final git = _prGit('merge');
+    final state = GitState(git, onError: (_, _) {});
+    addTearDown(state.dispose);
+    void shown() {}
+    state.pullRequest.addListener(shown);
+    await tester.pumpAndSettle();
+    final first = state.pullRequest.value!;
+    git.detail = pullRequestDetailOf(number: 7, action: 'checkout');
+    state.pullRequest.removeListener(shown);
+    await tester.pump(pullRequestInterval(first.checks));
+    expect(state.pullRequest.value, same(first));
+    state.pullRequest.addListener(shown);
+    await tester.pumpAndSettle();
+    expect(state.pullRequest.value, same(git.detail));
+    state.pullRequest.removeListener(shown);
+  });
+
   testWidgets('a merged pull request that could not be read is read again', (
     tester,
   ) async {

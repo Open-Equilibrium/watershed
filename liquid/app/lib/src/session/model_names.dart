@@ -1,12 +1,17 @@
 import '../rust/api/session.dart';
 
+BridgeProvider? providerOf(
+  Iterable<BridgeProvider> providers,
+  String? instance,
+) => providers.where((provider) => provider.instance == instance).firstOrNull;
+
 BridgeModel? modelOf(
   List<BridgeProvider> providers,
-  BridgeModelChoice choice,
+  BridgeModelChoice? choice,
 ) => providers
-    .where((provider) => provider.instance == choice.instance)
+    .where((provider) => provider.instance == choice?.instance)
     .expand((provider) => provider.models)
-    .where((model) => model.id == choice.model)
+    .where((model) => model.id == choice?.model)
     .firstOrNull;
 
 String modelNameOf(List<BridgeProvider> providers, BridgeModelChoice choice) =>

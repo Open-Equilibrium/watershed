@@ -23,24 +23,20 @@ BridgeSnoozePreset _at(SnoozeDay day, String time) =>
 
 const _maxPresets = 8;
 const _maxMinutes = 30 * 24 * 60;
-const _weekdays = [
-  SnoozeDay.sunday,
-  SnoozeDay.monday,
-  SnoozeDay.tuesday,
-  SnoozeDay.wednesday,
-  SnoozeDay.thursday,
-  SnoozeDay.friday,
-  SnoozeDay.saturday,
-];
 const _weekdayNames = {
-  SnoozeDay.sunday: 'Sunday',
   SnoozeDay.monday: 'Monday',
   SnoozeDay.tuesday: 'Tuesday',
   SnoozeDay.wednesday: 'Wednesday',
   SnoozeDay.thursday: 'Thursday',
   SnoozeDay.friday: 'Friday',
   SnoozeDay.saturday: 'Saturday',
+  SnoozeDay.sunday: 'Sunday',
 };
+final _weekdays = _weekdayNames.keys.toList();
+const _units = {1: 'minute', 60: 'hour', 1440: 'day'};
+
+int _unitOf(int minutes) =>
+    _units.keys.lastWhere((unit) => minutes % unit == 0);
 
 class const SnoozeMenuItem({
   required final String label,
@@ -49,13 +45,14 @@ class const SnoozeMenuItem({
 });
 
 SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
+  String when(DateTime wake) => DateUtils.isSameDay(wake, now)
+      ? formatClock(wake)
+      : '${DateFormat.E().format(wake)} ${formatClock(wake)}';
   if (preset.kind == .after) {
     final wake = now.add(Duration(minutes: preset.minutes));
     return SnoozeMenuItem(
       label: _durationLabel(preset.minutes),
-      when: _sameDay(wake, now)
-          ? formatClock(wake)
-          : '${DateFormat.E().format(wake)} ${formatClock(wake)}',
+      when: when(wake),
       wake: wake,
     );
   }
@@ -71,9 +68,7 @@ SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
   final namesDay = !(daysAhead > 1 && preset.day == .monday);
   return SnoozeMenuItem(
     label: _atLabel(preset.day, daysAhead, hour),
-    when: namesDay || _sameDay(wake, now)
-        ? formatClock(wake)
-        : '${DateFormat.E().format(wake)} ${formatClock(wake)}',
+    when: namesDay ? formatClock(wake) : when(wake),
     wake: wake,
   );
 }
@@ -156,15 +151,9 @@ bool sameSnoozePresets(
 }
 
 String _durationLabel(int minutes) {
-  if (minutes % (24 * 60) == 0) {
-    return _plural(minutes ~/ (24 * 60), 'day');
-  }
-  if (minutes % 60 == 0) return _plural(minutes ~/ 60, 'hour');
-  return _plural(minutes, 'minute');
+  final unit = _unitOf(minutes);
+  return 'In ${plural(minutes ~/ unit, _units[unit]!)}';
 }
-
-String _plural(int count, String unit) =>
-    'In $count $unit${count == 1 ? '' : 's'}';
 
 String _atLabel(SnoozeDay day, int daysAhead, int hour) {
   if (daysAhead == 0) {
@@ -181,12 +170,9 @@ String _atLabel(SnoozeDay day, int daysAhead, int hour) {
 }
 
 int _weekdayDaysAhead(SnoozeDay day, DateTime now) {
-  final ahead = (_weekdays.indexOf(day) - now.weekday % 7 + 7) % 7;
+  final ahead = (_weekdays.indexOf(day) + 1 - now.weekday) % 7;
   return ahead == 0 ? 7 : ahead;
 }
-
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
 
 class const SnoozeOptionsEditor({
   super.key,
@@ -345,17 +331,12 @@ class const _WhenMenu({
   required final BridgeSnoozePreset preset,
   required final ValueChanged<BridgeSnoozePreset> onChanged,
 }) extends StatelessWidget {
-  static const _choices = [
+  static final _choices = [
     (BridgeSnoozeKind.after, SnoozeDay.today, 'In'),
     (BridgeSnoozeKind.at, SnoozeDay.today, 'Today'),
     (BridgeSnoozeKind.at, SnoozeDay.tomorrow, 'Tomorrow'),
-    (BridgeSnoozeKind.at, SnoozeDay.monday, 'Monday'),
-    (BridgeSnoozeKind.at, SnoozeDay.tuesday, 'Tuesday'),
-    (BridgeSnoozeKind.at, SnoozeDay.wednesday, 'Wednesday'),
-    (BridgeSnoozeKind.at, SnoozeDay.thursday, 'Thursday'),
-    (BridgeSnoozeKind.at, SnoozeDay.friday, 'Friday'),
-    (BridgeSnoozeKind.at, SnoozeDay.saturday, 'Saturday'),
-    (BridgeSnoozeKind.at, SnoozeDay.sunday, 'Sunday'),
+    for (final day in _weekdays)
+      (BridgeSnoozeKind.at, day, _weekdayNames[day]!),
   ];
 
   String get _current => preset.kind == .after
@@ -395,15 +376,9 @@ class const _DurationFields({
   required final BridgeSnoozePreset preset,
   required final ValueChanged<BridgeSnoozePreset> onChanged,
 }) extends StatelessWidget {
-  static const _units = {1: 'minute', 60: 'hour', 1440: 'day'};
-
   @override
   Widget build(BuildContext context) {
-    final unit = preset.minutes % 1440 == 0
-        ? 1440
-        : preset.minutes % 60 == 0
-        ? 60
-        : 1;
+    final unit = _unitOf(preset.minutes);
     final amount = preset.minutes ~/ unit;
     final maxAmount = _maxMinutes ~/ unit;
     return Row(

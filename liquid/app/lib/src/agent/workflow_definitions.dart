@@ -15,6 +15,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/confirm_danger.dart';
 import 'file_editor.dart' show lineNumber;
 import 'page_notice.dart';
 
@@ -97,17 +98,12 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
     BridgeWorkflowFile file,
     Future<bool> Function() asRead,
   ) async {
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => DangerDialog(
-            title:
-                'Delete ${file.shownName}? The workflows it defines can no longer be started.',
-            action: 'Delete file',
-            children: const [],
-          ),
-        ) ??
-        false;
+    final confirmed = await confirmDanger(
+      context,
+      title:
+          'Delete ${file.shownName}? The workflows it defines can no longer be started.',
+      action: 'Delete file',
+    );
     if (!confirmed || !mounted) return false;
     try {
       if (!await asRead()) return false;

@@ -6,3 +6,19 @@ extension AfterBuild on State {
         if (mounted) run();
       });
 }
+
+mixin FocusOnOpen<T extends StatefulWidget> on State<T> {
+  FocusNode get initialFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    afterBuild(initialFocus.requestFocus);
+  }
+
+  @override
+  void dispose() {
+    initialFocus.dispose();
+    super.dispose();
+  }
+}

@@ -168,17 +168,15 @@ class _RenderStanding() extends RenderProxyBox {
   }
 }
 
-class const _Button({
+abstract class const _Button({
+  super.key,
   required final String label,
   required final VoidCallback? onPressed,
-  required final Color foreground,
-  final Color? background,
   final IconData? icon,
   final String? shortcut,
   final FocusNode? focusNode,
   final String? semanticsLabel,
   final String? disabledReason,
-  final FontWeight weight = WsMetrics.fwMedium,
   final double height = WsMetrics.sizeButton,
   final bool focusable = false,
 }) extends StatelessWidget {
@@ -188,11 +186,18 @@ class const _Button({
         'A disabled button says why',
       );
 
+  FontWeight get _weight => WsMetrics.fwMedium;
+
+  Color _foreground(WsPalette ws);
+
+  Color? _background(WsPalette ws) => null;
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final enabled = onPressed != null;
-    final color = enabled ? foreground : ws.textDisabled;
+    final color = enabled ? _foreground(ws) : ws.textDisabled;
+    final fill = _background(ws);
     final button = Semantics(
       container: true,
       button: true,
@@ -205,7 +210,7 @@ class const _Button({
         canRequestFocus:
             focusable || focusNode != null || FocusableButtons.around(context),
         shape: const StadiumBorder(),
-        fill: background == null || enabled ? background : ws.hoverCard,
+        fill: fill == null || enabled ? fill : ws.hoverCard,
         child: Container(
           height: height,
           padding: const .symmetric(horizontal: buttonPadding),
@@ -220,14 +225,9 @@ class const _Button({
               Flexible(
                 child: ExcludeSemantics(
                   excluding: semanticsLabel != null,
-                  child: Text(
+                  child: OneLine(
                     label,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: _buttonLabel.copyWith(
-                      color: color,
-                      fontWeight: weight,
-                    ),
+                    _buttonLabel.copyWith(color: color, fontWeight: _weight),
                   ),
                 ),
               ),
@@ -403,6 +403,18 @@ class const SmallIcon(final IconData? icon, final Color? color, {super.key})
       Icon(icon, size: WsMetrics.iconSm, color: color);
 }
 
+InputDecoration searchDecoration(
+  WsPalette ws,
+  String hint, {
+  bool icon = true,
+}) => InputDecoration(
+  isDense: true,
+  hintText: hint,
+  prefixIcon: icon ? SmallIcon(LucideIcons.search, ws.textFaint) : null,
+  prefixIconConstraints: icon ? const BoxConstraints(minWidth: 28) : null,
+  border: OutlineInputBorder(borderRadius: .circular(WsMetrics.radius)),
+);
+
 class const ColourDot(
   final Color colour, {
   super.key,
@@ -548,43 +560,35 @@ const buttonPadding = 10.0;
 
 class const PrimaryButton({
   super.key,
-  required final String label,
-  required final VoidCallback? onPressed,
-  final String? shortcut,
-  final FocusNode? focusNode,
-  final String? semanticsLabel,
-  final String? disabledReason,
-  final bool focusable = false,
-}) extends StatelessWidget {
+  required super.label,
+  required super.onPressed,
+  super.shortcut,
+  super.focusNode,
+  super.semanticsLabel,
+  super.disabledReason,
+  super.focusable,
+}) extends _Button {
   @override
-  Widget build(BuildContext context) => _Button(
-    label: label,
-    shortcut: shortcut,
-    onPressed: onPressed,
-    focusNode: focusNode,
-    focusable: focusable,
-    semanticsLabel: semanticsLabel,
-    disabledReason: disabledReason,
-    foreground: context.ws.onKey,
-    background: context.ws.key,
-    weight: WsMetrics.fwSemibold,
-  );
+  FontWeight get _weight => WsMetrics.fwSemibold;
+
+  @override
+  Color _foreground(WsPalette ws) => ws.onKey;
+
+  @override
+  Color _background(WsPalette ws) => ws.key;
 }
 
 class const DangerButton({
   super.key,
-  required final String label,
-  required final VoidCallback? onPressed,
-  final String? disabledReason,
-}) extends StatelessWidget {
+  required super.label,
+  required super.onPressed,
+  super.disabledReason,
+}) extends _Button {
   @override
-  Widget build(BuildContext context) => _Button(
-    label: label,
-    onPressed: onPressed,
-    disabledReason: disabledReason,
-    foreground: context.ws.onAccent,
-    background: context.ws.danger,
-  );
+  Color _foreground(WsPalette ws) => ws.onAccent;
+
+  @override
+  Color _background(WsPalette ws) => ws.danger;
 }
 
 class const DangerDialog({
@@ -888,58 +892,40 @@ class const WarningNotice(
 
 class const SecondaryButton({
   super.key,
-  required final String label,
-  required final VoidCallback? onPressed,
-  final IconData? icon,
-  final String? shortcut,
+  required super.label,
+  required super.onPressed,
+  super.icon,
+  super.shortcut,
   final Color? color,
-  final FocusNode? focusNode,
-  final String? semanticsLabel,
-  final String? disabledReason,
-  final bool focusable = false,
+  super.focusNode,
+  super.semanticsLabel,
+  super.disabledReason,
+  super.focusable,
   final Color? background,
-  final double height = WsMetrics.sizeButton,
-}) extends StatelessWidget {
+  super.height,
+}) extends _Button {
   @override
-  Widget build(BuildContext context) => _Button(
-    label: label,
-    icon: icon,
-    background: background,
-    height: height,
-    shortcut: shortcut,
-    onPressed: onPressed,
-    focusNode: focusNode,
-    focusable: focusable,
-    semanticsLabel: semanticsLabel,
-    disabledReason: disabledReason,
-    foreground: color ?? context.ws.textMuted,
-  );
+  Color _foreground(WsPalette ws) => color ?? ws.textMuted;
+
+  @override
+  Color? _background(WsPalette ws) => background;
 }
 
 class const GhostButton({
   super.key,
-  required final String label,
-  required final VoidCallback onPressed,
-  final IconData? icon,
-  final FocusNode? focusNode,
+  required super.label,
+  required VoidCallback super.onPressed,
+  super.icon,
+  super.focusNode,
   final bool on = false,
-  final bool focusable = false,
-  final String? semanticsLabel,
-}) extends StatelessWidget {
+  super.semanticsLabel,
+  super.focusable,
+}) extends _Button {
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return _Button(
-      label: label,
-      icon: icon,
-      onPressed: onPressed,
-      focusNode: focusNode,
-      focusable: focusable,
-      semanticsLabel: semanticsLabel,
-      foreground: on ? ws.accent : ws.textMuted,
-      background: on ? ws.accentSubtle : null,
-    );
-  }
+  Color _foreground(WsPalette ws) => on ? ws.accent : ws.textMuted;
+
+  @override
+  Color? _background(WsPalette ws) => on ? ws.accentSubtle : null;
 }
 
 class const FloatingPanel({
@@ -1328,14 +1314,9 @@ class const ChipRow<T>({
                 spacing: WsMetrics.space2,
                 children: [
                   Flexible(
-                    child: Text(
+                    child: OneLine(
                       label(item),
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                      ),
+                      TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
                     ),
                   ),
                   Tooltip(

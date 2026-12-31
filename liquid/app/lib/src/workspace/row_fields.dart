@@ -511,12 +511,7 @@ class _RowFieldsState() extends State<RowFields> {
                       Icon(field.shown.icon, size: 14, color: ws.textFaint),
                       const SizedBox(width: WsMetrics.space2),
                       Flexible(
-                        child: Text(
-                          field.name,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: compactStyle(ws.textMuted),
-                        ),
+                        child: OneLine(field.name, compactStyle(ws.textMuted)),
                       ),
                     ],
                   ),

@@ -15,10 +15,10 @@ import '../workspace/section/section_links.dart';
 import 'provider_mark.dart';
 import 'usage_credits.dart';
 import 'usage_limits.dart';
-import 'usage_overview.dart';
 import 'usage_providers.dart';
 import 'usage_quotas.dart';
 
+const chatgptUsageUrl = 'https://chatgpt.com/#settings/Usage';
 const _headlineWidth = 176.0;
 const _segmentHeight = 32.0;
 
@@ -132,8 +132,12 @@ String _shortName(LimitAccount account) =>
       null => driverName(account.driver),
     };
 
-String _credits(int count) =>
-    '$count reset ${count == 1 ? 'credit' : 'credits'} banked';
+Widget manageUsage(String url) => GhostButton(
+  label: 'Manage usage',
+  icon: LucideIcons.externalLink,
+  focusable: true,
+  onPressed: () => unawaited(Links.browse(url)),
+);
 
 class const UsageLimitsView({
   super.key,
@@ -427,7 +431,7 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
       '$name: $shown% $shownUsageWord',
       ?resetsIn(at, now),
       if (timeLeft != null) '$timeLeft% of the window left',
-      if (credits > 0) _credits(credits),
+      if (credits > 0) '${plural(credits, 'reset credit')} banked',
     ].join(', ');
     final text = smallStyle(ws.text, WsMetrics.fwMedium);
     final resets = resetsIn(at, now, '↻');
@@ -533,12 +537,7 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
       children: [
         if (message != null) Text(message, style: smallStyle(ws.text)),
         Text(link.accounts.join(', '), style: smallStyle(ws.textMuted)),
-        GhostButton(
-          label: 'Manage usage',
-          icon: LucideIcons.externalLink,
-          focusable: true,
-          onPressed: () => unawaited(Links.browse(link.url)),
-        ),
+        manageUsage(link.url),
       ],
     );
   }

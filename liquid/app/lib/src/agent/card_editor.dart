@@ -40,7 +40,9 @@ class _OpenInEditorRowState() extends State<OpenInEditorRow> {
       _links?.openWith(widget.state, editor);
 
   void _choose(String editor) {
-    unawaited(widget.settings.change(widget.settings.value.withEditor(editor)));
+    unawaited(
+      widget.settings.change(widget.settings.value.copyWith(editor: editor)),
+    );
     unawaited(_open(editor));
   }
 

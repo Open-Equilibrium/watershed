@@ -238,32 +238,16 @@ class const _SubagentRow({
   required final VoidCallback? onStop,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SideThreadTrigger(
+    onOpen: onOpen,
+    builder: (context, beside) => _button(context, beside ?? remote?.open),
+  );
+
+  Widget _button(BuildContext context, VoidCallback? open) {
     final meta = [?model, ?row.branch, ?row.detail].join(' · ');
     final updated = row.active ? null : row.updatedMs;
-    final toggle = open;
+    final toggle = this.open;
     final title = remote?.title ?? row.title;
-    return SideThreadTrigger(
-      onOpen: onOpen,
-      builder: (context, beside) => _button(
-        context,
-        title,
-        meta,
-        updated,
-        toggle,
-        beside ?? remote?.open,
-      ),
-    );
-  }
-
-  Widget _button(
-    BuildContext context,
-    String title,
-    String meta,
-    int? updated,
-    bool? toggle,
-    VoidCallback? open,
-  ) {
     final ws = context.ws;
     return ChromeButton(
       label: '$title, ${SubagentStatus.of(row)}',

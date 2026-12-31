@@ -26,34 +26,22 @@ class const ProjectsPane({super.key, required super.host}) extends HostPane {
   State<ProjectsPane> createState() => _ProjectsPaneState();
 }
 
-class _ProjectsPaneState() extends HostPaneState<ProjectsPane> {
-  List<HostProject>? _projects;
-  String? _problem;
+class _ProjectsPaneState()
+    extends SettingsState<ProjectsPane, List<HostProject>> {
+  @override
+  String get description => 'projects';
 
   @override
-  Future<void> read() async {
-    try {
-      final projects = await widget.host.hostProjects();
-      if (!mounted) return;
-      setState(() {
-        if (_projects == null) _problem = null;
-        _projects = projects;
-      });
-    } on Object catch (error) {
-      if (mounted && _projects == null) {
-        setState(() => _problem = 'Could not read the projects: $error');
-      }
-    }
-  }
+  Future<List<HostProject>> load() => widget.host.hostProjects();
 
   @override
   Widget build(BuildContext context) {
-    final projects = _projects;
+    final projects = settings;
     return SettingsPane(
       title: 'Projects',
       children: [
         if (projects == null) ...[
-          if (_problem == null) const LoadingRow(),
+          if (problem == null) const LoadingRow(),
         ] else if (projects.isEmpty)
           Text('No projects yet', style: TextStyle(color: context.ws.textMuted))
         else
@@ -75,7 +63,7 @@ class _ProjectsPaneState() extends HostPaneState<ProjectsPane> {
               ],
             ),
           ),
-        if (_problem case final problem?) WarningNotice(problem, danger: true),
+        if (problem case final problem?) WarningNotice(problem, danger: true),
       ],
     );
   }
@@ -212,7 +200,13 @@ class _ProjectSettingsState()
   }
 }
 
-TextStyle _mono(Color color) => smallStyle(color).mono;
+Widget _actionText(BuildContext context, ProjectScriptConfig action) => Column(
+  crossAxisAlignment: .start,
+  children: [
+    Text(action.name),
+    Text(action.command, style: smallStyle(context.ws.textMuted).mono),
+  ],
+);
 
 class const _ActionRow({
   required final ProjectScriptConfig action,
@@ -223,15 +217,7 @@ class const _ActionRow({
     padding: const .only(bottom: WsMetrics.space3),
     child: Row(
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: .start,
-            children: [
-              Text(action.name),
-              Text(action.command, style: _mono(context.ws.textMuted)),
-            ],
-          ),
-        ),
+        Expanded(child: _actionText(context, action)),
         LiquidIconButton(
           icon: LucideIcons.pencil,
           tooltip: 'Edit ${action.name}',
@@ -386,13 +372,7 @@ class const _ImportDialog({required final List<ProjectScriptConfig> actions})
           onTap: () => Navigator.of(context).pop(action),
           child: Padding(
             padding: const .symmetric(vertical: WsMetrics.space2),
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Text(action.name),
-                Text(action.command, style: _mono(context.ws.textMuted)),
-              ],
-            ),
+            child: _actionText(context, action),
           ),
         ),
     ],

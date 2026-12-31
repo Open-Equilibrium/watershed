@@ -1,8 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import '../text.dart';
+import '../theme/theme.dart';
+import 'explorer.dart' show untitled;
 import 'workspace_state.dart';
 
 class StoredName(
@@ -95,6 +97,17 @@ mixin NamedState<T extends StatefulWidget> on State<T> {
   }
 
   void finishName() => name.write();
+
+  Widget nameField(String key) => TextField(
+    key: Key(key),
+    controller: name.controller,
+    focusNode: nameFocus,
+    style: Theme.of(context).textTheme.displaySmall,
+    decoration: .collapsed(
+      hintText: untitled,
+      hintStyle: TextStyle(color: context.ws.textFaint),
+    ),
+  );
 
   void showName() {
     if (storedName case final stored? when !nameFocus.hasFocus) {

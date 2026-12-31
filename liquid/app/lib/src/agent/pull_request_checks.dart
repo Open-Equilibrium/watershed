@@ -100,13 +100,7 @@ class const PullRequestCheckRow({
       tone: ws.warning,
     );
   }
-  if (pull.draft) {
-    return (
-      label: 'Draft',
-      icon: LucideIcons.gitPullRequestDraft,
-      tone: ws.textMuted,
-    );
-  }
+  if (pull.draft) return pullRequestPresentation('open', true, ws);
   if (pull.reviewRequested == true) {
     return (label: 'Your review', icon: LucideIcons.eye, tone: ws.text);
   }

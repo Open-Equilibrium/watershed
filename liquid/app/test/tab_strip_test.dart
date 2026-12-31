@@ -383,10 +383,13 @@ void main() {
     expectOne(find.byType(SettingsPage));
     await press(tester, .keyW);
     expectNone(find.byType(SettingsPage));
+    await press(tester, .comma);
+    expectOne(find.byType(SettingsPage));
     await press(tester, .keyK);
     expectOne(find.byType(CommandCenter));
     await press(tester, .keyW);
     expectNone(find.byType(CommandCenter));
+    expectNone(find.byType(SettingsPage));
     await press(tester, .keyD);
     expectOne(find.byType(DiffView));
     await press(tester, .keyW);

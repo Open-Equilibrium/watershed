@@ -266,96 +266,54 @@ class _Wanted(
 });
 
 @immutable
-class OpenPage {
-  const OpenPage(this.area, this.page, {this.fresh = false})
-    : table = null,
-      row = null,
-      rowOf = null,
-      rowReveal = null,
-      source = null,
-      inside = '',
-      list = null,
-      tab = null,
-      app = null,
-      title = '',
-      review = false,
-      peek = null;
+class const OpenPage._({
+  final String area = '',
+  final String page = '',
+  final bool fresh = false,
+  final bool review = false,
+  final String? table,
+  final String? row,
+  final String? rowOf,
+  final int? rowReveal,
+  final String? source,
+  final String inside = '',
+  final BridgeSourceList? list,
+  final RepositoryRow? peek,
+  final String? tab,
+  final String? app,
+  final String title = '',
+}) {
+  const OpenPage(String area, String page, {bool fresh = false})
+    : this._(area: area, page: page, fresh: fresh);
 
   const OpenPage.rowPage(
-    this.area,
-    this.page, {
+    String area,
+    String page, {
     required String table,
-    required String this.row,
-    this.fresh = false,
-  }) : table = null,
-       rowOf = table,
-       rowReveal = null,
-       source = null,
-       inside = '',
-       list = null,
-       tab = null,
-       app = null,
-       title = '',
-       review = false,
-       peek = null;
+    required String row,
+    bool fresh = false,
+  }) : this._(area: area, page: page, rowOf: table, row: row, fresh: fresh);
 
-  const OpenPage.table(String this.table, {this.row, this.rowReveal})
-    : area = '',
-      rowOf = null,
-      page = '',
-      fresh = false,
-      source = null,
-      inside = '',
-      list = null,
-      tab = null,
-      app = null,
-      title = '',
-      review = false,
-      peek = null;
+  const OpenPage.table(String table, {String? row, int? rowReveal})
+    : this._(table: table, row: row, rowReveal: rowReveal);
 
-  const OpenPage.source(this.area, String this.source, {this.inside = ''})
-    : page = '',
-      rowOf = null,
-      fresh = false,
-      table = null,
-      row = null,
-      rowReveal = null,
-      list = null,
-      tab = null,
-      app = null,
-      title = '',
-      review = false,
-      peek = null;
+  const OpenPage.source(String area, String source, {String inside = ''})
+    : this._(area: area, source: source, inside: inside);
 
   const OpenPage.repository(
-    this.area,
-    String this.source,
-    BridgeSourceList this.list, {
-    this.peek,
-    this.tab,
-  }) : page = '',
-       rowOf = null,
-       fresh = false,
-       table = null,
-       row = null,
-       rowReveal = null,
-       inside = '',
-       app = null,
-       title = '',
-       review = false;
+    String area,
+    String source,
+    BridgeSourceList list, {
+    RepositoryRow? peek,
+    String? tab,
+  }) : this._(area: area, source: source, list: list, peek: peek, tab: tab);
 
-  const OpenPage.app(this.page, this.app, this.title, {this.review = false})
-    : area = '',
-      rowOf = null,
-      fresh = false,
-      table = null,
-      row = null,
-      rowReveal = null,
-      source = null,
-      inside = '',
-      list = null,
-      peek = null,
-      tab = null;
+  const OpenPage.app(
+    String page,
+    String? app,
+    String title, {
+    bool review = false,
+  }) : this._(page: page, app: app, title: title, review: review);
 
   factory OpenPage.ofSource(
     String area,
@@ -364,35 +322,6 @@ class OpenPage {
   ) => kind == .repository
       ? .repository(area, source, .pullRequests)
       : .source(area, source);
-
-  final String area;
-  final String page;
-
-  final bool fresh;
-
-  final bool review;
-
-  final String? table;
-
-  final String? row;
-
-  final String? rowOf;
-
-  final int? rowReveal;
-
-  final String? source;
-
-  final String inside;
-
-  final BridgeSourceList? list;
-
-  final RepositoryRow? peek;
-
-  final String? tab;
-
-  final String? app;
-
-  final String title;
 
   bool get reveals => rowReveal != null || peek != null || tab != null;
 }
@@ -1328,8 +1257,7 @@ class WorkspaceState(
         : areas.value.firstOrNull?.id;
   }
 
-  String areaName(String area) =>
-      areas.value.where((known) => known.id == area).firstOrNull?.name ?? '';
+  String areaName(String area) => areas.value.byId(area)?.name ?? '';
 
   Set<String> branchOf(String area, String page) {
     final tree = pages(area).value;
@@ -1809,14 +1737,11 @@ class WorkspaceState(
   Future<void> setTableIcon(String table, String icon) =>
       apply(mutation(.setTableIcon, block: table, text: icon));
 
-  String titleOf(String page) {
-    for (final tree in _trees.values) {
-      for (final known in tree.value) {
-        if (known.id == page) return known.title;
-      }
-    }
-    return rowPages[page]?.title ?? '';
-  }
+  BridgePage? _listed(String page) =>
+      _trees.values.expand((tree) => tree.value).byId(page);
+
+  String titleOf(String page) =>
+      _listed(page)?.title ?? rowPages[page]?.title ?? '';
 
   VoidCallback? undoFor(BridgeApplied? applied) => applied == null
       ? null
@@ -1849,14 +1774,7 @@ class WorkspaceState(
     );
   }
 
-  String iconOf(String page) {
-    for (final tree in _trees.values) {
-      for (final known in tree.value) {
-        if (known.id == page) return known.icon;
-      }
-    }
-    return '';
-  }
+  String iconOf(String page) => _listed(page)?.icon ?? '';
 
   Future<void> readPages(String area) {
     _treeStale.add(area);

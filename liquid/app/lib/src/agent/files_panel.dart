@@ -130,8 +130,6 @@ class _FilesPanelState() extends State<FilesPanel> {
   Timer? _uncopied;
   Future<({SessionBackend from, FileContents file})>? _reading;
   Future<FileAsset>? _asset;
-  bool _pdf = false;
-  bool _notebook = false;
   Widget? _own;
   final _unsaved = ValueNotifier(false);
   late SessionBackend _readFrom = widget.session;
@@ -257,82 +255,68 @@ class _FilesPanelState() extends State<FilesPanel> {
     _searched = path;
     _copied = false;
     _comparing = false;
-    if (path == null) {
-      _flush();
-      setState(() {
-        _reading = null;
-        _asset = null;
-        _own = null;
-      });
-      return;
-    }
     _flush();
+    if (path == null) return _show();
     _unsaved.value = false;
     final files = widget.files;
     files._writes = files._writes.then((_) => files._written.remove(path));
     _readFrom = widget.session;
-    if (_ownPreview(path) case final own?) {
-      setState(() {
-        _reading = null;
-        _asset = null;
-        _own = own;
-      });
-      return;
-    }
-    final binary =
-        _isImage(path) ||
+    if (_ownPreview(path) case final own?) return _show(own: own);
+    final from = widget.session;
+    if (_isImage(path) ||
         _isPdf(path) ||
         _isNotebook(path) ||
-        mediaPageType(path) != null;
-    final from = widget.session;
-    final reading = binary
-        ? null
-        : widget.files._writes.then((_) async {
-            final draft = files.edits[path];
-            FileContents? disk;
-            try {
-              disk = await from.readFile(path);
-              if (draft == null) {
-                if (disk == null) throw StateError('Deleted');
-                return (from: from, file: disk);
-              }
-              if (files.edits[path] == draft) {
-                if (disk != null &&
-                    !disk.truncated &&
-                    disk.text == draft.text) {
-                  files.edits.remove(path);
-                  files._conflicts.remove(path);
-                  return (from: from, file: disk);
-                }
-                if (disk == null ||
-                    disk.truncated ||
-                    disk.readOnly ||
-                    files.changed(path)) {
-                  files._conflicts[path] = disk;
-                }
-              }
-            } on Object {
-              if (draft == null) rethrow;
+        mediaPageType(path) != null) {
+      return _show(asset: from.readAsset(path));
+    }
+    _show(
+      reading: files._writes.then((_) async {
+        final draft = files.edits[path];
+        FileContents? disk;
+        try {
+          disk = await from.readFile(path);
+          if (draft == null) {
+            if (disk == null) throw StateError('Deleted');
+            return (from: from, file: disk);
+          }
+          if (files.edits[path] == draft) {
+            if (disk != null && !disk.truncated && disk.text == draft.text) {
+              files.edits.remove(path);
+              files._conflicts.remove(path);
+              return (from: from, file: disk);
             }
-            return (
-              from: from,
-              file: FileContents(
-                path: path,
-                text: draft.baseline,
-                truncated: false,
-                readOnly: false,
-              ),
-            );
-          });
-    final asset = binary ? widget.session.readAsset(path) : null;
-    setState(() {
-      _reading = reading;
-      _asset = asset;
-      _own = null;
-      _pdf = _isPdf(path);
-      _notebook = _isNotebook(path);
-    });
+            if (disk == null ||
+                disk.truncated ||
+                disk.readOnly ||
+                files.changed(path)) {
+              files._conflicts[path] = disk;
+            }
+          }
+        } on Object {
+          if (draft == null) rethrow;
+        }
+        return (
+          from: from,
+          file: FileContents(
+            path: path,
+            text: draft.baseline,
+            truncated: false,
+            readOnly: false,
+          ),
+        );
+      }),
+    );
   }
+
+  void _show({
+    Future<({SessionBackend from, FileContents file})>? reading,
+    Future<FileAsset>? asset,
+    Widget? own,
+  }) => setState(() {
+    _reading = reading;
+    _asset = asset;
+    _own = own;
+  });
 
   Widget? _ownPreview(String path) {
     if (_isUnpreviewed(path)) {
@@ -884,15 +868,15 @@ class _FilesPanelState() extends State<FilesPanel> {
       }
       final file = snapshot.data;
       if (file == null) return unavailableFilePreview(context);
-      if (_pdf) return PdfPreview(bytes: file.bytes);
-      if (_notebook) {
+      final path = widget.files.path!;
+      if (_isPdf(path)) return PdfPreview(bytes: file.bytes);
+      if (_isNotebook(path)) {
         return NotebookPreview(
           key: ValueKey(file),
           text: utf8.decode(file.bytes, allowMalformed: true),
           size: file.bytes.length,
         );
       }
-      final path = widget.files.path!;
       if (mediaPageType(path) case final type?) {
         return MediaPage(
           key: ValueKey(file),

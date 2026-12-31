@@ -74,11 +74,9 @@ class const CardHeading({
     child: Row(
       children: [
         Expanded(
-          child: Text(
+          child: OneLine(
             title,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: TextStyle(
+            TextStyle(
               fontSize: WsMetrics.fsCaption,
               fontWeight: WsMetrics.fwMedium,
               color: context.ws.textMuted,
@@ -203,14 +201,7 @@ class const CardChoice<T>({
                     mainAxisSize: .min,
                     spacing: WsMetrics.space1,
                     children: [
-                      Flexible(
-                        child: Text(
-                          value,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: smallStyle(ws.textFaint),
-                        ),
-                      ),
+                      Flexible(child: OneLine(value, smallStyle(ws.textFaint))),
                       Icon(
                         LucideIcons.chevronDown,
                         size: WsMetrics.iconSm,

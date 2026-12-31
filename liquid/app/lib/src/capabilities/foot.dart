@@ -66,16 +66,11 @@ class const _FootRow({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final failed = row.kind == .failed;
-    final color = switch (row.kind) {
-      .failed => ws.danger,
-      .asks => ws.warning,
-      .offline || .none => ws.textMuted,
-    };
-    final mark = switch (row.kind) {
-      .failed => LucideIcons.circleX,
-      .asks => LucideIcons.triangleAlert,
-      .offline => LucideIcons.clock,
-      .none => null,
+    final (mark, color) = switch (row.kind) {
+      .failed => (LucideIcons.circleX, ws.danger),
+      .asks => (LucideIcons.triangleAlert, ws.warning),
+      .offline => (LucideIcons.clock, ws.textMuted),
+      .none => (null, ws.textMuted),
     };
     return ChromeButton(
       label: '${row.name}, ${row.text}, open Settings › Agent hosts',

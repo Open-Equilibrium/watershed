@@ -96,6 +96,11 @@ void main() {
     await tap(tester, find.byKey(const Key('review-guides')));
     expect(host.hostSettingsValue.reviewGuides, isTrue);
     expect(saves, 1);
+    await tabTo(tester, find.widgetWithText(InkWell, 'Merge').first);
+    await key(tester, .tab);
+    await key(tester, .enter);
+    expect(host.hostSettingsValue.mergeMethod, DefaultMergeMethod.squash);
+    await tap(tester, find.byTooltip('Reset default merge method to default'));
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.byKey(const Key('remove-agent-credits')));
     final seconds = find.byKey(const Key('git-fetch-seconds'));
@@ -122,6 +127,17 @@ void main() {
     expect(host.hostSettingsValue.gitFetchSeconds, 30);
     expect(tester.widget<TextField>(field).controller!.text, '30');
     expect(host.hostSettingsValue.mergeMethod, DefaultMergeMethod.lastSelected);
+  });
+
+  testWidgets('Down and Enter choose the second fallback model', (
+    tester,
+  ) async {
+    final host = twoModels();
+    await show(tester, ThreadsPane(host: host));
+    await tap(tester, find.text('None'));
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    expect(host.fallback?.model, 'claude-sonnet-5-5');
   });
 
   testWidgets('Threads sets the fallback model, continuing after restarts and '

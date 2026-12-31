@@ -36,22 +36,11 @@ class const _FieldsDialog({
   State<_FieldsDialog> createState() => _FieldsDialogState();
 }
 
-class _FieldsDialogState() extends State<_FieldsDialog> {
+class _FieldsDialogState() extends State<_FieldsDialog> with FocusOnOpen {
   late String? _open = widget.column;
   late String? _values = widget.values ? widget.column : null;
-  final _root = FocusNode(debugLabel: 'Fields of the View');
-
   @override
-  void initState() {
-    super.initState();
-    afterBuild(_root.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _root.dispose();
-    super.dispose();
-  }
+  final initialFocus = FocusNode(debugLabel: 'Fields of the View');
 
   void _close() => Navigator.of(context).pop();
 
@@ -61,7 +50,7 @@ class _FieldsDialogState() extends State<_FieldsDialog> {
     width: _fieldsWidth,
     onClose: _close,
     child: Focus(
-      focusNode: _root,
+      focusNode: initialFocus,
       child: ValueListenableBuilder(
         valueListenable: widget.joined,
         builder: (context, joined, _) {

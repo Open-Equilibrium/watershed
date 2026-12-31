@@ -6,11 +6,7 @@ BridgeOption? _optionOf(
   JoinedData data,
   BridgeJoinedColumn column,
   ValueMember member,
-) => data
-    .nativeOf(member.table, column.field.id)
-    ?.options
-    .where((option) => option.id == member.option)
-    .firstOrNull;
+) => data.nativeOf(member.table, column.field.id)?.options.byId(member.option);
 
 String _dropExample(JoinedData data, BridgeJoinedColumn column) {
   for (final value in column.field.options) {
@@ -58,30 +54,26 @@ class const _ValuesList({
     );
     final alone =
         column.values.where((other) => other.value == value.id).length == 1;
+    final current = alone ? null : value.id;
     return QueryAnchor(
       menu: (close) => Menu(
         key: const Key('value menu'),
         width: 260,
         entries: [
           MenuHeading('Show “${titled(option.name)}” under'),
-          MenuRow(
-            label: 'Its own column',
-            checked: alone,
-            onTap: () {
+          ...choiceRows<String?>(
+            [
+              (null, 'Its own column'),
+              for (final other in column.field.options)
+                if (!alone || other.id != value.id)
+                  (other.id, titled(other.name)),
+            ],
+            current,
+            (under) {
               close();
-              if (!alone) show(null);
+              if (under != current) show(under);
             },
           ),
-          for (final other in column.field.options)
-            if (!alone || other.id != value.id)
-              MenuRow(
-                label: titled(other.name),
-                checked: other.id == value.id,
-                onTap: () {
-                  close();
-                  if (other.id != value.id) show(other.id);
-                },
-              ),
         ],
       ),
       anchor: (toggle, open) => InkButton(

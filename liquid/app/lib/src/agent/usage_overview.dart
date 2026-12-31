@@ -10,16 +10,14 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/section/section_links.dart';
 import 'segment_bar.dart';
 import 'usage_chart.dart';
 import 'usage_format.dart';
+import 'usage_limits_view.dart';
 import 'usage_merge.dart';
 import 'usage_preferences.dart';
 import 'usage_providers.dart';
 import 'usage_share_bar.dart';
-
-const chatgptUsageUrl = 'https://chatgpt.com/#settings/Usage';
 
 class const UsageOverview({
   super.key,
@@ -130,12 +128,7 @@ class _UsageOverviewState() extends State<UsageOverview> {
           Row(
             children: [
               Expanded(child: Text('ChatGPT shared usage', style: muted)),
-              GhostButton(
-                focusable: true,
-                label: 'Manage usage',
-                icon: LucideIcons.externalLink,
-                onPressed: () => Links.browse(chatgptUsageUrl),
-              ),
+              manageUsage(chatgptUsageUrl),
             ],
           ),
         for (final provider in ranked)

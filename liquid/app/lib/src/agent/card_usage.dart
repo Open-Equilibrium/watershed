@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../session/model_names.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import 'card_limits.dart';
@@ -24,9 +25,7 @@ class const UsageSection({
     final thread = state.thread;
     final instance = thread.model.value?.instance;
     if (instance == null) return;
-    final provider = thread.providers.value
-        .where((provider) => provider.instance == instance)
-        .firstOrNull;
+    final provider = providerOf(thread.providers.value, instance);
     final prompt = usageAccessPrompt(
       state,
       thread.address,
@@ -95,12 +94,7 @@ class const _LimitRow(final CardLimit limit) extends StatelessWidget {
         final account? => '${limit.label} · $account',
         null => limit.label,
       },
-      bar: FillBar(
-        fraction: shown / 100,
-        track: ws.borderStrong,
-        fill: tone ?? ws.textFaint,
-        mark: ws.textMuted,
-      ),
+      bar: FillBar(fraction: shown / 100, fill: tone),
       value: Text(
         '$shown%',
         style: tone == null ? null : TextStyle(color: tone),

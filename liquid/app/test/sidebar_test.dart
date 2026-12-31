@@ -7,10 +7,12 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/agent/thread_card.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/git_hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings/snooze_options.dart';
 import 'package:liquid/src/settings_file.dart';
 
 import 'chat_kit.dart';
@@ -46,6 +48,16 @@ void _expectGitRows(bool shown) {
 Finder _card(String id) => find.byKey(Key('session-$id'));
 
 void main() {
+  test('a Sunday snooze rolls to next Sunday, Monday is tomorrow', () {
+    final sunday = DateTime(2026, 12, 27, 8);
+    final items = snoozeMenu([
+      for (final day in [SnoozeDay.sunday, SnoozeDay.monday])
+        BridgeSnoozePreset(kind: .at, minutes: 0, day: day, time: '09:00'),
+    ], sunday);
+    expect(items.first.wake, DateTime(2026, 12, 28, 9));
+    expect(items[1].wake, DateTime(2027, 1, 3, 9));
+  });
+
   Future<ChatBench> showThreads(
     WidgetTester tester,
     List<BridgeThreadSummary> threads, {

@@ -6,6 +6,7 @@ import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import 'backend.dart';
+import 'reads.dart';
 
 typedef Terminology = ({String singular, String short});
 
@@ -55,28 +56,6 @@ typedef PendingLineComment = ({
 
 typedef GitRunning = ({String label, String? output, DateTime since});
 
-class _PullRequestDetail({
-  required final VoidCallback onWatched,
-  required final VoidCallback onUnwatched,
-}) extends ValueNotifier<BridgePullRequestDetail?> {
-  this : super(null);
-
-  bool get watched => hasListeners;
-
-  @override
-  void addListener(VoidCallback listener) {
-    final first = !hasListeners;
-    super.addListener(listener);
-    if (first) onWatched();
-  }
-
-  @override
-  void removeListener(VoidCallback listener) {
-    super.removeListener(listener);
-    if (!hasListeners) onUnwatched();
-  }
-}
-
 Future<bool> inGitRepository(GitState git) async {
   if (git.status.value != null || git.problem.value != null) {
     return git.gitThread;
@@ -121,7 +100,8 @@ class GitState(
   final problem = ValueNotifier<String?>(null);
   final running = ValueNotifier<GitRunning?>(null);
   final result = ValueNotifier<GitResult?>(null);
-  late final pullRequest = _PullRequestDetail(
+  late final pullRequest = WatchedValue<BridgePullRequestDetail?>(
+    null,
     onWatched: () => unawaited(readPullRequest()),
     onUnwatched: () {
       _pullTimer?.cancel();

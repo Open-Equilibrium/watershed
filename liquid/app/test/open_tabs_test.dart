@@ -253,6 +253,7 @@ void main() {
     await tester.pump();
     expect(titles(), ['Roadmap']);
     expect(tabs.selected.label.icon, '🌱');
+    expect(workspace.iconOf(plan), '🌱');
 
     await openThread(tester, 'thread-1');
     session.thread.sessionTitle.value = 'Fix the login page';

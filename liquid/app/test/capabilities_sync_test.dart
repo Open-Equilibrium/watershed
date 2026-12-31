@@ -474,6 +474,8 @@ void main() {
     expect(s.resultOf(github).differs.single.name, 'Build');
     expect(links.hosts[build]!.blocks[codeReview], 'Review twice');
     expect(s.foundOn(build), {github, deploy});
+    expect(s.itemOf(github), FakeArea.idOf(github));
+    expect(s.itemOf(deploy), isNull);
     expect(s.questions.single.others, [thisMacName, 'Laptop']);
     expect(
       hosts.capabilitiesResults.value[build]?.text,

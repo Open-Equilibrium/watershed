@@ -16,6 +16,7 @@ import 'confirm_danger.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+import 'menu_field.dart';
 import 'row_id.dart';
 import 'several_values.dart';
 
@@ -210,15 +211,8 @@ class _FieldMenuState() extends State<FieldMenu> {
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
         children: [
-          Container(
-            height: WsMetrics.rowMenu,
-            padding: const .symmetric(horizontal: WsMetrics.space3),
-            alignment: .centerLeft,
-            decoration: roundedBox(
-              ws.card,
-              border: ws.focus,
-              width: WsMetrics.focusWidth,
-            ),
+          menuField(
+            ws,
             child: Semantics(
               label: 'Name',
               child: TextField(
@@ -313,29 +307,7 @@ class _FieldMenuState() extends State<FieldMenu> {
       if (widget.field.found && ids != null) ShownKind.id,
     ];
     final entries = <MenuEntry>[
-      MenuWidget(
-        Container(
-          height: WsMetrics.rowMenu,
-          margin: const .all(WsMetrics.space1),
-          padding: const .symmetric(horizontal: WsMetrics.space3),
-          alignment: .centerLeft,
-          decoration: roundedBox(
-            ws.card,
-            border: ws.focus,
-            width: WsMetrics.focusWidth,
-          ),
-          child: Semantics(
-            label: 'Name',
-            child: TextField(
-              controller: widget.name,
-              focusNode: _focus,
-              selectAllOnFocus: false,
-              style: uiStyle(ws.text),
-              decoration: const .collapsed(hintText: null),
-            ),
-          ),
-        ),
-      ),
+      menuNameField(ws, widget.name, _focus),
       MenuWidget(
         TapButton(
           key: const Key('field kind'),

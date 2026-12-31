@@ -23,75 +23,37 @@ import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 import 'workspace/automations.dart' show DialogHeader;
 
-enum SettingsSection(final String label) {
-  general('General'),
-  appearance('Appearance'),
-  chat('Chat'),
-  diffs('Diffs & pull requests'),
-  shortcuts('Shortcuts'),
-  localModel('Local model'),
-  providers('Providers'),
-  threads('Threads'),
-  roles('Roles'),
-  scheduledTasks('Scheduled tasks'),
-  projects('Projects'),
-  sourceControl('Source control & issues'),
-  worktrees('Worktrees'),
-  agentHosts('Agent hosts'),
-  labs('Labs'),
-  archive('Archive'),
-}
-
-const _groups = [
-  (
-    'Preferences',
-    [
-      SettingsSection.general,
-      SettingsSection.appearance,
-      SettingsSection.chat,
-      SettingsSection.diffs,
-      SettingsSection.shortcuts,
-      SettingsSection.localModel,
-    ],
-  ),
-  (
-    'Agents',
-    [
-      SettingsSection.providers,
-      SettingsSection.threads,
-      SettingsSection.roles,
-      SettingsSection.scheduledTasks,
-    ],
-  ),
-  (
-    'Code',
-    [
-      SettingsSection.projects,
-      SettingsSection.sourceControl,
-      SettingsSection.worktrees,
-    ],
-  ),
-  ('Connections', [SettingsSection.agentHosts]),
-  ('More', [SettingsSection.labs, SettingsSection.archive]),
-];
-
-const _settingTexts = {
-  SettingsSection.general: [...notificationsTexts, licensesText],
-  SettingsSection.appearance: [
+enum SettingsSection(
+  final String label,
+  final String group, [
+  final List<SettingText> texts = const [],
+]) {
+  general('General', 'Preferences', [...notificationsTexts, licensesText]),
+  appearance('Appearance', 'Preferences', [
     ...lookTexts,
     SettingText(timeFormatTitle, timeFormatNote),
     SettingText(usageConsumedTitle, usageConsumedNote),
-  ],
-  SettingsSection.localModel: localModelTexts,
-  SettingsSection.providers: providersTexts,
-  SettingsSection.threads: threadsTexts,
-  SettingsSection.sourceControl: sourceControlTexts,
-  SettingsSection.chat: chatTexts,
-  SettingsSection.diffs: diffsTexts,
-  SettingsSection.worktrees: worktreesTexts,
-  SettingsSection.projects: projectsTexts,
-  SettingsSection.labs: labsTexts,
-};
+  ]),
+  chat('Chat', 'Preferences', chatTexts),
+  diffs('Diffs & pull requests', 'Preferences', diffsTexts),
+  shortcuts('Shortcuts', 'Preferences'),
+  localModel('Local model', 'Preferences', localModelTexts),
+  providers('Providers', 'Agents', providersTexts),
+  threads('Threads', 'Agents', threadsTexts),
+  roles('Roles', 'Agents'),
+  scheduledTasks('Scheduled tasks', 'Agents'),
+  projects('Projects', 'Code', projectsTexts),
+  sourceControl('Source control & issues', 'Code', sourceControlTexts),
+  worktrees('Worktrees', 'Code', worktreesTexts),
+  agentHosts('Agent hosts', 'Connections'),
+  labs('Labs', 'More', labsTexts),
+  archive('Archive', 'More'),
+}
+
+final _groups = [
+  for (final heading in {for (final s in SettingsSection.values) s.group})
+    (heading, SettingsSection.values.where((s) => s.group == heading).toList()),
+];
 
 class const SettingsPage({
   super.key,
@@ -181,7 +143,7 @@ class _SettingsPageState() extends State<SettingsPage> {
       if (_page(section) != null) ...[
         if (section.label.toLowerCase().contains(_query))
           (section.label, section, null),
-        for (final text in _settingTexts[section] ?? const <SettingText>[])
+        for (final text in section.texts)
           if (text.title.toLowerCase().contains(_query) ||
               text.description.toLowerCase().contains(_query))
             (text.title, section, text),

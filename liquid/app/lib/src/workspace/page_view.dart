@@ -503,22 +503,22 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     ),
   );
 
-  Widget Function(Widget) _frame({
-    required bool wide,
-    AlignmentGeometry alignment = .center,
-  }) => wide
-      ? (Widget child) => child
-      : (Widget child) => _column(child, alignment: alignment);
-
   Widget _withUploads(
     BridgeView view,
     int index,
     Widget block, {
-    bool wide = false,
-    bool flow = false,
-    AlignmentGeometry alignment = .center,
-  }) => _frame(wide: wide, alignment: alignment)(
-    ValueListenableBuilder(
+    required bool wide,
+    required bool flow,
+  }) {
+    final dropped = MediaDropZone(
+      views: _views,
+      view: view,
+      index: index,
+      child: widget.version
+          ? block
+          : ReviewMarked(view: view.id, block: view.block, child: block),
+    );
+    final framed = ValueListenableBuilder(
       valueListenable: _views.uploads,
       builder: (context, uploads, child) => Column(
         crossAxisAlignment: .stretch,
@@ -534,31 +534,14 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       ),
       child: KeyedSubtree(
         key: const ValueKey('block'),
-        child: _slot(
-          view,
-          index,
-          MediaDropZone(
-            views: _views,
-            view: view,
-            index: index,
-            child: widget.version
-                ? block
-                : ReviewMarked(view: view.id, block: view.block, child: block),
-          ),
-          flow: flow,
-        ),
+        child: flow
+            ? FlowSlot(views: _views, view: view, index: index, child: dropped)
+            : dropped,
       ),
-    ),
-  );
-
-  Widget _slot(
-    BridgeView view,
-    int index,
-    Widget block, {
-    required bool flow,
-  }) => flow
-      ? FlowSlot(views: _views, view: view, index: index, child: block)
-      : block;
+    );
+    if (view.kind != .section) return wide ? framed : _column(framed);
+    return _column(framed, alignment: wide ? .centerLeft : .center);
+  }
 
   Widget _block(
     BridgeView view,
@@ -567,87 +550,72 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     bool flow = false,
     bool keyed = true,
   }) {
-    if (view.kind == .section) {
-      final divided = index > 0 && _views.peek(index - 1)?.kind == .section;
-      return KeyedSubtree(
-        key: keyed ? ValueKey(view.id) : null,
-        child: Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            if (divided) const SectionDivider(),
-            _marked(
-              view,
-              _withUploads(
-                view,
-                index,
-                SectionBlock(
-                  key: _views.keyFor(view.id),
-                  views: _views,
-                  view: view,
-                  index: index,
-                ),
-                flow: flow,
-                alignment: wide ? .centerLeft : .center,
-              ),
+    final block = _marked(
+      view,
+      _withUploads(
+        view,
+        index,
+        switch (view.kind) {
+          .section => SectionBlock(
+            key: _views.keyFor(view.id),
+            views: _views,
+            view: view,
+            index: index,
+          ),
+          .database => TableBlock(
+            key: ValueKey(
+              view.tables.isEmpty ? view.block : view.tables.join(' '),
             ),
-          ],
-        ),
-      );
-    }
+            views: _views,
+            view: view,
+          ),
+          .code => CodeBlock(
+            key: _views.keyFor(view.id),
+            views: _views,
+            view: view,
+            index: index,
+          ),
+          .media => MediaBlock(
+            views: _views,
+            view: view,
+            readsFiles: !widget.version,
+          ),
+          .whiteboard => WhiteboardBlock(views: _views, view: view),
+          .calculation => CalculationBlock(views: _views, view: view),
+          .chart => ChartBlock(views: _views, view: view),
+          .math => MathBlock(
+            key: _views.keyFor(view.id),
+            views: _views,
+            view: view,
+          ),
+          .app => AppBlock(views: _views, view: view, agents: widget.agents),
+          .conversation =>
+            (widget.version ? null : widget.conversation)?.call(_views, view) ??
+                ConversationReference(views: _views, view: view),
+          _ => BlockPlaceholder(kind: view.kindName),
+        },
+        wide: wide,
+        flow: flow,
+      ),
+    );
     return KeyedSubtree(
       key: keyed ? ValueKey(view.id) : null,
-      child: _marked(
-        view,
-        _withUploads(
-          view,
-          index,
-          switch (view.kind) {
-            .database => TableBlock(
-              key: ValueKey(
-                view.tables.isEmpty ? view.block : view.tables.join(' '),
-              ),
-              views: _views,
-              view: view,
+      child: view.kind != .section
+          ? block
+          : Column(
+              crossAxisAlignment: .stretch,
+              children: [
+                if (index > 0 && _views.peek(index - 1)?.kind == .section)
+                  const SectionDivider(),
+                block,
+              ],
             ),
-            .code => CodeBlock(
-              key: _views.keyFor(view.id),
-              views: _views,
-              view: view,
-              index: index,
-            ),
-            .media => MediaBlock(
-              views: _views,
-              view: view,
-              readsFiles: !widget.version,
-            ),
-            .whiteboard => WhiteboardBlock(views: _views, view: view),
-            .calculation => CalculationBlock(views: _views, view: view),
-            .chart => ChartBlock(views: _views, view: view),
-            .math => MathBlock(
-              key: _views.keyFor(view.id),
-              views: _views,
-              view: view,
-            ),
-            .app => AppBlock(views: _views, view: view, agents: widget.agents),
-            .conversation =>
-              (widget.version ? null : widget.conversation)?.call(
-                    _views,
-                    view,
-                  ) ??
-                  ConversationReference(views: _views, view: view),
-            _ => BlockPlaceholder(kind: view.kindName),
-          },
-          wide: wide,
-          flow: flow,
-        ),
-      ),
     );
   }
 
   Widget _marked(BridgeView view, Widget child) {
     final marks = widget.marks;
-    if (!widget.version) return child;
-    if (marks == null) return child;
+    if (!widget.version || marks == null) return child;
     final ws = context.ws;
     final returning = marks.returning.contains(view.block);
     final changing = marks.changing.contains(view.block);
@@ -1189,14 +1157,7 @@ class const _Breadcrumb({
             state.rowPages,
           ]),
           builder: (context, _) {
-            final area = state.areas.value
-                .where((area) => area.id == open.area)
-                .firstOrNull;
-            final shown = state
-                .pages(open.area)
-                .value
-                .where((page) => page.id == open.page)
-                .firstOrNull;
+            final shown = state.pages(open.area).value.byId(open.page);
             final title = shown?.title ?? state.rowPages[open.page]?.title;
             final table = state.tables.value.byId(open.rowOf);
             final ofRow = open.rowOf != null;
@@ -1213,7 +1174,7 @@ class const _Breadcrumb({
                       constraints: BoxConstraints(maxWidth: share),
                       child: OneLine(
                         state.templates.holding(open.area, open.page) == null
-                            ? area?.name ?? ''
+                            ? state.areaName(open.area)
                             : 'Templates',
                         TextStyle(color: ws.textMuted),
                       ),
@@ -1237,11 +1198,7 @@ class const _Breadcrumb({
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
                       child: OneLine(
-                        unsaved
-                            ? 'New Page'
-                            : title == null || title.isEmpty
-                            ? untitled
-                            : title,
+                        unsaved ? 'New Page' : titled(title),
                         TextStyle(
                           color: ws.text,
                           fontWeight: WsMetrics.fwMedium,

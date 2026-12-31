@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
 import '../menu.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'project_search.dart' show SearchPanel;
 
 const _limit = 50;
 
@@ -22,8 +23,9 @@ class const FilePicker({
   State<FilePicker> createState() => _FilePickerState();
 }
 
-class _FilePickerState() extends State<FilePicker> {
-  final _text = TextEditingController();
+class _FilePickerState() extends State<FilePicker> with OwnsText {
+  @override
+  final input = TextEditingController();
   List<FileEntry> _found = const [];
   bool _searching = true;
   int _chosen = 0;
@@ -33,12 +35,6 @@ class _FilePickerState() extends State<FilePicker> {
   void initState() {
     super.initState();
     unawaited(_search(''));
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
   }
 
   Future<void> _search(String query) async {
@@ -72,111 +68,67 @@ class _FilePickerState() extends State<FilePicker> {
     chosen: _chosen,
     onChoose: (index) => setState(() => _chosen = index),
     onTake: (index) => widget.onOpen(_found[index].path),
-    field: _text,
+    field: input,
     onEscape: widget.onClose,
   );
 
   String _message() {
     if (_searching) return 'Searching workspace files…';
-    return _text.text.trim().isEmpty ? 'No files found.' : 'No matching files.';
+    return input.text.trim().isEmpty ? 'No files found.' : 'No matching files.';
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return LargeDialog(
+    return SearchPanel(
+      panelKey: const Key('file picker panel'),
+      fieldKey: const Key('file picker'),
+      hint: 'Search files…',
+      width: 560,
+      choices: () => _choices,
+      onChanged: _search,
       onClose: widget.onClose,
-      alignment: .topCenter,
-      child: Padding(
-        padding: const .only(top: 96),
-        child: Focus(
-          onKeyEvent: (node, event) => _choices.key(event),
-          child: FloatingPanel(
-            key: const Key('file picker panel'),
-            width: 560,
-            constraints: const BoxConstraints(maxHeight: 520),
-            child: Material(
-              type: .transparency,
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .stretch,
-                children: [
-                  Container(
-                    height: 48,
-                    padding: const .symmetric(horizontal: WsMetrics.space3),
-                    decoration: ruledBox(ws),
-                    child: Row(
-                      children: [
-                        Icon(
-                          LucideIcons.search,
-                          size: WsMetrics.iconMd,
-                          color: ws.textFaint,
-                        ),
-                        const SizedBox(width: WsMetrics.space3),
-                        Expanded(
-                          child: TextField(
-                            key: const Key('file picker'),
-                            controller: _text,
-                            autofocus: true,
-                            onChanged: _search,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsProse,
-                              color: ws.text,
-                            ),
-                            decoration: .collapsed(
-                              hintText: 'Search files…',
-                              hintStyle: TextStyle(color: ws.textFaint),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_found.isEmpty)
-                    Padding(
-                      padding: const .all(WsMetrics.space4),
-                      child: Text(
-                        _message(),
-                        textAlign: .center,
-                        style: TextStyle(color: ws.textMuted),
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: _choices.menu((index, take) {
-                        final path = _found[index].path;
-                        final slash = path.lastIndexOf('/');
-                        return .custom(
-                          leading: Icon(
-                            LucideIcons.file,
-                            size: WsMetrics.iconMd,
-                            color: ws.textMuted,
-                          ),
-                          child: Text(
-                            path.substring(slash + 1),
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                          ),
-                          trailing: slash < 0
-                              ? null
-                              : Flexible(
-                                  child: Text(
-                                    path.substring(0, slash),
-                                    maxLines: 1,
-                                    overflow: .ellipsis,
-                                    style: smallStyle(ws.textFaint),
-                                  ),
-                                ),
-                          onTap: take,
-                        );
-                      }, framed: false),
-                    ),
-                ],
-              ),
+      children: [
+        if (_found.isEmpty)
+          Padding(
+            padding: const .all(WsMetrics.space4),
+            child: Text(
+              _message(),
+              textAlign: .center,
+              style: TextStyle(color: ws.textMuted),
             ),
+          )
+        else
+          Flexible(
+            child: _choices.menu((index, take) {
+              final path = _found[index].path;
+              final slash = path.lastIndexOf('/');
+              return .custom(
+                leading: Icon(
+                  LucideIcons.file,
+                  size: WsMetrics.iconMd,
+                  color: ws.textMuted,
+                ),
+                child: Text(
+                  path.substring(slash + 1),
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                ),
+                trailing: slash < 0
+                    ? null
+                    : Flexible(
+                        child: Text(
+                          path.substring(0, slash),
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                          style: smallStyle(ws.textFaint),
+                        ),
+                      ),
+                onTap: take,
+              );
+            }, framed: false),
           ),
-        ),
-      ),
+      ],
     );
   }
 }

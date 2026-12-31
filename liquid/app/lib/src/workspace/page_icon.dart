@@ -489,19 +489,7 @@ class _IconPickerState() extends State<IconPicker> {
               focusNode: _search,
               onChanged: (text) => setState(() => _query = text),
               style: const TextStyle(fontSize: WsMetrics.fsCompact),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Search',
-                prefixIcon: Icon(
-                  LucideIcons.search,
-                  size: 14,
-                  color: ws.textFaint,
-                ),
-                prefixIconConstraints: const BoxConstraints(minWidth: 28),
-                border: OutlineInputBorder(
-                  borderRadius: .circular(WsMetrics.radius),
-                ),
-              ),
+              decoration: searchDecoration(ws, 'Search'),
             ),
           ),
           Expanded(

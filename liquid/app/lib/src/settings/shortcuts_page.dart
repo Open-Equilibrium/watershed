@@ -461,11 +461,9 @@ class const _Row({
           child: Row(
             children: [
               Expanded(
-                child: Text(
+                child: OneLine(
                   label,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                  const TextStyle(fontSize: WsMetrics.fsCompact),
                 ),
               ),
               for (final key in keys) ...[

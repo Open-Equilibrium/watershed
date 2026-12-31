@@ -8,11 +8,11 @@ import '../format.dart';
 import '../rust/api/usage.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
+import '../session/model_names.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/section/section_links.dart';
 import 'fill_bar.dart';
 import 'usage_credits.dart';
 import 'usage_limits.dart';
@@ -47,13 +47,8 @@ class UsageLimitsPanel(final SessionState state) extends ChangeNotifier {
   var _turn = 0;
   var _disposed = false;
 
-  String? get _driver {
-    final instance = thread.model.value?.instance;
-    return thread.providers.value
-        .where((provider) => provider.instance == instance)
-        .firstOrNull
-        ?.driver;
-  }
+  String? get _driver =>
+      providerOf(thread.providers.value, thread.model.value?.instance)?.driver;
 
   HostLimits? get _limits {
     final read = _read;
@@ -341,13 +336,6 @@ class const UsageLimitsBanner({
     plan: entry.account?.plan,
   );
 
-  Widget _manage(String url) => GhostButton(
-    label: 'Manage usage',
-    icon: LucideIcons.externalLink,
-    focusable: true,
-    onPressed: () => unawaited(Links.browse(url)),
-  );
-
   Widget _unread(
     BuildContext context,
     BridgeProviderLimits entry, {
@@ -358,7 +346,8 @@ class const UsageLimitsBanner({
     children: [
       if (several) _unreadName(entry),
       Text(entry.limits.notice!, style: smallStyle(context.ws.textMuted)),
-      if (entry.account?.external_ case final external?) _manage(external.url),
+      if (entry.account?.external_ case final external?)
+        manageUsage(external.url),
     ],
   );
 
@@ -381,7 +370,7 @@ class const UsageLimitsBanner({
         for (final window in account.windows)
           _window(context, account, window, now),
         if (account.usageUrl case final url?)
-          Align(alignment: .centerLeft, child: _manage(url)),
+          Align(alignment: .centerLeft, child: manageUsage(url)),
         if (credits != null && (credits.available > 0 || status != null))
           for (final choice in account.choices(now))
             Wrap(
@@ -457,7 +446,6 @@ class const UsageLimitsBanner({
               child: FillBar(
                 fraction: shown / 100,
                 tick: timeLeft == null ? null : shownUsage(timeLeft) / 100,
-                track: ws.borderStrong,
                 fill:
                     accountAccent(account.accentColor) ??
                     driverColor(context, account.driver),

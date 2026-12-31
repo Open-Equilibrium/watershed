@@ -12,6 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'joined_data.dart';
 import 'lookup.dart';
+import 'menu_field.dart';
 
 const addable = {
   FieldKind.text,
@@ -80,29 +81,7 @@ class _JoinedColumnMenuState() extends State<JoinedColumnMenu> {
       keys: _builtIn,
       entries: [
         if (!_builtIn) ...[
-          MenuWidget(
-            Container(
-              height: WsMetrics.rowMenu,
-              margin: const .all(WsMetrics.space1),
-              padding: const .symmetric(horizontal: WsMetrics.space3),
-              alignment: .centerLeft,
-              decoration: roundedBox(
-                ws.card,
-                border: ws.focus,
-                width: WsMetrics.focusWidth,
-              ),
-              child: Semantics(
-                label: 'Name',
-                child: TextField(
-                  controller: widget.name,
-                  focusNode: _focus,
-                  selectAllOnFocus: false,
-                  style: uiStyle(ws.text),
-                  decoration: const .collapsed(hintText: null),
-                ),
-              ),
-            ),
-          ),
+          menuNameField(ws, widget.name, _focus),
           MenuWidget(
             Padding(
               padding: const .fromLTRB(

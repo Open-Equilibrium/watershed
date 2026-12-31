@@ -9,6 +9,7 @@ import '../menu.dart';
 import '../owned_subtree.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -195,18 +196,13 @@ class const _SavePlanDialog({
   State<_SavePlanDialog> createState() => _SavePlanDialogState();
 }
 
-class _SavePlanDialogState() extends State<_SavePlanDialog> {
-  late final _path = TextEditingController(text: widget.path);
+class _SavePlanDialogState() extends State<_SavePlanDialog> with OwnsText {
+  @override
+  late final input = TextEditingController(text: widget.path);
   var _saving = false;
 
-  @override
-  void dispose() {
-    _path.dispose();
-    super.dispose();
-  }
-
   Future<void> _save() async {
-    final path = _path.text.trim();
+    final path = input.text.trim();
     final state = widget.state;
     widget.onPath(path);
     setState(() => _saving = true);
@@ -223,9 +219,9 @@ class _SavePlanDialogState() extends State<_SavePlanDialog> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _path,
+    listenable: input,
     builder: (context, _) {
-      final empty = _path.text.trim().isEmpty;
+      final empty = input.text.trim().isEmpty;
       return ActionDialog(
         title: 'Save plan to workspace',
         dismissible: !_saving,
@@ -246,7 +242,7 @@ class _SavePlanDialogState() extends State<_SavePlanDialog> {
           ),
           TextField(
             key: const Key('plan path'),
-            controller: _path,
+            controller: input,
             autofocus: true,
             enabled: !_saving,
             autocorrect: false,

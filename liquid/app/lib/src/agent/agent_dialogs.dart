@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../owned_subtree.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../session/agents_state.dart';
+import '../text.dart' show OwnsText;
 import '../workspace/page_icon.dart';
 
 Future<void> showRenameAgent(
@@ -113,18 +114,13 @@ class const _TextDialog({
   State<_TextDialog> createState() => _TextDialogState();
 }
 
-class _TextDialogState() extends State<_TextDialog> {
-  late final _text = TextEditingController(text: widget.initial);
-
+class _TextDialogState() extends State<_TextDialog> with OwnsText {
   @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
+  late final input = TextEditingController(text: widget.initial);
 
   void _save() {
-    widget.onSave?.call(_text.text);
-    Navigator.of(context).pop(_text.text);
+    widget.onSave?.call(input.text);
+    Navigator.of(context).pop(input.text);
   }
 
   @override
@@ -135,7 +131,7 @@ class _TextDialogState() extends State<_TextDialog> {
       WithoutKeys(
         builder: (keys) => TextField(
           key: const Key('agent-text'),
-          controller: _text,
+          controller: input,
           autofocus: true,
           minLines: widget.lines,
           maxLines: widget.lines,

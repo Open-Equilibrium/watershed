@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -102,21 +103,16 @@ class const OneValueDialog({
   State<OneValueDialog> createState() => _OneValueDialogState();
 }
 
-class _OneValueDialogState() extends State<OneValueDialog> {
+class _OneValueDialogState() extends State<OneValueDialog> with OwnsText {
   late List<BridgeRow> _rows = widget.told.rows;
-  late final _name = TextEditingController(
+  @override
+  late final input = TextEditingController(
     text: 'More ${widget.field.name.toLowerCase()}',
   );
   bool _keeps = true;
   bool _reading = false;
 
   bool get _link => widget.field.kind == .link;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
 
   Future<void> _showMore() async {
     setState(() => _reading = true);
@@ -136,7 +132,7 @@ class _OneValueDialogState() extends State<OneValueDialog> {
   }
 
   void _keep() {
-    final name = _name.text.trim();
+    final name = input.text.trim();
     if (_keeps && name.isEmpty) return;
     Navigator.of(context).pop<KeptValues>((field: _keeps ? name : null));
   }
@@ -270,7 +266,7 @@ class _OneValueDialogState() extends State<OneValueDialog> {
                   label: 'Field name',
                   child: TextField(
                     key: const Key('others field'),
-                    controller: _name,
+                    controller: input,
                     style: compactStyle(ws.text),
                     decoration: const .collapsed(hintText: null),
                   ),

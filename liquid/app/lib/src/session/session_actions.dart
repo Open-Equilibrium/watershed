@@ -33,15 +33,20 @@ extension SessionActions on SessionState {
     await _in(environment).discardAttachment(id);
   }
 
-  String? _agentRefusal(
+  bool _agentRefuses(
     List<BridgeAttachment> attachments,
-    List<BridgeReviewComment> reviewComments, [
-    List<BridgeThreadReference> threads = const [],
-  ]) {
-    if (threads.isNotEmpty) return _mentionsTakeNoThreads;
-    if (attachments.isNotEmpty) return _mentionsTakeNoAttachments;
-    if (reviewComments.isNotEmpty) return _mentionsTakeNoReviews;
-    return null;
+    List<BridgeReviewComment> reviewComments,
+    List<BridgeThreadReference> threads,
+  ) {
+    final refusal = threads.isNotEmpty
+        ? _mentionsTakeNoThreads
+        : attachments.isNotEmpty
+        ? _mentionsTakeNoAttachments
+        : reviewComments.isNotEmpty
+        ? _mentionsTakeNoReviews
+        : null;
+    if (refusal != null) notify(.error, refusal);
+    return refusal != null;
   }
 
   Future<void> addProject(String root) =>
@@ -532,16 +537,9 @@ extension ThreadActions on ThreadSession {
         if (session == null) return false;
         if (!await _canContinue(session)) return false;
         final mention = _state.agents.isMention(this, text);
-        if (mention) {
-          final refusal = _state._agentRefusal(
-            attachments,
-            reviewComments,
-            threads,
-          );
-          if (refusal != null) {
-            _state.notify(.error, refusal);
-            return false;
-          }
+        if (mention &&
+            _state._agentRefuses(attachments, reviewComments, threads)) {
+          return false;
         }
         for (final request in decline) {
           if (!await respond(request, 'decline') || _left) return false;
@@ -566,13 +564,7 @@ extension ThreadActions on ThreadSession {
       if (starting.value) return false;
       if (newAgent ||
           _state.agents.composing.value && identical(this, _state.thread)) {
-        final refusal = _state._agentRefusal(
-          attachments,
-          reviewComments,
-          threads,
-        );
-        if (refusal != null) {
-          _state.notify(.error, refusal);
+        if (_state._agentRefuses(attachments, reviewComments, threads)) {
           return false;
         }
         return await _state.agents.start(this, text);
