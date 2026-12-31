@@ -114,7 +114,9 @@ static std::vector<GtkWidget*> windows(GtkWidget* parent) {
 
 static void key(WebKitWebView* page, guint value, guint state = 0) {
   auto widget = GTK_WIDGET(page);
+  static guint32 time = 0;
   auto event = gdk_event_new(GDK_KEY_PRESS);
+  event->key.time = ++time;
   event->key.window = GDK_WINDOW(g_object_ref(gtk_widget_get_window(widget)));
   event->key.keyval = value;
   event->key.state = state;
@@ -338,10 +340,17 @@ int main(int argc, char** argv) {
     key(page, value, state);
     g_assert_cmpuint(received, ==, value);
     g_assert(gtk_widget_has_focus(web.flutter));
-    g_assert(!saw("left "));
+    g_assert(!saw("left ") && !web.pressed);
   }
   gtk_widget_set_can_focus(GTK_WIDGET(page), TRUE);
   gtk_widget_grab_focus(GTK_WIDGET(page));
+  script(page, "var before=onkeydown;onkeydown=null;0");
+  key(page, GDK_KEY_b);
+  g_assert(web.pressed);
+  web.pressed = 0;
+  WAIT(received == GDK_KEY_b);
+  g_assert(!web.pressed);
+  script(page, "onkeydown=before;0");
   events.clear();
   key(page, GDK_KEY_Escape);
   WAIT(!g_strcmp0(webkit_web_view_get_title(page), "Escape"));
