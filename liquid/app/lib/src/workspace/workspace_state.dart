@@ -1076,6 +1076,8 @@ class WorkspaceState(
 
   void Function(String draft)? askLiquid;
 
+  bool Function() agentAnswers = () => false;
+
   Future<void> Function(String request)? askTide;
 
   final problem = ValueNotifier<String?>(null);

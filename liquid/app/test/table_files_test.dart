@@ -481,14 +481,26 @@ void main() {
     await tester.pump(noticeFade);
   });
 
-  testWidgets('an Excel file is refused with the way to go', (tester) async {
+  testWidgets('an Excel file goes to an agent only when one is connected and '
+      'the person asks', (tester) async {
     await kit.show(tester, const [TextPart('October')]);
+    final asked = <String>[];
+    kit.workspace.askLiquid = asked.add;
     picks({'Budget.xlsx': 'PK'});
     await importHere(tester);
-    expectText(
-      'Liquid reads .csv. Save “Budget.xlsx” as .csv, then import again.',
-    );
+    expectNone(find.byType(Dialog));
+    expectOne(mentioning(['Budget.xlsx', '.csv']));
     await tester.pump(noticeFade);
+    kit.workspace.agentAnswers = () => true;
+    await importHere(tester);
+    expectOne(find.textContaining('provider sees what is in it'));
+    await tap(tester, find.text('Cancel'));
+    expect(asked, isEmpty);
+    await importHere(tester);
+    await tap(tester, find.byKey(const Key('import ask')));
+    expectNone(find.byType(Dialog));
+    expect(asked.single, contains('/Budget.xlsx'));
+    expect(kit.core.tables, isEmpty);
   });
 
   testWidgets('a .csv file dropped on a Table adds its rows there', (

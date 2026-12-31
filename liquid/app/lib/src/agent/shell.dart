@@ -435,6 +435,8 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         ? null
         : (draft) =>
               unawaited(_chooseThread(askState, builtIn: true, draft: draft));
+    widget.workspace?.agentAnswers = () =>
+        askState?.answers(askState.startAddress) ?? false;
     widget.workspace?.askTide = askState == null
         ? null
         : (request) => _askTideNow(askState, request);
@@ -525,6 +527,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     FocusManager.instance.removeEarlyKeyEventHandler(_tabKeys);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
     widget.workspace?.askLiquid = null;
+    widget.workspace?.agentAnswers = () => false;
     widget.workspace?.askTide = null;
     _commandCenter.dispose();
     _automations.dispose();

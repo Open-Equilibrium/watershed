@@ -332,6 +332,11 @@ String _misfit(String name, BridgeColumnMisfit misfit, int rows) {
   return '$name: $told. $became';
 }
 
+const readByAgent =
+    'It reads the file, so its provider sees what is in it. The file is on '
+    'this computer, so an agent on another one cannot open it. Nothing is '
+    'sent before you send the message.';
+
 class const _ImportMessage({
   required final String title,
   required final List<String> notes,
@@ -370,10 +375,7 @@ class const _ImportMessage({
         for (final note in notes) Text(note, style: compactStyle(ws.text)),
         if (ask != null)
           Text(
-            'An agent can merge rows and sort out what did not fit. It reads '
-            'the file, so its provider sees what is in it. The file is on '
-            'this computer, so an agent on another one cannot open it. '
-            'Nothing is sent before you send the message.',
+            'An agent can merge rows and sort out what did not fit. $readByAgent',
             style: compactStyle(ws.textMuted),
           ),
       ],
