@@ -95,6 +95,38 @@ impl Budget {
 }
 
 #[test]
+fn unfinished_edits_leave_the_running_rule_intact_until_an_explicit_clear() {
+    let mut b = Budget::new();
+    let mut setup = b.flag();
+    let automation = create(&mut b.w, setup.clone()).unwrap();
+    let row = b.row();
+    let edit = |setup| SetAutomation {
+        automation: automation.clone(),
+        setup: Box::new(setup),
+    };
+    setup.steps[0].act = Set {
+        field: b.category.clone(),
+        value: Cell::Empty,
+    };
+    setup.steps[1].act = notify("  ");
+    assert!(matches!(
+        apply(&mut b.w, edit(setup.clone())),
+        Err(Error::Refused(_))
+    ));
+    assert_eq!(
+        b.set(&row, &b.amount.clone(), Number(600.)).ran[0].notices,
+        ["600 spent"]
+    );
+    setup.steps.pop();
+    b.edit(edit(setup));
+    b.set(&row, &b.amount.clone(), Number(700.));
+    assert_eq!(
+        b.w.rows(&b.t, &all()).unwrap().rows[0].cell(&b.category),
+        None
+    );
+}
+
+#[test]
 fn invalid_triggers_conditions_and_values_are_refused() {
     let mut b = Budget::new();
     let f = field(&mut b.w, &b.t, "Double", Kind::Formula);

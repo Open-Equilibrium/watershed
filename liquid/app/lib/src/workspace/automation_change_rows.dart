@@ -41,24 +41,6 @@ extension _ChangeRowsEditing on _AutomationEditorState {
     );
   }
 
-  BridgeStepCell _firstChange(BridgeField field, BridgeCellChange change) {
-    if (field.kind != .link) {
-      return BridgeStepCell(
-        field: field.id,
-        value: _firstValue(field) ?? emptyValue,
-        change: change,
-      );
-    }
-    final alike = _linksHere(field) ? null : _linksAlike(field).firstOrNull;
-    return BridgeStepCell(
-      field: field.id,
-      value: !_linksHere(field) && alike == null ? emptyValue : null,
-      from: alike?.id,
-      fromRow: _linksHere(field),
-      change: change,
-    );
-  }
-
   Widget _changeRows(
     int index,
     BridgeStep step,
@@ -123,7 +105,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
       _changeable(target, step.cells),
       null,
       (field) => _editCell(index, step, step.cells.length)(
-        (_) => _firstChange(field, _openChanges(field, step.cells).first),
+        (_) => _firstCell(field, _openChanges(field, step.cells).first),
       ),
     ),
   );
@@ -168,9 +150,13 @@ extension _ChangeRowsEditing on _AutomationEditorState {
     final sources = <Choice>[
       if (field != null) ...[
         if (!linking)
-          ('a value', !sourced, () => set(_firstChange(field, cell.change)))
+          ('a value', !sourced, () => set(_firstCell(field, cell.change)))
         else if (cell.change == .set_)
-          ('empty', !sourced, () => source(value: emptyValue)),
+          (
+            'empty',
+            cell.value?.kind == .empty,
+            () => source(value: emptyValue),
+          ),
         if (_linksHere(field))
           ('this row', cell.fromRow, () => source(fromRow: true)),
         ..._fieldChoices(alike, cell.from, (known) => source(from: known.id)),
@@ -189,7 +175,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
             _changeable(target, others),
             cell.field,
             (known) =>
-                set(_firstChange(known, _openChanges(known, others).first)),
+                set(_firstCell(known, _openChanges(known, others).first)),
           ),
           fits:
               field == null ||
@@ -211,7 +197,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
                     change == cell.change,
                     () => set(
                       cell.value?.kind == .empty || !sourced && linking
-                          ? _firstChange(field!, change)
+                          ? _firstCell(field!, change)
                           : BridgeStepCell(
                               field: cell.field,
                               value: cell.value,
@@ -240,6 +226,8 @@ extension _ChangeRowsEditing on _AutomationEditorState {
             fits: field == null || alike.any((known) => known.id == cell.from),
             unset: !linking
                 ? 'a value'
+                : cell.value == null
+                ? 'Choose a source'
                 : linked == 0
                 ? 'empty'
                 : plural(linked, 'row'),

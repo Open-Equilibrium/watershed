@@ -88,15 +88,14 @@ BridgeAssign assignNewThread(
   bool askAccess = false,
   bool together = false,
 }) {
-  final project = choices.projects.firstOrNull;
   final local = host?.local ?? true;
   final access = local && !askAccess;
   return BridgeAssign(
     host: host?.environment ?? '',
     hostName: host?.name ?? '',
     thread: BridgeNewThread(
-      root: project?.root ?? '',
-      project: project?.name ?? '',
+      root: '',
+      project: '',
       model: choices.model ?? noModel,
       permissions: .fullAccess,
       role: access ? canEditRole : null,

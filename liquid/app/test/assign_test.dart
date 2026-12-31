@@ -148,6 +148,11 @@ void main() {
       expectOne(mentioning(['person', 'never an agent']));
       await _choose(tester, 'add action', 'assign to an agent');
 
+      await tester.enterText(keyed('task 0'), 'Review this row');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expect(desk.kit.applied(.setAutomation), isEmpty);
+      await _choose(tester, 'assign project 0', 'acme-api');
       final thread = desk.assign.thread!;
       expect(desk.assign.host, 'env-desk');
       expect(thread.together, isFalse);
@@ -199,6 +204,7 @@ void main() {
     expectNone(find.textContaining(who));
 
     await _choose(tester, 'assign host 0', 'Build server');
+    await _choose(tester, 'assign project 0', 'acme-api');
     final thread = desk.assign.thread!;
     expect(
       (desk.assign.host, thread.role, thread.area),
@@ -237,6 +243,7 @@ void main() {
     await desk.state.addHost('wss://other', other);
     await _openEditor(tester, desk);
     await _choose(tester, 'assign host 0', '“This Mac” at address wss://other');
+    await _choose(tester, 'assign project 0', 'acme-api');
     expect((desk.assign.host, desk.assign.hostName), ('env-other', 'This Mac'));
   });
 
@@ -257,6 +264,7 @@ void main() {
       );
       expectNone(find.textContaining('without asking'));
       await _choose(tester, 'assign to 0', 'a new thread');
+      await _choose(tester, 'assign project 0', 'acme-api');
       expect(desk.assign.thread!.permissions, BridgePermissions.fullAccess);
       expectOne(find.textContaining('without asking'));
       expectNone(find.textContaining('Permission mode'));
@@ -322,8 +330,10 @@ void main() {
   testWidgets(
     'a brace in the task offers the fields and names the chosen one',
     (tester) async {
-      final desk = await _desk(tester, assign: assignOf(task: ''));
+      final desk = await _desk(tester);
       await _openEditor(tester, desk);
+      await _choose(tester, 'add action', 'assign to an agent');
+      await _choose(tester, 'assign project 0', 'acme-api');
       final task = find.descendant(
         of: find.byKey(const Key('task 0')),
         matching: find.byType(EditableText),

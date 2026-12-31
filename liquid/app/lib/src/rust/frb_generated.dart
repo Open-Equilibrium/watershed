@@ -124,7 +124,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -315262713;
+  int get rustContentHash => -571458744;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3128,6 +3128,11 @@ abstract class RustLibApi extends BaseApi {
     required String decimal,
     required String group,
     required bool percent,
+  });
+
+  bool crateApiAutomationUnfinishedAutomation({
+    required BridgeAutomationSetup setup,
+    required bool on_,
   });
 
   List<BridgeNewValue> crateApiDatabaseValuesThatStay({
@@ -25061,6 +25066,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  bool crateApiAutomationUnfinishedAutomation({
+    required BridgeAutomationSetup setup,
+    required bool on_,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_bridge_automation_setup(setup, serializer);
+          sse_encode_bool(on_, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 563,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAutomationUnfinishedAutomationConstMeta,
+        argValues: [setup, on_],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutomationUnfinishedAutomationConstMeta =>
+      const TaskConstMeta(
+        debugName: "unfinished_automation",
+        argNames: ["setup", "on_"],
+      );
+
+  @override
   List<BridgeNewValue> crateApiDatabaseValuesThatStay({
     required List<BridgeFilter> filters,
     required int weekBegins,
@@ -25074,7 +25113,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 563,
+            funcId: 564,
           )!;
         },
         codec: SseCodec(

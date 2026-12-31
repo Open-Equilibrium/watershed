@@ -53,7 +53,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -315262713;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -571458744;
 
 // Section: executor
 
@@ -29490,6 +29490,40 @@ fn wire__crate__api__database__typed_number_impl(
         },
     )
 }
+fn wire__crate__api__automation__unfinished_automation_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "unfinished_automation",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_setup =
+                <crate::api::automation::BridgeAutomationSetup>::sse_decode(&mut deserializer);
+            let api_on = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::automation::unfinished_automation(
+                    &api_setup, api_on,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__database__values_that_stay_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -46314,6 +46348,11 @@ impl SseDecode for liquid_core::MissingPart {
             0 => liquid_core::MissingPart::Agent,
             1 => liquid_core::MissingPart::Project,
             2 => liquid_core::MissingPart::Access,
+            3 => liquid_core::MissingPart::Trigger,
+            4 => liquid_core::MissingPart::Message,
+            5 => liquid_core::MissingPart::Task,
+            6 => liquid_core::MissingPart::Change,
+            7 => liquid_core::MissingPart::Condition,
             _ => unreachable!("Invalid variant for MissingPart: {}", inner),
         };
     }
@@ -53638,7 +53677,10 @@ fn pde_ffi_dispatcher_sync_impl(
         560 => wire__crate__api__database__time_zones_impl(ptr, rust_vec_len, data_len),
         561 => wire__crate__api__cells__typed_date_impl(ptr, rust_vec_len, data_len),
         562 => wire__crate__api__database__typed_number_impl(ptr, rust_vec_len, data_len),
-        563 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
+        563 => {
+            wire__crate__api__automation__unfinished_automation_impl(ptr, rust_vec_len, data_len)
+        }
+        564 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -68562,6 +68604,11 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<liquid_core::MissingPart> {
             liquid_core::MissingPart::Agent => 0.into_dart(),
             liquid_core::MissingPart::Project => 1.into_dart(),
             liquid_core::MissingPart::Access => 2.into_dart(),
+            liquid_core::MissingPart::Trigger => 3.into_dart(),
+            liquid_core::MissingPart::Message => 4.into_dart(),
+            liquid_core::MissingPart::Task => 5.into_dart(),
+            liquid_core::MissingPart::Change => 6.into_dart(),
+            liquid_core::MissingPart::Condition => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -82418,6 +82465,11 @@ impl SseEncode for liquid_core::MissingPart {
                 liquid_core::MissingPart::Agent => 0,
                 liquid_core::MissingPart::Project => 1,
                 liquid_core::MissingPart::Access => 2,
+                liquid_core::MissingPart::Trigger => 3,
+                liquid_core::MissingPart::Message => 4,
+                liquid_core::MissingPart::Task => 5,
+                liquid_core::MissingPart::Change => 6,
+                liquid_core::MissingPart::Condition => 7,
                 _ => {
                     unimplemented!("");
                 }

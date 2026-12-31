@@ -340,6 +340,7 @@ fn the_card_says_whether_it_runs_after_allow() {
     let (tells, adds) = (o.tells(), o.adds());
     let known = o.persons(tells.clone());
     let hands = o.setup("Budget", json!({"Assign": open_step("Look")}));
+    let blank = o.setup("Budget", json!({"Notify": {"message": " "}}));
     for (asked, runs) in [
         (change(&known, &adds), true),
         (run_as_manager(&known), true),
@@ -348,6 +349,7 @@ fn the_card_says_whether_it_runs_after_allow() {
         (turn(&known, true), true),
         (change(&known, &hands), false),
         (CreateAutomation { setup: hands }, false),
+        (CreateAutomation { setup: blank }, false),
         (CreateAutomation { setup: tells }, true),
     ] {
         let creates = matches!(asked, CreateAutomation { .. });
@@ -498,6 +500,7 @@ fn liq_lists_what_it_sets_and_leaves_the_choice_of_an_agent_to_the_person() {
     let mut desk = open_step("Do it");
     desk["host"] = json!("desk");
     for (key, value, told) in [
+        ("steps", json!([{"Set": {"field": o.state}}]), "value"),
         ("steps", json!([{"Assign": desk}]), "only a person"),
         ("outside", json!(true), "only a person"),
         (

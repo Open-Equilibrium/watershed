@@ -832,7 +832,7 @@ impl<S: Store> Workspace<S> {
             }),
             Mutation::CreateAutomation { setup } => self.write_create_automation(setup),
             Mutation::SetAutomation { automation, setup } => {
-                self.write_set_automation(automation, setup)
+                self.write_set_automation(automation, setup, by_person)
             }
             Mutation::SetAutomationOn { automation, on } => {
                 self.write_automation_on(automation, *on)

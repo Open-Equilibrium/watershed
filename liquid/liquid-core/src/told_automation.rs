@@ -66,7 +66,7 @@ impl<S: Store> Workspace<S> {
         let on = stored.as_ref().is_none_or(|it| it.on);
         let starts = match mutation {
             Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
-                on && !setup.asks_first()
+                on && setup.starts_on_its_own()
             }
             Mutation::SetAutomationOn { on, .. } => *on,
             _ => on && stored.as_ref().is_some_and(|it| !it.setup.asks_first()),

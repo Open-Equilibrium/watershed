@@ -311,8 +311,12 @@ fn a_refused_start_writes_nothing_and_a_second_press_keeps_the_thread_to_look_up
         panic!("the step")
     };
     assign.task = " ".into();
-    t.change(setup);
-    assert!(matches!(t.press()[0].outcome, Err(Error::Refused(_))));
+    let edit = SetAutomation {
+        automation: t.automation.clone(),
+        setup: Box::new(setup),
+    };
+    assert!(matches!(apply(&mut t.w, edit), Err(Error::Refused(_))));
+    assert_eq!(t.stored().setup.assigns().unwrap().task, t.assign().task);
 }
 
 #[test]

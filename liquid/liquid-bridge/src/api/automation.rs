@@ -508,6 +508,14 @@ impl LiquidWorkspace {
 }
 
 #[frb(sync)]
+pub fn unfinished_automation(setup: &BridgeAutomationSetup, on: bool) -> bool {
+    match setup.to_core() {
+        Ok(setup) => on && !setup.missing().is_empty(),
+        Err(_) => true,
+    }
+}
+
+#[frb(sync)]
 pub fn most_rows_together() -> i64 {
     liquid_core::MAX_ROWS_TOGETHER as i64
 }

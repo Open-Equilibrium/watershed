@@ -597,7 +597,7 @@ fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
     Some(Automation {
         id: AutomationId::stored(&listed.id),
         owner: setup.owner(),
-        on: listed.get(ON) == Some("true") && template.is_none(),
+        on: listed.get(ON) == Some("true") && template.is_none() && setup.missing().is_empty(),
         attention: listed
             .get(ATTENTION)
             .and_then(|value| serde_json::from_str(value).ok()),
@@ -964,7 +964,7 @@ impl<S: Store> Workspace<S> {
         let role = Permission::Role(crate::Template::CanEdit.id());
         let setup = self.settled(&role, setup, &[])?;
         let mut written = written();
-        let on = setup.trigger.is_some() && !setup.asks_first();
+        let on = setup.starts_on_its_own();
         let setup = self.with_agent_field(&setup, &mut written)?;
         let doc = self.doc(&Document::Workspace)?;
         let id = crate::template_automation::insert(doc, &setup, &[], on)?;
@@ -976,6 +976,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         automation: &AutomationId,
         setup: &AutomationSetup,
+        by_person: bool,
     ) -> Result<Written, Error> {
         let stored = self.automation(automation)?;
         let mut setup = setup.clone();
@@ -1007,6 +1008,9 @@ impl<S: Store> Workspace<S> {
         change_rows::put_back(&mut setup, lost);
         check_size(&setup)?;
         let mut written = written();
+        if stored.on && (by_person || !setup.asks_first()) {
+            setup.check_complete()?;
+        }
         let off = !stored.on && !setup.asks_first();
         let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
@@ -1594,6 +1598,8 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Ran, Error> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
+        automation.check_runs()?;
+        automation.setup.check_complete()?;
         self.test_run(&automation, true)
     }
 
