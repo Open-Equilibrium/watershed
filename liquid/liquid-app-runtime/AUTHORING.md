@@ -10,6 +10,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 - Import every stylesheet (`import "./styles.css"`) and picture (`import photo from "./photo.png"`). In CSS write `url("./paper.png")`.
 - Write a picture or font from its file: `liq app draft write <app> photo.png --file photo.png`. SVG and code are text, at most 256 KB per write. `liq app read <app> --save photo.png=copy.png` saves one from the App.
 - In `writing-mode: vertical-rl`, wrap a short number in one span with `text-combine-upright: all`. It takes one character space.
+- Use `text-emphasis: filled sesame red` or set `text-emphasis-style` and `text-emphasis-color` separately. Choose `filled` or `open` with `dot`, `circle` or `sesame`. Leave room above horizontal text or to the right of vertical text.
 - System fonts exist only on some computers: add the font file, or name a fallback.
 
 ## The App is the window

@@ -115,6 +115,7 @@ const _inherited = [
   'writing-mode',
   'text-orientation',
   'text-combine-upright',
+  'text-emphasis-',
   'zoom',
   'white-space',
   'overflow-wrap',

@@ -585,6 +585,7 @@ fn the_declared_values_choose_the_face() {
 
 #[test]
 fn vertical_writing_turns_flow_sides_and_refuses_what_cannot_stand() {
+    assert!(refused("div { text-emphasis-position: under left }").contains("default position"));
     let css = |more: &str| {
         format!(
             ".a {{\n writing-mode: vertical-rl; margin-inline: 1px 2px; margin-block: 3px 4px; inline-size: 50px; min-block-size: 9px; padding-top: 5px; border-start-end-radius: 6px }} {more}"
