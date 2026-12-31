@@ -32,6 +32,11 @@ struct Page {
 
   Page(Web& web, int64_t id, WebKitWebView* view, Page* opener = nullptr);
   void end();
+  void refused(WebKitPolicyDecision* decision) {
+    auto alive = live;
+    webkit_policy_decision_ignore(decision);
+    if (*alive && window && (shown.empty() || shown == "about:blank")) end();
+  }
   void at(const char* uri);
   void moved();
   void out(const char* url, const char* file = "") {
@@ -114,17 +119,19 @@ gboolean Page::decide(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPoli
       e.main = !page->window && page->fresh;
       e.pressed = pressed;
       g_object_ref(decision);
-      page->web.tell(e, [decision, live = page->live](bool yes) {
-        if (*live && yes)
+      page->web.tell(e, [decision, page, live = page->live](bool yes) {
+        if (!*live)
+          webkit_policy_decision_ignore(decision);
+        else if (yes)
           webkit_policy_decision_use(decision);
         else
-          webkit_policy_decision_ignore(decision);
+          page->refused(decision);
         g_object_unref(decision);
       });
       return TRUE;
     }
   }
-  webkit_policy_decision_ignore(decision);
+  page->refused(decision);
   return TRUE;
 }
 
@@ -326,7 +333,7 @@ WebKitWebContext* Web::context(const std::string& name) {
   auto memory = webkit_memory_pressure_settings_new();
   webkit_memory_pressure_settings_set_memory_limit(memory, limit);
   webkit_memory_pressure_settings_set_kill_threshold(memory, 1);
-  webkit_memory_pressure_settings_set_poll_interval(memory, 5);
+  webkit_memory_pressure_settings_set_poll_interval(memory, 0.1);
   auto context = WEBKIT_WEB_CONTEXT(g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "website-data-manager", data,
                                                  "memory-pressure-settings", memory, nullptr));
   webkit_memory_pressure_settings_free(memory);

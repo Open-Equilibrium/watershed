@@ -141,7 +141,9 @@ int main(int argc, char** argv) {
   if (test == "memory") {
     Web small(layout, argv[1], tell, 1);
     open(small, 6, "6C697175-6964-7765-abcd-0123456789ad", "memory");
+    auto start = g_get_monotonic_time();
     WAIT(saw("gone memory"));
+    g_assert(g_get_monotonic_time() - start < 2 * G_TIME_SPAN_SECOND);
     return 0;
   }
   if (test == "windows") {
@@ -155,6 +157,9 @@ int main(int argc, char** argv) {
     script(page, "open('/outside','_blank');0");
     WAIT(saw("out " + base + "outside"));
     g_assert(std::find(requests.begin(), requests.end(), "/outside") == requests.end());
+    script(page, "open('/blocked','first','width=430,height=400');0");
+    WAIT(saw("may " + base + "blocked"));
+    WAIT(windows(window).empty());
     script(page, "w=open('/login','login','width=430,height=400');0");
     WAIT(windows(window).size() == 1 &&
          !g_strcmp0(gtk_window_get_title(GTK_WINDOW(windows(window).front())), "127.0.0.1"));
