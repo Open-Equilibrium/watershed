@@ -339,6 +339,20 @@ impl<S: Store> Workspace<S> {
         self.summarize_app(block, &app)
     }
 
+    pub fn app_view_summary(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        view: &ViewId,
+    ) -> Result<AppSummary, Error> {
+        let placed = self.view(page, view)?.ok_or(Error::NotFound)?;
+        if placed.kind != BlockKind::App || placed.block != *block {
+            return Err(Error::NotFound);
+        }
+        let draft = self.app_draft(block)?;
+        self.app_edits(block, draft)
+    }
+
     pub fn agent_draft(&mut self, block: &BlockId) -> Result<Option<AppSummary>, Error> {
         let listed = self.doc(&Document::Workspace)?;
         if model::live(listed, APPS, block.as_str()).is_none() {
@@ -350,13 +364,17 @@ impl<S: Store> Workspace<S> {
         else {
             return Ok(None);
         };
-        Ok(Some(AppSummary {
+        self.app_edits(block, Some(draft)).map(Some)
+    }
+
+    fn app_edits(&mut self, block: &BlockId, draft: Option<AppDraft>) -> Result<AppSummary, Error> {
+        Ok(AppSummary {
             declaration: Value::Null,
-            draft: Some(draft),
+            draft,
             versions: self.app_versions(block)?,
             actions: Vec::new(),
             connections: Vec::new(),
-        }))
+        })
     }
 
     pub(crate) fn summarize_app(

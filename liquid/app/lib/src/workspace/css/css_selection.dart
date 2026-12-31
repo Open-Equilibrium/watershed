@@ -11,13 +11,17 @@ import 'css_box.dart';
 import 'css_geometry.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
+import 'css_layers.dart';
 import 'css_lines.dart';
+import 'css_svg_selection.dart';
 import 'css_svg_shape.dart';
+import 'css_svg_text.dart';
 
 final class CssSelection(final CssInput input) {
   final focus = FocusNode(skipTraversal: true);
   final _menu = ContextMenuController();
   final _starts = <Box, Map<int, int>>{};
+  final _labels = <Box, ({Box svg, Map<int, SvgSpan> spans})>{};
   String _text = '';
   TextSelection _range = const .collapsed(offset: 0);
   Offset _from = .zero;
@@ -25,14 +29,20 @@ final class CssSelection(final CssInput input) {
   int? _pointer;
   Timer? _hold;
   bool _dragged = false;
+  int? _frame;
+  double _pageStart = 0;
+  Offset _point = .zero;
+  Duration? _last;
+  Box? _origin;
 
-  bool _allowed(Box host) {
+  bool _allowed(Box host, {bool start = false}) {
     String? choice;
     for (final box in host.chain) {
       final own = box.style.str('user-select', 'auto');
       if (choice == null && own != 'auto') choice = own;
       if (choice == 'none' ||
-          box.acts ||
+          box.acts && box.tag != 'button' ||
+          start && (box.links || box.tag == 'button' && choice != 'text') ||
           box.isPart ||
           box.tag == markerTag ||
           undrawn(box) ||
@@ -62,12 +72,45 @@ final class CssSelection(final CssInput input) {
 
   void _read() {
     _starts.clear();
+    _labels.clear();
     final text = StringBuffer();
     var gap = '';
+    void add(Box box, int index, String words) {
+      if (text.isNotEmpty) text.write(gap);
+      gap = '';
+      (_starts[box] ??= {})[index] = text.length;
+      text.write(words);
+    }
+
     void visit(Box box) {
-      if (box.gone || box.acts || undrawn(box)) return;
+      if (box.gone ||
+          box.tag == 'img' ||
+          box.acts && box.tag != 'button' ||
+          undrawn(box)) {
+        return;
+      }
       final before = text.length;
-      if (!box.isText) {
+      if (box.tag == 'svg') {
+        for (final (label, span) in chartText(
+          box,
+          input.scene.measure.shaper,
+        )) {
+          if (!_allowed(span.owner) ||
+              seenArea(
+                box,
+                reach: true,
+                part: span.rect,
+              ).deflate(0.5).isEmpty) {
+            continue;
+          }
+          if ((span.fresh || !_labels.containsKey(label)) &&
+              text.length > before) {
+            gap = '\n';
+          }
+          (_labels[label] ??= (svg: box, spans: {})).spans[span.index] = span;
+          add(label, span.index, span.text);
+        }
+      } else if (!box.isText) {
         box.children.forEach(visit);
       } else if (!seenArea(box, reach: true).deflate(0.5).isEmpty) {
         for (final (index, piece) in box.pieces!.indexed) {
@@ -79,10 +122,7 @@ final class CssSelection(final CssInput input) {
               piece.text.isNotEmpty &&
               legible(piece.host) &&
               _allowed(piece.host)) {
-            if (text.isNotEmpty) text.write(gap);
-            gap = '';
-            (_starts[box] ??= {})[index] = text.length;
-            text.write(piece.text);
+            add(box, index, piece.text);
           }
         }
       }
@@ -99,7 +139,11 @@ final class CssSelection(final CssInput input) {
 
   int? _at(Offset at, {bool on = false}) {
     final hit = input.scene.hit(at);
-    final around = hit != null && hit.flat ? hit.anchor! : hit;
+    final around = hit?.shape == true
+        ? hit!.chain.firstWhere((box) => !box.shape)
+        : hit != null && hit.flat
+        ? hit.anchor!
+        : hit;
     final near = around == null
         ? const <Box>[]
         : _starts.keys.where((box) => box.within(around)).toList();
@@ -118,11 +162,24 @@ final class CssSelection(final CssInput input) {
     }
 
     Box? box;
+    int? chart;
     for (final other in near.isEmpty ? _starts.keys : near) {
-      final seen = seenArea(other, reach: false);
-      if (!seen.isEmpty && nearer(seen, at)) box = other;
+      if (_labels[other] case final label?) {
+        for (final span in label.spans.values) {
+          final seen = seenArea(label.svg, reach: false, part: span.rect);
+          if (!seen.isEmpty && nearer(seen, at)) {
+            chart =
+                _starts[other]![span.index]! +
+                span.offset(input.scene.toLocal(label.svg, at));
+            box = null;
+          }
+        }
+      } else if (other.lines != null) {
+        final seen = seenArea(other, reach: false);
+        if (!seen.isEmpty && nearer(seen, at)) box = other;
+      }
     }
-    if (box == null) return null;
+    if (box == null) return on && least != (0.0, 0.0) ? null : chart;
     least = (double.infinity, double.infinity);
     final local = input.scene.toLocal(box, at);
     TextPart? part;
@@ -154,14 +211,16 @@ final class CssSelection(final CssInput input) {
     _range = TextSelection(baseOffset: base, extentOffset: end);
     for (final MapEntry(key: box, value: starts) in _starts.entries) {
       for (final MapEntry(key: index, value: start) in starts.entries) {
-        final length = box.pieces![index].text.length;
+        final label = _labels[box];
+        final span = label?.spans[index];
+        final length = span?.text.length ?? box.pieces![index].text.length;
         final from = (_range.start - start).clamp(0, length);
         final to = (_range.end - start).clamp(0, length);
         final next = from < to ? TextRange(start: from, end: to) : null;
         if (next == box.selection?[index]) continue;
         final chosen = box.selection ??= {};
         next == null ? chosen.remove(index) : chosen[index] = next;
-        box.pieces![index].host.owner.record = null;
+        (label?.svg ?? box.pieces![index].host).owner.record = null;
       }
     }
     input.scene.painted();
@@ -170,18 +229,35 @@ final class CssSelection(final CssInput input) {
   void _wipe() {
     if (!_range.isCollapsed) _select(0, 0);
     _starts.clear();
+    _labels.clear();
     _text = '';
   }
 
-  void clear() {
+  void _cancelFrame() {
+    if (_frame case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+    }
+    _frame = null;
+  }
+
+  void stop() {
     _hold?.cancel();
     _pointer = null;
+    _origin = null;
+    _cancelFrame();
+    _last = null;
+  }
+
+  void clear() {
+    stop();
     _dragged = false;
     _menu.remove();
     _wipe();
   }
 
   void renew() {
+    if (_frame != null) stop();
+    if (_origin case final box?) _origin = input.now(box);
     if (_text.isEmpty) return;
     if (!input.scene.relayout) return _renew();
     SchedulerBinding.instance.addPostFrameCallback((_) => _renew());
@@ -205,7 +281,7 @@ final class CssSelection(final CssInput input) {
 
   void dispose() {
     _text = '';
-    _hold?.cancel();
+    stop();
     _menu.remove();
     focus.dispose();
   }
@@ -213,14 +289,14 @@ final class CssSelection(final CssInput input) {
   void down(PointerDownEvent event, Box? hit, {required bool focused}) {
     final further = focus.hasFocus && HardwareKeyboard.instance.isShiftPressed;
     if (!further) clear();
-    if (hit == null ||
-        !_allowed(hit) ||
-        hit.chain.any((box) => box.links || box.tag == 'label') ||
-        const [
-          'onPointerDown',
-          'onPointerMove',
-          'onContextMenu',
-        ].any((name) => input.events.hears(hit, name))) {
+    if (hit == null) return;
+    final pressed = hit.chain.any(
+      (box) => box.tag == 'label' || box.tag == 'button',
+    );
+    if (!_allowed(hit, start: true) ||
+        event.kind == .touch && pressed ||
+        input.pulls(hit) ||
+        input.events.hears(hit, 'onContextMenu')) {
       return;
     }
     _pointer = event.pointer;
@@ -231,12 +307,17 @@ final class CssSelection(final CssInput input) {
       });
       return;
     }
+    _origin = hit;
+    _pageStart = input.scrolls.page?.pixels ?? 0;
     if (!focused) focus.requestFocus();
-    if (further) return _reach(event.localPosition);
+    if (further) _reach(event.localPosition);
+    _dragged = false;
     _from = event.localPosition;
-    _slop = input.events.hears(hit, 'onClick')
-        ? kTouchSlop
-        : kPrecisePointerPanSlop;
+    _slop =
+        input.scene.scale *
+        (pressed || input.events.hears(hit, 'onClick')
+            ? kTouchSlop
+            : kPrecisePointerPanSlop);
   }
 
   void _reach(Offset at) {
@@ -248,7 +329,7 @@ final class CssSelection(final CssInput input) {
     if (_at(at) case final end?) _select(_range.baseOffset, end);
   }
 
-  bool _word(Offset at) {
+  bool _word(Offset at, {bool line = false}) {
     _wipe();
     _read();
     final offset = _at(at, on: true);
@@ -256,6 +337,10 @@ final class CssSelection(final CssInput input) {
     final gap = RegExp(r'[\n\t]');
     final start = offset == 0 ? 0 : _text.lastIndexOf(gap, offset - 1) + 1;
     final next = _text.indexOf(gap, offset);
+    if (line) {
+      _select(start, next < 0 ? _text.length : next + 1);
+      return true;
+    }
     final painter = TextPainter(
       text: TextSpan(text: _text.substring(start, next < 0 ? null : next)),
       textDirection: .ltr,
@@ -266,23 +351,93 @@ final class CssSelection(final CssInput input) {
     return true;
   }
 
+  void _extend([Duration? time]) {
+    _frame = null;
+    final scene = input.scene;
+    final origin = _origin;
+    if (origin == null || scene.relayout) return stop();
+    final page = input.scrolls.page;
+    final scale = scene.scale;
+    final at = _point.translate(0, ((page?.pixels ?? 0) - _pageStart) * scale);
+    final window = scene.root!.window!;
+    final view = Rect.fromLTWH(0, window.from, scene.whole.width, window.view);
+    final seconds = time == null || _last == null
+        ? 0.0
+        : ((time - _last!).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    _last = time ?? _last;
+    double speed(double x, double low, double high) =>
+        ((x - x.clamp(low, high)) * 20).clamp(-1200 * scale, 1200 * scale);
+    void follow(Offset end) {
+      _reach(end);
+      _frame = SchedulerBinding.instance.scheduleFrameCallback(_extend);
+    }
+
+    final layer = origin.layer;
+    for (final box in origin.chain) {
+      if (layer != null && !box.within(layer)) break;
+      final style = box.style;
+      if (!style.scrollsX && !style.scrollsY) continue;
+      final port = seenArea(box, reach: false, part: box.inner).intersect(view);
+      if (port.deflate(0.5).isEmpty) continue;
+      final velocity = Offset(
+        style.scrollsX ? speed(at.dx, port.left, port.right) : 0,
+        style.scrollsY ? speed(at.dy, port.top, port.bottom) : 0,
+      );
+      if (box.bounded(box.scroll + velocity) == box.scroll) continue;
+      if (seconds > 0) {
+        input.scrolls
+          ..by(box, velocity * seconds)
+          ..settle(box);
+      }
+      return follow(
+        Offset(
+          at.dx.clamp(port.left, port.right - 0.01),
+          at.dy.clamp(port.top, port.bottom - 0.01),
+        ),
+      );
+    }
+    if (page != null && scene.modal == null && page.hasContentDimensions) {
+      final dy = speed(at.dy, view.top, view.bottom);
+      final room = dy > 0
+          ? math.min(
+              scene.tall - view.bottom,
+              (page.maxScrollExtent - page.pixels) * scale,
+            )
+          : math.min(view.top, (page.pixels - page.minScrollExtent) * scale);
+      if (dy != 0 && room > 0.01) {
+        final by = dy.sign * math.min(room, dy.abs() * seconds);
+        if (by != 0) page.jumpTo(page.pixels + by / scale);
+        return follow(
+          Offset(at.dx, (dy > 0 ? view.bottom - 0.01 : view.top) + by),
+        );
+      }
+    }
+    _last = null;
+    _reach(at);
+  }
+
   bool move(PointerEvent event) {
     if (event.pointer != _pointer) return false;
     final far = (event.localPosition - _from).distance > _slop;
-    if (_dragged || far && event.kind != .touch) _reach(event.localPosition);
+    if (event.kind == .touch) {
+      if (_dragged) _reach(event.localPosition);
+    } else if (_dragged || far) {
+      _point = event.localPosition;
+      _cancelFrame();
+      _extend();
+    }
     return _dragged;
   }
 
-  bool up(PointerUpEvent event, {required bool twice}) {
+  bool up(PointerUpEvent event, {required int count}) {
     if (event.pointer != _pointer) return false;
-    _pointer = null;
-    _hold?.cancel();
+    stop();
     if (event.kind == .touch) {
       if (!_dragged) return false;
       focus.requestFocus();
       offer(event.position);
-    } else if (twice && !_dragged) {
-      _word(event.localPosition);
+    } else if (count > 1 && !_dragged) {
+      _word(event.localPosition, line: count == 3);
     }
     return _dragged;
   }
@@ -316,7 +471,7 @@ final class CssSelection(final CssInput input) {
       case .keyA when lead:
         if (_text.isEmpty) _read();
         _select(0, _text.length);
-      case .escape when chosen:
+      case .escape when chosen || _pointer != null:
         clear();
       case .arrowLeft || .arrowRight || .home || .end
           when chosen && keys.isShiftPressed:

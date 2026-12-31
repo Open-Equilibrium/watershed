@@ -555,7 +555,11 @@ impl<'a> Asked<'a> {
             }
             Kind::Apps => answer.apps = workspace.apps()?.mirror(),
             Kind::App => {
-                let summary = workspace.app_summary(&self.page()?, &self.block()?)?;
+                let (page, block) = (self.page()?, self.block()?);
+                let summary = match self.view()? {
+                    Some(view) => workspace.app_view_summary(&page, &block, &view)?,
+                    None => workspace.app_summary(&page, &block)?,
+                };
                 answer.app = Some(summary.mirror());
             }
             Kind::AppDraft => {

@@ -1,4 +1,10 @@
-use crate::{AppError, AppSource, css, error::build as build_error, is_asset, names};
+use crate::{
+    AppError, AppSource,
+    builtin::{SDK_MODULE, SDK_SOURCE},
+    css,
+    error::build as build_error,
+    is_asset, names,
+};
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::Diagnostic;
@@ -15,28 +21,6 @@ use std::{
     sync::OnceLock,
 };
 
-pub const SDK_MODULE: &str = "liquid:app";
-const SDK_SOURCE: &str = concat!(
-    include_str!("sdk/markup.js"),
-    include_str!("sdk/data.js"),
-    include_str!("sdk/editable.js"),
-    include_str!("sdk/view.js"),
-    include_str!("sdk/hooks.js"),
-    include_str!("sdk/timers.js"),
-    include_str!("sdk/values.js"),
-    include_str!("sdk/parts.js"),
-    include_str!("sdk/fields.js"),
-    include_str!("sdk/forms.js"),
-    include_str!("sdk/files.js"),
-    include_str!("sdk/layers.js"),
-    include_str!("sdk/events.js"),
-    include_str!("sdk/looks.js"),
-    include_str!("sdk/find.js"),
-    include_str!("sdk/elements.js"),
-    include_str!("sdk/states.js"),
-    include_str!("sdk/canvas.js"),
-    include_str!("sdk/window.js"),
-);
 const LOCALES: &str = concat!(
     include_str!("sdk/locales.js"),
     include_str!("sdk/patterns.js"),

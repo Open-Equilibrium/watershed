@@ -1816,6 +1816,14 @@ class WorkspaceState(
     await agentWork.watchApps(answer.apps);
   }
 
+  Future<BridgeApp> appViewSummary(String page, BridgeView view) async {
+    unawaited(_summaries.remove(view.block));
+    final answer = await read(
+      query(.app, page: page, block: view.block, view: view.id),
+    );
+    return answer.app!;
+  }
+
   Future<BridgeApp> appSummary(AppEntry app, {bool fresh = false}) {
     if (fresh) _summaries.remove(app.id);
     return _summaries.putIfAbsent(app.id, () async {

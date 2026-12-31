@@ -5,6 +5,25 @@ import 'package:liquid/src/workspace/css/css_view.dart';
 import 'css_kit.dart';
 
 void main() {
+  testWidgets('a loading row gives way to the first styled App', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.place(.light, loading: const Text('Loading'));
+    expect(find.text('Loading'), findsOneWidget);
+    kit.arrive(
+      '{"type":"p","s":0,"props":{},"children":[],'
+      '"css":{"styles":[{}],"version":1,"opened":0}}',
+    );
+    kit.answer(el('p', 0, 0), [
+      {'display': 'block', 'height': 50, 'background-color': '#0000ffff'},
+    ]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Loading'), findsNothing);
+    expect(await kit.pixel(100, 50), const Color(0xff0000ff));
+  });
+
   testWidgets('no style lets an App draw over the header Liquid owns', (
     tester,
   ) async {
