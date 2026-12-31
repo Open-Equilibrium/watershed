@@ -723,6 +723,10 @@ impl Model {
         let touched = action.changes.iter().map(|(document, _)| document.key());
         let deletes = match &action.operation {
             Operation::Mutation(mutation) => target(mutation),
+            Operation::Restore { .. } => delta
+                .iter()
+                .find(|(key, ..)| matches!(key, Key::App(_)) && lives_not(&state, key))
+                .map(|(key, ..)| key.clone()),
             _ => None,
         };
         let deletes = deletes.and_then(|key| match key {
@@ -2416,8 +2420,27 @@ impl Model {
                 }
             }
         }
+        for app in self.left_apps(page, &state) {
+            state.get_mut(&app).unwrap().gone = true;
+            let Key::App(app) = app else { continue };
+            for table in &self.known.owned[&app] {
+                state.get_mut(&Key::Table(table.clone())).unwrap().gone = true;
+            }
+        }
         self.settle_lost(&mut state);
         state
+    }
+
+    fn left_apps(&self, page: &PageId, state: &State) -> Vec<Key> {
+        let on_page = |key: &Key| matches!(key, Key::View(on, _) if on == page.as_str());
+        let views = self
+            .state
+            .iter()
+            .filter(|(key, held)| on_page(key) && !held.gone);
+        let apps = views.filter(|(key, _)| !lives(state, key));
+        let apps = apps.filter_map(|(_, held)| shown_block(&held.value));
+        apps.filter(|shown| matches!(shown, Key::App(_)) && lives(state, shown))
+            .collect()
     }
 
     fn taken_away(&self, before: usize, key: &Key) -> bool {
@@ -2431,8 +2454,9 @@ impl Model {
         };
         for act in self.acts[..before].iter().rev() {
             let reverted = act.kind.reverted();
+            let deletes = act.kind == Kind::Restore && matches!(key, Key::App(_));
             let turned = of(act).is_some_and(|at| gone(&act.delta[at].2));
-            if turned && act.kind == Kind::Restore {
+            if turned && act.kind == Kind::Restore && !deletes {
                 let to = self.version_of(act);
                 return !self.acts[to].state.contains_key(key) || self.taken_away(to + 1, key);
             }

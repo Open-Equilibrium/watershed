@@ -1755,6 +1755,28 @@ fn earlier_versions_of_an_app_table_take_what_lies_under_removed_rows() {
 }
 
 #[test]
+fn a_version_from_before_an_app_sends_the_app_to_trash() {
+    let (mut w, _, home) = app_workspace();
+    let before = apply(&mut w, new_section(&home, "Plan")).unwrap().action;
+    let (app, _) = create_app(&mut w, &home, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let restored = w.restore(&owner(), &home, &before).unwrap().action;
+    assert_eq!((w.apps().unwrap(), w.tables().unwrap()), (vec![], vec![]));
+    assert!(w.search("Habits", Found::Table, 5).unwrap().is_empty());
+    let entry = w.trash().unwrap().remove(0);
+    assert_eq!(entry.original, restored);
+    assert_eq!(entry.item.target, Purge::App(app.clone()));
+    w.restore_trash(&owner(), &entry.action).unwrap();
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+    assert_eq!(w.tables().unwrap()[0].id, habits);
+    w.undo(&owner()).unwrap().unwrap();
+    let entry = w.trash().unwrap().remove(0);
+    w.purge_trash(&owner(), &entry.action).unwrap();
+    assert!(w.trash().unwrap().is_empty());
+    assert_eq!(w.views(&home, 0, 9).unwrap().len(), 1);
+}
+
+#[test]
 fn an_app_reverted_from_trash_is_shown_after_its_page_lost_earlier_versions() {
     let (mut w, _, home) = app_workspace();
     let (app, view) = create_app(&mut w, &home, NO_TABLES);

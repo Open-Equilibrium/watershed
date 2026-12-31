@@ -216,7 +216,8 @@ impl<S: Store> Workspace<S> {
                     Operation::Mutation(Mutation::RemoveSource { source }) => {
                         Purge::Source(source.clone())
                     }
-                    Operation::Mutation(
+                    Operation::Restore { .. }
+                    | Operation::Mutation(
                         Mutation::RemoveView { .. } | Mutation::RemoveViews { .. },
                     ) => {
                         let Some((_, app)) = items

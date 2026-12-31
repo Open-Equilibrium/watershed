@@ -556,10 +556,31 @@ impl<S: Store> Workspace<S> {
         let left = waiting.left(|(_, view)| hides.contains(view));
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
+        let apps: Vec<BlockId> = lost
+            .iter()
+            .filter_map(|connection| match connection {
+                Connection::View {
+                    holder: Document::App(app),
+                    page: on,
+                    ..
+                } if on == page => Some(app.clone()),
+                _ => None,
+            })
+            .collect();
         let (unlinked, mut linked_changes) = connection::disconnect(self, lost)?;
         let (linked, came) = connection::connect(self, connected)?;
         touched.extend(unlinked);
         touched.extend(linked);
+        let mut left_apps = Written::default();
+        for app in apps {
+            self.reread(&Document::Page(page.clone()), None)?;
+            left_apps.absorb(match self.leave_app(page, &app)? {
+                Some(moved) => moved,
+                None => self.delete_app_tables(&app)?,
+            });
+        }
+        touched.extend(left_apps.touched);
+        linked_changes.extend(left_apps.changed);
         linked_changes.extend(came);
         linked_changes.extend(read_otherwise);
         linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
@@ -590,7 +611,8 @@ impl<S: Store> Workspace<S> {
         held.extend(touched.iter().cloned());
         held.sort_by_key(Document::key);
         held.dedup();
-        let (mut changed, index) = self.reindex(&held, before, &Parts::new())?;
+        let (mut changed, mut index) = self.reindex(&held, before, &Parts::new())?;
+        index.extend(left_apps.index);
         changed.append(&mut linked_changes);
         self.record_noted(
             action,
