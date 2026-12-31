@@ -28,6 +28,8 @@ mod host;
 #[cfg(feature = "worker")]
 mod labels;
 mod limits;
+#[cfg(all(feature = "worker", target_os = "linux", target_arch = "x86_64"))]
+mod linux;
 #[cfg(feature = "worker")]
 mod look;
 #[cfg(feature = "worker")]

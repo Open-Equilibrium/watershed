@@ -22,6 +22,8 @@ const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Confinement {
     Seatbelt,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    Linux,
     #[cfg(any(test, feature = "unconfined-for-tests"))]
     UnconfinedForTests,
 }
@@ -30,6 +32,8 @@ impl Confinement {
     pub fn token(self) -> &'static str {
         match self {
             Self::Seatbelt => "seatbelt",
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            Self::Linux => "linux",
             #[cfg(any(test, feature = "unconfined-for-tests"))]
             Self::UnconfinedForTests => "unconfined-for-tests",
         }
@@ -38,6 +42,8 @@ impl Confinement {
     pub fn from_token(token: &str) -> Option<Self> {
         match token {
             "seatbelt" => Some(Self::Seatbelt),
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            "linux" => Some(Self::Linux),
             #[cfg(any(test, feature = "unconfined-for-tests"))]
             "unconfined-for-tests" => Some(Self::UnconfinedForTests),
             _ => None,

@@ -74,6 +74,13 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
         eprintln!("liquid-app-worker: its open files are unknown: {error}");
         return ExitCode::FAILURE;
     }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if token.as_deref() != Some("unconfined-for-tests") {
+        if token.as_deref() != Some("linux") || crate::linux::confine().is_err() {
+            eprintln!("liquid-app-worker: Linux confinement unavailable");
+            return ExitCode::FAILURE;
+        }
+    }
     let served = match args.next().as_deref() {
         Some(FONT_FLAG) => font::serve(&mut io::stdin().lock(), &mut io::stdout().lock()),
         Some(DATABASE_FLAG) => {
