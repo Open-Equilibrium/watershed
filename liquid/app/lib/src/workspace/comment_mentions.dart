@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../agent/composer_trigger.dart';
 import '../agent/mention_menu.dart';
+import '../owns.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/comment.dart';
 import '../theme/theme.dart';
@@ -23,20 +24,13 @@ class const MentionField({
   State<MentionField> createState() => _MentionFieldState();
 }
 
-class _MentionFieldState() extends State<MentionField> {
-  late final _mentions = WritingMentions(widget.state, widget.text.text);
+class _MentionFieldState() extends State<MentionField> with Owns {
+  late final _mentions = own(WritingMentions(widget.state, widget.text.text));
 
   @override
   void initState() {
     super.initState();
-    widget.text.addListener(_follow);
-  }
-
-  @override
-  void dispose() {
-    widget.text.removeListener(_follow);
-    _mentions.dispose();
-    super.dispose();
+    listen(widget.text, _follow);
   }
 
   void _follow() {

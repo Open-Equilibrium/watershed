@@ -24,6 +24,7 @@ import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 const _offeredTemplates = 3;
 
@@ -41,15 +42,16 @@ class const RowPage({
   State<RowPage> createState() => _RowPageState();
 }
 
-class _RowPageState() extends State<RowPage> {
-  late final _writer = PageViews(_state, '');
+class _RowPageState() extends State<RowPage> with Owns {
+  late final _writer = own(PageViews(_state, ''));
   final _group = Object();
-  late final _follows = FollowedSources(
-    _state,
-    changed: () => unawaited(_read()),
-    failed: _state.readFailed,
+  late final _follows = own(
+    FollowedSources(
+      _state,
+      changed: () => unawaited(_read()),
+      failed: _state.readFailed,
+    ),
   );
-  StreamSubscription<BridgeChange>? _followed;
   BridgeDatabase? _database;
   BridgeRow? _row;
   BridgeRowPage? _earlier;
@@ -63,21 +65,14 @@ class _RowPageState() extends State<RowPage> {
   @override
   void initState() {
     super.initState();
-    _state.rowPages.addListener(_changed);
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(kind: .table, block: _table),
-    ).listen((_) => unawaited(_read()), onError: _state.readFailed);
+    listen(_state.rowPages, _changed);
+    own(
+      follow(
+        _state.workspace,
+        BridgeResource(kind: .table, block: _table),
+      ).listen((_) => unawaited(_read()), onError: _state.readFailed),
+    );
     if (!widget.version) unawaited(_readEarlier());
-  }
-
-  @override
-  void dispose() {
-    _state.rowPages.removeListener(_changed);
-    unawaited(_followed?.cancel());
-    _follows.dispose();
-    _writer.dispose();
-    super.dispose();
   }
 
   void _changed() {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
@@ -12,7 +13,6 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
 import 'checkout_pull_request.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';

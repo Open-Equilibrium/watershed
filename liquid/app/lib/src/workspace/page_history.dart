@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../addressed_text.dart';
 import '../after_build.dart';
 import '../controls.dart';
+import '../owns.dart';
 import '../rust/api/history.dart';
 import '../rust/api/reader.dart';
 import '../rust/api/workspace.dart' show BridgeRowPage;
@@ -31,7 +32,7 @@ class const PageHistoryDialog({
   State<PageHistoryDialog> createState() => _PageHistoryDialogState();
 }
 
-class _PageHistoryDialogState() extends State<PageHistoryDialog> {
+class _PageHistoryDialogState() extends State<PageHistoryDialog> with Owns {
   _VersionRead? _read;
   BridgeVersion? _chosen;
   WorkspaceState? _preview;
@@ -47,7 +48,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
 
   List<BridgeVersion> get _versions => _read?.versions ?? const [];
 
-  final _root = FocusNode(debugLabel: 'Page history');
+  late final _root = own(FocusNode(debugLabel: 'Page history'));
 
   String? get _area => _state.areaOfPage(widget.page);
 
@@ -66,7 +67,6 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   void dispose() {
     unawaited(_close(_preview));
     _read?.dispose();
-    _root.dispose();
     super.dispose();
   }
 
@@ -253,7 +253,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
         builder: (context, count) => DangerDialog(
           title: title,
           action: 'Delete earlier versions',
-          irreversible: true,
+          cancelFirst: true,
           children: [
             Text(
               'The Page stays as it is now. Its $count '

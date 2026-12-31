@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import 'confirm_danger.dart';
+import '../confirm.dart';
 import '../agent/bounded_picture.dart';
 import '../controls.dart';
 import '../menu.dart';
@@ -26,6 +26,7 @@ import 'stored_name.dart';
 import 'roles.dart' show setProtection, sourceProtected;
 import 'workspace_state.dart';
 import '../format.dart';
+import '../owns.dart';
 
 class const SourcePage({
   super.key,
@@ -36,14 +37,15 @@ class const SourcePage({
   State<SourcePage> createState() => _SourcePageState();
 }
 
-class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
+class _SourcePageState()
+    extends State<SourcePage>
+    with NamedState<SourcePage>, Owns {
   BridgeFolder? _folder;
   BridgeSourceFile? _file;
   List<(String, String, String)> _users = const [];
   String? _path;
   DateTime? _readAt;
   StreamSubscription<void>? _watch;
-  StreamSubscription<String>? _located;
   Timer? _settle;
   int _reads = 0;
   int _generation = 0;
@@ -71,11 +73,13 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
   @override
   void initState() {
     super.initState();
-    _state.sources(widget.open.area).addListener(_renamed);
+    listen(_state.sources(widget.open.area), _renamed);
     _rewatch();
-    _located = _state.located.listen((source) {
-      if (source == _source) _rewatch();
-    });
+    own(
+      _state.located.listen((source) {
+        if (source == _source) _rewatch();
+      }),
+    );
   }
 
   void _rewatch() {
@@ -92,9 +96,7 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
 
   @override
   void dispose() {
-    _state.sources(widget.open.area).removeListener(_renamed);
     unawaited(_watch?.cancel());
-    unawaited(_located?.cancel());
     _settle?.cancel();
     super.dispose();
   }

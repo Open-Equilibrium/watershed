@@ -124,7 +124,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1168291869;
+  int get rustContentHash => 12809270;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3060,6 +3060,8 @@ abstract class RustLibApi extends BaseApi {
 
   Uint32List crateApiMarkdownChatMarkdownTasks({required String text});
 
+  BridgeHostSettings crateApiHostSettingsDefaultHostSettings();
+
   String crateApiDatabaseDeviceZone();
 
   BridgeDiffLines crateApiDiffLinesDifferingLines({
@@ -3120,8 +3122,6 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<String?> crateApiHostsSavedPairing({required String address});
-
-  List<BridgeSnoozePreset> crateApiHostSettingsSnoozeDefaults();
 
   BridgeCommandOutput crateApiCommandOutputStoredOutput({required String text});
 
@@ -24434,7 +24434,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "chat_markdown_tasks", argNames: ["text"]);
 
   @override
-  String crateApiDatabaseDeviceZone() {
+  BridgeHostSettings crateApiHostSettingsDefaultHostSettings() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -24443,6 +24443,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             generalizedFrbRustBinding,
             serializer,
             funcId: 541,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_host_settings,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiHostSettingsDefaultHostSettingsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiHostSettingsDefaultHostSettingsConstMeta =>
+      const TaskConstMeta(debugName: "default_host_settings", argNames: []);
+
+  @override
+  String crateApiDatabaseDeviceZone() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 542,
           )!;
         },
         codec: SseCodec(
@@ -24473,7 +24499,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 542,
+            funcId: 543,
           )!;
         },
         codec: SseCodec(
@@ -24503,7 +24529,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 543,
+            funcId: 544,
             port: port_,
           );
         },
@@ -24534,7 +24560,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 544,
+            funcId: 545,
           )!;
         },
         codec: SseCodec(
@@ -24563,7 +24589,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 545,
+            funcId: 546,
           )!;
         },
         codec: SseCodec(
@@ -24594,7 +24620,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 546,
+            funcId: 547,
           )!;
         },
         codec: SseCodec(
@@ -24623,7 +24649,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 547,
+            funcId: 548,
           )!;
         },
         codec: SseCodec(
@@ -24649,7 +24675,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 548,
+            funcId: 549,
           )!;
         },
         codec: SseCodec(
@@ -24676,7 +24702,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 549,
+            funcId: 550,
           )!;
         },
         codec: SseCodec(
@@ -24707,7 +24733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 550,
+            funcId: 551,
             port: port_,
           );
         },
@@ -24741,7 +24767,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 551,
+            funcId: 552,
           )!;
         },
         codec: SseCodec(
@@ -24775,7 +24801,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 552,
+            funcId: 553,
           )!;
         },
         codec: SseCodec(
@@ -24811,7 +24837,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 553,
+            funcId: 554,
           )!;
         },
         codec: SseCodec(
@@ -24839,7 +24865,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 554,
+            funcId: 555,
           )!;
         },
         codec: SseCodec(
@@ -24866,7 +24892,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 555,
+            funcId: 556,
             port: port_,
           );
         },
@@ -24899,7 +24925,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 556,
+            funcId: 557,
             port: port_,
           );
         },
@@ -24932,7 +24958,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 557,
+            funcId: 558,
             port: port_,
           );
         },
@@ -24961,7 +24987,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 558,
+            funcId: 559,
             port: port_,
           );
         },
@@ -24978,32 +25004,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiHostsSavedPairingConstMeta =>
       const TaskConstMeta(debugName: "saved_pairing", argNames: ["address"]);
-
-  @override
-  List<BridgeSnoozePreset> crateApiHostSettingsSnoozeDefaults() {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 559,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_snooze_preset,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiHostSettingsSnoozeDefaultsConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiHostSettingsSnoozeDefaultsConstMeta =>
-      const TaskConstMeta(debugName: "snooze_defaults", argNames: []);
 
   @override
   BridgeCommandOutput crateApiCommandOutputStoredOutput({

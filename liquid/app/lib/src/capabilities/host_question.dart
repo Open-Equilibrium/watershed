@@ -17,6 +17,7 @@ import 'area_meta.dart';
 import 'area_page.dart';
 import 'area_state.dart';
 import 'sync.dart';
+import '../waits.dart';
 
 class const HostLine({
   super.key,
@@ -110,29 +111,15 @@ class const HostQuestionPage({
   State<HostQuestionPage> createState() => _HostQuestionPageState();
 }
 
-class _HostQuestionPageState() extends State<HostQuestionPage> {
-  String? _refusal;
-  String? _busy;
+class _HostQuestionPageState() extends State<HostQuestionPage> with Waits {
+  var _answering = '';
 
   Future<void> _answer(
     HostQuestion question,
     Future<void> Function(HostQuestion question) answer,
-  ) async {
-    setState(() {
-      _refusal = null;
-      _busy = question.name;
-    });
-    String? refusal;
-    try {
-      await answer(question);
-    } on Object catch (error) {
-      refusal = messageOf(error);
-    }
-    if (!mounted) return;
-    setState(() {
-      _refusal = refusal;
-      _busy = null;
-    });
+  ) {
+    _answering = question.name;
+    return waitFor(() => answer(question), failed: messageOf);
   }
 
   @override
@@ -155,7 +142,7 @@ class _HostQuestionPageState() extends State<HostQuestionPage> {
                 openAgentHosts: widget.openAgentHosts,
               ),
               _Lines([
-                if (_refusal case final refusal?)
+                if (problem case final refusal?)
                   AreaBar(
                     key: const Key('answer refused'),
                     leading: SmallIcon(LucideIcons.arrowLeftRight, ws.warning),
@@ -189,7 +176,7 @@ class _HostQuestionPageState() extends State<HostQuestionPage> {
                     other.name,
               ],
               edited: (block) => _edited(block, question),
-              waitsFor: _busy,
+              waitsFor: waiting ? _answering : null,
               onImport: () => unawaited(_answer(question, widget.sync.import)),
               onReplace: () =>
                   unawaited(_answer(question, widget.sync.replace)),

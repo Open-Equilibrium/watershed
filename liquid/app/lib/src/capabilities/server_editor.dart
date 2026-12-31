@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../dialog_form.dart';
 import '../menu.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/thread_tools.dart';
@@ -15,12 +16,12 @@ import '../theme/tokens.g.dart';
 import '../workspace/agent_review.dart' show ReviewFrame;
 import 'area_state.dart';
 import 'check.dart';
-import '../dialog_form.dart';
 import 'server_config.dart';
 import 'sync_report.dart';
 import 'value_chips.dart';
 import 'value_slots.dart';
 import 'versions.dart';
+import '../owns.dart';
 
 const _fieldWidth = 500.0;
 const _gutter = 24.0;
@@ -48,11 +49,12 @@ class const ServerEditor({
   State<ServerEditor> createState() => _ServerEditorState();
 }
 
-class _ServerEditorState() extends State<ServerEditor> {
-  final _target = TextEditingController();
-  late final _focus = FocusNode(debugLabel: 'MCP server target')
-    ..addListener(_left);
-  final _keep = FocusNode(debugLabel: 'Keep the update');
+class _ServerEditorState() extends State<ServerEditor> with Owns {
+  late final _target = own(TextEditingController());
+  late final _focus = own(
+    FocusNode(debugLabel: 'MCP server target')..addListener(_left),
+  );
+  late final _keep = own(FocusNode(debugLabel: 'Keep the update'));
   String? _text;
   String _shown = '';
   bool? _url;
@@ -70,7 +72,7 @@ class _ServerEditorState() extends State<ServerEditor> {
   @override
   void initState() {
     super.initState();
-    widget.checks.opened.addListener(_openRequested);
+    listen(widget.checks.opened, _openRequested);
     unawaited(_read());
   }
 
@@ -82,11 +84,7 @@ class _ServerEditorState() extends State<ServerEditor> {
 
   @override
   void dispose() {
-    widget.checks.opened.removeListener(_openRequested);
     _commit();
-    _focus.dispose();
-    _target.dispose();
-    _keep.dispose();
     super.dispose();
   }
 
@@ -214,7 +212,7 @@ class _ServerEditorState() extends State<ServerEditor> {
       for (final slot in valueSlots(text))
         if (slot.section == section) slot.key,
     };
-    final name = await nameAsked(
+    final name = await askText(
       context,
       title: env ? 'Add a variable' : 'Add a header',
       action: 'Add',
@@ -548,17 +546,10 @@ class const _ValueRow({
   State<_ValueRow> createState() => _ValueRowState();
 }
 
-class _ValueRowState() extends State<_ValueRow> {
+class _ValueRowState() extends State<_ValueRow> with Owns {
   final _popup = OverlayPortalController();
-  final _copy = FocusNode(debugLabel: 'Copy command');
-  final _button = FocusNode(debugLabel: 'Change the value');
-
-  @override
-  void dispose() {
-    _copy.dispose();
-    _button.dispose();
-    super.dispose();
-  }
+  late final _copy = own(FocusNode(debugLabel: 'Copy command'));
+  late final _button = own(FocusNode(debugLabel: 'Change the value'));
 
   void _open() {
     setState(_popup.show);

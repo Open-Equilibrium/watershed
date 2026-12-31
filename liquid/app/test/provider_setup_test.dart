@@ -240,8 +240,8 @@ void main() {
       expectTexts([
         'Sign out of Codex on Mac mini?',
         'This stops running threads that share this sign-in. Thread history '
-            'is kept.',
-        'Anything else on Mac mini that uses this sign-in, such as the '
+            'is kept.\n\n'
+            'Anything else on Mac mini that uses this sign-in, such as the '
             'provider’s own command, is signed out too.',
       ]);
       await tap(tester, find.text('Cancel'));

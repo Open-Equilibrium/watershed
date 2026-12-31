@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../dialog_form.dart';
 import '../rust/api/workspace.dart';
+import '../setting_text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -11,6 +13,7 @@ import '../menu.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
+import '../owns.dart';
 
 String _count(int count, String one) =>
     '$count ${count == 1 ? one : '${one}s'}';
@@ -20,9 +23,8 @@ Future<void> renameArea(
   WorkspaceState state,
   BridgeArea area,
 ) async {
-  final name = await askName(context, 'Rename area', area.name);
-  if (name == null || name.trim().isEmpty || name == area.name) return;
-  await storeAreaName(state, area.id, name.trim());
+  final name = await _askName(context, 'Rename area', area.name);
+  if (name != null) await storeAreaName(state, area.id, name);
 }
 
 Future<bool> storeAreaName(
@@ -44,12 +46,9 @@ Future<void> renameTable(
   WorkspaceState state,
   BridgeTable table,
 ) async {
-  final name = (await askName(context, 'Rename Table', table.name))?.trim();
-  if (name != null && name.isNotEmpty && name != table.name) {
-    state
-        .apply(mutation(.renameDatabase, block: table.id, text: name))
-        .ignore();
-  }
+  final name = await _askName(context, 'Rename Table', table.name);
+  if (name == null) return;
+  state.apply(mutation(.renameDatabase, block: table.id, text: name)).ignore();
 }
 
 Future<void> renamePage(
@@ -57,10 +56,10 @@ Future<void> renamePage(
   WorkspaceState state,
   BridgePage page,
 ) async {
-  final title = await askName(context, 'Rename page', page.title);
-  if (title == null || title.trim().isEmpty || title == page.title) return;
+  final title = await _askName(context, 'Rename page', page.title);
+  if (title == null) return;
   try {
-    await state.rename(page.id, title.trim());
+    await state.rename(page.id, title);
   } on Object catch (_) {
     if (state.areaOfPage(page.id) case final area?) {
       try {
@@ -70,71 +69,13 @@ Future<void> renamePage(
   }
 }
 
-Future<String?> askName(
-  BuildContext context,
-  String heading,
-  String name, {
-  String action = 'Rename',
-}) {
-  return showDialog<String>(
-    context: context,
-    builder: (_) => _RenameName(heading: heading, name: name, action: action),
-  );
-}
+Future<String?> _askName(BuildContext context, String title, String name) =>
+    askText(context, title: title, action: 'Rename', before: name);
 
-class const _RenameName({
-  required final String heading,
-  required final String action,
-  required final String name,
-}) extends StatefulWidget {
-  @override
-  State<_RenameName> createState() => _RenameNameState();
-}
-
-class _RenameNameState() extends State<_RenameName> {
-  late final _name = TextEditingController(text: widget.name);
-  final _focus = FocusNode(debugLabel: 'Name');
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _focus.requestFocus();
-      _name.selection = TextSelection(
-        baseOffset: 0,
-        extentOffset: widget.name.length,
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _rename() => Navigator.of(context).pop(_name.text);
-
-  @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: widget.heading,
-    actions: [
-      PrimaryButton(label: widget.action, shortcut: '⏎', onPressed: _rename),
-    ],
-    children: [
-      Semantics(
-        label: 'Name',
-        child: TextField(
-          key: const Key('rename name'),
-          controller: _name,
-          focusNode: _focus,
-          onSubmitted: (_) => _rename(),
-        ),
-      ),
-    ],
-  );
-}
+const workspaceTexts = [
+  SettingText('Workspace name', ''),
+  SettingText('Icon', ''),
+];
 
 class const WorkspaceGeneralPane({
   super.key,
@@ -150,7 +91,7 @@ class const WorkspaceGeneralPane({
 
 class _WorkspaceGeneralPaneState()
     extends State<WorkspaceGeneralPane>
-    with NamedState<WorkspaceGeneralPane> {
+    with NamedState<WorkspaceGeneralPane>, Owns {
   WorkspaceState get _state => widget.state;
 
   @override
@@ -168,13 +109,7 @@ class _WorkspaceGeneralPaneState()
   @override
   void initState() {
     super.initState();
-    _state.named.addListener(showName);
-  }
-
-  @override
-  void dispose() {
-    _state.named.removeListener(showName);
-    super.dispose();
+    listen(_state.named, showName);
   }
 
   void _newArea() {

@@ -21,6 +21,7 @@ import 'page_block.dart';
 import 'pending_setup.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
+import '../owns.dart';
 
 const lineHeight = 30.0;
 const valueWidth = 120.0;
@@ -251,9 +252,9 @@ class const _Line({
   State<_Line> createState() => _LineState();
 }
 
-class _LineState() extends State<_Line> {
-  late final _label = TextEditingController(text: widget.line.label);
-  final _labelFocus = FocusNode(debugLabel: 'Line label');
+class _LineState() extends State<_Line> with Owns {
+  late final _label = own(TextEditingController(text: widget.line.label));
+  late final _labelFocus = own(FocusNode(debugLabel: 'Line label'));
   late final VoidCallback _finished;
   bool _hovered = false;
 
@@ -295,8 +296,6 @@ class _LineState() extends State<_Line> {
   void dispose() {
     _finished();
     _saveLabel();
-    _label.dispose();
-    _labelFocus.dispose();
     super.dispose();
   }
 

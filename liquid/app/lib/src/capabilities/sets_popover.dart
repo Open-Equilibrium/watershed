@@ -13,6 +13,7 @@ import 'area_page.dart';
 import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
+import '../owns.dart';
 
 const _width = 324.0;
 const _inset = 10.0;
@@ -66,15 +67,9 @@ class const SetsButton({
   State<SetsButton> createState() => _SetsButtonState();
 }
 
-class _SetsButtonState() extends State<SetsButton> {
+class _SetsButtonState() extends State<SetsButton> with Owns {
   final _popover = OverlayPortalController();
-  final _trigger = FocusNode(debugLabel: 'Sets');
-
-  @override
-  void dispose() {
-    _trigger.dispose();
-    super.dispose();
-  }
+  late final _trigger = own(FocusNode(debugLabel: 'Sets'));
 
   void _flip() {
     if (_popover.isShowing) return _close();
@@ -163,9 +158,9 @@ class const _SetsPanel({
   State<_SetsPanel> createState() => _SetsPanelState();
 }
 
-class _SetsPanelState() extends State<_SetsPanel> {
+class _SetsPanelState() extends State<_SetsPanel> with Owns {
   final _nodes = <String, FocusNode>{};
-  final _scope = FocusScopeNode(debugLabel: 'Capability sets');
+  late final _scope = own(FocusScopeNode(debugLabel: 'Capability sets'));
 
   @override
   void initState() {
@@ -175,20 +170,11 @@ class _SetsPanelState() extends State<_SetsPanel> {
     });
   }
 
-  @override
-  void dispose() {
-    for (final node in _nodes.values) {
-      node.dispose();
-    }
-    _scope.dispose();
-    super.dispose();
-  }
-
   String _label(BridgeCapabilitySet set) =>
       '${widget.item.title} in ${set.name}';
 
   FocusNode _node(BridgeCapabilitySet set) =>
-      _nodes.putIfAbsent(set.id, () => FocusNode(debugLabel: _label(set)));
+      _nodes.putIfAbsent(set.id, () => own(FocusNode(debugLabel: _label(set))));
 
   void _move(int by) {
     final nodes = _nodes.values.toList();

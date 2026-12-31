@@ -14,6 +14,7 @@ import 'page_icon.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 import 'workspace_templates.dart' show TemplatePart;
+import '../owns.dart';
 
 class const PageLines({
   super.key,
@@ -24,7 +25,7 @@ class const PageLines({
   State<PageLines> createState() => _PageLinesState();
 }
 
-class _PageLinesState() extends State<PageLines> {
+class _PageLinesState() extends State<PageLines> with Owns {
   var _shared = const <String>[];
   var _reads = 0;
 
@@ -40,14 +41,8 @@ class _PageLinesState() extends State<PageLines> {
   @override
   void initState() {
     super.initState();
-    _changes.addListener(_read);
+    listen(_changes, _read);
     _read();
-  }
-
-  @override
-  void dispose() {
-    _changes.removeListener(_read);
-    super.dispose();
   }
 
   BridgePage? get _entry => _state.pages(widget.area).value.byId(_page);

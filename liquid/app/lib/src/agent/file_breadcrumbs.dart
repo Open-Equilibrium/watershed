@@ -8,6 +8,7 @@ import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 
 typedef FolderReader = Future<List<FileEntry>> Function(String folder);
 
@@ -85,17 +86,11 @@ class const _FolderMenu({
   State<_FolderMenu> createState() => _FolderMenuState();
 }
 
-class _FolderMenuState() extends State<_FolderMenu> {
-  final _changed = ValueNotifier(0);
+class _FolderMenuState() extends State<_FolderMenu> with Owns {
+  late final _changed = own(ValueNotifier(0));
   late String _folder = widget.root;
   List<FileEntry>? _entries;
   var _failed = false;
-
-  @override
-  void dispose() {
-    _changed.dispose();
-    super.dispose();
-  }
 
   Future<void> _show(String folder) async {
     _folder = folder;

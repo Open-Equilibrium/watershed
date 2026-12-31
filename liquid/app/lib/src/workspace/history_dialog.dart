@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../addressed_text.dart';
 import '../after_build.dart';
+import '../confirm.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
@@ -17,7 +18,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
 import '../session/agents_state.dart' show HostAgent;
-import 'confirm_danger.dart';
 import 'host_names.dart';
 import 'lookup.dart';
 import 'moved_rows.dart';
@@ -28,6 +28,7 @@ import 'test_plan.dart' show skippedSteps;
 import 'value_change.dart';
 import 'workspace_state.dart';
 import '../format.dart';
+import '../owns.dart';
 
 const historyWidth = 1060.0;
 const _limit = 60;
@@ -122,7 +123,7 @@ class const HistoryDialog({
   State<HistoryDialog> createState() => _HistoryDialogState();
 }
 
-class _HistoryDialogState() extends State<HistoryDialog> {
+class _HistoryDialogState() extends State<HistoryDialog> with Owns {
   final _entries = <BridgeEntry>[];
   BridgeEntry? _chosen;
   List<BridgeObjectChange> _changes = const [];
@@ -139,24 +140,17 @@ class _HistoryDialogState() extends State<HistoryDialog> {
 
   WorkspaceState get _state => widget.state;
 
-  final _root = FocusNode(debugLabel: 'History');
+  late final _root = own(FocusNode(debugLabel: 'History'));
 
   @override
   void initState() {
     super.initState();
-    _state.agentWork.knownHosts.addListener(_linksChanged);
+    listen(_state.agentWork.knownHosts, _linksChanged);
     unawaited(_read(fresh: true));
     afterBuild(_root.requestFocus);
   }
 
   void _linksChanged() => setState(() {});
-
-  @override
-  void dispose() {
-    _state.agentWork.knownHosts.removeListener(_linksChanged);
-    _root.dispose();
-    super.dispose();
-  }
 
   Future<void> _read({bool fresh = false}) async {
     if (_reading && !fresh) return;
@@ -263,7 +257,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
       context,
       title: 'Delete it for good?',
       action: 'Delete for good',
-      irreversible: true,
+      cancelFirst: true,
       text: table != null
           ? 'The deleted Table’s rows, their Pages and every earlier version '
                 'of it leave this device for good. Its deletion can no longer '

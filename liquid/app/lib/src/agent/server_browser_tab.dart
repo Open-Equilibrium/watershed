@@ -29,6 +29,7 @@ import 'browser_empty.dart';
 import 'browser_toolbar.dart';
 import 'browser_unreachable.dart';
 import 'browser_zoom.dart';
+import '../owns.dart';
 
 const serverTakeControl = 'Take control to use the page.';
 
@@ -59,11 +60,11 @@ class const ServerBrowserTab({
   State<ServerBrowserTab> createState() => _ServerBrowserTabState();
 }
 
-class _ServerBrowserTabState() extends State<ServerBrowserTab> {
+class _ServerBrowserTabState() extends State<ServerBrowserTab> with Owns {
   late ServerView _view = _open();
-  final _address = TextEditingController();
-  final _focus = FocusNode(debugLabel: 'server browser address');
-  final _pageFocus = FocusNode(debugLabel: 'server browser page');
+  late final _address = own(TextEditingController());
+  late final _focus = own(FocusNode(debugLabel: 'server browser address'));
+  late final _pageFocus = own(FocusNode(debugLabel: 'server browser page'));
 
   ServerView _open() => ServerView(
     widget.session,
@@ -93,9 +94,6 @@ class _ServerBrowserTabState() extends State<ServerBrowserTab> {
   @override
   void dispose() {
     _view.dispose();
-    _address.dispose();
-    _focus.dispose();
-    _pageFocus.dispose();
     super.dispose();
   }
 
@@ -313,12 +311,14 @@ class const ServerFloatingView({
   State<ServerFloatingView> createState() => _ServerFloatingViewState();
 }
 
-class _ServerFloatingViewState() extends State<ServerFloatingView> {
-  late final _view = ServerView(
-    widget.session,
-    widget.tab.tab,
-    onPopup: (tab) => widget.onPopup(tab),
-  )..fillsBox = false;
+class _ServerFloatingViewState() extends State<ServerFloatingView> with Owns {
+  late final _view = own(
+    ServerView(
+      widget.session,
+      widget.tab.tab,
+      onPopup: (tab) => widget.onPopup(tab),
+    )..fillsBox = false,
+  );
 
   void _reload() {
     if (_view.inControl) {
@@ -333,12 +333,6 @@ class _ServerFloatingViewState() extends State<ServerFloatingView> {
                 widget.onError('Unable to change the browser tab: $error'),
           ),
     );
-  }
-
-  @override
-  void dispose() {
-    _view.dispose();
-    super.dispose();
   }
 
   @override
@@ -427,25 +421,18 @@ class const ServerPageView({
   State<ServerPageView> createState() => _ServerPageViewState();
 }
 
-class _ServerPageViewState() extends State<ServerPageView> {
+class _ServerPageViewState() extends State<ServerPageView> with Owns {
   late final _own = widget.focus == null
-      ? FocusNode(debugLabel: 'server browser page')
+      ? own(FocusNode(debugLabel: 'server browser page'))
       : null;
   final _menu = SelectMenuKeys();
   final _mouse = MouseState();
-  final _dialogText = TextEditingController();
+  late final _dialogText = own(TextEditingController());
   ServerDialog? _shownDialog;
   Size _box = .zero;
 
   ServerView get _view => widget.view;
   FocusNode get _focus => widget.focus ?? _own!;
-
-  @override
-  void dispose() {
-    _own?.dispose();
-    _dialogText.dispose();
-    super.dispose();
-  }
 
   void _pointer(PointerEvent event) {
     if (!_view.inControl) return;

@@ -15,6 +15,8 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'field_panel.dart';
 import 'lookup.dart';
+import '../owns.dart';
+import '../waits.dart';
 
 const longestPrefix = 10;
 
@@ -152,35 +154,23 @@ class const PrefixEditor({
   State<PrefixEditor> createState() => _PrefixEditorState();
 }
 
-class _PrefixEditorState() extends State<PrefixEditor> {
-  late final _text = TextEditingController(text: widget.prefix);
-  final _focus = FocusNode(debugLabel: 'ID prefix');
-  String? _refusal;
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
+class _PrefixEditorState() extends State<PrefixEditor> with Waits, Owns {
+  late final _text = own(TextEditingController(text: widget.prefix));
+  late final _focus = own(FocusNode(debugLabel: 'ID prefix'));
 
   Future<void> _submit() async {
     final prefix = _text.text;
     if (prefix.isEmpty || prefix == widget.prefix) return widget.onClose();
-    try {
-      await widget.onWrite(prefix);
-      if (mounted) widget.onClose();
-    } on Object catch (error) {
-      if (mounted) setState(() => _refusal = '$error');
-    }
+    final written = await waitFor(() => widget.onWrite(prefix));
+    if (written && mounted) widget.onClose();
   }
 
   @override
   Widget build(BuildContext context) => _PrefixInput(
     text: _text,
     focus: _focus,
-    refusal: _refusal,
-    onChanged: () => setState(() => _refusal = null),
+    refusal: problem,
+    onChanged: () => setState(() => problem = null),
     onSubmit: () => unawaited(_submit()),
   );
 }
@@ -207,16 +197,14 @@ class const IdForm({
   State<IdForm> createState() => _IdFormState();
 }
 
-class _IdFormState() extends State<IdForm> {
-  late final _name = TextEditingController(text: widget.name);
-  final _prefix = TextEditingController();
-  final _nameFocus = FocusNode(debugLabel: 'Field name');
-  final _prefixFocus = FocusNode(debugLabel: 'ID prefix');
+class _IdFormState() extends State<IdForm> with Waits, Owns {
+  late final _name = own(TextEditingController(text: widget.name));
+  late final _prefix = own(TextEditingController());
+  late final _nameFocus = own(FocusNode(debugLabel: 'Field name'));
+  late final _prefixFocus = own(FocusNode(debugLabel: 'ID prefix'));
   BridgeIdOffer? _offer;
   var _offers = 0;
   var _fromKeys = false;
-  var _adding = false;
-  String? _refusal;
 
   @override
   void initState() {
@@ -225,22 +213,13 @@ class _IdFormState() extends State<IdForm> {
     unawaited(_ask(null));
   }
 
-  @override
-  void dispose() {
-    _name.dispose();
-    _prefix.dispose();
-    _nameFocus.dispose();
-    _prefixFocus.dispose();
-    super.dispose();
-  }
-
   Future<void> _ask(String? prefix) async {
     final asked = ++_offers;
     final BridgeIdOffer offer;
     try {
       offer = await widget.id.offer(prefix);
     } on Object catch (error) {
-      if (mounted && asked == _offers) setState(() => _refusal = '$error');
+      if (mounted && asked == _offers) setState(() => problem = '$error');
       return;
     }
     if (!mounted || asked != _offers) return;
@@ -256,26 +235,21 @@ class _IdFormState() extends State<IdForm> {
   }
 
   void _prefixTyped() {
-    setState(() => _refusal = null);
+    setState(() => problem = null);
     unawaited(_ask(_prefix.text));
   }
 
   Future<void> _add() async {
     final prefix = _prefix.text;
-    if (_adding || prefix.isEmpty) return;
-    _adding = true;
+    if (prefix.isEmpty) return;
     final name = _name.text.trim();
-    try {
-      await widget.id.onAdd(
+    await waitFor(
+      () => widget.id.onAdd(
         name.isEmpty ? ShownKind.id.label : name,
         prefix,
         _fromKeys ? _offer?.column : null,
-      );
-    } on Object catch (error) {
-      if (mounted) setState(() => _refusal = '$error');
-    } finally {
-      _adding = false;
-    }
+      ),
+    );
   }
 
   Widget _line(String label, Widget child) => Padding(
@@ -346,7 +320,7 @@ class _IdFormState() extends State<IdForm> {
                   _PrefixInput(
                     text: _prefix,
                     focus: _prefixFocus,
-                    refusal: _refusal,
+                    refusal: problem,
                     onChanged: _prefixTyped,
                     onSubmit: () => unawaited(_add()),
                   ),

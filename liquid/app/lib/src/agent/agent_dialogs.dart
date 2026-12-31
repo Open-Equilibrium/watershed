@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../dialog_form.dart';
 import '../owned_subtree.dart';
-import '../pasted_keys/key_pastes.dart';
 import '../session/agents_state.dart';
-import '../text.dart' show OwnsText;
 import '../workspace/page_icon.dart';
 
 Future<void> showRenameAgent(
@@ -14,19 +13,15 @@ Future<void> showRenameAgent(
   AgentsState agents,
   HostAgent hosted,
 ) async {
-  final name = hosted.agent.title;
-  final typed = await showOwnedDialog<String>(
-    context: context,
-    builder: (_) => _TextDialog(
-      title: 'Rename agent',
-      action: 'Rename',
-      initial: name,
-      hint: 'Up to 40 characters.',
-    ),
+  final name = await askText(
+    context,
+    title: 'Rename agent',
+    action: 'Rename',
+    before: hosted.agent.title,
+    hint: 'Up to 40 characters.',
   );
-  final chosen = typed?.trim();
-  if (chosen != null && chosen.isNotEmpty && chosen != name) {
-    await agents.update(hosted, 'rename the agent', rename: chosen);
+  if (name != null) {
+    await agents.update(hosted, 'rename the agent', rename: name);
   }
 }
 
@@ -53,94 +48,34 @@ Future<void> showAgentIcon(
   }
 }
 
-void showEditInstructions(
+Future<void> showEditInstructions(
   BuildContext context,
   AgentsState agents,
   HostAgent hosted,
-) => unawaited(
-  showOwnedDialog<void>(
+) async {
+  final title = 'Instructions · ${hosted.name}';
+  final read = agents.instructions(hosted);
+  final text = await showOwnedDialog<String>(
     context: context,
-    builder: (_) => _InstructionsDialog(agents: agents, hosted: hosted),
-  ),
-);
-
-class const _InstructionsDialog({
-  required final AgentsState agents,
-  required final HostAgent hosted,
-}) extends StatefulWidget {
-  @override
-  State<_InstructionsDialog> createState() => _InstructionsDialogState();
-}
-
-class _InstructionsDialogState() extends State<_InstructionsDialog> {
-  late final _read = widget.agents.instructions(widget.hosted);
-
-  @override
-  Widget build(BuildContext context) => LoadedDialog(
-    title: 'Instructions · ${widget.hosted.name}',
-    load: _read,
-    builder: (_, text) => switch (text) {
-      final text? => _TextDialog(
-        title: 'Instructions · ${widget.hosted.name}',
-        action: 'Save',
-        initial: text,
-        hint: 'The first line, # name, is the agent’s name.',
-        lines: 12,
-        onSave: (saved) {
-          if (saved != text) {
-            unawaited(widget.agents.setInstructions(widget.hosted, saved));
-          }
-        },
-      ),
-      null => ActionDialog(
-        title: 'Instructions · ${widget.hosted.name}',
-        actions: const [],
-        dismiss: 'Cancel',
-        children: const [],
-      ),
-    },
+    builder: (_) => LoadedDialog(
+      title: title,
+      load: read,
+      builder: (_, text) => text == null
+          ? ActionDialog(
+              title: title,
+              actions: const [],
+              dismiss: 'Cancel',
+              children: const [],
+            )
+          : TextDialog(
+              title: title,
+              action: 'Save',
+              label: 'Instructions',
+              before: text,
+              hint: 'The first line, # name, is the agent’s name.',
+              lines: 12,
+            ),
+    ),
   );
-}
-
-class const _TextDialog({
-  required final String title,
-  required final String action,
-  required final String initial,
-  required final String hint,
-  final int lines = 1,
-  final void Function(String text)? onSave,
-}) extends StatefulWidget {
-  @override
-  State<_TextDialog> createState() => _TextDialogState();
-}
-
-class _TextDialogState() extends State<_TextDialog> with OwnsText {
-  @override
-  late final input = TextEditingController(text: widget.initial);
-
-  void _save() {
-    widget.onSave?.call(input.text);
-    Navigator.of(context).pop(input.text);
-  }
-
-  @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: widget.title,
-    actions: [PrimaryButton(label: widget.action, onPressed: _save)],
-    children: [
-      WithoutKeys(
-        builder: (keys) => TextField(
-          key: const Key('agent-text'),
-          controller: input,
-          autofocus: true,
-          minLines: widget.lines,
-          maxLines: widget.lines,
-          decoration: const InputDecoration(isDense: true),
-          inputFormatters: [keys],
-          contextMenuBuilder: keys.menu,
-        ),
-      ),
-      Text(widget.hint, style: DangerDialog.text(context)),
-    ],
-  );
+  if (text != null) await agents.setInstructions(hosted, text);
 }

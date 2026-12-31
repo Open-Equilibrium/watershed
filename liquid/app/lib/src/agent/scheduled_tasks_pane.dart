@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
@@ -17,7 +18,7 @@ import '../settings/host_settings_pane.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
+import '../owns.dart';
 import 'agent_cards.dart';
 import 'card_automations.dart';
 import 'restricted_automations.dart';
@@ -35,7 +36,7 @@ class const ScheduledTasksPane({
   State<ScheduledTasksPane> createState() => _ScheduledTasksPaneState();
 }
 
-class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
+class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> with Owns {
   late final _tasks = widget.state.scheduledTasks;
 
   SessionState get _state => widget.state;
@@ -60,7 +61,7 @@ class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
     _asked = _state.taskAsked.value;
     _state.taskAsked.value = null;
     if (_asked == null) return;
-    _tasks.addListener(_openAsked);
+    listen(_tasks, _openAsked);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _openAsked();
     });
@@ -83,12 +84,6 @@ class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
         (ModalRoute.of(context)?.isCurrent ?? true)) {
       unawaited(_editTask(context, _state, _tasks, on, task));
     }
-  }
-
-  @override
-  void dispose() {
-    _tasks.removeListener(_openAsked);
-    super.dispose();
   }
 
   @override
@@ -434,7 +429,7 @@ class const _TaskRow({
             context,
             title: 'Delete "${_automation.title}"?',
             action: 'Delete',
-            irreversible: true,
+            cancelFirst: true,
             text: 'This cannot be undone.',
           )
         : await confirmDeleteForGood(

@@ -83,6 +83,10 @@ const _modalCalls = {
   'openFile',
   'openFiles',
   'getSaveLocation',
+  'askCitationComment',
+  'askText',
+  'confirmAction',
+  'confirmDanger',
 };
 
 const _closureHelpers = {'then', 'whenComplete', 'catchError', 'listen'};

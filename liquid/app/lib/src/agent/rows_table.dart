@@ -6,6 +6,7 @@ import '../after_build.dart';
 import '../found_text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 import 'file_find.dart';
 
 const _minColumn = 128.0;
@@ -25,9 +26,9 @@ class const RowsTable({
   State<RowsTable> createState() => _RowsTableState();
 }
 
-class _RowsTableState() extends State<RowsTable> {
-  final _across = ScrollController();
-  final _down = ScrollController();
+class _RowsTableState() extends State<RowsTable> with Owns {
+  late final _across = own(ScrollController());
+  late final _down = own(ScrollController());
   late final _rows = widget.rows;
   late final _columns = columnCount(_rows);
   late final _starts = [
@@ -60,16 +61,8 @@ class _RowsTableState() extends State<RowsTable> {
   @override
   void initState() {
     super.initState();
-    widget.find.addListener(_found);
+    listen(widget.find, _found);
     afterBuild(() => widget.find.read([for (final row in _rows) ...row]));
-  }
-
-  @override
-  void dispose() {
-    widget.find.removeListener(_found);
-    _across.dispose();
-    _down.dispose();
-    super.dispose();
   }
 
   void _found() {

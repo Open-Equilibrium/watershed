@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
 import '../theme/tokens.g.dart';
@@ -36,7 +36,7 @@ class const ActionArea({
   State<ActionArea> createState() => _ActionAreaState();
 }
 
-class _ActionAreaState() extends State<ActionArea> with Listening {
+class _ActionAreaState() extends State<ActionArea> with Owns {
   bool _questioning = false;
 
   @override
@@ -167,7 +167,7 @@ class const _HostReconnecting({required final SessionState state})
   State<_HostReconnecting> createState() => _HostReconnectingState();
 }
 
-class _HostReconnectingState() extends State<_HostReconnecting> with Listening {
+class _HostReconnectingState() extends State<_HostReconnecting> with Owns {
   Timer? _grace;
   bool _elapsed = false;
 

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../menu.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -207,23 +206,13 @@ class _EpubPreviewState()
       onShow: _show,
       textDirection: _rightToLeft ? .rtl : .ltr,
       child: Align(
-        child: MenuButton<_Place>(
+        child: PreviewChoice(
+          kind: 'Chapter',
+          names: [for (final place in places) place.title],
+          at: at,
+          shown: title,
           width: 320,
-          fromChecked: true,
-          entries: (choose) => [
-            for (final (index, place) in places.indexed)
-              MenuRow(
-                label: place.title,
-                checked: index == at,
-                onTap: () => choose(place),
-              ),
-          ],
-          onSelected: (place) => _show(place.index, place.anchor),
-          trigger: (open) => SecondaryButton(
-            label: title,
-            semanticsLabel: 'Chapter: $title',
-            onPressed: open,
-          ),
+          onShow: (index) => _show(places[index].index, places[index].anchor),
         ),
       ),
     );

@@ -8,6 +8,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'secured_key.dart';
+import '../owns.dart';
 
 const _width = 320.0;
 const _chipWidth = 224.0;
@@ -79,15 +80,9 @@ class const _KeyChip({
   State<_KeyChip> createState() => _KeyChipState();
 }
 
-class _KeyChipState() extends State<_KeyChip> {
+class _KeyChipState() extends State<_KeyChip> with Owns {
   final _popover = OverlayPortalController();
-  final _trigger = FocusNode(debugLabel: 'pasted key');
-
-  @override
-  void dispose() {
-    _trigger.dispose();
-    super.dispose();
-  }
+  late final _trigger = own(FocusNode(debugLabel: 'pasted key'));
 
   void _close() {
     setState(_popover.hide);
@@ -171,9 +166,9 @@ class const _KeyDetails({
   State<_KeyDetails> createState() => _KeyDetailsState();
 }
 
-class _KeyDetailsState() extends State<_KeyDetails> {
-  late final _name = TextEditingController(text: widget.item.name);
-  final _nameFocus = FocusNode(debugLabel: 'key name');
+class _KeyDetailsState() extends State<_KeyDetails> with Owns {
+  late final _name = own(TextEditingController(text: widget.item.name));
+  late final _nameFocus = own(FocusNode(debugLabel: 'key name'));
   var _shown = false;
   var _confirming = false;
 
@@ -184,13 +179,6 @@ class _KeyDetailsState() extends State<_KeyDetails> {
   void initState() {
     super.initState();
     afterBuild(_nameFocus.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _nameFocus.dispose();
-    _name.dispose();
-    super.dispose();
   }
 
   bool get _renames => _keys.canRename(_item, _name.text, widget.draft);

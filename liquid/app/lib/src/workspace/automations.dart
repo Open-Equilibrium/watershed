@@ -15,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'automation_editor.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 const automationsWidth = 1000.0;
 
@@ -60,29 +61,21 @@ class const AutomationsDialog({
   State<AutomationsDialog> createState() => _AutomationsDialogState();
 }
 
-class _AutomationsDialogState() extends State<AutomationsDialog> {
+class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
   late String? _open = widget.first;
   final _databases = <String, BridgeDatabase>{};
 
   WorkspaceState get _state => widget.state;
 
-  final _root = FocusNode(debugLabel: 'Automations');
+  late final _root = own(FocusNode(debugLabel: 'Automations'));
 
   @override
   void initState() {
     super.initState();
-    _state.automations.addListener(_readDatabases);
-    _state.roles.addListener(_rolesChanged);
+    listen(_state.automations, _readDatabases);
+    listen(_state.roles, _rolesChanged);
     _readDatabases();
     afterBuild(_root.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _state.automations.removeListener(_readDatabases);
-    _state.roles.removeListener(_rolesChanged);
-    _root.dispose();
-    super.dispose();
   }
 
   void _rolesChanged() => setState(() {});

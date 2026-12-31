@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../hidden_characters.dart';
 import '../rust/api/details.dart';
@@ -9,7 +10,6 @@ import '../session/agents_state.dart';
 import '../session/routine_access.dart';
 import '../session/session_state.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
 
 class const RoutineLimit._(
   final HostAgent? _agent,
@@ -65,9 +65,9 @@ Future<bool> confirmDeleteForGood(
   required String host,
 }) => confirmDanger(
   context,
+  cancelFirst: true,
   title: 'Delete “${escapeHidden(task.title)}”?',
   action: 'Delete',
-  irreversible: true,
   text: 'This deletes the routine on $host. Liquid cannot bring it back.',
 );
 

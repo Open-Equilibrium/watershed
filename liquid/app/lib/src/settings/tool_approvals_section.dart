@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../setting_text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
@@ -15,89 +16,40 @@ class const ToolApprovalsSection({super.key, required super.host})
 }
 
 class _ToolApprovalsSectionState() extends HostPaneState<ToolApprovalsSection> {
-  List<ToolApproval> _approvals = const [];
-  String? _problem;
-  var _revoking = false;
+  late final _held = hold('approved tools', () => widget.host.toolApprovals());
 
-  @override
-  Future<void> read() async {
-    try {
-      final approvals = await widget.host.toolApprovals();
-      if (!mounted) return;
-      setState(() {
-        _approvals = approvals;
-        _problem = null;
-      });
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() => _problem = 'Could not read the approved tools: $error');
-    }
-  }
-
-  Future<void> _revoke(List<ToolApproval> approvals) async {
-    setState(() {
-      _revoking = true;
-      _problem = null;
-    });
-    try {
-      await queue((host) => host.revokeToolApprovals(approvals));
-      await read();
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _problem = 'Could not revoke the approval: $error');
-      }
-    } finally {
-      if (mounted) setState(() => _revoking = false);
-    }
-  }
+  void _revoke(List<ToolApproval> approvals) => unawaited(
+    _held.act(
+      'Could not revoke the approval',
+      () => queue((host) => host.revokeToolApprovals(approvals)),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
+    final approvals = _held.value ?? const <ToolApproval>[];
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        if (_approvals.isNotEmpty)
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              internalAddSemanticForOnTap: true,
-              title: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      toolApprovalsText.title,
-                      style: uiStyle(ws.text, WsMetrics.fwSemibold),
-                    ),
-                  ),
-                  Text(
-                    '${_approvals.length} always allowed',
-                    style: compactStyle(ws.textMuted),
-                  ),
-                ],
-              ),
-              iconColor: ws.textMuted,
-              collapsedIconColor: ws.textMuted,
-              shape: const Border(),
-              collapsedShape: const Border(),
-              tilePadding: .zero,
-              childrenPadding: .zero,
-              children: [
-                for (final approval in _approvals) _row(approval),
-                Align(
-                  alignment: .centerEnd,
-                  child: SecondaryButton(
-                    label: 'Reset all',
-                    onPressed: _revoking
-                        ? null
-                        : () => unawaited(_revoke(_approvals)),
-                    disabledReason: _waiting,
-                  ),
+        if (approvals.isNotEmpty)
+          SettingsFold(
+            title: toolApprovalsText.title,
+            titleStyle: uiStyle(context.ws.text, WsMetrics.fwSemibold),
+            count: '${approvals.length} always allowed',
+            children: [
+              for (final approval in approvals) _row(approval),
+              Align(
+                alignment: .centerEnd,
+                child: SecondaryButton(
+                  label: 'Reset all',
+                  onPressed: _held.acting ? null : () => _revoke(approvals),
+                  disabledReason: _waiting,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        if (_problem case final problem?) WarningNotice(problem, danger: true),
+        if (_held.problem case final problem?)
+          WarningNotice(problem, danger: true),
       ],
     );
   }
@@ -110,7 +62,7 @@ class _ToolApprovalsSectionState() extends HostPaneState<ToolApprovalsSection> {
       control: SecondaryButton(
         label: 'Revoke',
         semanticsLabel: 'Revoke approval for ${approval.tool} · $detail',
-        onPressed: _revoking ? null : () => unawaited(_revoke([approval])),
+        onPressed: _held.acting ? null : () => _revoke([approval]),
         disabledReason: _waiting,
       ),
     );

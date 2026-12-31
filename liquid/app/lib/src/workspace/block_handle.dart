@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
@@ -53,9 +54,9 @@ class const FlowSlot({
   State<FlowSlot> createState() => _FlowSlotState();
 }
 
-class _FlowSlotState() extends State<FlowSlot> {
+class _FlowSlotState() extends State<FlowSlot> with Owns {
   final _handle = OverlayPortalController();
-  final _focus = FocusNode(debugLabel: 'Block');
+  late final _focus = own(FocusNode(debugLabel: 'Block'));
   var _line = _handleSize / 2;
   var _dragging = false;
   var _menu = false;
@@ -68,8 +69,8 @@ class _FlowSlotState() extends State<FlowSlot> {
   @override
   void initState() {
     super.initState();
-    _views.selected.addListener(_selectionChanged);
-    _views.hovered.addListener(_sync);
+    listen(_views.selected, _selectionChanged);
+    listen(_views.hovered, _sync);
     _focus.addListener(_focusChanged);
     if (_views.hovered.value == _view.id) _handle.show();
   }
@@ -84,14 +85,6 @@ class _FlowSlotState() extends State<FlowSlot> {
     widget.views
       ..selected.addListener(_selectionChanged)
       ..hovered.addListener(_sync);
-  }
-
-  @override
-  void dispose() {
-    _views.selected.removeListener(_selectionChanged);
-    _views.hovered.removeListener(_sync);
-    _focus.dispose();
-    super.dispose();
   }
 
   void _selectionChanged() {

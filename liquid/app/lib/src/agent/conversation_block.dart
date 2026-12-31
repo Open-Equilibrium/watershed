@@ -6,7 +6,7 @@ import '../after_build.dart';
 import '../browser/browser_address.dart' show browserIsLoopback;
 import '../controls.dart';
 import '../height_handle.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../session/projects.dart';
@@ -44,13 +44,13 @@ class const ConversationBlock({
 
 class _ConversationBlockState()
     extends State<ConversationBlock>
-    with Listening
+    with Owns
     implements CellDrop {
   late final ConversationBlockSession _held;
   late final BlockWatch _watch;
-  final _tile = FocusNode(debugLabel: 'Conversation');
-  final _composer = FocusNode(debugLabel: 'Conversation composer');
-  final _finding = ValueNotifier(false);
+  late final _tile = own(FocusNode(debugLabel: 'Conversation'));
+  late final _composer = own(FocusNode(debugLabel: 'Conversation composer'));
+  late final _finding = own(ValueNotifier(false));
   final _input = GlobalKey(debugLabel: 'Conversation input');
   var _visible = false;
   var _scrolls = false;
@@ -91,9 +91,6 @@ class _ConversationBlockState()
     _watch.dispose();
     super.dispose();
     _held.leave(this);
-    _tile.dispose();
-    _composer.dispose();
-    _finding.dispose();
   }
 
   void _changed() {

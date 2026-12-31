@@ -55,7 +55,7 @@ class const _EndWork(final ThreadQueues queues) extends StatelessWidget {
     return DangerDialog(
       title: read.isEmpty ? 'Nothing can be stopped now' : '$label?',
       action: read.isEmpty ? null : label,
-      irreversible: messages > 0 || losesResults,
+      cancelFirst: messages > 0 || losesResults,
       children: [
         for (final (:at, messages: queued, results: _) in read)
           row(

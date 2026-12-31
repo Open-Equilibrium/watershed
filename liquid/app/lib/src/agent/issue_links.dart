@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
+import '../search_menu.dart';
+import '../session/thread_search.dart' show holdsWords, searchWords;
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -12,6 +14,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../waits.dart';
 import 'failures.dart';
 
 class const IssueThreadLinks({
@@ -26,10 +29,9 @@ class const IssueThreadLinks({
   State<IssueThreadLinks> createState() => _IssueThreadLinksState();
 }
 
-class _IssueThreadLinksState() extends State<IssueThreadLinks> {
+class _IssueThreadLinksState() extends State<IssueThreadLinks> with Waits {
   late final _host = _state.hostOf(widget.address, widget.environment);
   late Future<List<IssueThread>?> _threads = _read();
-  var _busy = false;
 
   SessionState get _state => widget.state;
   IssueSummary get _issue => widget.detail.summary;
@@ -47,27 +49,27 @@ class _IssueThreadLinksState() extends State<IssueThreadLinks> {
     String thread, {
     required bool link,
   }) async {
-    setState(() => _busy = true);
-    await _state.reported(
-      'Could not ${link ? 'link' : 'unlink'} the issue. The server refused it',
-      () async {
-        if (link) {
-          await host.linkIssue(
-            root,
-            thread,
-            _issue.reference,
-            url: _issue.url,
-            displayKey: _issue.displayKey,
-            title: widget.detail.rawTitle,
-          );
-        } else {
-          await host.unlinkIssue(root, thread, _issue.reference);
-        }
-      },
+    await waitFor(
+      () => _state.reported(
+        'Could not ${link ? 'link' : 'unlink'} the issue. The server refused it',
+        () async {
+          if (link) {
+            await host.linkIssue(
+              root,
+              thread,
+              _issue.reference,
+              url: _issue.url,
+              displayKey: _issue.displayKey,
+              title: widget.detail.rawTitle,
+            );
+          } else {
+            await host.unlinkIssue(root, thread, _issue.reference);
+          }
+        },
+      ),
     );
     if (!mounted) return;
     setState(() {
-      _busy = false;
       _threads = _read();
     });
   }
@@ -156,10 +158,10 @@ class _IssueThreadLinksState() extends State<IssueThreadLinks> {
                   : 'Link to this thread',
               semanticsLabel: linked ? 'Unlink from thread' : 'Link to thread',
               on: linked,
-              disabledReason: _busy
+              disabledReason: waiting
                   ? 'Saving the link…'
                   : 'Reading the linked threads…',
-              onPressed: _busy || !done
+              onPressed: waiting || !done
                   ? null
                   : () =>
                         unawaited(_change(host, root, current, link: !linked)),
@@ -168,10 +170,10 @@ class _IssueThreadLinksState() extends State<IssueThreadLinks> {
             LiquidIconButton(
               icon: LucideIcons.link,
               tooltip: 'Link to thread',
-              disabledReason: _busy
+              disabledReason: waiting
                   ? 'Saving the link…'
                   : 'Reading the linked threads…',
-              onPressed: _busy || !done
+              onPressed: waiting || !done
                   ? null
                   : () => unawaited(_choose(threads ?? const [])),
             ),
@@ -186,14 +188,7 @@ class const _ThreadChooser({
   required final HostBackend? host,
   required final String? address,
   required final Set<String> linked,
-}) extends StatefulWidget {
-  @override
-  State<_ThreadChooser> createState() => _ThreadChooserState();
-}
-
-class _ThreadChooserState() extends State<_ThreadChooser> {
-  var _query = '';
-
+}) extends StatelessWidget {
   static String _project(HostThread listed) =>
       listed.root
           .split(RegExp(r'[/\\]'))
@@ -203,107 +198,59 @@ class _ThreadChooserState() extends State<_ThreadChooser> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
-    final state = widget.state;
     final active = [
       for (final listed in state.recent.value)
         if (!listed.thread.archived) listed,
     ];
     final here = [
       for (final listed in active)
-        if (identical(listed.host, widget.host)) listed,
+        if (identical(listed.host, host)) listed,
     ];
-    final query = _query.trim().toLowerCase();
-    final shown = [
-      for (final listed in here)
-        if (query.isEmpty ||
-            listed.thread.title.toLowerCase().contains(query) ||
-            _project(listed).toLowerCase().contains(query))
-          listed,
-    ];
-    final place = state.hostNameOf(widget.address);
-    final empty = query.isNotEmpty
-        ? 'No matching active threads on $place. Threads on other '
-              'environments can\'t be linked here.'
-        : active.length > here.length
-        ? 'No active threads on $place. Threads on other environments '
-              'can\'t be linked here.'
-        : 'No active threads found.';
+    final place = state.hostNameOf(address);
     return ActionDialog(
       title: 'Link issue to a thread',
-      actions: [
-        GhostButton(
-          label: 'Cancel',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
+      actions: const [],
+      dismiss: 'Cancel',
       children: [
-        Semantics(
-          label: 'Choose a thread',
-          child: TextField(
-            key: const Key('issue thread search'),
-            autofocus: true,
-            onChanged: (text) => setState(() => _query = text),
-            decoration: const InputDecoration(
-              hintText: 'Search threads or projects...',
-            ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 360),
+          child: SearchMenu(
+            searchKey: const Key('issue thread search'),
+            hint: 'Search threads or projects...',
+            empty: 'No active threads on $place yet',
+            find: (typed) {
+              final words = searchWords(typed);
+              return Found(
+                [
+                  for (final listed in here)
+                    if (holdsWords(
+                      '${listed.thread.title} ${_project(listed)}',
+                      words,
+                    ))
+                      _row(context, listed),
+                ],
+                note: active.length > here.length
+                    ? 'Threads on other environments can’t be linked here.'
+                    : null,
+              );
+            },
           ),
         ),
-        if (shown.isEmpty)
-          Text(empty, style: TextStyle(color: ws.textMuted))
-        else
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 320),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final listed in shown)
-                  _ThreadRow(
-                    listed: listed,
-                    project: _project(listed),
-                    linked: widget.linked.contains(listed.thread.id),
-                  ),
-              ],
-            ),
-          ),
       ],
     );
   }
-}
 
-class const _ThreadRow({
-  required final HostThread listed,
-  required final String project,
-  required final bool linked,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final title = listed.thread.title.isEmpty
-        ? 'Untitled thread'
-        : listed.thread.title;
-    return InkButton(
-      onTap: linked ? null : () => Navigator.of(context).pop(listed),
-      hoverColor: ws.hover,
-      child: Opacity(
-        opacity: linked ? 0.5 : 1,
-        child: Padding(
-          padding: const .symmetric(
-            horizontal: WsMetrics.space2,
-            vertical: WsMetrics.space2,
-          ),
-          child: Row(
-            spacing: WsMetrics.space2,
-            children: [
-              Expanded(child: OneLine(title, TextStyle(color: ws.text))),
-              Text(
-                linked ? 'Linked' : project,
-                style: smallStyle(ws.textMuted),
-              ),
-            ],
-          ),
-        ),
+  MenuRow _row(BuildContext context, HostThread listed) {
+    final free = !linked.contains(listed.thread.id);
+    return MenuRow(
+      label: listed.thread.title.isEmpty
+          ? 'Untitled thread'
+          : listed.thread.title,
+      trailing: Text(
+        free ? _project(listed) : 'Linked',
+        style: smallStyle(context.ws.textMuted),
       ),
+      onTap: free ? () => Navigator.of(context).pop(listed) : null,
     );
   }
 }

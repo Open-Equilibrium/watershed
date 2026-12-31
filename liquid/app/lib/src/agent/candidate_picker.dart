@@ -2,17 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../choice_dialog.dart';
 import '../controls.dart';
 import '../menu.dart';
-import '../shortcuts/keymap.dart';
-import '../theme/icons.dart';
+import '../search_menu.dart';
+import '../session/thread_search.dart' show holdsWords, searchWords;
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 
 const _width = 280.0;
 const _height = 320.0;
-const _searchWait = Duration(milliseconds: 250);
 
 typedef Candidate = ({
   String key,
@@ -30,9 +27,7 @@ typedef CandidateWords = ({
   String disabled,
   String search,
   String empty,
-  String noMatch,
   String unread,
-  String checked,
   String truncated,
   String searching,
   String searched,
@@ -57,224 +52,126 @@ class const CandidatePicker({
 }
 
 class _CandidatePickerState() extends State<CandidatePicker> {
-  final _menu = OverlayPortalController();
-  final _query = TextEditingController();
   final _picked = <String, bool>{};
   final _known = <String, Candidate>{};
-  Timer? _typing;
-  int _reads = 0;
-  int _searches = 0;
+  int _opened = 0;
   CandidateRead? _loaded;
-  CandidateRead? _found;
-  bool _searching = false;
-  Object? _error;
-  Object? _searchError;
+  (String, CandidateRead)? _searched;
 
-  @override
-  void dispose() {
-    _typing?.cancel();
-    _query.dispose();
-    super.dispose();
-  }
-
-  void _hold(CandidateRead read) {
-    for (final candidate in read.candidates) {
-      _known.putIfAbsent(candidate.key, () => candidate);
-    }
-  }
-
-  Future<void> _open() async {
-    _query.clear();
+  void _open() {
+    _opened++;
     _picked.clear();
     _known.clear();
-    final read = ++_reads;
-    setState(() {
-      _loaded = _found = null;
-      _error = _searchError = null;
-      _searching = false;
-      _menu.show();
-    });
-    try {
-      final loaded = await widget.read();
-      if (!mounted || read != _reads) return;
-      setState(() {
-        _hold(loaded);
-        _loaded = loaded;
-      });
-      if (loaded.truncated) _typed(_query.text);
-    } on Object catch (error) {
-      if (mounted && read == _reads) setState(() => _error = error);
-    }
+    _loaded = _searched = null;
   }
 
   void _close() {
-    if (!mounted || !_menu.isShowing) return;
-    _typing?.cancel();
-    _reads++;
-    _searches++;
     final add = <Candidate>[];
     final remove = <Candidate>[];
     for (final MapEntry(:key, :value) in _picked.entries) {
       final candidate = _known[key]!;
       if (candidate.on != value) (value ? add : remove).add(candidate);
     }
-    setState(_menu.hide);
     if (add.isNotEmpty || remove.isNotEmpty) {
       unawaited(widget.save(add, remove));
     }
   }
 
-  void _typed(String text) {
-    _typing?.cancel();
-    final query = text.trim();
-    final search = widget.search;
-    final asks =
-        search != null && query.isNotEmpty && _loaded?.truncated == true;
-    final asked = ++_searches;
-    setState(() {
-      _searching = asks;
-      _found = null;
-      _searchError = null;
-    });
-    if (!asks) return;
-    _typing = Timer(_searchWait, () async {
-      try {
-        final found = await search(query);
-        if (!mounted || asked != _searches) return;
-        setState(() {
-          _hold(found);
-          _found = found;
-          _searching = false;
-        });
-      } on Object catch (error) {
-        if (!mounted || asked != _searches) return;
-        setState(() {
-          _searchError = error;
-          _searching = false;
-        });
-      }
-    });
-  }
-
-  bool _on(Candidate candidate) =>
-      _picked[candidate.key] ?? _known[candidate.key]?.on ?? candidate.on;
-
-  List<Candidate> get _shown {
-    if (_found case final found?) return found.candidates;
-    final query = _query.text.trim().toLowerCase();
-    return [
-      for (final candidate in _loaded?.candidates ?? const <Candidate>[])
-        if (query.isEmpty ||
-            candidate.label.toLowerCase().contains(query) ||
-            (candidate.detail?.toLowerCase().contains(query) ?? false))
-          candidate,
-    ];
-  }
-
-  String? get _note {
-    final words = widget.words;
-    if (_searchError case final error?) return words.searchFailed(error);
-    if (_found case final found?) {
-      return found.truncated ? words.searched : null;
+  Future<Found> _read(
+    String typed,
+    Future<CandidateRead> read,
+    ValueChanged<CandidateRead> keep,
+  ) async {
+    final opened = _opened;
+    final answer = await read;
+    if (opened != _opened) return const Found([]);
+    for (final candidate in answer.candidates) {
+      _known.putIfAbsent(candidate.key, () => candidate);
     }
-    if (_loaded?.truncated != true) return null;
-    return widget.search == null ? words.truncated : words.searching;
+    keep(answer);
+    return _find(typed);
+  }
+
+  Found _find(String typed) {
+    final CandidatePicker(:words, :search, :read) = widget;
+    final loaded = _loaded;
+    if (loaded == null) {
+      return .later(() => _read(typed, read(), (it) => _loaded = it));
+    }
+    final query = typed.trim();
+    if (_searched case (final text, final found) when text == query) {
+      return Found([
+        for (final candidate in found.candidates) _row(candidate),
+      ], note: found.truncated ? words.searched : null);
+    }
+    final typedWords = searchWords(query);
+    final asks = search != null && query.isNotEmpty && loaded.truncated;
+    return Found(
+      [
+        for (final candidate in loaded.candidates)
+          if (holdsWords(
+            '${candidate.label} ${candidate.detail ?? ''}',
+            typedWords,
+          ))
+            _row(candidate),
+      ],
+      note: !loaded.truncated
+          ? null
+          : search == null
+          ? words.truncated
+          : words.searching,
+      then: asks
+          ? () => _read(typed, search(query), (it) => _searched = (query, it))
+          : null,
+    );
+  }
+
+  MenuRow _row(Candidate candidate) {
+    final muted = smallStyle(context.ws.textMuted);
+    final on = _picked[candidate.key] ?? _known[candidate.key]!.on;
+    return MenuRow(
+      leading: switch (candidate.swatch) {
+        final swatch? => ColourDot(swatch, size: 10),
+        null => null,
+      },
+      label: candidate.label,
+      detail: candidate.detail,
+      trailing: switch (candidate.note) {
+        final note? => Text(note, style: muted),
+        null => null,
+      },
+      checked: on,
+      onTap: () => setState(() => _picked[candidate.key] = !on),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => AnchoredMenu(
-    controller: _menu,
-    width: _width,
-    height: _height,
-    onTapOutside: (_) => _close(),
-    menu: _panel,
-    child: LiquidIconButton(
-      icon: widget.icon,
-      tooltip: widget.words.open,
-      onPressed: widget.enabled
-          ? () => _menu.isShowing ? _close() : unawaited(_open())
-          : null,
-      disabledReason: widget.words.disabled,
-    ),
-  );
-
-  Widget _panel(BuildContext context) {
-    final ws = context.ws;
+  Widget build(BuildContext context) {
     final words = widget.words;
-    final shown = _shown;
-    final muted = smallStyle(ws.textMuted);
-    Widget said(String text) => Padding(
-      padding: const .all(WsMetrics.space2),
-      child: Text(text, style: muted),
-    );
-    return CallbackShortcuts(
-      bindings: {const Keys(.escape).activator: _close},
-      child: FloatingPanel(
-        width: _width,
-        constraints: const BoxConstraints(maxHeight: _height),
-        padding: const .all(WsMetrics.space2),
-        child: Column(
-          mainAxisSize: .min,
-          crossAxisAlignment: .stretch,
-          children: [
-            Flexible(
-              child: ChoiceList(
-                count: shown.length,
-                resetOn: _query.text,
-                header: choiceSearch(
-                  context,
-                  fieldKey: const Key('candidate search'),
-                  hint: words.search,
-                  controller: _query,
-                  icon: false,
-                  onChanged: _typed,
-                ),
-                onChoose: (index) => setState(() {
-                  final candidate = shown[index];
-                  _picked[candidate.key] = !_on(candidate);
-                }),
-                itemBuilder: (context, index) => _row(shown[index], ws, muted),
-              ),
-            ),
-            if (_error != null)
-              said(words.unread)
-            else if (_loaded == null || (_searching && shown.isEmpty))
-              const LoadingRow()
-            else if (shown.isEmpty)
-              said(_query.text.trim().isEmpty ? words.empty : words.noMatch),
-            if (_note case final note?) said(note),
-          ],
+    return MenuButton<void>(
+      width: _width,
+      enabled: widget.enabled,
+      onOpen: _open,
+      onClose: _close,
+      trigger: (open) => LiquidIconButton(
+        icon: widget.icon,
+        tooltip: words.open,
+        onPressed: open,
+        disabledReason: words.disabled,
+      ),
+      panel: (
+        height: _height,
+        build: (hide) => SearchMenu(
+          searchKey: const Key('candidate search'),
+          hint: words.search,
+          empty: words.empty,
+          failed: (error) =>
+              _loaded == null ? words.unread : words.searchFailed(error),
+          wait: const Duration(milliseconds: 300),
+          onClose: hide,
+          find: _find,
         ),
       ),
     );
   }
-
-  Widget _row(Candidate candidate, WsPalette ws, TextStyle muted) => Row(
-    spacing: WsMetrics.space2,
-    children: [
-      if (candidate.swatch case final swatch?) ColourDot(swatch, size: 10),
-      Expanded(
-        child: Text.rich(
-          TextSpan(
-            text: candidate.label,
-            children: [
-              if (candidate.detail case final detail?)
-                TextSpan(text: '  $detail', style: muted),
-            ],
-          ),
-          maxLines: 1,
-          overflow: .ellipsis,
-          style: uiStyle(ws.text),
-        ),
-      ),
-      if (candidate.note case final note?) Text(note, style: muted),
-      if (_on(candidate))
-        Icon(
-          LucideIcons.check,
-          size: WsMetrics.iconMd,
-          color: ws.accent,
-          semanticLabel: widget.words.checked,
-        ),
-    ],
-  );
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../copied.dart';
 import '../menu.dart';
@@ -12,6 +13,7 @@ import '../session/backend.dart';
 import '../sign_in_page.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../waits.dart';
 import 'setting_menu.dart';
 
 class const ProviderSetupLines({
@@ -26,14 +28,14 @@ class const ProviderSetupLines({
   State<ProviderSetupLines> createState() => _ProviderSetupLinesState();
 }
 
-class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
+class _ProviderSetupLinesState()
+    extends State<ProviderSetupLines>
+    with Waits<ProviderSetupLines> {
   StreamSubscription<BridgeProviderSetup>? _following;
   BridgeProviderSetup? _setup;
   String? _lost;
-  String? _problem;
   String? _method;
   final _pasted = TextEditingController();
-  var _asking = false;
   var _finishing = false;
 
   String get _instance => widget.status.instance;
@@ -96,7 +98,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     setState(() {
       _setup = setup;
       _lost = null;
-      if (before != null && setup != before) _problem = null;
+      if (before != null && setup != before) problem = null;
     });
     if (installed || signedIn) unawaited(_finished());
   }
@@ -107,44 +109,22 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     if (mounted) setState(() => _finishing = false);
   }
 
-  Future<bool> _ask(String what, Future<void> Function() call) async {
-    if (_asking) return false;
-    setState(() {
-      _asking = true;
-      _problem = null;
-    });
-    String? problem;
-    try {
-      await call();
-    } on Object catch (error) {
-      problem = 'Could not $what: $error';
-    }
-    if (!mounted) return false;
-    setState(() {
-      _asking = false;
-      _problem = problem;
-    });
-    return problem == null;
-  }
+  Future<bool> _ask(String what, Future<void> Function() call) async =>
+      await waitFor(call, failed: (error) => 'Could not $what: $error') &&
+      mounted;
 
   Future<void> _signOut() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Sign out of $_name on ${widget.place}?',
-        action: 'Sign out',
-        children: [
-          for (final text in [
-            'This stops running threads that share this sign-in. Thread '
-                'history is kept.',
-            'Anything else on ${widget.place} that uses this sign-in, such as '
-                'the provider’s own command, is signed out too.',
-          ])
-            Text(text, style: DangerDialog.text(context)),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Sign out of $_name on ${widget.place}?',
+      action: 'Sign out',
+      text:
+          'This stops running threads that share this sign-in. Thread '
+          'history is kept.\n\n'
+          'Anything else on ${widget.place} that uses this sign-in, such as '
+          'the provider’s own command, is signed out too.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     final done = await _ask(
       'sign out of $_name',
       () => widget.host.signOut(_instance),
@@ -164,7 +144,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
 
   Future<void> _open(String url, [BridgeSignInStep? step]) async {
     if (Uri.tryParse(url)?.isScheme('https') != true) {
-      setState(() => _problem = unsafeSignInLink);
+      setState(() => this.problem = unsafeSignInLink);
       return;
     }
     if (step != null && !await _accept(step)) return;
@@ -173,12 +153,12 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
         : await openedInBrowser(url)
         ? null
         : 'Could not open $url.';
-    if (mounted) setState(() => _problem = problem);
+    if (mounted) setState(() => this.problem = problem);
   }
 
   Future<void> _finish(String flow, String step, PastedBack asked) async {
     final pasted = _pasted.text.trim();
-    if (_asking || pasted.isEmpty) return;
+    if (waiting || pasted.isEmpty) return;
     _pasted.clear();
     await _ask(
       'finish the sign-in',
@@ -215,7 +195,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
         ..._installation(_setup?.install)
       else
         ..._account(_setup?.signIn),
-      if (_problem case final problem?) WarningNotice(problem, danger: true),
+      if (problem case final problem?) WarningNotice(problem, danger: true),
     ],
   );
 
@@ -229,7 +209,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     focusable: true,
     label: label,
     semanticsLabel: told,
-    onPressed: _asking || !known || !enabled ? null : () => unawaited(run()),
+    onPressed: waiting || !known || !enabled ? null : () => unawaited(run()),
     disabledReason: enabled ? _waiting : 'Switch $_name on first',
   );
 
@@ -337,7 +317,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
             SettingMenu(
               title: 'Sign-in method',
               shown: method?.name ?? 'Provider default',
-              disabledReason: _asking ? _waiting : null,
+              disabledReason: waiting ? _waiting : null,
               entries: (choose) => [
                 MenuRow(
                   label: 'Provider default',
@@ -426,7 +406,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
         SignInPage(
           url: url,
           open: 'Open browser',
-          onOpen: _asking ? null : () => unawaited(_open(url, step)),
+          onOpen: waiting ? null : () => unawaited(_open(url, step)),
           copy: () => _copyLink(url, step),
           onError: _copyFailed,
           disabledReason: _waiting,
@@ -459,10 +439,10 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
           focusable: true,
           label: 'Continue',
           semanticsLabel: 'Continue the sign-in',
-          onPressed: _asking || pasted.text.trim().isEmpty
+          onPressed: waiting || pasted.text.trim().isEmpty
               ? null
               : () => unawaited(_finish(flow, step, paste)),
-          disabledReason: _asking ? _waiting : 'Paste it first',
+          disabledReason: waiting ? _waiting : 'Paste it first',
         ),
       ),
     ],
@@ -478,7 +458,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
       ),
   ];
 
-  void _copyFailed(String problem) => setState(() => _problem = problem);
+  void _copyFailed(String problem) => setState(() => this.problem = problem);
 }
 
 const _waiting = 'Wait until the agent host answers';

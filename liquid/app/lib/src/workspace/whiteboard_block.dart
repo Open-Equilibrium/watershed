@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show textFieldFocused;
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/workspace.dart';
@@ -144,9 +145,12 @@ class const DrawingFrame({
   State<DrawingFrame> createState() => _DrawingFrameState();
 }
 
-class _DrawingFrameState() extends State<DrawingFrame> implements CellDrop {
+class _DrawingFrameState()
+    extends State<DrawingFrame>
+    with Owns
+    implements CellDrop {
   late final BoardController _board = widget.views.boardFor(widget.view);
-  final _focus = FocusNode(debugLabel: 'Drawing');
+  late final _focus = own(FocusNode(debugLabel: 'Drawing'));
   final _surface = GlobalKey<BoardSurfaceState>();
   final _more = OverlayPortalController();
   final _frame = GlobalKey(debugLabel: 'Drawing frame');
@@ -161,8 +165,8 @@ class _DrawingFrameState() extends State<DrawingFrame> implements CellDrop {
     unawaited(_board.read());
     if (_board.takesPictures) widget.views.cellDrops[widget.view.id] = this;
     _focus.addListener(_changed);
-    _board.addListener(_followPages);
-    widget.views.focusBlock.addListener(_takeFocus);
+    listen(_board, _followPages);
+    listen(widget.views.focusBlock, _takeFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
   }
 
@@ -215,10 +219,7 @@ class _DrawingFrameState() extends State<DrawingFrame> implements CellDrop {
     if (widget.views.cellDrops[widget.view.id] == this) {
       widget.views.cellDrops.remove(widget.view.id);
     }
-    _board.removeListener(_followPages);
-    widget.views.focusBlock.removeListener(_takeFocus);
     widget.views.releaseBoard(widget.view);
-    _focus.dispose();
     super.dispose();
   }
 
@@ -419,17 +420,17 @@ class const DrawingFullScreen({
   State<DrawingFullScreen> createState() => _DrawingFullScreenState();
 }
 
-class _DrawingFullScreenState() extends State<DrawingFullScreen> {
+class _DrawingFullScreenState() extends State<DrawingFullScreen> with Owns {
   late final BoardController _board = widget.views.boardFor(widget.view);
-  final _focus = FocusNode(debugLabel: 'Drawing full screen');
+  late final _focus = own(FocusNode(debugLabel: 'Drawing full screen'));
   final _surface = GlobalKey<BoardSurfaceState>();
   final _canvas = GlobalKey();
 
   @override
   void initState() {
     super.initState();
-    _board.addListener(_followPages);
-    _board.addListener(_closeIfRemoved);
+    listen(_board, _followPages);
+    listen(_board, _closeIfRemoved);
     afterBuild(_focus.requestFocus);
   }
 
@@ -445,10 +446,7 @@ class _DrawingFullScreenState() extends State<DrawingFullScreen> {
 
   @override
   void dispose() {
-    _board.removeListener(_followPages);
-    _board.removeListener(_closeIfRemoved);
     widget.views.releaseBoard(widget.view);
-    _focus.dispose();
     super.dispose();
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import '../owns.dart';
 
 class const ReorderableBlock({
   super.key,
@@ -38,15 +39,9 @@ class const _Handle({
   State<_Handle> createState() => _HandleState();
 }
 
-class _HandleState() extends State<_Handle> {
-  final _focus = FocusNode(debugLabel: 'block handle');
+class _HandleState() extends State<_Handle> with Owns {
+  late final _focus = own(FocusNode(debugLabel: 'block handle'));
   bool _hovered = false;
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {

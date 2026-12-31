@@ -97,12 +97,15 @@ extension _SentenceEditing on _AutomationEditorState {
   Iterable<BridgeField> _fields(bool Function(BridgeField) keep) =>
       (_database?.fields ?? const <BridgeField>[]).where(keep);
 
+  Iterable<BridgeField> get _asked =>
+      _fields((known) => known.kind.rules.tested);
+
   bool _linksHere(BridgeField? field) =>
       field?.kind == .link && field?.link == _table;
 
   Iterable<BridgeField> _fillable(BridgeDatabase? target) =>
       (target?.fields ?? const <BridgeField>[]).where(
-        (field) => _copyable(field.kind) || _linksHere(field),
+        (field) => field.kind.rules.copied || _linksHere(field),
       );
 
   BridgeField? _fieldOf(String? id) => _database?.fields.byId(id);
@@ -311,11 +314,12 @@ extension _SentenceEditing on _AutomationEditorState {
             _fieldOf(_field),
             _fieldChoices(
               _fields(
-                (known) => dated
-                    ? known.kind == .date
-                    : clicked
-                    ? known.kind == .button
-                    : !known.kind.fromHistory && _conditionable(known),
+                (known) =>
+                    known.kind == .date ||
+                    !dated &&
+                        (clicked
+                            ? known.kind == .button
+                            : known.kind.rules.tested),
               ),
               _field,
               (known) => _setTrigger(field: known.id),
@@ -341,9 +345,7 @@ extension _SentenceEditing on _AutomationEditorState {
     required String at,
     String? table,
   }) {
-    final fields = table == null
-        ? _fields(_conditionable)
-        : _filterable(_databases[table]);
+    final fields = table == null ? _asked : _filterable(_databases[table]);
     final results = table == null
         ? _lastResults
         : _formulaLast[table] ?? const {};
@@ -356,12 +358,13 @@ extension _SentenceEditing on _AutomationEditorState {
         ? condition.matches
         : matchOf(comparable, condition.matches);
     final several = matchesSeveral(matches);
-    final tests = several || (comparable != null && _holdsSeveral(comparable))
-        ? _severalTests
-        : [
-            if (here || matches == .thisRow) _isThisRow,
-            ..._tests(comparable?.kind ?? .file),
-          ];
+    final kind = comparable?.kind ?? .file;
+    final tests = _tests(
+      kind,
+      several || (comparable != null && _holdsSeveral(comparable))
+          ? severalMatches
+          : [if (here || matches == .thisRow) .thisRow, ...kind.rules.tests],
+    );
     final shown =
         tests
             .where(
@@ -415,17 +418,16 @@ extension _SentenceEditing on _AutomationEditorState {
                 () {
                   final value = checked != null
                       ? checkedValue(checked)
-                      : !_needsValue(match) || comparable == null
+                      : !needsValue(match) || comparable == null
                       ? null
-                      : condition.value != null &&
-                            _needsValue(condition.matches)
+                      : condition.value != null && needsValue(condition.matches)
                       ? matchesSeveral(match)
                             ? optionsValue(heldValues(condition.value))
                             : condition.value
                       : match == .contains
                       ? textValue(.text, '')
                       : _firstValue(comparable);
-                  if (_needsValue(match) && value == null) return;
+                  if (needsValue(match) && value == null) return;
                   set(match, value);
                 },
               ),
@@ -437,8 +439,7 @@ extension _SentenceEditing on _AutomationEditorState {
           ) {
             if (value.kind != .empty) set(matches, value);
           })
-        else if (_needsValue(condition.matches) &&
-            comparable?.kind != .checkbox)
+        else if (needsValue(condition.matches) && comparable?.kind != .checkbox)
           _value(
             'value $at',
             condition.matches == .contains
@@ -505,7 +506,9 @@ extension _SentenceEditing on _AutomationEditorState {
         if (_linksHere(field))
           ('this row', cell.fromRow, () => set(_firstCell(field))),
         ..._fieldChoices(
-          _fields((known) => known.kind == field.kind && _copyable(known.kind)),
+          _fields(
+            (known) => known.kind == field.kind && known.kind.rules.copied,
+          ),
           cell.from,
           (known) => set(BridgeStepCell(field: cell.field, from: known.id)),
         ),
@@ -560,9 +563,7 @@ extension _SentenceEditing on _AutomationEditorState {
     'set field $index',
     id,
     _fieldOf(id),
-    _fieldChoices(_fields((known) => _settable.contains(known.kind)), id, (
-      field,
-    ) {
+    _fieldChoices(_fields((known) => known.kind.rules.set), id, (field) {
       if (id == null) _update(() => _choosingField = false);
       _editStep(index)(
         (_) => BridgeStep(

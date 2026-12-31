@@ -16,7 +16,8 @@ void main() {
     final settings = find.byKey(const Key('settings'));
     await tap(tester, inside(settings, find.text('General')));
     await tap(tester, find.byKey(const Key('new area')));
-    await tester.enterText(find.byKey(const Key('rename name')), 'Work');
+    await tester.enterText(find.byKey(const Key('Name field')), 'Work');
+    await tester.pump();
     await key(tester, .enter);
     expect([for (final area in kit.core.areas) area.name], [first, 'Work']);
   });

@@ -23,6 +23,7 @@ import 'section/callout.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
+import '../owns.dart';
 
 abstract final class ChatMarkdown() {
   static List<BridgePasted> Function(String text) read = (text) =>
@@ -135,13 +136,13 @@ class _Block(final BridgePasted item) {
   }
 }
 
-class _MarkdownViewState() extends State<MarkdownView> {
+class _MarkdownViewState() extends State<MarkdownView> with Owns {
   final _blocks = <_Block>[];
   final _pictures = <MarkdownPicture>[];
   final _sheets = <_Sheet>[];
   BridgeGrowingMarkdown? _growing;
   final _body = GlobalKey();
-  final _citeFocus = FocusNode(debugLabel: 'Cite toolbar');
+  late final _citeFocus = own(FocusNode(debugLabel: 'Cite toolbar'));
   OverlayEntry? _toolbar;
   var _selected = '';
   var _anchor = Offset.zero;
@@ -185,7 +186,6 @@ class _MarkdownViewState() extends State<MarkdownView> {
   @override
   void dispose() {
     _dismissToolbar();
-    _citeFocus.dispose();
     _forget();
     _growing?.dispose();
     super.dispose();
@@ -654,14 +654,8 @@ class const _Sheet(final List<Widget> blocks) extends StatefulWidget {
   State<_Sheet> createState() => _SheetState();
 }
 
-class _SheetState() extends State<_Sheet> {
-  final _selected = StaticSelectionContainerDelegate();
-
-  @override
-  void dispose() {
-    _selected.dispose();
-    super.dispose();
-  }
+class _SheetState() extends State<_Sheet> with Owns {
+  late final _selected = own(StaticSelectionContainerDelegate());
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(

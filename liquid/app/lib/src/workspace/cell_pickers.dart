@@ -5,8 +5,11 @@ import 'package:intl/intl.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../format.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../search_menu.dart';
+import '../session/thread_search.dart' show holdsWords, searchWords;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -15,9 +18,6 @@ import 'cell_values.dart';
 import 'table_cells.dart';
 
 export 'cell_values.dart' show parseDay, shownDays, storedDays;
-
-int nextColor(BridgeField field) =>
-    ((field.options.lastOrNull?.color ?? -1) + 1) % 10;
 
 List<BridgeOption> optionsFor(BridgeField field, String typed) => [
   for (final option in field.options)
@@ -54,15 +54,17 @@ class const SelectPicker({
   State<SelectPicker> createState() => _SelectPickerState();
 }
 
-class _SelectPickerState() extends State<SelectPicker> {
+class _SelectPickerState() extends State<SelectPicker> with Owns {
   TextEditingController get _text => widget.text;
-  late final _focus = FocusNode(debugLabel: 'Select picker', onKeyEvent: _key);
+  late final _focus = own(
+    FocusNode(debugLabel: 'Select picker', onKeyEvent: _key),
+  );
   var _chosen = 0;
 
   @override
   void initState() {
     super.initState();
-    _text.addListener(_filtered);
+    listen(_text, _filtered);
     widget.onKeys?.call((event) => _key(_focus, event));
     afterBuild(_focus.requestFocus);
   }
@@ -73,9 +75,7 @@ class _SelectPickerState() extends State<SelectPicker> {
 
   @override
   void dispose() {
-    _text.removeListener(_filtered);
     widget.onKeys?.call(null);
-    _focus.dispose();
     super.dispose();
   }
 
@@ -249,9 +249,8 @@ class const DatePicker({
   super.key,
   required final TextEditingController text,
   required final String locale,
-  required final ValueChanged<DateTime> onDay,
-  required final VoidCallback onEnter,
-  required final VoidCallback onClear,
+  required final ValueChanged<String?> onPick,
+  required final void Function(String? date, String typed) onEnter,
   required final VoidCallback onClose,
   required final ValueChanged<bool> onTab,
   final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
@@ -279,12 +278,16 @@ class const DatePicker({
   State<DatePicker> createState() => _DatePickerState();
 }
 
-class _DatePickerState() extends State<DatePicker> {
+class _DatePickerState() extends State<DatePicker> with Owns {
   TextEditingController get _text => widget.text;
-  late final _focus = FocusNode(debugLabel: 'Date picker', onKeyEvent: _key);
+  late final _focus = own(
+    FocusNode(debugLabel: 'Date picker', onKeyEvent: _key),
+  );
 
   bool _invalid = false;
   late DateTime _month = _monthOf(_day ?? _today);
+
+  var _choosing = false;
 
   DateTime get _today {
     final now = DateTime.now();
@@ -293,7 +296,21 @@ class _DatePickerState() extends State<DatePicker> {
 
   static DateTime _monthOf(DateTime day) => DateTime(day.year, day.month);
 
-  String? get _value => dateInput(_text.text, widget.locale, held: widget.held);
+  String? _dated({DateTime? move}) {
+    final stored = dateInput(
+      _text.text,
+      widget.locale,
+      held: widget.held,
+      move: move,
+    );
+    return widget.allowTime
+        ? stored
+        : move == null
+        ? stored?.split('T').first
+        : storedDays.format(move);
+  }
+
+  String? get _value => _dated();
   DateTime? get _day => DateTime.tryParse(_value?.split('T').first ?? '');
 
   void _show(String value, {bool select = false}) {
@@ -310,6 +327,29 @@ class _DatePickerState() extends State<DatePicker> {
       ),
     );
     _focus.requestFocus();
+  }
+
+  Widget _zones(String value) => SearchMenu(
+    searchKey: const Key('find time zone'),
+    hint: 'Find a time zone',
+    onClose: () => _chooseZone(false),
+    find: (typed) => Found([
+      for (final place in timeZones())
+        if (holdsWords(place.replaceAll('_', ' '), searchWords(typed)))
+          MenuRow(
+            label: place,
+            checked: value.endsWith('[$place]'),
+            onTap: () {
+              _chooseZone(false);
+              _show("${value.split('[').first}[$place]");
+            },
+          ),
+    ]),
+  );
+
+  void _chooseZone(bool choosing) {
+    setState(() => _choosing = choosing);
+    if (!choosing) _focus.requestFocus();
   }
 
   Widget _time(BuildContext context) {
@@ -359,30 +399,10 @@ class _DatePickerState() extends State<DatePicker> {
               children: [
                 const Expanded(child: Text('Time zone')),
                 Flexible(
-                  child: PopupMenuButton<String>(
-                    initialValue: zone,
-                    onSelected: (place) =>
-                        _show("${value.split('[').first}[$place]"),
-                    itemBuilder: (_) => [
-                      for (final place in timeZones())
-                        PopupMenuItem(
-                          value: place,
-                          child: Text(place, style: uiStyle(ws.text)),
-                        ),
-                    ],
-                    child: Row(
-                      mainAxisSize: .min,
-                      children: [
-                        Flexible(
-                          child: Text(zonePlace(zone!), overflow: .ellipsis),
-                        ),
-                        Icon(
-                          LucideIcons.chevronDown,
-                          size: 14,
-                          color: ws.textFaint,
-                        ),
-                      ],
-                    ),
+                  child: GhostButton(
+                    label: zonePlace(zone!),
+                    icon: LucideIcons.chevronDown,
+                    onPressed: () => _chooseZone(true),
                   ),
                 ),
               ],
@@ -395,7 +415,7 @@ class _DatePickerState() extends State<DatePicker> {
   @override
   void initState() {
     super.initState();
-    _text.addListener(_typed);
+    listen(_text, _typed);
     widget.onKeys?.call((event) => _key(_focus, event));
     afterBuild(_focus.requestFocus);
   }
@@ -407,9 +427,7 @@ class _DatePickerState() extends State<DatePicker> {
 
   @override
   void dispose() {
-    _text.removeListener(_typed);
     widget.onKeys?.call(null);
-    _focus.dispose();
     super.dispose();
   }
 
@@ -429,12 +447,9 @@ class _DatePickerState() extends State<DatePicker> {
         final by = event.logicalKey == .arrowDown ? 1 : -1;
         final from = _day ?? _today;
         final day = DateTime(from.year, from.month, from.day + by);
-        _show(
-          storedDays.format(day) +
-              (widget.allowTime ? _value?.substring(10) ?? '' : ''),
-        );
+        _show(storedDays.format(day) + (_value?.substring(10) ?? ''));
       case .enter || .numpadEnter:
-        if (event is! KeyRepeatEvent) widget.onEnter();
+        if (event is! KeyRepeatEvent) widget.onEnter(_value, _text.text.trim());
       case .escape:
         widget.onClose();
       case .tab:
@@ -469,16 +484,7 @@ class _DatePickerState() extends State<DatePicker> {
       return _Hovered(
         key: ValueKey('day ${storedDays.format(day)}'),
         onTap: () {
-          if (!widget.allowTime ||
-              dateInput(
-                    _text.text,
-                    widget.locale,
-                    held: widget.held,
-                    move: day,
-                  ) !=
-                  null) {
-            widget.onDay(day);
-          }
+          if (_dated(move: day) case final date?) widget.onPick(date);
         },
         color: on ? ws.accent : null,
         selected: on,
@@ -495,6 +501,14 @@ class _DatePickerState() extends State<DatePicker> {
       );
     }
 
+    final value = _value;
+    if (_choosing && value != null) {
+      return FloatingPanel(
+        width: 244,
+        constraints: const BoxConstraints(maxHeight: DatePicker.height),
+        child: _zones(value),
+      );
+    }
     return FloatingPanel(
       key: const Key('date picker'),
       width: 244,
@@ -623,7 +637,7 @@ class _DatePickerState() extends State<DatePicker> {
                   child: _time(context),
                 ),
               _Hovered(
-                onTap: widget.onClear,
+                onTap: () => widget.onPick(null),
                 alignment: .centerLeft,
                 height: DatePicker._clearHeight,
                 child: Text('Clear', style: TextStyle(color: ws.textMuted)),

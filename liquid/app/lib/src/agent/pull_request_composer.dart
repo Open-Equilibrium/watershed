@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../comment_field.dart';
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -13,6 +13,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../waits.dart';
 import 'armed_action.dart';
 import 'failures.dart';
 import 'pull_request_actions.dart';
@@ -43,9 +44,8 @@ class const PullRequestComposer({
 
 class _PullRequestComposerState()
     extends State<PullRequestComposer>
-    with Listening {
+    with Waits, Owns {
   var _chosen = ReviewVerdict.comment;
-  var _busy = false;
 
   late final _drafts = widget.state.reviewDrafts;
 
@@ -73,33 +73,34 @@ class _PullRequestComposerState()
   Future<bool> _send(ReviewVerdict verdict, String body) async {
     final pending = _pending;
     final review = pending.isNotEmpty || verdict != .comment;
-    if (_busy) return false;
+    if (waiting) return false;
     final PullRequestComposer(:state, :git, :number, :place, :onSent) = widget;
     final head = widget.head;
-    setState(() => _busy = true);
-    final sent = await state.reported(
-      'Could not send this to #$number',
-      () async {
-        if (!review) {
-          await git.commentOnPullRequest(number, body);
-        } else {
-          await git.submitPullRequestReview(
-            number,
-            verdict,
-            body,
-            comments: [for (final entry in pending) entry.sent],
-            expectedHeadSha: head,
-          );
-          state.reviewDrafts.set(place, [
-            for (final entry in _drafts.value[place] ?? const [])
-              if (!pending.any((sent) => identical(sent, entry))) entry,
-          ]);
-        }
-        onSent();
-        state.notify(.info, review ? 'Review submitted.' : 'Comment added.');
-      },
+    var sent = false;
+    await waitFor(
+      () async => sent = await state.reported(
+        'Could not send this to #$number',
+        () async {
+          if (!review) {
+            await git.commentOnPullRequest(number, body);
+          } else {
+            await git.submitPullRequestReview(
+              number,
+              verdict,
+              body,
+              comments: [for (final entry in pending) entry.sent],
+              expectedHeadSha: head,
+            );
+            state.reviewDrafts.set(place, [
+              for (final entry in _drafts.value[place] ?? const [])
+                if (!pending.any((sent) => identical(sent, entry))) entry,
+            ]);
+          }
+          onSent();
+          state.notify(.info, review ? 'Review submitted.' : 'Comment added.');
+        },
+      ),
     );
-    if (mounted) setState(() => _busy = false);
     return sent;
   }
 
@@ -108,14 +109,14 @@ class _PullRequestComposerState()
     String action,
   ) async {
     final body = widget.text.text.trim();
-    if (_busy || body.isEmpty) return;
+    if (body.isEmpty) return;
     final PullRequestComposer(:state, :git, :number, :refresh) = widget;
-    setState(() => _busy = true);
-    final posted = await state.reported(
-      'Could not post the comment',
-      () => git.commentOnPullRequest(number, body),
-    );
-    if (posted) {
+    await waitFor(() async {
+      final posted = await state.reported(
+        'Could not post the comment',
+        () => git.commentOnPullRequest(number, body),
+      );
+      if (!posted) return;
       if (mounted && widget.text.text.trim() == body) widget.text.clear();
       await runPullRequestActionFor(
         state,
@@ -124,8 +125,7 @@ class _PullRequestComposerState()
         action,
         refresh: refresh,
       );
-    }
-    if (mounted) setState(() => _busy = false);
+    });
   }
 
   Widget? _withComment(BridgePullRequestDetail? detail) {

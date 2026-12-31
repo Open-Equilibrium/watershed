@@ -1,12 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../dialog_form.dart';
 import '../owned_subtree.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
-import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -16,140 +14,88 @@ Future<void> showPublishDialog(
   BuildContext context,
   SessionState state,
   GitBackend git,
-) => showOwnedDialog<void>(
-  context: context,
-  builder: (_) => _PublishDialog(state: state, git: git),
-);
-
-class const _PublishDialog({
-  required final SessionState state,
-  required final GitBackend git,
-}) extends StatefulWidget {
-  @override
-  State<_PublishDialog> createState() => _PublishDialogState();
-}
-
-class _PublishDialogState() extends State<_PublishDialog> with OwnsText {
-  @override
-  final input = TextEditingController();
-  bool _public = false;
-  bool _publishing = false;
-  bool _published = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    input.addListener(() => setState(() {}));
-  }
-
-  bool get _named {
-    final parts = input.text.trim().split('/');
-    return parts.length >= 2 &&
-        parts.first.trim().isNotEmpty &&
-        parts.skip(1).join('/').trim().isNotEmpty;
-  }
-
-  Future<void> _publish() async {
-    final repository = input.text.trim();
-    setState(() {
-      _publishing = true;
-      _error = null;
-    });
-    try {
-      await widget.git.publish('github', repository, public: _public);
-      if (mounted) {
-        setState(() {
-          _publishing = false;
-          _published = true;
-        });
-      }
-    } on Object catch (error) {
-      if (!mounted) return widget.state.failed('Publish failed', error);
-      setState(() {
-        _publishing = false;
-        _error = 'Publish failed. $error';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final published = _published;
-    final blocked = _publishing
-        ? 'Wait until the repository is published'
-        : 'Name the repository as owner/repo';
-    return ActionDialog(
+) async {
+  final repository = TextEditingController();
+  var public = false;
+  String named() => repository.text.trim();
+  final published = await askForm<String>(
+    context,
+    FormDialog(
       title: 'Publish repository',
-      dismissible: !_publishing,
-      dismissReason: 'Wait until the repository is published',
-      dismiss: published ? 'Done' : null,
-      actions: published
-          ? const []
-          : [
-              PrimaryButton(
-                label: _publishing ? 'Publishing…' : 'Publish',
-                onPressed: _named && !_publishing
-                    ? () => unawaited(_publish())
-                    : null,
-                disabledReason: blocked,
-              ),
-            ],
-      children: published
-          ? [
-              Row(
-                spacing: WsMetrics.space3,
-                children: [
-                  Icon(LucideIcons.check, size: 16, color: ws.success),
-                  _label('Repository published', ws),
-                ],
-              ),
-              Text(input.text.trim(), style: monoStyle(context)),
-            ]
-          : [
-              Text(
-                'Pick where to host it, then point us at a repo to push to.',
-                style: DangerDialog.text(context),
-              ),
-              _label('Repository', ws),
-              TextField(
-                controller: input,
-                autofocus: true,
-                enabled: !_publishing,
-                style: monoStyle(context),
-                onSubmitted: (_) {
-                  if (_named && !_publishing) unawaited(_publish());
-                },
-                decoration: InputDecoration(
-                  isDense: true,
-                  prefixText: 'github.com/',
-                  prefixStyle: monoStyle(context, color: ws.textMuted),
-                  hintText: 'owner/repo',
-                ),
-              ),
-              _label('Visibility', ws),
-              Segments<bool>(
-                options: const [(false, 'Private'), (true, 'Public')],
-                selected: _public,
-                onSelect: (value) {
-                  if (!_publishing) setState(() => _public = value);
-                },
-              ),
-              Text(
-                _public ? 'Anyone on the web' : 'Only invited people',
-                style: DangerDialog.text(context),
-              ),
-              if (_publishing)
-                const WarningNotice(
-                  'Publishing repository to GitHub…',
-                  info: true,
-                ),
-              if (_error case final error?) WarningNotice(error, danger: true),
-            ],
-    );
-  }
+      action: 'Publish',
+      doing: 'Publishing…',
+      wait: 'Wait until the repository is published',
+      fields: [repository],
+      missing: () =>
+          _named(named()) ? null : 'Name the repository as owner/repo',
+      send: () async {
+        await git.publish('github', named(), public: public);
+        return named();
+      },
+      failed: (error) => 'Publish failed. $error',
+      unseen: (error) => state.failed('Publish failed', error),
+      children: (context, form) => [
+        Text(
+          'Pick where to host it, then point us at a repo to push to.',
+          style: DangerDialog.text(context),
+        ),
+        const DialogLabel('Repository'),
+        TextField(
+          controller: repository,
+          autofocus: true,
+          enabled: !form.waiting,
+          style: monoStyle(context),
+          onSubmitted: (_) => form.submit(),
+          decoration: InputDecoration(
+            isDense: true,
+            prefixText: 'github.com/',
+            prefixStyle: monoStyle(context, color: context.ws.textMuted),
+            hintText: 'owner/repo',
+          ),
+        ),
+        const DialogLabel('Visibility'),
+        Segments<bool>(
+          options: const [(false, 'Private'), (true, 'Public')],
+          selected: public,
+          onSelect: (value) {
+            if (form.waiting) return;
+            public = value;
+            form.changed();
+          },
+        ),
+        Text(
+          public ? 'Anyone on the web' : 'Only invited people',
+          style: DangerDialog.text(context),
+        ),
+        if (form.waiting)
+          const WarningNotice('Publishing repository to GitHub…', info: true),
+      ],
+    ),
+  );
+  if (published == null || !context.mounted) return;
+  await showOwnedDialog<void>(
+    context: context,
+    builder: (context) => ActionDialog(
+      title: 'Publish repository',
+      dismiss: 'Done',
+      actions: const [],
+      children: [
+        Row(
+          spacing: WsMetrics.space3,
+          children: [
+            Icon(LucideIcons.check, size: 16, color: context.ws.success),
+            const DialogLabel('Repository published'),
+          ],
+        ),
+        Text(published, style: monoStyle(context)),
+      ],
+    ),
+  );
 }
 
-Widget _label(String text, WsPalette ws) =>
-    Text(text, style: compactStyle(ws.text, WsMetrics.fwMedium));
+bool _named(String repository) {
+  final parts = repository.split('/');
+  return parts.length >= 2 &&
+      parts.first.trim().isNotEmpty &&
+      parts.skip(1).join('/').trim().isNotEmpty;
+}

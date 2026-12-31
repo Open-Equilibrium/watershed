@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../agent_hosts/agent_hosts.dart';
+import '../confirm.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -11,7 +12,6 @@ import '../settings/setting_menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
 import 'dialog_field.dart';
 
 const defaultWebhookPrompt = 'Handle this webhook:\n{{body}}';

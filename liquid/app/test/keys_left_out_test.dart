@@ -138,8 +138,8 @@ final _leavesKeysOut = <String, _Open>{
       )(tester);
     },
   'citation comment': _asked(
-    _key('citation-comment'),
-    (context) => askCitationComment(context, null, (_) {}),
+    _key('Comment (optional) field'),
+    (context) => askCitationComment(context, null),
   ),
   'workflow answer': _shown(
     find.byType(TextField),
@@ -161,7 +161,7 @@ final _leavesKeysOut = <String, _Open>{
     final state = SessionState(host);
     addTearDown(state.dispose);
     return _asked(
-      _key('agent-text'),
+      _key('Instructions field'),
       (context) => showEditInstructions(
         context,
         state.agents,

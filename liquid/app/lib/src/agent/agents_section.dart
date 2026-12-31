@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../format.dart';
-import '../owned_subtree.dart';
 import '../rust/api/session.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
@@ -324,20 +324,16 @@ Future<void> confirmRemoveAgent(
   BuildContext context,
   SessionState state,
   HostAgent hosted,
-) => showOwnedDialog<void>(
-  context: context,
-  builder: (context) => DangerDialog(
+) async {
+  final confirmed = await confirmDanger(
+    context,
+    cancelFirst: true,
     title: 'Remove agent “${hosted.name}”?',
     action: 'Remove agent',
-    irreversible: true,
-    onConfirm: () => unawaited(state.agents.remove(hosted)),
-    children: [
-      Text(
+    text:
         'Only its scheduled tasks managed by Liquid end. Tasks created '
         'directly in T3 Code may continue. Its memory folder stays on the '
         'agent host, and its threads stay in the list of threads.',
-        style: DangerDialog.text(context),
-      ),
-    ],
-  ),
-);
+  );
+  if (confirmed) await state.agents.remove(hosted);
+}

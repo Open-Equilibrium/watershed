@@ -22,7 +22,7 @@ import '../rust/api/hosts.dart' show savedPairing;
 import '../rust/api/moving.dart' show BridgeMovedSince;
 import '../rust/api/replica.dart' show BridgeUnopened;
 import '../rust/api/thread_tools.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../owned_subtree.dart';
 import '../notifications/notification_settings.dart';
 import '../session/agents_state.dart';
@@ -148,7 +148,7 @@ class const AgentShell({
 
 const _quitWait = Duration(seconds: 3);
 
-class _AgentShellState() extends State<AgentShell> with Listening {
+class _AgentShellState() extends State<AgentShell> with Owns {
   late final _tabs = OpenTabs(
     session: widget.state,
     workspace: widget.workspace,

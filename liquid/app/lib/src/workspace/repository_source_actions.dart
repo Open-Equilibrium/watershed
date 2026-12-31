@@ -2,16 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
-import 'confirm_danger.dart';
 import 'lookup.dart';
 import 'repository_add_model.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 Future<void> changeRepositoryOf(
   BuildContext context, {
@@ -106,20 +107,15 @@ class const _ChangeRepositoryDialog({required final RepositoryAddModel model})
       _ChangeRepositoryDialogState();
 }
 
-class _ChangeRepositoryDialogState() extends State<_ChangeRepositoryDialog> {
-  final _query = TextEditingController();
+class _ChangeRepositoryDialogState()
+    extends State<_ChangeRepositoryDialog>
+    with Owns {
+  late final _query = own(TextEditingController());
 
   @override
   void initState() {
     super.initState();
-    widget.model.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    widget.model.removeListener(_changed);
-    _query.dispose();
-    super.dispose();
+    listen(widget.model, _changed);
   }
 
   void _changed() {
@@ -143,10 +139,6 @@ class _ChangeRepositoryDialogState() extends State<_ChangeRepositoryDialog> {
     return ActionDialog(
       title: 'Change the repository',
       actions: [
-        GhostButton(
-          label: 'Cancel',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
         PrimaryButton(
           label: 'Change repository',
           onPressed: chosen == null || added

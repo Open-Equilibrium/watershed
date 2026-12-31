@@ -17,6 +17,7 @@ import '../theme/tokens.g.dart';
 import 'history_dialog.dart' show agentName, whenOf;
 import 'reread.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 typedef _Place = ({
   BridgeReviewMarkKind? kind,
@@ -654,25 +655,17 @@ class const ReviewLayer({
   State<ReviewLayer> createState() => _ReviewLayerState();
 }
 
-class _ReviewLayerState() extends State<ReviewLayer> {
+class _ReviewLayerState() extends State<ReviewLayer> with Owns {
   var _atChange = false;
   var _checking = false;
 
   @override
   void initState() {
     super.initState();
-    widget.review.addListener(_check);
-    widget.review.target.addListener(_check);
-    widget.scroll.addListener(_check);
+    listen(widget.review, _check);
+    listen(widget.review.target, _check);
+    listen(widget.scroll, _check);
     _check();
-  }
-
-  @override
-  void dispose() {
-    widget.review.removeListener(_check);
-    widget.review.target.removeListener(_check);
-    widget.scroll.removeListener(_check);
-    super.dispose();
   }
 
   void _check() {

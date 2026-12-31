@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'controls.dart';
+import 'owned_subtree.dart';
+import 'owns.dart';
 import 'pasted_keys/key_pastes.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
+import 'waits.dart';
 
 class const DialogLabel(final String text, {super.key})
     extends StatelessWidget {
@@ -20,10 +25,11 @@ class const DialogField({
   final bool problem = false,
   final String? placeholder,
   final int lines = 1,
+  final int? maxLines,
   final bool autofocus = false,
+  final VoidCallback? submit,
   final bool code = false,
   final String? prefix,
-  final VoidCallback? onSubmitted,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
@@ -38,9 +44,9 @@ class const DialogField({
             key: Key('$label field'),
             controller: controller,
             autofocus: autofocus,
-            onSubmitted: (_) => onSubmitted?.call(),
+            onSubmitted: submit == null ? null : (_) => submit!(),
             minLines: lines,
-            maxLines: lines,
+            maxLines: maxLines ?? lines,
             style: code ? codeStyle(context) : null,
             decoration: InputDecoration(
               isDense: true,
@@ -62,39 +68,84 @@ class const DialogField({
   );
 }
 
-class const DialogForm({
+class const FormDialog<R>({
   super.key,
-  required final List<TextEditingController> fields,
-  required final Widget Function(BuildContext context, VoidCallback changed)
-  build,
+  required final String title,
+  required final String action,
+  final String? doing,
+  final String wait = 'Wait until it is done',
+  final List<ChangeNotifier> fields = const [],
+  final String? Function()? missing,
+  final String? Function()? wrong,
+  required final Future<R> Function() send,
+  final String Function(Object error)? failed,
+  final void Function(Object error)? unseen,
+  final List<Widget> Function(BuildContext context)? others,
+  required final List<Widget> Function(
+    BuildContext context,
+    FormDialogState form,
+  )
+  children,
 }) extends StatefulWidget {
   @override
-  State<DialogForm> createState() => _DialogFormState();
+  State<FormDialog<R>> createState() => FormDialogState();
 }
 
-class _DialogFormState() extends State<DialogForm> {
-  late final _fields = Listenable.merge(widget.fields);
-
+class FormDialogState<R>() extends State<FormDialog<R>> with Waits, Owns {
   @override
   void initState() {
     super.initState();
-    _fields.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    _fields.removeListener(_changed);
     for (final field in widget.fields) {
-      field.dispose();
+      own(field);
+      listen(field, changed);
     }
-    super.dispose();
   }
 
-  void _changed() => setState(() {});
+  void changed() => setState(() => problem = null);
+
+  void submit() => unawaited(_submit());
+
+  Future<void> _submit() async {
+    if (waiting || widget.missing?.call() != null) return;
+    if (widget.wrong?.call() case final wrong?) {
+      return setState(() => problem = wrong);
+    }
+    late final R sent;
+    final done = await waitFor(
+      () async => sent = await widget.send(),
+      failed: widget.failed,
+      unseen: widget.unseen,
+    );
+    if (done && mounted) Navigator.of(context).pop(sent);
+  }
 
   @override
-  Widget build(BuildContext context) => widget.build(context, _changed);
+  Widget build(BuildContext context) {
+    final missing = waiting ? widget.wait : widget.missing?.call();
+    final label = waiting ? widget.doing ?? widget.action : widget.action;
+    final onPressed = missing == null ? submit : null;
+    return ActionDialog(
+      title: widget.title,
+      dismissible: !waiting,
+      dismissReason: widget.wait,
+      actions: [
+        PrimaryButton(
+          label: label,
+          onPressed: onPressed,
+          disabledReason: missing,
+        ),
+        ...?widget.others?.call(context),
+      ],
+      children: [
+        ...widget.children(context, this),
+        if (problem case final problem?) WarningNotice(problem, danger: true),
+      ],
+    );
+  }
 }
+
+Future<R?> askForm<R>(BuildContext context, FormDialog<R> form) =>
+    showOwnedDialog<R>(context: context, builder: (_) => form);
 
 String? takenName(String typed, Iterable<String> names, String word) {
   final wanted = typed.trim().toLowerCase();
@@ -103,7 +154,7 @@ String? takenName(String typed, Iterable<String> names, String word) {
       : null;
 }
 
-Future<String?> nameAsked(
+Future<String?> askText(
   BuildContext context, {
   required String title,
   required String action,
@@ -111,66 +162,68 @@ Future<String?> nameAsked(
   String before = '',
   String? hint,
   String? Function(String typed)? problem,
-}) async {
-  final name = TextEditingController(text: before)
-    ..selection = TextSelection(baseOffset: 0, extentOffset: before.length);
-  final given = await showDialog<String>(
-    context: context,
-    builder: (_) => DialogForm(
-      fields: [name],
-      build: (context, _) {
-        final typed = name.text.trim();
-        final wrong = problem?.call(typed);
-        final give = typed.isEmpty || wrong != null
-            ? null
-            : () => Navigator.of(context).pop(name.text.trim());
-        return ActionDialog(
-          title: title,
-          actions: [
-            PrimaryButton(
-              label: action,
-              onPressed: give,
-              disabledReason: wrong ?? 'Give it a name',
-            ),
-          ],
-          children: [
-            DialogField(
-              label: label,
-              controller: name,
-              autofocus: true,
-              onSubmitted: give,
-              hint: wrong ?? hint,
-              problem: wrong != null,
-            ),
-          ],
-        );
-      },
-    ),
-  );
-  return given == before ? null : given;
+}) => showOwnedDialog<String>(
+  context: context,
+  builder: (_) => TextDialog(
+    title: title,
+    action: action,
+    label: label,
+    before: before,
+    hint: hint,
+    problem: problem,
+  ),
+);
+
+class const TextDialog({
+  super.key,
+  required final String title,
+  required final String action,
+  final String label = 'Name',
+  final String before = '',
+  final String? hint,
+  final String? Function(String typed)? problem,
+  final int lines = 1,
+}) extends StatefulWidget {
+  bool get _name => lines == 1;
+
+  @override
+  State<TextDialog> createState() => _TextDialogState();
 }
 
-Future<bool> deletionConfirmed(
-  BuildContext context, {
-  required String title,
-  required List<String> lines,
-}) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => DangerDialog(
-      title: title,
-      action: 'Delete',
-      irreversible: true,
-      children: [
-        Column(
-          crossAxisAlignment: .start,
-          children: [
-            for (final line in lines)
-              Text(line, style: DangerDialog.text(context)),
-          ],
-        ),
-      ],
-    ),
+class _TextDialogState() extends State<TextDialog> {
+  late final _text = TextEditingController(text: widget.before);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget._name) {
+      _text.selection = .new(baseOffset: 0, extentOffset: _text.text.length);
+    }
+  }
+
+  String get _typed => widget._name ? _text.text.trim() : _text.text;
+
+  bool get _empty => widget._name && _typed.isEmpty;
+
+  String? get _wrong => _empty ? null : widget.problem?.call(_typed);
+
+  @override
+  Widget build(BuildContext context) => FormDialog<String?>(
+    title: widget.title,
+    action: widget.action,
+    fields: [_text],
+    missing: () => _empty ? 'Give it a name' : _wrong,
+    send: () async => _typed == widget.before ? null : _typed,
+    children: (_, form) => [
+      DialogField(
+        submit: widget._name ? form.submit : null,
+        label: widget.label,
+        controller: _text,
+        autofocus: true,
+        hint: _wrong ?? widget.hint,
+        problem: _wrong != null,
+        lines: widget.lines,
+      ),
+    ],
   );
-  return confirmed == true;
 }

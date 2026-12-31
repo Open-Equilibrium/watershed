@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
+import '../setting_text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -20,47 +21,18 @@ class const GitHubAccountsSection({super.key, required super.host})
 }
 
 abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
-  List<GitHubAccountHost>? _hosts;
-  String? _problem;
-  var _busy = false;
+  late final _accounts = hold(
+    'GitHub accounts',
+    () => widget.host.githubAccounts(),
+  );
   var _revealed = false;
 
-  @override
-  Future<void> read() async {
-    try {
-      final hosts = await widget.host.githubAccounts();
-      if (!mounted) return;
-      setState(() {
-        _hosts = hosts;
-        _problem = null;
-      });
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() => _problem = 'Could not read the GitHub accounts: $error');
-    }
-  }
+  List<GitHubAccountHost>? get _hosts => _accounts.value;
 
-  Future<void> _wait(Future<void> Function() work) async {
-    setState(() {
-      _busy = true;
-      _problem = null;
-    });
-    try {
-      await work();
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _problem = 'Could not save the GitHub account: $error');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  bool get waiting => _accounts.acting;
 
   void _save(Future<void> Function(HostBackend host) write) => unawaited(
-    _wait(() async {
-      await queue(write);
-      await read();
-    }),
+    _accounts.act('Could not save the GitHub account', () => queue(write)),
   );
 
   void _saveRule(
@@ -85,7 +57,7 @@ abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
     onPressed: () => setState(() => _revealed = !_revealed),
   );
 
-  String? _blocked(GitHubAccountHost host) => _busy
+  String? _blocked(GitHubAccountHost host) => waiting
       ? _waiting
       : host.off
       ? 'GitHub is off on ${host.host}'
@@ -131,13 +103,15 @@ class _GitHubAccountsSectionState()
               if (hosts?.isNotEmpty ?? false) _reveal,
               SecondaryButton(
                 label: 'Rescan',
-                onPressed: _busy ? null : () => unawaited(_wait(read)),
+                onPressed: waiting
+                    ? null
+                    : () => unawaited(_accounts.refresh()),
                 disabledReason: _waiting,
               ),
             ],
           ),
         ),
-        if (hosts == null && _problem == null)
+        if (_accounts.reading)
           const LoadingRow()
         else if (hosts != null && hosts.isEmpty)
           Text(
@@ -147,7 +121,8 @@ class _GitHubAccountsSectionState()
           ),
         for (final host in hosts ?? const <GitHubAccountHost>[])
           _host(ws, host),
-        if (_problem case final problem?) WarningNotice(problem, danger: true),
+        if (_accounts.problem case final problem?)
+          WarningNotice(problem, danger: true),
       ],
     );
   }
@@ -172,7 +147,7 @@ class _GitHubAccountsSectionState()
             message: 'Use GitHub on ${host.host}',
             child: SettingSwitch(
               value: !host.off,
-              onChanged: _busy
+              onChanged: waiting
                   ? null
                   : (on) => _save(
                       (backend) =>
@@ -205,7 +180,7 @@ class _GitHubAccountsSectionState()
             ),
             SecondaryButton(
               label: 'Use active login',
-              onPressed: _busy
+              onPressed: waiting
                   ? null
                   : () => _save(
                       (backend) =>
@@ -410,7 +385,7 @@ class _ProjectAccountsState() extends _AccountsState<ProjectAccounts> {
           if (stale)
             SecondaryButton(
               label: 'Clear override',
-              onPressed: _busy ? null : () => _choose(host, project, null),
+              onPressed: waiting ? null : () => _choose(host, project, null),
               disabledReason: _waiting,
             ),
           _picker(
@@ -422,7 +397,7 @@ class _ProjectAccountsState() extends _AccountsState<ProjectAccounts> {
           ),
         ],
       ),
-      below: switch (_problem) {
+      below: switch (_accounts.problem) {
         final problem? when _saved == root => WarningNotice(
           problem,
           danger: true,

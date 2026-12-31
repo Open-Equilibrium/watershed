@@ -19,7 +19,7 @@ void main() {
       DangerDialog(
         title: title,
         action: 'Delete Workspace',
-        irreversible: true,
+        cancelFirst: true,
         children: const [Text('This cannot be undone.')],
       ),
       size: const Size(400, 360),

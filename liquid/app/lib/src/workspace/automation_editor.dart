@@ -33,6 +33,7 @@ import 'follow.dart';
 import 'host_names.dart';
 import 'local_model.dart';
 import 'local_model_status.dart';
+import 'field_rules.dart';
 import 'lookup.dart';
 import 'model_offer.dart';
 import 'pending_setup.dart';
@@ -44,6 +45,7 @@ import 'task_field.dart';
 import 'test_plan.dart';
 import 'workspace_state.dart';
 import '../format.dart';
+import '../owns.dart';
 import '../rust/third_party/liquid_core.dart';
 
 part 'automation_assign.dart';
@@ -66,7 +68,7 @@ class const AutomationEditor({
   State<AutomationEditor> createState() => _AutomationEditorState();
 }
 
-class _AutomationEditorState() extends State<AutomationEditor> {
+class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   final _databases = <String, BridgeDatabase>{};
   final _formulaLast = <String, Map<String, BridgeComputed>>{};
   final _reading = <String>{};
@@ -74,7 +76,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   final _texts = <String, TextEditingController>{};
   final _hostChoices = <String, HostChoices>{};
   final _choicesRead = <String>{};
-  late final _role = AutomationRole(_state)..addListener(_roleRead);
+  late final _role = own(AutomationRole(_state)..addListener(_roleRead));
   var _name = TextEditingController();
   String _named = '';
   BridgeTriggerKind? _kind;
@@ -110,7 +112,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   Map<String, BridgeComputed> get _lastResults =>
       _formulaLast[_table] ?? const {};
 
-  late final _trial = FillTrial(_state);
+  late final _trial = own(FillTrial(_state));
 
   void _update(VoidCallback change) => setState(change);
 
@@ -119,29 +121,17 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   @override
   void initState() {
     super.initState();
-    _state.automations.addListener(_changed);
-    _state.tables.addListener(_changed);
-    _state.localModel.addListener(_refresh);
-    _trial.addListener(_refresh);
-    _hosts?.addListener(_changed);
+    listen(_state.automations, _changed);
+    listen(_state.tables, _changed);
+    listen(_state.localModel, _refresh);
+    listen(_trial, _refresh);
+    listen(_hosts, _changed);
     _sync();
   }
 
   @override
   void dispose() {
-    _state.automations.removeListener(_changed);
-    _state.tables.removeListener(_changed);
-    _state.localModel.removeListener(_refresh);
-    _trial.dispose();
-    _hosts?.removeListener(_changed);
-    _role.dispose();
     _name.dispose();
-    for (final follow in _follows.values) {
-      unawaited(follow.cancel());
-    }
-    for (final text in _texts.values) {
-      text.dispose();
-    }
     super.dispose();
   }
 
@@ -198,10 +188,12 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   void _need(String table) {
     _follows.putIfAbsent(
       table,
-      () => follow(
-        _state.workspace,
-        BridgeResource(kind: .table, block: table),
-      ).listen((_) => _read(table), onError: _state.readFailed),
+      () => own(
+        follow(
+          _state.workspace,
+          BridgeResource(kind: .table, block: table),
+        ).listen((_) => _read(table), onError: _state.readFailed),
+      ),
     );
     _read(table);
   }
@@ -480,7 +472,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                         label: 'and',
                         add: true,
                         choices: _fieldChoices(
-                          _fields(_conditionable),
+                          _asked,
                           null,
                           (field) => _editCondition(setup.conditions.length)(
                             (_) => _firstCondition(field),

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -55,11 +55,10 @@ class const UsagePage({
   State<UsagePage> createState() => _UsagePageState();
 }
 
-class _UsagePageState() extends State<UsagePage> with Listening {
-  final _focus = FocusNode(debugLabel: 'usage page');
-  late final _data = UsageData(widget.state);
+class _UsagePageState() extends State<UsagePage> with Owns {
+  late final _focus = own(FocusNode(debugLabel: 'usage page'));
+  late final _data = own(UsageData(widget.state));
   late final _credits = CreditUses.of(widget.state);
-  late final StreamSubscription<UsageAccessChange> _access;
   CreditRead? _taken;
   Set<String?>? _selected;
   int? _shownDays;
@@ -92,8 +91,10 @@ class _UsagePageState() extends State<UsagePage> with Listening {
     listen(widget.state.hostProblems, _hostsChanged);
     _taken = _credits.read;
     listen(_credits, _takeRead);
-    _access = widget.state.usageAccessChanges.listen(
-      (change) => _accessAnswered([change]),
+    own(
+      widget.state.usageAccessChanges.listen(
+        (change) => _accessAnswered([change]),
+      ),
     );
     _load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -103,10 +104,7 @@ class _UsagePageState() extends State<UsagePage> with Listening {
 
   @override
   void dispose() {
-    unawaited(_access.cancel());
     _credits.forgetAnswered();
-    _focus.dispose();
-    _data.dispose();
     super.dispose();
   }
 

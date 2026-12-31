@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../editing/line_field.dart';
 import '../editing/line_look.dart';
@@ -15,9 +16,10 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
 import 'file_editor.dart' show lineNumber;
 import 'page_notice.dart';
+import '../owns.dart';
+import '../waits.dart';
 
 final _script = RegExp(r'\.(ts|mts|js|mjs)$');
 final _version = RegExp(r'@\d+$');
@@ -34,11 +36,13 @@ class const WorkflowDefinitionsView({
       _WorkflowDefinitionsViewState();
 }
 
-class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
+class _WorkflowDefinitionsViewState()
+    extends State<WorkflowDefinitionsView>
+    with Owns {
   BridgeWorkflowDefinitions? _files;
   String? _error;
   int _reads = 0;
-  final _name = TextEditingController();
+  late final _name = own(TextEditingController());
   bool _naming = false;
   ({String? at, bool deleted, List<WorkflowProblem> problems})? _refusal;
 
@@ -46,12 +50,6 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
   void initState() {
     super.initState();
     unawaited(_read());
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
   }
 
   Future<void> _read() async {
@@ -100,10 +98,10 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
   ) async {
     final confirmed = await confirmDanger(
       context,
+      cancelFirst: true,
       title:
           'Delete ${file.shownName}? The workflows it defines can no longer be started.',
       action: 'Delete file',
-      irreversible: true,
     );
     if (!confirmed || !mounted) return false;
     try {
@@ -349,22 +347,20 @@ class const _Editor({
   State<_Editor> createState() => _EditorState();
 }
 
-class _EditorState() extends State<_Editor> {
+class _EditorState() extends State<_Editor> with Waits, Owns {
   late final _draft =
       widget.drafts[widget.name] ??
       (text: widget.source ?? '', baseline: widget.source);
-  late final _text = TextEditingController(text: _draft.text);
+  late final _text = own(TextEditingController(text: _draft.text));
   late final _colours = LineColours(languageOf(widget.name));
-  final _focus = FocusNode(debugLabel: 'Workflow source');
+  late final _focus = own(FocusNode(debugLabel: 'Workflow source'));
   late String? _baseline = _draft.baseline;
   late bool _dirty = _text.text != (_baseline ?? '');
   ({String? source})? _found;
-  bool _saving = false;
   bool _deleting = false;
   bool _savedOnce = false;
   bool _written = false;
   List<WorkflowProblem> _problems = const [];
-  String? _failure;
 
   @override
   void initState() {
@@ -380,13 +376,6 @@ class _EditorState() extends State<_Editor> {
       widget.drafts.remove(widget.name);
     }
     if (dirty != _dirty) setState(() => _dirty = dirty);
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
   }
 
   Future<bool> _asRead() async {
@@ -413,13 +402,9 @@ class _EditorState() extends State<_Editor> {
   }
 
   Future<void> _save() async {
-    if (!_dirty || _saving || _deleting) return;
+    if (!_dirty || _deleting) return;
     final edited = _text.text;
-    setState(() {
-      _saving = true;
-      _failure = null;
-    });
-    try {
+    await waitFor(() async {
       if (!await _asRead()) return;
       final saved = await widget.onSave(edited);
       if (!mounted) return;
@@ -432,16 +417,12 @@ class _EditorState() extends State<_Editor> {
         }
       });
       _changed();
-    } on Object catch (error) {
-      if (mounted) setState(() => _failure = '$error');
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    });
   }
 
   Future<void> _delete() async {
     final delete = widget.onDelete;
-    if (delete == null || _saving || _deleting) return;
+    if (delete == null || waiting || _deleting) return;
     setState(() => _deleting = true);
     await delete(_asRead);
     if (mounted) setState(() => _deleting = false);
@@ -450,7 +431,7 @@ class _EditorState() extends State<_Editor> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final status = _saving
+    final status = waiting
         ? 'Checking…'
         : _dirty
         ? 'Unsaved changes'
@@ -479,12 +460,12 @@ class _EditorState() extends State<_Editor> {
                 if (widget.onDelete != null)
                   SecondaryButton(
                     label: 'Delete',
-                    onPressed: _saving || _deleting ? null : _delete,
+                    onPressed: waiting || _deleting ? null : _delete,
                     disabledReason: 'Wait until this file is saved or deleted',
                   ),
                 PrimaryButton(
                   label: 'Save',
-                  onPressed: !_dirty || _saving || _deleting ? null : _save,
+                  onPressed: !_dirty || waiting || _deleting ? null : _save,
                   disabledReason: _dirty
                       ? 'Wait until this file is saved or deleted'
                       : 'Nothing changed since the last save',
@@ -504,7 +485,7 @@ class _EditorState() extends State<_Editor> {
                   : 'Not saved. Nothing changed on the server.',
               problems: _problems,
             ),
-          if (_failure case final failure?)
+          if (problem case final failure?)
             ProblemList(
               title: 'Could not save',
               problems: [WorkflowProblem(message: failure)],

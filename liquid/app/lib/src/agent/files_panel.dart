@@ -14,6 +14,7 @@ import '../shortcuts/keymap.dart' show Fixed;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 import 'archive_preview.dart';
 import 'bounded_picture.dart';
 import 'database_preview.dart';
@@ -120,9 +121,9 @@ class const FilesPanel({
   State<FilesPanel> createState() => _FilesPanelState();
 }
 
-class _FilesPanelState() extends State<FilesPanel> {
-  late final _folders = FolderTree(widget.session);
-  final _find = FileFind();
+class _FilesPanelState() extends State<FilesPanel> with Owns {
+  late final _folders = own(FolderTree(widget.session));
+  late final _find = own(FileFind());
   final _history = LineHistory();
   String? _searched;
   bool? _wrap;
@@ -131,7 +132,7 @@ class _FilesPanelState() extends State<FilesPanel> {
   Future<({SessionBackend from, FileContents file})>? _reading;
   Future<FileAsset>? _asset;
   Widget? _own;
-  final _unsaved = ValueNotifier(false);
+  late final _unsaved = own(ValueNotifier(false));
   late SessionBackend _readFrom = widget.session;
   late VoidCallback _release;
   OpenEditor? _editor;
@@ -194,10 +195,7 @@ class _FilesPanelState() extends State<FilesPanel> {
     widget.files.removeListener(_opened);
     if (widget.files._flush == _flush) widget.files._flush = null;
     _releaseOnceWritten();
-    _find.dispose();
     _uncopied?.cancel();
-    _folders.dispose();
-    _unsaved.dispose();
     super.dispose();
   }
 

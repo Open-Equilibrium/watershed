@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class SecretInput() {
+class SecretInput() extends ChangeNotifier {
+  this {
+    controller.addListener(notifyListeners);
+  }
+
   final controller = TextEditingController();
   final focus = FocusNode();
 
@@ -11,10 +15,12 @@ class SecretInput() {
 
   void forget() => controller.clear();
 
+  @override
   void dispose() {
     forget();
     controller.dispose();
     focus.dispose();
+    super.dispose();
   }
 }
 
@@ -26,6 +32,7 @@ class const SecretBox(
   final String? prefix,
   final bool secret = true,
   final bool shown = false,
+  final bool autofocus = false,
   final Widget? trailing,
   final ValueChanged<String>? onChanged,
   final ValueChanged<String>? onSubmitted,
@@ -61,6 +68,7 @@ class const SecretBox(
                 child: TextField(
                   controller: input.controller,
                   focusNode: input.focus,
+                  autofocus: autofocus,
                   obscureText: secret && !shown,
                   enableSuggestions: !secret,
                   autocorrect: false,

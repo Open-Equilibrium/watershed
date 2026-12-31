@@ -29,18 +29,8 @@ class LayoutSettingsController([
   LayoutSettings value = const LayoutSettings(),
   SettingsFile? file,
 ]) extends SavedSettings<LayoutSettings> {
-  this
-    : super(
-        value,
-        file == null ? null : (layout) => file.save(layout.toJson()),
-        'the layout',
-      );
+  this : super.inFile(value, file, (layout) => layout.toJson(), 'the layout');
 
-  static Future<LayoutSettingsController> load(SettingsFile file) async {
-    final json = await file.load();
-    return LayoutSettingsController(
-      json == null ? const LayoutSettings() : .fromJson(json),
-      file,
-    );
-  }
+  static Future<LayoutSettingsController> load(SettingsFile file) async =>
+      LayoutSettingsController(await file.read(LayoutSettings.fromJson), file);
 }

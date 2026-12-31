@@ -10,6 +10,7 @@ import '../rust/api/command_output.dart';
 import '../terminal/terminal_theme.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 
 typedef OpenOutput = Stream<BridgeCommandOutput> Function(int item);
 
@@ -143,13 +144,13 @@ class const CommandOutput(
   State<CommandOutput> createState() => _CommandOutputState();
 }
 
-class _CommandOutputState() extends State<CommandOutput> {
+class _CommandOutputState() extends State<CommandOutput> with Owns {
   static const _followed = 8.0;
   static const _least = 16.0;
   static const _usual = 320.0;
   static const _most = 640.0;
 
-  final _scroll = ScrollController();
+  late final _scroll = own(ScrollController());
   final _box = GlobalKey();
   var _parts = <int, _Part>{};
   double? _height;
@@ -175,12 +176,6 @@ class _CommandOutputState() extends State<CommandOutput> {
     if (old.output == widget.output) return;
     _read();
     _settle();
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
   }
 
   void _read() {

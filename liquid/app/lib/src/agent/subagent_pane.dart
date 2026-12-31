@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -21,9 +21,7 @@ class const SubagentPaneHeader({
   State<SubagentPaneHeader> createState() => _SubagentPaneHeaderState();
 }
 
-class _SubagentPaneHeaderState()
-    extends State<SubagentPaneHeader>
-    with Listening {
+class _SubagentPaneHeaderState() extends State<SubagentPaneHeader> with Owns {
   late final ThreadSession _parent;
   var _stopping = false;
 

@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
-import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -13,6 +13,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../waits.dart';
 import 'failures.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
@@ -124,11 +125,11 @@ class const PullRequestStackMenu({
   State<PullRequestStackMenu> createState() => _PullRequestStackMenuState();
 }
 
-class _PullRequestStackMenuState() extends State<PullRequestStackMenu> {
-  bool _busy = false;
-
+class _PullRequestStackMenuState()
+    extends State<PullRequestStackMenu>
+    with Waits {
   Future<void> _run(_StackAction action, StackScope scope) async {
-    if (_busy) return;
+    if (waiting) return;
     final PullRequestStackMenu(:state, :git, :detail, :refresh, :head) = widget;
     final rebasing = action == .rebase;
     final layers = rebasing ? scope.unmerged : scope.merging;
@@ -139,67 +140,58 @@ class _PullRequestStackMenuState() extends State<PullRequestStackMenu> {
     final through =
         'Merge #${detail.number} and its unmerged layers below into '
         '${scope.stack.base} using $method';
-    final sure = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
-        title: switch (action) {
-          .merge => 'Merge $pulls?',
-          .autoMerge => 'Auto-merge $pulls?',
-          .rebase => 'Rebase $pulls?',
-        },
-        actions: [
-          PrimaryButton(
-            label: action.button,
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: [
-          Text(switch (action) {
-            .merge =>
-              '$through. $host checks their rules before merging or queueing '
-                  'them and rebases the remaining stack after merging.',
-            .autoMerge =>
-              '$through once every one of them meets the requirements on '
-                  '$host. This may happen immediately.',
-            .rebase =>
-              'Rebase the remote branches from bottom to top onto '
-                  '${scope.stack.base}. This rewrites branch history and may '
-                  'restart checks. If a layer fails, earlier updates remain.',
-          }, style: DangerDialog.text(context)),
-          for (final layer in layers) _Layer(layer),
-        ],
-      ),
+    final sure = await confirmAction(
+      context,
+      title: switch (action) {
+        .merge => 'Merge $pulls?',
+        .autoMerge => 'Auto-merge $pulls?',
+        .rebase => 'Rebase $pulls?',
+      },
+      action: action.button,
+      text: switch (action) {
+        .merge =>
+          '$through. $host checks their rules before merging or queueing '
+              'them and rebases the remaining stack after merging.',
+        .autoMerge =>
+          '$through once every one of them meets the requirements on '
+              '$host. This may happen immediately.',
+        .rebase =>
+          'Rebase the remote branches from bottom to top onto '
+              '${scope.stack.base}. This rewrites branch history and may '
+              'restart checks. If a layer fails, earlier updates remain.',
+      },
+      more: [for (final layer in layers) _Layer(layer)],
     );
-    if (sure != true || !mounted) return;
-    setState(() => _busy = true);
-    await state.reported(action.failure, () async {
-      await git.runPullRequestAction(
-        target.number,
-        action.name,
-        mergeMethod: rebasing ? null : method,
-        updateMethod: rebasing ? 'rebase' : null,
-        expectedHeadSha: rebasing ? null : head ?? target.headSha,
-        stack: scope.headsOf(layers),
-      );
-      state.notify(.info, action.done);
-    });
-    if (mounted) setState(() => _busy = false);
+    if (!sure || !mounted) return;
+    await waitFor(
+      () => state.reported(action.failure, () async {
+        await git.runPullRequestAction(
+          target.number,
+          action.name,
+          mergeMethod: rebasing ? null : method,
+          updateMethod: rebasing ? 'rebase' : null,
+          expectedHeadSha: rebasing ? null : head ?? target.headSha,
+          stack: scope.headsOf(layers),
+        );
+        state.notify(.info, action.done);
+      }),
+    );
     await refresh();
   }
 
   Future<void> _cancelAutoMerge(StackScope scope) async {
-    if (_busy) return;
+    if (waiting) return;
     final PullRequestStackMenu(:state, :git, :detail, :refresh) = widget;
-    setState(() => _busy = true);
-    await state.reported(
-      'Could not cancel stack auto-merge',
-      () => git.runPullRequestAction(
-        detail.number,
-        'disable-auto-merge',
-        stack: BridgeStackHeads(number: scope.stack.number, heads: const []),
+    await waitFor(
+      () => state.reported(
+        'Could not cancel stack auto-merge',
+        () => git.runPullRequestAction(
+          detail.number,
+          'disable-auto-merge',
+          stack: BridgeStackHeads(number: scope.stack.number, heads: const []),
+        ),
       ),
     );
-    if (mounted) setState(() => _busy = false);
     await refresh();
   }
 
@@ -229,7 +221,7 @@ class _PullRequestStackMenuState() extends State<PullRequestStackMenu> {
         !armed;
     final cancels = armed && can('disable-auto-merge');
     final rebases = may.stackActions && may.stackRebase;
-    final mergeable = scope.canMerge && fresh && !_busy;
+    final mergeable = scope.canMerge && fresh && !waiting;
     final leading =
         autoMerges &&
         detail.checksState != 'none' &&
@@ -312,7 +304,7 @@ class _PullRequestStackMenuState() extends State<PullRequestStackMenu> {
                 .rebase,
                 'Rebase stack',
                 LucideIcons.refreshCw,
-                scope.canRebase && fresh && !_busy,
+                scope.canRebase && fresh && !waiting,
                 choose,
               ),
             if ((merges || autoMerges) && scope.unready)

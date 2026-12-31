@@ -17,6 +17,7 @@ import '../line_colours.dart';
 import '../rust/api/session.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 import 'file_find.dart';
 import 'file_selection.dart';
 import 'files_panel.dart' show FileEdit;
@@ -72,16 +73,16 @@ class const FileEditor({
   State<FileEditor> createState() => _FileEditorState();
 }
 
-class _FileEditorState() extends State<FileEditor> {
-  late final _text = TextEditingController(
-    text: widget.edit?.text ?? widget.text,
+class _FileEditorState() extends State<FileEditor> with Owns {
+  late final _text = own(
+    TextEditingController(text: widget.edit?.text ?? widget.text),
   );
   late final _colours = LineColours(languageOf(widget.path));
   final _field = GlobalKey<LineFieldState>();
-  final _focus = FocusNode(debugLabel: 'File text');
-  final _vertical = ScrollController();
+  late final _focus = own(FocusNode(debugLabel: 'File text'));
+  late final _vertical = own(ScrollController());
   final _draft = GlobalKey();
-  final _pointer = ValueNotifier(false);
+  late final _pointer = own(ValueNotifier(false));
   late final OpenEditor _open = (flush: _flush, text: () => _text.text);
   LineRange? _commenting;
   TextSelection? _dismissed;
@@ -99,7 +100,7 @@ class _FileEditorState() extends State<FileEditor> {
     _seen = _text.text;
     _sent = widget.conflict ? _seen : _saved;
     _text.addListener(_changed);
-    widget.find.addListener(_found);
+    listen(widget.find, _found);
     afterBuild(() => widget.find.read([_text.text]));
     widget.comments?.addListener(_refind);
     afterBuild(_refind);
@@ -135,12 +136,7 @@ class _FileEditorState() extends State<FileEditor> {
   void dispose() {
     _flush();
     widget.unregister?.call(_open);
-    widget.find.removeListener(_found);
     widget.comments?.removeListener(_refind);
-    _text.dispose();
-    _focus.dispose();
-    _vertical.dispose();
-    _pointer.dispose();
     super.dispose();
   }
 

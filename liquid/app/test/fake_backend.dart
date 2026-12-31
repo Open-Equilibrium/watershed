@@ -42,7 +42,6 @@ import 'package:liquid/src/rust/third_party/meta_harness_core/thread_state.dart'
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
-import 'package:liquid/src/settings/snooze_options.dart';
 
 import 'core_library.dart';
 import 'usage_kit.dart';
@@ -109,7 +108,7 @@ BridgeHostSettings fakeHostSettings({
   writingMode: .repoConventions,
   customInstructions: '',
   followTemplates: true,
-  snoozePresets: defaultSnoozePresets,
+  snoozePresets: defaultHostSettings().snoozePresets,
   autoResumeLimitedThreads: false,
   snoozeLimitedThreads: false,
   addProjectBaseDirectory: '',
@@ -2627,7 +2626,12 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
       for (final ref in refList)
         if (ref.name.contains(query)) ref,
     ];
-    return BridgeRefs(refs: found.take(limit).toList(), total: found.length);
+    final end = cursor + limit;
+    return BridgeRefs(
+      refs: found.skip(cursor).take(limit).toList(),
+      next: end < found.length ? end : null,
+      total: found.length,
+    );
   }
 
   List<BridgeRemoteBranch> remoteBranchList = [];

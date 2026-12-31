@@ -96,7 +96,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expectTexts(['Continue on another agent host', 'Move to Studio']);
+      expectTexts([
+        'Continue on another agent host',
+        'Move to Studio',
+        'Cancel',
+      ]);
 
       await tester.tap(find.text('Laptop'));
       await tester.pumpAndSettle();

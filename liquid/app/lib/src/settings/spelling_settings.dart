@@ -2,7 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../editing/spell_checker.dart';
+import '../setting_text.dart';
 import 'host_settings_pane.dart';
+
+const spellingText = SettingText(
+  'Check spelling while typing',
+  'Marks unknown words in Pages, comments and messages. '
+      'The system checks them on this device.',
+);
 
 class const SpellingSettings({super.key}) extends StatelessWidget {
   @override
@@ -12,13 +19,12 @@ class const SpellingSettings({super.key}) extends StatelessWidget {
         ? const SizedBox.shrink()
         : Column(
             children: [
-              switchSetting(
-                const SettingText(
-                  'Check spelling while typing',
-                  'Marks unknown words in Pages, comments and messages. The system checks them on this device.',
+              SettingRow.text(
+                spellingText,
+                control: SettingSwitch(
+                  value: checker.enabled,
+                  onChanged: checker.enable,
                 ),
-                value: checker.enabled,
-                onChanged: checker.enable,
               ),
               SettingRow(
                 title: 'Languages',

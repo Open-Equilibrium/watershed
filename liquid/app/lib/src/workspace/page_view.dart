@@ -12,6 +12,7 @@ import '../editing/spell_checker.dart';
 import '../spelling/spelling.dart';
 import '../spelling/spelling_menu.dart';
 import '../drop_hint.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/history.dart' show BridgeVersionMarks;
 import '../rust/api/workspace.dart';
@@ -89,7 +90,7 @@ class const WorkspacePage({
   State<WorkspacePage> createState() => _WorkspacePageState();
 }
 
-class _WorkspacePageState() extends State<WorkspacePage> {
+class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   late final VoidCallback _finished;
   late final _title = StoredName(
     _stored,
@@ -109,9 +110,11 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       if (mounted) setState(() {});
     },
   );
-  late final _titleFocus = FocusNode(
-    debugLabel: 'Page title',
-    onKeyEvent: (_, event) => _titleKey(event),
+  late final _titleFocus = own(
+    FocusNode(
+      debugLabel: 'Page title',
+      onKeyEvent: (_, event) => _titleKey(event),
+    ),
   );
   late final _views = PageViews(widget.state, widget.open.page)..start();
   late final _review = widget.version
@@ -123,7 +126,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       : PageComments(widget.state, widget.open.page, closed: widget.closed);
   String? _revealed;
 
-  final _scroll = ScrollController();
+  late final _scroll = own(ScrollController());
   static bool get _plain {
     final keys = HardwareKeyboard.instance;
     return !keys.isShiftPressed &&
@@ -167,7 +170,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
   @override
   void initState() {
     super.initState();
-    _tree.addListener(_titleChanged);
+    listen(_tree, _titleChanged);
     widget.state.rowPages.addListener(_titleChanged);
     if (widget.row != null) {
       _titleFocus.addListener(() {
@@ -175,7 +178,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       });
     }
     _views.ready.addListener(_readied);
-    _views.caret.addListener(_seek);
+    listen(_views.caret, _seek);
     _views.addListener(() => _reveal(load: false));
     _views.addListener(_enterText);
     _views.addListener(_showComment);
@@ -221,15 +224,11 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       widget.state.currentPage.value = null;
     }
     _finished();
-    _tree.removeListener(_titleChanged);
     widget.state.rowPages.removeListener(_titleChanged);
     _title.dispose();
-    _titleFocus.dispose();
-    _views.caret.removeListener(_seek);
     _review?.dispose();
     widget.state.commentReveal.removeListener(_showComment);
     _comments?.dispose();
-    _scroll.dispose();
     _views.dispose();
     super.dispose();
   }

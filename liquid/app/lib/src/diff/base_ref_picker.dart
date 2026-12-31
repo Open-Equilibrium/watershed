@@ -2,12 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../choice_dialog.dart';
 import '../controls.dart';
+import 'found_refs.dart';
 import '../menu.dart';
-import '../owned_subtree.dart';
 import '../rust/api/git.dart';
-import '../theme/icons.dart';
+import '../search_menu.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'menu_trigger.dart';
@@ -42,23 +41,71 @@ List<BaseRefChoice> baseRefChoices(List<BridgeRef> refs) {
   ];
 }
 
-typedef _Chosen = ({String? ref});
-
 class const BaseRefPicker({
   super.key,
   required final String head,
   required final String base,
   required final String? chosen,
-  required final Future<List<BridgeRef>> Function(String query) loadRefs,
+  required final ReadRefs loadRefs,
   required final ValueChanged<String?> onChoose,
 }) extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
-    final picked = await showOwnedDialog<_Chosen>(
-      context: context,
-      barrierColor: Colors.transparent,
-      builder: (_) => _BaseRefDialog(chosen: chosen, loadRefs: loadRefs),
-    );
+    final picked = await searchDialog<({String? ref})>(context, (choose) {
+      void take(String? ref) => choose((ref: ref));
+      return SearchMenu(
+        key: const Key('base ref picker'),
+        searchKey: const Key('base ref search'),
+        hint: 'Search refs…',
+        failed: (error) => 'Could not list the refs: $error',
+        find: (typed) => .later(
+          () => foundRefs(
+            loadRefs,
+            typed,
+            (all, more) => Found(
+              [
+                for (final choice in baseRefChoices(all.refs))
+                  _row(choice, take),
+              ],
+              first: [
+                if (typed.trim().isEmpty)
+                  MenuRow(
+                    label: 'Automatic',
+                    checked: chosen == null,
+                    onTap: () => take(null),
+                  ),
+              ],
+              more: more,
+            ),
+          ),
+        ),
+      );
+    });
     if (picked != null) onChoose(picked.ref);
+  }
+
+  MenuRow _row(BaseRefChoice choice, ValueChanged<String?> take) {
+    final (:label, :local, :remote) = choice;
+    final onRemote = remote != null && remote.name == chosen;
+    return MenuRow(
+      label: label,
+      detail: local == null ? 'remote only' : null,
+      checked: onRemote || local != null && local.name == chosen,
+      trailing: local == null || remote == null
+          ? null
+          : Semantics(
+              label: 'Use remote version of $label',
+              child: SizedBox(
+                height: 20,
+                child: FittedBox(
+                  child: Switch(
+                    value: onRemote,
+                    onChanged: (on) => take(on ? remote.name : local.name),
+                  ),
+                ),
+              ),
+            ),
+      onTap: () => take(onRemote ? chosen : (local ?? remote)!.name),
+    );
   }
 
   @override
@@ -85,149 +132,6 @@ class const BaseRefPicker({
           ),
         ),
       ],
-    );
-  }
-}
-
-class const _BaseRefDialog({
-  required final String? chosen,
-  required final Future<List<BridgeRef>> Function(String query) loadRefs,
-}) extends StatefulWidget {
-  @override
-  State<_BaseRefDialog> createState() => _BaseRefDialogState();
-}
-
-class _BaseRefDialogState() extends State<_BaseRefDialog> {
-  var _query = '';
-  var _reads = 0;
-  List<BaseRefChoice>? _choices;
-  String? _problem;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
-    final read = ++_reads;
-    try {
-      final refs = await widget.loadRefs(_query);
-      if (!mounted || read != _reads) return;
-      setState(() {
-        _choices = baseRefChoices(refs);
-        _problem = null;
-      });
-    } on Object catch (error) {
-      if (!mounted || read != _reads) return;
-      setState(() => _problem = 'Could not list the refs: $error');
-    }
-  }
-
-  void _choose(String? ref) => Navigator.of(context).pop<_Chosen>((ref: ref));
-
-  void _chooseRow(BaseRefChoice choice) => _choose(
-    choice.remote != null && choice.remote!.name == widget.chosen
-        ? widget.chosen
-        : (choice.local ?? choice.remote)!.name,
-  );
-
-  Widget? _side(BuildContext context, BaseRefChoice choice) {
-    final (label: _, :local, :remote) = choice;
-    if (remote == null) return null;
-    if (local == null) {
-      return Tooltip(
-        message: 'Remote only',
-        child: Icon(
-          LucideIcons.check,
-          size: WsMetrics.iconSm,
-          color: context.ws.textMuted,
-          semanticLabel: 'Remote only',
-        ),
-      );
-    }
-    final used = widget.chosen == remote.name;
-    return Semantics(
-      label: 'Use remote version of ${choice.label}',
-      child: SizedBox(
-        height: 20,
-        child: FittedBox(
-          child: Switch(
-            value: used,
-            onChanged: (on) => _choose(on ? remote.name : local.name),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final automatic = _query.trim().isEmpty;
-    final choices = _choices ?? const <BaseRefChoice>[];
-    final note =
-        _problem ??
-        (_choices != null && choices.isEmpty ? 'No matching refs.' : null);
-    return choiceDialog(
-      context,
-      dialogKey: const Key('base ref picker'),
-      maxHeight: 420,
-      footer: note == null
-          ? null
-          : Padding(
-              padding: const .all(WsMetrics.space3),
-              child: Text(note, style: smallStyle(ws.textMuted)),
-            ),
-      choices: ChoiceList(
-        count: choices.length + (automatic ? 1 : 0),
-        header: Padding(
-          padding: const .only(bottom: WsMetrics.space2),
-          child: TextField(
-            autofocus: true,
-            onChanged: (text) {
-              setState(() => _query = text);
-              unawaited(_read());
-            },
-            style: const TextStyle(fontSize: WsMetrics.fsCompact),
-            decoration: const InputDecoration(
-              isDense: true,
-              hintText: 'Search refs…',
-            ),
-          ),
-        ),
-        onChoose: (index) {
-          final at = automatic ? index - 1 : index;
-          at < 0 ? _choose(null) : _chooseRow(choices[at]);
-        },
-        itemBuilder: (context, index) {
-          final at = automatic ? index - 1 : index;
-          final choice = at < 0 ? null : choices[at];
-          final held = choice == null
-              ? widget.chosen == null
-              : widget.chosen != null &&
-                    (choice.local?.name == widget.chosen ||
-                        choice.remote?.name == widget.chosen);
-          return Padding(
-            padding: const .symmetric(
-              horizontal: WsMetrics.space3,
-              vertical: WsMetrics.space2,
-            ),
-            child: Row(
-              spacing: WsMetrics.space3,
-              children: [
-                Expanded(
-                  child: OneLine(
-                    choice?.label ?? 'Automatic',
-                    compactStyle(ws.text, held ? WsMetrics.fwSemibold : null),
-                  ),
-                ),
-                if (choice != null) ?_side(context, choice),
-              ],
-            ),
-          );
-        },
-      ),
     );
   }
 }

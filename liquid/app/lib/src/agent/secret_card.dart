@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../link_address.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../controls.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
@@ -34,13 +34,13 @@ class const SecretCard({
   State<SecretCard> createState() => _SecretCardState();
 }
 
-class _SecretCardState() extends State<SecretCard> with Listening<SecretCard> {
+class _SecretCardState() extends State<SecretCard> with Owns {
   late final ThreadSession _thread = widget.state.thread;
   late final List<_Input> _inputs = [
-    for (final field in widget.request.secret!.fields) _Input(field),
+    for (final field in widget.request.secret!.fields) own(_Input(field)),
   ];
-  final _save = FocusNode(debugLabel: 'save secret');
-  final _decline = FocusNode(debugLabel: 'decline secret');
+  late final _save = own(FocusNode(debugLabel: 'save secret'));
+  late final _decline = own(FocusNode(debugLabel: 'decline secret'));
   _Settled? _settled;
   bool _saving = false;
   bool _failed = false;
@@ -64,11 +64,6 @@ class _SecretCardState() extends State<SecretCard> with Listening<SecretCard> {
   @override
   void dispose() {
     _thread.secretFields.remove(_fill);
-    for (final input in _inputs) {
-      input.dispose();
-    }
-    _save.dispose();
-    _decline.dispose();
     super.dispose();
   }
 

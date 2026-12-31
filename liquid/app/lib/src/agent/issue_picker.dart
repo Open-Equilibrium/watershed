@@ -2,19 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../choice_dialog.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../search_menu.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'permissions_menu.dart' show StartChip;
-
-const _width = 340.0;
-const _height = 360.0;
 
 class const IssueMenu({
   super.key,
@@ -27,14 +24,8 @@ class const IssueMenu({
 }
 
 class _IssueMenuState() extends State<IssueMenu> {
-  final _menu = OverlayPortalController();
-  final _search = TextEditingController();
-  Timer? _typing;
-  var _reads = 0;
   var _tracked = false;
   List<IssueSummary> _assigned = const [];
-  List<IssueSummary>? _open;
-  var _failed = false;
 
   @override
   void initState() {
@@ -42,90 +33,77 @@ class _IssueMenuState() extends State<IssueMenu> {
     unawaited(_check());
   }
 
-  @override
-  void dispose() {
-    _typing?.cancel();
-    _search.dispose();
-    super.dispose();
-  }
-
-  BridgeIssueQuery _query(String involvement, String text) => BridgeIssueQuery(
-    state: 'open',
-    involvement: involvement,
-    query: text.isEmpty ? null : text,
-    labels: const [],
-    hiddenProjects: const [],
-    cursors: const [],
-    project: widget.root,
+  Future<BridgeIssueListing> _read(
+    String involvement,
+    String text, [
+    List<BridgeIssueCursor> cursors = const [],
+  ]) => widget.git.backend.issues(
+    BridgeIssueQuery(
+      state: 'open',
+      involvement: involvement,
+      query: text.isEmpty ? null : text,
+      labels: const [],
+      hiddenProjects: const [],
+      cursors: cursors,
+      project: widget.root,
+    ),
   );
 
   Future<void> _check() async {
-    final read = ++_reads;
     final BridgeIssueListing listed;
     try {
-      listed = await widget.git.backend.issues(_query('assigned', ''));
+      listed = await _read('assigned', '');
     } on Object {
       return;
     }
-    if (!mounted || read != _reads) return;
+    if (!mounted) return;
     setState(() {
       _tracked = listed.trackers.any((tracker) => tracker.configured);
       _assigned = listed.issues;
     });
   }
 
-  Future<void> _read({required bool assigned}) async {
-    final read = ++_reads;
-    final text = _search.text.trim();
-    final backend = widget.git.backend;
-    final List<BridgeIssueListing> listed;
-    try {
-      listed = await Future.wait([
-        if (assigned) backend.issues(_query('assigned', text)),
-        backend.issues(_query('all', text)),
-      ]);
-    } on Object {
-      if (!mounted || read != _reads) return;
-      setState(() {
-        _assigned = const [];
-        _open = const [];
-        _failed = true;
-      });
-      return;
+  Found _find(String typed, ValueChanged<IssueSummary> pick) {
+    final text = typed.trim();
+    List<MenuEntry> group(String heading, List<IssueSummary> issues) => [
+      if (issues.isNotEmpty) MenuHeading(heading),
+      for (final issue in issues)
+        MenuRow(
+          leading: SmallIcon(LucideIcons.circleDot, context.ws.textMuted),
+          label: '${issue.displayKey} ${issue.title}',
+          onTap: () => pick(issue),
+        ),
+    ];
+    Future<Found> read(
+      List<IssueSummary>? mine,
+      List<IssueSummary> before,
+      List<BridgeIssueCursor> cursors,
+    ) async {
+      final (assigned, listed) = await (
+        mine == null
+            ? _read('assigned', text).then((read) => read.issues)
+            : Future.value(mine),
+        _read('all', text, cursors),
+      ).wait;
+      final known = {for (final issue in assigned) issue.url};
+      final all = [
+        ...before,
+        for (final issue in listed.issues)
+          if (!known.contains(issue.url)) issue,
+      ];
+      final next = listed.nextCursors;
+      return Found([
+        ...group('Assigned to you', assigned),
+        ...group('Open', all),
+      ], more: next.isEmpty ? null : () => read(assigned, all, next));
     }
-    if (!mounted || read != _reads) return;
-    setState(() {
-      if (assigned) _assigned = listed.first.issues;
-      _open = listed.last.issues;
-      _failed = false;
-    });
-  }
 
-  void _show() {
-    final searched = _search.text.isNotEmpty;
-    _search.clear();
-    setState(() {
-      _open = null;
-      _menu.show();
-    });
-    unawaited(_read(assigned: searched));
-  }
-
-  void _hide() {
-    _typing?.cancel();
-    if (mounted && _menu.isShowing) setState(_menu.hide);
-  }
-
-  void _typed(String _) {
-    _typing?.cancel();
-    _typing = Timer(const Duration(milliseconds: 300), () {
-      if (mounted) unawaited(_read(assigned: true));
-    });
-  }
-
-  void _pick(IssueSummary issue) {
-    _hide();
-    unawaited(widget.state.thread.pickIssue(issue));
+    return text.isEmpty
+        ? Found(
+            group('Assigned to you', _assigned),
+            then: () => read(_assigned, const [], const []),
+          )
+        : .later(() => read(null, const [], const []));
   }
 
   @override
@@ -135,7 +113,7 @@ class _IssueMenuState() extends State<IssueMenu> {
     return ValueListenableBuilder(
       valueListenable: thread.issue,
       builder: (context, picked, _) => picked == null
-          ? _picker()
+          ? _picker(thread)
           : Tooltip(
               message: 'Remove ${picked.detail.summary.displayKey}',
               child: InkButton(
@@ -151,92 +129,35 @@ class _IssueMenuState() extends State<IssueMenu> {
     );
   }
 
-  Widget _picker() => AnchoredMenu(
-    opener: true,
-    controller: _menu,
-    width: _width,
-    height: _height,
-    onTapOutside: (_) => _hide(),
-    menu: _panel,
-    child: InkButton(
+  Widget _picker(ThreadSession thread) => MenuButton<void>(
+    width: 340,
+    trigger: (open) => InkButton(
       key: const Key('from issue'),
       borderRadius: .circular(WsMetrics.radius),
-      onTap: () => _menu.isShowing ? _hide() : _show(),
+      onTap: open,
       child: const StartChip(
         icon: LucideIcons.circleDot,
         label: 'From issue',
         menu: true,
       ),
     ),
-  );
-
-  Widget _panel(BuildContext context) {
-    final ws = context.ws;
-    final known = {for (final issue in _assigned) issue.url};
-    final open = [
-      for (final issue in _open ?? const <IssueSummary>[])
-        if (!known.contains(issue.url)) issue,
-    ];
-    final shown = [..._assigned, ...open];
-    final faint = smallStyle(ws.textFaint);
-    return FloatingPanel(
-      key: const Key('issue picker'),
-      width: _width,
-      constraints: const BoxConstraints(maxHeight: _height),
-      padding: const .all(WsMetrics.space2),
-      child: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .stretch,
-        children: [
-          Flexible(
-            child: ChoiceList(
-              count: shown.length,
-              headings: {
-                if (open.isNotEmpty) _assigned.length: 'Open',
-                if (_assigned.isNotEmpty) 0: 'Assigned to you',
-              },
-              header: choiceSearch(
-                context,
-                fieldKey: const Key('issue search'),
-                hint: 'Search issues',
-                controller: _search,
-                onChanged: _typed,
-              ),
-              onChoose: (index) => _pick(shown[index]),
-              itemBuilder: (context, index) => Row(
-                spacing: WsMetrics.space2,
-                children: [
-                  Icon(
-                    LucideIcons.circleDot,
-                    size: WsMetrics.iconSm,
-                    color: ws.textMuted,
-                  ),
-                  Expanded(
-                    child: OneLine(
-                      '${shown[index].displayKey} ${shown[index].title}',
-                      uiStyle(ws.text),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_open == null)
-            const LoadingRow()
-          else if (shown.isEmpty)
-            Padding(
-              padding: const .all(WsMetrics.space2),
-              child: Text(
-                _failed
-                    ? 'Couldn’t search the host'
-                    : 'No matching issues or change requests',
-                style: faint,
-              ),
-            ),
-        ],
+    panel: (
+      height: 360,
+      build: (hide) => SearchMenu(
+        key: const Key('issue picker'),
+        searchKey: const Key('issue search'),
+        hint: 'Search issues',
+        none: 'No matching issues or change requests',
+        failed: (_) => 'Couldn’t search the host',
+        wait: const Duration(milliseconds: 300),
+        onClose: hide,
+        find: (typed) => _find(typed, (issue) {
+          hide();
+          unawaited(thread.pickIssue(issue));
+        }),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class const StartIssueChip({super.key, required final ThreadSession thread})

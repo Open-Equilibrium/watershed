@@ -126,17 +126,16 @@ class SessionCardSettingsController([
   SettingsFile? file,
 ]) extends SavedSettings<SessionCardSettings> {
   this
-    : super(
+    : super.inFile(
         value,
-        file == null ? null : (settings) => file.save(settings.toJson()),
+        file,
+        (settings) => settings.toJson(),
         'the thread details settings',
       );
 
-  static Future<SessionCardSettingsController> load(SettingsFile file) async {
-    final json = await file.load();
-    return SessionCardSettingsController(
-      json == null ? const SessionCardSettings() : .fromJson(json),
-      file,
-    );
-  }
+  static Future<SessionCardSettingsController> load(SettingsFile file) async =>
+      SessionCardSettingsController(
+        await file.read(SessionCardSettings.fromJson),
+        file,
+      );
 }

@@ -53,7 +53,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1168291869;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 12809270;
 
 // Section: executor
 
@@ -28869,6 +28869,35 @@ fn wire__crate__api__markdown__chat_markdown_tasks_impl(
         },
     )
 }
+fn wire__crate__api__host_settings__default_host_settings_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "default_host_settings",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::host_settings::default_host_settings())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__database__device_zone_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -29440,35 +29469,6 @@ fn wire__crate__api__hosts__saved_pairing_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
-        },
-    )
-}
-fn wire__crate__api__host_settings__snooze_defaults_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "snooze_defaults",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::host_settings::snooze_defaults())?;
-                std::result::Result::Ok(output_ok)
-            })())
         },
     )
 }
@@ -53508,18 +53508,18 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__browser__browser_keep_download_impl(port, ptr, rust_vec_len, data_len)
         }
         538 => wire__crate__api__cells__cells_for_table_impl(port, ptr, rust_vec_len, data_len),
-        543 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        550 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        555 => {
+        544 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        551 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        556 => {
             wire__crate__api__hosts__reach_local_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        556 => {
+        557 => {
             wire__crate__api__hosts__reach_remote_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        557 => {
+        558 => {
             wire__crate__api__table_files__read_table_files_impl(port, ptr, rust_vec_len, data_len)
         }
-        558 => wire__crate__api__hosts__saved_pairing_impl(port, ptr, rust_vec_len, data_len),
+        559 => wire__crate__api__hosts__saved_pairing_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -53585,21 +53585,23 @@ fn pde_ffi_dispatcher_sync_impl(
         537 => wire__crate__api__workspace__can_embed_impl(ptr, rust_vec_len, data_len),
         539 => wire__crate__api__markdown__chat_markdown_impl(ptr, rust_vec_len, data_len),
         540 => wire__crate__api__markdown__chat_markdown_tasks_impl(ptr, rust_vec_len, data_len),
-        541 => wire__crate__api__database__device_zone_impl(ptr, rust_vec_len, data_len),
-        542 => wire__crate__api__diff_lines__differing_lines_impl(ptr, rust_vec_len, data_len),
-        544 => wire__crate__api__database__local_minute_impl(ptr, rust_vec_len, data_len),
-        545 => wire__crate__api__markdown__markdown_of_impl(ptr, rust_vec_len, data_len),
-        546 => wire__crate__api__section__mention_days_impl(ptr, rust_vec_len, data_len),
-        547 => wire__crate__api__comment__mentioned_names_impl(ptr, rust_vec_len, data_len),
-        548 => wire__crate__api__automation__most_rows_together_impl(ptr, rust_vec_len, data_len),
-        549 => wire__crate__api__usage__named_windows_impl(ptr, rust_vec_len, data_len),
-        551 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
-        552 => {
+        541 => {
+            wire__crate__api__host_settings__default_host_settings_impl(ptr, rust_vec_len, data_len)
+        }
+        542 => wire__crate__api__database__device_zone_impl(ptr, rust_vec_len, data_len),
+        543 => wire__crate__api__diff_lines__differing_lines_impl(ptr, rust_vec_len, data_len),
+        545 => wire__crate__api__database__local_minute_impl(ptr, rust_vec_len, data_len),
+        546 => wire__crate__api__markdown__markdown_of_impl(ptr, rust_vec_len, data_len),
+        547 => wire__crate__api__section__mention_days_impl(ptr, rust_vec_len, data_len),
+        548 => wire__crate__api__comment__mentioned_names_impl(ptr, rust_vec_len, data_len),
+        549 => wire__crate__api__automation__most_rows_together_impl(ptr, rust_vec_len, data_len),
+        550 => wire__crate__api__usage__named_windows_impl(ptr, rust_vec_len, data_len),
+        552 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
+        553 => {
             wire__crate__api__host_settings__patched_host_settings_impl(ptr, rust_vec_len, data_len)
         }
-        553 => wire__crate__api__usage__plan_capacity_impl(ptr, rust_vec_len, data_len),
-        554 => wire__crate__api__usage__providers_with_usage_impl(ptr, rust_vec_len, data_len),
-        559 => wire__crate__api__host_settings__snooze_defaults_impl(ptr, rust_vec_len, data_len),
+        554 => wire__crate__api__usage__plan_capacity_impl(ptr, rust_vec_len, data_len),
+        555 => wire__crate__api__usage__providers_with_usage_impl(ptr, rust_vec_len, data_len),
         560 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
         561 => wire__crate__api__session__task_changed_impl(ptr, rust_vec_len, data_len),
         562 => {

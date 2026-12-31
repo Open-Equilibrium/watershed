@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../menu.dart';
 import '../rust/api/file_database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -112,7 +111,18 @@ class _DatabasePreviewState() extends State<DatabasePreview> {
           child: Row(
             spacing: WsMetrics.space2,
             children: [
-              Flexible(child: _picker(contents.tables)),
+              Flexible(
+                child: PreviewChoice(
+                  kind: 'Table',
+                  names: [
+                    for (final table in contents.tables)
+                      '${table.name} (${counted(table.rows, 'row')})',
+                  ],
+                  at: _table,
+                  icon: LucideIcons.table,
+                  onShow: (table) => _show(table, 0),
+                ),
+              ),
               const Spacer(),
               Text(
                 total == 0
@@ -158,29 +168,6 @@ class _DatabasePreviewState() extends State<DatabasePreview> {
       ],
     );
   }
-
-  Widget _picker(List<BridgeDatabaseTable> tables) => MenuButton<int>(
-    width: 280,
-    fromChecked: true,
-    entries: (choose) => [
-      for (final (index, table) in tables.indexed)
-        MenuRow(
-          label: _labelled(table),
-          checked: index == _table,
-          onTap: () => choose(index),
-        ),
-    ],
-    onSelected: (index) => _show(index, 0),
-    trigger: (open) => SecondaryButton(
-      label: _labelled(tables[_table]),
-      icon: LucideIcons.table,
-      semanticsLabel: 'Table: ${_labelled(tables[_table])}',
-      onPressed: open,
-    ),
-  );
-
-  static String _labelled(BridgeDatabaseTable table) =>
-      '${table.name} (${counted(table.rows, 'row')})';
 
   Widget _shown(TextStyle muted) {
     if (_error case final error?) return FailedPreview(previewProblem(error));

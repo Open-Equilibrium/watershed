@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'set_rules.dart';
+import '../owns.dart';
 
 void showAdjustTools(BuildContext context, ThreadSession thread) => unawaited(
   showOwnedDialog<void>(
@@ -27,16 +28,10 @@ class const _AdjustTools({required final ThreadSession thread})
   State<_AdjustTools> createState() => _AdjustToolsState();
 }
 
-class _AdjustToolsState() extends State<_AdjustTools> {
-  final _reset = FocusNode(debugLabel: 'Reset');
+class _AdjustToolsState() extends State<_AdjustTools> with Owns {
+  late final _reset = own(FocusNode(debugLabel: 'Reset'));
 
   ThreadTools get _tools => widget.thread.tools;
-
-  @override
-  void dispose() {
-    _reset.dispose();
-    super.dispose();
-  }
 
   void _close() => Navigator.of(context).pop();
 

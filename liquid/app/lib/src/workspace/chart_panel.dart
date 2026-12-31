@@ -403,8 +403,8 @@ class _EdgeMenuState() extends State<_EdgeMenu> with OwnsText {
     if (edge != widget.edge) widget.onEdge(edge);
   }
 
-  void _chooseDay(DateTime day) =>
-      _choose(BridgeChartEdge(day: storedDays.format(day)));
+  void _chooseDay(String? day) =>
+      _choose(day == null ? null : BridgeChartEdge(day: day));
 
   @override
   Widget build(BuildContext context) {
@@ -413,12 +413,8 @@ class _EdgeMenuState() extends State<_EdgeMenu> with OwnsText {
       return DatePicker(
         text: input,
         locale: widget.locale,
-        onDay: _chooseDay,
-        onEnter: () => switch (parseDay(input.text, widget.locale)) {
-          final day? => _chooseDay(day),
-          null => widget.onClose(),
-        },
-        onClear: () => _choose(null),
+        onPick: _chooseDay,
+        onEnter: (day, _) => day == null ? widget.onClose() : _chooseDay(day),
         onClose: widget.onClose,
         onTab: (_) => widget.onClose(),
       );

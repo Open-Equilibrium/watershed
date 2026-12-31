@@ -5,6 +5,7 @@ import '../controls.dart';
 import '../owned_subtree.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 
 enum _Mode() {
   date,
@@ -29,26 +30,21 @@ class const _CustomSnoozeDialog({required final DateTime now})
   State<_CustomSnoozeDialog> createState() => _CustomSnoozeDialogState();
 }
 
-class _CustomSnoozeDialogState() extends State<_CustomSnoozeDialog> {
+class _CustomSnoozeDialogState() extends State<_CustomSnoozeDialog> with Owns {
   var _mode = _Mode.date;
   var _unit = _Unit.hours;
   late var _day = DateUtils.dateOnly(widget.now.add(const Duration(hours: 1)));
-  late final _time = TextEditingController(
-    text: _clock(widget.now.add(const Duration(hours: 1))),
+  late final _time = own(
+    TextEditingController(
+      text: _clock(widget.now.add(const Duration(hours: 1))),
+    ),
   );
-  final _amount = TextEditingController(text: '2');
+  late final _amount = own(TextEditingController(text: '2'));
   String? _error;
 
   static String _clock(DateTime at) =>
       '${at.hour.toString().padLeft(2, '0')}:'
       '${at.minute.toString().padLeft(2, '0')}';
-
-  @override
-  void dispose() {
-    _time.dispose();
-    _amount.dispose();
-    super.dispose();
-  }
 
   DateTime? _wake() {
     final now = DateTime.now();

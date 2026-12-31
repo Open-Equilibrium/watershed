@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 
-class DoubleTap() {
+import 'owns.dart';
+
+class DoubleTap() implements Owned {
   Timer? _again;
   Object? _last;
 
@@ -14,5 +16,6 @@ class DoubleTap() {
     return second;
   }
 
+  @override
   void dispose() => _again?.cancel();
 }

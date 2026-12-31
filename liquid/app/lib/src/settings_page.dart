@@ -1,3 +1,5 @@
+import 'setting_text.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -9,7 +11,8 @@ import 'settings/host_pages.dart';
 import 'settings/host_settings_pane.dart';
 import 'agent/local_model_pane.dart' show localModelTexts;
 import 'settings/licenses_section.dart';
-import 'settings/look_rows.dart';
+import 'settings/appearance_pane.dart';
+import 'settings/setting_list.dart';
 import 'settings/projects_pane.dart';
 import 'settings/providers_pane.dart';
 import 'settings/source_control_pane.dart';
@@ -23,31 +26,27 @@ import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 import 'workspace/automations.dart' show DialogHeader;
+import 'editing/spell_checker.dart';
+import 'settings/spelling_settings.dart';
+import 'workspace/workspace_general.dart' show workspaceTexts;
+import 'owns.dart';
 
-enum SettingsSection(
-  final String label,
-  final String group, [
-  final List<SettingText> texts = const [],
-]) {
-  general('General', 'Preferences', [...notificationsTexts, licensesText]),
-  appearance('Appearance', 'Preferences', [
-    ...lookTexts,
-    SettingText(timeFormatTitle, timeFormatNote),
-    SettingText(usageConsumedTitle, usageConsumedNote),
-  ]),
-  chat('Chat', 'Preferences', chatTexts),
-  diffs('Diffs & pull requests', 'Preferences', diffsTexts),
+enum SettingsSection(final String label, final String group) {
+  general('General', 'Preferences'),
+  appearance('Appearance', 'Preferences'),
+  chat('Chat', 'Preferences'),
+  diffs('Diffs & pull requests', 'Preferences'),
   shortcuts('Shortcuts', 'Preferences'),
-  localModel('Local model', 'Preferences', localModelTexts),
-  providers('Providers', 'Agents', providersTexts),
-  threads('Threads', 'Agents', threadsTexts),
+  localModel('Local model', 'Preferences'),
+  providers('Providers', 'Agents'),
+  threads('Threads', 'Agents'),
   roles('Roles', 'Agents'),
   scheduledTasks('Scheduled tasks', 'Agents'),
-  projects('Projects', 'Code', projectsTexts),
-  sourceControl('Source control & issues', 'Code', sourceControlTexts),
-  worktrees('Worktrees', 'Code', worktreesTexts),
+  projects('Projects', 'Code'),
+  sourceControl('Source control & issues', 'Code'),
+  worktrees('Worktrees', 'Code'),
   agentHosts('Agent hosts', 'Connections'),
-  labs('Labs', 'More', labsTexts),
+  labs('Labs', 'More'),
   archive('Archive', 'More'),
 }
 
@@ -55,6 +54,25 @@ final _groups = [
   for (final heading in {for (final s in SettingsSection.values) s.group})
     (heading, SettingsSection.values.where((s) => s.group == heading).toList()),
 ];
+
+Map<SettingsSection, List<SettingText>> get settingTexts => {
+  SettingsSection.general: [
+    ...notificationSettings().texts,
+    ...workspaceTexts,
+    if (checker.languages.isNotEmpty) spellingText,
+    licensesText,
+  ],
+  SettingsSection.appearance: appearanceSettings().texts,
+  SettingsSection.localModel: localModelTexts,
+  SettingsSection.providers: providersTexts,
+  SettingsSection.threads: threadSettings().texts,
+  SettingsSection.sourceControl: sourceControlSettings().texts,
+  SettingsSection.chat: chatSettings().texts,
+  SettingsSection.diffs: diffSettings.texts,
+  SettingsSection.worktrees: worktreeSettings.texts,
+  SettingsSection.projects: projectsTexts,
+  SettingsSection.labs: labSettings.texts,
+};
 
 class const SettingsPage({
   super.key,
@@ -85,9 +103,9 @@ class const SettingsPage({
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState() extends State<SettingsPage> {
-  final _focus = FocusNode(debugLabel: 'settings');
-  final _search = TextEditingController();
+class _SettingsPageState() extends State<SettingsPage> with Owns {
+  late final _focus = own(FocusNode(debugLabel: 'settings'));
+  late final _search = own(TextEditingController());
   String _query = '';
   SettingText? _searched;
   var _listShown = false;
@@ -96,13 +114,6 @@ class _SettingsPageState() extends State<SettingsPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    _search.dispose();
-    super.dispose();
   }
 
   void _escape() {
@@ -119,8 +130,6 @@ class _SettingsPageState() extends State<SettingsPage> {
       final appearance? => AppearancePane(
         appearance: appearance,
         cardSettings: widget.cardSettings,
-        lookRows: (look, onChanged) =>
-            LookRows(look: look, onChanged: onChanged),
       ),
       null => null,
     },
@@ -145,7 +154,7 @@ class _SettingsPageState() extends State<SettingsPage> {
       if (_page(section) != null) ...[
         if (section.label.toLowerCase().contains(_query))
           (section.label, section, null),
-        for (final text in section.texts)
+        for (final text in settingTexts[section] ?? const <SettingText>[])
           if (text.title.toLowerCase().contains(_query) ||
               text.description.toLowerCase().contains(_query))
             (text.title, section, text),

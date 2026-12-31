@@ -10,7 +10,7 @@ import 'package:flutter/semantics.dart';
 import '../agent/page_notice.dart';
 import '../agent/pull_request_order.dart';
 import '../agent/session_menus.dart';
-import '../dialog_form.dart' show nameAsked;
+import '../dialog_form.dart' show askText;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../format.dart';
@@ -37,6 +37,7 @@ import 'repository_source_actions.dart';
 import 'repository_tabs.dart';
 import 'repository_toolbar.dart';
 import 'source_kind.dart' show sourceListName;
+import '../owns.dart';
 import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart' show OpenPage;
 
@@ -77,18 +78,18 @@ typedef _Entry = ({
   double height,
 });
 
-class _RepositoryListPageState() extends State<RepositoryListPage> {
-  late final _place = widget.place();
-  final _grid = FocusNode(debugLabel: 'repository grid');
-  final _scroll = ScrollController();
+class _RepositoryListPageState() extends State<RepositoryListPage> with Owns {
+  late final _place = own(widget.place());
+  late final _grid = own(FocusNode(debugLabel: 'repository grid'));
+  late final _scroll = own(ScrollController());
   List<BridgeSourceTab> _tabs = const [];
   BridgeSourceTab? _tab;
   RepositoryList? _list;
   List<BridgeHostThread> _threads = const [];
   Timer? _searchDelay;
-  final _search = TextEditingController();
-  final _searchFocus = FocusNode(debugLabel: 'repository search');
-  final _changes = ValueNotifier<int>(0);
+  late final _search = own(TextEditingController());
+  late final _searchFocus = own(FocusNode(debugLabel: 'repository search'));
+  late final _changes = own(ValueNotifier<int>(0));
   BridgeIssueCandidates? _candidates;
   var _loaded = false;
   RowTarget? _focused;
@@ -101,10 +102,10 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   RepositoryRow? _peek;
   OpenCheckout? _peekCheckout;
   var _expanded = false;
-  final _peekFocus = FocusNode(debugLabel: 'repository peek');
+  late final _peekFocus = own(FocusNode(debugLabel: 'repository peek'));
   final _menus = <RowTarget, GlobalKey<MenuButtonState<VoidCallback>>>{};
-  final _hover = ValueNotifier<RowTarget?>(null);
-  final _sizes = PullRequestSizes();
+  late final _hover = own(ValueNotifier<RowTarget?>(null));
+  late final _sizes = own(PullRequestSizes());
 
   ListScope? _scope;
   List<CheckoutHost>? _checkoutHosts;
@@ -142,9 +143,9 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   @override
   void initState() {
     super.initState();
-    _place.addListener(_reread);
+    listen(_place, _reread);
     _search.text = _place.searchOf(_place.chosen);
-    _sizes.addListener(() => setState(() => _sizesRead++));
+    listen(_sizes, () => setState(() => _sizesRead++));
     _front = AppLifecycleListener(
       onHide: () => _list?.watch(false),
       onShow: _shown,
@@ -154,19 +155,10 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
 
   @override
   void dispose() {
-    _place.dispose();
     _front.dispose();
     _list?.watch(false);
     _list?.removeListener(_changed);
     _searchDelay?.cancel();
-    _grid.dispose();
-    _peekFocus.dispose();
-    _hover.dispose();
-    _sizes.dispose();
-    _scroll.dispose();
-    _search.dispose();
-    _searchFocus.dispose();
-    _changes.dispose();
     super.dispose();
   }
 
@@ -337,7 +329,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   Future<void> _saveCurrent() async {
     final setup = _tab?.setup;
     if (setup == null) return;
-    final name = await nameAsked(
+    final name = await askText(
       context,
       title: 'Save current view',
       action: 'Save',
@@ -345,7 +337,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       hint: _place.onDevice
           ? 'Keeps the search, filters, sort, group and columns on this device.'
           : 'Keeps the filters, sort and columns in the Workspace.',
-      problem: (typed) => typed.isEmpty ? null : viewNameProblem(typed, _tabs),
+      problem: (typed) => viewNameProblem(typed, _tabs),
     );
     if (name == null) return;
     await _addView(

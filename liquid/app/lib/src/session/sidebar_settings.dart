@@ -121,19 +121,13 @@ class SidebarSettingsController([
   SettingsFile? file,
 ]) extends SavedSettings<SidebarSettings> {
   this
-    : super(
-        value,
-        file == null ? null : (sidebar) => file.save(sidebar.toJson()),
-        'the sidebar',
-      );
+    : super.inFile(value, file, (sidebar) => sidebar.toJson(), 'the sidebar');
 
-  static Future<SidebarSettingsController> load(SettingsFile file) async {
-    final json = await file.load();
-    return SidebarSettingsController(
-      json == null ? const SidebarSettings() : .fromJson(json),
-      file,
-    );
-  }
+  static Future<SidebarSettingsController> load(SettingsFile file) async =>
+      SidebarSettingsController(
+        await file.read(SidebarSettings.fromJson),
+        file,
+      );
 
   Future<void> showProjects(List<ProjectPlace> projects) =>
       change(value.copyWith(projects: projects));

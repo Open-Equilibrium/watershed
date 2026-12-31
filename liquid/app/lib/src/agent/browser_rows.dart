@@ -6,7 +6,6 @@ import 'browser_zoom.dart' show zoomPercent;
 import '../browser/browser_address.dart';
 import '../browser/browser_defaults.dart';
 import '../browser/browser_viewport.dart';
-import '../choice_rows.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
@@ -14,87 +13,44 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../settings/host_settings_pane.dart';
 import '../settings/number_field.dart';
+import '../settings/setting_list.dart';
 import '../settings/setting_menu.dart';
+import 'chat_settings.dart';
 
 const _responsive = (width: 1280, height: 800, preset: null, aspectRatio: null);
 
-const browserViewportText = SettingText(
-  'Default browser viewport',
-  'The size new Browser pages start with. Fill fits the panel; other sizes show the device toolbar.',
-);
-const browserZoomText = SettingText(
-  'Default browser zoom',
-  'Page zoom applied to new Browser pages.',
-);
-const browserAppearanceText = SettingText(
-  'Default browser appearance',
-  'The color scheme pages are told to prefer. System follows your OS setting.',
-);
-const searchEngineText = SettingText(
-  'Search engine',
-  'What the address bar searches when you type something that isn’t a URL.',
-);
-const customSearchText = SettingText(
-  'Custom search URL',
-  'Use %s where the search terms go.',
-);
-const browserTexts = [
-  browserViewportText,
-  browserZoomText,
-  browserAppearanceText,
-  searchEngineText,
-];
-
-SettingRow _menuSetting(
-  SettingText text, {
-  required String shown,
-  required bool isDefault,
-  required VoidCallback onReset,
-  required List<MenuEntry> Function(ValueChanged<VoidCallback> choose) entries,
-  Widget? below,
-}) => .text(
-  text,
-  reset: isDefault
-      ? null
-      : SettingResetIcon(
-          label: 'Reset ${text.title.toLowerCase()} to default',
-          onPressed: onReset,
-        ),
-  control: SettingMenu(
-    key: Key(text.title),
-    title: text.title,
-    shown: shown,
-    entries: entries,
-  ),
-  below: below,
-);
-
-List<Widget> browserRows(
-  BrowserDefaults value,
-  ValueChanged<BrowserDefaults> onChanged,
-) {
-  void resize(DeviceViewport? viewport) =>
-      onChanged(value.copyWith(viewport: () => viewport));
-  final viewport = value.viewport;
-  return [
-    _menuSetting(
-      browserViewportText,
+final browserSettings = <Setting<ChatSettings, ChatSettings>>[
+  .of(
+    'Default browser viewport',
+    'The size new Browser pages start with. Fill fits the panel; other sizes show the device toolbar.',
+    read: (chat) => chat.browser.viewport,
+    write: (chat, viewport) =>
+        _browser(chat, (it) => it.copyWith(viewport: () => viewport)),
+    below: (chat, save) => switch (chat.browser.viewport) {
+      null => null,
+      final viewport => _ViewportSize(
+        viewport: viewport,
+        onChanged: (next) =>
+            save(_browser(chat, (it) => it.copyWith(viewport: () => next))),
+      ),
+    },
+    control: (_, viewport, save) => SettingMenu(
+      key: const Key('Default browser viewport'),
+      title: 'Default browser viewport',
       shown: viewport == null
           ? 'Fill panel'
           : viewport.preset?.label ?? 'Responsive',
-      isDefault: viewport == null,
-      onReset: () => resize(null),
       entries: (choose) => [
         MenuRow(
           label: 'Fill panel',
           checked: viewport == null,
-          onTap: () => choose(() => resize(null)),
+          onTap: () => choose(() => save(null)),
         ),
         MenuRow(
           label: 'Responsive',
           checked: viewport != null && viewport.preset == null,
           onTap: () => choose(
-            () => resize((
+            () => save((
               width: viewport?.width ?? _responsive.width,
               height: viewport?.height ?? _responsive.height,
               preset: null,
@@ -109,7 +65,7 @@ List<Widget> browserRows(
             detail: preset.detail,
             checked: viewport?.preset == preset,
             onTap: () => choose(
-              () => resize((
+              () => save((
                 width: preset.width,
                 height: preset.height,
                 preset: preset,
@@ -118,60 +74,58 @@ List<Widget> browserRows(
             ),
           ),
       ],
-      below: viewport == null
+    ),
+  ),
+  .menu(
+    'Default browser zoom',
+    'Page zoom applied to new Browser pages.',
+    options: [
+      for (final level in browserZoomLevels) (level, zoomPercent(level)),
+    ],
+    read: (chat) => chat.browser.zoom,
+    write: (chat, zoom) => _browser(chat, (it) => it.copyWith(zoom: zoom)),
+  ),
+  .menu(
+    'Default browser appearance',
+    'The color scheme pages are told to prefer. System follows your OS setting.',
+    options: [for (final look in BrowserAppearance.values) (look, look.label)],
+    read: (chat) => chat.browser.appearance,
+    write: (chat, look) =>
+        _browser(chat, (it) => it.copyWith(appearance: look)),
+  ),
+  .menu(
+    'Search engine',
+    'What the address bar searches when you type something that isn’t a URL.',
+    options: [for (final engine in SearchEngine.values) (engine, engine.label)],
+    read: (chat) => chat.browser.search,
+    write: (chat, engine) =>
+        _browser(chat, (it) => it.copyWith(search: engine)),
+  ),
+  .of(
+    'Custom search URL',
+    'Use %s where the search terms go.',
+    shown: (chat) => chat.browser.search == .custom,
+    read: (chat) => chat.browser.customSearch,
+    write: (chat, address) =>
+        _browser(chat, (it) => it.copyWith(customSearch: address)),
+    wide: true,
+    control: (_, address, save) => CommitTextField(
+      key: const Key('custom search URL'),
+      value: address,
+      hint: 'https://example.com/search?q=%s',
+      validate: (text) => isSearchTemplate(text)
           ? null
-          : _ViewportSize(viewport: viewport, onChanged: resize),
+          : 'Enter an http or https URL containing %s. '
+                'Searches use DuckDuckGo until then.',
+      onCommit: save,
     ),
-    _menuSetting(
-      browserZoomText,
-      shown: zoomPercent(value.zoom),
-      isDefault: value.zoom == 1,
-      onReset: () => onChanged(value.copyWith(zoom: 1)),
-      entries: (choose) => choiceRows(
-        [for (final level in browserZoomLevels) (level, zoomPercent(level))],
-        value.zoom,
-        (level) => choose(() => onChanged(value.copyWith(zoom: level))),
-      ),
-    ),
-    _menuSetting(
-      browserAppearanceText,
-      shown: value.appearance.label,
-      isDefault: value.appearance == .system,
-      onReset: () => onChanged(value.copyWith(appearance: .system)),
-      entries: (choose) => choiceRows(
-        [for (final look in BrowserAppearance.values) (look, look.label)],
-        value.appearance,
-        (look) => choose(() => onChanged(value.copyWith(appearance: look))),
-      ),
-    ),
-    _menuSetting(
-      searchEngineText,
-      shown: value.search.label,
-      isDefault: value.search == .duckduckgo && value.customSearch.isEmpty,
-      onReset: () =>
-          onChanged(value.copyWith(search: .duckduckgo, customSearch: '')),
-      entries: (choose) => choiceRows(
-        [for (final engine in SearchEngine.values) (engine, engine.label)],
-        value.search,
-        (engine) => choose(() => onChanged(value.copyWith(search: engine))),
-      ),
-    ),
-    if (value.search == .custom)
-      SettingRow.text(
-        customSearchText,
-        below: CommitTextField(
-          key: const Key('custom search URL'),
-          value: value.customSearch,
-          hint: 'https://example.com/search?q=%s',
-          validate: (text) => isSearchTemplate(text)
-              ? null
-              : 'Enter an http or https URL containing %s. '
-                    'Searches use DuckDuckGo until then.',
-          onCommit: (text) => onChanged(value.copyWith(customSearch: text)),
-        ),
-      ),
-  ];
-}
+  ),
+];
+
+ChatSettings _browser(
+  ChatSettings chat,
+  BrowserDefaults Function(BrowserDefaults browser) edit,
+) => chat.copyWith(browser: edit(chat.browser));
 
 class const _ViewportSize({
   required final DeviceViewport viewport,

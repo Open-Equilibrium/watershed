@@ -18,6 +18,8 @@ import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
 import 'pull_request_review.dart';
 import 'remote_comment.dart';
+import '../owns.dart';
+import '../waits.dart';
 
 const commentMaxLength = 65536;
 
@@ -36,15 +38,16 @@ class const PullRequestThreadView({
   State<PullRequestThreadView> createState() => _PullRequestThreadViewState();
 }
 
-class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
+class _PullRequestThreadViewState()
+    extends State<PullRequestThreadView>
+    with Waits, Owns {
   late final _draft = (widget.place, widget.thread.id);
   final _more = <ThreadComment>[];
   final _edited = <String, String>{};
-  final _edit = TextEditingController();
+  late final _edit = own(TextEditingController());
   String? _editing;
   String? _cursor;
   var _open = false;
-  var _busy = false;
   var _preparing = false;
 
   @override
@@ -61,12 +64,6 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
       _more.clear();
       _cursor = widget.thread.more;
     }
-  }
-
-  @override
-  void dispose() {
-    _edit.dispose();
-    super.dispose();
   }
 
   List<ThreadComment> get _comments => [
@@ -136,11 +133,9 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
   GitBackend get _git => widget.git;
 
   Future<bool> _run(Future<void> Function() call, String failure) async {
-    if (_busy) return false;
     final state = widget.state;
-    setState(() => _busy = true);
-    final done = await state.reported(failure, call);
-    if (mounted) setState(() => _busy = false);
+    var done = false;
+    await waitFor(() async => done = await state.reported(failure, call));
     return done;
   }
 

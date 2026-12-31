@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/cells.dart' show cellsForTable;
 import '../rust/api/markdown.dart' show BridgePasted;
@@ -56,7 +57,7 @@ class const SectionBlock({
 
 class SectionBlockState()
     extends State<SectionBlock>
-    with AutomaticKeepAliveClientMixin<SectionBlock>
+    with Owns, AutomaticKeepAliveClientMixin<SectionBlock>
     implements CaretRect, ParagraphTail {
   late final model = SectionModel(const [], send: _send);
   late final VoidCallback _finished;
@@ -71,7 +72,7 @@ class SectionBlockState()
   final _queue = <Object>[];
   Completer<void>? _writing;
   var _chain = EditChain();
-  final _loads = ValueNotifier<int>(0);
+  late final _loads = own(ValueNotifier<int>(0));
   int _reads = 0;
   Timer? _pause;
 
@@ -99,8 +100,8 @@ class SectionBlockState()
     super.initState();
     _onFirstLine = widget.view == null;
     _adopt(widget.view);
-    model.addListener(_offer);
-    model.addListener(_edited);
+    listen(model, _offer);
+    listen(model, _edited);
     _finished = _state.finishing.add(model.settle);
     widget.views.caret.addListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.addListener(_forgetPending);
@@ -162,9 +163,6 @@ class SectionBlockState()
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
-    _loads.dispose();
-    model.removeListener(_offer);
-    model.removeListener(_edited);
     _finished();
     _focus.dispose();
     super.dispose();

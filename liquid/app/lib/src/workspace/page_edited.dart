@@ -13,6 +13,7 @@ import 'follow.dart';
 import 'history_dialog.dart' show actorName, agentName, dayOf;
 import 'page_views.dart';
 import '../format.dart';
+import '../owns.dart';
 
 const _settle = Duration(seconds: 1);
 
@@ -38,36 +39,34 @@ class const PageEdited({
   State<PageEdited> createState() => _PageEditedState();
 }
 
-class _PageEditedState() extends State<PageEdited> {
+class _PageEditedState() extends State<PageEdited> with Owns {
   BridgeLastEdit? _last;
   Timer? _timer;
   bool _reading = false;
   bool _stale = false;
-  final _subscriptions = <StreamSubscription<Object?>>[];
 
   @override
   void initState() {
     super.initState();
     final state = widget.views.state;
-    state.reviews.addListener(_changed);
-    widget.views.addListener(_changed);
+    listen(state.reviews, _changed);
+    listen(widget.views, _changed);
     final page = widget.views.page;
-    _subscriptions
-      ..add(widget.views.written.listen((_) => _changed()))
-      ..add(
-        follow(
-          state.workspace,
-          BridgeResource(kind: .pages, area: widget.area),
-        ).skip(1).listen((change) {
-          if (change.resource.page case final changedPage?
-              when changedPage != page) {
-            return;
-          }
-          _changed();
-        }, onError: _failed),
-      );
+    own(widget.views.written.listen((_) => _changed()));
+    own(
+      follow(
+        state.workspace,
+        BridgeResource(kind: .pages, area: widget.area),
+      ).skip(1).listen((change) {
+        if (change.resource.page case final changedPage?
+            when changedPage != page) {
+          return;
+        }
+        _changed();
+      }, onError: _failed),
+    );
     if (widget.table case final table?) {
-      _subscriptions.add(
+      own(
         follow(
           state.workspace,
           BridgeResource(kind: .table, block: table),
@@ -79,11 +78,6 @@ class _PageEditedState() extends State<PageEdited> {
 
   @override
   void dispose() {
-    widget.views.state.reviews.removeListener(_changed);
-    widget.views.removeListener(_changed);
-    for (final subscription in _subscriptions) {
-      unawaited(subscription.cancel());
-    }
     _timer?.cancel();
     super.dispose();
   }

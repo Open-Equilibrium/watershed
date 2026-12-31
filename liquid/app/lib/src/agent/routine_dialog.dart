@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../confirm.dart';
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../owns.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../random_hex.dart';
 import '../rust/api/agents.dart';
@@ -15,7 +17,6 @@ import '../session/agents_state.dart';
 import '../session/task_setup.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
 import 'card_automations.dart';
 import 'dialog_field.dart';
 import 'task_setup_fields.dart';
@@ -68,15 +69,15 @@ class const RoutineDialog({
   State<RoutineDialog> createState() => _RoutineDialogState();
 }
 
-class _RoutineDialogState() extends State<RoutineDialog> {
+class _RoutineDialogState() extends State<RoutineDialog> with Owns {
   late final _id =
       widget.task?.automation.id ?? 'scheduled-task-${randomHex(12)}';
   var _runs = Runs.atTime;
-  final _every = TextEditingController(text: '60');
-  final _time = TextEditingController(text: '07:30');
-  final _once = TextEditingController();
-  final _title = TextEditingController();
-  final _prompt = TextEditingController();
+  late final _every = own(TextEditingController(text: '60'));
+  late final _time = own(TextEditingController(text: '07:30'));
+  late final _once = own(TextEditingController());
+  late final _title = own(TextEditingController());
+  late final _prompt = own(TextEditingController());
   final _weekdays = <int>{1, 2, 3, 4, 5};
   String? _problem;
   final _problemKey = GlobalKey();
@@ -85,12 +86,12 @@ class _RoutineDialogState() extends State<RoutineDialog> {
   var _saving = false;
   String? _shown;
   late final _setup = widget.setup?.call();
-  late final _filters = WebhookFilterDraft(
-    widget.task?.webhook?.filters ?? const [],
+  late final _filters = own(
+    WebhookFilterDraft(widget.task?.webhook?.filters ?? const []),
   );
 
-  late final _signature = WebhookSignatureDraft(
-    widget.task?.webhook?.signature,
+  late final _signature = own(
+    WebhookSignatureDraft(widget.task?.webhook?.signature),
   );
 
   bool get _wasWebhook => widget.task?.automation.schedule.kind == .webhook;
@@ -111,7 +112,7 @@ class _RoutineDialogState() extends State<RoutineDialog> {
   @override
   void initState() {
     super.initState();
-    _setup?.addListener(() => setState(() {}));
+    if (_setup case final setup?) listen(own(setup), () => setState(() {}));
     final task = widget.task;
     if (task == null) return;
     final schedule = task.automation.schedule;
@@ -146,17 +147,6 @@ class _RoutineDialogState() extends State<RoutineDialog> {
     _once.text,
     ..._weekdays.toList()..sort(),
   ].join(' ');
-
-  @override
-  void dispose() {
-    for (final field in [_every, _time, _once, _title, _prompt]) {
-      field.dispose();
-    }
-    _setup?.dispose();
-    _filters.dispose();
-    _signature.dispose();
-    super.dispose();
-  }
 
   BridgeSchedule? _schedule() {
     BridgeSchedule of(

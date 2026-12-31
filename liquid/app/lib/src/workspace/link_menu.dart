@@ -2,25 +2,34 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
-import 'link_cells.dart';
+import '../search_menu.dart';
+import '../session/thread_search.dart' show holdsWords, searchWords;
+import '../theme/icons.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
 
-Future<List<LinkChoice>> linkChoices(
+typedef LinkedTo = ({String id, String name, String? shownId});
+
+Future<List<LinkedTo>> linkedTo(
   TableData data,
   String table,
-  String search,
-) async {
+  String typed, {
+  int start = 0,
+}) async {
+  final search = typed.trim();
   final database = (await data.read(query(.database, block: table))).database;
   final rows = (await data.read(
     query(
       .rows,
       block: table,
-      limit: 200,
+      start: start,
+      limit: linkPage,
       search: search.isEmpty ? null : search,
     ),
   )).rows;
@@ -35,6 +44,8 @@ Future<List<LinkChoice>> linkChoices(
   ];
 }
 
+const linkPage = 200;
+
 class const LinkMenu({
   super.key,
   required final TableData data,
@@ -48,40 +59,26 @@ class const LinkMenu({
 
 class _LinkMenuState() extends State<LinkMenu> {
   late String? _table = widget.field.link;
-  final _known = <String, LinkChoice>{};
-  var _search = '';
   var _reads = 0;
+  ({String typed, List<LinkedTo> rows, bool more})? _read;
 
   PendingSetup<BridgeCell?> get _cell =>
       widget.data.cell(widget.row, widget.field.id);
   List<BridgeLinkedRow> get _links => _cell.value?.links ?? const [];
-  List<LinkChoice>? _choices;
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    final table = _table;
-    final read = ++_reads;
-    final choices = table == null
-        ? [
-            for (final known in _offered(
-              (await widget.data.read(query(.tables))).tables,
-            ))
-              (
-                id: known.id,
-                name: known.name,
-                shownId: widget.data.views.state.tablePath(known),
-              ),
-          ]
-        : await linkChoices(widget.data, table, _search);
-    for (final choice in choices) {
-      _known[choice.id] = choice;
-    }
-    if (mounted && read == _reads) setState(() => _choices = choices);
+  Future<Found> _tables(String typed) async {
+    final words = searchWords(typed);
+    final tables = (await widget.data.read(query(.tables))).tables;
+    return Found(heading: 'Link to a table', [
+      for (final table in _offered(tables))
+        if (holdsWords(table.name, words))
+          MenuRow(
+            key: ValueKey('link choice ${table.id}'),
+            label: table.name,
+            detail: widget.data.views.state.tablePath(table),
+            onTap: () => _chooseTable(table.id),
+          ),
+    ]);
   }
 
   Iterable<BridgeTable> _offered(List<BridgeTable> tables) {
@@ -91,10 +88,63 @@ class _LinkMenuState() extends State<LinkMenu> {
     );
   }
 
-  void _chooseTable(String table) {
+  Future<Found> _load(
+    String table,
+    String typed, [
+    List<LinkedTo> before = const [],
+  ]) async {
+    final read = ++_reads;
+    final rows = await linkedTo(
+      widget.data,
+      table,
+      typed,
+      start: before.length,
+    );
+    if (read != _reads) return const Found([]);
+    _read = (
+      typed: typed,
+      rows: [...before, ...rows],
+      more: rows.length == linkPage,
+    );
+    return _rows(table, typed);
+  }
+
+  Found _rows(String table, String typed) {
+    final read = _read;
+    if (read == null || read.typed != typed) {
+      return .later(() => _load(table, typed));
+    }
+    final chosen = {for (final link in _links) link.id};
+    return Found(
+      heading: widget.field.several ? 'Linked rows' : 'Linked row',
+      [for (final row in read.rows) _row(row, chosen)],
+      last: [
+        if (read.rows.isNotEmpty) const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.arrowLeftRight,
+          label: 'Change table…',
+          onTap: () => _choose(null),
+        ),
+      ],
+      more: read.more ? () => _load(table, typed, read.rows) : null,
+    );
+  }
+
+  MenuRow _row(LinkedTo row, Set<String> chosen) => MenuRow(
+    key: ValueKey('link choice ${row.id}'),
+    lead: row.shownId,
+    label: row.name,
+    checked: chosen.contains(row.id),
+    onTap: () => _toggle(row.id, row.name, row.shownId),
+  );
+
+  void _choose(String? table) => setState(() {
     _table = table;
-    _choices = null;
-    _search = '';
+    _read = null;
+  });
+
+  void _chooseTable(String table) {
+    _choose(table);
     widget.data
         .write(
           widget.data.change(
@@ -104,10 +154,9 @@ class _LinkMenuState() extends State<LinkMenu> {
           ),
         )
         .ignore();
-    unawaited(_load());
   }
 
-  void _toggle(String id) {
+  void _toggle(String id, String name, String? shownId) {
     final (data, links) = (widget.data, _links);
     final left = links.where((link) => link.id != id).toList();
     final on = left.length == links.length;
@@ -126,12 +175,7 @@ class _LinkMenuState() extends State<LinkMenu> {
       files: const [],
       links: [
         ...others,
-        if (on)
-          BridgeLinkedRow(
-            id: id,
-            name: _known[id]?.name ?? '',
-            shownId: _known[id]?.shownId,
-          ),
+        if (on) BridgeLinkedRow(id: id, name: name, shownId: shownId),
       ],
     );
     _cell
@@ -150,40 +194,19 @@ class _LinkMenuState() extends State<LinkMenu> {
 
   @override
   Widget build(BuildContext context) {
-    final choices = _choices;
-    if (choices == null) return const SizedBox(width: 280, height: 40);
-    final linked = _table != null;
-    return LinkPicker(
-      heading: !linked
-          ? 'Link to a table'
-          : widget.field.several
-          ? 'Linked rows'
-          : 'Linked row',
-      choices: choices,
-      chosen: linked ? {for (final link in _links) link.id} : const {},
-      onChoose: (id) {
-        if (linked) {
-          _toggle(id);
-        } else {
-          _chooseTable(id);
-        }
-      },
-      key: ValueKey(_table),
-      onClose: widget.done,
-      onSearch: linked
-          ? (text) {
-              _search = text.trim();
-              unawaited(_load());
-            }
-          : null,
-      onChangeTable: linked
-          ? () {
-              _table = null;
-              _search = '';
-              setState(() => _choices = null);
-              unawaited(_load());
-            }
-          : null,
+    final table = _table;
+    return FloatingPanel(
+      width: 280,
+      constraints: const BoxConstraints(maxHeight: 320),
+      child: SearchMenu(
+        key: ValueKey(table),
+        searchKey: const Key('link search'),
+        hint: table == null ? 'Find a Table' : 'Find a row',
+        empty: table == null ? 'No Tables yet' : 'No rows yet',
+        onClose: widget.done,
+        find: (typed) =>
+            table == null ? .later(() => _tables(typed)) : _rows(table, typed),
+      ),
     );
   }
 }

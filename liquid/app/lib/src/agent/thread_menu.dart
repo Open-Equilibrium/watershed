@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core/thread_placement.dart';
 import '../session/session_state.dart';
+import '../settings/host_setting_list.dart' show hostSettingDefaults;
 import '../settings/snooze_options.dart';
 import '../controls.dart';
 import '../links/thread_link.dart';
@@ -25,7 +26,7 @@ List<RowAction?> snoozeActions(
   VoidCallback custom,
 ) => [
   for (final preset in snoozeMenu(
-    state.snoozePresets.value ?? defaultSnoozePresets,
+    state.snoozePresets.value ?? hostSettingDefaults.snoozePresets,
     now,
   ))
     RowAction(

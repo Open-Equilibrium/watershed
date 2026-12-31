@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -21,7 +21,7 @@ class const ThreadProblems({super.key, required final SessionState state})
   State<ThreadProblems> createState() => _ThreadProblemsState();
 }
 
-class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
+class _ThreadProblemsState() extends State<ThreadProblems> with Owns {
   late final ThreadSession _thread = widget.state.thread;
   late final _dismissed = widget.state.dismissedProblems;
   late var _run = _thread.status.value;

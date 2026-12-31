@@ -10,10 +10,9 @@ import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'host_setting_list.dart';
 import 'host_settings_pane.dart';
 import '../format.dart';
-
-final defaultSnoozePresets = snoozeDefaults();
 
 BridgeSnoozePreset _after(int minutes) =>
     BridgeSnoozePreset(kind: .after, minutes: minutes, day: .today, time: '');
@@ -137,19 +136,6 @@ List<BridgeSnoozePreset> sortSnoozePresets(
   return [for (final index in order) presets[index]];
 }
 
-bool sameSnoozePresets(
-  List<BridgeSnoozePreset> left,
-  List<BridgeSnoozePreset> right,
-) {
-  String id(BridgeSnoozePreset preset) => preset.kind == .after
-      ? 'after:${preset.minutes}'
-      : 'at:${preset.day.name}:${preset.time}';
-  final leftIds = left.map(id).toList()..sort();
-  final rightIds = right.map(id).toList()..sort();
-  if (leftIds.length != rightIds.length) return false;
-  return leftIds.indexed.every((entry) => entry.$2 == rightIds[entry.$1]);
-}
-
 String _durationLabel(int minutes) {
   final unit = _unitOf(minutes);
   return 'In ${plural(minutes ~/ unit, _units[unit]!)}';
@@ -254,14 +240,13 @@ class _SnoozeOptionsEditorState() extends State<SnoozeOptionsEditor> {
 
 BridgeSnoozePreset _nextCandidate(List<BridgeSnoozePreset> presets) {
   final candidates = [
-    ...defaultSnoozePresets,
+    ...hostSettingDefaults.snoozePresets,
     _after(30),
     _at(.saturday, '09:00'),
     _after(24 * 60),
   ];
   return candidates.firstWhere(
-    (candidate) =>
-        !presets.any((preset) => sameSnoozePresets([preset], [candidate])),
+    (candidate) => !presets.contains(candidate),
     orElse: () => _after(60),
   );
 }

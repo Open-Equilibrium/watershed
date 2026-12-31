@@ -18,6 +18,7 @@ import 'apply_routine.dart';
 import 'arrived_routines.dart';
 import 'card_automations.dart';
 import 'shown_chat.dart';
+import '../owns.dart';
 
 class const ChatDivider({
   super.key,
@@ -201,9 +202,9 @@ class const _OutsideNotice({
   State<_OutsideNotice> createState() => _OutsideNoticeState();
 }
 
-class _OutsideNoticeState() extends State<_OutsideNotice> {
-  final _dismiss = FocusNode();
-  final _dismissed = FocusNode(skipTraversal: true);
+class _OutsideNoticeState() extends State<_OutsideNotice> with Owns {
+  late final _dismiss = own(FocusNode());
+  late final _dismissed = own(FocusNode(skipTraversal: true));
   var _busy = false;
 
   @override
@@ -212,13 +213,6 @@ class _OutsideNoticeState() extends State<_OutsideNotice> {
     if (!old.change.undone && widget.change.undone && _dismiss.hasFocus) {
       _dismissed.requestFocus();
     }
-  }
-
-  @override
-  void dispose() {
-    _dismiss.dispose();
-    _dismissed.dispose();
-    super.dispose();
   }
 
   Future<void> _close() async {
@@ -385,7 +379,7 @@ class const _ChangeLine({
             if (change.kind == .instructions)
               action(
                 'Open',
-                () => showEditInstructions(context, agents, hosted),
+                () => unawaited(showEditInstructions(context, agents, hosted)),
               ),
             if (live)
               action('Run now', () => unawaited(thread.runAutomation(routine))),

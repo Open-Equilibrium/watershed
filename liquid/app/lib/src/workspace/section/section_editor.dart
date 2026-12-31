@@ -12,6 +12,7 @@ import '../../editing/line_field.dart';
 import '../../editing/line_history.dart';
 import '../../editing/lines.dart';
 import '../../spelling/spelling.dart';
+import '../../owns.dart';
 import '../../menu.dart';
 import '../../random_hex.dart';
 import '../../rust/api/markdown.dart';
@@ -150,7 +151,7 @@ class const SectionEditor({
   State<SectionEditor> createState() => SectionEditorState();
 }
 
-class SectionEditorState() extends State<SectionEditor> {
+class SectionEditorState() extends State<SectionEditor> with Owns {
   late final model = widget.model;
   late final FocusNode focus = widget.focusNode ?? FocusNode();
   final _view = GlobalKey<LineFieldState>();
@@ -220,8 +221,8 @@ class SectionEditorState() extends State<SectionEditor> {
     super.initState();
     model.addListener(_redraw);
     model.addListener(_relink);
-    _text.addListener(_moved);
-    focus.addListener(_focusChanged);
+    listen(_text, _moved);
+    listen(focus, _focusChanged);
   }
 
   @override
@@ -236,8 +237,6 @@ class SectionEditorState() extends State<SectionEditor> {
       ..removeListener(_redraw)
       ..removeListener(_relink)
       ..settle();
-    _text.removeListener(_moved);
-    focus.removeListener(_focusChanged);
     _mentions?.dispose();
     _unhover?.cancel();
     if (widget.focusNode == null) focus.dispose();

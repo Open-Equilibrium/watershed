@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../diff/diff_settings.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -71,7 +71,7 @@ class const RightPanel({
   State<RightPanel> createState() => _RightPanelState();
 }
 
-class _RightPanelState() extends State<RightPanel> with Listening {
+class _RightPanelState() extends State<RightPanel> with Owns {
   final _addMenu = OverlayPortalController();
   int? _marked;
 

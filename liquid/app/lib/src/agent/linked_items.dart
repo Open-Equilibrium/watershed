@@ -24,6 +24,7 @@ import 'page_notice.dart';
 import 'pull_request_summary_row.dart';
 import '../workspace/section/section_links.dart' show linkModifierHeld;
 import 'session_menus.dart';
+import '../owns.dart';
 
 const _sources = {
   'manual': 'Linked by you',
@@ -47,19 +48,15 @@ bool _canWatch(BridgeThreadSummary thread) =>
     !thread.placement.settled &&
     (!thread.signals.child || thread.signals.sideChatOf != null);
 
-class _LinkedItemsTabState() extends State<LinkedItemsTab> {
-  final _focus = FocusNode(debugLabel: 'Linked items', skipTraversal: true);
+class _LinkedItemsTabState() extends State<LinkedItemsTab> with Owns {
+  late final _focus = own(
+    FocusNode(debugLabel: 'Linked items', skipTraversal: true),
+  );
   _Open? _open;
   int _opening = 0;
 
   SessionState get _state => widget.state;
   ThreadSession get _thread => _state.thread;
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
 
   Future<RepositoryCheckout?> _checkoutOf(PullRequestKey key) async {
     final at = key.repository.split('/');

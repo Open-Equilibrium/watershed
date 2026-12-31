@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
@@ -8,18 +6,20 @@ import '../format.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/several_rows.dart';
+import '../search_menu.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show ShownField;
-import 'link_cells.dart';
+import 'field_rules.dart';
 import 'link_menu.dart';
 import 'lookup.dart';
 import 'menu_field.dart';
 import 'row_picks.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
+import '../owns.dart';
 
 typedef SetInRows = ({BridgeRegroup change, String told, bool stays});
 
@@ -36,29 +36,20 @@ class const SetFieldMenu({
   State<SetFieldMenu> createState() => _SetFieldMenuState();
 }
 
-class _SetFieldMenuState() extends State<SetFieldMenu> {
+class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
   String? _chosen;
-  final _text = TextEditingController();
-  final _typing = FocusNode(debugLabel: 'Value for several rows');
+  late final _text = own(TextEditingController());
+  late final _typing = own(FocusNode(debugLabel: 'Value for several rows'));
   String? _problem;
-  var _links = const <LinkChoice>[];
-  var _search = '';
+  ({String typed, List<LinkedTo> rows})? _links;
   int _reads = 0;
 
   TableData get _data => widget.data;
   int get _count => widget.held.rows.length;
 
-  @override
-  void dispose() {
-    _text.dispose();
-    _typing.dispose();
-    super.dispose();
-  }
-
   void _choose(BridgeField field, BridgeHeldInField held) {
     setState(() => _chosen = field.id);
-    if (field.kind == .link) unawaited(_readLinks(field));
-    if (field.kind == .text || field.kind == .number || field.kind == .date) {
+    if (field.kind.typed || field.kind == .date) {
       _text.text = switch (held.same) {
         final same? when same.kind == .date => _shown(field, same),
         final same? => typedText(field, same, _data.numbers),
@@ -66,19 +57,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
       };
       _text.selection = .new(baseOffset: 0, extentOffset: _text.text.length);
     }
-    if (field.kind == .text || field.kind == .number) {
-      afterBuild(_typing.requestFocus);
-    }
-  }
-
-  Future<void> _readLinks(BridgeField field) async {
-    final read = ++_reads;
-    try {
-      final links = await linkChoices(_data, field.link!, _search);
-      if (mounted && read == _reads) setState(() => _links = links);
-    } on Object catch (error) {
-      _data.views.state.readFailed(error);
-    }
+    if (field.kind.typed) afterBuild(_typing.requestFocus);
   }
 
   String _shown(BridgeField field, BridgeCell value) => switch (value.kind) {
@@ -120,6 +99,9 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
         : 'Removed $named from ${titled(field.name)}',
     stays: true,
   ));
+
+  BridgeHeldInField? _heldIn(String? field) =>
+      widget.held.fields.where((held) => held.field == field).firstOrNull;
 
   int _heldBy(BridgeHeldInField held, String id) =>
       held.parts.where((part) => part.id == id).firstOrNull?.rows ?? 0;
@@ -198,54 +180,61 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
           ),
       ]);
 
-  Widget _linked(BridgeField field, BridgeHeldInField held, String heading) {
-    void take(String id) {
-      final choice = _links.where((link) => link.id == id).firstOrNull;
-      final all = _heldBy(held, id) == _count;
-      final value = linksValue([
-        BridgeLinkedRow(id: id, name: choice?.name ?? ''),
-      ]);
-      field.several
-          ? _change(field, value, titled(choice?.name), on: !all)
-          : _set(field, all ? emptyValue : value);
-    }
-
-    return LinkPicker(
-      heading: heading,
-      choices: _links,
-      chosen: {
-        for (final part in held.parts)
-          if (part.rows == _count) part.id,
-      },
-      notes: {
-        for (final part in held.parts)
-          if (part.rows < _count) part.id: '${part.rows} of $_count',
-      },
-      onChoose: take,
+  Widget _linked(BridgeField field, String heading) => FloatingPanel(
+    width: 280,
+    constraints: const BoxConstraints(maxHeight: 320),
+    child: SearchMenu(
+      searchKey: const Key('link search'),
+      hint: 'Find a row',
+      empty: 'No rows yet',
       onClose: widget.onClose,
-      onClear: () => _set(field, emptyValue),
-      onSearch: (search) {
-        _search = search;
-        unawaited(_readLinks(field));
-      },
+      find: (typed) => _linkRows(field, heading, typed),
+    ),
+  );
+
+  Found _linkRows(BridgeField field, String heading, String typed) {
+    final read = _links;
+    if (read == null || read.typed != typed) {
+      return .later(() async {
+        final asked = ++_reads;
+        final rows = await linkedTo(_data, field.link!, typed);
+        if (asked != _reads) return const Found([]);
+        _links = (typed: typed, rows: rows);
+        return _linkRows(field, heading, typed);
+      });
+    }
+    final held = _heldIn(field.id)!;
+    return Found(
+      heading: heading,
+      [
+        for (final row in read.rows)
+          _linkRow(field, row, _heldBy(held, row.id)),
+      ],
+      last: [if (read.rows.isNotEmpty) const MenuDivider(), _clear(field)],
+    );
+  }
+
+  MenuRow _linkRow(BridgeField field, LinkedTo row, int held) {
+    final all = held == _count;
+    final value = linksValue([BridgeLinkedRow(id: row.id, name: row.name)]);
+    return MenuRow(
+      key: ValueKey('link choice ${row.id}'),
+      lead: row.shownId,
+      label: row.name,
+      detail: held == 0 || all ? null : '$held of $_count',
+      checked: all,
+      onTap: () => field.several
+          ? _change(field, value, titled(row.name), on: !all)
+          : _set(field, all ? emptyValue : value),
     );
   }
 
   void _write(BridgeField field) {
-    final typed = _text.text.trim();
-    if (typed.isEmpty) return _set(field, emptyValue);
-    if (field.kind == .text) return _set(field, textValue(.text, _text.text));
-    double? number;
-    try {
-      number = _data.numbers.parse(typed).toDouble();
-    } on FormatException {
-      number = null;
-    }
-    if (number == null || !number.isFinite) {
-      setState(() => _problem = '“$typed” is no number.');
-      return _typing.requestFocus();
-    }
-    _set(field, numberValue(number));
+    final typed = _text.text;
+    final value = typedValue(field.kind, typed, _data.numbers, _data.days);
+    if (value != null) return _set(field, value);
+    setState(() => _problem = misfit(field.kind, typed.trim()));
+    _typing.requestFocus();
   }
 
   Widget _typed(BridgeField field, String heading) {
@@ -299,17 +288,10 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
     allowTime: true,
     text: _text,
     locale: _data.days,
-    onDay: (day) => _set(
-      field,
-      textValue(.date, dateInput(_text.text, _data.days, move: day)!),
-    ),
-    onEnter: () {
-      final typed = _text.text.trim();
-      if (typed.isEmpty) return _set(field, emptyValue);
-      final day = dateInput(typed, _data.days);
-      if (day != null) _set(field, textValue(.date, day));
+    onPick: (day) => _set(field, dateValue(day)),
+    onEnter: (day, typed) {
+      if (day != null || typed.isEmpty) _set(field, dateValue(day));
     },
-    onClear: () => _set(field, emptyValue),
     onClose: widget.onClose,
     onTab: (_) => widget.onClose(),
   );
@@ -317,9 +299,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
   @override
   Widget build(BuildContext context) {
     final field = _data.database.fields.byId(_chosen);
-    final held = widget.held.fields
-        .where((held) => held.field == _chosen)
-        .firstOrNull;
+    final held = _heldIn(_chosen);
     if (field == null || held == null) {
       return KeyedSubtree(key: const Key('set field menu'), child: _fields());
     }
@@ -330,7 +310,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
         .select => _options(field, held, heading),
         .checkbox => _checked(field, held, heading),
         .date => _dated(field),
-        .link => _linked(field, held, heading),
+        .link => _linked(field, heading),
         _ => _typed(field, heading),
       },
     );

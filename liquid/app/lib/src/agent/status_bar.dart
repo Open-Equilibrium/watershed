@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../listening.dart';
+import '../owns.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../format.dart';
@@ -28,10 +28,10 @@ class const StatusBar({
   State<StatusBar> createState() => _StatusBarState();
 }
 
-class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
+class _StatusBarState() extends State<StatusBar> with Owns {
   final _list = OverlayPortalController();
   final _anchor = LayerLink();
-  final _listFocus = FocusNode(debugLabel: 'notifications');
+  late final _listFocus = own(FocusNode(debugLabel: 'notifications'));
   Timer? _fade;
 
   void _toggle() {
@@ -54,7 +54,6 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
   @override
   void dispose() {
     _fade?.cancel();
-    _listFocus.dispose();
     super.dispose();
   }
 

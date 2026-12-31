@@ -9,6 +9,7 @@ import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../waits.dart';
 import 'provider_mark.dart';
 import 'usage_providers.dart';
 
@@ -79,9 +80,8 @@ class const _UsageAccessChoices({
   State<_UsageAccessChoices> createState() => _UsageAccessChoicesState();
 }
 
-class _UsageAccessChoicesState() extends State<_UsageAccessChoices> {
+class _UsageAccessChoicesState() extends State<_UsageAccessChoices> with Waits {
   final _declined = <(String?, String)>{};
-  var _saving = false;
 
   static (String?, String) _key(UsageAccessPrompt prompt) =>
       (prompt.environment ?? prompt.host, prompt.instance);
@@ -89,40 +89,38 @@ class _UsageAccessChoicesState() extends State<_UsageAccessChoices> {
   bool _chosen(UsageAccessPrompt prompt) => !_declined.contains(_key(prompt));
 
   Future<void> _answer({required bool allow}) async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    final prompts = widget.prompts;
     final saved = <UsageAccessPrompt>[];
-    final kept = <String>[];
-    Object? failure;
-    await Future.wait([
-      for (final prompt in prompts)
-        () async {
-          try {
-            final stored = await widget.state
-                .liveHost(prompt.host, prompt.environment)
-                .answerUsageAccess(
-                  prompt.instance,
-                  allowed: allow && _chosen(prompt),
-                );
-            saved.add(prompt);
-            if (!stored) kept.add(prompt.name);
-          } on Object catch (error) {
-            failure ??= error;
-          }
-        }(),
-    ]);
-    if (kept.isNotEmpty) {
-      widget.state.notify(
-        .warning,
-        'Usage access was already answered for ${kept.join(', ')} and stays '
-        'as it was. Settings › Providers changes it.',
-      );
-    }
-    if (failure case final failure?) {
-      widget.state.notify(.error, 'Could not save usage access: $failure');
-    }
-    if (mounted) setState(() => _saving = false);
+    await waitFor(() async {
+      final kept = <String>[];
+      Object? failure;
+      await Future.wait([
+        for (final prompt in widget.prompts)
+          () async {
+            try {
+              final stored = await widget.state
+                  .liveHost(prompt.host, prompt.environment)
+                  .answerUsageAccess(
+                    prompt.instance,
+                    allowed: allow && _chosen(prompt),
+                  );
+              saved.add(prompt);
+              if (!stored) kept.add(prompt.name);
+            } on Object catch (error) {
+              failure ??= error;
+            }
+          }(),
+      ]);
+      if (kept.isNotEmpty) {
+        widget.state.notify(
+          .warning,
+          'Usage access was already answered for ${kept.join(', ')} and stays '
+          'as it was. Settings › Providers changes it.',
+        );
+      }
+      if (failure case final failure?) {
+        widget.state.notify(.error, 'Could not save usage access: $failure');
+      }
+    });
     if (saved.isNotEmpty) widget.onSaved(saved);
   }
 
@@ -183,7 +181,7 @@ class _UsageAccessChoicesState() extends State<_UsageAccessChoices> {
             note: reads,
             on: _chosen(prompt),
             markOnly: true,
-            onChanged: _saving
+            onChanged: waiting
                 ? null
                 : (on) => setState(
                     () => on
@@ -199,7 +197,7 @@ class _UsageAccessChoicesState() extends State<_UsageAccessChoices> {
   @override
   Widget build(BuildContext context) {
     final none = !widget.prompts.any(_chosen);
-    final blocked = _saving
+    final blocked = waiting
         ? 'Saving…'
         : none
         ? 'Pick at least one agent'
@@ -218,8 +216,8 @@ class _UsageAccessChoicesState() extends State<_UsageAccessChoices> {
       SecondaryButton(
         label: "Don't allow",
         focusable: true,
-        onPressed: _saving ? null : () => unawaited(_answer(allow: false)),
-        disabledReason: _saving ? 'Saving…' : null,
+        onPressed: waiting ? null : () => unawaited(_answer(allow: false)),
+        disabledReason: waiting ? 'Saving…' : null,
       ),
     ]);
   }

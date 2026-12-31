@@ -5,9 +5,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../choice_rows.dart';
 import '../controls.dart';
-import '../text.dart';
 import '../format.dart';
+import '../menu.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -82,6 +84,34 @@ class const PreviewBar({super.key, required final Widget child})
     decoration: ruledBox(context.ws),
     child: child,
   );
+}
+
+class const PreviewChoice({
+  super.key,
+  required final String kind,
+  required final List<String> names,
+  required final int at,
+  required final ValueChanged<int> onShow,
+  final String? shown,
+  final IconData? icon,
+  final double width = 280,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final name = shown ?? names[at];
+    return MenuButton<int>(
+      width: width,
+      fromChecked: true,
+      entries: (choose) => choiceRows(names.indexed, at, choose),
+      onSelected: onShow,
+      trigger: (open) => SecondaryButton(
+        label: name,
+        icon: icon,
+        semanticsLabel: '$kind: $name',
+        onPressed: open,
+      ),
+    );
+  }
 }
 
 class const PreviewSteps(

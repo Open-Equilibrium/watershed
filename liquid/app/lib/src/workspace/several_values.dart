@@ -9,6 +9,7 @@ import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../ticked.dart';
 import 'cell_values.dart';
 import 'link_cells.dart';
 import 'table_cells.dart';
@@ -235,23 +236,11 @@ class _OneValueDialogState() extends State<OneValueDialog> with OwnsText {
           spacing: WsMetrics.space3,
           children: [
             Expanded(
-              child: MergeSemantics(
-                child: InkWell(
-                  key: const Key('keep others'),
-                  onTap: () => setState(() => _keeps = !_keeps),
-                  child: Row(
-                    spacing: WsMetrics.space2,
-                    children: [
-                      CellCheckbox(checked: _keeps),
-                      Flexible(
-                        child: Text(
-                          'Keep the other $held in a text field',
-                          style: compactStyle(ws.text),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              child: Ticked(
+                key: const Key('keep others'),
+                on: _keeps,
+                onChanged: (on) => setState(() => _keeps = on),
+                label: 'Keep the other $held in a text field',
               ),
             ),
             if (_keeps)

@@ -3,9 +3,10 @@ import '../settings_file.dart';
 class GitHosts([Set<String> value = const {}, SettingsFile? file])
     extends SavedSettings<Set<String>> {
   this
-    : super(
+    : super.inFile(
         value,
-        file == null ? null : (hosts) => file.save({'hosts': hosts.toList()}),
+        file,
+        (hosts) => {'hosts': hosts.toList()},
         'the agent hosts with Git projects',
       );
 

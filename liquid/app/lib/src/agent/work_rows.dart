@@ -15,6 +15,7 @@ import '../workspace/markdown_view.dart';
 import '../workspace/section/section_paragraph.dart' show markedStyle;
 import 'command_output.dart';
 import 'work_wording.dart';
+import '../owns.dart';
 
 const workRowHeight = 28.0;
 
@@ -164,12 +165,12 @@ class const WorkGroup({
   State<WorkGroup> createState() => _WorkGroupState();
 }
 
-class _WorkGroupState() extends State<WorkGroup> {
+class _WorkGroupState() extends State<WorkGroup> with Owns {
   static const _areaHeight = 288.0;
 
   var _open = false;
 
-  final _area = ScrollController();
+  late final _area = own(ScrollController());
 
   @override
   void didUpdateWidget(WorkGroup old) {
@@ -180,12 +181,6 @@ class _WorkGroupState() extends State<WorkGroup> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_area.hasClients) _area.jumpTo(_area.position.maxScrollExtent);
     });
-  }
-
-  @override
-  void dispose() {
-    _area.dispose();
-    super.dispose();
   }
 
   void _toggle() => setState(() => _open = !_open);

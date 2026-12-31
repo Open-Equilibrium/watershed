@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../choice_rows.dart';
 import '../comment_field.dart';
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
@@ -19,6 +19,7 @@ import '../workspace/markdown_view.dart';
 import 'failures.dart';
 import 'git_list.dart';
 import 'reactions.dart';
+import '../waits.dart';
 import 'remote_comment.dart';
 
 final _drafts = <String, ({String body, String audience})>{};
@@ -58,16 +59,15 @@ class const IssueDetailView({
   State<IssueDetailView> createState() => _IssueDetailViewState();
 }
 
-class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
-  final _comment = TextEditingController();
-  final _title = TextEditingController();
-  final _body = TextEditingController();
+class _IssueDetailViewState() extends State<IssueDetailView> with Waits, Owns {
+  late final _comment = own(TextEditingController());
+  late final _title = own(TextEditingController());
+  late final _body = own(TextEditingController());
   final _older = <IssueComment>[];
   String? _cursor;
   var _editingTitle = false;
   var _editingBody = false;
   var _busy = false;
-  var _loadingOlder = false;
   Future<BridgeIssueCandidates?>? _choices;
 
   BridgeIssueDetail get _detail => widget.detail;
@@ -148,14 +148,6 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
       ..addAll(kept.values);
   }
 
-  @override
-  void dispose() {
-    _comment.dispose();
-    _title.dispose();
-    _body.dispose();
-    super.dispose();
-  }
-
   Future<void> _queue = Future.value();
   var _writes = 0;
 
@@ -173,18 +165,18 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
 
   Future<void> _loadOlder() async {
     final cursor = _cursor;
-    if (cursor == null || _loadingOlder) return;
-    setState(() => _loadingOlder = true);
-    await widget.state.reported('Older comments could not be read', () async {
-      final page = await _git.issueComments(_reference, cursor);
-      if (mounted) {
-        setState(() {
-          _older.addAll(page.comments);
-          _cursor = page.more;
-        });
-      }
-    });
-    if (mounted) setState(() => _loadingOlder = false);
+    if (cursor == null) return;
+    await waitFor(
+      () => widget.state.reported('Older comments could not be read', () async {
+        final page = await _git.issueComments(_reference, cursor);
+        if (mounted) {
+          setState(() {
+            _older.addAll(page.comments);
+            _cursor = page.more;
+          });
+        }
+      }),
+    );
   }
 
   bool _send(String _) {
@@ -476,7 +468,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
           Align(
             alignment: .centerLeft,
             child: GhostButton(
-              label: _loadingOlder ? 'Loading…' : 'Load older comments',
+              label: waiting ? 'Loading…' : 'Load older comments',
               onPressed: () => unawaited(_loadOlder()),
             ),
           ),

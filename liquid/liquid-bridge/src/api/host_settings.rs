@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 use meta_harness_core::{
-    BranchNamingMode, DefaultMergeMethod, KeepWhen, SnoozeDay, WorktreeSubmodules, WritingMode,
-    default_snooze_presets,
+    BranchNamingMode, DefaultMergeMethod, HostSettings, KeepWhen, SnoozeDay, WorktreeSubmodules,
+    WritingMode,
 };
 
 use crate::mirror::Mirror;
@@ -139,6 +139,6 @@ pub fn patched_host_settings(
 }
 
 #[frb(sync)]
-pub fn snooze_defaults() -> Vec<BridgeSnoozePreset> {
-    default_snooze_presets().mirror()
+pub fn default_host_settings() -> BridgeHostSettings {
+    HostSettings::t3_defaults().mirror()
 }

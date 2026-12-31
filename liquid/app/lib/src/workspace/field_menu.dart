@@ -4,15 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../confirm.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../owns.dart';
 import '../rust/api/database.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_review.dart';
-import 'confirm_danger.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
@@ -53,32 +54,26 @@ class const FieldMenu({
   State<FieldMenu> createState() => _FieldMenuState();
 }
 
-class _FieldMenuState() extends State<FieldMenu> {
-  late final _focus = FocusNode(debugLabel: 'Field menu', onKeyEvent: _key);
+class _FieldMenuState() extends State<FieldMenu> with Owns {
+  late final _focus = own(
+    FocusNode(debugLabel: 'Field menu', onKeyEvent: _key),
+  );
 
   var _deleting = false;
   late _Open? _open = widget.kinds ? .kind : null;
   var _numbering = false;
   String? _editing;
-  final _optionName = TextEditingController();
+  late final _optionName = own(TextEditingController());
 
   @override
   void initState() {
     super.initState();
-    widget.name.addListener(_typed);
+    listen(widget.name, _typed);
     afterBuild(_focus.requestFocus);
   }
 
   void _typed() {
     if (_deleting) setState(() => _deleting = false);
-  }
-
-  @override
-  void dispose() {
-    widget.name.removeListener(_typed);
-    _optionName.dispose();
-    _focus.dispose();
-    super.dispose();
   }
 
   void _toggle(_Open section) =>
@@ -93,7 +88,7 @@ class _FieldMenuState() extends State<FieldMenu> {
   MenuRow _optionRow(BuildContext context, BridgeOption option) {
     final ws = context.ws;
     final field = widget.field.id;
-    return MenuRow.custom(
+    return .custom(
       key: Key('option ${option.id}'),
       checked: _editing == option.id,
       leading: Container(

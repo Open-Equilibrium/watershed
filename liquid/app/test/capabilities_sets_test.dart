@@ -142,7 +142,7 @@ void main() {
 
     await tap(tester, inSidebar('budget-check'));
     await _more(tester, 'Delete skill…');
-    expectOne(find.text('The sets Hiring and Everyday lose it.'));
+    expectOne(find.textContaining('The sets Hiring and Everyday lose it.'));
     await key(tester, .escape);
 
     await tap(tester, find.byTooltip('New capability set…'));

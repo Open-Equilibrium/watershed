@@ -2,8 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
-import '../owned_subtree.dart';
+import '../confirm.dart';
 import '../terminal/thread_terminal.dart' show terminalLabel;
 import 'panel_tabs.dart';
 import 'right_panels.dart';
@@ -57,24 +56,18 @@ void _confirm(
   final names = [for (final id in ids) '"${terminalLabel(id)}"'];
   final one = ids.length == 1;
   unawaited(
-    showOwnedDialog<void>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: one
-            ? 'Close terminal ${names.single}?'
-            : 'Close ${ids.length} terminals?',
-        action: one ? 'Close terminal' : 'Close terminals',
-        onConfirm: close,
-        children: [
-          Text(
-            one
-                ? 'This stops the running process and clears its history.'
-                : 'This stops their running processes and clears their '
-                      'histories: ${names.join(', ')}.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
-    ),
+    confirmDanger(
+      context,
+      title: one
+          ? 'Close terminal ${names.single}?'
+          : 'Close ${ids.length} terminals?',
+      action: one ? 'Close terminal' : 'Close terminals',
+      text: one
+          ? 'This stops the running process and clears its history.'
+          : 'This stops their running processes and clears their '
+                'histories: ${names.join(', ')}.',
+    ).then((confirmed) {
+      if (confirmed) close();
+    }),
   );
 }

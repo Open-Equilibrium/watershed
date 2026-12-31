@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import '../theme/tokens.g.dart';
 import '../workspace/inline_math.dart' show hiddenSize;
 import 'citation_comment.dart';
 import 'secured_key.dart';
+import '../owns.dart';
 
 class CitationText extends TextEditingController {
   CitationText({super.text, required this.onOpen});
@@ -110,7 +112,7 @@ class CitationText extends TextEditingController {
   ) => CitationChip(
     citation,
     onOpen: () => onOpen(citation),
-    onEdit: (context) => _editComment(context, citation),
+    onEdit: (context) => unawaited(_editComment(context, citation)),
     onBack: (context) => _placeCaret(_fieldOf(context), end(context)),
   );
 }
@@ -134,14 +136,8 @@ class const CitationChip(
   State<CitationChip> createState() => _CitationChipState();
 }
 
-class _CitationChipState() extends State<CitationChip> {
-  final _pencil = FocusNode();
-
-  @override
-  void dispose() {
-    _pencil.dispose();
-    super.dispose();
-  }
+class _CitationChipState() extends State<CitationChip> with Owns {
+  late final _pencil = own(FocusNode());
 
   @override
   Widget build(BuildContext context) {
@@ -241,31 +237,33 @@ bool focusCitationPencil(BuildContext field, String source) {
   return found;
 }
 
-void _editComment(BuildContext context, AssistantCitation citation) {
+Future<void> _editComment(
+  BuildContext context,
+  AssistantCitation citation,
+) async {
   final field = _fieldOf(context);
   if (field == null) return;
-  askCitationComment(context, citation.comment, (comment) {
-    if (!field.state.mounted) return;
-    final controller = field.draft();
-    final link = assistantCitationLink(citation);
-    final cited = assistantCitationsIn(controller.text)
-        .where((cite) => assistantCitationLink(cite.citation) == link)
-        .firstOrNull;
-    if (cited == null) return;
-    final next = comment.trim();
-    final edited = assistantCitationLink(
-      citation.withComment(next.isEmpty ? null : next),
-    );
-    final caret = cited.start + edited.length;
-    writeText(
-      controller,
-      TextEditingValue(
-        text: controller.text.replaceRange(cited.start, cited.end, edited),
-        selection: .collapsed(offset: caret),
-      ),
-    );
-    _placeCaret(field, caret);
-  });
+  final comment = await askCitationComment(context, citation.comment);
+  if (comment == null || !field.state.mounted) return;
+  final controller = field.draft();
+  final link = assistantCitationLink(citation);
+  final cited = assistantCitationsIn(controller.text)
+      .where((cite) => assistantCitationLink(cite.citation) == link)
+      .firstOrNull;
+  if (cited == null) return;
+  final next = comment.trim();
+  final edited = assistantCitationLink(
+    citation.withComment(next.isEmpty ? null : next),
+  );
+  final caret = cited.start + edited.length;
+  writeText(
+    controller,
+    TextEditingValue(
+      text: controller.text.replaceRange(cited.start, cited.end, edited),
+      selection: .collapsed(offset: caret),
+    ),
+  );
+  _placeCaret(field, caret);
 }
 
 typedef _Field = ({

@@ -14,6 +14,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'repository_add_model.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 const _noCheckout = 'No checkout here · Clone';
 
@@ -48,10 +49,10 @@ class const RepositoryAddDialog({
   State<RepositoryAddDialog> createState() => _RepositoryAddDialogState();
 }
 
-class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
-  final _search = FocusNode(debugLabel: 'Repository search');
+class _RepositoryAddDialogState() extends State<RepositoryAddDialog> with Owns {
+  late final _search = own(FocusNode(debugLabel: 'Repository search'));
   final _rows = <String, FocusNode>{};
-  final _folder = TextEditingController();
+  late final _folder = own(TextEditingController());
   final _order = <String>[];
   var _changingFolder = false;
   var _closed = false;
@@ -61,19 +62,8 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
   @override
   void initState() {
     super.initState();
-    _model.addListener(_closeWhenDone);
+    listen(_model, _closeWhenDone);
     afterBuild(_search.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _model.removeListener(_closeWhenDone);
-    _search.dispose();
-    for (final node in _rows.values) {
-      node.dispose();
-    }
-    _folder.dispose();
-    super.dispose();
   }
 
   bool _isDown(KeyEvent event) =>
@@ -92,7 +82,7 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
   }
 
   FocusNode _nodeFor(String key) =>
-      _rows.putIfAbsent(key, () => FocusNode(debugLabel: key));
+      _rows.putIfAbsent(key, () => own(FocusNode(debugLabel: key)));
 
   void _move(String key, int step) {
     final at = _order.indexOf(key) + step;

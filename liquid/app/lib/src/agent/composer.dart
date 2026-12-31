@@ -10,7 +10,7 @@ import '../editing/line_field.dart';
 import '../spelling/spelling.dart';
 import '../editing/line_list.dart';
 import '../format.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../pasted_keys/pasted_keys.dart';
 import '../rust/api/events.dart';
@@ -73,7 +73,7 @@ class const Composer({
   State<Composer> createState() => _ComposerState();
 }
 
-class _ComposerState() extends State<Composer> with Listening {
+class _ComposerState() extends State<Composer> with Owns {
   late final ThreadSession _thread;
   ({ThreadSession thread, int turn})? _edited;
 
@@ -91,16 +91,18 @@ class _ComposerState() extends State<Composer> with Listening {
   FocusNode? _ownFocus;
   var _submitting = 0;
   final _menus = ComposerMenus();
-  late final _usage = UsageLimitsPanel(widget.state);
-  late final _next = NextSend(widget.state);
-  late final _mentions = MentionOffers(
-    widget.state,
-    onModel: () => _menus.model.currentState?.show(),
-    usage: _usage,
-    next: _next,
-    plainDraft: () => _plainDraft,
+  late final _usage = own(UsageLimitsPanel(widget.state));
+  late final _next = own(NextSend(widget.state));
+  late final _mentions = own(
+    MentionOffers(
+      widget.state,
+      onModel: () => _menus.model.currentState?.show(),
+      usage: _usage,
+      next: _next,
+      plainDraft: () => _plainDraft,
+    ),
   );
-  late final _stash = ComposerStash(widget.state, write: _mentions.write);
+  late final _stash = own(ComposerStash(widget.state, write: _mentions.write));
   late final _intake = ComposerIntake(
     widget.state,
     focus: widget.focusNode,
@@ -242,12 +244,7 @@ class _ComposerState() extends State<Composer> with Listening {
       widget.focusNode?.onKeyEvent = null;
     }
     HardwareKeyboard.instance.removeHandler(_intake.watchPaste);
-    _mentions.dispose();
-    _stash.dispose();
     super.dispose();
-    _usage.dispose();
-    _next.dispose();
-    _ownFocus?.dispose();
   }
 
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
@@ -691,7 +688,7 @@ class _ComposerState() extends State<Composer> with Listening {
         child: RichField(
           key: _richField,
           controller: widget.controller,
-          focusNode: widget.focusNode ?? (_ownFocus ??= FocusNode()),
+          focusNode: widget.focusNode ?? (_ownFocus ??= own(FocusNode())),
           keys: _pastedKeys,
           history: widget.state.composerDrafts.history,
           chip: _chip,

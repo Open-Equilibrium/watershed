@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../format.dart';
-import '../listening.dart';
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart' as core;
 import '../session/backend.dart';
@@ -34,6 +33,7 @@ import 'pull_request_stack.dart';
 import 'pull_request_summary.dart';
 import 'pull_request_timeline.dart';
 import 'session_menus.dart';
+import '../owns.dart';
 
 class const PullRequestTab({
   super.key,
@@ -101,7 +101,7 @@ class const PullRequestView({
   State<PullRequestView> createState() => _PullRequestViewState();
 }
 
-class _PullRequestViewState() extends State<PullRequestView> with Listening {
+class _PullRequestViewState() extends State<PullRequestView> with Owns {
   var _tab = _PullRequestTab.code;
   String? _reveal;
   late Future<_ReadFiles> _whole = _readFiles();
@@ -111,10 +111,10 @@ class _PullRequestViewState() extends State<PullRequestView> with Listening {
   var _threadReads = 0;
   late Future<core.PullRequestActivity> _reading;
   core.PullRequestActivity? _activity;
-  final _text = TextEditingController();
-  final _title = PullRequestEdit();
-  final _description = PullRequestEdit();
-  final _composer = FocusNode(debugLabel: 'Pull request composer');
+  late final _text = own(TextEditingController());
+  late final _title = own(PullRequestEdit());
+  late final _description = own(PullRequestEdit());
+  late final _composer = own(FocusNode(debugLabel: 'Pull request composer'));
   Timer? _follow;
   BridgePullRequestDetail? _newer;
   String? _shownHead;
@@ -137,7 +137,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Listening {
       (environment: widget.environment, url: widget.pr.url);
 
   DiffSettingsController get _diffSettings =>
-      widget.diffSettings ?? (_ownSettings ??= DiffSettingsController());
+      widget.diffSettings ?? (_ownSettings ??= own(DiffSettingsController()));
 
   @override
   void initState() {
@@ -201,11 +201,6 @@ class _PullRequestViewState() extends State<PullRequestView> with Listening {
   void dispose() {
     _guidePoll?.cancel();
     _follow?.cancel();
-    _text.dispose();
-    _title.dispose();
-    _description.dispose();
-    _composer.dispose();
-    _ownSettings?.dispose();
     super.dispose();
   }
 

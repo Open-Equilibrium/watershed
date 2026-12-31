@@ -70,9 +70,8 @@ extension _TableBlockNewField on _TableBlockState {
   }
 
   Future<void> _typeFound(BridgeRow row, BridgeField field, String text) async {
-    final database = _database;
-    if (database == null) return;
-    final data = _data(database, _cells.numbers, _cells.days).of(row);
+    final data = _dataOf(row);
+    if (data == null) return;
     final typed = await data.typeFound(row.id, field.id, text);
     if (!mounted || !typed.first && typed.turned == null) return;
     _update(

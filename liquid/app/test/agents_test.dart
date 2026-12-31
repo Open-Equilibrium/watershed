@@ -68,7 +68,8 @@ BridgeAutomation _routineOf(String createdAt) => BridgeAutomation(
 final _routine = _routineOf(_born);
 
 final _row = find.byKey(const Key('agent-agent-news-bot'));
-final _agentText = find.byKey(const Key('agent-text'));
+final _name = find.byKey(const Key('Name field'));
+final _instructions = find.byKey(const Key('Instructions field'));
 
 void main() {
   setUp(readPlainMarkdown);
@@ -268,7 +269,7 @@ void main() {
           'agent update agent-news-bot $change model=null permissions=null';
       var chat = await show(tester);
       await tap(tester, find.text('Rename'));
-      await tester.enterText(_agentText, 'morning-news');
+      await tester.enterText(_name, 'morning-news');
       await tap(tester, find.text('Rename').last);
       expect(chat.host.calls, contains(update('rename=morning-news')));
       await tap(tester, find.byKey(const Key('agent icon')));
@@ -278,7 +279,11 @@ void main() {
       chat = await show(tester);
       await rightClick(tester, _row);
       await tap(tester, find.text('Rename…'));
-      await tester.enterText(_agentText, ' Avalon  ');
+      await tester.enterText(_name, ' ');
+      await tap(tester, find.text('Rename').last);
+      expectOne(_name);
+      await tester.enterText(_name, ' Avalon  ');
+      await tester.pump();
       await tap(tester, find.text('Rename').last);
       expect(chat.host.calls, contains(update('rename=Avalon')));
       await rightClick(tester, _row);
@@ -302,11 +307,11 @@ void main() {
     final chat = await show(tester);
     await tap(tester, find.text('Instructions'));
     expect(
-      tester.widget<TextField>(_agentText).controller!.text,
+      tester.widget<TextField>(_instructions).controller!.text,
       contains('Read the feeds.'),
     );
     const changed = '# news-bot\n\nSummarize the feeds.\n';
-    await tester.enterText(_agentText, changed);
+    await tester.enterText(_instructions, changed);
     await tap(tester, find.text('Save'));
     expect(chat.host.instructionsText, changed);
 

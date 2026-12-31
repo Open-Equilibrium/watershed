@@ -164,24 +164,23 @@ void main() {
       ],
     );
     final search = find.byKey(const Key('move project search'));
-    await bench.choose('Fix login', ['Move to project…', 'api']);
+    await bench.choose('Fix login', ['Move to project…']);
     expectNone(find.text('2026-12-13 1030'));
     expectText(
       'The conversation stays with the thread. Files stay in their current '
       'folder.',
     );
+    await tester.enterText(search, 'zz');
+    await tester.pumpAndSettle();
+    expectOne(find.text('No results'));
     await tester.enterText(search, 'web');
     await tester.pump();
     await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expect(bench.host.calls, isEmpty);
-
     await tester.enterText(search, 'zz');
     await tester.pumpAndSettle();
-    expectOne(find.text('No matching projects.'));
-    await tester.enterText(search, 'we');
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('web'));
+    expect(bench.host.calls, isEmpty);
+    expectOne(find.text('web'));
+    expectNone(find.text('api'));
     await tap(tester, find.text('Move thread'));
     expect(bench.host.calls, ['move one /work/web']);
     await expectLater(

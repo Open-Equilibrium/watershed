@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../owns.dart';
 
 const closeConfirmWindow = Duration(seconds: 3);
 
@@ -65,16 +66,10 @@ class const ActionButton({
   State<ActionButton> createState() => _ActionButtonState();
 }
 
-class _ActionButtonState() extends State<ActionButton> {
+class _ActionButtonState() extends State<ActionButton> with Owns {
   static const _action = 'action';
-  final _armed = ArmedAction();
+  late final _armed = own(ArmedAction());
   bool _busy = false;
-
-  @override
-  void dispose() {
-    _armed.dispose();
-    super.dispose();
-  }
 
   Future<void> _run(String? head) async {
     _armed.release();

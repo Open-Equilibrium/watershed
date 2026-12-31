@@ -93,19 +93,6 @@ extension _TableBlockEdits on _TableBlockState {
     await _table.linkHere(row, _liveFilters);
   }
 
-  Future<String> _addOption(
-    BridgeRow row,
-    BridgeField field,
-    String name,
-    int color,
-  ) async {
-    final table = TableWriter(widget.views, row.table ?? _block);
-    final added = await table.write(
-      table.change(.addOption, field: field.id, text: name, color: color),
-    );
-    return added.option!;
-  }
-
   Future<void> _addRow() async {
     if (_overTables) return _update(() => _entering = true);
     _rowsWriting++;

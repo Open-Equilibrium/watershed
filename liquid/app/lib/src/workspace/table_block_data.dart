@@ -80,16 +80,10 @@ extension _TableBlockData on _TableBlockState {
   Future<BridgeApplied> _addFieldWrite(String text, FieldKind kind) => _table
       .write(_table.change(.addField, text: text, fieldKind: kind, last: true));
 
-  Future<void> _setCell(
-    BridgeRow row,
-    BridgeField field,
-    BridgeCell cell,
-  ) async {
-    if (_database case final database?) {
-      final data = _data(database, _cells.numbers, _cells.days).of(row);
-      await data.setCell(row.id, field.id, cell);
-    }
-  }
+  TableData? _dataOf(BridgeRow row) => switch (_database) {
+    final database? => _data(database, _cells.numbers, _cells.days).of(row),
+    null => null,
+  };
 
   void _report(Object error) {
     if (mounted) _state.readFailed(error);

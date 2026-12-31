@@ -202,7 +202,7 @@ extension _TableBlockJoined on _TableBlockState {
         data: data,
         offered: offered,
         filters: filters,
-        widths: (widths.first, _width(.select)),
+        widths: (widths.first, FieldKind.select.rules.width),
         onClose: () => _update(() => _entering = false),
         onAdded: () {
           if (!mounted) return;

@@ -79,7 +79,7 @@ pub enum SnoozeDay {
     Sunday,
 }
 
-pub fn default_snooze_presets() -> Vec<SnoozePreset> {
+fn default_snooze_presets() -> Vec<SnoozePreset> {
     vec![
         SnoozePreset::After { minutes: 60 },
         SnoozePreset::After { minutes: 180 },
@@ -250,6 +250,13 @@ settings! {
 }
 
 impl HostSettings {
+    pub fn t3_defaults() -> Self {
+        Self::from_t3(&json!({
+            "sidebarAutoSettleAfterDays": 7,
+            "promptSuggestionsEnabled": true,
+        }))
+    }
+
     pub fn from_t3(settings: &Value) -> Self {
         let mode = &settings["worktreeCleanup"]["mode"];
         let mut applied = settings.as_object().cloned().unwrap_or_default();

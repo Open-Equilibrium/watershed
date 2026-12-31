@@ -421,7 +421,8 @@ void main() {
         find.byKey(const Key('action-command')),
         'npm test',
       );
-      await tapShown(tester, find.text('Save action'));
+      expectOne(find.text('Cancel'));
+      await key(tester, .enter);
       final action = project.projectSettingsOf(acmeRoot).actions.single;
       expect((action.name, action.command), ('Unit tests', 'npm test'));
     });

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../reveal_file.dart';
 import '../rust/api/replica.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'confirm_danger.dart';
 
 class const UnopenedWorkspace({
   super.key,
@@ -160,7 +160,7 @@ class const UnopenedWorkspace({
       context,
       title: 'Delete the Workspace “$name”?',
       action: 'Delete Workspace',
-      irreversible: true,
+      cancelFirst: true,
       text:
           'Its files on this device are deleted, and so is its key in the '
           '$keyStoreName, unless another Workspace may still need the key. '

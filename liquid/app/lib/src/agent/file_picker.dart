@@ -1,134 +1,48 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
-import '../rust/third_party/meta_harness_core.dart';
+import '../search_menu.dart';
 import '../session/backend.dart';
-import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
-import 'project_search.dart' show SearchPanel;
 
-const _limit = 50;
+const _page = 50;
 
 class const FilePicker({
   super.key,
   required final GitBackend git,
   required final ValueChanged<String> onOpen,
   required final VoidCallback onClose,
-}) extends StatefulWidget {
-  @override
-  State<FilePicker> createState() => _FilePickerState();
-}
-
-class _FilePickerState() extends State<FilePicker> with OwnsText {
-  @override
-  final input = TextEditingController();
-  List<FileEntry> _found = const [];
-  bool _searching = true;
-  int _chosen = 0;
-  int _request = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_search(''));
+}) extends StatelessWidget {
+  Future<Found> _read(String typed, int limit) async {
+    final found = await git.searchEntries(typed.trim(), limit);
+    return Found([
+      for (final entry in found)
+        if (!entry.directory) _row(entry.path),
+    ], more: found.length < limit ? null : () => _read(typed, limit + _page));
   }
 
-  Future<void> _search(String query) async {
-    final request = ++_request;
-    setState(() => _searching = true);
-    final List<FileEntry> found;
-    try {
-      found = await widget.git.searchEntries(query.trim(), _limit);
-    } on Object {
-      if (mounted && request == _request) {
-        setState(() {
-          _found = const [];
-          _searching = false;
-        });
-      }
-      return;
-    }
-    if (!mounted || request != _request) return;
-    setState(() {
-      _found = [
-        for (final entry in found)
-          if (!entry.directory) entry,
-      ];
-      _searching = false;
-      _chosen = 0;
-    });
-  }
-
-  Picker get _choices => Picker(
-    count: _found.length,
-    chosen: _chosen,
-    onChoose: (index) => setState(() => _chosen = index),
-    onTake: (index) => widget.onOpen(_found[index].path),
-    field: input,
-    onEscape: widget.onClose,
-  );
-
-  String _message() {
-    if (_searching) return 'Searching workspace files…';
-    return input.text.trim().isEmpty ? 'No files found.' : 'No matching files.';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return SearchPanel(
-      panelKey: const Key('file picker panel'),
-      fieldKey: const Key('file picker'),
-      hint: 'Search files…',
-      width: 560,
-      choices: () => _choices,
-      onChanged: _search,
-      onClose: widget.onClose,
-      children: [
-        if (_found.isEmpty)
-          Padding(
-            padding: const .all(WsMetrics.space4),
-            child: Text(
-              _message(),
-              textAlign: .center,
-              style: TextStyle(color: ws.textMuted),
-            ),
-          )
-        else
-          Flexible(
-            child: _choices.menu((index, take) {
-              final path = _found[index].path;
-              final slash = path.lastIndexOf('/');
-              return .custom(
-                leading: Icon(
-                  LucideIcons.file,
-                  size: WsMetrics.iconMd,
-                  color: ws.textMuted,
-                ),
-                child: Text(
-                  path.substring(slash + 1),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                ),
-                trailing: slash < 0
-                    ? null
-                    : Flexible(
-                        child: Text(
-                          path.substring(0, slash),
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: smallStyle(ws.textFaint),
-                        ),
-                      ),
-                onTap: take,
-              );
-            }, framed: false),
-          ),
-      ],
+  MenuRow _row(String path) {
+    final slash = path.lastIndexOf('/');
+    return MenuRow(
+      icon: LucideIcons.file,
+      label: path.substring(slash + 1),
+      detail: slash < 0 ? null : path.substring(0, slash),
+      onTap: () => onOpen(path),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => SearchPalette(
+    key: const Key('file picker panel'),
+    width: 560,
+    menu: SearchMenu(
+      searchKey: const Key('file picker'),
+      hint: 'Search files…',
+      empty: 'No files yet',
+      failed: (_) => 'The files could not be searched.',
+      roomy: true,
+      onClose: onClose,
+      find: (typed) => .later(() => _read(typed, _page)),
+    ),
+  );
 }

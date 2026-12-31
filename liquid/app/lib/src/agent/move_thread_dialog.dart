@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
-import '../owned_subtree.dart';
+import '../dialog_form.dart';
+import '../menu.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../search_menu.dart';
 import '../session/session_state.dart';
-import '../text.dart' show OwnsText;
+import '../session/thread_search.dart' show holdsWords, searchWords;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 
 const _noProject = '';
 
@@ -32,147 +32,76 @@ Future<void> moveThreadToProject(
           return const <HostProject>[];
         },
       );
-  final target = await showOwnedDialog<String>(
-    context: context,
-    builder: (context) => _MoveThreadDialog(
-      current: listed.thread.worktree ?? listed.root,
-      inProject: !state.isNoProject(listed),
-      projects: projects,
+  List<HostProject>? read;
+  String? picked;
+  Found find(FormDialogState form, String typed) {
+    final known = read;
+    if (known == null) {
+      return .later(() async {
+        read = await projects;
+        return find(form, typed);
+      });
+    }
+    MenuRow row(String value, String title, String? detail) => MenuRow(
+      icon: LucideIcons.folder,
+      label: title,
+      detail: detail,
+      checked: picked == value,
+      onTap: () {
+        picked = value;
+        form.changed();
+      },
+    );
+    final words = searchWords(typed);
+    return Found(
+      [
+        for (final project in known)
+          if (project.root == picked ||
+              holdsWords('${project.title} ${project.root}', words))
+            row(project.root, project.title, project.root),
+      ],
+      last: [
+        if (!state.isNoProject(listed)) row(_noProject, 'No project', null),
+      ],
+    );
+  }
+
+  final target = await askForm<String>(
+    context,
+    FormDialog(
+      title: 'Move thread to project',
+      action: 'Move thread',
+      missing: () => picked == null ? 'Choose a project first.' : null,
+      send: () async => picked!,
+      children: (context, form) {
+        final muted = compactStyle(context.ws.textMuted);
+        return [
+          Text(
+            'The conversation stays with the thread. Files stay in their '
+            'current folder.',
+            style: muted,
+          ),
+          Text('Current folder', style: muted),
+          Text(
+            listed.thread.worktree ?? listed.root,
+            style: monoStyle(context),
+          ),
+          Semantics(
+            label: 'Destination project',
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: SearchMenu(
+                searchKey: const Key('move project search'),
+                hint: 'Search projects',
+                empty: 'No other projects yet',
+                find: (typed) => find(form, typed),
+              ),
+            ),
+          ),
+        ];
+      },
     ),
   );
   if (target == null) return;
   await state.moveThread(listed, target == _noProject ? null : target);
-}
-
-class const _MoveThreadDialog({
-  required final String current,
-  required final bool inProject,
-  required final Future<List<HostProject>> projects,
-}) extends StatefulWidget {
-  @override
-  State<_MoveThreadDialog> createState() => _MoveThreadDialogState();
-}
-
-class _MoveThreadDialogState() extends State<_MoveThreadDialog> with OwnsText {
-  @override
-  final input = TextEditingController();
-  List<HostProject>? _projects;
-  String? _picked;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(
-      widget.projects.then((read) {
-        if (mounted) setState(() => _projects = read);
-      }),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final muted = compactStyle(ws.textMuted);
-    final needle = input.text.trim().toLowerCase();
-    final projects = _projects;
-    final shown = [
-      for (final project in projects ?? const <HostProject>[])
-        if (needle.isEmpty ||
-            project.title.toLowerCase().contains(needle) ||
-            project.root.toLowerCase().contains(needle))
-          project,
-    ];
-    Widget option(String value, String title, String? detail) {
-      final picked = _picked == value;
-      return Shortcuts(
-        shortcuts: activateKeys,
-        child: Material(
-          type: .transparency,
-          child: InkButton(
-            selected: picked,
-            onTap: () => setState(() => _picked = value),
-            borderRadius: .circular(WsMetrics.radius),
-            child: Container(
-              padding: const .symmetric(
-                horizontal: WsMetrics.space3,
-                vertical: WsMetrics.space2,
-              ),
-              decoration: roundedBox(picked ? ws.selected : null),
-              child: Row(
-                spacing: WsMetrics.space3,
-                children: [
-                  Icon(LucideIcons.folder, size: 16, color: ws.textMuted),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: .start,
-                      children: [
-                        Text(title, style: TextStyle(color: ws.text)),
-                        if (detail != null)
-                          OneLine(detail, smallStyle(ws.textFaint)),
-                      ],
-                    ),
-                  ),
-                  if (picked)
-                    Icon(LucideIcons.check, size: 16, color: ws.accent),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    final picked = _picked;
-    return ActionDialog(
-      title: 'Move thread to project',
-      actions: [
-        PrimaryButton(
-          label: 'Move thread',
-          disabledReason: 'Choose a project first.',
-          onPressed: picked == null
-              ? null
-              : () => Navigator.of(context).pop(picked),
-        ),
-      ],
-      children: [
-        Text(
-          'The conversation stays with the thread. Files stay in their '
-          'current folder.',
-          style: muted,
-        ),
-        Text('Current folder', style: muted),
-        Text(widget.current, style: monoStyle(context)),
-        TextField(
-          key: const Key('move project search'),
-          controller: input,
-          onChanged: (_) => setState(() => _picked = null),
-          decoration: const InputDecoration(
-            hintText: 'Search projects',
-            isDense: true,
-          ),
-        ),
-        Semantics(
-          label: 'Destination project',
-          child: Column(
-            crossAxisAlignment: .stretch,
-            children: [
-              if (projects == null)
-                Padding(
-                  padding: const .all(WsMetrics.space3),
-                  child: Text('Loading…', style: muted),
-                )
-              else if (shown.isEmpty && needle.isNotEmpty)
-                Padding(
-                  padding: const .all(WsMetrics.space3),
-                  child: Text('No matching projects.', style: muted),
-                ),
-              for (final project in shown)
-                option(project.root, project.title, project.root),
-              if (widget.inProject) option(_noProject, 'No project', null),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 }

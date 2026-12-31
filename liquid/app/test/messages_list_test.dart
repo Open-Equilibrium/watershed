@@ -180,7 +180,7 @@ void main() {
     expectTextWith('already exists');
     await tester.enterText(name, 'Tides');
     await tester.pump();
-    await pressDone(tester);
+    await key(tester, .enter);
     expect(pullRequestViews.chosen, 'Tides');
     expect(pullRequestViews.saved.last.name, 'Tides');
   });

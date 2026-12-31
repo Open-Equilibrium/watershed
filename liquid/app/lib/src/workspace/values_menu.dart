@@ -56,18 +56,11 @@ class _ValuesMenuState() extends State<ValuesMenu> {
   Future<void> _create(String name) async {
     final (data, row, field) = (widget.data, widget.row, widget.field);
     try {
-      final added = await data.write(
-        data.change(
-          .addOption,
-          field: field.id,
-          text: name,
-          color: nextColor(field),
-        ),
-      );
+      final option = await data.addOption(field, name);
       if (mounted) {
-        _set(data, row, added.option!, on: true);
+        _set(data, row, option, on: true);
       } else {
-        await data.changeValues(row.id, field.id, add: [added.option!]);
+        await data.changeValues(row.id, field.id, add: [option]);
       }
     } on Object {
       return;

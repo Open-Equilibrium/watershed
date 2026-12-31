@@ -9,6 +9,7 @@ import '../rust/api/section.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'cell_pickers.dart';
+import 'cell_values.dart' show dateInput;
 import 'lookup.dart';
 import 'page_icon.dart';
 import 'table_cells.dart' show daysLocale;
@@ -127,9 +128,8 @@ class WritingMentions(final WorkspaceState state, [super.text])
         ? ''
         : shownDays(locale).format(DateTime.parse(old.substring(5)));
     return showContextMenu<String>(context, position, (choose) {
-      void day(DateTime date) => choose('date:${storedDays.format(date)}');
-      void typed() {
-        if (parseDay(_calendar.text, locale) case final date?) day(date);
+      void enter(String? date) {
+        if (date != null) choose('date:$date');
       }
 
       return [
@@ -139,11 +139,11 @@ class WritingMentions(final WorkspaceState state, [super.text])
             child: DatePicker(
               text: _calendar,
               locale: locale,
-              onDay: day,
-              onEnter: typed,
-              onTab: (_) => typed(),
+              onPick: (date) => date == null ? choose('') : enter(date),
+              onEnter: (date, _) => enter(date),
+              onTab: (_) =>
+                  enter(dateInput(_calendar.text, locale)?.split('T').first),
               onClose: () => Navigator.pop(context),
-              onClear: () => choose(''),
             ),
           ),
         ),

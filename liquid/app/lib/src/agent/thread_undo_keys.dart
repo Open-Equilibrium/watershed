@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../editing/line_field.dart' show inTextField;
-import '../listening.dart';
+import '../owns.dart';
 import '../session/thread_undo.dart';
 import '../shortcuts/keymap.dart';
 import 'terminal_panel.dart';
@@ -24,7 +24,7 @@ class const ThreadUndoKeys({
 
 class const _UndoThreadIntent() extends Intent;
 
-class _ThreadUndoKeysState() extends State<ThreadUndoKeys> with Listening {
+class _ThreadUndoKeysState() extends State<ThreadUndoKeys> with Owns {
   Timer? _expiry;
 
   @override

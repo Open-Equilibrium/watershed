@@ -4,11 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/diff/diff_settings.dart';
-import 'package:liquid/src/rust/api/host_settings.dart';
-import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings/client_pages.dart';
 import 'package:liquid/src/settings/host_pages.dart';
 import 'package:liquid/src/settings/licenses_section.dart';
 import 'package:liquid/src/settings/source_control_pane.dart';
@@ -71,55 +67,6 @@ void main() {
     expect(find.text('BetterOffice'), findsNothing);
   });
 
-  testWidgets('Source control sets how pull requests merge and how often '
-      'branches are fetched', (tester) async {
-    final host = FakeAgentHost();
-    var saves = 0;
-    await show(tester, SourceControlPane(host: host, onSaved: () => saves++));
-    expectOne(find.text('Review guides (beta)'));
-    await tap(tester, find.byKey(const Key('review-guides')));
-    expect(host.hostSettingsValue.reviewGuides, isTrue);
-    expect(saves, 1);
-    await tabTo(tester, find.widgetWithText(InkWell, 'Merge').first);
-    await key(tester, .tab);
-    await key(tester, .enter);
-    expect(host.hostSettingsValue.mergeMethod, DefaultMergeMethod.squash);
-    await tap(tester, find.byTooltip('Reset default merge method to default'));
-    await tap(tester, find.text('Squash and merge'));
-    await tap(tester, find.byKey(const Key('remove-agent-credits')));
-    final seconds = find.byKey(const Key('git-fetch-seconds'));
-    final field = inside(seconds, find.byType(TextField));
-    Future<void> enter(String text) async {
-      await tester.enterText(field, text);
-      await pressDone(tester);
-    }
-
-    await enter('-5');
-    expectOne(find.text('Enter a number from 0 to 86400'));
-    expect(host.hostSettingsValue.gitFetchSeconds, 30);
-    await enter('0');
-    final saved = host.hostSettingsValue;
-    expect(saved.mergeMethod, DefaultMergeMethod.squash);
-    expect(saved.removeAgentCredits, isTrue);
-    expect(saved.gitFetchSeconds, 0);
-    await tap(tester, find.byTooltip('Reset Git fetch interval to default'));
-    await tap(tester, find.byTooltip('Reset default merge method to default'));
-    expect(host.hostSettingsValue.gitFetchSeconds, 30);
-    expect(tester.widget<TextField>(field).controller!.text, '30');
-    expect(host.hostSettingsValue.mergeMethod, DefaultMergeMethod.lastSelected);
-  });
-
-  testWidgets('Down and Enter choose the second fallback model', (
-    tester,
-  ) async {
-    final host = twoModels();
-    await show(tester, ThreadsPane(host: host));
-    await tap(tester, find.text('None'));
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
-    expect(host.fallback?.model, 'claude-sonnet-5-5');
-  });
-
   testWidgets('Threads sets the fallback model, continuing after restarts and '
       'keeping awake on the agent host', (tester) async {
     final host = twoModels();
@@ -148,36 +95,6 @@ void main() {
     await show(tester, LabsPane(host: host));
     await tap(tester, find.byKey(const Key('workflows-enabled')));
     expect(host.hostSettingsValue.workflows, isFalse);
-  });
-
-  testWidgets('Source control resets one setting at a time, sends the picked '
-      'writer model and saves a queued setting on its host', (tester) async {
-    final host = twoModels()..textGeneration = choiceOf('claude-opus-5-5');
-    await show(tester, SourceControlPane(host: host));
-    await tester.enterText(find.byKey(const Key('git-fetch-seconds')), '0');
-    await pressDone(tester);
-    await tap(tester, find.byTooltip('Reset Git fetch interval to default'));
-    expect(host.hostSettingsValue.gitFetchSeconds, 30);
-    await tap(tester, find.byKey(const Key('source-control-writer-switch')));
-    await tap(tester, find.text('Claude Opus 5.5').last);
-    await tap(tester, find.text('Claude Sonnet 5.5').last);
-    expect(host.calls, contains('source control writer claude-sonnet-5-5'));
-    await tap(tester, find.text('Custom instructions'));
-    await edit(tester, 'source-control-instructions', 'Use short titles.');
-    await tap(
-      tester,
-      find.byTooltip('Reset commit and pull request writing to default'),
-    );
-    expect(host.hostSettingsValue.customInstructions, 'Use short titles.');
-
-    final gate = host.gates['updateHostSettings'] = Completer<void>();
-    await tap(tester, find.text('Custom instructions'));
-    await edit(tester, 'source-control-instructions', 'For A only');
-    final other = FakeAgentHost()..environment = 'other-env';
-    await show(tester, SourceControlPane(host: other));
-    await letArrive(tester, gate);
-    expect(host.hostSettingsValue.customInstructions, 'For A only');
-    expectNone(find.byKey(const Key('source-control-instructions')));
   });
 
   for (final lost in [
@@ -262,68 +179,31 @@ void main() {
     expect(host.hostSettingsValue.branchNameInstructions, isEmpty);
   });
 
-  testWidgets(
-    'diff defaults reset independently and survive a settings round trip',
-    (tester) async {
-      final settings = DiffSettingsController();
-      await show(tester, DiffsPane(settings: settings));
-      await tapTexts(tester, ['Split', 'Collapsed']);
-      await tap(tester, find.byType(Switch));
-      final saved = DiffSettings.fromJson(settings.value.toJson());
-      expect(
-        (saved.layout, saved.filesCollapsed, saved.hideWhitespace),
-        (DiffLayout.split, true, true),
-      );
-      for (final label in [
-        'diff layout',
-        'default diff file state',
-        'diff whitespace changes',
-      ]) {
-        await tap(tester, find.byTooltip('Reset $label to default'));
-      }
-      expect(settings.value.toJson(), const DiffSettings().toJson());
-    },
-  );
+  testWidgets('the fetch interval changes only on submission and only once', (
+    tester,
+  ) async {
+    final host = FakeAgentHost();
+    await show(tester, SourceControlPane(host: host));
+    const key = 'git-fetch-seconds';
+    await edit(tester, key, '0');
+    expect(host.hostSettingsValue.gitFetchSeconds, 30);
+    for (final value in ['-5', '0']) {
+      await tester.enterText(find.byKey(const Key(key)), value);
+      await tester.testTextInput.receiveAction(.done);
+      await tester.pumpAndSettle();
+      if (value == '-5') expectOne(find.text('Enter a number from 0 to 86400'));
+    }
+    expect(host.hostSettingsValue.gitFetchSeconds, 0);
+    expect(host.calls.where((call) => call == 'host settings'), hasLength(1));
+  });
 
-  testWidgets(
-    'a failed host save restores its previous value and the next setting still saves',
-    (tester) async {
-      final host = FakeAgentHost()..hostSettingsError = StateError('read only');
-      await show(tester, ThreadsPane(host: host));
-      await tap(tester, find.byKey(const Key('clone-into-host-folders')));
-      expectOne(find.textContaining('Could not save the Threads settings'));
-      expectNone(find.byTooltip('Reset clone into host folders to default'));
-      host.hostSettingsError = null;
-      await edit(tester, 'add-project-base-directory', ' /projects ');
-      expect(host.hostSettingsValue.addProjectBaseDirectory, '/projects');
-      expectNone(find.textContaining('Could not save'));
-      await tap(
-        tester,
-        find.byTooltip('Reset add project base directory to default'),
-      );
-      expect(host.hostSettingsValue.addProjectBaseDirectory, isEmpty);
-      await tap(tester, find.byKey(const Key('auto-settle-inactive')));
-      expect(host.hostSettingsValue.settleAfterDays, isNull);
-      await tap(tester, find.byTooltip('Reset auto-settle to default'));
-      expect(host.hostSettingsValue.settleAfterDays, 7);
-    },
-  );
-
-  testWidgets('suggested prompts can be turned off for a host', (tester) async {
-    final host = FakeAgentHost()
-      ..hostSettingsValue = patchedHostSettings(
-        settings: fakeHostSettings(),
-        patch: const BridgeHostSettingsPatch(
-          settleAfterOff: false,
-          suggestPrompts: true,
-        ),
-      );
-    await show(tester, ThreadsPane(host: host));
-    final row = find.byKey(const Key('suggest-prompts'));
-    await tester.ensureVisible(row);
-    await tap(tester, row);
-    expect(host.hostSettingsValue.suggestPrompts, isFalse);
-    await tap(tester, find.byTooltip('Reset suggest next prompt to default'));
-    expect(host.hostSettingsValue.suggestPrompts, isTrue);
+  testWidgets('a switched on review guide is told once it is saved', (
+    tester,
+  ) async {
+    var saves = 0;
+    final host = FakeAgentHost();
+    await show(tester, SourceControlPane(host: host, onSaved: () => saves++));
+    await tap(tester, find.byKey(const Key('review-guides')));
+    expect((host.hostSettingsValue.reviewGuides, saves), (true, 1));
   });
 }

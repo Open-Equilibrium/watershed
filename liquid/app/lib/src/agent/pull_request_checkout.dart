@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../waits.dart';
 import 'checkout_pull_request.dart';
 import 'pull_request_prompts.dart';
 
@@ -21,24 +22,24 @@ class const PullRequestCheckOut({
   State<PullRequestCheckOut> createState() => _PullRequestCheckOutState();
 }
 
-class _PullRequestCheckOutState() extends State<PullRequestCheckOut> {
-  bool _busy = false;
-
+class _PullRequestCheckOutState()
+    extends State<PullRequestCheckOut>
+    with Waits {
   Future<void> _checkOut({required bool worktree}) async {
     final PullRequestCheckOut(:state, :git, :url, :start) = widget;
-    if (_busy || (!worktree && refusedWhileRunning(state, state.thread))) {
+    if (waiting || (!worktree && refusedWhileRunning(state, state.thread))) {
       return;
     }
-    setState(() => _busy = true);
-    await draftFromPullRequest(
-      state,
-      git,
-      url,
-      start: start,
-      worktree: worktree,
-      fill: (_) {},
+    await waitFor(
+      () => draftFromPullRequest(
+        state,
+        git,
+        url,
+        start: start,
+        worktree: worktree,
+        fill: (_) {},
+      ),
     );
-    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -50,8 +51,8 @@ class _PullRequestCheckOutState() extends State<PullRequestCheckOut> {
       message: 'Check out this pull request',
       child: SecondaryButton(
         icon: LucideIcons.gitBranch,
-        label: _busy ? 'Checking out...' : 'Check out',
-        onPressed: _busy ? () {} : open,
+        label: waiting ? 'Checking out...' : 'Check out',
+        onPressed: waiting ? () {} : open,
       ),
     ),
     entries: (choose) => [

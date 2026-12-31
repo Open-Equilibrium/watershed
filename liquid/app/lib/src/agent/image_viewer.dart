@@ -11,6 +11,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 import 'image_drawing.dart';
 import 'image_marks.dart';
 
@@ -41,9 +42,9 @@ class const ImageViewer({
   State<ImageViewer> createState() => _ImageViewerState();
 }
 
-class _ImageViewerState() extends State<ImageViewer> {
+class _ImageViewerState() extends State<ImageViewer> with Owns {
   late var _index = widget.index;
-  final _focus = FocusNode(debugLabel: 'Image viewer');
+  late final _focus = own(FocusNode(debugLabel: 'Image viewer'));
   ImageProvider? _picture;
   ImageStream? _stream;
   ImageInfo? _loaded;
@@ -66,17 +67,15 @@ class _ImageViewerState() extends State<ImageViewer> {
   @override
   void initState() {
     super.initState();
-    widget.changes?.addListener(_changed);
+    listen(widget.changes, _changed);
     _load();
   }
 
   @override
   void dispose() {
-    widget.changes?.removeListener(_changed);
     _stream?.removeListener(_listener);
     _drawing?.dispose();
     _loaded?.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
