@@ -18,7 +18,18 @@ use crate::turns::Turns;
 
 const RENDER_FLAG: &str = "--render-app";
 const LONGEST_STEP: usize = 4096;
-const KEPT_VARIABLES: [&str; 5] = ["HOME", "LANG", "LOGNAME", "TMPDIR", "USER"];
+const KEPT_VARIABLES: &[&str] = &["HOME", "LANG", "LOGNAME", "TMPDIR", "USER"];
+const LINUX_VARIABLES: &[&str] = &[
+    "DISPLAY",
+    "XAUTHORITY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "GDK_BACKEND",
+    "FLUTTER_LINUX_RENDERER",
+    "LC_ALL",
+    "LC_TIME",
+    "LC_NUMERIC",
+];
 
 static TURNS: Turns = Turns::new();
 
@@ -27,12 +38,21 @@ fn failed(error: impl std::fmt::Display) -> Failure {
 }
 
 fn own_program() -> Result<Command, Failure> {
-    if !cfg!(target_os = "macos") {
-        return Err(Failure::new("unsupported", "app render needs macOS."));
-    }
+    let unsupported = |platform| {
+        let why = format!("app render is not available on {platform}.");
+        Failure::new("unsupported", why)
+    };
+    let extra = match std::env::consts::OS {
+        "macos" => &[][..],
+        "linux" if cfg!(target_arch = "x86_64") => LINUX_VARIABLES,
+        "linux" => return Err(unsupported("Linux on this processor")),
+        "windows" => return Err(unsupported("Windows")),
+        "android" => return Err(unsupported("Android")),
+        other => return Err(unsupported(other)),
+    };
     let mut program = Command::new(std::env::current_exe().map_err(failed)?);
     program.arg(RENDER_FLAG).env_clear();
-    for name in KEPT_VARIABLES {
+    for name in KEPT_VARIABLES.iter().chain(extra) {
         if let Some(value) = std::env::var_os(name) {
             program.env(name, value);
         }

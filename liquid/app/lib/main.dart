@@ -34,9 +34,9 @@ import 'src/shortcuts/shortcut_store.dart';
 import 'src/theme/glass.dart';
 
 Future<void> main(List<String> args) async {
+  if (Platform.isLinux) systemFormats = Platform.environment;
   if (args.contains(renderFlag)) return renderApp();
   LiquidBinding();
-  if (Platform.isLinux) systemFormats = Platform.environment;
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(

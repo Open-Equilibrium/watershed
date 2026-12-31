@@ -45,6 +45,6 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 
 ## Look at it
 
-`app check` measures nothing. After it passes, render the draft and open the picture: light, `--dark`, `--width 340`, and once with long names.
+`app check` measures nothing. After it passes, render the draft and open the picture in light mode, with `--dark`, at `--width 340` and once with long names. Liquid must be running on macOS or Linux x86-64 (Wayland or X11). Its window can stay minimised.
 
 `liq app render <app> shot.png --do "click:Add" --do "type:Name>Ada"` acts on a copy, as a person would, and then takes the picture. Steps, in order: `click:Label`, `hover:Label`, `type:Label>text` (a date as `2026-12-31`, a choice by its words), `key:Enter`, `key:ArrowLeft*3`, `key:Shift+ArrowLeft` or `hold:ArrowLeft>0.5` (seconds) to the element with the focus (click it first), `drag:Label>40,0`, `scroll:300` for the Page, `scroll:Label>200` inside an element, `wait:1` in seconds. Try every action once this way. A label is the element's text or `aria-label`; `.2` names the third element that reacts. Each render starts afresh. `file:Label>path` chooses a file of yours for that render only (`file:Label>a.csv>b.csv` for several); a link or folder is refused. `notes` names elements wider than the App.
