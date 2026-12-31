@@ -186,10 +186,14 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
     while (next < chars.length && chars[next].$1 == index) {
       next++;
     }
-    if (piece.atomic) {
+    final combine = !piece.atomic && piece.style.combined;
+    if (piece.atomic || combine) {
+      if (combine) lead = 0;
       units.add(
         Unit(
           index,
+          to: combine ? piece.text.length : 0,
+          width: combine ? piece.style.fontSize : 0,
           ends: text.opens(next),
           level: levels?.at(index, 0) ?? 0,
           back: levels?.back(index, 0) ?? false,
@@ -564,7 +568,7 @@ final class LineBreaker(
   bool _tears(Unit unit, {required bool least}) {
     final piece = pieces[unit.piece];
     if (!piece.fills || piece.atomic || unit.tab || unit.forced) return false;
-    if (piece.style.nowrap) return false;
+    if (piece.style.nowrap || piece.style.combined) return false;
     return piece.style.str('overflow-wrap') == 'anywhere' ||
         piece.style.str('word-break') == 'break-word' ||
         !least && piece.style.str('overflow-wrap') == 'break-word';
