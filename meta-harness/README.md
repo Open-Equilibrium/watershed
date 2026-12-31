@@ -19,6 +19,8 @@ Installation adds `meta`, `liq`, [pinned T3](t3.lock) and a user login service w
 
 Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versions/` keeps the previous version. Reinstall refuses a different or unknown pin because it skips the [database backup and trial](../SECURITY.md#configuration-and-installation). In that case keep the existing installation and use `meta update`. If the service manager rejects the restart, the previous version stays. A new prefix or `meta uninstall` leaves the data in `META_HARNESS_HOME` (default `~/.meta-harness`).
 
+Stop a foreground service before installing a login service for the same data folder.
+
 On Linux the installer can finish before the service is ready. Check with `meta status`. Read the service log with `journalctl --user -u meta-harness.service` (requires persistent logging). Run `meta service install` to switch an older unit to the journal. This leaves its old `service.log` in the data folder. On macOS and Windows the service still writes there.
 
 If the connection to T3 is lost for good, the login service and foreground `meta serve` disconnect clients and restart after five seconds. Check interrupted work after reconnecting. T3 can start a continuation.

@@ -140,6 +140,8 @@ fn systemd_keeps_paths_literal_and_the_installation_recognizes_its_launcher() {
     let quoted = r#"/Ö $bin ${HOME} $$ %%h 'x' \"y\" \\bin"#;
     let plan = Plan::new(path.into(), path.into(), |_| Some(path.to_owned())).unwrap();
     let unit = unit_of(&plan);
+    assert!(unit.lines().any(|line| line == "StartLimitIntervalSec=0"));
+    assert!(unit.lines().any(|line| line == "OOMPolicy=continue"));
     assert!(unit.contains(&format!(
         r#"ExecStart=:/bin/sh -c 'exec "$0" "$@"' "{quoted}" launch"#
     )));
@@ -357,13 +359,28 @@ fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded
         ran,
         [("systemctl", "--user stop meta-harness.service".to_owned())]
     );
-    let error = Manager::systemd(&dir.join("config"))
-        .uninstall(launcher, |_| Err("Failed to connect to bus".to_owned()))
-        .unwrap_err();
+    let manager = Manager::systemd(&dir.join("config"));
+    for reason in [
+        "Failed to connect to bus",
+        "No such file or directory (os error 2)",
+    ] {
+        let warnings = manager
+            .uninstall(launcher, |_| Err(reason.to_owned()))
+            .unwrap();
+        assert_eq!(warnings, [reason]);
+    }
     assert!(
-        error.contains("systemctl --user") && error.contains("login session"),
-        "{error}"
+        manager
+            .uninstall(launcher, |_| Err("Permission denied".into()))
+            .is_err()
     );
+    manager.install(&plan, |_| Ok(())).unwrap();
+    assert!(
+        manager
+            .uninstall(launcher, |_| Err("Failed to connect to bus".into()))
+            .is_err()
+    );
+    assert!(manager.file.exists());
     for failure in [
         "Boot-out failed: 3: No such process",
         "Boot-out failed: 113: Could not find specified service",
