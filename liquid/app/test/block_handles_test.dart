@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 import 'package:liquid/src/rust/api/history.dart';
 
@@ -90,6 +91,104 @@ void main() {
       tester.getRect(text(0)).topCenter + const Offset(0, 2),
     );
     expect(order(), [code.id, plan.id, days.id, ideas.id]);
+  });
+
+  Future<void> menuKey(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.sendKeyEvent(.f10);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.pumpAndSettle();
+    await key(tester, .home);
+    await key(tester, .arrowRight);
+  }
+
+  List<BridgeParagraph> stored(BridgeView view) =>
+      kit.core.ask(.section, page: kit.page, block: view.block).section;
+
+  Future<void> selectThree(WidgetTester tester) async {
+    await place(tester, 0, (para: 0, offset: 4));
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.sendKeyEvent(.arrowDown);
+    await tester.sendKeyEvent(.arrowDown);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.pump();
+    await reach(tester, views()[1]);
+    await tap(tester, handle(views()[1]));
+  }
+
+  testWidgets('the handle turns or deletes every selected Block in one step', (
+    tester,
+  ) async {
+    await section(tester);
+    final [plan, days, code, ideas] = views();
+    final ids = order();
+    await selectThree(tester);
+    await tap(tester, find.text('Turn into'));
+    await tap(tester, find.text('Heading 2'));
+    expect(order(), ids);
+    expect(
+      [
+        for (final view in [plan, days, code, ideas]) stored(view).single.style,
+      ],
+      <BridgeTextStyle>[.heading2, .heading2, .heading2, .paragraph],
+    );
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(stored(plan).single.style, BridgeTextStyle.paragraph);
+    expect(views()[2].kind, BridgeBlockKind.code);
+    await selectThree(tester);
+    await tap(tester, find.text('Delete'));
+    expect(order(), [ideas.id]);
+  });
+
+  testWidgets('from the text only the lines of the selection turn, and what '
+      'would lose something is refused', (tester) async {
+    await kit.show(tester, const [TextPart('Plan\nBudget\nIdeas')]);
+    final block = views().single;
+    await place(tester, 0, (para: 1, offset: 0));
+    await menuKey(tester);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    BridgeTextStyle style(int line) => stored(block)[line].style;
+    expect(
+      [for (var line = 0; line < 3; line++) style(line)],
+      <BridgeTextStyle>[.paragraph, .heading1, .paragraph],
+    );
+    editorOf(tester, 0)
+      ..select((para: 1, offset: 0), (para: 1, offset: 6))
+      ..toggle(.bold);
+    await tester.pumpAndSettle();
+    await menuKey(tester);
+    expect(
+      tester.getSemantics(find.text('Heading 1')),
+      isSemantics(isSelected: true),
+    );
+    await tap(tester, find.text('Code'));
+    expect(stored(block), hasLength(3));
+    await tap(tester, find.text('Quote'));
+    expect(style(1), BridgeTextStyle.quote);
+    expect(stored(block)[1].runs.single.marks.single.kind, BridgeMarkKind.bold);
+  });
+
+  testWidgets('a whole text turned into Code by keyboard and back keeps the '
+      'Block and the caret in it', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    final view = views().single;
+    String code() =>
+        kit.core.ask(.code, page: kit.page, block: view.block).text!;
+    await place(tester, 0, (para: 0, offset: 0));
+    await menuKey(tester);
+    await tap(tester, find.text('Code'));
+    expect(order(), [view.id]);
+    expect(code(), 'Plan');
+    await typeIn(tester, 'A ');
+    expect(code(), 'A Plan');
+    await menuKey(tester);
+    await key(tester, .enter);
+    expect(order(), [view.id]);
+    expect(stored(view).single.runs.single.text, 'A Plan');
+    await typeIn(tester, 'B ');
+    expect(stored(view).single.runs.single.text, 'B A Plan');
   });
 
   Iterable<String?> historyAsked() => kit.core

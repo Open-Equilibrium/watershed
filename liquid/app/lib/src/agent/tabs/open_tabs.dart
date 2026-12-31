@@ -15,13 +15,21 @@ class OpenTab(
   var bool seen = false,
 }) {
   factory OpenTab.kept(TabPlace place, Map<String, Object?> kept) =>
-      OpenTab(place, label: .kept(place, kept), seen: true);
+      OpenTab(place, label: .kept(place, kept), seen: true)
+        ..scroll = switch (kept['scroll']) {
+          final num pixels => ScrollPlace(pixels.toDouble()),
+          _ => null,
+        };
 
   ScrollPlace? scroll;
   List<OpenTab> back = [];
   List<OpenTab> forward = [];
 
-  Map<String, Object?> get kept => {...place.kept, ...label.kept};
+  Map<String, Object?> get kept => {
+    ...place.kept,
+    ...label.kept,
+    if (place is PagePlace) 'scroll': ?scroll?.pixels,
+  };
 }
 
 class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
@@ -207,6 +215,11 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
     ];
     if (listEquals(shown, _shown)) return;
     _shown = shown;
+    save();
+    notifyListeners();
+  }
+
+  void save() {
     unawaited(
       workspace?.track(
         workspace!.keptTabs.save([
@@ -215,7 +228,6 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
         ], _at),
       ),
     );
-    notifyListeners();
   }
 
   void _navigate() {

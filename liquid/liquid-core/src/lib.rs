@@ -19,6 +19,7 @@ mod app_tables;
 mod assign;
 mod attachment;
 mod automation;
+mod block_turn;
 mod broken_reference;
 mod calculation;
 mod callout;
@@ -249,6 +250,7 @@ pub use automation::{
     Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,
     MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, Repeat, Step, Trigger,
 };
+pub use block_turn::BlockTurn;
 pub use broken_reference::{Broken, Part, Problem};
 pub use calculation::{
     Calculation, Line, LineSetup, LineStyle, MAX_DEPTH, MAX_LABEL, MAX_LINES, Used,
@@ -430,7 +432,7 @@ pub use workspace_table::{Dependent, TableLoss};
 
 pub mod shared_types {
     pub use crate::{
-        AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CalloutKind,
+        AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, BlockTurn, CalloutKind,
         CapabilityFolder, ChartKind, ChartPoint, ChosenPairing, ColumnMember, Conversation,
         ConversationThread, DrawingStyle, DrawnAt, Embed, FieldKind, FillLimit, FolderKind,
         ImportMisfit, LineSetup, LineStyle, LinkKind, LinkedAgentHost, LostValue, MarkdownFile,

@@ -36,6 +36,15 @@ DateTime weekStart(DateTime day, int begins) => DateTime(
   day.day - (day.weekday - DateTime.monday - begins) % 7,
 );
 
+(DateTime, int) calendarSpan(DateTime day, bool week, int begins) {
+  if (week) return (weekStart(day, begins), 1);
+  final month = DateTime(day.year, day.month);
+  final first = weekStart(month, begins);
+  final back = (month.weekday - first.weekday) % 7;
+  final days = DateTime(day.year, day.month + 1, 0).day;
+  return (first, ((back + days) / 7).ceil());
+}
+
 String weekLabel(DateTime day, String locale, int begins) {
   final start = weekStart(day, begins);
   final end = DateTime(start.year, start.month, start.day + 6);
@@ -96,17 +105,13 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
 
   void _span() {
     _listed = null;
-    final begins = widget.data.views.state.weekBegins;
-    if (widget.tab.week) {
-      _first = weekStart(widget.month, begins);
-      _weeks = 1;
-      return;
-    }
-    final month = DateTime(widget.month.year, widget.month.month);
-    _first = weekStart(month, begins);
-    final back = (month.weekday - _first!.weekday) % 7;
-    final days = DateTime(month.year, month.month + 1, 0).day;
-    _weeks = ((back + days) / 7).ceil();
+    final (first, weeks) = calendarSpan(
+      widget.month,
+      widget.tab.week,
+      widget.data.views.state.weekBegins,
+    );
+    _first = first;
+    _weeks = weeks;
   }
 
   DateTime _dayAt(int index) =>

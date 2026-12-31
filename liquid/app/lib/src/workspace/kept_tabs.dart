@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../rust/api/replica.dart';
+import 'workspace_state.dart' show query;
 
 const _most = 100;
 
@@ -44,8 +45,34 @@ class KeptTabs(final LiquidWorkspace _workspace) {
         final int at when at >= 0 && at < tabs.length => at,
         _ => 0,
       };
+      while (tabs.isNotEmpty && !await _readable(tabs[selected])) {
+        tabs.removeAt(selected);
+        if (selected > 0 && selected == tabs.length) selected--;
+      }
     } on Object {
       tabs = const [];
+    }
+  }
+
+  Future<bool> _readable(Map<String, Object?> tab) async {
+    final page = tab['page'] as String?;
+    if (page == null) return tab.isNotEmpty;
+    try {
+      await _workspace.query(query: query(.views, page: page, limit: 1));
+      if (tab['app'] != null) return true;
+      final found = await _workspace.query(
+        query: switch (tab['table']) {
+          final String table => query(
+            .rowPage,
+            block: table,
+            row: tab['row'] as String,
+          ),
+          _ => query(.pages, area: tab['area'] as String, page: page),
+        },
+      );
+      return found.rowPage != null || found.pages.isNotEmpty;
+    } on Object {
+      return false;
     }
   }
 

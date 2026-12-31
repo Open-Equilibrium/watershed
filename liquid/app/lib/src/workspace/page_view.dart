@@ -550,8 +550,10 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
       final embed = full?.page == _views.page ? full : null;
       return Listener(
         behavior: .translucent,
-        onPointerDown: (_) {
-          _views.blockRange.value = null;
+        onPointerDown: (event) {
+          if (_views.rangePress != event.pointer) {
+            _views.blockRange.value = null;
+          }
           _comments?.attend(pressed: true);
         },
         onPointerUp: (_) => _comments?.attend(pressed: false),
@@ -1458,9 +1460,9 @@ class const _Breadcrumb({
                           MenuRow(
                             key: const Key('export markdown'),
                             icon: LucideIcons.fileText,
-                            label: 'Export as Markdown…',
+                            label: 'Export…',
                             onTap: () => choose(
-                              () => exportMarkdown(context, state, open.page),
+                              () => exportPage(context, state, open.page),
                             ),
                           ),
                           if (!ofRow)

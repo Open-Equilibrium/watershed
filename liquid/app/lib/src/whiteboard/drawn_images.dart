@@ -33,36 +33,33 @@ class DrawnImages<K>({
     return drawn?.$2;
   }
 
-  void _ask(K key, int width) {
+  Future<void> _ask(K key, int width) async {
     if ((_asked[key] ?? 0) >= width) return;
     final generation = _generation;
     _asked[key] = width;
-    _draw(key, width).then(
-      (image) {
-        if (image == null) return;
-        if (_closed || generation != _generation || _asked[key] != width) {
-          image.dispose();
-          return;
-        }
-        _drawn.remove(key)?.$2.dispose();
-        _drawn[key] = (width, image);
-        final unseen = [
-          for (final key in _drawn.keys)
-            if (!_inView.contains(key)) key,
-        ];
-        for (final key in unseen.take(math.max(0, _drawn.length - kept))) {
-          _drawn.remove(key)?.$2.dispose();
-          _asked.remove(key);
-        }
-        _count++;
-        _onDrawn();
-      },
-      onError: (Object _) {
-        if (!_closed && generation == _generation && _asked[key] == width) {
-          onFailed?.call(key);
-        }
-      },
-    );
+    bool current() =>
+        !_closed && generation == _generation && _asked[key] == width;
+    final image = await _draw(key, width).onError((_, _) {
+      if (current()) onFailed?.call(key);
+      return null;
+    });
+    if (image == null) return;
+    if (!current()) return image.dispose();
+    _drawn.remove(key)?.$2.dispose();
+    _drawn[key] = (width, image);
+    final unseen = _drawn.keys.where((key) => !_inView.contains(key));
+    for (final old in unseen.take(math.max(0, _drawn.length - kept)).toList()) {
+      _drawn.remove(old)?.$2.dispose();
+      _asked.remove(old);
+    }
+    _count++;
+    _onDrawn();
+  }
+
+  Future<bool> prepare(K key, int width) async {
+    _inView.add(key);
+    await _ask(key, width);
+    return _drawn.containsKey(key);
   }
 
   void retry(K key) => _asked.remove(key);

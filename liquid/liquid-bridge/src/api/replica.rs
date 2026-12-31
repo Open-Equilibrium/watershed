@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::SentTree;
 use liquid_core::{
-    AgentProfileId, Applied, BlockId, Changed, Error, LocalModel, Mutation, PageId, Permission,
-    ProposalId,
+    AgentProfileId, Applied, BlockId, BlockTurn, Changed, Error, LocalModel, Mutation, PageId,
+    Permission, ProposalId,
 };
 use serde_json::{Value, json};
 
@@ -220,6 +220,16 @@ impl LiquidWorkspace {
     pub fn revoke_agent_grant(&self, host: String, thread: String) -> Result<String, String> {
         self.done(Mutation::RevokeAgentGrant { host, thread })
             .map(acted)
+    }
+
+    pub fn block_turns(
+        &self,
+        page: String,
+        views: Vec<String>,
+    ) -> Result<Vec<(BlockTurn, bool)>, String> {
+        let page = given(&page, "page")?;
+        let views = crate::given::each_given(&views, "view")?;
+        self.ask(|workspace| workspace.block_turns(&page, &views))
     }
 
     pub fn remembered(&self, key: String) -> Result<Option<String>, String> {

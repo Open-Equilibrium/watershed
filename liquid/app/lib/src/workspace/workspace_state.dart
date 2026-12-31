@@ -85,6 +85,8 @@ String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
 BridgeMutation mutation(
   BridgeMutationKind kind, {
   List<String>? named,
+  List<String> views = const [],
+  BlockTurn? turn,
   String? area,
   String? page,
   String? parent,
@@ -149,6 +151,8 @@ BridgeMutation mutation(
 }) => BridgeMutation(
   kind: kind,
   named: named,
+  views: views,
+  turn: turn,
   area: area,
   page: page,
   parent: parent,

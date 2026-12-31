@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
+import 'package:liquid/src/print_files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -23,6 +25,15 @@ import 'focus_kit.dart';
 Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.pumpAndSettle();
+}
+
+class _PendingPrint() extends PrintFiles {
+  this : super(Directory.systemTemp);
+
+  final writing = Completer<File>();
+
+  @override
+  Future<File> writeParts(Stream<String> parts) => writing.future;
 }
 
 void main() {
@@ -59,6 +70,60 @@ void main() {
     await settle(tester);
     expect(kit.core.called('import_markdown').single['paths'], [notes]);
     await tester.pump(noticeFade);
+  });
+
+  testWidgets('PDF export offers browser printing', (tester) async {
+    await kit.show(tester, const [TextPart('Print me')]);
+    await tester.tap(find.byKey(const Key('page menu')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('export markdown')));
+    await settle(tester);
+    await tester.tap(find.text('PDF'));
+    await settle(tester);
+    expectOne(find.textContaining('opens in your browser'));
+    final pending = _PendingPrint();
+    final prior = PrintFiles.current;
+    PrintFiles.current = pending;
+    addTearDown(() => PrintFiles.current = prior);
+    await tester.tap(find.text('Export…'));
+    await tester.pump();
+    expectOne(find.text('Cancel'));
+    expectNone(find.text('Export…'));
+    expect(ExportPlatform.printing, isTrue);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 3),
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    pending.writing.completeError(const FileSystemException());
+    await settle(tester);
+    expect(ExportPlatform.printing, isFalse);
+    expectNone(find.byType(ExportDialog));
+  });
+
+  testWidgets('a row Page ignores the hidden subpages choice in Markdown', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final row = await kit.workspace.rowPages.of(kit.blockAt(0), kit.id('r1'));
+    final result = showDialog<bool>(
+      context: tester.element(find.byKey(const Key('page menu'))),
+      builder: (_) =>
+          ExportDialog(state: kit.workspace, page: row!.page, title: row.title),
+    );
+    await settle(tester);
+    await tap(tester, find.text('PDF'));
+    final include = find.byKey(const Key('include subpages'));
+    await tap(tester, include);
+    await tap(tester, find.text('Markdown'));
+    expectNone(include);
+    await tap(tester, find.text('Export…'));
+    expect(await result, isFalse);
   });
 
   testWidgets('Export as Markdown… names what it leaves out and saves', (

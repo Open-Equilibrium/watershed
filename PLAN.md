@@ -50,11 +50,9 @@ Core features before sync and further platforms, with a first Linux app early (m
 2. **First Linux app** ([what it has](liquid/README.md#linux)), tried on the maintainer's laptop. Judge every engine and dependency by Linux, Windows and Android first.
 3. **Everyday writing** (approved 2026-12-26).
    - [Spelling](docs/design/guidelines.md#patterns) on Windows and Android using their system checkers, one PR per system. Keep Android off by default and verify whether it keeps text on the device.
-   - “Turn into” for Blocks (approved 2026-12-15).
-   - Open the last used Page at the start (approved 2026-12-25).
 4. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).
 5. **The rest of daily use** (approved 2026-12-26) with web embeds and the App engine, and what is left of T3's interface. Everything missing except dictation, Excel, sync and the phone comes before Windows and Android.
-   - [PDF export](docs/design/mockups/liquid-pdf-export.html), after the one-day trial of Typst and a new decision on that dependency.
+   - [Page printing](docs/concept/V-Spec_Liquid.html#page-printing) on Windows and Android.
    - [Web embeds](SECURITY.md#web-embeds): the Windows and Android engines. On Linux check scrolling, Orca and a real sign-in on hardware. Revisit uploads when the chooser can name the receiving frame and later navigation when WebKitGTK identifies the target frame. Decide whether to support older system engines.
    - Hide a View tab's groups by a condition on the linked row, such as finished Sprints (approved 2026-12-24).
 6. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.

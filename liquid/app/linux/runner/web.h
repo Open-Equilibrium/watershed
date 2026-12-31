@@ -22,7 +22,11 @@ bool allow_selection(WebKitWebView* view);
 
 struct Web {
   static void prepare();
-  static GSubprocessLauncher* launcher();
+  struct Launchers {
+    GSubprocessLauncher* programs;
+    GAppLaunchContext* applications;
+  };
+  static const Launchers& launcher();
   Web(GtkLayout* layout, std::string rules, Tell tell, guint limit = 2048);
   ~Web();
   void open(int64_t id, const std::string& store, Done done);

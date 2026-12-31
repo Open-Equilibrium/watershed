@@ -13,6 +13,21 @@ import 'table_groups.dart';
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
+class const TableChanged() implements Exception {
+  @override
+  String toString() => 'The Table changed. Try again when editing stops.';
+}
+
+Future<T> retryTableRead<T>(Future<T> Function() read) async {
+  for (var attempt = 1; ; attempt++) {
+    try {
+      return await read();
+    } on TableChanged {
+      if (attempt == 3) rethrow;
+    }
+  }
+}
+
 const tableShownRows = 10;
 
 const _everySubGroup = 1 << 20;
@@ -90,6 +105,7 @@ class TableRows({
   required final RowsSetup Function() setup,
   required final void Function(Object error) report,
   final String? view,
+  final List<String> tables = const [],
 }) extends ChangeNotifier {
   this {
     _window.addListener(() {
@@ -201,6 +217,30 @@ class TableRows({
   Future<int?> find(bool Function(BridgeRow row) test) => _window.find(test);
 
   Future<BridgeRow?> load(int index) => _window.load(index);
+
+  Future<List<BridgeChange>> _revision() => Future.wait([
+    for (final id in tables.isEmpty ? [block] : tables)
+      follow(state.workspace, BridgeResource(kind: .table, block: id)).first,
+    if (view != null)
+      follow(state.workspace, BridgeResource(kind: .views, page: page)).first,
+  ]);
+
+  Future<void> _check(List<BridgeChange> before) async {
+    if (!listEquals(before, await _revision())) throw const TableChanged();
+  }
+
+  Stream<BridgeRow> all() async* {
+    final before = await _revision();
+    var start = 0;
+    while (true) {
+      final (count, _, rows) = await _read(start, window);
+      yield* Stream.fromIterable(rows);
+      start += rows.length;
+      await _check(before);
+      if (start >= count) return;
+      if (rows.isEmpty) throw const TableChanged();
+    }
+  }
 
   Future<void> reread() => _window.reread();
 

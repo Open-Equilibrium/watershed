@@ -16,7 +16,11 @@ class FormulaPictures() {
   var _parts = 5000;
   var _pixels = 16000000;
 
-  Future<Map<String, Object>?> draw(String tex, double size) async {
+  Future<Map<String, Object>?> draw(
+    String tex,
+    double size, {
+    Color color = Colors.white,
+  }) async {
     if (_formulas-- == 0) throw const FormulasTooLarge();
     final Latex formula;
     try {
@@ -45,7 +49,7 @@ class FormulaPictures() {
         child: Directionality(
           textDirection: .ltr,
           child: formula.typeset(
-            textStyle: TextStyle(fontSize: size, color: Colors.white),
+            textStyle: TextStyle(fontSize: size, color: color),
             instead: (_) {
               readable = false;
               return const SizedBox.shrink();

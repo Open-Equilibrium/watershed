@@ -31,6 +31,7 @@ void main() {
     Map<String, String> device = const {},
     CoreWorkspace? again,
     bool connected = true,
+    String? expectedPage,
   }) async {
     core = again ?? CoreWorkspace();
     if (again != null) core.reopen();
@@ -52,6 +53,7 @@ void main() {
     await tester.pump();
     area = workspace.areas.value.first.id;
     tabs = OpenTabs(session: session, workspace: workspace);
+    if (expectedPage != null) expect(workspace.open.value?.page, expectedPage);
     session.showThread = () => tabs.aside(() {
       workspace.open.value = null;
       tabs.arrive();
@@ -365,6 +367,26 @@ void main() {
     await start(tester, again: core);
     expect(bar(), contains('[New tab]'));
   });
+
+  testWidgets(
+    'a deleted active Page gives way to the next tab before display',
+    (tester) async {
+      await start(tester);
+      final old = await page(tester, 'Old');
+      final next = await page(tester, 'Next');
+      await open(tester, old);
+      await aside(tester, next);
+      tabs.select(tabs.all.first);
+      await tester.pump();
+      await quit(tester);
+      core.reopen();
+      core.now(
+        (bridge) => bridge.apply(mutation: mutation(.deletePage, page: old)),
+      );
+      await start(tester, again: core, expectedPage: next);
+      expect(titles(), ['Next']);
+    },
+  );
 
   testWidgets('the tab of a Table deleted before a restart goes with it', (
     tester,

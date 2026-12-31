@@ -948,6 +948,8 @@ class BridgeMutation {
   final String? comment;
   final List<String> rows;
   final List<BridgeFieldMove> moves;
+  final List<String> views;
+  final BlockTurn? turn;
 
   const BridgeMutation({
     this.named,
@@ -1013,6 +1015,8 @@ class BridgeMutation {
     this.comment,
     this.rows = const [],
     this.moves = const [],
+    this.views = const [],
+    this.turn,
   });
 
   @override
@@ -1079,7 +1083,9 @@ class BridgeMutation {
       sub.hashCode ^
       comment.hashCode ^
       rows.hashCode ^
-      moves.hashCode;
+      moves.hashCode ^
+      views.hashCode ^
+      turn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1148,7 +1154,9 @@ class BridgeMutation {
           sub == other.sub &&
           comment == other.comment &&
           rows == other.rows &&
-          moves == other.moves;
+          moves == other.moves &&
+          views == other.views &&
+          turn == other.turn;
 }
 
 enum BridgeMutationKind {
@@ -1276,6 +1284,7 @@ enum BridgeMutationKind {
   resolveComment,
   deleteComment,
   setPageSpelling,
+  turnBlocks,
 }
 
 class BridgePage {

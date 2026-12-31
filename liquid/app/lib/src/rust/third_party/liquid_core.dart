@@ -104,6 +104,20 @@ class AssignedRow {
           others == other.others;
 }
 
+enum BlockTurn {
+  paragraph,
+  heading1,
+  heading2,
+  heading3,
+  bullet,
+  numbered,
+  todo,
+  quote,
+  callout,
+  code,
+  math,
+}
+
 enum CalloutKind { note, tip, important, warning, caution }
 
 class CapabilityFolder {

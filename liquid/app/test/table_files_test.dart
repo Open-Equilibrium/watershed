@@ -14,6 +14,7 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_block.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/workspace_state.dart' show SourcePlatform;
 
 import 'core_kit.dart';
@@ -585,6 +586,43 @@ void main() {
     expect(asked.last, 'Budget 2025-26.csv');
     expect(File(asked.first).parent.existsSync(), isFalse);
     await tester.pump(noticeFade);
+  });
+
+  testWidgets('grouped CSV export survives a cell edit while collecting rows', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenseRows)]);
+    kit.retab((tab) => copiedTab(tab, group: (kit.id('category'),)));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('view actions')));
+    final reading = kit.core.holds['row_ids'] = Completer<void>();
+    await tester.tap(find.text('Export…'));
+    await answer(
+      tester,
+      'The grouped rows',
+      () => kit.core.called('row_ids').isNotEmpty,
+    );
+    kit.change(
+      mutation(
+        .setCell,
+        block: kit.blockAt(0),
+        row: kit.id('r2'),
+        field: kit.id('paid'),
+        cell: cell(.checkbox, checked: true),
+      ),
+    );
+    kit.core.holds.remove('row_ids');
+    reading.complete();
+    await tester.pumpAndSettle();
+    final rows = find.text('3 rows, 5 fields, in this order');
+    await answer(
+      tester,
+      'The View export',
+      () =>
+          rows.evaluate().isNotEmpty ||
+          find.textContaining('did not export').evaluate().isNotEmpty,
+    );
+    expectOne(rows);
   });
 
   testWidgets(

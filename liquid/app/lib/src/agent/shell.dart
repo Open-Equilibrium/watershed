@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../print_files.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
@@ -301,6 +302,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       await widget.state?.dispose(finished: true);
       await widget.workspace?.drain();
       await widget.workspace?.dispose();
+      await PrintFiles.current?.clear().catchError((Object _) {});
       return .exit;
     },
   );
@@ -335,6 +337,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _areas;
     _recent?.visited();
     _tabs.onLeave = _leaveTab;
+    _restoreScroll(_shownTab);
     Links.unopened = _linkUnopened;
     HardwareKeyboard.instance.addHandler(_keyDown);
     FocusManager.instance.addEarlyKeyEventHandler(_tabKeys);
@@ -595,6 +598,10 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _uncover();
     _page.value = null;
     _followTab();
+    _restoreScroll(tab);
+  }
+
+  void _restoreScroll(OpenTab tab) {
     final thread = tab.place is ThreadPlace;
     final asked = thread ? null : widget.workspace?.reveal.value;
     if (tab.scroll case final place? when asked == null) {
@@ -1593,8 +1600,15 @@ class _AgentShellState() extends State<AgentShell> with Owns {
           key: _threadSurface,
           child: agent ?? const SizedBox.shrink(),
         ),
-        KeyedSubtree(
+        NotificationListener<ScrollEndNotification>(
           key: _pageSurface,
+          onNotification: (event) {
+            if (!_keptScroll.busy && identical(_tabs.selected, _shownTab)) {
+              _leaveTab();
+              _tabs.save();
+            }
+            return false;
+          },
           child: OpenItemPage(
             open: open,
             workspace: widget.workspace,
