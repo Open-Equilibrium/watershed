@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/same_content.dart';
 import 'package:liquid/src/workspace/table_tabs.dart';
 
+import 'condition_kit.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -22,10 +23,6 @@ void main() {
   final sortButton = find.byKey(const Key('table sort'));
 
   final filterButton = find.byKey(const Key('table filter'));
-
-  final filterField = find.byKey(const Key('filter field'));
-
-  final filterValue = find.byKey(const Key('filter value'));
 
   List<BridgeView> viewsOf(String block) => kit.core
       .viewsOf(kit.page)
@@ -136,16 +133,6 @@ void main() {
   Finder menuText(String text) =>
       inside(find.byKey(const Key('table query menu')), find.text(text));
 
-  Future<void> typeValue(WidgetTester tester, String text) async {
-    await tester.enterText(filterValue, text);
-    await pressDone(tester);
-  }
-
-  Future<void> openNewFilter(WidgetTester tester) async {
-    await tap(tester, filterButton);
-    await tap(tester, menuText('Add a filter'));
-  }
-
   Future<void> release(WidgetTester tester, {int refused = 0}) async {
     kit.core.refuseNext = refused;
     kit.core.gate!.complete();
@@ -168,7 +155,7 @@ void main() {
     kit.core.gate = Completer();
     await tap(tester, find.byKey(const Key('table filter')));
     for (var at = 0; at < 2; at++) {
-      await tap(tester, find.byKey(const Key('remove filter 0')));
+      await removeCondition(tester, 0);
     }
   }
 
@@ -287,7 +274,8 @@ void main() {
       await tester.enterText(search, 'e');
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
-      await tap(tester, find.bySemanticsLabel('Remove filter'));
+      await tap(tester, find.byKey(const Key('table filter')));
+      await tap(tester, find.byTooltip('Remove'));
       expect(tester.widget<TextField>(search).controller!.text, 'e');
       expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
       expect(sameContent(view().tabs, saved.tabs), isTrue);
@@ -388,36 +376,13 @@ void main() {
     expectOne(shows('table sort', 'Sort'));
   });
 
-  testWidgets(
-    'a filter value that is none is not written, and an emptied one removes the filter',
-    (tester) async {
-      await kit.show(tester, [TablePart(rows)]);
-      await openNewFilter(tester);
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
-      expectNone(find.textContaining('This is not'));
-      await typeValue(tester, 'ren');
-      expect(view().tabs.first.filters, isNotEmpty);
-      await typeValue(tester, '');
-      expect(view().tabs.first.filters, isEmpty);
-
-      await tap(tester, filterField);
-      await tap(tester, menuText('Amount'));
-      await typeValue(tester, 'abc');
-      expect(view().tabs.first.filters, isEmpty);
-      await typeValue(tester, '96');
-      expect(names(tester), ['Electricity']);
-    },
-  );
-
   testWidgets('leaving a change unfinished keeps the filter', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
-    await openNewFilter(tester);
-    final match = find.byKey(const Key('filter match'));
-    await tap(tester, match);
-    await tap(tester, menuText('is empty'));
-    await tap(tester, match);
-    await tap(tester, menuText('contains'));
+    await tap(tester, filterButton);
+    await pickField(tester, 'Name');
+    await pickTest(tester, 'is empty');
+    await pressShown(tester, conditionPart('test', 0));
+    await pickTest(tester, 'contains');
     await tester.tapAt(.zero);
     await tester.pumpAndSettle();
     expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.empty);

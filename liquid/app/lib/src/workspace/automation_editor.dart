@@ -23,6 +23,7 @@ import '../theme/tokens.g.dart';
 import 'assign_dialogs.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';
+import 'condition_editor.dart';
 import 'automation_role.dart';
 import 'automation_tokens.dart';
 import 'automations.dart';
@@ -37,8 +38,11 @@ import 'field_rules.dart';
 import 'lookup.dart';
 import 'model_offer.dart';
 import 'pending_setup.dart';
+import 'region.dart';
+import 'table_cells.dart' show typedText;
 import 'assign_choices.dart';
 import 'row_agents.dart';
+import 'same_content.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'template_parts.dart' show missingText;
 import 'task_field.dart';
@@ -70,10 +74,11 @@ class const AutomationEditor({
 
 class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   final _databases = <String, BridgeDatabase>{};
-  final _formulaLast = <String, Map<String, BridgeComputed>>{};
   final _reading = <String>{};
   final _follows = <String, StreamSubscription<BridgeChange>>{};
   final _texts = <String, TextEditingController>{};
+  final _onlyIf = <int, GlobalKey<ConditionsState>>{};
+  final _saves = <Future<bool>>{};
   final _hostChoices = <String, HostChoices>{};
   final _choicesRead = <String>{};
   late final _role = own(AutomationRole(_state)..addListener(_roleRead));
@@ -109,12 +114,9 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
 
   BridgeDatabase? get _database => _databases[_table];
 
-  Map<String, BridgeComputed> get _lastResults =>
-      _formulaLast[_table] ?? const {};
-
   late final _trial = own(FillTrial(_state));
 
-  void _update(VoidCallback change) => setState(change);
+  void _update(VoidCallback change) => mounted ? setState(change) : null;
 
   void _refresh() => setState(() {});
 
@@ -203,14 +205,10 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     unawaited(() async {
       try {
         final answer = await _state.read(query(.database, block: table));
-        final formulas = await _state.read(query(.formulas, block: table));
         if (!mounted) return;
         setState(() {
           _databases[table] =
               answer.database ?? const BridgeDatabase(name: '', fields: []);
-          _formulaLast[table] = {
-            for (final kept in formulas.formulas) kept.field: kept,
-          };
         });
       } on Object catch (error) {
         _state.readFailed(error);
@@ -222,30 +220,40 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
 
   void _mutate(BridgeMutation change) => _state.apply(change).ignore();
 
-  void _write(
+  Future<void> _write(
     BridgeAutomationSetup Function(BridgeAutomationSetup now) change, {
     VoidCallback? refused,
   }) {
     final (state, automation) = (_state, widget.automation);
-    _pending
-        .edit(
-          change,
-          (next) =>
-              () => state.apply(
-                mutation(
-                  .setAutomation,
-                  automation: automation,
-                  automationSetup: next,
-                ),
-                inTurn: true,
-                shouldReport: unreported,
-              ),
-        )
-        .onError((Object _, _) => refused?.call())
-        .whenComplete(() {
-          if (mounted) _update(_showTrigger);
-        });
+    final saved = _pending.edit(
+      change,
+      (next) =>
+          () => state.apply(
+            mutation(
+              .setAutomation,
+              automation: automation,
+              automationSetup: next,
+            ),
+            inTurn: true,
+            shouldReport: unreported,
+          ),
+    );
+    final stored = saved.then(
+      (_) => true,
+      onError: (Object _) {
+        refused?.call();
+        return false;
+      },
+    );
+    _saves.add(stored);
+    unawaited(
+      stored.whenComplete(() {
+        _saves.remove(stored);
+        if (mounted) _update(_showTrigger);
+      }),
+    );
     _update(() {});
+    return saved;
   }
 
   void _rename(String name) {
@@ -320,6 +328,14 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   }
 
   final _focused = <String>{};
+  final _asked = <ConditionsState>{};
+
+  void _whenAsked(Future<void> Function() act) => unawaited(() async {
+    if (!_asked.toList().every((conditions) => conditions.settle())) return;
+    final stored = await Future.wait(_saves);
+    await _state.settled;
+    if (mounted && !stored.contains(false)) await act();
+  }());
 
   @override
   Widget build(BuildContext context) {
@@ -375,42 +391,52 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
             ],
           ),
           actions: [
-            if (_fillNow case final fill? when template == null)
-              _tryIt(fill)
-            else
-              SecondaryButton(
-                label: 'Test',
-                icon: LucideIcons.play,
-                onPressed:
-                    template != null ||
-                        _choosingField ||
-                        automation.setup.trigger == null ||
-                        missing.isNotEmpty
-                    ? null
-                    : () => unawaited(_test()),
-                disabledReason: template != null || _choosingField
-                    ? stays
-                    : missing.isEmpty
-                    ? 'Choose a trigger first'
-                    : 'Choose ${missingText(missing)} first',
-              ),
+            TapRegion(
+              groupId: _asked,
+              child: switch (_fillNow) {
+                final fill? when template == null => _tryIt(fill),
+                _ => SecondaryButton(
+                  label: 'Test',
+                  icon: LucideIcons.play,
+                  onPressed:
+                      template != null ||
+                          _choosingField ||
+                          automation.setup.trigger == null ||
+                          missing.isNotEmpty
+                      ? null
+                      : () => _whenAsked(_test),
+                  disabledReason: template != null || _choosingField
+                      ? stays
+                      : missing.isEmpty
+                      ? 'Choose a trigger first'
+                      : 'Choose ${missingText(missing)} first',
+                ),
+              },
+            ),
             Text(
               automation.on_ ? 'On' : 'Off',
               style: TextStyle(color: ws.textMuted),
             ),
-            SizedBox(
-              width: 36,
-              height: 24,
-              child: FittedBox(
-                child: Tooltip(
-                  message: automation.on_ || stays != null ? '' : _notYet ?? '',
-                  child: Switch(
-                    key: const Key('automation on'),
-                    value: automation.on_,
-                    onChanged:
-                        automation.on_ || stays == null && _notYet == null
-                        ? (on) => unawaited(_switch(on))
-                        : null,
+            TapRegion(
+              groupId: _asked,
+              child: SizedBox(
+                width: 36,
+                height: 24,
+                child: FittedBox(
+                  child: Tooltip(
+                    message: automation.on_ || stays != null
+                        ? ''
+                        : _notYet ?? '',
+                    child: Switch(
+                      key: const Key('automation on'),
+                      value: automation.on_,
+                      onChanged:
+                          automation.on_ || stays == null && _notYet == null
+                          ? (on) => on
+                                ? _whenAsked(() => _switch(on))
+                                : unawaited(_switch(on))
+                          : null,
+                    ),
                   ),
                 ),
               ),
@@ -460,33 +486,24 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                   ),
                 _when(),
                 if (setup.trigger != null) ...[
-                  for (final (index, condition) in setup.conditions.indexed)
-                    _condition(
-                      condition,
-                      _editCondition(index),
-                      keyword: index == 0 ? 'If' : 'and',
-                      at: '$index',
+                  _conditions(
+                    table: _table,
+                    keyword: 'If',
+                    conditions: setup.conditions,
+                    edit: (change) => _write(
+                      (now) => _with(now, conditions: change(now.conditions)),
                     ),
-                  _Line(
-                    keyword: setup.conditions.isEmpty ? 'If' : 'and',
-                    children: [
-                      Token(
-                        name: 'add condition',
-                        label: 'and',
-                        add: true,
-                        choices: _fieldChoices(
-                          _asked,
-                          null,
-                          (field) => _editCondition(setup.conditions.length)(
-                            (_) => _firstCondition(field),
-                          ),
-                        ),
-                      ),
-                    ],
+                    frame: (lines) => Column(
+                      crossAxisAlignment: .stretch,
+                      spacing: WsMetrics.space4,
+                      children: lines,
+                    ),
                   ),
                   for (final (index, step) in setup.steps.indexed) ...[
-                    _step(index, step),
-                    if (step.onlyIf.isNotEmpty) _onlyIfLines(index, step),
+                    Column(
+                      crossAxisAlignment: .stretch,
+                      children: [_step(index, step), _onlyIfLines(index, step)],
+                    ),
                   ],
                   _Line(
                     keyword: setup.steps.isEmpty ? 'Then' : 'and',

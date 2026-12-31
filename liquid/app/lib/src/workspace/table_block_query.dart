@@ -40,18 +40,6 @@ extension _TableBlockQuery on _TableBlockState {
     ],
   );
 
-  void _setFilter(int of, int at, BridgeFilter? filter) => _edit(
-    (now) => copiedTab(
-      now,
-      filters: changed(
-        _live(now.filters, _filterField),
-        of,
-        at,
-        filter == null ? null : (_) => filter,
-      ),
-    ),
-  );
-
   void _setGroup(String? field) => _edit(
     (now) => copiedTab(
       now,
@@ -219,11 +207,37 @@ extension _TableBlockQuery on _TableBlockState {
     );
   }
 
+  Widget _filterControl(BridgeDatabase database) {
+    final filterable = [
+      for (final field in database.fields)
+        if (field.kind.rules.tests.isNotEmpty) field,
+    ];
+    final filters = _tab.filters;
+    return Conditions(
+      state: _state,
+      table: _block,
+      known: database.fields,
+      offered: filterable,
+      conditions: filters,
+      offersThisRow: (field) => _state.offersThisRow(_page, field.link),
+      onEdit: (change) =>
+          _edit((now) => copiedTab(now, filters: change(now.filters))),
+      look: ConditionMenu(
+        anchor: (toggle, said) => SetupControl(
+          key: const Key('table filter'),
+          icon: LucideIcons.filter,
+          label: 'Filter',
+          value: said,
+          onTap: filterable.isEmpty && filters.isEmpty ? null : toggle,
+          disabledReason: 'No field can be filtered',
+        ),
+      ),
+    );
+  }
+
   Widget _setupLine(
     BridgeDatabase database,
     List<BridgeSort> sorts,
-    List<BridgeFilter> filters,
-    NumberFormat numbers,
     String days,
   ) {
     String? sortLabel(BridgeSort sort) {
@@ -232,10 +246,7 @@ extension _TableBlockQuery on _TableBlockState {
       return '${field.name}, ${sortDirection(field, sort).toLowerCase()}';
     }
 
-    final filterable = [
-      for (final field in database.fields)
-        if (field.kind.rules.filters.isNotEmpty) field,
-    ];
+    final filters = _tab.filters;
     return Padding(
       padding: const .only(top: WsMetrics.space1, bottom: WsMetrics.space2),
       child: LayoutBuilder(
@@ -296,39 +307,7 @@ extension _TableBlockQuery on _TableBlockState {
                             ),
                           ),
                         gap,
-                        room(
-                          filters.isNotEmpty,
-                          QueryAnchor(
-                            anchor: (toggle, _) => SetupControl(
-                              key: const Key('table filter'),
-                              icon: LucideIcons.filter,
-                              label: 'Filter',
-                              value: switch (filters) {
-                                [] => null,
-                                [final filter] => filterLabel(
-                                  filter,
-                                  database.fields,
-                                  numbers,
-                                  shownDays(days),
-                                ),
-                                _ => '${filters.length} filters',
-                              },
-                              onTap: filterable.isEmpty ? null : toggle,
-                              disabledReason: 'No field can be filtered',
-                            ),
-                            menu: (close) => FilterMenu(
-                              fields: filterable,
-                              filters: filters,
-                              numbers: numbers,
-                              locale: days,
-                              offersThisRow: (field) =>
-                                  _state.offersThisRow(_page, field.link),
-                              onSet: (at, filter) =>
-                                  _setFilter(filters.length, at, filter),
-                              onClose: close,
-                            ),
-                          ),
-                        ),
+                        room(filters.isNotEmpty, _filterControl(database)),
                         if (_tab.layout != .table || _overTables) ...[
                           gap,
                           Flexible(child: _cardsControl(database)),

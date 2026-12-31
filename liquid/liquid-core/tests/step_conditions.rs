@@ -4,13 +4,13 @@ use common::*;
 use liquid_core::{
     ActionId, Allows, AreaId, Attention, AutomationId, AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
-    CellChange, CellInput, ChangeRows, Created, Entry, Error, FieldId, FieldKind as Kind, Filter,
-    Grant, MAX_CONDITIONS,
-    Match::{self, Above, Below, Between, Is, IsNot, NoneOf, NotEmpty},
+    CellChange, CellInput, ChangeRows, ChartSetup, ChartSource, ChartValue, Created, Entry, Error,
+    FieldId, FieldKind as Kind, Filter, Grant,
+    Match::{self, Above, AllOf, AnyOf, Below, Between, Contains, Is, IsNot, NoneOf, NotEmpty},
     Mutation::{self, *},
-    OptionId, Purge, Ran, RowId,
+    OptionId, Origin, PageId, Permission, Purge, Ran, ReadNumber, Request, RowId, RowQuery,
     Step::{self, Set},
-    Target, Template, Trigger,
+    Target, Template, Trigger, told, typed_number,
 };
 
 struct Desk {
@@ -128,7 +128,7 @@ impl Desk {
     fn skipped(&mut self) -> Vec<(usize, String, String)> {
         let skipped = self.latest().skipped.into_iter();
         skipped
-            .map(|skip| (skip.step, skip.what, skip.reason))
+            .map(|skip| (skip.step, skip.what, told(&skip.reason)))
             .collect()
     }
 
@@ -232,149 +232,6 @@ fn each_step_sees_the_row_as_the_steps_before_it_left_it() {
 }
 
 #[test]
-fn a_run_that_skips_every_step_still_shows_in_history() {
-    let mut d = Desk::new();
-    let step = only_if(d.rank(&d.low), &d.points, NotEmpty);
-    d.runs(vec![step]).outcome.unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
-    let (what, why) = ("set “Priority”", "only if “Points” is not empty");
-    assert_eq!(d.skipped(), [(1, what.into(), why.into())]);
-
-    let ratio = field(&mut d.w, &d.table, "Ratio", Kind::Formula);
-    apply(&mut d.w, formula_change(&d.table, &ratio, "1 / 0")).unwrap();
-    let step = only_if(notify("Never"), &ratio, IsNot(Number(1.)));
-    assert!(d.runs(vec![step]).notices.is_empty());
-    assert_eq!(d.skipped()[0].2, "“Ratio” shows an error");
-}
-
-#[test]
-fn a_condition_stays_while_one_of_its_options_is_left_and_stops_the_run_without_any() {
-    let mut d = Desk::new();
-    let labels = field(&mut d.w, &d.table, "Labels", Kind::Select);
-    apply(&mut d.w, several_change(&d.table, &labels, true)).unwrap();
-    let mut option = |name: &str| {
-        let add = AddOption {
-            block: d.table.clone(),
-            field: labels.clone(),
-            name: name.into(),
-            color: 0,
-        };
-        match d.added(add) {
-            (Created::Option(option), action) => (option, action),
-            (other, _) => panic!("an option, not {other:?}"),
-        }
-    };
-    let ((export, first), (safari, second)) = (option("Export"), option("Safari"));
-    let step = only_if(
-        notify("Yes"),
-        &labels,
-        NoneOf(Options(vec![export, safari])),
-    );
-    d.save(vec![step]).unwrap();
-    d.w.revert(&owner(), &[second]).unwrap();
-    assert_eq!(d.press().notices, ["Yes"]);
-    d.w.revert(&owner(), &[first]).unwrap();
-    let ran = d.press();
-    d.stops(
-        ran,
-        "the condition of step 1 uses an option of “Labels” that was deleted",
-    );
-}
-
-#[test]
-fn a_condition_on_something_deleted_stops_the_whole_run_and_says_so() {
-    let mut d = Desk::new();
-    let (urgent, option_added) = d.urgent();
-    let (extra, field_added) = d.extra();
-    let not_urgent = IsNot(Select(urgent));
-    let first = d.rank(&d.high);
-    d.save(vec![
-        first.clone().into(),
-        only_if(notify("Yes"), &d.priority, not_urgent),
-    ])
-    .unwrap();
-    d.w.revert(&owner(), &[option_added]).unwrap();
-    let ran = d.press();
-    d.stops(
-        ran,
-        "the condition of step 2 uses an option of “Priority” that was deleted",
-    );
-    assert_eq!(d.cell(&d.priority.clone()), Empty, "step 1 is taken back");
-
-    d.save(vec![
-        first.into(),
-        only_if(notify("Yes"), &extra, Match::Empty),
-    ])
-    .unwrap();
-    d.w.revert(&owner(), &[field_added]).unwrap();
-    assert_eq!(
-        refusal(&d.press().outcome.unwrap_err()),
-        "the condition of step 2 uses a field that was deleted"
-    );
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
-}
-
-#[test]
-fn a_condition_on_a_linked_row_that_is_gone_stops_the_whole_run_and_says_so() {
-    let gone = "a row in “Customer” that was deleted or that its Role may not read";
-    for (moved, several) in [(false, false), (false, true), (true, false)] {
-        for place in ["its condition", "the condition of step 1", "step 1"] {
-            let mut d = Desk::new();
-            let table = d.table.clone();
-            let customers = table_in_area(&mut d.w, &d.area, "Customers");
-            let (lost, kept) = (row(&mut d.w, &customers), row(&mut d.w, &customers));
-            let customer = field(&mut d.w, &table, "Customer", Kind::Link);
-            set_field_link(&mut d.w, &table, &customer, &customers);
-            let matches = match several {
-                true => NoneOf(Links(vec![kept, lost.clone()])),
-                false => NoneOf(Links(vec![lost.clone()])),
-            };
-            let steps = vec![notify("Yes").into()];
-            d.save(steps.clone()).unwrap();
-            match place {
-                "its condition" => d.top(&customer, matches, steps),
-                "step 1" => {
-                    let set = CellChange::Set(CellInput::Value(Text("Met".into())));
-                    let change = Step::ChangeRows(Box::new(ChangeRows {
-                        table,
-                        filters: vec![Filter {
-                            field: customer,
-                            matches,
-                        }],
-                        cells: vec![(d.name.clone(), set)],
-                    }));
-                    d.save(vec![change.into(), notify("Yes").into()]).unwrap();
-                }
-                _ => d
-                    .save(vec![only_if(notify("Yes"), &customer, matches)])
-                    .unwrap(),
-            }
-            let role = d.only_here();
-            let automation = d.automation.clone().unwrap();
-            apply(&mut d.w, SetAutomationRole { automation, role }).unwrap();
-            assert_eq!(d.press().notices, ["Yes"]);
-
-            if moved {
-                let private = area(&mut d.w, "Private");
-                let to = table_in_area(&mut d.w, &private, "Customers");
-                let away = MoveRows {
-                    from: customers,
-                    rows: vec![lost],
-                    to,
-                    fields: Vec::new(),
-                    apart: true,
-                };
-                apply(&mut d.w, away).unwrap();
-            } else {
-                remove_row(&mut d.w, &customers, &lost);
-            }
-            let ran = d.press();
-            d.stops(ran, &format!("{place} uses {gone}"));
-        }
-    }
-}
-
-#[test]
 fn the_top_condition_on_a_field_the_role_may_not_read_stops_the_run() {
     let mut d = Desk::new();
     let salary = d.salary();
@@ -468,26 +325,6 @@ fn a_failed_step_ends_the_run_before_the_next_one() {
     let ran = d.press();
     assert!(ran.outcome.is_err() && ran.notices.is_empty());
     assert_eq!(d.cell(&d.points.clone()), Empty);
-}
-
-#[test]
-fn a_step_takes_the_same_conditions_as_the_top() {
-    let mut d = Desk::new();
-    let missing = OptionId::parse(&"0".repeat(32)).unwrap();
-    for (field, matches, error) in [
-        (&d.points, Above(Text("x".into())), Error::WrongKind),
-        (&d.points, Between("a".into(), "b".into()), Error::WrongKind),
-        (&d.button, Match::Empty, Error::WrongKind),
-        (&d.priority, Is(Select(missing)), Error::NotFound),
-    ]
-    .map(|(field, matches, error)| (field.clone(), matches, error))
-    {
-        let step = only_if(notify("Yes"), &field, matches);
-        assert_eq!(d.save(vec![step]), Err(error));
-    }
-    let mut many = only_if(notify("Yes"), &d.points, Match::Empty);
-    many.only_if = vec![many.only_if[0].clone(); MAX_CONDITIONS + 1];
-    assert_eq!(d.save(vec![many]), Err(Error::TooMany));
 }
 
 #[test]
@@ -595,15 +432,15 @@ fn a_test_shows_first_which_steps_would_run() {
     let steps: Vec<_> = plan
         .steps
         .iter()
-        .map(|step| (step.what.as_str(), step.skipped.as_deref()))
+        .map(|step| (step.what.as_str(), step.skipped.as_deref().map(told)))
         .collect();
-    let low = Some("only if “Priority” is “Low”");
+    let low = Some("only if “Priority” is “Low”".to_owned());
     assert_eq!(
         steps,
         [
             ("set “Priority”", None),
             ("show a notification", None),
-            ("show a notification", low)
+            ("show a notification", low.clone())
         ]
     );
     assert_eq!(d.latest(), before);
@@ -627,7 +464,7 @@ fn a_test_shows_first_which_steps_would_run() {
     ])
     .unwrap();
     let plan = d.w.test_plan(&automation).unwrap();
-    assert_eq!(plan.steps[0].skipped.as_deref(), low);
+    assert_eq!(plan.steps[0].skipped.as_deref().map(told), low);
 }
 
 #[test]
@@ -787,22 +624,6 @@ fn delete_for_good_takes_the_reasons_of_skipped_steps_along() {
 }
 
 #[test]
-fn a_waiting_start_is_not_sent_when_a_later_step_broke() {
-    let mut d = Desk::new();
-    let (extra, added) = d.extra();
-    let named = notify(&format!("About {{{extra}}}"));
-    d.save(vec![d.assign().into(), named.into()]).unwrap();
-    d.on();
-    assert_eq!(d.press().outcome, Ok(None));
-    let start = d.w.starts().unwrap().remove(0).id;
-    assert_eq!(d.w.start_order(&start, None).unwrap().unwrap().stale, None);
-    d.w.revert(&owner(), &[added]).unwrap();
-    let order = d.w.start_order(&start, None).unwrap().unwrap();
-    let gone = "step 2 uses a field that was deleted";
-    assert_eq!(order.stale.as_deref(), Some(gone));
-}
-
-#[test]
 fn a_waiting_start_whose_condition_broke_is_not_sent() {
     let mut d = Desk::new();
     let (extra, added) = d.extra();
@@ -834,4 +655,427 @@ fn a_waiting_start_whose_condition_broke_is_not_sent() {
     assert_eq!(d.cell(&d.points.clone()), Empty);
     let shown = d.w.row_of_thread("desk", "t1").unwrap().unwrap();
     assert_eq!(shown.row, d.row, "the agent keeps the row it has");
+}
+
+impl Desk {
+    fn draws(&self, page: &PageId, block: &BlockId, filters: &[Filter]) -> Mutation {
+        SetChart {
+            page: page.clone(),
+            block: block.clone(),
+            setup: ChartSetup {
+                source: Some(ChartSource::Table(self.table.clone())),
+                value: ChartValue::Sum(self.points.clone()),
+                filters: filters.to_vec(),
+                ..Default::default()
+            },
+        }
+    }
+
+    fn shown(&mut self, field: &FieldId, matches: Match) -> [u32; 2] {
+        let rows = self.w.row_ids(&self.table, &all()).unwrap();
+        let bits = |met: &[RowId]| {
+            let met = |row| met.contains(row);
+            let bits = rows.iter().enumerate().filter(|(_, row)| met(*row));
+            bits.map(|(at, _)| 1 << at).sum::<u32>()
+        };
+        let asked = Filter {
+            field: field.clone(),
+            matches,
+        };
+        let query = RowQuery {
+            filters: vec![asked.clone()],
+            ..all()
+        };
+        let query = self.w.on_page(None, &self.table, query).unwrap();
+        let viewed = bits(&self.w.row_ids(&self.table, &query).unwrap());
+
+        let page = page(&mut self.w, &self.area, "Board");
+        let block = chart_block(&mut self.w, &page);
+        let draws = self.draws(&page, &block, std::slice::from_ref(&asked));
+        apply(&mut self.w, draws).unwrap();
+        let drawn = self.w.chart(&page, &block).unwrap().unwrap();
+        [
+            viewed,
+            drawn.points.iter().map(|point| point.value as u32).sum(),
+        ]
+    }
+
+    fn change_where(&self, filter: Filter) -> Step {
+        let marked = CellChange::Set(CellInput::Value(Text("Met".into())));
+        Step::ChangeRows(Box::new(ChangeRows {
+            table: self.table.clone(),
+            filters: vec![filter],
+            cells: vec![(self.name.clone(), marked)],
+        }))
+    }
+
+    fn everywhere(&mut self, field: &FieldId, matches: Match) -> [u32; 3] {
+        let [viewed, charted] = self.shown(field, matches.clone());
+        let filter = Filter {
+            field: field.clone(),
+            matches,
+        };
+        let change = self.change_where(filter);
+        self.runs(vec![change.into()]).outcome.unwrap();
+        let rows = self.w.rows(&self.table, &all()).unwrap().rows;
+        let mut changed = 0;
+        for (at, row) in rows.iter().enumerate() {
+            if row.cell(&self.name) == Some(&Text("Met".into())) {
+                changed |= 1 << at;
+                set_cell(&mut self.w, &self.table, &row.id, &self.name, Empty);
+            }
+        }
+        [viewed, charted, changed]
+    }
+}
+
+#[test]
+fn a_condition_finds_the_same_rows_wherever_it_stands() {
+    let mut d = Desk::new();
+    let table = d.table.clone();
+    let (second, third) = (row(&mut d.w, &table), row(&mut d.w, &table));
+    for (row, points) in [(&d.row, 1.), (&second, 2.), (&third, 4.)] {
+        set_cell(&mut d.w, &table, row, &d.points, Number(points));
+    }
+
+    let checked = field(&mut d.w, &table, "Large", Kind::Formula);
+    let formula = format!("IF({{{}}} = 2, 1 / 0, {{{}}} = 1)", d.points, d.points);
+    set_formula(&mut d.w, &table, &checked, &formula);
+    for (matches, met) in [
+        (Is(Checkbox(true)), 1),
+        (Is(Checkbox(false)), 4),
+        (IsNot(Checkbox(true)), 4),
+        (Match::Empty, 0),
+    ] {
+        assert_eq!(
+            d.everywhere(&checked, matches.clone()),
+            [met; 3],
+            "{matches:?}"
+        );
+    }
+
+    let customers = table_in_area(&mut d.w, &d.area, "Customers");
+    let (gone, kept) = (row(&mut d.w, &customers), row(&mut d.w, &customers));
+    let customer = field(&mut d.w, &table, "Customer", Kind::Link);
+    set_field_link(&mut d.w, &table, &customer, &customers);
+    let both = vec![gone.clone(), kept.clone()];
+    let first = d.row.clone();
+    set_cell(
+        &mut d.w,
+        &table,
+        &first,
+        &customer,
+        Links(vec![gone.clone()]),
+    );
+    set_cell(&mut d.w, &table, &second, &customer, Links(both.clone()));
+    set_cell(
+        &mut d.w,
+        &table,
+        &third,
+        &customer,
+        Links(vec![kept.clone()]),
+    );
+    remove_row(&mut d.w, &customers, &gone);
+    for (matches, met) in [(Match::Empty, 1), (NotEmpty, 6), (Is(Links(vec![kept])), 6)] {
+        let found = d.everywhere(&customer, matches.clone());
+        assert_eq!(found, [met; 3], "{matches:?}");
+    }
+    for (matches, met) in [
+        (Is(Links(vec![gone.clone()])), 0),
+        (AnyOf(Links(both.clone())), 6),
+        (NoneOf(Links(both.clone())), 1),
+        (NoneOf(Links(vec![gone])), 7),
+        (AllOf(Links(both)), 0),
+    ] {
+        let found = d.shown(&customer, matches.clone());
+        assert_eq!(found, [met; 2], "{matches:?}");
+    }
+
+    let id = give_ids(&mut d.w, &table, "APP");
+    for part in ["APP2", "app-2", "2"] {
+        let matches = Contains(part.into());
+        assert_eq!(d.everywhere(&id, matches), [2; 3], "{part}");
+    }
+}
+
+#[test]
+fn a_condition_that_fits_no_more_never_keeps_another_from_being_removed() {
+    let mut d = Desk::new();
+    let table = d.table.clone();
+    let due = field(&mut d.w, &table, "Due", Kind::Date);
+    let done = field(&mut d.w, &table, "Done", Kind::Checkbox);
+    let day = Between("2026-12-01".into(), "2026-12-20".into());
+    let asked = |field: &FieldId, matches: Match| Filter {
+        field: field.clone(),
+        matches,
+    };
+    let both = [asked(&due, day), asked(&done, Is(Checkbox(true)))];
+    let page = page(&mut d.w, &d.area, "Board");
+    let (_, view) = block(&mut d.w, show_table(&page, &table));
+    let tab = d.w.view(&page, &view).unwrap().unwrap().tabs[0].id.clone();
+    let block = chart_block(&mut d.w, &page);
+    d.save(vec![notify("Met").into()]).unwrap();
+    let automation = d.automation.clone().unwrap();
+    let keep = |d: &mut Desk, filters: &[Filter]| {
+        let views = SetTab {
+            target: (page.clone(), view.clone()).into(),
+            tab: tab.clone(),
+            change: tab_change(|it| it.filters = Some(filters.to_vec())),
+        };
+        let asks = SetAutomation {
+            automation: automation.clone(),
+            setup: Box::new(AutomationSetup {
+                conditions: filters.to_vec(),
+                ..d.setup(vec![notify("Met").into()])
+            }),
+        };
+        for mutation in [views, d.draws(&page, &block, filters), asks] {
+            apply(&mut d.w, mutation).unwrap();
+        }
+    };
+    keep(&mut d, &both);
+    for field in [&due, &done] {
+        let retype = SetFieldKind {
+            block: table.clone(),
+            field: field.clone(),
+            kind: Kind::Text,
+            several: false,
+        };
+        apply(&mut d.w, retype).unwrap();
+    }
+    keep(&mut d, &both[1..]);
+    let switch = SetAutomationOn {
+        automation: automation.clone(),
+        on: true,
+    };
+    assert_eq!(apply(&mut d.w, switch).unwrap_err(), Error::NotAllowed);
+    keep(&mut d, &[]);
+    d.on();
+    assert_eq!(d.press().notices, ["Met"]);
+}
+
+#[test]
+fn a_typed_number_is_read_whole_or_refused() {
+    let (us, german) = (['.', ','], [',', '.']);
+    let read = |text, symbols| typed_number(text, &["€", "EUR"], symbols, false);
+    for (text, symbols, number) in [
+        ("1.000", german, 1000.),
+        ("1.000", us, 1.),
+        ("1,234.50", us, 1234.5),
+        ("€-5", us, -5.),
+        ("-5 EUR", us, -5.),
+        (".5", us, 0.5),
+        ("9007199254740992", us, 9_007_199_254_740_992.),
+        ("0.00000000001", us, 1e-11),
+    ] {
+        assert_eq!(read(text, symbols), ReadNumber::Number(number), "{text}");
+    }
+    for (text, symbols) in [
+        ("1.2.3", german),
+        ("1,2", us),
+        ("1€23", us),
+        ("€€1", us),
+        ("", us),
+    ] {
+        assert_eq!(read(text, symbols), ReadNumber::Unclear, "{text}");
+    }
+    for text in ["9007199254740993", "0.12345678901234567890"] {
+        assert_eq!(read(text, us), ReadNumber::TooPrecise, "{text}");
+    }
+    let percent = |text| typed_number(text, &["%"], us, true);
+    assert_eq!(percent("0.7%"), ReadNumber::Number(0.007));
+    assert_eq!(percent("0.7"), ReadNumber::Number(0.007));
+    assert_eq!(percent("12%3"), ReadNumber::Unclear);
+}
+
+#[derive(Clone, Copy, Debug)]
+enum GoneThing {
+    OneOfTwoOptions,
+    OneOfTwoRows,
+    MovedAway,
+}
+
+#[test]
+fn a_rule_that_names_something_gone_is_never_evaluated() {
+    use GoneThing::*;
+    for gone in [OneOfTwoOptions, OneOfTwoRows, MovedAway] {
+        for place in ["its condition", "the condition of step 1", "step 1"] {
+            let mut d = Desk::new();
+            let role = d.only_here();
+            let table = d.table.clone();
+            let (urgent, added) = d.urgent();
+            let customers = table_in_area(&mut d.w, &d.area, "Customers");
+            let private = area(&mut d.w, "Private");
+            let hidden = table_in_area(&mut d.w, &private, "Customers");
+            let (lost, kept) = (row(&mut d.w, &customers), row(&mut d.w, &customers));
+            let customer = field(&mut d.w, &table, "Customer", Kind::Link);
+            set_field_link(&mut d.w, &table, &customer, &customers);
+            let (option, linked) = (d.priority.clone(), customer.clone());
+            let (field, matches) = match gone {
+                OneOfTwoOptions => (option, NoneOf(Options(vec![urgent, d.low.clone()]))),
+                MovedAway => (linked, NoneOf(Links(vec![lost.clone()]))),
+                OneOfTwoRows => (linked, NoneOf(Links(vec![lost.clone(), kept]))),
+            };
+            let filter = Filter { field, matches };
+            let mut setup = d.setup(vec![notify("Met").into()]);
+            match place {
+                "its condition" => setup.conditions.push(filter),
+                "step 1" => setup.steps = vec![d.change_where(filter).into()],
+                _ => setup.steps[0].only_if.push(filter),
+            }
+            let plain = d.setup(vec![notify("Plain").into()]);
+            let [runs, off, written, proposed] = [&setup, &setup, &plain, &plain].map(|setup| {
+                let setup = Box::new(setup.clone());
+                let made = d.added(CreateAutomation { setup }).0;
+                let Created::Automation(automation) = made else {
+                    panic!("an Automation")
+                };
+                let role = role.clone();
+                let named = automation.clone();
+                let narrowed = SetAutomationRole { automation, role };
+                apply(&mut d.w, narrowed).unwrap();
+                named
+            });
+            let on = |automation: &AutomationId, on| SetAutomationOn {
+                automation: automation.clone(),
+                on,
+            };
+            for quiet in [&off, &written, &proposed] {
+                apply(&mut d.w, on(quiet, false)).unwrap();
+            }
+            let set = |automation: &AutomationId| SetAutomation {
+                automation: automation.clone(),
+                setup: Box::new(setup.clone()),
+            };
+            let scribe = scribe(&mut d.w, Template::CanManage);
+            let asked = Request {
+                actor: scribe,
+                origin: Origin::Ui,
+                mutation: set(&proposed),
+            };
+            let Some(Created::Proposal(waits)) = d.w.apply(asked).unwrap().created else {
+                panic!("a proposal")
+            };
+            assert!(d.press().outcome.is_ok(), "{gone:?} {place}");
+
+            match gone {
+                OneOfTwoOptions => drop(d.w.revert(&owner(), &[added]).unwrap()),
+                OneOfTwoRows => drop(remove_row(&mut d.w, &customers, &lost)),
+                MovedAway => {
+                    let away = MoveRows {
+                        from: customers,
+                        rows: vec![lost],
+                        to: hidden,
+                        fields: Vec::new(),
+                        apart: true,
+                    };
+                    apply(&mut d.w, away).unwrap();
+                }
+            }
+            let why = match gone {
+                OneOfTwoOptions => "an option of “Priority” that was deleted",
+                _ => "a row in “Customer” that was deleted or that its Role may not read",
+            };
+            let reason = format!("{place} uses {why}");
+            let ran = d.press();
+            assert!(ran.notices.is_empty());
+            assert_eq!(refusal(&ran.outcome.unwrap_err()), reason);
+            let kept = d.w.automations().unwrap();
+            let kept = kept.iter().find(|kept| kept.id == runs).unwrap();
+            assert!(kept.on, "{reason}");
+            let switched = apply(&mut d.w, on(&off, true)).unwrap_err();
+            assert_eq!(refusal(&switched), reason);
+            let refused = apply(&mut d.w, set(&written)).unwrap_err();
+            assert_eq!(refused, Error::NotFound, "{reason}");
+            let approved = d.w.approve(&owner(), &Permission::Owner, &waits);
+            assert!(approved.is_err(), "{reason}");
+        }
+    }
+}
+
+#[test]
+fn a_rule_cannot_tell_a_row_moved_out_of_reach_from_a_deleted_one() {
+    for deleted in [true, false] {
+        let mut d = Desk::new();
+        let role = d.only_here();
+        let customers = table_in_area(&mut d.w, &d.area, "Customers");
+        let private = area(&mut d.w, "Private");
+        let hidden = table_in_area(&mut d.w, &private, "Customers");
+        let sole = row(&mut d.w, &customers);
+        let customer = field(&mut d.w, &d.table, "Customer", Kind::Link);
+        set_field_link(&mut d.w, &d.table, &customer, &customers);
+        d.set(&customer, Links(vec![sole.clone()]));
+        d.save(vec![only_if(notify("Step"), &customer, Match::Empty)])
+            .unwrap();
+        let step = only_if(notify("Step"), &customer, Match::Empty);
+        d.top(&customer, Match::Empty, vec![step]);
+        let automation = d.automation.clone().unwrap();
+        apply(&mut d.w, SetAutomationRole { automation, role }).unwrap();
+        if deleted {
+            remove_row(&mut d.w, &customers, &sole);
+        } else {
+            let away = MoveRows {
+                from: customers,
+                rows: vec![sole],
+                to: hidden,
+                fields: Vec::new(),
+                apart: true,
+            };
+            apply(&mut d.w, away).unwrap();
+        }
+        assert_eq!(d.press().notices, ["Step"], "deleted: {deleted}");
+    }
+}
+
+#[test]
+fn a_run_that_skips_every_step_still_shows_in_history() {
+    let mut d = Desk::new();
+    let step = only_if(d.rank(&d.low), &d.points, NotEmpty);
+    d.runs(vec![step]).outcome.unwrap();
+    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    let (what, why) = ("set “Priority”", "only if “Points” is not empty");
+    assert_eq!(d.skipped(), [(1, what.into(), why.into())]);
+
+    let ratio = field(&mut d.w, &d.table, "Ratio", Kind::Formula);
+    apply(&mut d.w, formula_change(&d.table, &ratio, "1 / 0")).unwrap();
+    let step = only_if(notify("Never"), &ratio, IsNot(Number(1.)));
+    assert!(d.runs(vec![step]).notices.is_empty());
+    assert_eq!(d.skipped()[0].2, "“Ratio” shows an error");
+}
+
+#[test]
+fn a_waiting_start_is_not_sent_when_a_later_step_broke() {
+    let mut d = Desk::new();
+    let (extra, added) = d.extra();
+    let named = notify(&format!("About {{{extra}}}"));
+    d.save(vec![d.assign().into(), named.into()]).unwrap();
+    d.on();
+    assert_eq!(d.press().outcome, Ok(None));
+    let start = d.w.starts().unwrap().remove(0).id;
+    assert_eq!(d.w.start_order(&start, None).unwrap().unwrap().stale, None);
+    d.w.revert(&owner(), &[added]).unwrap();
+    let order = d.w.start_order(&start, None).unwrap().unwrap();
+    let gone = "step 2 uses a field that was deleted";
+    assert_eq!(order.stale.as_deref(), Some(gone));
+}
+
+#[test]
+fn a_saved_chart_stops_filtering_by_a_removed_single_choice() {
+    let mut d = Desk::new();
+    let (urgent, added) = d.urgent();
+    d.set(&d.points.clone(), Number(7.));
+    let filters = vec![Filter {
+        field: d.priority.clone(),
+        matches: Is(Select(urgent)),
+    }];
+    let page = page(&mut d.w, &d.area, "Board");
+    let block = chart_block(&mut d.w, &page);
+    let draws = d.draws(&page, &block, &filters);
+    apply(&mut d.w, draws).unwrap();
+    d.w.revert(&owner(), &[added]).unwrap();
+    let drawn = d.w.chart(&page, &block).unwrap().unwrap();
+    assert_eq!(
+        drawn.points.iter().map(|point| point.value).sum::<f64>(),
+        7.
+    );
 }

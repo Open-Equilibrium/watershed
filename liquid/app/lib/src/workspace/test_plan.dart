@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'table_cells.dart';
+
 import 'package:intl/intl.dart';
+import 'package:flutter/material.dart';
 
 import '../confirm.dart';
 import '../controls.dart';
@@ -7,8 +9,8 @@ import '../rust/api/automation.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
+import 'condition_text.dart';
 import 'moved_cell.dart';
-import 'table_cells.dart';
 
 String skippedSteps(int count) =>
     'skipped $count ${count == 1 ? 'step' : 'steps'}';
@@ -55,7 +57,10 @@ class const TestPlanSteps(final BridgeTestPlan plan, {super.key})
                       Text(
                         [
                           'Step ${index + 1}, ${step.what}',
-                          ?step.skipped ?? step.waits,
+                          ?switch (step.skipped) {
+                            final said? => saidText(said, numbers, days),
+                            null => step.waits,
+                          },
                         ].join(': '),
                         style: TextStyle(
                           color: step.skipped == null ? ws.text : ws.textMuted,

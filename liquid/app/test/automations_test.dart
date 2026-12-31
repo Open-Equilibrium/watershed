@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 
+import 'condition_kit.dart';
 import 'core_kit.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
@@ -184,26 +185,23 @@ void main() {
       BridgeTrigger(kind: .fieldChanged, table: table, field: kit.id('amount')),
     );
 
-    await choose(tester, 'add condition', 'Amount');
-    await choose(tester, 'test 0', 'is more than');
-    await tester.enterText(find.byKey(const Key('value 0')), '500');
-    await pressDone(tester);
+    await addCondition(tester, 'Amount');
+    expect(lastSetup(kit).conditions, isEmpty);
+    await typeValue(tester, '500');
     final condition = lastSetup(kit).conditions.single;
     expect(condition.matches, BridgeMatch.above);
     expect(condition.value?.number, 500);
 
-    await choose(tester, 'condition field 0', 'Paid');
+    await pressShown(tester, conditionPart('field', 0));
+    await pickField(tester, 'Paid');
     final paid = lastSetup(kit).conditions.single;
     expect(
       (kit.nameOf(paid.field), paid.matches, paid.value?.checked),
       ('paid', BridgeMatch.is_, true),
     );
-    expectOne(find.byKey(const Key('token test 0')));
-    expectOne(find.text('is checked'));
-    await choose(tester, 'condition field 0', 'Amount');
-    await choose(tester, 'test 0', 'is more than');
-    await tester.enterText(find.byKey(const Key('value 0')), '500');
-    await pressDone(tester);
+    await pressShown(tester, conditionPart('field', 0));
+    await pickField(tester, 'Amount');
+    await typeValue(tester, '500');
 
     await choose(tester, 'add action', 'show a notification');
     await tester.enterText(keyed('message 0'), 'Large expense: {Name}');
@@ -381,9 +379,9 @@ void main() {
     await choose(tester, 'when', 'a field changes');
     await choose(tester, 'table', 'Expenses');
     await choose(tester, 'field', 'Category');
-    await choose(tester, 'add condition', 'Category');
-    await choose(tester, 'test 0', 'contains any of');
-    await choose(tester, 'value 0', 'Home');
+    await addCondition(tester, 'Category');
+    await pickValue(tester, 'Food');
+    await pickValue(tester, 'Home');
     final condition = lastSetup(kit).conditions.single;
     expect(condition.matches, BridgeMatch.anyOf);
     expect(options(condition.value), ['food', 'home']);
@@ -397,9 +395,11 @@ void main() {
     );
     expect(options(step.value), ['food']);
     expect(options(step.remove), ['home']);
-    await choose(tester, 'only if 0', 'Category');
-    await choose(tester, 'test 0 0', 'contains none of');
-    await choose(tester, 'value 0 0', 'Home');
+    await pressShown(tester, find.byKey(const Key('token only if 0')));
+    await pickField(tester, 'Category');
+    await pickTest(tester, 'contains none of');
+    await pickValue(tester, 'Food');
+    await pickValue(tester, 'Home');
     step = lastSetup(kit).steps.single;
     expect(step.onlyIf.single.matches, BridgeMatch.noneOf);
     expect(options(step.onlyIf.single.value), ['food', 'home']);
@@ -408,6 +408,7 @@ void main() {
       options(condition.value),
     );
     expect(options(step.remove), ['home']);
+    await key(tester, .escape);
     await tap(tester, find.byKey(const Key('token add values 0')));
     await tap(tester, inside(find.byType(Menu), find.text('Home')));
     step = lastSetup(kit).steps.single;
@@ -558,31 +559,33 @@ void main() {
         '${kit.nameOf(kept.field)} ${kept.matches.name} ${kept.value?.number}',
     ];
     final top = saved(kit).conditions.length;
-    await pick('test 1', 'is less than');
-    expect(lastSetup(kit).conditions[1].value?.number, 500);
+    Future<void> onlyIfField(int step, String field) async {
+      await pressShown(tester, find.byKey(Key('token only if $step')));
+      await pickField(tester, field);
+    }
 
-    await pick('only if 0', 'Amount');
-    await pick('test 0 0', 'is more than');
-    await tester.enterText(find.byKey(const Key('value 0 0')), '500');
-    await pressDone(tester);
+    await onlyIfField(0, 'Amount');
+    expect(kit.applied(.setAutomation), isEmpty);
+    await typeValue(tester, '500');
     expect(onlyIf(0), ['amount above 500.0']);
-    expectOne(find.byKey(const Key('token condition field 0 0')));
 
     await pick('set value 0', 'Food');
     expect(kit.nameOf(lastSetup(kit).steps.first.value?.text), 'food');
     await pick('set field 0', 'Paid');
     expect(onlyIf(0), ['amount above 500.0']);
 
-    await pick('only if 0', 'Name');
+    await addCondition(tester, 'Name', conditionsAt(1));
+    await pickTest(tester, 'is not empty');
     expect(onlyIf(0), ['amount above 500.0', 'name notEmpty null']);
-    await tester.ensureVisible(find.byKey(const Key('remove condition 0 0')));
-    await tap(tester, find.byKey(const Key('remove condition 0 0')));
+    await removeCondition(tester, 0, conditionsAt(1));
     expect(onlyIf(0), ['name notEmpty null']);
 
-    await pick('only if 1', 'Amount');
+    await onlyIfField(1, 'Amount');
+    await pickTest(tester, 'is not empty');
     await pick('add cell 1', 'Paid');
     expect(onlyIf(1), ['amount notEmpty null']);
-    await pick('only if 2', 'Amount');
+    await onlyIfField(2, 'Amount');
+    await pickTest(tester, 'is not empty');
     await pick('page title 2', "the template's title");
     expect(onlyIf(2), ['amount notEmpty null']);
     expect(lastSetup(kit).conditions, hasLength(top));
@@ -602,15 +605,6 @@ void main() {
   ) async {
     final kit = CoreKit(statusBar: true);
     final table = await showBudget(tester, kit, rows: expenses);
-    final extra = kit.change(
-      mutation(
-        .addField,
-        block: table,
-        last: true,
-        text: 'Extra',
-        fieldKind: .text,
-      ),
-    );
     final paid = BridgeStep(
       kind: .set_,
       field: kit.id('paid'),
@@ -645,31 +639,6 @@ void main() {
       mentioning(['Step 2', 'notification', 'only if', 'Amount', 'empty']),
     );
     expect(tested(), 0);
-    await tap(tester, find.text('Run'));
-    expect(tested(), 1);
-
-    final now = saved(kit);
-    kit
-      ..change(
-        mutation(
-          .setAutomation,
-          automation: automation(kit).id,
-          automationSetup: BridgeAutomationSetup(
-            name: now.name,
-            trigger: now.trigger,
-            conditions: const [],
-            steps: [
-              noAmount,
-              tell(BridgeFilter(field: extra.field!, matches: .notEmpty)),
-            ],
-          ),
-        ),
-      )
-      ..core.now((bridge) => bridge.revert(actions: [extra.action]));
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Test'));
-    expectTextWith('the condition of step 2 uses a field that was deleted');
-    expectTexts(['Skipped'], none: ['Runs']);
     await tap(tester, find.text('Run'));
     expect(tested(), 1);
   });

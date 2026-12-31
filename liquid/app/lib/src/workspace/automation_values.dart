@@ -30,32 +30,6 @@ extension _ValueEditing on _AutomationEditorState {
     );
   }
 
-  BridgeCell? _typed(BridgeField field, String typed) =>
-      switch (field.kind.valueKind) {
-        .number => switch (double.tryParse(typed.trim().replaceAll(',', '.'))) {
-          final number? => numberValue(number),
-          null => null,
-        },
-        .date => switch (DateTime.tryParse(typed.trim())) {
-          final day? when storedDays.format(day) == typed.trim() => textValue(
-            .date,
-            storedDays.format(day),
-          ),
-          _ => null,
-        },
-        _ => textValue(.text, typed),
-      };
-
-  String _cellText(BridgeCell? cell) => switch (cell?.kind) {
-    .number when cell!.number == cell.number.truncateToDouble() =>
-      cell.number.isFinite
-          ? BigInt.from(cell.number).toString()
-          : cell.number.toString(),
-    .number => cell!.number.toString(),
-    .text || .date => cell!.text ?? '',
-    _ => '',
-  };
-
   Token _values(
     String key,
     BridgeField field,
@@ -131,24 +105,26 @@ extension _ValueEditing on _AutomationEditorState {
           ],
         );
       default:
+        final (numbers, days) = (numbersIn(context), daysIn(context));
+        final stored = switch (value?.kind) {
+          .date => shownDay(value!.text ?? '', days),
+          _ => typedText(field, value, numbers),
+        };
         return _typedValue(
           key,
-          _cellText(value),
+          stored,
           switch (field.kind.valueKind) {
             .number => '0',
-            .date => '2026-11-30',
+            .date => shownDays(days).format(.now()),
             _ => clear ? 'empty' : 'text',
           },
           (typed) {
-            if (typed == _cellText(value)) return;
-            if (clear && typed.trim().isEmpty) return onSet(emptyValue);
-            final cell = _typed(field, typed);
-            if (cell != null) return onSet(cell);
-            _state.report(
-              field.kind.valueKind == .date
-                  ? 'Type a date as 2026-11-30.'
-                  : 'Type a number.',
-            );
+            if (typed == stored) return;
+            final cell = !clear && field.kind == .text
+                ? textValue(.text, typed)
+                : typedValue(field.kind, typed, numbers, days);
+            if (cell == null) return _state.report(misfit(field.kind, typed));
+            if (clear || cell.kind != .empty) onSet(cell);
           },
         );
     }

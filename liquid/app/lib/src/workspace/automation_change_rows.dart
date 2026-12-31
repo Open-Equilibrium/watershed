@@ -7,18 +7,6 @@ const _changes = <(String, BridgeCellChange)>[
 ];
 
 extension _ChangeRowsEditing on _AutomationEditorState {
-  _Edit<BridgeFilter> _editFilter(int index, int of, int at) {
-    final edit = _editWholeStep(index);
-    return (change) => edit(
-      (now) => _copied(now!, filters: changed(now.filters, of, at, change)),
-    );
-  }
-
-  Iterable<BridgeField> _filterable(BridgeDatabase? target) =>
-      (target?.fields ?? const <BridgeField>[]).where(
-        (known) => known.kind.rules.tested,
-      );
-
   Iterable<BridgeField> _linksAlike(BridgeField field) => _fields(
     (known) =>
         known.kind == .link &&
@@ -93,32 +81,19 @@ extension _ChangeRowsEditing on _AutomationEditorState {
           ),
         ]),
         _Within([
-          for (final (at, filter) in step.filters.indexed)
-            _condition(
-              filter,
-              _editFilter(index, filters, at),
-              keyword: at == 0 ? 'where' : 'and',
-              at: '$index where $at',
-              table: step.table,
+          _conditions(
+            table: step.table,
+            keyword: 'where',
+            conditions: step.filters,
+            edit: _editConditions(index, step, (now, change) {
+              return _copied(now, filters: change(now.filters));
+            }),
+            where: true,
+            frame: (lines) => Column(
+              crossAxisAlignment: .stretch,
+              spacing: WsMetrics.space2,
+              children: lines,
             ),
-          _Line(
-            keyword: filters == 0 ? 'where' : 'and',
-            children: [
-              Token(
-                name: 'add where $index',
-                label: 'condition',
-                add: true,
-                choices: _fieldChoices(
-                  _filterable(target),
-                  null,
-                  (field) => _editFilter(index, filters, filters)(
-                    (_) => _linksHere(field)
-                        ? BridgeFilter(field: field.id, matches: .thisRow)
-                        : _firstCondition(field),
-                  ),
-                ),
-              ),
-            ],
           ),
           for (var at = 0; at < step.cells.length; at++)
             _changeLine(index, at, step, target),
@@ -218,7 +193,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
           ),
           fits:
               field == null ||
-              _fits(field, cell.value) &&
+              fits(field, cell.value) &&
                   (cell.change == .set_ ||
                       field.several && (linking || field.kind == .select)),
         ),

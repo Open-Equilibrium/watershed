@@ -150,7 +150,7 @@ pub struct EntryQuery {
     pub limit: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub actions: Vec<ActionId>,
     pub cursor: ActionId,
@@ -173,7 +173,7 @@ pub struct Entry {
     pub stopped: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entries {
     pub entries: Vec<Entry>,
     pub more: bool,

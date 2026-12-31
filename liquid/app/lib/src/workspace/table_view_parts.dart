@@ -78,64 +78,68 @@ class const SetupControl({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final value = this.value;
-    final control = Semantics(
-      button: true,
-      enabled: onTap != null,
-      expanded: MenuOpen.of(context),
-      label: value == null ? label : '$label: $value',
-      child: GestureDetector(
-        behavior: .opaque,
-        onTap: onTap,
-        child: ExcludeSemantics(
-          child: Container(
-            height: 26,
-            padding: const .symmetric(horizontal: WsMetrics.space3),
-            decoration: roundedBox(value == null ? null : ws.accentSubtle),
-            child: LayoutBuilder(
-              builder: (_, room) {
-                final alone = value == null || room.maxWidth < 100;
-                return Row(
-                  mainAxisSize: .min,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 14,
-                      color: value == null ? ws.textMuted : ws.accent,
+    final named = value == null ? label : '$label: $value';
+    Widget control({bool focused = false}) => FocusRing(
+      shown: focused,
+      shape: RoundedRectangleBorder(borderRadius: .circular(WsMetrics.radius)),
+      child: Container(
+        height: 26,
+        padding: const .symmetric(horizontal: WsMetrics.space3),
+        decoration: roundedBox(value == null ? null : ws.accentSubtle),
+        child: LayoutBuilder(
+          builder: (_, room) {
+            final alone = value == null || room.maxWidth < 100;
+            return Row(
+              mainAxisSize: .min,
+              children: [
+                Icon(
+                  icon,
+                  size: 14,
+                  color: value == null ? ws.textMuted : ws.accent,
+                ),
+                const SizedBox(width: WsMetrics.space2),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(
+                      0,
+                      room.maxWidth -
+                          14 -
+                          WsMetrics.space2 -
+                          (alone ? 0 : WsMetrics.space1),
                     ),
-                    const SizedBox(width: WsMetrics.space2),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: math.max(
-                          0,
-                          room.maxWidth -
-                              14 -
-                              WsMetrics.space2 -
-                              (alone ? 0 : WsMetrics.space1),
-                        ),
-                      ),
-                      child: OneLine(
-                        alone ? value ?? label : '$label:',
-                        compactStyle(
-                          alone && value != null ? ws.text : ws.textMuted,
-                        ),
-                      ),
+                  ),
+                  child: OneLine(
+                    alone ? value ?? label : '$label:',
+                    compactStyle(
+                      alone && value != null ? ws.text : ws.textMuted,
                     ),
-                    if (!alone) ...[
-                      const SizedBox(width: WsMetrics.space1),
-                      Flexible(child: OneLine(value, compactStyle(ws.text))),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ),
+                  ),
+                ),
+                if (!alone) ...[
+                  const SizedBox(width: WsMetrics.space1),
+                  Flexible(child: OneLine(value, compactStyle(ws.text))),
+                ],
+              ],
+            );
+          },
         ),
       ),
     );
+    if (onTap case final onTap?) {
+      return ChromeButton(
+        label: named,
+        onPressed: onTap,
+        builder: (context, hovered, focused) => control(focused: focused),
+      );
+    }
+    final off = Semantics(
+      button: true,
+      enabled: false,
+      label: named,
+      child: ExcludeSemantics(child: control()),
+    );
     final reason = disabledReason;
-    return onTap == null && reason != null
-        ? Tooltip(message: reason, child: control)
-        : control;
+    return reason == null ? off : Tooltip(message: reason, child: off);
   }
 }
 

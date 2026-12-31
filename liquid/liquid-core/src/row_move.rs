@@ -504,8 +504,9 @@ impl<S: Store> Workspace<S> {
         if self.table_name(table)?.is_none() {
             return Ok(MovedOn::new());
         }
-        let moved = self.table_index(table)?.1.moved.clone().into_iter();
+        let moved = all_moved(self.table_doc(table)?, table);
         moved
+            .into_iter()
             .map(|(row, (there, now))| Ok((row.to_string(), self.places_of(&there, &now)?)))
             .collect()
     }

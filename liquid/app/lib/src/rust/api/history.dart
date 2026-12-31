@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'database.dart';
 import 'moving.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -606,7 +607,7 @@ class BridgeRowVersion {
 class BridgeSkippedStep {
   final int step;
   final String what;
-  final String reason;
+  final List<BridgeSaid> reason;
 
   const BridgeSkippedStep({
     required this.step,

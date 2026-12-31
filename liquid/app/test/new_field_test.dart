@@ -232,7 +232,7 @@ void main() {
       await tapCell(tester, 1);
       await type(tester, 'none');
       expect(fields().last.kind, FieldKind.number);
-      expectOne(find.text('“none” is no number.'));
+      expectOne(find.text('“none” is not a number.'));
     },
   );
 

@@ -144,10 +144,10 @@ fn read_anew(database: &Database, all: &[Row], query: &RowQuery) -> Vec<Row> {
     let mut rows: Vec<Row> = all
         .iter()
         .filter(|row| {
-            query
-                .filters
-                .iter()
-                .all(|filter| matches(shown(row, &filter.field).as_ref(), &filter.matches))
+            query.filters.iter().all(|filter| {
+                !matches!(row.computed(&filter.field), Some(crate::Value::Error(_)))
+                    && matches(shown(row, &filter.field).as_ref(), &filter.matches)
+            })
         })
         .filter(|row| match &query.search {
             Some(search) => found(database, row, search),

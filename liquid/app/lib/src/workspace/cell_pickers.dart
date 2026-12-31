@@ -285,16 +285,12 @@ class _DatePickerState() extends State<DatePicker> with Owns {
   );
 
   bool _invalid = false;
-  late DateTime _month = _monthOf(_day ?? _today);
-
   var _choosing = false;
 
   DateTime get _today {
     final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
+    return .utc(now.year, now.month, now.day);
   }
-
-  static DateTime _monthOf(DateTime day) => DateTime(day.year, day.month);
 
   String? _dated({DateTime? move}) {
     final stored = dateInput(
@@ -311,7 +307,7 @@ class _DatePickerState() extends State<DatePicker> with Owns {
   }
 
   String? get _value => _dated();
-  DateTime? get _day => DateTime.tryParse(_value?.split('T').first ?? '');
+  DateTime? get _day => civilDay(_value);
 
   void _show(String value, {bool select = false}) {
     final format = shownDays(widget.locale);
@@ -420,10 +416,7 @@ class _DatePickerState() extends State<DatePicker> with Owns {
     afterBuild(_focus.requestFocus);
   }
 
-  void _typed() => setState(() {
-    _invalid = false;
-    if (_day case final day?) _month = _monthOf(day);
-  });
+  void _typed() => setState(() => _invalid = false);
 
   @override
   void dispose() {
@@ -445,8 +438,7 @@ class _DatePickerState() extends State<DatePicker> with Owns {
     switch (event.logicalKey) {
       case .arrowDown || .arrowUp:
         final by = event.logicalKey == .arrowDown ? 1 : -1;
-        final from = _day ?? _today;
-        final day = DateTime(from.year, from.month, from.day + by);
+        final day = (_day ?? _today).add(Duration(days: by));
         _show(storedDays.format(day) + (_value?.substring(10) ?? ''));
       case .enter || .numpadEnter:
         if (event is! KeyRepeatEvent) widget.onEnter(_value, _text.text.trim());
@@ -463,44 +455,6 @@ class _DatePickerState() extends State<DatePicker> with Owns {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final chosen = _day;
-    final symbols = DateFormat(null, widget.locale).dateSymbols;
-    final first = (symbols.FIRSTDAYOFWEEK + 1) % 7;
-    final lead = (_month.weekday % 7 - first + 7) % 7;
-    final length = DateTime(_month.year, _month.month + 1, 0).day;
-    final weeks = ((lead + length) / 7).ceil();
-    Widget step(Key key, IconData icon, int by) => TapButton(
-      key: key,
-      label: by < 0 ? 'Previous month' : 'Next month',
-      onTap: () =>
-          setState(() => _month = DateTime(_month.year, _month.month + by)),
-      child: Padding(
-        padding: const .all(WsMetrics.space1),
-        child: Icon(icon, size: 14, color: ws.textFaint),
-      ),
-    );
-    Widget dayCell(DateTime day) {
-      final on = day == chosen;
-      return _Hovered(
-        key: ValueKey('day ${storedDays.format(day)}'),
-        onTap: () {
-          if (_dated(move: day) case final date?) widget.onPick(date);
-        },
-        color: on ? ws.accent : null,
-        selected: on,
-        child: Text(
-          '${day.day}',
-          style: smallStyle(
-            on
-                ? ws.onAccent
-                : day.month == _month.month
-                ? ws.text
-                : ws.textFaint,
-          ),
-        ),
-      );
-    }
-
     final value = _value;
     if (_choosing && value != null) {
       return FloatingPanel(
@@ -547,87 +501,12 @@ class _DatePickerState() extends State<DatePicker> with Owns {
                     style: smallStyle(ws.danger),
                   ),
                 ),
-              SizedBox(
-                height: DatePicker._monthHeight,
-                child: Padding(
-                  padding: const .symmetric(horizontal: WsMetrics.space2),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          DateFormat.yMMMM(widget.locale).format(_month),
-                          style: const TextStyle(
-                            fontSize: WsMetrics.fsCompact,
-                            fontWeight: WsMetrics.fwMedium,
-                          ),
-                        ),
-                      ),
-                      step(
-                        const Key('previous month'),
-                        LucideIcons.chevronLeft,
-                        -1,
-                      ),
-                      step(
-                        const Key('next month'),
-                        LucideIcons.chevronRight,
-                        1,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const .fromLTRB(
-                  WsMetrics.space2,
-                  0,
-                  WsMetrics.space2,
-                  WsMetrics.space2,
-                ),
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: DatePicker._weekdaysHeight,
-                      child: Row(
-                        children: [
-                          for (var at = 0; at < 7; at++)
-                            Expanded(
-                              child: Center(
-                                child: Text(
-                                  _weekday(
-                                    symbols.STANDALONESHORTWEEKDAYS[(first +
-                                            at) %
-                                        7],
-                                  ),
-                                  style: smallStyle(ws.textFaint),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    for (var week = 0; week < weeks; week++)
-                      SizedBox(
-                        height: DatePicker._weekHeight,
-                        child: Row(
-                          children: [
-                            for (var at = 0; at < 7; at++)
-                              Expanded(
-                                child: Padding(
-                                  padding: const .all(1),
-                                  child: dayCell(
-                                    DateTime(
-                                      _month.year,
-                                      _month.month,
-                                      1 - lead + week * 7 + at,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+              MonthDays(
+                locale: widget.locale,
+                day: _day,
+                onDay: (day) {
+                  if (_dated(move: day) case final date?) widget.onPick(date);
+                },
               ),
               Divider(height: 1, thickness: 1, color: ws.border),
               const SizedBox(height: WsMetrics.space2),
@@ -646,6 +525,159 @@ class _DatePickerState() extends State<DatePicker> with Owns {
           ),
         ),
       ),
+    );
+  }
+}
+
+class const MonthDays({
+  super.key,
+  required final String locale,
+  required final DateTime? day,
+  required final ValueChanged<DateTime> onDay,
+  final DateTime? from,
+  final DateTime? until,
+}) extends StatefulWidget {
+  @override
+  State<MonthDays> createState() => _MonthDaysState();
+}
+
+class _MonthDaysState() extends State<MonthDays> {
+  late DateTime _month = _monthOf(widget.day ?? .now());
+
+  static DateTime _monthOf(DateTime day) => .utc(day.year, day.month);
+
+  @override
+  void didUpdateWidget(MonthDays old) {
+    super.didUpdateWidget(old);
+    final day = widget.day;
+    if (day != null && day != old.day) _month = _monthOf(day);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final MonthDays(:day, :from, :until) = widget;
+    final symbols = DateFormat(null, widget.locale).dateSymbols;
+    final first = MaterialLocalizations.of(context).firstDayOfWeekIndex;
+    final lead = (_month.weekday % 7 - first + 7) % 7;
+    final length = DateTime(_month.year, _month.month + 1, 0).day;
+    final weeks = ((lead + length) / 7).ceil();
+    Widget step(Key key, IconData icon, int by) => TapButton(
+      key: key,
+      label: by < 0 ? 'Previous month' : 'Next month',
+      onTap: () =>
+          setState(() => _month = .utc(_month.year, _month.month + by)),
+      child: Padding(
+        padding: const .all(WsMetrics.space1),
+        child: Icon(icon, size: 14, color: ws.textFaint),
+      ),
+    );
+    Widget dayCell(DateTime day) {
+      final on = day == widget.day || day == from || day == until;
+      final between =
+          from != null &&
+          until != null &&
+          day.isAfter(from) &&
+          day.isBefore(until);
+      return _Hovered(
+        key: ValueKey('day ${storedDays.format(day)}'),
+        onTap: () => widget.onDay(day),
+        selected: on,
+        color: on
+            ? ws.accent
+            : between
+            ? ws.selected
+            : null,
+        child: Text(
+          '${day.day}',
+          semanticsLabel: shownDays(widget.locale).format(day),
+          style: smallStyle(
+            on
+                ? ws.onAccent
+                : day.month == _month.month
+                ? ws.text
+                : ws.textFaint,
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: .min,
+      children: [
+        SizedBox(
+          height: DatePicker._monthHeight,
+          child: Padding(
+            padding: const .symmetric(horizontal: WsMetrics.space2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    DateFormat.yMMMM(widget.locale).format(_month),
+                    style: const TextStyle(
+                      fontSize: WsMetrics.fsCompact,
+                      fontWeight: WsMetrics.fwMedium,
+                    ),
+                  ),
+                ),
+                step(const Key('previous month'), LucideIcons.chevronLeft, -1),
+                step(const Key('next month'), LucideIcons.chevronRight, 1),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const .fromLTRB(
+            WsMetrics.space2,
+            0,
+            WsMetrics.space2,
+            WsMetrics.space2,
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: DatePicker._weekdaysHeight,
+                child: Row(
+                  children: [
+                    for (var at = 0; at < 7; at++)
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            _weekday(
+                              symbols.STANDALONESHORTWEEKDAYS[(first + at) % 7],
+                            ),
+                            style: smallStyle(ws.textFaint),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              for (var week = 0; week < weeks; week++)
+                SizedBox(
+                  height: DatePicker._weekHeight,
+                  child: Row(
+                    children: [
+                      for (var at = 0; at < 7; at++)
+                        Expanded(
+                          child: Padding(
+                            padding: const .all(1),
+                            child: dayCell(
+                              .utc(
+                                _month.year,
+                                _month.month,
+                                1 - lead + week * 7 + at,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

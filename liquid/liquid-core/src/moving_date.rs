@@ -48,12 +48,13 @@ impl MovingDate {
         }
     }
 
-    pub(crate) fn said(self) -> String {
-        match self {
-            Self::Today | Self::Tomorrow => format!("is {}", self.words()),
-            Self::ThisWeek | Self::ThisMonth => format!("is in {}", self.words()),
-            Self::NextSevenDays | Self::PastSevenDays => format!("is in the {}", self.words()),
-        }
+    pub(crate) fn said(self) -> (&'static str, &'static str) {
+        let test = match self {
+            Self::Today | Self::Tomorrow => "is",
+            Self::ThisWeek | Self::ThisMonth => "is in",
+            Self::NextSevenDays | Self::PastSevenDays => "is in the",
+        };
+        (test, self.words())
     }
 
     pub(crate) fn named(text: &str) -> Option<Self> {

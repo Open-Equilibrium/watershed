@@ -7,8 +7,10 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
+import 'package:liquid/src/workspace/condition_editor.dart';
 import 'package:liquid/src/workspace/time_chart.dart';
 
+import 'condition_kit.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -197,15 +199,14 @@ void main() {
       'all kept', (tester) async {
     await ofExpenses(tester);
     await tap(tester, find.byKey(const Key('chart Filter')));
-    final menu = find.byKey(const Key('table query menu'));
-    await tap(tester, find.text('Add a filter'));
-    await tap(tester, find.byKey(const Key('filter field')));
-    await tap(tester, inside(menu, find.text('Category')));
+    await pickField(tester, 'Category');
     kit.core.deferReads(.chart);
-    await tap(tester, inside(menu, find.text('Food')));
-    await tap(tester, find.byKey(const Key('filter match')));
-    await tap(tester, inside(menu, find.text('is not')));
-    await tap(tester, inside(menu, find.text('Food')));
+    await pickValue(tester, 'Food');
+    await pressShown(
+      tester,
+      conditionPart('test', 0, inPanel(find.byType(Conditions))),
+    );
+    await pickTest(tester, 'is not');
     kit.core.resumeReads();
     await tester.pumpAndSettle();
     final filter = lastSet().filters.single;

@@ -35,6 +35,8 @@ import 'cell_fill.dart';
 import 'cell_face.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';
+import 'condition_editor.dart';
+import 'region.dart';
 import 'block_handle.dart';
 import 'block_title_field.dart';
 import 'board_layout.dart';
@@ -84,7 +86,6 @@ import 'several_values.dart';
 import 'paste.dart';
 import 'paste_questions.dart';
 import 'pending_setup.dart';
-import 'region.dart';
 import 'reread.dart';
 import 'same_content.dart';
 import 'unsaved_value.dart';
@@ -681,32 +682,14 @@ class _TableBlockState()
                       runSpacing: WsMetrics.space2,
                       children: [
                         SizedBox(width: 260, child: _searchField(boxed: true)),
-                        ChipRow(
-                          items: filters,
-                          label: (filter) =>
-                              filterLabel(
-                                filter,
-                                database.fields,
-                                numberFormat,
-                                shownDays(days),
-                              ) ??
-                              '1 filter',
-                          removeTooltip: 'Remove filter',
-                          onRemove: (_) => _setFilter(filters.length, 0, null),
-                        ),
+                        _filterControl(database),
                       ],
                     )
                   else if (database != null && database.fields.isNotEmpty)
                     _looks(
                       'setup',
                       0,
-                      (_) => _setupLine(
-                        database,
-                        sorts,
-                        filters,
-                        numberFormat,
-                        days,
-                      ),
+                      (_) => _setupLine(database, sorts, days),
                     ),
                   if (_rows.incomplete || (_joined?.incomplete ?? false))
                     const ClosedTablesNote(),

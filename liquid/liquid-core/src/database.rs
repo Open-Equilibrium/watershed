@@ -132,7 +132,7 @@ pub struct Field {
     pub link: Option<BlockId>,
     pub prefix: String,
     pub former: Vec<String>,
-    pub(crate) brought: Vec<String>,
+    pub brought: Vec<String>,
     pub several: bool,
     pub found: bool,
 }

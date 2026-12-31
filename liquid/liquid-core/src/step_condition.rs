@@ -7,13 +7,14 @@ use crate::assign::on_one_line;
 use crate::automation::{Course, Given, Run, tokens};
 use crate::calculation::value_of;
 use crate::change_rows::{MAX_CHANGED_ROWS, PlannedRow};
-use crate::moving_date::Today;
+use crate::moving_date;
 use crate::skipped_step::{SkipReason, StepKind, field_names, listed};
 use crate::store::Store;
 use crate::told_name::{self, ToldName};
 use crate::{
-    Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId,
-    Filter, Match, Part, Row, RowId, Step, Value, Workspace, database_query, shown_id,
+    Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Database, Error, Field,
+    FieldId, FieldKind, Filter, Match, NumberFormat, OptionId, Part, Permission, RoleId, RowId,
+    Step, Value, Workspace, database_query, shown_id,
 };
 
 pub(crate) const SHORT: usize = 80;
@@ -39,7 +40,7 @@ impl From<Step> for AutomationStep {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlannedStep {
     pub what: String,
-    pub skipped: Option<String>,
+    pub skipped: Option<Vec<Said>>,
     pub waits: Option<String>,
     pub fields: Vec<Field>,
     pub rows: Vec<PlannedRow>,
@@ -63,16 +64,6 @@ impl AutomationSetup {
     pub(crate) fn assign_step(&self) -> Option<(usize, &AutomationStep)> {
         let assigning = |(_, step): &(usize, &AutomationStep)| matches!(step.act, Step::Assign(_));
         self.steps.iter().enumerate().find(assigning)
-    }
-}
-
-pub(crate) fn holds(shown: &Row, condition: &Filter, today: Today) -> bool {
-    let days = condition.matches.on(today);
-    let wanted = days.as_ref().unwrap_or(&condition.matches);
-    match shown.computed(&condition.field) {
-        Some(Value::Error(_)) => false,
-        Some(value) => database_query::matches(database_query::value_cell(value).as_ref(), wanted),
-        None => database_query::matches(shown.cell(&condition.field), wanted),
     }
 }
 
@@ -165,35 +156,154 @@ pub(crate) fn cell_text(field: &Field, cell: &Cell, most: usize) -> String {
     }
 }
 
-pub(crate) fn condition_text(fields: &[Field], condition: &Filter, most: usize) -> String {
-    let Some(field) = known(fields, &condition.field) else {
-        return "a deleted field is met".into();
-    };
-    let shown = |cell: &Cell| cell_text(field, cell, most);
-    let checked = |yes: bool| if yes { "is checked" } else { "is not checked" }.to_owned();
-    let dated = |value: &Cell| matches!(value, Cell::Date(_));
-    let said = match &condition.matches {
-        Match::Empty | Match::Is(Cell::Empty) => "is empty".into(),
-        Match::NotEmpty | Match::IsNot(Cell::Empty) => "is not empty".into(),
-        Match::Is(Cell::Checkbox(yes)) => checked(*yes),
-        Match::IsNot(Cell::Checkbox(yes)) => checked(!yes),
-        Match::Is(value) => format!("is {}", shown(value)),
-        Match::IsNot(value) => format!("is not {}", shown(value)),
-        Match::ThisRow => "is this row".into(),
-        Match::AnyOf(values) => format!("contains any of {}", shown(values)),
-        Match::AllOf(values) => format!("contains all of {}", shown(values)),
-        Match::NoneOf(values) => format!("contains none of {}", shown(values)),
-        Match::Contains(text) => format!("contains {}", value(text, most)),
-        Match::Above(value) if dated(value) => format!("is after {}", shown(value)),
-        Match::Below(value) if dated(value) => format!("is before {}", shown(value)),
-        Match::Above(value) => format!("is more than {}", shown(value)),
-        Match::Below(value) => format!("is less than {}", shown(value)),
-        Match::Moving(moving) => moving.said(),
-        Match::Between(from, to) => {
-            format!("is between {} and {}", value(from, most), value(to, most))
+#[derive(Clone, Debug, PartialEq)]
+pub enum Said {
+    Words(String),
+    Name(String),
+    Text(String),
+    Number(f64, NumberFormat),
+    Day(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConditionSaid {
+    pub test: &'static str,
+    pub value: Vec<Said>,
+    pub in_force: bool,
+}
+
+pub fn condition_said(field: Option<&Field>, asked: &Filter, rule: bool) -> ConditionSaid {
+    let kind = field.map(|field| field.kind);
+    let several = field.is_some_and(|field| field.several);
+    let live = field.and_then(|field| {
+        let database = Database {
+            name: String::new(),
+            fields: vec![field.clone()],
+            page_template: None,
+        };
+        let gone = rule && database_query::check_filter(&database, asked) == Err(Error::NotFound);
+        (!gone).then(|| database_query::in_force(&database, asked))?
+    });
+    let in_force = live.is_some();
+    let matches = &live.as_ref().unwrap_or(asked).matches;
+    let words = |text: &str| vec![Said::Words(text.to_owned())];
+    let options = |held: &[OptionId]| {
+        let known: Vec<_> = field.into_iter().flat_map(|field| &field.options).collect();
+        let named = |id: &OptionId| known.iter().find(|option| option.id == *id);
+        let names = held.iter().filter_map(named);
+        let mut names: Vec<_> = names.map(|option| option.name.as_str()).collect();
+        if !names.is_empty() && names.len() < held.len() {
+            names.push("a removed option");
         }
+        vec![match (&names[..], held.len()) {
+            ([], 1) => Said::Words("a removed option".into()),
+            ([], _) => Said::Words("removed options".into()),
+            ([one], _) => Said::Name((*one).to_owned()),
+            _ => Said::Name(crate::values::join_names(names)),
+        }]
     };
-    format!("{} {said}", field_name(fields, &field.id, most))
+    let shown = |cell: &Cell| match cell {
+        Cell::Number(number) if kind == Some(FieldKind::Id) => {
+            let prefix = field.map_or("", |field| &field.prefix);
+            vec![Said::Name(match prefix.is_empty() {
+                true => number.to_string(),
+                false => shown_id::written(prefix, *number as u64),
+            })]
+        }
+        Cell::Number(number) => {
+            let format = field.map(|field| field.format.clone());
+            vec![Said::Number(*number, format.unwrap_or_default())]
+        }
+        Cell::Text(text) if kind == Some(FieldKind::Id) => vec![Said::Name(text.clone())],
+        Cell::Text(text) => vec![Said::Text(text.clone())],
+        Cell::Date(day) => vec![Said::Day(day.clone())],
+        Cell::Links(rows) if rows.len() == 1 => words("the chosen row"),
+        Cell::Links(rows) => words(&format!("the {} chosen rows", rows.len())),
+        Cell::Select(option) => options(std::slice::from_ref(option)),
+        Cell::Options(held) => options(held),
+        _ => vec![Said::Name(match field {
+            Some(field) => value_of(Some(cell), field).to_string(),
+            None => String::new(),
+        })],
+    };
+    let dated = |value: &Cell| kind == Some(FieldKind::Date) || matches!(value, Cell::Date(_));
+    let checked = |yes: bool| if yes { "is checked" } else { "is not checked" };
+    let any = |one, many| if several { many } else { one };
+    let nothing = |cell: &Cell| match cell {
+        Cell::Files(files) => files.is_empty(),
+        cell => *cell == Cell::Empty,
+    };
+    let (test, value) = match matches {
+        Match::Is(cell) if nothing(cell) => ("is empty", vec![]),
+        Match::IsNot(cell) if nothing(cell) => ("is not empty", vec![]),
+        Match::Empty => ("is empty", vec![]),
+        Match::NotEmpty => ("is not empty", vec![]),
+        Match::Is(Cell::Checkbox(yes)) => (checked(*yes), vec![]),
+        Match::IsNot(Cell::Checkbox(yes)) => (checked(!yes), vec![]),
+        Match::Is(value @ Cell::Select(_)) => (any("is", "contains any of"), shown(value)),
+        Match::IsNot(value @ Cell::Select(_)) => (any("is not", "contains none of"), shown(value)),
+        Match::Is(value) => ("is", shown(value)),
+        Match::IsNot(value) => ("is not", shown(value)),
+        Match::ThisRow => ("is this row", vec![]),
+        Match::AnyOf(values) => (any("is any of", "contains any of"), shown(values)),
+        Match::AllOf(values) => ("contains all of", shown(values)),
+        Match::NoneOf(values) => (any("is none of", "contains none of"), shown(values)),
+        Match::Contains(text) => ("contains", shown(&Cell::Text(text.clone()))),
+        Match::Above(value) if dated(value) => ("is after", shown(value)),
+        Match::Below(value) if dated(value) => ("is before", shown(value)),
+        Match::Above(value) => ("is more than", shown(value)),
+        Match::Below(value) => ("is less than", shown(value)),
+        Match::Moving(moving) => {
+            let (test, when) = moving.said();
+            (test, words(when))
+        }
+        Match::Between(from, to) => (
+            "is between",
+            vec![
+                Said::Day(from.clone()),
+                Said::Words(" and ".into()),
+                Said::Day(to.clone()),
+            ],
+        ),
+    };
+    ConditionSaid {
+        test,
+        value,
+        in_force,
+    }
+}
+
+pub(crate) fn condition(fields: &[Field], condition: &Filter, most: usize) -> Vec<Said> {
+    let Some(field) = known(fields, &condition.field) else {
+        return vec![Said::Words("a deleted field is met".into())];
+    };
+    let mut said = condition_said(Some(field), condition, true);
+    if most == WHOLE
+        && let Some(rows @ Cell::Links(_)) = condition.matches.named()
+    {
+        said.value = vec![Said::Words(cell_text(field, rows, most))];
+    }
+    let gap = if said.value.is_empty() { "" } else { " " };
+    let test = format!("{} {}{gap}", field_name(fields, &field.id, most), said.test);
+    let quoted = |said| match said {
+        Said::Name(text) | Said::Text(text) => Said::Words(value(&text, most)),
+        other => other,
+    };
+    let first = std::iter::once(Said::Words(test));
+    first.chain(said.value.into_iter().map(quoted)).collect()
+}
+
+pub fn told(said: &[Said]) -> String {
+    let parts = said.iter().map(|said| match said {
+        Said::Words(text) => text.clone(),
+        Said::Name(text) | Said::Text(text) | Said::Day(text) => value(text, SHORT),
+        Said::Number(number, _) => value(&Value::Number(*number).to_string(), SHORT),
+    });
+    parts.collect()
+}
+
+pub(crate) fn condition_text(fields: &[Field], asked: &Filter, most: usize) -> String {
+    told(&condition(fields, asked, most))
 }
 
 pub(crate) fn only_if_text(fields: &[Field], conditions: &[Filter], most: usize) -> String {
@@ -207,6 +317,7 @@ pub(crate) fn only_if_text(fields: &[Field], conditions: &[Filter], most: usize)
 impl<S: Store> Workspace<S> {
     pub(crate) fn unmet(
         &mut self,
+        role: &RoleId,
         table: &BlockId,
         row: &RowId,
         conditions: &[Filter],
@@ -215,12 +326,20 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         }
         let shown = self.calculated_row(table, row)?;
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let links = database_query::asked_links(&database, conditions);
+        let gone = self.gone_links(&Permission::Role(role.clone()), table, links)?;
         let today = self.today();
         for condition in conditions {
             if matches!(shown.computed(&condition.field), Some(Value::Error(_))) {
                 return Ok(Some(SkipReason::FormulaError(condition.field.clone())));
             }
-            if !holds(&shown, condition, today) {
+            let met = database_query::in_force(&database, condition).is_some_and(|mut asked| {
+                moving_date::settle([&mut asked], today);
+                let gone = gone.of(&database, &asked);
+                database_query::fulfils(&shown, &asked.field, &asked.matches, gone)
+            });
+            if !met {
                 return Ok(Some(SkipReason::NotMet(condition.clone())));
             }
         }
@@ -273,7 +392,7 @@ impl<S: Store> Workspace<S> {
             .and_then(|()| self.take_steps(&mut run, 0..until));
         self.rollback();
         for skip in run.skipped {
-            steps[skip.step - 1].skipped = Some(skip.reason.text(&fields));
+            steps[skip.step - 1].skipped = Some(skip.reason.said(&fields));
         }
         for change in run.changing {
             let planned = &mut steps[change.step - 1];

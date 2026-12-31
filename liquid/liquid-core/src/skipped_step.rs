@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::step_condition::{SHORT, condition_text, field_name, quoted};
+use crate::step_condition::{SHORT, Said, condition, field_name, quoted};
 use crate::store::Store;
 use crate::{
     Assignee, BlockId, Document, Error, Field, FieldId, Filter, Step, Workspace, database,
@@ -44,14 +44,16 @@ pub enum SkipReason {
 }
 
 impl SkipReason {
-    pub(crate) fn text(&self, fields: &[Field]) -> String {
+    pub(crate) fn said(&self, fields: &[Field]) -> Vec<Said> {
         match self {
-            Self::NotMet(condition) => {
-                format!("only if {}", condition_text(fields, condition, SHORT))
+            Self::NotMet(filter) => {
+                let first = std::iter::once(Said::Words("only if ".into()));
+                first.chain(condition(fields, filter, SHORT)).collect()
             }
-            Self::FormulaError(field) => {
-                format!("{} shows an error", field_name(fields, field, SHORT))
-            }
+            Self::FormulaError(field) => vec![Said::Words(format!(
+                "{} shows an error",
+                field_name(fields, field, SHORT)
+            ))],
         }
     }
 }
@@ -64,11 +66,11 @@ pub struct Skipped {
     pub reason: SkipReason,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SkippedStep {
     pub step: usize,
     pub what: String,
-    pub reason: String,
+    pub reason: Vec<Said>,
 }
 
 pub(crate) fn field_names(fields: &[Field], named: &[FieldId], most: usize) -> String {
@@ -145,7 +147,7 @@ impl<S: Store> Workspace<S> {
             shown.push(SkippedStep {
                 step: skip.step,
                 what: self.step_text(&fields, &skip.kind, SHORT)?,
-                reason: skip.reason.text(&fields),
+                reason: skip.reason.said(&fields),
             });
         }
         Ok(shown)

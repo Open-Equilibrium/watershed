@@ -31,35 +31,28 @@ extension _OnlyIfEditing on _AutomationEditorState {
     );
   }
 
-  _Edit<BridgeFilter> _editOnlyIf(int index, int of, int at) {
-    final edit = _editWholeStep(index);
-    return (change) => edit(
-      (now) => _copied(now!, onlyIf: changed(now.onlyIf, of, at, change)),
-    );
+  Future<void> Function(ConditionsEdit) _editConditions(
+    int index,
+    BridgeStep opened,
+    BridgeStep Function(BridgeStep now, ConditionsEdit change) edit,
+  ) {
+    BridgeStep rest(BridgeStep step) => edit(step, (_) => const []);
+    return (change) => _write((now) {
+      final held = now.steps.elementAtOrNull(index);
+      if (held == null || !sameContent(rest(held), rest(opened))) return now;
+      return _with(now, steps: [...now.steps]..[index] = edit(held, change));
+    });
   }
 
-  Widget _addOnlyIf(int index, int of, String label) => Token(
-    name: 'only if $index',
-    label: label,
-    add: true,
-    choices: _fieldChoices(
-      _asked,
-      null,
-      (field) => _editOnlyIf(index, of, of)((_) => _firstCondition(field)),
-    ),
+  Widget _onlyIfLines(int index, BridgeStep step) => _conditions(
+    key: _onlyIf.putIfAbsent(index, GlobalKey.new),
+    table: _table,
+    keyword: 'only if',
+    conditions: step.onlyIf,
+    edit: _editConditions(index, step, (now, change) {
+      return _copied(now, onlyIf: change(now.onlyIf));
+    }),
+    frame: _Within.new,
+    quiet: true,
   );
-
-  Widget _onlyIfLines(int index, BridgeStep step) {
-    final of = step.onlyIf.length;
-    return _Within([
-      for (final (at, condition) in step.onlyIf.indexed)
-        _condition(
-          condition,
-          _editOnlyIf(index, of, at),
-          keyword: at == 0 ? 'only if' : 'and',
-          at: '$index $at',
-        ),
-      _Line(keyword: 'and', children: [_addOnlyIf(index, of, 'condition')]),
-    ]);
-  }
 }

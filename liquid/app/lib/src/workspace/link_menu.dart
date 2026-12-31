@@ -17,19 +17,21 @@ import 'workspace_state.dart';
 typedef LinkedTo = ({String id, String name, String? shownId});
 
 Future<List<LinkedTo>> linkedTo(
-  TableData data,
+  Future<BridgeAnswer> Function(BridgeQuery query) read,
   String table,
   String typed, {
   int start = 0,
+  String? row,
 }) async {
   final search = typed.trim();
-  final database = (await data.read(query(.database, block: table))).database;
-  final rows = (await data.read(
+  final database = (await read(query(.database, block: table))).database;
+  final rows = (await read(
     query(
       .rows,
       block: table,
       start: start,
       limit: linkPage,
+      row: row,
       search: search.isEmpty ? null : search,
     ),
   )).rows;
@@ -100,7 +102,7 @@ class _LinkMenuState() extends State<LinkMenu> with Owns {
   ]) async {
     final read = ++_reads;
     final rows = await linkedTo(
-      widget.data,
+      widget.data.read,
       table,
       typed,
       start: before.length,

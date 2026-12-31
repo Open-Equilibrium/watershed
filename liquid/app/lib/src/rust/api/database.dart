@@ -11,7 +11,31 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+BridgeTypedNumber typedNumber({
+  required String text,
+  required List<String> signs,
+  required String decimal,
+  required String group,
+  required bool percent,
+}) => RustLib.instance.api.crateApiDatabaseTypedNumber(
+  text: text,
+  signs: signs,
+  decimal: decimal,
+  group: group,
+  percent: percent,
+);
+
+List<BridgeConditionSaid> conditionsSaid({
+  BridgeField? field,
+  required List<BridgeFilter> conditions,
+  required bool rule,
+}) => RustLib.instance.api.crateApiDatabaseConditionsSaid(
+  field: field,
+  conditions: conditions,
+  rule: rule,
+);
 
 List<BridgeNewValue> valuesThatStay({
   required List<BridgeFilter> filters,
@@ -196,6 +220,30 @@ class BridgeComputed {
           number == other.number;
 }
 
+class BridgeConditionSaid {
+  final String test;
+  final List<BridgeSaid> value;
+  final bool inForce;
+
+  const BridgeConditionSaid({
+    required this.test,
+    required this.value,
+    required this.inForce,
+  });
+
+  @override
+  int get hashCode => test.hashCode ^ value.hashCode ^ inForce.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeConditionSaid &&
+          runtimeType == other.runtimeType &&
+          test == other.test &&
+          value == other.value &&
+          inForce == other.inForce;
+}
+
 class BridgeDatabase {
   final String name;
   final List<BridgeField> fields;
@@ -250,6 +298,8 @@ class BridgeField {
   final String prefix;
   final bool several;
   final bool found;
+  final List<String> former;
+  final List<String> brought;
 
   const BridgeField({
     required this.id,
@@ -263,6 +313,8 @@ class BridgeField {
     this.prefix = r"",
     this.several = false,
     this.found = false,
+    this.former = const [],
+    this.brought = const [],
   });
 
   @override
@@ -277,7 +329,9 @@ class BridgeField {
       link.hashCode ^
       prefix.hashCode ^
       several.hashCode ^
-      found.hashCode;
+      found.hashCode ^
+      former.hashCode ^
+      brought.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -294,7 +348,9 @@ class BridgeField {
           link == other.link &&
           prefix == other.prefix &&
           several == other.several &&
-          found == other.found;
+          found == other.found &&
+          former == other.former &&
+          brought == other.brought;
 }
 
 class BridgeFieldCell {
@@ -675,6 +731,36 @@ class BridgeRow {
           table == other.table;
 }
 
+class BridgeSaid {
+  final BridgeSaidKind kind;
+  final String text;
+  final double number;
+  final BridgeNumberFormat? format;
+
+  const BridgeSaid({
+    required this.kind,
+    required this.text,
+    required this.number,
+    this.format,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^ text.hashCode ^ number.hashCode ^ format.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSaid &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          text == other.text &&
+          number == other.number &&
+          format == other.format;
+}
+
+enum BridgeSaidKind { words, name, text, number, day }
+
 class BridgeSort {
   final String field;
   final bool descending;
@@ -847,3 +933,21 @@ class BridgeTab {
 }
 
 enum BridgeTotal { sum, average, count, min, max, empty, filled, formula }
+
+class BridgeTypedNumber {
+  final double? number;
+  final bool tooPrecise;
+
+  const BridgeTypedNumber({this.number, required this.tooPrecise});
+
+  @override
+  int get hashCode => number.hashCode ^ tooPrecise.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTypedNumber &&
+          runtimeType == other.runtimeType &&
+          number == other.number &&
+          tooPrecise == other.tooPrecise;
+}

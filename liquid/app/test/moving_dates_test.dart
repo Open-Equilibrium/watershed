@@ -6,6 +6,7 @@ import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_groups.dart' show isoDay;
 
 import 'automations_test.dart' show addAutomation, openAutomations, saved;
+import 'condition_kit.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -30,15 +31,13 @@ void main() {
   ];
 
   Finder inMenu(String text) =>
-      inside(find.byKey(const Key('table query menu')), find.text(text));
+      inside(find.byKey(const Key('conditions')), find.text(text));
 
   List<BridgeFilter> filters() => kit.views.first.tabs.first.filters;
 
   Future<void> filterDate(WidgetTester tester) async {
     await tap(tester, find.byKey(const Key('table filter')));
-    await tap(tester, inMenu('Add a filter'));
-    await tap(tester, find.byKey(const Key('filter field')));
-    await tap(tester, inMenu('Date'));
+    await pickField(tester, 'Date');
   }
 
   Future<void> nextDay(WidgetTester tester) async {
@@ -95,7 +94,7 @@ void main() {
     expect(shown(), ['Today', 'Last day']);
     await tester.tapAt(.zero);
     await tester.pumpAndSettle();
-    expectOne(find.text('Date: next 7 days'));
+    expectOne(find.text('Date is in the next 7 days'));
     expectOne(find.text('2 of 4 rows'));
 
     await nextDay(tester);
@@ -183,8 +182,8 @@ void main() {
     await tester.pumpAndSettle();
     await openAutomations(tester);
     await tap(tester, find.text('Soon due'));
-    await tester.enterText(find.byKey(const Key('value 0')), dayAt(1));
-    await pressDone(tester);
+    await pressShown(tester, conditionPart('value', 0));
+    await typeValue(tester, dayAt(1));
     final condition = saved(kit).conditions.single;
     expect((condition.value?.text, condition.until), (dayAt(1), dayAt(3)));
   });

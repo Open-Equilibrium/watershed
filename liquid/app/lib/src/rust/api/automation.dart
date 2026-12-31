@@ -421,7 +421,7 @@ class BridgePlannedRow {
 
 class BridgePlannedStep {
   final String what;
-  final String? skipped;
+  final List<BridgeSaid>? skipped;
   final String? waits;
   final List<BridgeField> fields;
   final List<BridgePlannedRow> rows;

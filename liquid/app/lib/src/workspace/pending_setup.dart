@@ -10,6 +10,13 @@ List<E> changed<E>(List<E> now, int of, int at, E Function(E? now)? change) =>
         ...now.skip(at + 1),
       ];
 
+List<E>? exchanged<E>(List<E> now, E? from, E? to) {
+  final at = from == null
+      ? now.length
+      : now.indexWhere((held) => sameContent(held, from));
+  return at < 0 ? null : [...now.take(at), ?to, ...now.skip(at + 1)];
+}
+
 class SetupQueue(var Object? seen) {
   Object? shown;
   int waiting = 0;

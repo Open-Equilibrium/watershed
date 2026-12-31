@@ -12,7 +12,7 @@ use crate::workspace::Written;
 use crate::{
     Attention, Automation, AutomationSetup, BlockId, Cell, CellInput, Database, Error, Field,
     FieldId, FieldKind, Filter, Match, MovedCell, OptionId, Permission, RowId, RowQuery, Step,
-    ValueChange, Workspace, database, database_query, row_move,
+    ValueChange, Workspace, database, row_move,
 };
 
 pub const MAX_CHANGED_ROWS: usize = 1_000;
@@ -131,12 +131,8 @@ impl Wanted<'_> {
 }
 
 fn asks_for(matches: &Match, option: &OptionId) -> bool {
-    match matches {
-        Match::Is(value) | Match::IsNot(value) => ids(value).contains(&option.as_str()),
-        other => other
-            .values()
-            .is_some_and(|values| ids(values).contains(&option.as_str())),
-    }
+    let named = matches.named();
+    named.is_some_and(|named| ids(named).contains(&option.as_str()))
 }
 
 impl ChangeRows {
@@ -209,6 +205,7 @@ pub(crate) fn put_back(setup: &mut AutomationSetup, lost: Vec<Lost>) {
 impl<S: Store> Workspace<S> {
     pub(crate) fn take_lost(
         &mut self,
+        role: &Permission,
         setup: &mut AutomationSetup,
         stored: &AutomationSetup,
     ) -> Result<Vec<Lost>, Error> {
@@ -231,7 +228,7 @@ impl<S: Store> Workspace<S> {
             change.filters.clear();
             change.cells.clear();
             for (at, part) in parts.into_iter().enumerate() {
-                if kept.contains(&part) && self.fails(&tables, &to, &part)? {
+                if kept.contains(&part) && self.fails(role, &tables, &to, &part)? {
                     lost.push(Lost { step, at, part });
                     continue;
                 }
@@ -264,6 +261,7 @@ impl<S: Store> Workspace<S> {
 
     fn fails(
         &mut self,
+        role: &Permission,
         tables: &[BlockId],
         to: &BlockId,
         part: &ChangePart,
@@ -272,7 +270,7 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         };
         Ok(tables.iter().all(|table| {
-            let checked = self.check_part(table, (to, &database), part);
+            let checked = self.check_part(role, table, (to, &database), part);
             matches!(checked, Err(Error::NotFound | Error::WrongKind))
         }))
     }
@@ -289,6 +287,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let own = trigger.table().clone();
+            let role = Permission::Role(automation.role.clone());
             let changing = automation
                 .setup
                 .steps
@@ -306,7 +305,7 @@ impl<S: Store> Workspace<S> {
                     change.table == *table && used == field || own == *table && from == Some(field)
                 };
                 for part in change.parts().filter(uses) {
-                    if self.fails(std::slice::from_ref(&own), &change.table, &part)? {
+                    if self.fails(&role, std::slice::from_ref(&own), &change.table, &part)? {
                         broken.push(automation.id.clone());
                     }
                 }
@@ -321,13 +320,14 @@ impl<S: Store> Workspace<S> {
 
     fn check_part(
         &mut self,
+        role: &Permission,
         table: &BlockId,
         (to, database): (&BlockId, &Database),
         part: &ChangePart,
     ) -> Result<(), Error> {
         match part {
             ChangePart::Asked(filter) => {
-                database_query::check_filter(database, filter)?;
+                self.check_condition(role, database, filter)?;
                 match filter.matches {
                     Match::ThisRow => self.check_links(to, &filter.field, table),
                     _ => Ok(()),
@@ -350,6 +350,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn check_change(
         &mut self,
+        role: &Permission,
         table: &BlockId,
         change: &ChangeRows,
     ) -> Result<(), Error> {
@@ -359,7 +360,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::TooMany);
         }
         for part in change.parts() {
-            self.check_part(table, (to, &database), &part)?;
+            self.check_part(role, table, (to, &database), &part)?;
         }
         let mut seen = HashSet::new();
         for (field, how) in &change.cells {
@@ -428,10 +429,8 @@ impl<S: Store> Workspace<S> {
         }
         let database = self.database(&change.table)?.ok_or(Error::NotFound)?;
         for filter in &change.filters {
-            let known = database.field(&filter.field).is_ok();
-            if known && self.gone_row(automation, &database, filter)? {
-                let gone = Problem::RowGone(filter.field.clone());
-                return Ok(Some(broken(&change.table, gone)));
+            if let Some(problem) = self.gone_in(&role, &database, filter)? {
+                return Ok(Some(broken(&change.table, problem)));
             }
         }
         let read = |field: &FieldId| change.reads().any(|read| read == field);
@@ -452,7 +451,7 @@ impl<S: Store> Workspace<S> {
         let database = self.database(to)?.ok_or(Error::NotFound)?;
         let mut filters = change.filters.clone();
         for filter in &mut filters {
-            database_query::check_filter(&database, filter)?;
+            self.check_condition(role, &database, filter)?;
             if filter.matches == Match::ThisRow {
                 let linking = row_move::linking(database.field(&filter.field)?, &places);
                 filter.matches = linking.ok_or(Error::WrongKind)?;

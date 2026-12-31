@@ -747,7 +747,7 @@ impl<S: Store> Workspace<S> {
         if let Some(broken) = known(self.broken(automation))?.flatten() {
             return Ok(Some(self.broken_text(&broken)?));
         }
-        let mut setup = automation.setup.clone();
+        let mut automation = automation.clone();
         let index = known(self.table_index(&kept.table))?.map(|(_, index)| index);
         let marks = index.and_then(|index| index.marks(&kept.row));
         let filled = |field: &FieldId| {
@@ -755,8 +755,9 @@ impl<S: Store> Workspace<S> {
             mark.is_some_and(|mark| !mark.open() && mark.automation == kept.automation)
         };
         let own = |field: &FieldId| kept.test || kept.filled.contains(field) && filled(field);
-        setup.conditions.retain(|condition| !own(&condition.field));
-        Ok(match known(self.meets(&setup, &kept.row))? {
+        let conditions = &mut automation.setup.conditions;
+        conditions.retain(|condition| !own(&condition.field));
+        Ok(match known(self.meets(&automation, &kept.row))? {
             Some(true) => None,
             _ => Some("the row no longer meets the conditions".to_owned()),
         })
@@ -771,14 +772,14 @@ impl<S: Store> Workspace<S> {
         let (table, row) = (&kept.table, &kept.row);
         let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
         self.rehearse(automation, table, row, kept.from..at, |this| {
-            if let Some(reason) = this.unmet(table, row, &step.only_if)? {
+            if let Some(reason) = this.unmet(&automation.role, table, row, &step.only_if)? {
                 let fields = this.fields_of(table)?;
                 let what = this.step_text(&fields, &StepKind::of(&step.act), SHORT)?;
                 let does = match reason {
                     SkipReason::NotMet(_) => "runs",
                     SkipReason::FormulaError(_) => "was skipped:",
                 };
-                let reason = reason.text(&fields);
+                let reason = crate::told(&reason.said(&fields));
                 return Err(Error::Refused(format!("{} {does} {reason}", quoted(&what))));
             }
             let title = this.title_for(&automation.role, table, row)?;

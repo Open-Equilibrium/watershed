@@ -537,12 +537,8 @@ pub(crate) fn check(
         }
     }
     if !kept(|a, b| a.filters == b.filters) {
-        if after.filters.len() > crate::MAX_FIELDS {
-            return Err(Error::TooMany);
-        }
-        for filter in &after.filters {
-            crate::database_query::check_filter(database, filter)?;
-        }
+        let known = before.map_or(&[][..], |before| &before.filters);
+        crate::database_query::check_new(database, &after.filters, known)?;
     }
     if let Some(cards) = &after.cards
         && !kept(|a, b| a.cards == b.cards)

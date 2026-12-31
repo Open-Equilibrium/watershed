@@ -97,8 +97,12 @@ extension _SentenceEditing on _AutomationEditorState {
   Iterable<BridgeField> _fields(bool Function(BridgeField) keep) =>
       (_database?.fields ?? const <BridgeField>[]).where(keep);
 
-  Iterable<BridgeField> get _asked =>
-      _fields((known) => known.kind.rules.tested);
+  Iterable<BridgeField> get _watched => _fields(
+    (known) =>
+        known.kind != .id &&
+        !known.kind.fromHistory &&
+        known.kind.rules.tests.isNotEmpty,
+  );
 
   bool _linksHere(BridgeField? field) =>
       field?.kind == .link && field?.link == _table;
@@ -125,14 +129,6 @@ extension _SentenceEditing on _AutomationEditorState {
       conditions: conditions ?? now.conditions,
       steps: kept,
       outside: (outside ?? now.outside) && mayPassOutside(kept),
-    );
-  }
-
-  _Edit<BridgeFilter> _editCondition(int index) {
-    final of = _setup.conditions.length;
-    return (change) => _write(
-      (now) =>
-          _with(now, conditions: changed(now.conditions, of, index, change)),
     );
   }
 
@@ -313,14 +309,13 @@ extension _SentenceEditing on _AutomationEditorState {
             _field,
             _fieldOf(_field),
             _fieldChoices(
-              _fields(
-                (known) =>
-                    known.kind == .date ||
-                    !dated &&
-                        (clicked
-                            ? known.kind == .button
-                            : known.kind.rules.tested),
-              ),
+              dated || clicked
+                  ? _fields(
+                      (known) =>
+                          known.kind ==
+                          (dated ? FieldKind.date : FieldKind.button),
+                    )
+                  : _watched,
               _field,
               (known) => _setTrigger(field: known.id),
             ),
@@ -338,159 +333,38 @@ extension _SentenceEditing on _AutomationEditorState {
     );
   }
 
-  Widget _condition(
-    BridgeFilter condition,
-    _Edit<BridgeFilter> edit, {
+  Widget _conditions({
+    Key? key,
+    required String? table,
     required String keyword,
-    required String at,
-    String? table,
+    required List<BridgeFilter> conditions,
+    required Future<void> Function(ConditionsEdit change) edit,
+    required Widget Function(List<Widget> lines) frame,
+    bool quiet = false,
+    bool where = false,
   }) {
-    final fields = table == null ? _asked : _filterable(_databases[table]);
-    final results = table == null
-        ? _lastResults
-        : _formulaLast[table] ?? const {};
-    final field = fields
-        .where((known) => known.id == condition.field)
-        .firstOrNull;
-    final here = table != null && _linksHere(field);
-    final comparable = _comparable(field, results[condition.field]);
-    final matches = comparable == null
-        ? condition.matches
-        : matchOf(comparable, condition.matches);
-    final several = matchesSeveral(matches);
-    final kind = comparable?.kind ?? .file;
-    final tests = _tests(
-      kind,
-      several || (comparable != null && _holdsSeveral(comparable))
-          ? severalMatches
-          : [if (here || matches == .thisRow) .thisRow, ...kind.rules.tests],
-    );
-    final shown =
-        tests
-            .where(
-              (test) =>
-                  test.$2 == matches &&
-                  (test.$3 == null || test.$3 == condition.value?.checked),
-            )
-            .firstOrNull
-            ?.$1 ??
-        'is';
-    void set(BridgeMatch matches, BridgeCell? value) => edit(
-      (now) => BridgeFilter(
-        field: now!.field,
-        matches: matches,
-        value: value,
-        until: matches == .between ? now.until ?? value?.text : null,
-        moving: matches == .moving ? now.moving ?? .nextSevenDays : null,
-      ),
-    );
-    return _Line(
-      keyword: keyword,
-      onRemove: () => edit(null),
-      removeKey: 'remove condition $at',
-      children: [
-        _fieldToken(
-          'condition field $at',
-          condition.field,
-          field,
-          _fieldChoices(
-            fields,
-            condition.field,
-            (known) => edit(
-              (_) => table != null && _linksHere(known)
-                  ? BridgeFilter(field: known.id, matches: .thisRow)
-                  : _firstCondition(
-                      _comparable(known, results[known.id]) ?? known,
-                    ),
-            ),
-          ),
-          fits: field == null || _fits(field, condition.value),
-        ),
-        Token(
-          name: 'test $at',
-          label: shown,
-          danger: matches == .thisRow && !here,
-          choices: [
-            for (final (label, match, checked) in tests)
-              (
-                label,
-                label == shown,
-                () {
-                  final value = checked != null
-                      ? checkedValue(checked)
-                      : !needsValue(match) || comparable == null
-                      ? null
-                      : condition.value != null && needsValue(condition.matches)
-                      ? matchesSeveral(match)
-                            ? optionsValue(heldValues(condition.value))
-                            : condition.value
-                      : match == .contains
-                      ? textValue(.text, '')
-                      : _firstValue(comparable);
-                  if (needsValue(match) && value == null) return;
-                  set(match, value);
-                },
-              ),
-          ],
-        ),
-        if (several && comparable != null)
-          _values('value $at', comparable, condition.value, 'an option', (
-            value,
-          ) {
-            if (value.kind != .empty) set(matches, value);
-          })
-        else if (needsValue(condition.matches) && comparable?.kind != .checkbox)
-          _value(
-            'value $at',
-            condition.matches == .contains
-                ? BridgeField(
-                    id: condition.field,
-                    name: '',
-                    kind: .text,
-                    options: const [],
-                    formula: '',
-                  )
-                : comparable,
-            condition.value,
-            (value) => edit(
-              (now) => BridgeFilter(
-                field: now!.field,
-                matches: now.matches,
-                value: value,
-                until: now.until,
-              ),
-            ),
-          ),
-        if (matches == .between) ...[
-          const Text('and'),
-          _value(
-            'until $at',
-            comparable,
-            textValue(.date, condition.until ?? ''),
-            (until) => edit(
-              (now) => BridgeFilter(
-                field: now!.field,
-                matches: now.matches,
-                value: now.value,
-                until: until.text,
-              ),
-            ),
-          ),
-        ],
-        if (condition.moving case final moving?)
-          Token(
-            name: 'value $at',
-            label: movingDateName(moving).toLowerCase(),
-            choices: [
-              for (final each in BridgeMovingDate.values)
-                (
-                  movingDateName(each).toLowerCase(),
-                  each == moving,
-                  () => edit((now) => movingFilter(now!.field, each)),
-                ),
-            ],
-          ),
+    final fields = _databases[table]?.fields;
+    if (fields == null) return const SizedBox.shrink();
+    return Conditions(
+      key: key,
+      state: _state,
+      table: table,
+      known: fields,
+      offered: [
+        for (final field in fields)
+          if (field.kind.rules.tests.isNotEmpty) field,
       ],
+      conditions: conditions,
+      offersThisRow: (field) => where && _linksHere(field),
+      thisRow: 'that started this Automation',
+      onEdit: edit,
+      look: ConditionLines(
+        keyword: keyword,
+        asked: _asked,
+        quiet: quiet,
+        frame: frame,
+        line: (keyword, child) => _Line(keyword: keyword, children: [child]),
+      ),
     );
   }
 
@@ -585,7 +459,13 @@ extension _SentenceEditing on _AutomationEditorState {
       removeKey: 'remove step $index',
       children: [
         ...children,
-        if (step.onlyIf.isEmpty) _addOnlyIf(index, 0, 'only if'),
+        if (step.onlyIf.isEmpty)
+          Token(
+            name: 'only if $index',
+            label: 'only if',
+            add: true,
+            onTap: () => _onlyIf[index]?.currentState?.start(),
+          ),
       ],
     );
     switch (step.kind) {

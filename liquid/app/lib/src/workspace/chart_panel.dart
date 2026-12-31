@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show NumberFormat;
 
 import '../controls.dart';
 import '../menu.dart';
@@ -11,11 +10,12 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_pickers.dart';
+import 'cell_values.dart';
 import 'chart_setup.dart';
 import 'choice_anchor.dart';
+import 'condition_editor.dart';
 import 'lookup.dart';
-import 'pending_setup.dart';
-import 'table_query.dart';
+import 'workspace_state.dart';
 
 typedef ChartUser = ({String name, String? page});
 
@@ -32,10 +32,10 @@ class const ChartPanel({
   required final List<ChartSourceChoice> sources,
   final List<ChartUser> usedBy = const [],
   required final VoidCallback onClose,
-  required final ValueChanged<ChartEdit> onEdit,
-  required final NumberFormat numbers,
+  required final Future<void> Function(ChartEdit edit) onEdit,
   required final String locale,
-  required final bool Function(BridgeField field) offersThisRow,
+  required final WorkspaceState state,
+  required final String page,
   final List<BridgeField> rowDates = const [],
 }) extends StatelessWidget {
   static ChartEdit _group(String? field) =>
@@ -237,39 +237,20 @@ class const ChartPanel({
     );
   }
 
-  Widget _filter(List<BridgeField> all) {
-    final fields = chartFilterFields(all, overTime: setup.overTime);
-    final filters = setup.filters;
-    return _Anchored(
+  Widget _filter(List<BridgeField> fields) => Conditions(
+    state: state,
+    table: setup.table,
+    known: fields,
+    offered: chartFilterFields(fields, overTime: setup.overTime),
+    conditions: setup.filters,
+    offersThisRow: (field) => state.offersThisRow(page, field.link),
+    onEdit: (change) =>
+        onEdit((now) => copiedChart(now, filters: change(now.filters))),
+    look: ConditionMenu(
       group: group,
-      label: 'Filter',
-      value: switch (filters) {
-        [] => 'None',
-        [final only] =>
-          filterLabel(only, all, numbers, shownDays(locale)) ?? '1 filter',
-        _ => '${filters.length} filters',
-      },
-      menu: (close) => FilterMenu(
-        fields: fields,
-        filters: filters,
-        numbers: numbers,
-        locale: locale,
-        offersThisRow: offersThisRow,
-        onSet: (at, filter) => onEdit(
-          (now) => copiedChart(
-            now,
-            filters: changed(
-              now.filters,
-              filters.length,
-              at,
-              filter == null ? null : (_) => filter,
-            ),
-          ),
-        ),
-        onClose: close,
-      ),
-    );
-  }
+      anchor: (toggle, said) => _labelled('Filter', said ?? 'None', toggle),
+    ),
+  );
 
   List<Widget> _time(List<BridgeField> fields, TextStyle caption) {
     final along = alongOf(setup, fields);
@@ -358,7 +339,7 @@ class const ChartPanel({
   static const _evenLine = 'An even line down to 0';
 
   String? _edgeName(BridgeChartEdge? edge) => switch (edge) {
-    BridgeChartEdge(:final day?) => switch (DateTime.tryParse(day)) {
+    BridgeChartEdge(:final day?) => switch (civilDay(day)) {
       final day? => shownDays(locale).format(day),
       null => day,
     },
@@ -391,7 +372,7 @@ class const _EdgeMenu({
 class _EdgeMenuState() extends State<_EdgeMenu> with OwnsText {
   @override
   late final input = TextEditingController(
-    text: switch (DateTime.tryParse(widget.edge?.day ?? '')) {
+    text: switch (civilDay(widget.edge?.day)) {
       final day? => shownDays(widget.locale).format(day),
       null => '',
     },
@@ -439,7 +420,16 @@ class const _Anchored({
   required final Widget Function(VoidCallback close) menu,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => QueryAnchor(
+    height: null,
+    group: group,
+    menu: menu,
+    anchor: (toggle, _) => _labelled(label, value, toggle),
+  );
+}
+
+Widget _labelled(String label, String value, VoidCallback toggle) => Builder(
+  builder: (context) {
     final ws = context.ws;
     return Row(
       children: [
@@ -448,13 +438,15 @@ class const _Anchored({
           child: Text(label, style: TextStyle(color: ws.textMuted)),
         ),
         Expanded(
-          child: QueryAnchor(
-            height: null,
-            group: group,
-            menu: menu,
-            anchor: (toggle, _) => TapButton(
-              key: Key('chart $label'),
-              onTap: toggle,
+          child: ChromeButton(
+            key: Key('chart $label'),
+            label: '$label: $value',
+            onPressed: toggle,
+            builder: (context, hovered, focused) => FocusRing(
+              shown: focused,
+              shape: RoundedRectangleBorder(
+                borderRadius: .circular(WsMetrics.radius),
+              ),
               child: Container(
                 height: 28,
                 padding: const .symmetric(horizontal: WsMetrics.space3),
@@ -475,5 +467,5 @@ class const _Anchored({
         ),
       ],
     );
-  }
-}
+  },
+);

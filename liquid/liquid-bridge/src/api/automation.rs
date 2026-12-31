@@ -2,7 +2,7 @@ use flutter_rust_bridge::frb;
 use liquid_core::{AssignedRow, Changed, ChosenPairing, FillLimit, MissingPart, TakenOut};
 
 use super::chart::BridgeMovedCell;
-use super::database::{BridgeCell, BridgeField, BridgeFilter};
+use super::database::{BridgeCell, BridgeField, BridgeFilter, BridgeSaid};
 use super::replica::LiquidWorkspace;
 use super::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each_given, given};
@@ -314,7 +314,7 @@ pub struct BridgeRan {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgePlannedStep {
     pub what: String,
-    pub skipped: Option<String>,
+    pub skipped: Option<Vec<BridgeSaid>>,
     pub waits: Option<String>,
     #[frb(default = "const []")]
     pub fields: Vec<BridgeField>,

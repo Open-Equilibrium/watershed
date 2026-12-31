@@ -534,7 +534,53 @@ fn scientific(text: &str) -> bool {
     number && power.strip_prefix(['+', '-']).is_some_and(whole)
 }
 
-fn digits(text: &str, order: Order, power: i32) -> Option<(f64, u8, Option<bool>)> {
+pub fn typed_number(text: &str, signs: &[&str], symbols: [char; 2], percent: bool) -> ReadNumber {
+    let marks = ['\u{200e}', '\u{200f}', '\u{61c}'];
+    let text = text.replace(marks, "");
+    let (mut negative, mut rest) = unsigned(text.trim());
+    let mut signs = signs.iter().filter(|sign| !sign.is_empty());
+    let bare = |sign: &&str| rest.strip_prefix(*sign).or(rest.strip_suffix(*sign));
+    if let Some(left) = signs.find_map(bare) {
+        rest = left.trim();
+        if !negative {
+            (negative, rest) = unsigned(rest);
+        }
+    }
+    let [decimal, group] = symbols;
+    let order = Order {
+        decimal,
+        group,
+        day_first: false,
+    };
+    let whole = match rest.starts_with(decimal) {
+        true => format!("0{rest}"),
+        false => rest.to_owned(),
+    };
+    let Some((whole, decimals, _)) = spelled(&whole, order) else {
+        return ReadNumber::Unclear;
+    };
+    let counted = format!("{whole}{}", decimals.unwrap_or_default());
+    match number_of(&whole, decimals, if percent { -2 } else { 0 }) {
+        Some(read) if comes_back(read, &counted) => {
+            ReadNumber::Number(if negative { -read } else { read })
+        }
+        _ => ReadNumber::TooPrecise,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ReadNumber {
+    Number(f64),
+    Unclear,
+    TooPrecise,
+}
+
+fn number_of(whole: &str, decimals: Option<&str>, power: i32) -> Option<f64> {
+    let decimals = decimals.unwrap_or("0");
+    format!("{whole}.{decimals}e{power}").parse().ok()
+}
+
+fn spelled(text: &str, order: Order) -> Option<(String, Option<&str>, bool)> {
     let (whole, decimals) = match text.split_once(order.decimal) {
         Some((whole, decimals)) => (whole, Some(decimals)),
         None => (text, None),
@@ -554,25 +600,23 @@ fn digits(text: &str, order: Order, power: i32) -> Option<(f64, u8, Option<bool>
     let fits = groups[1..].iter().all(|group| group.len() == 3)
         && (groups.len() == 1 || (1..=3).contains(&groups[0].len()));
     let whole = groups.concat();
-    let decimals = decimals.unwrap_or("0");
     let number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
     let leading = whole.len() > 1 && whole.starts_with('0');
-    if !fits || leading || !number(&whole) || !number(decimals) {
-        return None;
-    }
-    let shown = if text.contains(order.decimal) {
-        u8::try_from(decimals.len()).ok()?
-    } else {
-        0
-    };
-    let read: f64 = format!("{whole}.{decimals}e{power}").parse().ok()?;
-    let counted = format!("{whole}{}", &decimals[..usize::from(shown)]);
+    let fits = fits && !leading && number(&whole) && decimals.is_none_or(number);
+    fits.then_some((whole, decimals, groups.len() > 1))
+}
+
+fn digits(text: &str, order: Order, power: i32) -> Option<(f64, u8, Option<bool>)> {
+    let (whole, decimals, grouped) = spelled(text, order)?;
+    let shown = u8::try_from(decimals.map_or(0, str::len)).ok()?;
+    let read = number_of(&whole, decimals, power)?;
+    let counted = format!("{whole}{}", decimals.unwrap_or_default());
     if counted.trim_start_matches('0').len() > MAX_DIGITS
         && !(whole.len() <= MAX_DIGITS && comes_back(read, &counted))
     {
         return None;
     }
-    let grouped = (whole.len() > 3).then_some(groups.len() > 1);
+    let grouped = (whole.len() > 3).then_some(grouped);
     Some((read, shown, grouped))
 }
 

@@ -211,14 +211,15 @@ impl<S: Store> Workspace<S> {
             let rows = match known.filter(same) {
                 Some(known) => known.rows.clone(),
                 None => {
-                    let live = |id| target.is_some_and(|known| known.holds(id, away));
-                    let found = own.entries().filter(|(_, cells)| {
-                        matches!(
-                            cells.get(field.id.as_str()),
-                            Some(Cell::Links(linked)) if !linked.iter().any(live)
-                        )
-                    });
-                    let rows = Arc::new(found.map(|(row, _)| row.clone()).collect());
+                    let live = |id: &&RowId| target.is_some_and(|known| known.holds(id, away));
+                    let linked =
+                        own.entries()
+                            .filter_map(|(_, cells)| match cells.get(field.id.as_str()) {
+                                Some(Cell::Links(linked)) => Some(linked),
+                                _ => None,
+                            });
+                    let found = linked.flatten().filter(|id| !live(id));
+                    let rows = Arc::new(found.cloned().collect());
                     let known = Unlinked {
                         read,
                         away: away.cloned(),

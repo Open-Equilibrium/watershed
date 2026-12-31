@@ -1,3 +1,5 @@
+import 'table_cells.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -20,7 +22,6 @@ import 'page_view.dart';
 import 'page_views.dart';
 import 'row_fields.dart';
 import 'section_block.dart' show SectionDivider;
-import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
 import 'unsaved_value.dart';

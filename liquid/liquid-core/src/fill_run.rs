@@ -146,7 +146,11 @@ impl<S: Store> Workspace<S> {
         };
         let open = self.empty_fields(&run.table, &run.row, fill)?;
         let only_if = &automation.setup.steps[run.next].only_if;
-        if open.is_empty() || self.unmet(&run.table, &run.row, only_if)?.is_some() {
+        if open.is_empty()
+            || self
+                .unmet(&automation.role, &run.table, &run.row, only_if)?
+                .is_some()
+        {
             return Ok(None);
         }
         self.asked(&run.table, &run.row, fill, &open).map(Some)
@@ -402,8 +406,10 @@ impl<S: Store> Workspace<S> {
         let only_if = &automation.setup.steps[at].only_if;
         let fits = !open.is_empty()
             && !self.waits_on_another_computer(&automation.id, (table, &row), &open)?
-            && self.meets(&automation.setup, &row)?
-            && self.unmet(table, &row, only_if)?.is_none();
+            && self.meets(automation, &row)?
+            && self
+                .unmet(&automation.role, table, &row, only_if)?
+                .is_none();
         Ok(fits.then_some((row, at, open)))
     }
 

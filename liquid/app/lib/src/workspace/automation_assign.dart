@@ -487,7 +487,7 @@ extension _AssignEditing on _AutomationEditorState {
         TaskField(
           key: Key(key),
           controller: text,
-          fields: _asked.toList(),
+          fields: _watched.toList(),
           hint:
               'What should the agent do with the ${together ? 'rows' : 'row'}?',
           onFocus: (focused) {

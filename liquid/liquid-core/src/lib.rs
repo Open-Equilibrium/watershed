@@ -384,7 +384,9 @@ pub use source_listing::{Listed, ListedFile, MAX_LISTED, list_files};
 pub use source_repository::SourceRepository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartFor, StartState};
-pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
+pub use step_condition::{
+    AutomationStep, ConditionSaid, PlannedStep, Said, TestPlan, condition_said, told,
+};
 pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
@@ -410,7 +412,7 @@ pub use text_diff::{DiffLine, differing_lines, ignoring_spaces, patch_lines};
 pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
-pub use typed_text::{Given, Region};
+pub use typed_text::{Given, ReadNumber, Region, typed_number};
 pub use waiting_run::{AskState, OpenRow, RowsWaiting, Waiting};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{

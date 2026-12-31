@@ -91,9 +91,8 @@ extension _FillEditing on _AutomationEditorState {
       (
         LucideIcons.play,
         'Test',
-        () => _notYet == null
-            ? unawaited(_test())
-            : _state.report('${_notYet!}.'),
+        () =>
+            _notYet == null ? _whenAsked(_test) : _state.report('${_notYet!}.'),
       ),
       if (_assigns)
         (
@@ -118,7 +117,7 @@ extension _FillEditing on _AutomationEditorState {
       label: 'Try it',
       icon: LucideIcons.play,
       onPressed: missing == null
-          ? () => unawaited(_trial.run(_table!, fill))
+          ? () => _whenAsked(() async => _trial.run(_table!, fill))
           : null,
       disabledReason: missing,
     );
