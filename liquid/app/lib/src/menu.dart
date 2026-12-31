@@ -953,6 +953,7 @@ class const AnchoredMenu({
   final OverlayPortalController? controller,
   required final WidgetBuilder menu,
   required final Widget child,
+  final Rect? Function()? anchor,
   final double? height,
   final double gap = WsMetrics.space1,
   final TapRegionCallback? onTapOutside,
@@ -1012,10 +1013,12 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _menu,
       overlayChildBuilder: (context, info) {
-        final anchor = MatrixUtils.transformRect(
-          info.childPaintTransform,
-          Offset.zero & info.childSize,
-        );
+        final anchor =
+            widget.anchor?.call() ??
+            MatrixUtils.transformRect(
+              info.childPaintTransform,
+              Offset.zero & info.childSize,
+            );
         final window = info.overlaySize;
         final up = menuRoom(anchor, window, height, gap: gap).up;
         Widget shown = Material(

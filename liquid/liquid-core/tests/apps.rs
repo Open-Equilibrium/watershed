@@ -119,8 +119,10 @@ fn typed_actions_are_atomic_and_undoable() {
     assert_eq!(run.value, "added");
     assert!(run.applied.is_some());
     assert_eq!(open(&mut w), json!(["Run"]));
-    w.undo(&owner()).unwrap().unwrap();
+    let undone = w.undo(&owner()).unwrap().unwrap();
     assert_eq!(open(&mut w), json!([]));
+    let places = w.revised_places(&undone.action).unwrap();
+    assert!(places.iter().any(|place| place.pages.contains(&p)));
 }
 
 #[test]

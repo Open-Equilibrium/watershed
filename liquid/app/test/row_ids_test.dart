@@ -147,7 +147,7 @@ void _inTexts() {
     await tester.pumpAndSettle();
     expectOne(find.text('Deleted Page'));
     await kit.workspace.undo();
-    await tester.pumpAndSettle();
+    await kit.openRow(tester, kit.tickets, 't1');
     expectOne(inside(find.byType(SectionEditor), find.text('Quotes are lost')));
   });
 

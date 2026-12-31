@@ -53,7 +53,7 @@ class _PageMentions(final SectionEditorState editor, super.state)
           trigger == found &&
           field.value.selection.extentOffset == found.end) {
         place = editor.caretRect(start) ?? Rect.zero;
-        offer(found.query);
+        offer(found.query, const [], editor.context);
       }
     });
   }

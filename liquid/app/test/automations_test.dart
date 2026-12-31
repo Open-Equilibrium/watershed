@@ -174,6 +174,7 @@ void main() {
     kit.core.refuseKinds = {};
     await tap(tester, find.text('New Automation'));
     expect(kit.applied(.createAutomation), hasLength(1));
+    expect(automation(kit).on_, isFalse);
 
     await choose(tester, 'when', 'a field changes');
     await choose(tester, 'table', 'Expenses');
@@ -213,6 +214,7 @@ void main() {
     );
 
     await choose(tester, 'add action', 'set a field');
+    expect(saved(kit).steps, hasLength(1));
     await choose(tester, 'set field 1', 'Category');
     await choose(tester, 'set value 1', 'Home');
     final set = lastSetup(kit).steps.last;

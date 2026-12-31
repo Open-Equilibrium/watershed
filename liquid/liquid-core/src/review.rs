@@ -456,7 +456,7 @@ impl<S: Store> Workspace<S> {
         Ok(pending)
     }
 
-    fn pages_showing(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
+    pub(crate) fn pages_showing(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
         let mut views = match self.table_views(table) {
             Err(Error::NotFound) => return Ok(Vec::new()),
             views => views?,

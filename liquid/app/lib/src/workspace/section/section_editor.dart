@@ -174,6 +174,7 @@ class SectionEditorState() extends State<SectionEditor> {
   late TextEditingValue _last = model.field.value;
   var _inside = true;
   var _pointing = false;
+  String? _calloutStart;
   Marks? _pending;
   (LinkRun, Rect)? _hovered;
   Timer? _unhover;
@@ -312,6 +313,7 @@ class SectionEditorState() extends State<SectionEditor> {
       return;
     }
     if (now.selection == before.selection) return;
+    _calloutStart = null;
     _mentions?.close();
     final drawn = before.selection.isCollapsed && focus.hasFocus
         ? before.selection.extentOffset
@@ -370,6 +372,15 @@ class SectionEditorState() extends State<SectionEditor> {
       return;
     }
     final (:start, :removed, :inserted) = change;
+    final callout = _calloutStart;
+    _calloutStart = null;
+    if (callout != null && inserted == ' ' && removed.isEmpty) {
+      final at = model.at(start);
+      if (at.offset == 0 && model.paras[at.para].callout?.id == callout) {
+        model.show();
+        return select(at);
+      }
+    }
     final formula = widget.onFormula;
     if (!_composing && removed.isEmpty) {
       final at = model.at(start);
@@ -436,7 +447,9 @@ class SectionEditorState() extends State<SectionEditor> {
             ..restyle(index, .paragraph)
             ..callOut(index, kind);
         });
-        return select(start);
+        select(start);
+        _calloutStart = para.callout?.id;
+        return;
       }
     }
     if (before == '/' && para.text == '/' && widget.onSlash != null) {

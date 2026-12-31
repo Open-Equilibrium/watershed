@@ -20,7 +20,7 @@ Future<void> renameArea(
   WorkspaceState state,
   BridgeArea area,
 ) async {
-  final name = await _askName(context, state, 'Rename area', area.name);
+  final name = await askName(context, 'Rename area', area.name);
   if (name == null || name.trim().isEmpty || name == area.name) return;
   await storeAreaName(state, area.id, name.trim());
 }
@@ -44,12 +44,7 @@ Future<void> renameTable(
   WorkspaceState state,
   BridgeTable table,
 ) async {
-  final name = (await _askName(
-    context,
-    state,
-    'Rename Table',
-    table.name,
-  ))?.trim();
+  final name = (await askName(context, 'Rename Table', table.name))?.trim();
   if (name != null && name.isNotEmpty && name != table.name) {
     state
         .apply(mutation(.renameDatabase, block: table.id, text: name))
@@ -62,7 +57,7 @@ Future<void> renamePage(
   WorkspaceState state,
   BridgePage page,
 ) async {
-  final title = await _askName(context, state, 'Rename page', page.title);
+  final title = await askName(context, 'Rename page', page.title);
   if (title == null || title.trim().isEmpty || title == page.title) return;
   try {
     await state.rename(page.id, title.trim());
@@ -75,20 +70,21 @@ Future<void> renamePage(
   }
 }
 
-Future<String?> _askName(
+Future<String?> askName(
   BuildContext context,
-  WorkspaceState state,
   String heading,
-  String name,
-) {
+  String name, {
+  String action = 'Rename',
+}) {
   return showDialog<String>(
     context: context,
-    builder: (_) => _RenameName(heading: heading, name: name),
+    builder: (_) => _RenameName(heading: heading, name: name, action: action),
   );
 }
 
 class const _RenameName({
   required final String heading,
+  required final String action,
   required final String name,
 }) extends StatefulWidget {
   @override
@@ -124,7 +120,7 @@ class _RenameNameState() extends State<_RenameName> {
   Widget build(BuildContext context) => ActionDialog(
     title: widget.heading,
     actions: [
-      PrimaryButton(label: 'Rename', shortcut: '⏎', onPressed: _rename),
+      PrimaryButton(label: widget.action, shortcut: '⏎', onPressed: _rename),
     ],
     children: [
       Semantics(

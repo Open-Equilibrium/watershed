@@ -341,6 +341,8 @@ class const OpenPage._({
 }
 
 abstract final class SourcePlatform() {
+  static bool get separateFolders => !Platform.isMacOS;
+
   static Future<List<String>> Function({bool multiple}) pick =
       ({bool multiple = false}) async {
         if (Platform.isMacOS) {
@@ -533,13 +535,22 @@ class WorkspaceState(
   final _reverts = <String, _Reverted>{};
 
   Future<void> _tellReverts([String? now]) async {
-    if (_reverts.isEmpty) return;
+    if (_reverts.isEmpty && _undoButtons.isEmpty) return;
     final List<String> undone;
     try {
-      undone = await workspace.undone(actions: [..._reverts.keys]);
+      undone = await workspace.undone(
+        actions: [
+          ...{..._reverts.keys, ..._undoButtons.values.expand((of) => of)},
+        ],
+      );
     } on Object catch (error) {
       return report('Liquid could not check what is still reverted: $error');
     }
+    _undoButtons.removeWhere((button, actions) {
+      final gone = actions.every(undone.contains);
+      if (gone) withdrawUndo?.call(button);
+      return gone;
+    });
     for (final MapEntry(key: action, value: revert) in _reverts.entries) {
       final told = revert.told;
       if (undone.contains(action)) {
@@ -634,7 +645,7 @@ class WorkspaceState(
   var revised = 0;
 
   Future<void> _revise(
-    Future<BridgeLeft?> Function() revise,
+    Future<BridgeRevised?> Function() revise,
     String what,
   ) async {
     if (revising) return;
@@ -651,13 +662,55 @@ class WorkspaceState(
 
   Future<void> undoInTurn() => _revised(workspace.undo);
 
-  Future<void> _revised(Future<BridgeLeft?> Function() revise) async {
+  Future<void> _revised(Future<BridgeRevised?> Function() revise) async {
+    final from = open.value;
     try {
-      tellLeft(await revise());
+      final done = await revise();
+      if (done == null) return;
+      tellLeft(done.left);
       await _tellReverts();
+      if (_disposed) return;
+      await underKey(
+        from,
+        now: () => open.value,
+        write: () => _openPlace(done.places, from),
+      );
     } finally {
       revised++;
     }
+  }
+
+  Future<void> _openPlace(List<BridgePlace> places, OpenPage? from) async {
+    bool inView(BridgePlace place) =>
+        place.at.kind == .table && place.at.block == from?.table ||
+        place.pages.contains(from?.page);
+    if (places.any(inView)) return;
+    for (final place in places) {
+      if (!await _reachable(place)) continue;
+      if (_disposed) return;
+      underKey(from, now: () => open.value, write: () => _openAt(place));
+      return;
+    }
+  }
+
+  Future<bool> _reachable(BridgePlace place) async {
+    if (place.at.kind == .table) return true;
+    final page = place.pages.firstOrNull;
+    if (page == null) return false;
+    if (place.area case final area? when areaOfPage(page) == null) {
+      await readPages(area);
+    }
+    return areaOfPage(page) != null || await rowPages.find(page) != null;
+  }
+
+  void _openAt(BridgePlace place) {
+    final BridgePlace(:at, :row, :pages) = place;
+    if (at.kind == .table) return openTable(at.block!, row: row);
+    unawaited(
+      at.kind == .block
+          ? openPassage(pages.first, at.block!, comment: false)
+          : openPageById(pages.first),
+    );
   }
 
   Future<T> _slowly<T>(
@@ -1063,8 +1116,11 @@ class WorkspaceState(
     String area, {
     String? parent,
     bool Function()? here,
+    bool folder = false,
   }) async {
-    final path = (await SourcePlatform.pick()).firstOrNull;
+    final path = folder
+        ? await SourcePlatform.pickFolder()
+        : (await SourcePlatform.pick()).firstOrNull;
     if (path == null) return;
     await addSource(area, parent: parent, path: path, here: here);
   }
@@ -1933,9 +1989,21 @@ class WorkspaceState(
   String titleOf(String page) =>
       _listed(page)?.title ?? rowPages[page]?.title ?? '';
 
-  VoidCallback? undoFor(BridgeApplied? applied) => applied == null
-      ? null
-      : () => unawaited(revertChanges([applied.action], undoes: true));
+  final _undoButtons = <VoidCallback, List<String>>{};
+  ValueChanged<VoidCallback>? withdrawUndo;
+
+  VoidCallback? undoFor(BridgeApplied? applied) => _undoOf([?applied?.action]);
+
+  VoidCallback? _undoOf(List<String> made) {
+    final actions = [...made.where((action) => action.isNotEmpty)];
+    if (actions.isEmpty) return null;
+    if (_undoButtons.length >= noticeLimit) {
+      _undoButtons.remove(_undoButtons.keys.first);
+    }
+    void undo() => unawaited(revertChanges(actions, undoes: true));
+    _undoButtons[undo] = actions;
+    return undo;
+  }
 
   void inform(
     String text, {
@@ -1958,9 +2026,7 @@ class WorkspaceState(
           '${counted(left, 'row')} left the View in the meantime and stayed as '
               '${left == 1 ? 'it was' : 'they were'}',
       ].join('. '),
-      undo: actions.isEmpty
-          ? null
-          : () => unawaited(revertChanges(actions, undoes: true)),
+      undo: _undoOf(actions),
     );
   }
 

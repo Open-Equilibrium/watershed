@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart' show Menu;
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -49,6 +50,17 @@ void _search() {
   Future<void> enter(WidgetTester tester) async {
     await key(tester, .enter);
   }
+
+  testWidgets('a plain search finds commands by name', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await open(tester);
+    await type(tester, 'settings');
+    expectOne(inBar('Settings'));
+    for (final query in ['theme', 'Change theme']) {
+      await type(tester, query);
+      expectOne(inside(find.byType(Menu), find.text('Change theme')));
+    }
+  });
 
   testWidgets('a thread is found by its title under Threads, and ⏎ opens it', (
     tester,

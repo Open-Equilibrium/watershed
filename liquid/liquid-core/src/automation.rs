@@ -965,7 +965,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let setup = self.settled(setup)?;
         let mut written = written();
-        let on = !setup.asks_first();
+        let on = setup.trigger.is_some() && !setup.asks_first();
         let setup = self.with_agent_field(&setup, &mut written)?;
         let doc = self.doc(&Document::Workspace)?;
         let id = crate::template_automation::insert(doc, &setup, &[], on)?;

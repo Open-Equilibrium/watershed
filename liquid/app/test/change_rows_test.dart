@@ -218,6 +218,7 @@ void main() {
     await choose(tester, 'add where 0', 'For');
     await choose(tester, 'add cell 0', 'Status');
     await choose(tester, 'cell value 0 0', 'Done');
+    await tap(tester, keyed('automation on'));
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     await tap(tester, find.byType(CellButton).last);

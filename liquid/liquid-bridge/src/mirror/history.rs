@@ -2,22 +2,25 @@ use std::ops::Range;
 
 use liquid_core::{
     ActionId, Actor, BlockId, ChangeLine, Entry, EntryQuery, Left, ObjectChange, Origin, Pending,
-    Permission, ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep,
-    ThreadChanges, Version, VersionMarks, Went,
+    Permission, ProposedChanges, ReviewMarks, ReviewState, RevisedPlace, Role, RoleId, RowVersion,
+    SkippedStep, ThreadChanges, Version, VersionMarks, Went,
 };
 use meta_harness_core::visible_name;
 
 use super::{Mirror, mirrors};
 use crate::api::history::{
     BridgeActor, BridgeActorHost, BridgeActorKind, BridgeChangeLine, BridgeEntry, BridgeEntryQuery,
-    BridgeLeft, BridgeObjectChange, BridgeOrigin, BridgePending, BridgeProposedChanges,
-    BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep,
-    BridgeTextSpan, BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWent,
+    BridgeLeft, BridgeObjectChange, BridgeOrigin, BridgePending, BridgePlace,
+    BridgeProposedChanges, BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks,
+    BridgeRowVersion, BridgeSkippedStep, BridgeTextSpan, BridgeThreadChanges, BridgeVersion,
+    BridgeVersionMarks, BridgeWent,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;
 
 mirrors! {
+    (place: RevisedPlace) -> BridgePlace { at: BridgeResource::of(&place.at), area,
+        row, pages }
     (change: ObjectChange) -> BridgeObjectChange {
         values_before: spans(change.values_before),
         values_after: spans(change.values_after),

@@ -133,9 +133,15 @@ void main() {
     await kit.show(tester, const [TextPart('October')]);
     write('docs/drafts/idea.md', 'Later');
     write('docs/packing-list.md', '# Packing list\n```sh\nzip bag\n```');
-    choose('docs');
+    final pick = SourcePlatform.pickFolder;
+    addTearDown(() => SourcePlatform.pickFolder = pick);
+    SourcePlatform.pickFolder = () async => kit.core.path('docs');
     final reading = kit.core.holds['sources'] = Completer<void>();
-    await addFrom(tester, 'add file source');
+    if (Platform.isMacOS) choose('docs');
+    await addFrom(
+      tester,
+      Platform.isMacOS ? 'add file source' : 'add folder source',
+    );
     kit.core.holds.clear();
     reading.complete();
     await settle(tester);

@@ -283,6 +283,7 @@ class _DatePickerState() extends State<DatePicker> {
   TextEditingController get _text => widget.text;
   late final _focus = FocusNode(debugLabel: 'Date picker', onKeyEvent: _key);
 
+  bool _invalid = false;
   late DateTime _month = _monthOf(_day ?? _today);
 
   DateTime get _today {
@@ -400,6 +401,7 @@ class _DatePickerState() extends State<DatePicker> {
   }
 
   void _typed() => setState(() {
+    _invalid = false;
     if (_day case final day?) _month = _monthOf(day);
   });
 
@@ -414,6 +416,13 @@ class _DatePickerState() extends State<DatePicker> {
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
       return .ignored;
+    }
+    if ((event.logicalKey == .enter ||
+            event.logicalKey == .numpadEnter ||
+            event.logicalKey == .tab) &&
+        _text.text.trim().isNotEmpty &&
+        _value == null) {
+      setState(() => _invalid = true);
     }
     switch (event.logicalKey) {
       case .arrowDown || .arrowUp:
@@ -514,6 +523,16 @@ class _DatePickerState() extends State<DatePicker> {
                   ),
                 ),
               ),
+              if (_invalid)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    widget.allowTime
+                        ? 'Check the date, time (00:00–23:59) and time zone.'
+                        : 'Check the date.',
+                    style: smallStyle(ws.danger),
+                  ),
+                ),
               SizedBox(
                 height: DatePicker._monthHeight,
                 child: Padding(

@@ -475,11 +475,7 @@ class CellSelection({
       closePick(stay: stay);
       return true;
     }
-    if (typed.trim().isNotEmpty && day == null) {
-      error = '“$typed” is no date.';
-      _changed();
-      return false;
-    }
+    if (typed.trim().isNotEmpty && day == null) return false;
     pickDay(day, stay: stay, confirm: confirm);
     return true;
   }
@@ -729,7 +725,11 @@ class CellSelection({
   }
 
   KeyEventResult _cellKey(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent) return .ignored;
+    if (event is KeyUpEvent || !cellsFocus.hasPrimaryFocus) return .ignored;
+    final keys = HardwareKeyboard.instance;
+    if ((editing || picking) && (keys.isControlPressed || keys.isMetaPressed)) {
+      return .ignored;
+    }
     if (picking) {
       if (pickKeys?.call(event) == .handled) {
         return .handled;
@@ -743,7 +743,6 @@ class CellSelection({
       return .handled;
     }
     if (editing) {
-      if (editFocus.hasFocus) return .ignored;
       if (_editKey(editFocus, event) == .handled) {
         return .handled;
       }
@@ -755,7 +754,6 @@ class CellSelection({
       );
       return .handled;
     }
-    if (!cellsFocus.hasPrimaryFocus) return .ignored;
     if (_letters.takes(event)) return .skipRemainingHandlers;
     if (rangeKeys?.call(event) case final done?) return done;
     if ((selected, _rowId, event.logicalKey) case (
@@ -775,7 +773,6 @@ class CellSelection({
     final (field, cell) = (target?.$2, target?.$3);
     final edits = field != null && _edits(field.kind);
     final picks = field != null && _picks(field.kind);
-    final keys = HardwareKeyboard.instance;
     if (pressed(event, .insertRowBelow)) {
       if (event is! KeyRepeatEvent) insertBelow(_keyAt(selected!.$1)!);
       return .handled;

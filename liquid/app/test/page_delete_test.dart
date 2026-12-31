@@ -61,5 +61,10 @@ void main() {
     await named(tester, 'Trip');
     await rowMenu(tester, 'Trip', 'Delete');
     expect(titles(), isEmpty);
+    expectOne(keyed('status undo'));
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expectNone(keyed('status undo'));
+    expect(titles(), ['Trip']);
   });
 }
