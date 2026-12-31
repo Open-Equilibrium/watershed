@@ -244,6 +244,51 @@ int main(int argc, char** argv) {
   gtk_widget_set_can_focus(GTK_WIDGET(page), TRUE);
   gtk_widget_grab_focus(GTK_WIDGET(page));
   WAIT(saw("entered "));
+  web.events = gtk_event_box_new();
+  gtk_layout_put(layout, web.events, 500, 300);
+  gtk_widget_show(web.events);
+  int outside = 0;
+  g_signal_connect(web.events, "scroll-event",
+                   G_CALLBACK(+[](GtkWidget*, GdkEventScroll*, int* count) -> gboolean {
+                     ++*count;
+                     return TRUE;
+                   }),
+                   &outside);
+  auto wheel = [&](guint time, GdkScrollDirection direction = GDK_SCROLL_DOWN, bool stop = false) {
+    auto widget = GTK_WIDGET(page);
+    auto event = gdk_event_new(GDK_SCROLL);
+    event->scroll.window = GDK_WINDOW(g_object_ref(gtk_widget_get_window(widget)));
+    event->scroll.direction = direction;
+    event->scroll.is_stop = stop;
+    event->scroll.delta_y = stop ? 0 : 1;
+    event->scroll.time = time;
+    event->scroll.x = event->scroll.y = 25;
+    auto seat = gdk_display_get_default_seat(gtk_widget_get_display(widget));
+    gdk_event_set_device(event, gdk_seat_get_pointer(seat));
+    gtk_widget_event(widget, event);
+    gdk_event_free(event);
+    pause_ms(350);
+  };
+  script(page,
+         "document.body.style.height='800px';"
+         "scrollTo(0,document.scrollingElement.scrollHeight-innerHeight-5);0");
+  wheel(1000);
+  g_assert(script(page, "scrollY+innerHeight==document.scrollingElement.scrollHeight") == "true");
+  wheel(1030);
+  g_assert_cmpint(outside, ==, 0);
+  wheel(1800);
+  g_assert_cmpint(outside, ==, 1);
+  wheel(1830);
+  g_assert_cmpint(outside, ==, 2);
+  script(page, "scrollBy(0,-5);0");
+  wheel(2500, GDK_SCROLL_SMOOTH);
+  wheel(2515, GDK_SCROLL_SMOOTH);
+  wheel(2530, GDK_SCROLL_SMOOTH, true);
+  g_assert_cmpint(outside, ==, 2);
+  wheel(2600, GDK_SCROLL_SMOOTH);
+  g_assert_cmpint(outside, ==, 3);
+  wheel(2615, GDK_SCROLL_SMOOTH, true);
+  g_assert_cmpint(outside, ==, 4);
   guint received = 0;
   g_signal_connect(web.flutter, "key-press-event",
                    G_CALLBACK(+[](GtkWidget*, GdkEventKey* event, guint* received) -> gboolean {

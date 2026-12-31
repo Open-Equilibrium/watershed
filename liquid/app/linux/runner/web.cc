@@ -39,10 +39,24 @@ struct Page {
   std::shared_ptr<bool> live = std::make_shared<bool>(true);
   std::string shown, target;
   gint64 escape = 0;
-  bool fresh = true;
+  guint32 began = 0, latest = 0;
+  bool stopped = true, outside = false, fresh = true;
 
   Page(Web& web, int64_t id, WebKitWebView* view, Page* opener = nullptr);
   void end();
+  gboolean scroll(GdkEventScroll* event) {
+    auto events = web.events;
+    int x = 0, y = 0;
+    gtk_widget_translate_coordinates(GTK_WIDGET(view), events, int(event->x), int(event->y), &x, &y);
+    auto moved = gdk_event_copy(reinterpret_cast<GdkEvent*>(event));
+    g_set_object(&moved->scroll.window, gtk_widget_get_window(events));
+    moved->scroll.x = x;
+    moved->scroll.y = y;
+    gboolean handled = FALSE;
+    g_signal_emit_by_name(events, "scroll-event", &moved->scroll, &handled);
+    gdk_event_free(moved);
+    return TRUE;
+  }
   void refused(WebKitPolicyDecision* decision) {
     auto alive = live;
     webkit_policy_decision_ignore(decision);
@@ -247,6 +261,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
     g_signal_connect(view, "focus-out-event",
                      G_CALLBACK(+[](GtkWidget* view, GdkEventFocus*, Page* p) -> gboolean {
                        p->escape = 0;
+                       p->stopped = true;
                        if (!gtk_window_has_toplevel_focus(GTK_WINDOW(gtk_widget_get_toplevel(view))))
                          return FALSE;
                        gtk_widget_set_can_focus(view, FALSE);
@@ -273,20 +288,28 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
                      this);
     g_signal_connect(view, "scroll-event",
                      G_CALLBACK(+[](GtkWidget* view, GdkEventScroll* event, Page* p) -> gboolean {
-                       if (gtk_widget_has_focus(view)) return FALSE;
-                       auto events = p->web.events;
-                       int x = 0;
-                       int y = 0;
-                       gtk_widget_translate_coordinates(view, events, int(event->x), int(event->y), &x, &y);
-                       GdkEventScroll moved = *event;
-                       moved.window = gtk_widget_get_window(events);
-                       moved.x = x;
-                       moved.y = y;
-                       gboolean handled = FALSE;
-                       g_signal_emit_by_name(events, "scroll-event", &moved, &handled);
-                       return TRUE;
+                       if (!gtk_widget_has_focus(view)) return p->scroll(event);
+                       if (!p->latest || gint32(event->time - p->latest) > 0) {
+                         auto source = gdk_event_get_source_device(reinterpret_cast<GdkEvent*>(event));
+                         bool pad = source && gdk_device_get_source(source) == GDK_SOURCE_TOUCHPAD;
+                         if (p->stopped || (!pad && event->time - p->latest > 150)) {
+                           p->began = event->time;
+                           p->outside = false;
+                         }
+                         p->latest = event->time;
+                         p->stopped = event->is_stop;
+                       }
+                       return FALSE;
                      }),
                      this);
+    g_signal_connect_after(view, "scroll-event",
+                           G_CALLBACK(+[](GtkWidget*, GdkEventScroll* event, Page* p) -> gboolean {
+                             if (event->time == p->began) p->outside = true;
+                             if (p->outside && gint32(event->time - p->began) >= 0)
+                               return p->scroll(event);
+                             return TRUE;
+                           }),
+                           this);
     return;
   }
 
