@@ -115,8 +115,10 @@ final class WebEmbeds: NSObject, FlutterPlatformViewFactory {
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
     configuration.userContentController.add(rules)
     embeds[id] = WebEmbed(id, configuration, of: self)
-    watch = watch ?? .scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-      self?.endTooLarge()
+    if watch == nil {
+      let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.endTooLarge() }
+      RunLoop.main.add(timer, forMode: .common)
+      watch = timer
     }
     done(nil)
   }
@@ -272,12 +274,13 @@ final class WebEmbed: WKWebView {
 
   required init?(coder: NSCoder) { nil }
 
-  fileprivate var name: String { shownHost(backForwardList.currentItem?.url.host ?? "") }
+  private var host: String?
+  fileprivate var name: String { shownHost(host ?? "") }
 
   private var popup: NSWindow? { window?.contentView == self ? window as? WebWindow : nil }
 
-  private func tellPlace() {
-    guard let url = backForwardList.currentItem?.url else { return }
+  private func tellPlace(_ committed: URL? = nil) {
+    guard let url = committed ?? backForwardList.currentItem?.url, url.host == host else { return }
     if let popup {
       if url.host != nil { popup.title = name }
       popup.subtitle = title ?? ""
@@ -365,7 +368,18 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
     decisionHandler(.cancel)
   }
 
-  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { tellPlace() }
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    host = webView.url?.host
+    tellPlace(webView.url)
+  }
+
+  func webView(
+    _ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+    completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    let trust = challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust
+    completionHandler(trust ? .performDefaultHandling : .rejectProtectionSpace, nil)
+  }
 
   func webView(
     _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
