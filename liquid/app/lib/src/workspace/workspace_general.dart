@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../editing/spelling_settings.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -128,6 +127,7 @@ class const WorkspaceGeneralPane({
   required final WorkspaceState state,
   final String dir = 'Workspace',
   final Widget? notifications,
+  final Widget? spelling,
   final Widget? licenses,
 }) extends StatefulWidget {
   @override
@@ -194,7 +194,7 @@ class _WorkspaceGeneralPaneState()
         ),
         const SizedBox(height: WsMetrics.space4),
         ?widget.notifications,
-        const SpellingSettings(),
+        ?widget.spelling,
         Row(
           crossAxisAlignment: .start,
           children: [

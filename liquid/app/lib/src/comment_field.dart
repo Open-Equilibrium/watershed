@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'controls.dart';
-import 'editing/spelling.dart';
+import 'spelling/spelling.dart';
 import 'pasted_keys/key_pastes.dart';
 import 'shortcuts/keymap.dart';
 import 'theme/theme.dart';

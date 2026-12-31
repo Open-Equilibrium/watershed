@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../editing/spell_checker.dart';
-import '../../editing/spelling.dart';
+import '../../spelling/spelling.dart';
 import '../page_views.dart';
 import '../workspace_state.dart';
 import 'section_model.dart';

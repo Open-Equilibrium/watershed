@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../editing/line_field.dart';
 import '../../editing/line_history.dart';
-import '../../editing/spelling.dart';
+import '../../spelling/spelling.dart';
 import '../../shortcuts/keymap.dart';
 import '../../workspace/paste.dart';
 import '../citation_text.dart';

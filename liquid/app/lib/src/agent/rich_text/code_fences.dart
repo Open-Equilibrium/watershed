@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../../editing/lines.dart';
 import 'list_lines.dart';
-import 'markdown_lines.dart';
+import '../../editing/markdown_lines.dart';
 
 extension CodeFences on MarkdownLines {
   ({int first, int last, bool closed})? blockAt(int line) {

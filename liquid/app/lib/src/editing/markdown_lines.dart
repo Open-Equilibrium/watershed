@@ -1,4 +1,4 @@
-import '../../editing/lines.dart';
+import 'lines.dart';
 
 enum LineKind() {
   prose,

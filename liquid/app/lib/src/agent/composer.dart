@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../diff/review_comments.dart';
 import '../editing/line_field.dart';
-import '../editing/spelling.dart';
+import '../spelling/spelling.dart';
 import '../editing/line_list.dart';
 import '../format.dart';
 import '../listening.dart';

@@ -12,7 +12,7 @@ import '../../controls.dart';
 import '../../editing/line_field.dart';
 import '../../editing/line_history.dart';
 import '../../editing/lines.dart';
-import '../../editing/spelling.dart';
+import '../../spelling/spelling.dart';
 import '../../menu.dart';
 import '../../random_hex.dart';
 import '../../rust/api/markdown.dart';

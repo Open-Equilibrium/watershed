@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../editing/edited_span.dart';
 import '../editing/line_field.dart';
-import '../editing/spelling.dart';
+import '../spelling/spelling.dart';
 import '../pasted_keys/pasted_keys.dart';
 import '../session/assistant_citation.dart';
 import '../text.dart';

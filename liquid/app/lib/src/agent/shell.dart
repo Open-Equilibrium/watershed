@@ -16,7 +16,7 @@ import '../capabilities/dialogs.dart' show newSkillAsked;
 import '../capabilities/sidebar.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
-import '../editing/spelling_settings.dart';
+import '../settings/spelling_settings.dart';
 import '../rust/api/hosts.dart' show savedPairing;
 import '../rust/api/moving.dart' show BridgeMovedSince;
 import '../rust/api/replica.dart' show BridgeUnopened;
@@ -1668,6 +1668,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                       WorkspaceGeneralPane(
                         state: workspace,
                         notifications: notifications,
+                        spelling: const SpellingSettings(),
                         licenses: const LicensesSection(),
                         dir: switch (widget.workspaces) {
                           final workspaces?
