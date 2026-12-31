@@ -34,8 +34,15 @@ pub(crate) struct EditHead {
     reader: Option<Permission>,
     rows: HashMap<RowId, Credits>,
     names: HashMap<By, String>,
+    unshown: Vec<RowId>,
 }
 impl EditHead {
+    pub(crate) fn reread(mut self, rows: &[RowId]) -> Option<Self> {
+        self.unshown.extend_from_slice(rows);
+        rows.iter()
+            .all(|row| self.rows.contains_key(row))
+            .then_some(self)
+    }
     pub(crate) fn authors(&self, row: &RowId) -> [Option<&'static str>; 2] {
         let Some(edits) = self.rows.get(row) else {
             return [None; 2];
@@ -174,6 +181,9 @@ impl<S: Store> Workspace<S> {
         let mut names = HashMap::new();
         if let Some(old) = previous {
             all = old.rows;
+            for row in old.unshown {
+                rows.entry(row).or_default();
+            }
             let mut renamed = false;
             for (by, prior) in old.names {
                 let name = self.editor(&by);
@@ -190,6 +200,8 @@ impl<S: Store> Workspace<S> {
                 rows.entry(row.id.clone()).or_default();
             }
         }
+        let (_, index) = self.database_index(table)?;
+        rows.retain(|row, _| all.contains_key(row) || index.positions.contains_key(row));
         let changed: Vec<_> = rows.keys().cloned().collect();
         let mut times = HashMap::new();
         for (row, update) in rows {
@@ -236,6 +248,7 @@ impl<S: Store> Workspace<S> {
             reader,
             rows: all,
             names,
+            unshown: Vec::new(),
         });
         Ok(())
     }

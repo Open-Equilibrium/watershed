@@ -378,7 +378,7 @@ impl Index {
         let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
         let before = self.rows.len();
         let mut from = before;
-        self.edits = None;
+        self.edits = self.edits.take().and_then(|edits| edits.reread(rows));
         self.stamp = stamp();
         let beside = rows.iter().filter(|row| !self.positions.contains_key(row));
         let beside: HashSet<&str> = beside.map(RowId::as_str).collect();
@@ -402,6 +402,11 @@ impl Index {
             });
             if read.is_none() {
                 self.gone.extend(stored.and_then(|row| row.gone()));
+            }
+            if let (Some(known), Some(read)) = (known, &read)
+                && known.written != read.written
+            {
+                self.edits = None;
             }
             renumbered |= known.map(|row| row.number) != read.as_ref().map(|row| row.number);
             match (self.positions.get(row), read) {
