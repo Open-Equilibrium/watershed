@@ -31,6 +31,8 @@ const _months = [
   'december',
 ];
 
+const _between = {'.', '/', '-', ':', ','};
+
 typedef MomentWords = Map<String, String?>;
 
 final class Moment() {
@@ -60,8 +62,10 @@ final class CssMoments(final CssInput input) {
     }
     moment.held = null;
     return {
-      for (final part in parts(box))
+      for (final part in parts(box)) ...{
         '${part.props['field']}': _sound(part.word('value')),
+        if (part.props.containsKey('half')) 'ampm': _sound(part.word('half')),
+      },
     };
   }
 
@@ -106,6 +110,10 @@ final class CssMoments(final CssInput input) {
   }
 
   bool key(Box box, String name) {
+    if (_between.contains(name)) {
+      tab(box, back: false);
+      return true;
+    }
     if (name != 'Shift') _of(box).advanced = false;
     switch (name) {
       case 'ArrowLeft':
@@ -129,7 +137,9 @@ final class CssMoments(final CssInput input) {
 
   void _set(Box box, String? value, {String? half}) {
     if (box.props['readOnly'] == true) return;
-    final words = {..._words(box), _field(box): value, 'ampm': ?half};
+    final field = _field(box);
+    final words = {..._words(box), field: value, 'ampm': ?half};
+    if (field == 'hour' && value == null && clockIs24Hour) words['ampm'] = null;
     final next = composed(box.kind, words);
     _of(box)
       ..held = words
@@ -138,8 +148,13 @@ final class CssMoments(final CssInput input) {
 
   void _turn(Box box, int by) {
     final field = _field(box);
-    final now = _words(box)[field];
+    final words = _words(box);
+    final now = words[field];
     _of(box).typed = '';
+    if (field == 'hour' && clockIs24Hour) {
+      final next = now == null ? math.min(by, 0) : _hourOf(words) + by;
+      return _hour(box, next % 24);
+    }
     if (field == 'ampm') return _set(box, now == 'AM' ? 'PM' : 'AM');
     final (least, most) = (_least[field] ?? 0, _most[field]!);
     final held = int.tryParse(now ?? '');
@@ -154,13 +169,19 @@ final class CssMoments(final CssInput input) {
     _set(box, '$next');
   }
 
+  void _hour(Box box, int value) => _set(
+    box,
+    '${value % 12 == 0 ? 12 : value % 12}',
+    half: value >= 12 ? 'PM' : 'AM',
+  );
+
   bool _type(Box box, String letter) {
     final moment = _of(box);
     final field = _field(box);
-    if (field == 'ampm') {
-      if (letter != 'a' && letter != 'p') return false;
-      _set(box, letter == 'a' ? 'AM' : 'PM');
-      return true;
+    if (field == 'ampm' || clockIs24Hour && field == 'minute') {
+      final half = const {'a': 'AM', 'p': 'PM'}[letter];
+      if (half != null) _set(box, _words(box)[field], half: half);
+      if (half != null || field == 'ampm') return half != null;
     }
     final digit = int.tryParse(letter);
     if (digit == null) {
@@ -179,15 +200,13 @@ final class CssMoments(final CssInput input) {
     if (int.parse(typed) > most) typed = letter;
     final value = int.parse(typed);
     if (whole && (value > 0 || typed == '00')) {
-      final hour = value % 12 == 0 ? 12 : value % 12;
-      _set(box, '$hour', half: value >= 12 ? 'PM' : 'AM');
+      _hour(box, value);
     } else if (value >= least) {
       _set(box, '$value');
     }
     moment.typed = typed;
-    final full = typed.length >= '$most'.length || value * 10 > most;
-    if (full) {
-      moment.typed = '';
+    final length = field == 'year' ? 4 : '$most'.length;
+    if (typed.length >= length || value * 10 > most) {
       moment.advanced = move(box, 1);
     }
     return true;
@@ -225,13 +244,14 @@ String _written(String kind, MomentWords words) {
   return kind == 'date' ? date : '${date}T${_clock(words)}';
 }
 
+int _hourOf(MomentWords words) =>
+    int.parse(words['hour']!) % 12 + (words['ampm'] == 'PM' ? 12 : 0);
+
 String _clock(MomentWords words) {
-  final hour =
-      int.parse(words['hour']!) % 12 + (words['ampm'] == 'PM' ? 12 : 0);
   final part = words['millisecond'];
   final second = words['second'] ?? (part == null ? null : '0');
   return [
-    _two('$hour'),
+    _two('${_hourOf(words)}'),
     _two(words['minute']),
     if (second != null)
       _two(second) + (part == null ? '' : '.${part.padLeft(3, '0')}'),

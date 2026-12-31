@@ -22,7 +22,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 - Motion and frames pause out of view and stop under reduced motion: the last keyframe must look right alone, and a game computes from the time it is given, never from a count of frames.
 - Keys arrive only while the focus is inside the App; an element needs `tabIndex={0}` to take it. Liquid's own shortcuts win. `focus()`, `autoFocus` and `showModal()` take the focus only if the App has it or was just pressed.
 - A person can select and copy the text of an App; set `user-select: none` where a drag or double click means something else.
-- Date and time fields have the values, limits and events of the web, but always show month first and AM or PM.
+- Date and time fields have the values, limits and events of the web and show the person's own date order and clock; code cannot learn which.
 
 ## What an App cannot do
 

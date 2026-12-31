@@ -6,9 +6,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../format.dart';
 import '../../theme/theme.dart';
 import '../app_address.dart';
 import '../app_view.dart';
+import '../table_cells.dart' show daysLocale;
 import 'css_asks.dart';
 import 'css_assets.dart';
 import 'css_bitmap.dart';
@@ -189,6 +191,7 @@ class CssViewState()
   var _settling = false;
   var _steadied = Duration.zero;
   Json _around = const {};
+  late String _days;
   var _passes = 0;
   double _width = 0;
   double _window = 0;
@@ -249,6 +252,7 @@ class CssViewState()
     final media = MediaQuery.of(context);
     final ws = context.ws;
     _window = media.size.height;
+    _days = daysLocale(context);
     _around = {
       'dark': Theme.of(context).brightness == .dark,
       'reduced': media.disableAnimations,
@@ -366,9 +370,8 @@ class CssViewState()
     if (version != _events.version) _passes = 0;
     _events.version = version;
     _state = css;
-    scene.update(tree);
-    input.rebind();
-    _find.stale = true;
+    _format();
+    _update(tree);
     _waited();
     elements.track();
     for (final box in scene.canvases) {
@@ -377,6 +380,21 @@ class CssViewState()
     _accept(css);
     _look();
     if (mounted) setState(() {});
+  }
+
+  bool _format() {
+    final format = (days: _days, whole: clockIs24Hour);
+    if (scene.kept.format == format) return false;
+    scene.kept
+      ..format = format
+      ..hold(const []);
+    return true;
+  }
+
+  void _update(Json tree) {
+    scene.update(tree);
+    input.rebind();
+    _find.stale = true;
   }
 
   void _waited() {
@@ -636,6 +654,7 @@ class CssViewState()
 
   Widget _build(BuildContext context, BoxConstraints constraints) {
     _sized(constraints.maxWidth);
+    if (_shown && _format()) _guarded(() => _update(_tree!));
     if (scene.root == null) return const SizedBox(height: 40);
     var parts = const <Widget>[];
     if (!_guarded(() => parts = _parts.build())) return const SizedBox();

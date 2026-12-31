@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/format.dart';
 
 import 'cases.dart';
 import 'compare.dart';
@@ -9,7 +10,10 @@ import 'worker.dart';
 
 void conform(List<String> topics) {
   late AppWorker worker;
-  setUpAll(() async => worker = await AppWorker.start());
+  setUpAll(() async {
+    clockIs24Hour = false;
+    worker = await AppWorker.start();
+  });
   tearDownAll(() => worker.stop());
   final listed =
       Platform.isLinux && !Platform.environment.containsKey('CSS_DIFFERENCES');
