@@ -8,7 +8,7 @@ use crate::{Created, Document, Error, Limit, Place, SourceId, SourceTabId, Store
 
 pub(crate) const TABS: &str = "tabs";
 const LIST: &str = "list";
-const SETUP: &str = "setup";
+pub(crate) const SETUP: &str = "setup";
 const MAX_SOURCE_TABS: usize = 48;
 const MAX_NAME: usize = 80;
 const MAX_KEY: usize = 32;

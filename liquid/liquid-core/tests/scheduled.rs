@@ -598,3 +598,101 @@ fn renaming_a_daily_rule_preserves_the_run_due_before_the_next_poll() {
     renamed.unwrap();
     assert_eq!(count, 1);
 }
+
+#[test]
+fn undo_of_switching_off_lets_a_date_start_its_automation_again() {
+    let mut it = Due::dated();
+    it.add(at(HOUR));
+    it.switch(false);
+    it.w.undo(&owner()).unwrap().unwrap();
+    assert!(it.w.automations().unwrap()[0].on);
+    assert_eq!(it.runs(HOUR + 1), 1);
+}
+
+#[test]
+fn restored_schedule_starts_now_and_only_on_this_device() {
+    let mut it = Due::dated();
+    it.add(at(HOUR / 2));
+    it.add(at(2 * HOUR));
+    it.switch(false);
+    let off = entries(&mut it.w)[0].actions.clone();
+    let agent = scribe(&mut it.w, Template::CanEdit);
+    assert_eq!(it.w.undo(&agent), Err(liquid_core::Error::NotAllowed));
+    let store = it.w.replace_store(MemoryStore::default());
+    let mut other = Workspace::open(store.clone()).unwrap();
+    it.w.replace_store(store);
+    liquid_core::passed::on_this_thread(3_600_000);
+    it.w.revert(&owner(), &off).unwrap();
+    receive(&mut other, &mut it.w, &liquid_core::Document::Workspace);
+    assert!(!other.automations().unwrap()[0].on);
+    it.w.undo(&owner()).unwrap().unwrap();
+    assert!(!it.w.automations().unwrap()[0].on);
+    it.w.redo(&owner()).unwrap().unwrap();
+    it.w = Workspace::open(it.w.into_store()).unwrap();
+    assert_eq!(it.runs(1), 0);
+    assert_eq!(it.runs(HOUR + 1), 1);
+    liquid_core::passed::on_this_thread(0);
+    apply(
+        &mut it.w,
+        role_change(&it.automation, Template::CanView.id()),
+    )
+    .unwrap();
+    it.w.undo(&owner()).unwrap().unwrap();
+    assert!(it.w.automations().unwrap()[0].on);
+}
+
+#[test]
+fn undo_never_switches_on_a_schedule_that_was_not_on_here() {
+    let mut it = Due::dated();
+    for kind in [KeptKind::Armed, KeptKind::Clock] {
+        let write = Write::Keep {
+            kind,
+            id: it.automation.to_string(),
+            value: None,
+        };
+        let mut store = it.w.into_store();
+        store.migrate(&[write]).unwrap();
+        it.w = Workspace::open(store).unwrap();
+    }
+    it.add(at(HOUR));
+    apply(
+        &mut it.w,
+        role_change(&it.automation, Template::CanView.id()),
+    )
+    .unwrap();
+    let undone = it.w.undo(&owner()).unwrap().unwrap();
+    assert!(!it.w.automations().unwrap()[0].on);
+    assert!(undone.left.notices[0].contains("“Remind” stays off"));
+    assert_eq!(it.runs(HOUR + 1), 0);
+}
+
+#[test]
+fn restored_steps_that_need_consent_stay_off_with_a_notice() {
+    let mut it = Due::dated();
+    let flag = field(&mut it.w, &it.table, "Flag", FieldKind::Checkbox);
+    let fill = Step::Fill(Box::new(liquid_core::Fill {
+        read: vec![it.due.clone()],
+        fill: vec![flag],
+        instruction: "Flag overdue invoices".into(),
+        like: 0,
+        unsure: Default::default(),
+    }));
+    for step in [fill, assign("Desk", "Review")] {
+        let trigger = Trigger::DateComes(it.table.clone(), it.due.clone(), 540);
+        let id = automate(&mut it.w, rule("Review", trigger, vec![step]));
+        switch(&mut it.w, &id, true);
+        let deleted = Mutation::RemoveAutomation {
+            automation: id.clone(),
+        };
+        apply(&mut it.w, deleted).unwrap();
+        let restored = it.w.undo(&owner()).unwrap().unwrap();
+        let rule =
+            it.w.automations()
+                .unwrap()
+                .into_iter()
+                .find(|a| a.id == id)
+                .unwrap();
+        assert!(!rule.on);
+        assert!(restored.left.notices[0].contains("“Review” stays off"));
+    }
+}

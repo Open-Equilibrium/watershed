@@ -104,6 +104,7 @@ impl Mirror<BridgeLeft> for Left {
     fn mirror(self) -> BridgeLeft {
         let count = |count| u32::try_from(count).unwrap_or(u32::MAX);
         BridgeLeft {
+            notices: self.notices,
             cells: count(self.cells),
             texts: count(self.texts),
             blocks: count(self.blocks),

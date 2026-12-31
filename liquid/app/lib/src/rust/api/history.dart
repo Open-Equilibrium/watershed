@@ -306,6 +306,7 @@ class BridgeLastEdit {
 }
 
 class BridgeLeft {
+  final List<String> notices;
   final int cells;
   final int texts;
   final int blocks;
@@ -316,6 +317,7 @@ class BridgeLeft {
   final bool unnamed;
 
   const BridgeLeft({
+    required this.notices,
     required this.cells,
     required this.texts,
     required this.blocks,
@@ -328,6 +330,7 @@ class BridgeLeft {
 
   @override
   int get hashCode =>
+      notices.hashCode ^
       cells.hashCode ^
       texts.hashCode ^
       blocks.hashCode ^
@@ -342,6 +345,7 @@ class BridgeLeft {
       identical(this, other) ||
       other is BridgeLeft &&
           runtimeType == other.runtimeType &&
+          notices == other.notices &&
           cells == other.cells &&
           texts == other.texts &&
           blocks == other.blocks &&

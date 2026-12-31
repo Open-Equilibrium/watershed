@@ -335,6 +335,7 @@ impl Guest {
 }
 
 pub(crate) const NOTHING: Left = Left {
+    notices: Vec::new(),
     cells: 0,
     texts: 0,
     blocks: 0,
