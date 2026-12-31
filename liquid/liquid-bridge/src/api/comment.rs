@@ -1,4 +1,4 @@
-use liquid_core::{KnownAgents, PageId};
+use liquid_core::{KnownAgents, LinkKind, PageId};
 
 use super::automation::{BridgeNamedAgent, BridgeWorker};
 use super::history::BridgeActor;
@@ -89,19 +89,11 @@ impl LiquidWorkspace {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeLinkKind {
-    Field,
-    Page,
-    Row,
-    Comment,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLinkSource {
     pub id: String,
     pub title: String,
-    pub kind: BridgeLinkKind,
+    pub kind: LinkKind,
     pub context: String,
     pub icon: String,
     pub sentence: String,

@@ -1,9 +1,7 @@
-use liquid_core::{Actor, Comment, KnownAgents, LinkKind, LinkSource};
+use liquid_core::{Actor, Comment, KnownAgents, LinkSource};
 
-use super::{Mirror, mirrors, same_fields, same_kinds};
-use crate::api::comment::{
-    BridgeComment, BridgeComments, BridgeKnownAgents, BridgeLinkKind, BridgeLinkSource,
-};
+use super::{Mirror, mirrors, same_fields};
+use crate::api::comment::{BridgeComment, BridgeComments, BridgeKnownAgents, BridgeLinkSource};
 
 mirrors! {
     (source: LinkSource) -> BridgeLinkSource {
@@ -16,10 +14,6 @@ mirrors! {
         asked: Vec::new(),
         quote: comment.quote.filter(|q| !q.runs.is_empty()).map(|q| (q.view, q.mark, q.runs)), id, at, text, edited, answers, resolved,
     }
-}
-
-same_kinds! {
-    BridgeLinkKind = LinkKind { Field, Page, Row, Comment }
 }
 
 same_fields! {

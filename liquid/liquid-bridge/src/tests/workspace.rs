@@ -1,14 +1,13 @@
 use std::path::PathBuf;
 
-use liquid_core::{TextStyle, Tile};
+use liquid_core::{CalloutKind, TextStyle, Tile};
 
 use super::opening::Memory;
 use super::space::{Space, mutation as change, query as asked};
 use crate::api::database::BridgeLayout;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::section::{
-    BridgeCallout, BridgeCalloutKind, BridgeMark, BridgeMarkKind, BridgeSectionEdit,
-    BridgeSectionEditKind,
+    BridgeCallout, BridgeMark, BridgeMarkKind, BridgeSectionEdit, BridgeSectionEditKind,
 };
 use crate::api::workspace::{
     BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
@@ -394,7 +393,7 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
     let bold = mark(BridgeMarkKind::Bold);
     let link = mark(BridgeMarkKind::Link);
     let callout = BridgeCallout {
-        kind: BridgeCalloutKind::Caution,
+        kind: CalloutKind::Caution,
         id: "0a".repeat(16),
     };
     let edits = vec![

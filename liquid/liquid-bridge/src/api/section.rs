@@ -1,3 +1,5 @@
+use liquid_core::CalloutKind;
+
 use super::workspace::BridgeTextStyle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,18 +37,9 @@ pub enum BridgeSectionEditKind {
     Append,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeCalloutKind {
-    Note,
-    Tip,
-    Important,
-    Warning,
-    Caution,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeCallout {
-    pub kind: BridgeCalloutKind,
+    pub kind: CalloutKind,
     pub id: String,
 }
 

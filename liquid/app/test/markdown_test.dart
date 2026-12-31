@@ -7,6 +7,7 @@ import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart' show CalloutKind;
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
@@ -165,7 +166,7 @@ void main() {
           .section;
       expect(
         [for (final line in stored) line.callout?.kind],
-        [BridgeCalloutKind.tip, null],
+        [CalloutKind.tip, null],
       );
       expectOne(find.bySemanticsLabel('Tip, change kind'));
       expect(find.text('1.'), findsNWidgets(2));
@@ -204,8 +205,8 @@ void main() {
         .ask(.section, page: kit.page, block: kit.blockAt(0))
         .section;
     expect(lines.map((line) => line.callout?.kind), [
-      BridgeCalloutKind.tip,
-      BridgeCalloutKind.tip,
+      CalloutKind.tip,
+      CalloutKind.tip,
       null,
       null,
     ]);

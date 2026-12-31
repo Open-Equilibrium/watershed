@@ -1,9 +1,9 @@
-use liquid_core::{Callout, CalloutKind, NOT_COMPUTED, Paragraph, Run, SectionEdit, TextMark};
+use liquid_core::{Callout, NOT_COMPUTED, Paragraph, Run, SectionEdit, TextMark};
 
-use super::{Mirror, mirrors, same_kinds};
+use super::{Mirror, mirrors};
 use crate::api::section::{
-    BridgeCallout, BridgeCalloutKind, BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun,
-    BridgeSectionEdit, BridgeSectionEditKind,
+    BridgeCallout, BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun, BridgeSectionEdit,
+    BridgeSectionEditKind,
 };
 use crate::given::{each, given, units};
 
@@ -13,14 +13,10 @@ mirrors! {
     (callout: Callout) -> BridgeCallout { kind, id }
 }
 
-same_kinds! {
-    BridgeCalloutKind = CalloutKind { Note, Tip, Important, Warning, Caution }
-}
-
 impl BridgeCallout {
     pub(crate) fn to_core(&self) -> Result<Callout, String> {
         Ok(Callout {
-            kind: self.kind.mirror(),
+            kind: self.kind,
             id: given(&self.id, "callout")?,
         })
     }

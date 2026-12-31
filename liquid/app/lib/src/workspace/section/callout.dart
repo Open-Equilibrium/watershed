@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../../controls.dart';
 import '../../editing/line_list.dart';
 import '../../menu.dart';
-import '../../rust/api/section.dart';
+import '../../rust/third_party/liquid_core.dart' show CalloutKind;
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
 
-(String, IconData) _named(BridgeCalloutKind kind) => switch (kind) {
+(String, IconData) _named(CalloutKind kind) => switch (kind) {
   .note => ('Note', LucideIcons.info),
   .tip => ('Tip', LucideIcons.lightbulb),
   .important => ('Important', LucideIcons.messageSquareWarning),
@@ -17,10 +17,10 @@ import '../../theme/tokens.g.dart';
 };
 
 List<MenuEntry> calloutMenu(
-  BridgeCalloutKind chosen,
-  ValueChanged<BridgeCalloutKind?> onChosen,
+  CalloutKind chosen,
+  ValueChanged<CalloutKind?> onChosen,
 ) => [
-  for (final kind in BridgeCalloutKind.values)
+  for (final kind in CalloutKind.values)
     if (_named(kind) case (final name, final icon))
       MenuRow(
         label: name,
@@ -49,7 +49,7 @@ extension CalloutInsets on CalloutEdges {
 }
 
 class const CalloutPart(
-  final BridgeCalloutKind kind,
+  final CalloutKind kind,
   final CalloutEdges edges, {
   super.key,
   required final Widget child,

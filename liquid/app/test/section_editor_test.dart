@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart' show CalloutKind;
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -199,20 +200,20 @@ void main() {
     for (final char in '> [!Tip]Ask first'.split('')) {
       await type(tester, char);
     }
-    List<BridgeCalloutKind?> kinds() => [
+    List<CalloutKind?> kinds() => [
       for (final para in section.model.paras) para.callout?.kind,
     ];
     await tester.sendKeyEvent(.enter);
     await type(tester, '- ');
     await type(tester, 'then act');
     expect(section.texts, ['Ask first', 'then act']);
-    expect(kinds(), [BridgeCalloutKind.tip, BridgeCalloutKind.tip]);
+    expect(kinds(), [CalloutKind.tip, CalloutKind.tip]);
     await tester.pump();
     final icon = find.bySemanticsLabel('Tip, change kind');
     expectOne(icon);
     await tap(tester, icon);
     await tap(tester, find.text('Warning'));
-    expect(kinds(), [BridgeCalloutKind.warning, BridgeCalloutKind.warning]);
+    expect(kinds(), [CalloutKind.warning, CalloutKind.warning]);
     expectOne(find.bySemanticsLabel('Warning, change kind'));
 
     await tester.sendKeyDownEvent(.shiftLeft);
@@ -228,14 +229,14 @@ void main() {
       await tester.sendKeyEvent(key);
       await tester.pumpAndSettle();
     }
-    expect(kinds(), [BridgeCalloutKind.tip, BridgeCalloutKind.tip]);
+    expect(kinds(), [CalloutKind.tip, CalloutKind.tip]);
 
     for (var i = 0; i < 3; i++) {
       await tester.sendKeyEvent(.enter);
     }
     await type(tester, 'After');
     expect(section.texts, ['Ask first', 'then act', 'After']);
-    expect(kinds(), [BridgeCalloutKind.tip, BridgeCalloutKind.tip, null]);
+    expect(kinds(), [CalloutKind.tip, CalloutKind.tip, null]);
     editor.select((para: 0, offset: 0));
     await tester.sendKeyEvent(.backspace);
     expect(section.texts, ['Ask first', 'then act', 'After']);
@@ -298,7 +299,7 @@ void main() {
       ..paste('copied');
     final [_, _, third, fourth] = section.model.paras;
     expect((third.text, fourth.text), ('One', 'Two'));
-    expect(third.callout?.kind, BridgeCalloutKind.note);
+    expect(third.callout?.kind, CalloutKind.note);
     expect(third.callout?.id, isNot('a'));
     expect(fourth.callout, third.callout);
   });

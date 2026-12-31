@@ -6,6 +6,7 @@ import '../../editing/text_change.dart';
 import '../../rust/api/section.dart';
 import '../../random_hex.dart';
 import '../../rust/api/workspace.dart';
+import '../../rust/third_party/liquid_core.dart' show CalloutKind;
 import '../../session/agents_state.dart' show HostAgent;
 import '../lookup.dart';
 import '../workspace_state.dart';
@@ -622,12 +623,12 @@ class SectionModel(
     _reshaped();
   });
 
-  void callOut(int index, [BridgeCalloutKind kind = .note]) {
+  void callOut(int index, [CalloutKind kind = .note]) {
     if (paras[index].callout != null) return;
     setCallout(index, index, BridgeCallout(kind: kind, id: randomHex(16)));
   }
 
-  void turnCallout(int index, BridgeCalloutKind? kind) {
+  void turnCallout(int index, CalloutKind? kind) {
     final callout = paras[index].callout;
     if (callout == null) return;
     final (first, last) = _calloutAt(index);

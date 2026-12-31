@@ -14,7 +14,7 @@ const SENTENCE: usize = 200;
 const BEFORE: usize = 80;
 const EXAMPLES: usize = 3;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LinkKind {
     #[default]
     Field,

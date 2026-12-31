@@ -18,6 +18,7 @@ import '../../random_hex.dart';
 import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
+import '../../rust/third_party/liquid_core.dart' show CalloutKind;
 import '../../shortcuts/keymap.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
@@ -427,7 +428,7 @@ class SectionEditorState() extends State<SectionEditor> {
       }
     }
     if (para.style == .toggle && para.callout == null && para.text == before) {
-      final kind = BridgeCalloutKind.values
+      final kind = CalloutKind.values
           .where((kind) => '[!${kind.name}]' == before.toLowerCase())
           .firstOrNull;
       if (kind != null) {
