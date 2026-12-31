@@ -414,7 +414,9 @@ impl Pass<'_, '_> {
         self.counting.leave();
         self.counting.told = told.unwrap_or(self.counting.told);
         self.counting.hidden -= usize::from(gone);
-        let mut made = json!({"type": node.tag, "id": index, "s": computed.id, "props": props, "children": children});
+        let mut made = json!({"type": node.tag, "id": index, "s": computed.id});
+        made["props"] = Json::Object(props);
+        made["children"] = Json::Array(children);
         if let Some(line) = opening.line {
             made["f"] = json!(line.id);
         }
@@ -702,7 +704,8 @@ impl Pass<'_, '_> {
             }
             _ => vec![json!(text)],
         };
-        let mut made = json!({"type": name, "s": computed.id, "props": {}, "children": children});
+        let mut made = json!({"type": name, "s": computed.id, "props": {}});
+        made["children"] = Json::Array(children);
         if let Some(number) = number {
             made["n"] = json!(number);
         }
