@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -77,6 +78,11 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
   final _late = <PointerEvent>[];
   Box? _scrolled;
   var _heavy = false;
+  Rect? _spoken;
+  SemanticsNode? _reading;
+  Rect? get _window => childCount > 100 ? scene.band : null;
+  bool get _renewed =>
+      _window != null && defaultTargetPlatform == TargetPlatform.linux;
 
   void _panned(Offset by) {
     if (_wheeling case final event?) return input.wheel(event, by);
@@ -112,6 +118,10 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
   }
 
   void _changed() {
+    if (_spoken != _window) {
+      _reading = null;
+      markNeedsSemanticsUpdate();
+    }
     if (scene.relayout) markNeedsLayout();
     markNeedsPaint();
     if (scene.heavy != _heavy) {
@@ -127,6 +137,72 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
       ..isSemanticBoundary = true
       ..explicitChildNodes = true;
   }
+
+  @override
+  void assembleSemanticsNode(
+    SemanticsNode node,
+    SemanticsConfiguration config,
+    Iterable<SemanticsNode> children,
+  ) {
+    if (!_renewed) {
+      return super.assembleSemanticsNode(node, config, children);
+    }
+    final reading = _reading ??= SemanticsNode();
+    reading
+      ..rect = semanticBounds
+      ..updateWith(
+        config: null,
+        childrenInInversePaintOrder: children.toList(),
+      );
+    node.updateWith(config: config, childrenInInversePaintOrder: [reading]);
+  }
+
+  @override
+  void clearSemantics() {
+    _reading = null;
+    super.clearSemantics();
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    final band = _spoken = _window;
+    if (band == null) {
+      _reading = null;
+      return super.visitChildrenForSemantics(visitor);
+    }
+    final parts = getChildrenAsList();
+    Box boxOf(RenderBox part) => (part.parentData! as _PartData).box!;
+    final sides = [
+      for (final part in parts)
+        switch ((part.parentData! as _PartData).offset & boxOf(part).size) {
+          final area when band.overlaps(area) => 0,
+          final area => area.top < band.top ? -1 : 1,
+        },
+    ];
+    for (final (index, part) in parts.indexed) {
+      final side = sides[index];
+      if (side == 0 ||
+          sides.elementAtOrNull(index + 1) != side ||
+          index == 0 ||
+          sides[index - 1] != side ||
+          !_leaves(boxOf(part))) {
+        visitor(part);
+      }
+    }
+  }
+
+  static bool _leaves(Box text) =>
+      text.isText &&
+      text.parent?.tag == 'p' &&
+      !text.chain.any(
+        (up) =>
+            up.props['aria-live'] != null ||
+            up.style.positioned ||
+            up.style.turns ||
+            up.motion != null ||
+            up.columns != null ||
+            up.clips,
+      );
 
   @override
   bool get alwaysNeedsCompositing => scene.heavy;
