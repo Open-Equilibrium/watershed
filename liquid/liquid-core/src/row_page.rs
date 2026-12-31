@@ -99,6 +99,7 @@ impl Indexed {
             computed: Vec::new(),
             links: Vec::new(),
             page: self.written,
+            authors: [None; 2],
             kept_page: None,
             comments: 0,
             marks: (self.marks.iter())

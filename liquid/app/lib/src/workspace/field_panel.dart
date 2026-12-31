@@ -25,14 +25,18 @@ enum ShownKind(
   button('Button', LucideIcons.mousePointerClick, .button),
   link('Link', LucideIcons.link, .link),
   agent('Agent', LucideIcons.bot, .agent),
-  id('ID', LucideIcons.barcode, .id);
+  id('ID', LucideIcons.barcode, .id),
+  createdTime('Created time', LucideIcons.clock, .createdTime),
+  createdBy('Created by', LucideIcons.user, .createdBy),
+  editedTime('Last edited time', LucideIcons.clock, .editedTime),
+  editedBy('Last edited by', LucideIcons.user, .editedBy);
 
   static ShownKind of(FieldKind kind, [AddressKind? address]) => values
       .firstWhere((shown) => shown.kind == kind && shown.address == address);
 
   static final addable = [
     for (final kind in values)
-      if (kind != agent && kind != id) kind,
+      if (kind.index < agent.index) kind,
   ];
 
   static final convertible = [

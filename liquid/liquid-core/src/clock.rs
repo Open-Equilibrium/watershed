@@ -22,12 +22,20 @@ pub mod passed {
 
     static MILLIS: AtomicU64 = AtomicU64::new(0);
 
+    thread_local! {
+        static HERE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    pub fn on_this_thread(millis: u64) {
+        HERE.set(millis);
+    }
+
     pub fn set(millis: u64) {
         MILLIS.store(millis, Ordering::Relaxed);
     }
 
     pub(crate) fn total() -> Duration {
-        Duration::from_millis(MILLIS.load(Ordering::Relaxed))
+        Duration::from_millis(MILLIS.load(Ordering::Relaxed).saturating_add(HERE.get()))
     }
 }
 

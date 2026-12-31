@@ -30,20 +30,21 @@ extension _ValueEditing on _AutomationEditorState {
     );
   }
 
-  BridgeCell? _typed(BridgeField field, String typed) => switch (field.kind) {
-    .number => switch (double.tryParse(typed.trim().replaceAll(',', '.'))) {
-      final number? => numberValue(number),
-      null => null,
-    },
-    .date => switch (DateTime.tryParse(typed.trim())) {
-      final day? when storedDays.format(day) == typed.trim() => textValue(
-        .date,
-        storedDays.format(day),
-      ),
-      _ => null,
-    },
-    _ => textValue(.text, typed),
-  };
+  BridgeCell? _typed(BridgeField field, String typed) =>
+      switch (field.kind.valueKind) {
+        .number => switch (double.tryParse(typed.trim().replaceAll(',', '.'))) {
+          final number? => numberValue(number),
+          null => null,
+        },
+        .date => switch (DateTime.tryParse(typed.trim())) {
+          final day? when storedDays.format(day) == typed.trim() => textValue(
+            .date,
+            storedDays.format(day),
+          ),
+          _ => null,
+        },
+        _ => textValue(.text, typed),
+      };
 
   String _cellText(BridgeCell? cell) => switch (cell?.kind) {
     .number when cell!.number == cell.number.truncateToDouble() =>
@@ -89,7 +90,7 @@ extension _ValueEditing on _AutomationEditorState {
     bool clear = false,
   }) {
     if (field == null) return const SizedBox.shrink();
-    switch (field.kind) {
+    switch (field.kind.valueKind) {
       case .select when _holdsSeveral(field):
         return _values(key, field, value, clear ? 'empty' : 'an option', onSet);
       case .select:
@@ -133,7 +134,7 @@ extension _ValueEditing on _AutomationEditorState {
         return _typedValue(
           key,
           _cellText(value),
-          switch (field.kind) {
+          switch (field.kind.valueKind) {
             .number => '0',
             .date => '2026-11-30',
             _ => clear ? 'empty' : 'text',
@@ -144,7 +145,7 @@ extension _ValueEditing on _AutomationEditorState {
             final cell = _typed(field, typed);
             if (cell != null) return onSet(cell);
             _state.report(
-              field.kind == .date
+              field.kind.valueKind == .date
                   ? 'Type a date as 2026-11-30.'
                   : 'Type a number.',
             );

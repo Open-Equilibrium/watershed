@@ -65,6 +65,7 @@ pub enum KeptKind {
     Run,
     Assigned,
     Armed,
+    Clock,
     Replica,
     Chosen,
     Link,
@@ -83,6 +84,7 @@ impl KeptKind {
             Self::Run => "run",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Clock => "clock",
             Self::Replica => "replica",
             Self::Chosen => "chosen",
             Self::Link => "link",
@@ -101,6 +103,11 @@ impl KeptKind {
                 kinds: &[Self::Start, Self::Run, Self::Assigned],
                 most: MAX_KEPT_ROWS,
                 of: "waiting or assigned rows",
+            },
+            Self::Clock => Room {
+                kinds: &[Self::Clock],
+                most: MAX_ARMED,
+                of: "Automation clocks",
             },
             Self::Armed => Room {
                 kinds: &[Self::Armed],
@@ -401,13 +408,17 @@ impl MemoryStore {
                 .position(|action| &action.id == id)
                 .ok_or(Error::NotFound)?,
         };
-        Ok(self.actions[..end]
+        let actions = self.actions[..end]
             .iter()
             .rev()
             .filter(|action| keep(action))
-            .take(limit)
-            .cloned()
-            .collect())
+            .take(limit);
+        #[cfg(test)]
+        let actions = actions.inspect(|_| {
+            use crate::tests::HISTORY_READS;
+            HISTORY_READS.set(HISTORY_READS.get() + 1);
+        });
+        Ok(actions.cloned().collect())
     }
 
     fn write_index(&mut self, writes: &[IndexWrite]) {

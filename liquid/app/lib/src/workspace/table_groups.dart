@@ -25,6 +25,10 @@ const groupable = {
   FieldKind.number,
   FieldKind.date,
   FieldKind.formula,
+  FieldKind.createdTime,
+  FieldKind.createdBy,
+  FieldKind.editedTime,
+  FieldKind.editedBy,
   FieldKind.link,
 };
 

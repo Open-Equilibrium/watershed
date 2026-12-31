@@ -345,6 +345,16 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn last_edit(&mut self, page: &PageId) -> Result<Option<(i64, Actor)>, Error> {
+        Ok(self
+            .page_edit_details(page, false)?
+            .map(|(at, actor, _)| (at, actor)))
+    }
+
+    pub fn page_edit_details(
+        &mut self,
+        page: &PageId,
+        first: bool,
+    ) -> Result<Option<(i64, Actor, Option<String>)>, Error> {
         let query = EntryQuery {
             page: Some(page.clone()),
             actor: None,
@@ -353,21 +363,33 @@ impl<S: Store> Workspace<S> {
             block: None,
             agents: false,
             to_review: false,
-            limit: 0,
+            limit: if first { usize::MAX } else { 0 },
         };
-        let newest = self.listing(&query)?.listed.into_iter().next();
-        Ok(newest.map(|action| (action.at, action.actor)))
+        let mut edits = self.listing(&query, true)?.listed.into_iter();
+        let Some(action) = (if first {
+            edits.next_back()
+        } else {
+            edits.next()
+        }) else {
+            return Ok(None);
+        };
+        let name = self.edit_name(&action);
+        Ok(Some((action.at, action.actor, name)))
     }
 
-    fn listing<'a>(&mut self, query: &'a EntryQuery) -> Result<Listing<'a>, Error> {
+    fn listing<'a>(&mut self, query: &'a EntryQuery, edits: bool) -> Result<Listing<'a>, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
                 let (mut documents, row) = self.page_history(page)?;
                 let comments = Document::Comments(page.clone());
-                documents.push(comments.clone());
+                if !edits {
+                    documents.push(comments.clone());
+                }
                 let own = match row {
                     Some(mut row) => {
-                        row.text.push(comments);
+                        if !edits {
+                            row.text.push(comments);
+                        }
                         Some(Own::Row(row))
                     }
                     None => match self.area_of(page) {
@@ -404,6 +426,9 @@ impl<S: Store> Workspace<S> {
             read += page.len();
             let mut found = Vec::with_capacity(page.len());
             for action in page {
+                if edits && !action.is_edit() {
+                    continue;
+                }
                 reviewed += usize::from(pending.contains(&action.id));
                 if self.listed(query, &pending, own.as_ref(), &action)? {
                     found.push(action);
@@ -460,7 +485,7 @@ impl<S: Store> Workspace<S> {
             pending,
             runs,
             listed,
-        } = self.listing(query)?;
+        } = self.listing(query, false)?;
         let known = listed.iter().map(|action| &action.id);
         let known: HashSet<ActionId> = known.cloned().chain(runs).collect();
         let ids: Vec<ActionId> = known.into_iter().collect();

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../addressed_text.dart';
+import '../menu.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -119,6 +120,44 @@ class _PageEditedState() extends State<PageEdited> {
     if (mounted) widget.views.state.readFailed(error);
   }
 
+  final _menu = OverlayPortalController();
+  BridgeLastEdit? _first;
+
+  Future<void> _details() async {
+    try {
+      final first = await widget.views.state.workspace.firstEdit(
+        page: widget.views.page,
+      );
+      if (!mounted) return;
+      _first = first;
+      _menu.show();
+    } on Object catch (error) {
+      _failed(error);
+    }
+  }
+
+  MenuWidget _line(String label, BridgeLastEdit? edit) {
+    final by = edit == null
+        ? '—'
+        : edit.name ?? actorName(widget.views.state, edit.actor, widget.agents);
+    return MenuWidget(
+      Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: WsMetrics.space3,
+          vertical: WsMetrics.space2,
+        ),
+        child: Row(
+          spacing: WsMetrics.space3,
+          children: [
+            Expanded(child: Text(label)),
+            if (edit != null) Text(editedWhen(edit.at.toInt())),
+            Flexible(child: Text(by, overflow: .ellipsis)),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final last = _last;
@@ -134,20 +173,50 @@ class _PageEditedState() extends State<PageEdited> {
       ),
       .automation => (actorName(state, actor, widget.agents), ws.text),
     };
-    return Text.rich(
-      key: const Key('page edited'),
-      TextSpan(
-        text: 'Edited ${editedWhen(last.at.toInt())} by ',
-        children: [
-          TextSpan(
-            children: addressedSpans(context, name),
-            style: TextStyle(color: color, fontWeight: WsMetrics.fwSemibold),
+    return AnchoredMenu(
+      controller: _menu,
+      width: 352,
+      height: 120,
+      onTapOutside: (_) => _menu.hide(),
+      menu: (_) => Menu(
+        width: 352,
+        entries: [
+          _line('Last edited', last),
+          _line('Created', _first),
+          const MenuDivider(),
+          MenuRow(
+            label: 'Page history',
+            onTap: () {
+              _menu.hide();
+              state.pageHistory.value = widget.views.page;
+            },
           ),
         ],
       ),
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: _lineOf(context),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: () => unawaited(_details()),
+          child: Text.rich(
+            key: const Key('page edited'),
+            TextSpan(
+              text: 'Edited ${editedWhen(last.at.toInt())} by ',
+              children: [
+                TextSpan(
+                  children: addressedSpans(context, last.name ?? name),
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: WsMetrics.fwSemibold,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            overflow: .ellipsis,
+            style: _lineOf(context),
+          ),
+        ),
+      ),
     );
   }
 }

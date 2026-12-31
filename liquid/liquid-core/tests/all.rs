@@ -39,6 +39,8 @@ mod purge_model;
 mod repository_sources;
 mod reverted_work;
 mod routine_requests;
+#[cfg(feature = "test-clock")]
+mod scheduled;
 mod several_rows;
 mod several_values;
 mod sources;

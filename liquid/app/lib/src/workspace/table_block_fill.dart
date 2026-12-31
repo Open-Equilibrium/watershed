@@ -130,7 +130,14 @@ extension _TableBlockFill on _TableBlockState {
   }
 
   static bool _fills(FieldKind kind) => switch (kind) {
-    .formula || .id || .button || .agent => false,
+    .createdBy ||
+    .createdTime ||
+    .editedBy ||
+    .editedTime ||
+    .formula ||
+    .id ||
+    .button ||
+    .agent => false,
     _ => true,
   };
 

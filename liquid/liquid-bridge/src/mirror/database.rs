@@ -44,6 +44,8 @@ mirrors! {
         kind: BridgeValueKind::of(&computed.1),
     }
     (row: Row) -> BridgeRow {
+        created_via:row.authors[0].map(str::to_owned),
+        edited_via:row.authors[1].map(str::to_owned),
         cells: row
             .cells
             .into_iter()

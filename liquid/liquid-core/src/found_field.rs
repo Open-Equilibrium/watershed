@@ -247,7 +247,16 @@ impl<S: Store> Workspace<S> {
             added: false,
             found: false,
             field: field.id.clone(),
-            name: field.name.clone(),
+            name: if kind.from_history()
+                && field
+                    .name
+                    .strip_prefix("Column ")
+                    .is_some_and(|s| s.parse::<usize>().is_ok())
+            {
+                database::kind_label(kind)
+            } else {
+                field.name.clone()
+            },
             format: match (address, kind) {
                 (Some(address), _) => NumberFormat::of_address(address),
                 (None, FieldKind::Text) => NumberFormat::default(),

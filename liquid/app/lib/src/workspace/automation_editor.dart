@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../addressed_text.dart';
 import '../after_build.dart';
@@ -80,6 +81,9 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   String? _table;
   String? _field;
   BridgeTrigger? _stored;
+  int _minute = 540;
+  BridgeRepeat _repeat = .daily;
+  int _onDay = 1;
 
   late final _hosts = _state.rowAgents;
 
@@ -181,6 +185,9 @@ class _AutomationEditorState() extends State<AutomationEditor> {
       _kind = trigger.kind;
       _table = trigger.table;
       _field = trigger.field;
+      _minute = trigger.minute ?? 540;
+      _repeat = trigger.repeat?.$1 ?? .daily;
+      _onDay = trigger.repeat?.$2 ?? 1;
     } else if ((_kind, _table, _field) ==
         (left!.kind, left.table, left.field)) {
       _field == null ? _table = null : _field = null;

@@ -185,10 +185,9 @@ class _RowFieldsState() extends State<RowFields> {
   void _pick(BridgeField field) {
     _closePick();
     final held = _held(field);
-    final day = field.kind == .date
-        ? DateTime.tryParse(held?.text ?? '')
-        : null;
-    _pickText.text = day == null ? '' : _data.dayFormat.format(day);
+    _pickText.text = field.kind == .date
+        ? dateText(held?.text ?? '', _data.dayFormat, editing: true)
+        : '';
     _picks[field.id]?.show();
   }
 
@@ -228,7 +227,15 @@ class _RowFieldsState() extends State<RowFields> {
         unawaited(state.press(_data.block, widget.row.id, field.id));
       case .agent:
         openRowAgent(_data.views.state, _data.block, widget.row);
-      case .text || .number || .formula || .id || .file:
+      case .text ||
+          .number ||
+          .createdBy ||
+          .createdTime ||
+          .editedBy ||
+          .editedTime ||
+          .formula ||
+          .id ||
+          .file:
         return false;
     }
     return true;
@@ -250,7 +257,17 @@ class _RowFieldsState() extends State<RowFields> {
   void _pickDay(BridgeField field, DateTime? day) {
     _write(
       field,
-      day == null ? emptyValue : textValue(.date, storedDays.format(day)),
+      day == null
+          ? emptyValue
+          : textValue(
+              .date,
+              dateInput(
+                _pickText.text,
+                _data.days,
+                held: _held(field)?.text,
+                move: day,
+              )!,
+            ),
     );
     _closePick();
   }
@@ -275,6 +292,7 @@ class _RowFieldsState() extends State<RowFields> {
 
   Widget _plain(BridgeField field, BridgeCell? held) {
     final empty = switch (field.kind) {
+      _ when field.kind.fromHistory => false,
       .checkbox || .formula => false,
       .link => held == null || held.links.isEmpty,
       _ => held == null,
@@ -285,6 +303,7 @@ class _RowFieldsState() extends State<RowFields> {
       empty
           ? Text('Empty', style: compactStyle(context.ws.textFaint))
           : CellView(
+              row: widget.row,
               cell: held,
               kind: field.kind,
               options: _data.options,
@@ -400,12 +419,15 @@ class _RowFieldsState() extends State<RowFields> {
         held,
         height: DatePicker.height,
         menu: () => DatePicker(
+          allowTime: true,
+          held: held?.text,
           text: _pickText,
           locale: _data.days,
           onDay: (day) => _pickDay(field, day),
           onEnter: () {
             final typed = _pickText.text.trim();
-            final day = parseDay(typed, _data.days);
+            final stored = dateInput(typed, _data.days, held: held?.text);
+            final day = DateTime.tryParse(stored?.split('T').first ?? '');
             if (day != null || (typed.isEmpty && held != null)) {
               return _pickDay(field, day);
             }
@@ -488,7 +510,13 @@ class _RowFieldsState() extends State<RowFields> {
           ),
         ),
       ),
-      .formula || .id || .file => _shown(field, held),
+      .createdBy ||
+      .createdTime ||
+      .editedBy ||
+      .editedTime ||
+      .formula ||
+      .id ||
+      .file => _shown(field, held),
     };
     return Align(alignment: .centerLeft, child: value);
   }

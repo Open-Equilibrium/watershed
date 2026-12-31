@@ -54,8 +54,6 @@ Core features before sync and further platforms, with a first Linux app early (m
    - Open the last used Page at the start (approved 2026-12-25).
 4. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).
 5. **The rest of daily use** (approved 2026-12-26) with web embeds and the App engine, and what is left of T3's interface. Everything missing except dictation, Excel, sync and the phone comes before Windows and Android.
-   - [Created and Last edited](docs/design/mockups/liquid-created-and-edited.html).
-   - [Dates with a time of day](docs/design/mockups/liquid-time-of-day.html), date formulas and Automations at a time.
    - [PDF export](docs/design/mockups/liquid-pdf-export.html), after the one-day trial of Typst and a new decision on that dependency.
    - [Web embeds](SECURITY.md#web-embeds): the Windows and Android engines. On Linux check scrolling, Orca and a real sign-in on hardware. Revisit uploads when the chooser can name the receiving frame and later navigation when WebKitGTK identifies the target frame. Decide whether to support older system engines.
    - Hide a View tab's groups by a condition on the linked row, such as finished Sprints (approved 2026-12-24).

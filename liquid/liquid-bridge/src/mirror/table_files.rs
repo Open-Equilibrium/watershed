@@ -41,7 +41,7 @@ mirrors! {
     (table: ImportedTable) -> BridgeImportedTable { table, name, added, changed, values }
     (export: TableExport) -> BridgeTableExport {
         bytes: export.text.into_bytes(),
-        rows, fields, pages, files,
+        rows, fields, pages, files, other_zones,
     }
 }
 

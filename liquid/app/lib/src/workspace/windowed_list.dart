@@ -28,6 +28,15 @@ class WindowedList<T, H>(
 
   int _failures = 0;
 
+  void showFirst(int count, List<T> items) {
+    if (_count == null &&
+        items.length == windowItems &&
+        items.length <= count) {
+      _chunks[0] = items;
+      _count = count;
+    }
+  }
+
   T? at(int index) {
     if (index < 0 || index >= (_count ?? index + 1)) return null;
     final chunk = index ~/ windowItems;

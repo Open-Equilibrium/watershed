@@ -8,7 +8,7 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
     BlockId, Cell, Document, Error, FieldId, FieldKind, NumberFormat, OptionId, Outside, RowId,
-    Used, chart, database,
+    Used, chart, database, due,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,10 +167,16 @@ impl<S: Store> Workspace<S> {
 
     fn kept_by_others<'a>(&mut self, change: &'a TableChange) -> Result<Others<'a>, Error> {
         let mut others = Others::new();
-        let (_, index) = self.table_index(&change.table)?;
+        let (doc, index) = self.table_index(&change.table)?;
         if change.rows.iter().any(|row| row.kept) {
             let turned = change.fields.iter().map(|it| &it.field);
             others.extend(turned.map(|field| (field, index.chosen_by_others(field))));
+            let dates = change.fields.iter().filter(|it| it.kind == FieldKind::Date);
+            for date in dates.map(|it| &it.field) {
+                let rows = change.rows.iter().map(|it| &it.row);
+                let rows = rows.filter(|it| due::direct(doc, &change.table, it, date).is_none());
+                others.entry(date).or_default().extend(rows.cloned());
+            }
         }
         Ok(others)
     }
@@ -252,6 +258,8 @@ impl<S: Store> Workspace<S> {
                 };
                 if !writer.set(doc, index, &cells, field, (value, by_person))? {
                     linked.push((field, value, by_person));
+                } else if row.kept && !by_person && matches!(value, Cell::Date(_)) {
+                    due::carry(doc, &cells.entry, field, false)?;
                 }
             }
             for (field, value, by_person) in linked {

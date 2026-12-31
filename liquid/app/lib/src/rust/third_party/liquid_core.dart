@@ -269,6 +269,10 @@ enum FieldKind {
   link,
   agent,
   id,
+  createdTime,
+  createdBy,
+  editedTime,
+  editedBy,
 }
 
 enum FillLimit { fillAll, below60, below90 }

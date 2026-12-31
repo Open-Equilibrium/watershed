@@ -1146,6 +1146,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem dco_decode_box_autoadd_read_problem(dynamic raw);
 
   @protected
+  (BridgeRepeat, int) dco_decode_box_autoadd_record_bridge_repeat_u_8(
+    dynamic raw,
+  );
+
+  @protected
   (String, String, List<(String, bool)>)
   dco_decode_box_autoadd_record_string_string_list_record_string_bool(
     dynamic raw,
@@ -2200,6 +2205,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRenderHeight dco_decode_bridge_render_height(dynamic raw);
+
+  @protected
+  BridgeRepeat dco_decode_bridge_repeat(dynamic raw);
 
   @protected
   BridgeRequest dco_decode_bridge_request(dynamic raw);
@@ -4479,6 +4487,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem? dco_decode_opt_box_autoadd_read_problem(dynamic raw);
 
   @protected
+  (BridgeRepeat, int)? dco_decode_opt_box_autoadd_record_bridge_repeat_u_8(
+    dynamic raw,
+  );
+
+  @protected
   (String, String, List<(String, bool)>)?
   dco_decode_opt_box_autoadd_record_string_string_list_record_string_bool(
     dynamic raw,
@@ -4709,6 +4722,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadProblem dco_decode_read_problem(dynamic raw);
+
+  @protected
+  (BridgeRepeat, int) dco_decode_record_bridge_repeat_u_8(dynamic raw);
 
   @protected
   (String, bool) dco_decode_record_string_bool(dynamic raw);
@@ -6241,6 +6257,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem sse_decode_box_autoadd_read_problem(SseDeserializer deserializer);
 
   @protected
+  (BridgeRepeat, int) sse_decode_box_autoadd_record_bridge_repeat_u_8(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   (String, String, List<(String, bool)>)
   sse_decode_box_autoadd_record_string_string_list_record_string_bool(
     SseDeserializer deserializer,
@@ -7555,6 +7576,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRenderHeight sse_decode_bridge_render_height(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeRepeat sse_decode_bridge_repeat(SseDeserializer deserializer);
 
   @protected
   BridgeRequest sse_decode_bridge_request(SseDeserializer deserializer);
@@ -10604,6 +10628,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (BridgeRepeat, int)? sse_decode_opt_box_autoadd_record_bridge_repeat_u_8(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   (String, String, List<(String, bool)>)?
   sse_decode_opt_box_autoadd_record_string_string_list_record_string_bool(
     SseDeserializer deserializer,
@@ -10900,6 +10929,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadProblem sse_decode_read_problem(SseDeserializer deserializer);
+
+  @protected
+  (BridgeRepeat, int) sse_decode_record_bridge_repeat_u_8(
+    SseDeserializer deserializer,
+  );
 
   @protected
   (String, bool) sse_decode_record_string_bool(SseDeserializer deserializer);
@@ -12786,6 +12820,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_record_bridge_repeat_u_8(
+    (BridgeRepeat, int) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_record_string_string_list_record_string_bool(
     (String, String, List<(String, bool)>) self,
     SseSerializer serializer,
@@ -14617,6 +14657,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeRenderHeight self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_repeat(BridgeRepeat self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_request(BridgeRequest self, SseSerializer serializer);
@@ -18523,6 +18566,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_record_bridge_repeat_u_8(
+    (BridgeRepeat, int)? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_record_string_string_list_record_string_bool(
     (String, String, List<(String, bool)>)? self,
     SseSerializer serializer,
@@ -18903,6 +18952,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_read_problem(ReadProblem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_bridge_repeat_u_8(
+    (BridgeRepeat, int) self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_record_string_bool(

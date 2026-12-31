@@ -15,6 +15,7 @@ pub struct TableExport {
     pub fields: usize,
     pub pages: usize,
     pub files: usize,
+    pub other_zones: usize,
 }
 
 impl<S: Store> Workspace<S> {
@@ -66,7 +67,9 @@ impl<S: Store> Workspace<S> {
             fields: columns.len(),
             pages: 0,
             files: 0,
+            other_zones: 0,
         };
+        let here = crate::device_zone();
         let header = columns.iter().map(|at| names[*at].clone());
         write_line(&mut export.text, header);
         let mut files = HashSet::new();
@@ -81,6 +84,12 @@ impl<S: Store> Workspace<S> {
                 if let Some(Cell::Files(held)) = row.cell(&field.id) {
                     let held = held.iter().cloned();
                     files.extend(held.map(|file| (file.attachment, file.name)));
+                }
+                if let Some(Cell::Date(date)) = row.cell(&field.id)
+                    && let Some((_, zone)) = date.split_once('[')
+                    && zone.strip_suffix(']') != Some(&here)
+                {
+                    export.other_zones += 1;
                 }
                 plain(field, row)
             });
@@ -102,6 +111,7 @@ pub(crate) fn plain(field: &Field, row: &Row) -> String {
     match row.cell(&field.id) {
         Some(Cell::Number(number)) => numeral(*number, &field.format),
         Some(Cell::Checkbox(ticked)) => ticked.to_string(),
+        Some(Cell::Date(date)) => crate::zone::plain(date),
         Some(cell) => cell.text(field),
         None => match row.computed(&field.id) {
             Some(Value::Number(number)) => numeral(crate::formula::round15(*number), &field.format),

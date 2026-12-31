@@ -207,6 +207,17 @@ pub struct BridgeTyped {
 #[frb(opaque)]
 pub struct BridgeTableCells(liquid_core::TableCells);
 
+#[frb(sync)]
+pub fn typed_date(
+    region: BridgeRegion,
+    text: String,
+    held: Option<String>,
+    moved: Option<String>,
+) -> Option<String> {
+    let region: liquid_core::Region = region.mirror();
+    region.typed_date(&text, held.as_deref(), moved.as_deref())
+}
+
 pub fn cells_for_table(clipboard: BridgeClipboard) -> Option<BridgeTableCells> {
     liquid_core::cells_for_table(&clipboard.mirror()).map(BridgeTableCells)
 }

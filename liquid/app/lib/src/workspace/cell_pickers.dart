@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../format.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
@@ -243,6 +244,8 @@ class _SelectPickerState() extends State<SelectPicker> {
 }
 
 class const DatePicker({
+  final bool allowTime = false,
+  final String? held,
   super.key,
   required final TextEditingController text,
   required final String locale,
@@ -266,6 +269,7 @@ class const DatePicker({
       _monthHeight +
       _weekdaysHeight +
       6 * _weekHeight +
+      2 * _fieldHeight +
       6 +
       WsMetrics.space2 +
       1 +
@@ -288,7 +292,104 @@ class _DatePickerState() extends State<DatePicker> {
 
   static DateTime _monthOf(DateTime day) => DateTime(day.year, day.month);
 
-  DateTime? get _day => parseDay(_text.text, widget.locale);
+  String? get _value => dateInput(_text.text, widget.locale, held: widget.held);
+  DateTime? get _day => DateTime.tryParse(_value?.split('T').first ?? '');
+
+  void _show(String value, {bool select = false}) {
+    final format = shownDays(widget.locale);
+    final text = dateText(value, format, editing: true);
+    final start =
+        format.format(DateTime.parse(value.split('T').first)).length + 1;
+    final end = text.split(' [').first.length;
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection(
+        baseOffset: select ? start : end,
+        extentOffset: end,
+      ),
+    );
+    _focus.requestFocus();
+  }
+
+  Widget _time(BuildContext context) {
+    final value = _value;
+    final day = storedDays.format(_day ?? _today);
+    final zone = value?.split('[').lastOrNull?.replaceAll(']', '');
+    final timed = value != null && value.contains('[');
+    final ws = context.ws;
+    return Column(
+      children: [
+        SizedBox(
+          height: DatePicker._fieldHeight,
+          child: Row(
+            children: [
+              const Expanded(child: Text('Time')),
+              TextButton(
+                onPressed: !timed && deviceZone().isEmpty
+                    ? null
+                    : () => _show(
+                        timed ? value : '${day}T09:00[${deviceZone()}]',
+                        select: true,
+                      ),
+                child: Text(
+                  timed
+                      ? formatClock(
+                          DateTime.parse("${value.split('[').first}Z"),
+                        )
+                      : deviceZone().isEmpty
+                      ? 'Type a zone'
+                      : 'Add time',
+                  style: uiStyle(ws.text),
+                ),
+              ),
+              if (timed)
+                IconButton(
+                  tooltip: 'Remove time',
+                  onPressed: () => _show(day),
+                  icon: Icon(LucideIcons.x, size: 14, color: ws.textFaint),
+                ),
+            ],
+          ),
+        ),
+        if (timed)
+          SizedBox(
+            height: DatePicker._fieldHeight,
+            child: Row(
+              children: [
+                const Expanded(child: Text('Time zone')),
+                Flexible(
+                  child: PopupMenuButton<String>(
+                    initialValue: zone,
+                    onSelected: (place) =>
+                        _show("${value.split('[').first}[$place]"),
+                    itemBuilder: (_) => [
+                      for (final place in timeZones())
+                        PopupMenuItem(
+                          value: place,
+                          child: Text(place, style: uiStyle(ws.text)),
+                        ),
+                    ],
+                    child: Row(
+                      mainAxisSize: .min,
+                      children: [
+                        Flexible(
+                          child: Text(zonePlace(zone!), overflow: .ellipsis),
+                        ),
+                        Icon(
+                          LucideIcons.chevronDown,
+                          size: 14,
+                          color: ws.textFaint,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -318,11 +419,10 @@ class _DatePickerState() extends State<DatePicker> {
       case .arrowDown || .arrowUp:
         final by = event.logicalKey == .arrowDown ? 1 : -1;
         final from = _day ?? _today;
-        final shown = shownDays(widget.locale)
-            .format(DateTime(from.year, from.month, from.day + by));
-        _text.value = TextEditingValue(
-          text: shown,
-          selection: .collapsed(offset: shown.length),
+        final day = DateTime(from.year, from.month, from.day + by);
+        _show(
+          storedDays.format(day) +
+              (widget.allowTime ? _value?.substring(10) ?? '' : ''),
         );
       case .enter || .numpadEnter:
         if (event is! KeyRepeatEvent) widget.onEnter();
@@ -359,7 +459,18 @@ class _DatePickerState() extends State<DatePicker> {
       final on = day == chosen;
       return _Hovered(
         key: ValueKey('day ${storedDays.format(day)}'),
-        onTap: () => widget.onDay(day),
+        onTap: () {
+          if (!widget.allowTime ||
+              dateInput(
+                    _text.text,
+                    widget.locale,
+                    held: widget.held,
+                    move: day,
+                  ) !=
+                  null) {
+            widget.onDay(day);
+          }
+        },
         color: on ? ws.accent : null,
         selected: on,
         child: Text(
@@ -487,6 +598,11 @@ class _DatePickerState() extends State<DatePicker> {
               ),
               Divider(height: 1, thickness: 1, color: ws.border),
               const SizedBox(height: WsMetrics.space2),
+              if (widget.allowTime)
+                Padding(
+                  padding: const .symmetric(horizontal: WsMetrics.space2),
+                  child: _time(context),
+                ),
               _Hovered(
                 onTap: widget.onClear,
                 alignment: .centerLeft,

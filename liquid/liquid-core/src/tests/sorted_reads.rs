@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 
 use super::table_reads::{field, row, tasks};
-use super::wander::{Dice, Wander};
+use super::wander::{Dice, Wander, person};
 use super::*;
 use crate::database_query::{SOUGHT, checked, matches, value_cell};
 use crate::moving_date::Today;
@@ -30,6 +30,58 @@ fn read<T>(ask: impl FnOnce() -> T) -> (T, [usize; 2]) {
     KEYED.set(0);
     let read = ask();
     (read, [SOUGHT.get(), KEYED.get()])
+}
+
+#[test]
+fn one_row_move_or_edit_does_not_read_every_rows_history() {
+    let super::table_reads::Tasks {
+        mut workspace,
+        tasks,
+        title,
+        ..
+    } = tasks();
+    let w = &mut workspace;
+    let ids = w.row_ids(&tasks, &every_row()).unwrap();
+    for row in &ids[..20] {
+        let page = w.row_page(&tasks, row).unwrap();
+        add_text(w, &page, None, "Note");
+    }
+    HISTORY_READS.set(0);
+    let credit = w.carried_edits(&tasks, &ids[..1]).unwrap();
+    let read = HISTORY_READS.get();
+    assert_eq!(credit.len(), 1);
+    assert!(read < 10, "{read}");
+    field(w, &tasks, "Edited", FieldKind::EditedBy);
+    w.rows(&tasks, &every_row()).unwrap();
+    apply(
+        w,
+        Mutation::SetCell {
+            block: tasks.clone(),
+            row: ids[1].clone(),
+            field: title.clone(),
+            value: Cell::Text("New".into()),
+        },
+    )
+    .unwrap();
+    HISTORY_READS.set(0);
+    w.rows(&tasks, &every_row()).unwrap();
+    let read = HISTORY_READS.get();
+    assert!(read < 15, "{read}");
+    let gone = Mutation::RemoveRow {
+        block: tasks.clone(),
+        row: ids[2].clone(),
+    };
+    for change in [gone, cell_change(&tasks, &ids[3], &title, Cell::Empty)] {
+        apply(w, change).unwrap();
+        w.rows(&tasks, &every_row()).unwrap();
+        HISTORY_READS.set(0);
+        w.undo(&person()).unwrap();
+        let shown = w.rows(&tasks, &every_row()).unwrap();
+        let read = HISTORY_READS.get();
+        assert!(read < 100, "{read}");
+        w.docs.clear();
+        assert_eq!(w.rows(&tasks, &every_row()).unwrap(), shown);
+    }
 }
 
 #[test]

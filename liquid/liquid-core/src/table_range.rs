@@ -85,10 +85,11 @@ pub(crate) struct OwnCell {
 }
 
 pub(crate) fn writable(kind: FieldKind) -> bool {
-    !matches!(
-        kind,
-        FieldKind::Formula | FieldKind::Id | FieldKind::Button | FieldKind::Agent
-    )
+    !kind.from_history()
+        && !matches!(
+            kind,
+            FieldKind::Formula | FieldKind::Id | FieldKind::Button | FieldKind::Agent
+        )
 }
 
 impl CellRange {
@@ -467,8 +468,20 @@ pub(crate) fn told(field: &Field, row: &Row, region: &Region) -> (String, Exact)
     match row.cell(&field.id) {
         Some(Cell::Number(value)) => number(*value),
         Some(Cell::Date(day)) => {
-            let exact = serial(day).map(|day| Exact::Number(day as f64, "yyyy\\-mm\\-dd"));
-            (day.clone(), exact.unwrap_or(Exact::Text))
+            let plain = crate::zone::plain(day);
+            let exact = serial(day).map(|date| {
+                if let Some(time) = plain.get(11..) {
+                    let mins = time[..2].parse::<u32>().unwrap_or_default() * 60
+                        + time[3..].parse::<u32>().unwrap_or_default();
+                    Exact::Number(
+                        date as f64 + f64::from(mins) / 1440.0,
+                        "yyyy\\-mm\\-dd hh:mm",
+                    )
+                } else {
+                    Exact::Number(date as f64, "yyyy\\-mm\\-dd")
+                }
+            });
+            (plain, exact.unwrap_or(Exact::Text))
         }
         Some(Cell::Checkbox(false)) if !field.found => (String::new(), Exact::Text),
         Some(Cell::Checkbox(ticked)) => (ticked.to_string(), Exact::Text),

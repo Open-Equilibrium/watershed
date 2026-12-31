@@ -501,7 +501,7 @@ pub(crate) fn check(
     let kind = |field: &FieldId| database.field(field).map(|field| field.kind);
     let groups = |group: &FieldId| {
         Ok::<_, Error>(matches!(
-            kind(group)?,
+            kind(group)?.value_kind(),
             FieldKind::Select
                 | FieldKind::Checkbox
                 | FieldKind::Text

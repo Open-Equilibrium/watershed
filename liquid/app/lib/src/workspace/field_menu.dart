@@ -299,7 +299,13 @@ class _FieldMenuState() extends State<FieldMenu> {
     }
     final choices = [
       ...widget.field.found ? ShownKind.addable : ShownKind.convertible,
-      if (widget.field.found && ids != null) ShownKind.id,
+      if (widget.field.found) ...[
+        if (ids != null) ShownKind.id,
+        ShownKind.createdTime,
+        ShownKind.createdBy,
+        ShownKind.editedTime,
+        ShownKind.editedBy,
+      ],
     ];
     final entries = <MenuEntry>[
       menuNameField(ws, widget.name, _focus),
@@ -312,7 +318,9 @@ class _FieldMenuState() extends State<FieldMenu> {
         ),
       ),
       if (_open == .kind)
-        for (final choice in choices)
+        for (final choice in choices) ...[
+          if (choice == (ids == null ? ShownKind.createdTime : ShownKind.id))
+            const MenuHeading('Filled in by Liquid'),
           MenuRow(
             key: Key('kind ${choice.name}'),
             icon: choice.icon,
@@ -324,6 +332,7 @@ class _FieldMenuState() extends State<FieldMenu> {
               widget.onKind(choice);
             },
           ),
+        ],
       if (widget.formula case final formula? when kind == .formula)
         MenuWidget(
           Padding(

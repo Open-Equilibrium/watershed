@@ -1,8 +1,11 @@
 import 'package:intl/intl.dart';
 
+import '../format.dart';
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import 'lookup.dart';
+import '../rust/api/cells.dart' show typedDate;
+import 'region.dart';
 
 const emptyValue = BridgeCell(
   links: [],
@@ -112,20 +115,37 @@ DateFormat shownDays(String locale) => .yMMMd(locale);
 
 final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
 
-DateTime? parseDay(String typed, String locale) {
-  for (final format in [
-    DateFormat.yMd(locale),
-    shownDays(locale),
-    storedDays,
-  ]) {
-    try {
-      final day = format.parseStrict(typed.trim());
-      return day.year >= 1000 && day.year <= 9999 ? day : null;
-    } on FormatException {
-      continue;
-    } on ArgumentError {
-      continue;
-    }
-  }
-  return null;
+DateTime? parseDay(String typed, String locale) =>
+    DateTime.tryParse(dateInput(typed, locale)?.split('T').first ?? '');
+
+String zonePlace(String zone) => zone.split('/').last.replaceAll('_', ' ');
+
+String dateText(String value, DateFormat days, {bool editing = false}) {
+  final parts = value.split('[');
+  final day = DateTime.tryParse(parts.first);
+  if (day == null) return value;
+  final date = days.format(day);
+  if (parts.length == 1) return date;
+  final zone = parts.last.replaceAll(']', '');
+  final clock = formatClock(DateTime.parse('${parts.first}Z'));
+  final different =
+      zone != deviceZone() && localMinute(value: value) != parts.first;
+  final place = editing
+      ? (zone == deviceZone() ? '' : ' [$zone]')
+      : different
+      ? ' ${zonePlace(zone)}'
+      : '';
+  return '$date $clock$place';
 }
+
+String? dateInput(
+  String typed,
+  String locale, {
+  String? held,
+  DateTime? move,
+}) => typedDate(
+  region: regionOf(NumberFormat.decimalPattern(locale), locale),
+  text: typed,
+  held: held,
+  moved: move == null ? null : storedDays.format(move),
+);

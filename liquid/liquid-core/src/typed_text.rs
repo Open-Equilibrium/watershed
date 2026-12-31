@@ -344,11 +344,55 @@ impl Region {
         })
     }
 
+    pub fn typed_date(
+        &self,
+        text: &str,
+        held: Option<&str>,
+        moved: Option<&str>,
+    ) -> Option<String> {
+        let today = crate::zone::now();
+        let today = &today[..10];
+        let text = text.trim();
+        let (text, zone) = match text.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
+            Some((day, zone)) => (day.trim(), Some(zone)),
+            None => (text, None),
+        };
+        let bare = format!(" {text}");
+        let time = split_time(&bare);
+        let day = time.as_ref().map_or(text, |(date, _)| date.trim());
+        let day = match (moved, day) {
+            (Some(day), _) => day.to_owned(),
+            (_, "") if time.is_some() => held.and_then(|s| s.get(..10)).unwrap_or(today).to_owned(),
+            _ if day.eq_ignore_ascii_case("today") => today.to_owned(),
+            _ if day.eq_ignore_ascii_case("tomorrow") => {
+                crate::chart_axis::date_of(crate::chart_axis::day_of(today) + 1)
+            }
+            _ => self.day_in(day, self.order(), false).or_else(|| {
+                let gap = day.chars().find(|c| !c.is_alphanumeric())?;
+                self.day_in(&format!("{day}{gap}{}", &today[..4]), self.order(), false)
+            })?,
+        };
+        let Some((_, time)) = time else {
+            return (zone.is_none() && valid_date(&day)).then_some(day);
+        };
+        let zone = zone.or_else(|| held?.strip_suffix(']')?.split_once('[').map(|p| p.1));
+        let place = zone.map_or_else(crate::device_zone, str::to_owned);
+        crate::stored_date(&format!("{day}T{time}[{place}]"))
+    }
+
     fn day_in(&self, text: &str, order: Order, short_years: bool) -> Option<String> {
-        let text = [" 00:00:00", " 00:00", "T00:00:00"]
-            .iter()
-            .find_map(|midnight| text.strip_suffix(midnight))
-            .unwrap_or(text);
+        if text.contains(':')
+            && let Ok(instant) = text.parse::<jiff::Timestamp>()
+        {
+            return crate::zone::local_date(instant);
+        }
+        if text.contains('[') {
+            return crate::stored_date(text);
+        }
+        if let Some((date, time)) = split_time(text) {
+            let day = self.day_in(date, order, short_years)?;
+            return crate::stored_date(&format!("{day}T{time}"));
+        }
         let (parts, dotted) = parts(text)?;
         let year = |part: &str| match (part.len(), part.parse::<u32>()) {
             (4, Ok(year)) if year >= 1_000 => Some(year),
@@ -412,37 +456,47 @@ fn parts(text: &str) -> Option<([&str; 3], bool)> {
     fits.then_some((parts, first == "."))
 }
 
-pub(crate) fn without_time(text: &str) -> Option<&str> {
+pub(crate) fn split_time(text: &str) -> Option<(&str, String)> {
     if text.len() > LONGEST_MOMENT {
         return None;
     }
-    let gaps = text.match_indices([' ', 'T']);
-    let (day, time) = gaps
-        .map(|(at, _)| (text[..at].trim_end_matches(','), &text[at + 1..]))
-        .find(|(_, time)| is_time(time))?;
-    let midnight = time.bytes().all(|byte| byte == b'0' || byte == b':');
-    (!midnight && !day.is_empty()).then_some(day)
-}
 
-fn is_time(text: &str) -> bool {
-    let text = text.trim();
-    let end = text.find(|it: char| !it.is_ascii_digit() && !":.".contains(it));
-    let (clock, rest) = text.split_at(end.unwrap_or(text.len()));
-    let mut parts = clock.split(':');
-    let below = |part: Option<&str>, end: f64| {
-        let part = part.filter(|part| part.starts_with(|it: char| it.is_ascii_digit()));
-        part.and_then(|part| part.parse::<f64>().ok())
-            .is_some_and(|part| part < end)
-    };
-    let whole = below(parts.next(), 24.0) && below(parts.next(), 60.0);
-    let seconds = parts.next();
-    let whole = whole && (seconds.is_none() || below(seconds, 61.0)) && parts.next().is_none();
-    let rest = rest.trim().to_ascii_lowercase();
-    let zone = rest.strip_prefix(['+', '-']);
-    let zone = zone.is_some_and(|zone| {
-        !zone.is_empty() && zone.bytes().all(|it| it.is_ascii_digit() || it == b':')
-    });
-    whole && (["", "am", "pm", "z", "utc"].contains(&rest.as_str()) || zone)
+    text.match_indices([' ', 'T']).find_map(|(at, _)| {
+        let raw = text[at + 1..].trim();
+        let clock = raw.to_ascii_lowercase();
+        let am = clock.ends_with("am");
+        let pm = clock.ends_with("pm");
+        let mut parts = clock
+            .trim_end_matches("am")
+            .trim_end_matches("pm")
+            .trim()
+            .split(':');
+        let mut hour = parts.next()?.parse::<u8>().ok()?;
+        let minute = match parts.next() {
+            Some(two) if two.len() == 2 => two.parse::<u8>().ok()?,
+            None if am || pm => 0,
+            _ => return None,
+        };
+        if minute >= 60
+            || hour >= 24
+            || parts
+                .next()
+                .is_some_and(|s| !matches!(s.parse::<f64>(),Ok(n) if (0.0..61.0).contains(&n)))
+            || parts.next().is_some()
+        {
+            return None;
+        }
+        if am || pm {
+            if !(1..=12).contains(&hour) {
+                return None;
+            }
+            hour = hour % 12 + 12 * u8::from(pm);
+        }
+        Some((
+            text[..at].trim_end_matches(','),
+            format!("{hour:02}:{minute:02}"),
+        ))
+    })
 }
 
 fn placed(digits: &str, power: i32) -> (String, String) {
@@ -556,7 +610,9 @@ fn shows(read: &TypedNumber, exact: f64) -> bool {
 }
 
 pub(crate) fn serial(day: &str) -> Option<i64> {
-    let mut parts = day.split('-').map(|part| part.parse::<i64>().ok());
+    let mut parts = crate::zone::written(day)
+        .split('-')
+        .map(|part| part.parse::<i64>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
     Some(crate::database_query::days_from_civil(year, month, day) + DAY_ONE)
 }

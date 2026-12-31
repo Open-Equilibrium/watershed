@@ -260,6 +260,8 @@ pub struct BridgeOption {
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeRow {
+    pub created_via: Option<String>,
+    pub edited_via: Option<String>,
     pub id: String,
     pub cells: Vec<BridgeFieldCell>,
     pub computed: Vec<BridgeComputed>,
@@ -325,4 +327,19 @@ pub fn values_that_stay(filters: Vec<BridgeFilter>, week_begins: i64) -> Vec<Bri
 pub struct BridgeFieldCell {
     pub field: String,
     pub value: BridgeCell,
+}
+
+#[frb(sync)]
+pub fn device_zone() -> String {
+    liquid_core::device_zone()
+}
+
+#[frb(sync)]
+pub fn local_minute(value: String) -> Option<String> {
+    liquid_core::local_minute(&value)
+}
+
+#[frb(sync)]
+pub fn time_zones() -> Vec<String> {
+    liquid_core::time_zones()
 }

@@ -45,6 +45,8 @@ pub(super) fn when(
     BridgeAutomationSetup {
         name: "Flag".into(),
         trigger: Some(BridgeTrigger {
+            minute: None,
+            repeat: None,
             kind,
             table: table.into(),
             field: field.map(Into::into),

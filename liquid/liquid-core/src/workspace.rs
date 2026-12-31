@@ -84,6 +84,8 @@ pub struct Workspace<S: Store> {
     pub(crate) stands_in: Option<Zone>,
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
+    pub(crate) reader: Option<Permission>,
+    pub(crate) next_date: Option<(u64, String, i64)>,
     pub(crate) commented: Option<comment::Commented>,
     pub(crate) damaged: HashSet<Document>,
     pub(crate) importing: Option<crate::ImportProgress>,
@@ -234,8 +236,8 @@ pub(crate) struct Recorded {
     pub(crate) dropped: Vec<Document>,
 }
 
-pub(crate) fn header(action: &Action) -> String {
-    serde_json::to_string(&Header::of(action)).expect("a serializable header")
+pub(crate) fn header(action: &Action, table: bool) -> String {
+    serde_json::to_string(&Header::of(action, table)).expect("a serializable header")
 }
 
 fn table_of(document: &Document) -> Option<&BlockId> {
@@ -322,6 +324,8 @@ impl<S: Store> Workspace<S> {
             stands_in: None,
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
+            reader: Some(Permission::Owner),
+            next_date: None,
             commented: None,
             damaged: HashSet::new(),
         })

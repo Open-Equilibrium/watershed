@@ -17,6 +17,18 @@ extension _SentenceEditing on _AutomationEditorState {
       if (field != null) _field = field;
     });
     final trigger = switch ((_kind, _table, _field)) {
+      (.timeComes, final table?, _) => BridgeTrigger(
+        kind: .timeComes,
+        table: table,
+        minute: _minute,
+        repeat: (_repeat, _onDay),
+      ),
+      (.dateComes, final table?, final field?) => BridgeTrigger(
+        kind: .dateComes,
+        table: table,
+        field: field,
+        minute: _minute,
+      ),
       (.rowAdded, final table?, _) => BridgeTrigger(
         kind: .rowAdded,
         table: table,
@@ -199,7 +211,28 @@ extension _SentenceEditing on _AutomationEditorState {
     );
   }
 
+  Widget _clockToken() {
+    return _typedValue(
+      'time',
+      formatClock(DateTime(2000, 1, 1, _minute ~/ 60, _minute % 60)),
+      '09:00',
+      (typed) {
+        final time = dateInput(typed, 'en_US');
+        if (time == null || !time.contains('T')) return;
+        final at = DateTime.parse("${time.split('[').first}Z");
+        _minute = at.hour * 60 + at.minute;
+        _setTrigger();
+      },
+      width: 90,
+    );
+  }
+
   Widget _when() {
+    final dated = _kind == .dateComes;
+    final days = DateFormat.EEEE(Localizations.localeOf(context).toString())
+        .dateSymbols
+        .WEEKDAYS;
+    String label(int day) => _repeat == .weekly ? days[day % 7] : '$day';
     final clicked = _kind == .clicked;
     final table = _tableToken(
       'table',
@@ -217,18 +250,59 @@ extension _SentenceEditing on _AutomationEditorState {
             .rowAdded => 'a row is added',
             .fieldChanged => 'the field',
             .clicked => 'the button',
+            .dateComes => 'a date comes',
+            .timeComes => 'a time comes',
           },
           choices: [
             for (final (label, choice) in const [
               ('a row is added', BridgeTriggerKind.rowAdded),
               ('a field changes', BridgeTriggerKind.fieldChanged),
               ('a button is clicked', BridgeTriggerKind.clicked),
+              ('a date comes', BridgeTriggerKind.dateComes),
+              ('a time comes', BridgeTriggerKind.timeComes),
             ])
               (label, choice == _kind, () => _setTrigger(kind: choice)),
           ],
         ),
         if (_kind == .rowAdded) ...[
           const Text('to'),
+          table,
+        ] else if (_kind == .timeComes) ...[
+          Token(
+            name: 'repeat',
+            label: _repeat.name,
+            choices: [
+              for (final cycle in BridgeRepeat.values)
+                (
+                  cycle.name,
+                  cycle == _repeat,
+                  () {
+                    _repeat = cycle;
+                    _onDay = 1;
+                    _setTrigger();
+                  },
+                ),
+            ],
+          ),
+          if (_repeat == .weekly || _repeat == .monthly)
+            Token(
+              name: 'on day',
+              label: label(_onDay),
+              choices: [
+                for (int i = 1; i <= (_repeat == .weekly ? 7 : 31); i++)
+                  (
+                    label(i),
+                    _onDay == i,
+                    () {
+                      _onDay = i;
+                      _setTrigger();
+                    },
+                  ),
+              ],
+            ),
+          const Text('at'),
+          _clockToken(),
+          const Text('in'),
           table,
         ] else if (_kind != null) ...[
           _fieldToken(
@@ -237,8 +311,11 @@ extension _SentenceEditing on _AutomationEditorState {
             _fieldOf(_field),
             _fieldChoices(
               _fields(
-                (known) =>
-                    clicked ? known.kind == .button : _conditionable(known),
+                (known) => dated
+                    ? known.kind == .date
+                    : clicked
+                    ? known.kind == .button
+                    : !known.kind.fromHistory && _conditionable(known),
               ),
               _field,
               (known) => _setTrigger(field: known.id),
@@ -247,7 +324,11 @@ extension _SentenceEditing on _AutomationEditorState {
           ),
           const Text('in'),
           table,
-          Text(clicked ? 'is clicked' : 'changes'),
+          if (dated) ...[
+            const Text('at that time and without one at'),
+            _clockToken(),
+          ] else
+            Text(clicked ? 'is clicked' : 'changes'),
         ],
       ],
     );

@@ -4,7 +4,7 @@ use common::*;
 use liquid_core::{
     AreaId, BlockId, Cell, CellChange, CellInput, ChangeRows, ColumnTo, Created, Error, FieldId,
     FieldKind, ImportCheck, ImportChoices, ImportMisfit, ImportPlace, ImportProgress, Imported,
-    ImportedFile, Match, NumberStyle, Origin, PageId, PasteMisfit, Row, RowId, SameRows,
+    ImportedFile, Match, Mutation, NumberStyle, Origin, PageId, PasteMisfit, Row, RowId, SameRows,
     SheetChoices, Step, TableImport, Trigger,
 };
 
@@ -508,7 +508,11 @@ fn a_time_of_day_does_not_hide_which_way_a_day_reads() {
     );
     desk.import();
     let days = desk.texts(&table, "Due");
-    assert_eq!(days[3..], ["2026-04-13", "2026-04-03"]);
+    assert_eq!(
+        days[3..],
+        ["2026-04-13", "2026-04-03"]
+            .map(|day| format!("{day}T10:00[{}]", liquid_core::device_zone()))
+    );
     desk.aim(&table, "No.;Due\nINV-9;03/04/2026 10:00\n");
     let due = desk.check().sheets.remove(0).columns.remove(1);
     assert!(due.kind.unsure);
@@ -736,4 +740,114 @@ fn a_page_takes_the_imported_tables_as_blocks_in_their_order() {
     let titles: Vec<&str> = views.iter().map(|view| view.title.as_str()).collect();
     assert_eq!(titles, ["Invoices", "Customers"]);
     assert_eq!(desk.w.pages(&desk.area.clone()).unwrap().len(), 1);
+}
+
+#[test]
+fn editors_are_read_from_history_and_cannot_be_overwritten() {
+    let (mut desk, table) = invoices();
+    let added = desk
+        .w
+        .add_found_field(owner(), Origin::Ui, &table)
+        .unwrap()
+        .field;
+    desk.w
+        .choose_found_kind(
+            owner(),
+            Origin::Ui,
+            &table,
+            &added,
+            (FieldKind::CreatedBy, None),
+            &region(),
+        )
+        .unwrap();
+    let latest = field(&mut desk.w, &table, "Last edited by", FieldKind::EditedBy);
+    let schema = desk.w.table_header(&table).unwrap().unwrap();
+    assert!(
+        schema
+            .fields
+            .iter()
+            .any(|f| f.id == added && f.name == "Created by")
+    );
+    let first = desk.rows(&table)[0].id.clone();
+    let due = desk.field(&table, "Due");
+    set_cell(
+        &mut desk.w,
+        &table,
+        &first,
+        &due,
+        Cell::Date("2026-03-01".into()),
+    );
+    let rows = desk.rows(&table);
+    let imported = Some(&Cell::Text("Import".into()));
+    assert_eq!(rows[0].cell(&added), imported);
+    assert_eq!(rows[0].cell(&latest), Some(&Cell::Text("You".into())));
+    assert_eq!(rows[1].cell(&latest), imported);
+    let page = desk.w.row_page(&table, &rows[1].id).unwrap();
+    let before = desk.w.page_edit_details(&page, false).unwrap().unwrap();
+    assert_eq!(before.2.as_deref(), Some("Import"));
+    apply(
+        &mut desk.w,
+        Mutation::AddComment {
+            page: page.clone(),
+            text: "Check this".into(),
+            id: None,
+            answers: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        desk.w.page_edit_details(&page, false).unwrap(),
+        Some(before)
+    );
+    assert_eq!(desk.rows(&table)[1].cell(&latest), imported);
+    section(&mut desk.w, &page, None, "Checked");
+    assert_eq!(
+        desk.rows(&table)[1].cell(&latest),
+        Some(&Cell::Text("You".into()))
+    );
+    assert_eq!(
+        apply(
+            &mut desk.w,
+            cell_change(&table, &first, &added, Cell::Empty)
+        )
+        .unwrap_err(),
+        Error::WrongKind
+    );
+}
+
+#[test]
+#[cfg(feature = "test-clock")]
+fn an_import_starts_no_date_automation() {
+    let (mut desk, table) = invoices();
+    let due = desk.field(&table, "Due");
+    let steps = vec![Step::Notify {
+        message: "Due".into(),
+    }];
+    let setup = rule("Remind", Trigger::DateComes(table.clone(), due, 540), steps);
+    let automation = automate(&mut desk.w, setup);
+    apply(&mut desk.w, switch_on(&automation)).unwrap();
+    assert!(desk.w.run_due().unwrap().is_empty());
+    let day = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(48);
+    let day = jiff::tz::TimeZone::UTC
+        .to_datetime(day)
+        .strftime("%Y-%m-%d")
+        .to_string();
+    let text = format!("No.;Due\nINV-8;{day}\nINV-9;{day}\n");
+    desk.aim(&table, &text);
+    desk.import();
+    let mut w = Workspace::open(desk.w.into_store()).unwrap();
+    assert!(w.due_after(5 * 1440).unwrap().is_empty());
+}
+
+#[test]
+fn imported_offsets_are_instants_in_the_device_zone() {
+    let text = "Name;At\nA;2026-04-20T10:30:00Z\nB;2026-04-20T12:30:00+02:00\n";
+    let mut d = desk(&[("Stripe.csv", text)]);
+    d.import();
+    let table = d.table("Stripe");
+    let day = liquid_core::local_minute("2026-04-20T10:30[UTC]").unwrap();
+    assert_eq!(
+        d.texts(&table, "At"),
+        vec![format!("{day}[{}]", liquid_core::device_zone()); 2]
+    );
 }

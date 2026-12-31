@@ -843,6 +843,7 @@ impl<S: Store> Workspace<S> {
             links: Vec::new(),
             marks: Vec::new(),
             page,
+            authors: [None; 2],
             kept_page: None,
             comments: 0,
         })
@@ -871,6 +872,13 @@ pub(crate) fn fill_with_origins<S: Store>(
     only: Option<&[FieldId]>,
     mut origins: Option<&mut Origins>,
 ) -> Result<Vec<Used>, Error> {
+    if !workspace.table_setup(table)?.is_some_and(|db| {
+        db.fields
+            .iter()
+            .any(|field| field.kind == FieldKind::Formula)
+    }) {
+        return Ok(Vec::new());
+    }
     let Some(database) = workspace.database(table)? else {
         return Ok(Vec::new());
     };
@@ -957,7 +965,8 @@ fn source_value(cell: &str, number: bool, comma: bool) -> Value {
 pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
     match cell {
         None | Some(Cell::Empty) => Value::Blank,
-        Some(Cell::Text(text) | Cell::Date(text)) => Value::Text(text.clone()),
+        Some(Cell::Text(text)) => Value::Text(text.clone()),
+        Some(Cell::Date(day)) => Value::Text(crate::zone::plain(day)),
         Some(Cell::Number(number)) => Value::Number(*number),
         Some(Cell::Checkbox(ticked)) => Value::Bool(*ticked),
         Some(Cell::Select(option)) => field

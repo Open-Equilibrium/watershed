@@ -611,11 +611,14 @@ impl<'a, S: Store> Access<'a, S> {
                 if !self.reads.contains(&table) {
                     self.reads.push(table.clone());
                 }
-                if op == "get" {
+                let was = self.workspace.reader.replace(self.permission.clone());
+                let answer = if op == "get" {
                     self.get(&table, request)
                 } else {
                     self.list(&table, request)
-                }
+                };
+                self.workspace.reader = was;
+                answer
             }
             "insert" | "update" | "remove" => {
                 self.may_write(&table, owned, name)?;
@@ -892,7 +895,9 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
     Ok(match (field.kind, value) {
         (_, Value::Null) => Cell::Empty,
         (FieldKind::Text, Value::String(text)) => Cell::Text(text.clone()),
-        (FieldKind::Date, Value::String(day)) => Cell::Date(day.clone()),
+        (FieldKind::Date, Value::String(day)) => {
+            Cell::Date(crate::stored_date(day).ok_or_else(refused)?)
+        }
         (FieldKind::Number, Value::Number(number)) => {
             Cell::Number(number.as_f64().ok_or_else(refused)?)
         }

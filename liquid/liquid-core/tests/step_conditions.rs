@@ -405,6 +405,31 @@ fn the_top_condition_on_a_field_the_role_may_not_read_stops_the_run() {
 }
 
 #[test]
+fn one_change_stops_each_broken_automation_once_and_undo_removes_the_rows() {
+    let mut d = Desk::new();
+    let (extra, added) = d.extra();
+    for top in [true, false] {
+        let step = only_if(notify("Yes"), &extra, Match::Empty);
+        let mut setup = rule("Triage", Trigger::RowAdded(d.table.clone()), vec![step]);
+        if top {
+            setup.conditions = std::mem::take(&mut setup.steps[0].only_if);
+        }
+        automate(&mut d.w, setup);
+    }
+    d.w.revert(&owner(), &[added]).unwrap();
+    let add = AddRows {
+        block: d.table.clone(),
+        rows: vec![vec![], vec![]],
+    };
+    let stopped = |w: &mut Workspace| entries(w).iter().filter(|e| e.stopped.is_some()).count();
+    let applied = apply(&mut d.w, add).unwrap();
+    assert_eq!(stopped(&mut d.w), 2);
+    assert_eq!(applied.ran.len(), 2);
+    d.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(d.w.rows(&d.table, &all()).unwrap().rows.len(), 1);
+}
+
+#[test]
 fn a_step_never_reads_a_deleted_field_as_empty() {
     let mut d = Desk::new();
     let (log, logged) = titled_table(&mut d.w, &d.area, "Log");

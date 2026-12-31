@@ -66,7 +66,9 @@ impl<S: Store> Workspace<S> {
         let Some(Created::Block { block, .. }) = &created else {
             return Err(Error::NotFound);
         };
-        let title = fields.iter().position(|field| field.kind != FieldKind::Id);
+        let title = fields
+            .iter()
+            .position(|field| field.kind != FieldKind::Id && !field.kind.from_history());
         for (index, field) in fields.iter().enumerate() {
             if Some(index) == title {
                 self.name_title(block, field, &mut written)?;

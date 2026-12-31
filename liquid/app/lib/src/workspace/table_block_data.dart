@@ -119,10 +119,22 @@ extension _TableBlockData on _TableBlockState {
   Future<void> _readShown() async {
     final read = ++_reads;
     try {
+      final opening =
+          _rows.count == null &&
+          _shownTab.layout == .table &&
+          _rowsSetup.sorts.isEmpty &&
+          _rowsSetup.filters.isEmpty &&
+          _rowsSetup.grouped == null &&
+          _search.isEmpty;
       final answer = await _state.read(
         _overTables
             ? query(.joinedTables, page: _page, view: widget.view.id)
-            : query(.database, block: _block),
+            : query(
+                .database,
+                block: _block,
+                page: opening ? _page : null,
+                limit: windowItems,
+              ),
       );
       if (!mounted || read != _reads) return;
       final joined = answer.joined;
@@ -143,11 +155,28 @@ extension _TableBlockData on _TableBlockState {
         }
       }
       _update(() {
+        if (opening && joined == null) _rows.opening(answer);
         _database = database;
         _joinedTables.value = joined;
         _read1 = true;
         _revision++;
       });
+      _dateFormula?.cancel();
+      if (database != null) {
+        final calls = database.fields
+            .where((f) => f.kind == .formula)
+            .map((f) => f.formula.toUpperCase());
+        final minutes = calls.any((f) => RegExp(r'\bNOW\s*\(').hasMatch(f));
+        if (minutes || calls.any((f) => RegExp(r'\bTODAY\s*\(').hasMatch(f))) {
+          final now = DateTime.now();
+          final next = minutes
+              ? DateTime.fromMillisecondsSinceEpoch(
+                  (now.millisecondsSinceEpoch ~/ 60000 + 1) * 60000,
+                )
+              : DateTime(now.year, now.month, now.day + 1);
+          _dateFormula = Timer(next.difference(now), () => unawaited(_read()));
+        }
+      }
       _fieldMenus.read();
       if (_fieldAdded == null && database?.fields.byId(_naming) == null) {
         _naming = null;

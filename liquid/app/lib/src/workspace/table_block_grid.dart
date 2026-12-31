@@ -12,6 +12,7 @@ double _width(FieldKind kind) => switch (kind) {
   .link => 180,
   .agent => 240,
   .id => 104,
+  .createdBy || .createdTime || .editedBy || .editedTime => 152,
 };
 
 class const _NewRow({required final VoidCallback onTap})
@@ -333,7 +334,13 @@ extension _TableBlockGrid on _TableBlockState {
       0,
       fields.indexWhere((field) => field.kind != .id),
     );
-    final widths = [for (final field in fields) _width(field.kind), _addWidth];
+    final widths = [
+      for (final field in fields)
+        field.kind == .date && _rows.timed.contains(field.id)
+            ? 232.0
+            : _width(field.kind),
+      _addWidth,
+    ];
     widths[titleAt] = 0;
     final others = widths.fold(0.0, (sum, width) => sum + width);
     widths[titleAt] = math.max(_firstWidth, width - others);
@@ -352,8 +359,10 @@ extension _TableBlockGrid on _TableBlockState {
       BridgeField field,
       BridgeCell? cell,
       List<PendingUpload> uploading,
-      Map<String, BridgeOption> options,
-    ) => CellView(
+      Map<String, BridgeOption> options, [
+      BridgeRow? row,
+    ]) => CellView(
+      row: row,
       cell: cell,
       kind: field.kind,
       options: options,
@@ -875,6 +884,7 @@ extension _TableBlockGrid on _TableBlockState {
                                             field.id,
                                           ),
                                           data.optionsIn(row, column),
+                                          row,
                                         ),
                                       ),
                                       kind: field.kind,

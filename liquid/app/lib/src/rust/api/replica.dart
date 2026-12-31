@@ -394,6 +394,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required int limit,
   });
 
+  Future<BridgeLastEdit?> firstEdit({required String page});
+
   Future<void> followRepositoryRename({
     required String sourceId,
     required BridgeSourceRepository repositoryTo,
@@ -646,6 +648,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<List<String>> rowsShown({required BridgeRowsShown shown});
 
   Future<List<BridgeRowsWaiting>> rowsWaiting({required String table});
+
+  Future<List<BridgeRan>> runDue();
 
   Future<void> saveAttachment({
     required String attachment,

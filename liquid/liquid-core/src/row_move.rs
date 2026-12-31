@@ -26,6 +26,7 @@ use crate::{
 pub const MAX_MOVED_ROWS: usize = 1_000;
 
 const MOVED: &str = "moved:";
+const KEPT_EDITS: &str = "kept-edits";
 const KEPT_PAGE: &str = "kept-page";
 const KEPT_ID: &str = "kept-id";
 pub(crate) const CAME_FROM: &str = "came-from";
@@ -60,12 +61,16 @@ pub(crate) struct Kept {
     pub(crate) page: Option<PageId>,
     pub(crate) id: Option<NumberedId>,
     pub(crate) from: Vec<RowAt>,
+    pub(crate) credits: Option<crate::editors::Credits>,
 }
 
 impl Kept {
     pub(crate) fn read(entry: &model::Entry) -> Option<Box<Self>> {
         let from = entry.get(CAME_FROM)?;
         Some(Box::new(Self {
+            credits: entry
+                .get(KEPT_EDITS)
+                .and_then(|s| serde_json::from_str(s).ok()),
             page: entry.get(KEPT_PAGE).map(PageId::stored),
             id: entry.get(KEPT_ID).and_then(NumberedId::kept),
             from: serde_json::from_str(from).unwrap_or_default(),
@@ -114,6 +119,7 @@ pub(crate) fn kept(doc: &AutoCommit, table: &BlockId, row: &RowId) -> Option<Box
     let entry = database::any_row(doc, table, row)?;
     Some(Box::new(Kept {
         from: serde_json::from_str(&read(&entry, CAME_FROM)?).unwrap_or_default(),
+        credits: read(&entry, KEPT_EDITS).and_then(|s| serde_json::from_str(&s).ok()),
         page: read(&entry, KEPT_PAGE).map(|page| PageId::stored(&page)),
         id: read(&entry, KEPT_ID).and_then(|id| NumberedId::kept(&id)),
     }))
@@ -208,6 +214,7 @@ fn take_in(
     kept: &Kept,
     written: bool,
 ) -> Result<RowId, Error> {
+    index.edits = None;
     if index.awaits_numbers() {
         numbering::number_rows(doc, index, table, None)?;
     }
@@ -230,6 +237,13 @@ fn take_in(
     set_or_clear(doc, &block, &moved_key(&row), None)?;
     let page = kept.page.as_ref().map(PageId::to_string);
     set_or_clear(doc, &entry, KEPT_PAGE, page)?;
+    let credits = kept
+        .credits
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|_| Error::WrongKind)?;
+    set_or_clear(doc, &entry, KEPT_EDITS, credits)?;
     set_or_clear(
         doc,
         &entry,
@@ -426,6 +440,9 @@ fn composed(first: Matching, then: &[(FieldId, FieldMove)]) -> Matching {
 }
 
 pub(crate) fn fits(from: &Field, to: &Field) -> bool {
+    if from.kind.from_history() || to.kind.from_history() {
+        return false;
+    }
     match to.kind {
         FieldKind::Text => !matches!(from.kind, FieldKind::Button | FieldKind::File),
         FieldKind::Link => {
@@ -450,7 +467,7 @@ pub(crate) fn linking(field: &Field, places: &[RowAt]) -> Option<Match> {
 }
 
 pub(crate) fn leaves_nothing(kind: FieldKind) -> bool {
-    matches!(kind, FieldKind::Id | FieldKind::Formula | FieldKind::Button)
+    kind.from_history() || matches!(kind, FieldKind::Id | FieldKind::Formula | FieldKind::Button)
 }
 
 pub(crate) fn check_matching(
@@ -477,6 +494,7 @@ pub(crate) fn check_matching(
 }
 
 struct Over<'a> {
+    credits: &'a HashMap<RowId, crate::editors::Credits>,
     source: &'a Database,
     target: &'a Database,
     to: &'a BlockId,
@@ -791,7 +809,9 @@ impl<S: Store> Workspace<S> {
         let target = self.database(to)?.ok_or(Error::NotFound)?;
         let mut written = table_changed(from, None);
         written.absorb(table_changed(to, None));
+        let credits = self.carried_edits(from, rows)?;
         let over = Over {
+            credits: &credits,
             source: &source,
             target: &target,
             to,
@@ -858,6 +878,7 @@ impl<S: Store> Workspace<S> {
         written: &mut Written,
     ) -> Result<RowId, Error> {
         let Over {
+            credits,
             source,
             target,
             to,
@@ -877,6 +898,7 @@ impl<S: Store> Workspace<S> {
 
         let mut cells = Vec::new();
         let mut left = Vec::new();
+        let mut dates = Vec::new();
         let mut origin = self.origin_of(from, row)?;
         for (field, by_ai) in source.fields.iter().zip(&by_ai) {
             if leaves_nothing(field.kind) {
@@ -916,6 +938,17 @@ impl<S: Store> Workspace<S> {
                 && self.link_shows_outside(&shown, &field.id)?
             {
                 origin = Some(crate::Outside::shown());
+            }
+            if matches!(cell, Cell::Date(_))
+                && crate::due::direct(
+                    self.doc(&Document::Table(from.clone()))?,
+                    from,
+                    row,
+                    &field.id,
+                )
+                .is_some()
+            {
+                dates.push(to.id.clone());
             }
             let carried = carried((field, &cell, &text), (to, options));
             let mark = shown.marks.iter().find(|(known, _)| *known == field.id);
@@ -957,12 +990,17 @@ impl<S: Store> Workspace<S> {
             numbering::carry(workspace, to, &id.prefix)?;
         }
         let keeping = Kept {
+            credits: credits.get(row).cloned(),
             page: (!apart && own.as_ref() != Some(&page)).then(|| page.clone()),
             id,
             from: trail.clone(),
         };
         let (doc, index) = self.table_index(to)?;
         let made = take_in(doc, index, to, known.as_ref(), &keeping, had_text && !apart)?;
+        let entry = database::any_row(doc, to, &made).ok_or(Error::NotFound)?;
+        for date in dates {
+            crate::due::carry(doc, &entry, &date, true)?;
+        }
         database::clear_open_marks(doc, index, to, &made)?;
         if let Some(origin) = origin {
             self.mark_origin((to, &made), &origin)?;

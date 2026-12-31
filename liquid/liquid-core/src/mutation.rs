@@ -57,6 +57,10 @@ pub enum FieldKind {
     Link,
     Agent,
     Id,
+    CreatedTime,
+    CreatedBy,
+    EditedTime,
+    EditedBy,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

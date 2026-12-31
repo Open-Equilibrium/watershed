@@ -471,7 +471,6 @@ impl<S: Store> Workspace<S> {
             return Err(error);
         }
         self.release_absent_apps();
-        let message = header(&action);
         let time = action.at / 1000;
         let mut writes = recorded.writes;
         writes.append(&mut self.pending);
@@ -499,7 +498,7 @@ impl<S: Store> Workspace<S> {
             };
             let options = || {
                 CommitOptions::default()
-                    .with_message(message.clone())
+                    .with_message(header(&action, matches!(document, Document::Table(_))))
                     .with_time(time)
             };
             let is_new = loaded.chunks == 0
@@ -516,6 +515,28 @@ impl<S: Store> Workspace<S> {
             #[cfg(debug_assertions)]
             crate::root_map::check(document, &mut loaded.doc, &hash, returns);
             action.changes.push((document.clone(), hash));
+            if !action.quiet
+                && action.date_writer().is_none()
+                && let Document::Table(table) = document
+            {
+                let mut fields = std::collections::HashSet::new();
+                crate::revision_changes::written_by(
+                    &mut loaded.doc,
+                    &hash,
+                    &mut Default::default(),
+                    |path, key, _| {
+                        if path.get(4).is_some_and(|s| s == crate::database::CELLS)
+                            && let Some(field) = key.and_then(FieldId::parse)
+                        {
+                            fields.insert(field);
+                        }
+                    },
+                );
+                action.quiet = fields.iter().any(|field| {
+                    crate::database::field_kind(&loaded.doc, table, field)
+                        == Ok(crate::FieldKind::Date)
+                });
+            }
             append(loaded, document, hash, &mut writes);
         }
         for document in merged.iter().chain(touched) {

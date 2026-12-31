@@ -191,6 +191,7 @@ impl Formula {
                 "CONCAT" | "TEXTJOIN" | "UPPER" | "LOWER" | "TRIM" | "LEFT" | "RIGHT" | "MID" => {
                     FieldKind::Text
                 }
+                "DATE" | "TODAY" | "NOW" => FieldKind::Text,
                 "INDEX" => return None,
                 name => arity(name).map(|_| FieldKind::Number)?,
             },
@@ -740,6 +741,37 @@ impl Eval<'_> {
         };
         let n = Value::Number;
         Ok(match name {
+            "NOW" => Value::Text(crate::zone::now()),
+            "TODAY" => Value::Text(crate::zone::written(&crate::zone::now()).to_owned()),
+            "DAYS" => {
+                let read = |i| -> Outcome<i64> {
+                    match self.scalar(arg(i))? {
+                        Value::Number(number) if (0.0..2958466.0).contains(&number) => {
+                            Ok(number as i64 - 25569)
+                        }
+                        Value::Text(text) => day_number(&text).ok_or(Failure::Value),
+                        _ => Err(Failure::Value),
+                    }
+                };
+                n((read(0)? - read(1)?) as f64)
+            }
+            "DATE" => {
+                let mut year = count(0, 0.0)?;
+                if !(0.0..10000.0).contains(&year) {
+                    return Err(Failure::Num);
+                }
+                if year < 1900.0 {
+                    year += 1900.0;
+                }
+                let month = year * 12.0 + count(1, 0.0)? - 1.0;
+                let day = count(2, 0.0)?;
+                if !(0.0..120000.0).contains(&month) || day.abs() > 4_000_000.0 {
+                    return Err(Failure::Num);
+                }
+                let month = month as i64;
+                let start = crate::database_query::days_from_civil(month / 12, month % 12 + 1, 1);
+                date_text(start + day as i64 - 1, "")?
+            }
             "SUM" => n(self.numbers(args)?.iter().sum()),
             "AVERAGE" => average(&self.numbers(args)?)?,
             "PRODUCT" | "MIN" | "MAX" => {
@@ -950,7 +982,9 @@ fn arity(name: &str) -> Option<(usize, usize)> {
         "SUMIF" | "AVERAGEIF" | "IF" => (2, 3),
         "COUNTIF" | "IFERROR" | "ROUND" | "ROUNDUP" | "ROUNDDOWN" | "MOD" | "POWER" => (2, 2),
         "LEFT" | "RIGHT" | "INDEX" => (1, 2),
-        "MID" => (3, 3),
+        "DATE" | "MID" => (3, 3),
+        "NOW" | "TODAY" => (0, 0),
+        "DAYS" => (2, 2),
         _ => return None,
     })
 }
@@ -1019,7 +1053,33 @@ fn text(value: &Value) -> Outcome<String> {
     }
 }
 
+fn day_number(text: &str) -> Option<i64> {
+    let day = crate::zone::written(text);
+    (crate::database::valid_date(day)
+        && (text.len() == 10
+            || (text.len() == 16
+                && text.as_bytes()[10] == b' '
+                && crate::stored_date(text).is_some())))
+    .then(|| crate::chart_axis::day_of(day))
+}
+
+fn date_text(day: i64, suffix: &str) -> Outcome<Value> {
+    let date = crate::chart_axis::date_of(day);
+    if date.len() != 10 || date.as_str() < "1900-01-01" {
+        return Err(Failure::Num);
+    }
+    Ok(Value::Text(date + suffix))
+}
+
 fn apply(op: Op, left: &Value, right: &Value) -> Value {
+    if let (Op::Add, Value::Text(date), Value::Number(days)) = (op, left, right)
+        && let Some(day) = day_number(date)
+    {
+        if days.abs() > 4_000_000.0 {
+            return Value::Error(Failure::Num);
+        }
+        return date_text(day + *days as i64, &date[10..]).unwrap_or_else(Value::Error);
+    }
     let arithmetic = |f: fn(f64, f64) -> Outcome<Value>| {
         number(left)
             .and_then(|a| number(right).and_then(|b| f(a, b)))

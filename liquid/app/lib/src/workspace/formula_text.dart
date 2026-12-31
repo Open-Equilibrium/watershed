@@ -45,6 +45,10 @@ const formulaFunctions = [
   'ISNUMBER',
   'ISTEXT',
   'ISERROR',
+  'TODAY',
+  'NOW',
+  'DATE',
+  'DAYS',
 ];
 
 class const Reference(final String token, final String name);
