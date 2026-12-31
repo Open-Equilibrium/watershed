@@ -520,7 +520,11 @@ impl<S: Store> Workspace<S> {
         };
         let stopped = self.stop_reverted(&runs, &mut written.touched)?;
         let action = action(taken.copied.clone());
-        let mut applied = self.settle((action, left), taken.noted, written, (before, &parts))?;
+        let is_table = |on: &&Document| matches!(on, Document::Table(_));
+        let is_kept = taken.changed || !taken.noted.is_empty();
+        let tables = stepped.iter().filter(|on| is_kept && is_table(on));
+        let noted = tables.cloned().collect();
+        let mut applied = self.settle((action, left), noted, written, (before, &parts))?;
         applied.changed.extend(stopped);
         if let Some(stood) = stood {
             let revert = (actor, &applied.action);

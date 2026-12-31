@@ -360,7 +360,7 @@ impl Board {
     }
 }
 
-const ONE_VALUE: [&str; 22] = [
+const ONE_VALUE: [&str; 23] = [
     "xe xa0 xp0 xv31 x=0a",
     "xa0 xp0 xv2 x=0a xa1 x=1a xv4 x=0a",
     "xa0 xp0 yp0 | xv2 x=0p yp | x=",
@@ -382,6 +382,7 @@ const ONE_VALUE: [&str; 22] = [
     "xa0 xv1 x= xv2 x=0a xv3 x= xv4 x=0a xu x= xd x=0a",
     "xp1 xe xp xa1 xr2 x=1p x!4 x=1p",
     "xp0 xp1 xD xv32 x=0p",
+    "xu xp0 xp xv21 xv3 x=",
     "ya0 zp0 | yv1 xp1 | xv4 x=0p",
 ];
 
