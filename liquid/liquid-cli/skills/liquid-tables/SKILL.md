@@ -8,6 +8,8 @@ description: For Liquid Tables: fields, formulas, Views, rows.
 Use `"{{LIQ}}"` (quote the path: it contains spaces) for Tables. Run `"{{LIQ}}" help tables` before you write rows.
 
 - Change rows with `"{{LIQ}}" row add|set|rm`; read them with `"{{LIQ}}" table rows`, following its cursor; `"{{LIQ}}" view rows` reads a View, also one over several Tables. Name the fields you need with `--field`, and change many rows with one command.
+- Let Liquid find and count: `--where Amount:above=5000`, `:below`, `:between` for two days and `:contains` for a part of a text, with `--total`, instead of reading every row to compare it yourself.
+- Bring a .csv file in with `"{{LIQ}}" table import`, first with `--dry-run`. New Tables go under a Page with `--under` or into an area with `--area`; `"{{LIQ}}" areas` lists the areas.
 - A row with a `page` has a Page of its own: read its fields and text with `"{{LIQ}}" page read <page>`.
 - Read a Chart with `"{{LIQ}}" chart read <page> <chart>`, for example the work left per day; never work it out from the rows of today.
 - In a Table with an ID field, `APP-142` names its row wherever a row or its Page is asked for, and `--where ID=APP-142` finds it. New rows get their number by themselves; nobody writes it.
