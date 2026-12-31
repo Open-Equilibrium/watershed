@@ -316,3 +316,30 @@ fn two_devices_that_merge_two_rows_into_each_other_keep_one_with_all_values_and_
         }
     }
 }
+
+#[test]
+fn a_merged_row_stays_out_of_trash_and_undo_mends_what_came_back_from_there_meanwhile() {
+    let mut s = shop();
+    let returns = table_in_area(&mut s.w, &s.area, "Returns");
+    let buyer = field(&mut s.w, &returns, "Buyer", FieldKind::Link);
+    set_field_link(&mut s.w, &returns, &buyer, &s.customers);
+    let link = vec![(buyer.clone(), links([&s.other]))];
+    let back = row_with(&mut s.w, &returns, link);
+    let deleted = delete_table(&mut s.w, &returns);
+    let before = s.shown();
+    s.merge(&[]).unwrap();
+    let merged = entries(&mut s.w).remove(0).actions;
+    let trash = s.w.trash().unwrap();
+    assert_eq!(trash.len(), 1);
+    assert_eq!((&trash[0].action, trash[0].below.len()), (&deleted, 0));
+
+    s.w.restore_trash(&owner(), &deleted).unwrap();
+    let rows = s.w.rows(&returns, &all()).unwrap().rows;
+    assert_eq!(cell(&rows, &back, &buyer), Cell::Empty);
+    let orders = delete_table(&mut s.w, &s.orders);
+    s.w.revert(&owner(), &merged).unwrap();
+    s.w.restore_trash(&owner(), &orders).unwrap();
+    assert_eq!(s.shown(), before);
+    let rows = s.w.rows(&returns, &all()).unwrap().rows;
+    assert_eq!(cell(&rows, &back, &buyer), links([&s.other]));
+}
