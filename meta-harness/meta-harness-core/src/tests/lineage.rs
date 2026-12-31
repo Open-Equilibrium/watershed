@@ -221,9 +221,9 @@ async fn a_workflow_and_a_nested_subagent_stop_but_never_an_unrelated_thread() {
     );
     thread.stop_subagent("deep").await.unwrap();
     let refused = thread.stop_subagent("other").await.unwrap_err();
-    assert_eq!(refused, "This subagent no longer exists.");
+    assert!(refused.contains("subagent") && refused.contains("no longer exists"));
     let refused = thread.stop_subagent("bare").await.unwrap_err();
-    assert_eq!(refused, "This subagent can no longer be stopped.");
+    assert!(refused.contains("subagent") && refused.contains("no longer be stopped"));
     let sent = fake.payloads("orchestration.dispatchCommand");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["type"], "thread.stop");

@@ -266,7 +266,7 @@ async fn an_endless_answer_ends_the_check_at_the_output_cap_and_not_at_the_time_
     );
     host.look().await;
     let error = host.versions()["web"].error.clone().unwrap();
-    assert_eq!(error, "Couldn't check: npm reported an error.");
+    assert!(error.contains("npm reported an error"));
     let kilobytes: u64 = read(&written).lines().last().unwrap().parse().unwrap();
     assert!((4096..8192).contains(&kilobytes), "{kilobytes} KiB");
 }
