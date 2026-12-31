@@ -34,7 +34,6 @@ class const RevertDialog({
   required final WorkspaceState state,
   required final HistoryLine line,
   required final List<BridgeObjectChange> changes,
-  required final VoidCallback onDone,
 }) extends StatefulWidget {
   @override
   State<RevertDialog> createState() => _RevertDialogState();
@@ -55,7 +54,6 @@ class _RevertDialogState() extends State<RevertDialog> with Waits {
     );
     final reverted = answer;
     final refused = reverted != null && reverted.refused;
-    if (reverted != null && !refused) widget.onDone();
     if (!mounted) {
       if (refused) widget.state.reportConflict(reverted);
     } else if (!refused) {

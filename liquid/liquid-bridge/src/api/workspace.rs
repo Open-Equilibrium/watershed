@@ -721,6 +721,7 @@ pub enum BridgeResourceKind {
     Source,
     Outline,
     Minute,
+    History,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

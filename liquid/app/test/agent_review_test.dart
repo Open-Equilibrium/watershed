@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/history_line.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -168,6 +169,67 @@ void main() {
     await tap(tester, find.byKey(const Key('history keep')));
     expect(kit.pending, isEmpty);
   });
+
+  testWidgets(
+    'review continues on the next loaded change after a double click',
+    (tester) async {
+      final kit = ReviewedKit();
+      await kit.show(tester, [TablePart(expenses)]);
+      for (var i = 0; i < 68; i++) {
+        kit.agent('row add', {
+          'table': kit.table,
+          'set': ['Name=Item $i'],
+        });
+      }
+      await tap(tester, find.byKey(const Key('sidebar history')));
+      await tap(tester, find.byKey(const Key('filter to review')));
+      final scroll = tester
+          .widget<CustomScrollView>(find.byKey(const Key('history changes')))
+          .controller!;
+      for (var i = 0; i < 2; i++) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
+      final rows = find.byType(HistoryRow);
+      final target = rows.at(rows.evaluate().length - 4);
+      final offset = scroll.offset;
+      await tap(tester, target);
+      final next = tester
+          .widgetList<HistoryRow>(rows)
+          .toList()
+          .reversed
+          .take(3)
+          .map((row) => row.line.id)
+          .toList();
+      (String, bool) chosen() => tester
+          .widgetList<HistoryRow>(rows)
+          .singleWhere((row) => row.chosen)
+          .line
+          .id;
+      final keep = find.byKey(const Key('history keep'));
+      await tap(tester, keep);
+      await tap(tester, keep);
+      expect(kit.pending, hasLength(67));
+      expect(scroll.offset, greaterThan(offset / 2));
+      expect(chosen(), next.last);
+      final chosenRow = find.byWidgetPredicate(
+        (widget) => widget is HistoryRow && widget.chosen,
+      );
+      final place = tester.getTopLeft(chosenRow);
+      kit.agent('row add', {
+        'table': kit.table,
+        'set': ['Name=Arrived meanwhile'],
+      });
+      await tester.pumpAndSettle();
+      expect(kit.pending, hasLength(68));
+      expect(tester.getTopLeft(chosenRow), place);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tap(tester, find.text('Revert change…'));
+      await tap(tester, find.text('Revert').last);
+      expect(kit.pending, hasLength(67));
+      expect(chosen(), next[1]);
+    },
+  );
 
   testWidgets('the sidebar counts each Page’s changes to review', (
     tester,

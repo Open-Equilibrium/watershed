@@ -1596,6 +1596,7 @@ enum BridgeResourceKind {
   source,
   outline,
   minute,
+  history,
 }
 
 class BridgeRowPage {

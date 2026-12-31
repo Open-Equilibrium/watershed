@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/history_line.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
@@ -58,6 +59,35 @@ Future<void> choose(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets(
+    'History follows outside changes and undo without losing selection',
+    (tester) async {
+      final kit = CoreKit();
+      await kit.plan(tester);
+      await openHistory(tester);
+      Iterable<HistoryRow> rows() => tester.widgetList(find.byType(HistoryRow));
+      String selected() => rows().singleWhere((row) => row.chosen).line.id.$1;
+      final chosen = selected();
+      kit.write(edit(.insert, at: 1, text: 'Now '), after: _pause);
+      await settled(tester);
+      final latest = kit.core.entries().first.actions.first;
+      expect(rows().first.line.actions, contains(latest));
+      expect(selected(), chosen);
+      await undo(tester);
+      await settled(tester);
+      expect(kit.texts, ['Reach 400 visitors']);
+      expect(rows().any((row) => row.line.first.undone), isTrue);
+      expect(selected(), chosen);
+      await kit.workspace.redo();
+      await settled(tester);
+      expect(
+        rows().first.line.actions,
+        contains(kit.core.entries().first.actions.first),
+      );
+      expect(selected(), chosen);
+    },
+  );
+
   testWidgets('from a Page the window opens on it, shows quick changes as one '
       'line on the Page as it was then, and reverts them together', (
     tester,
