@@ -59,8 +59,8 @@ export function paintCells(context, painted, input) {
       context.clip();
       context.drawImage(
         bitmap,
-        Math.round(origin.x + column.shift * ratio - request.offset.x * scale),
-        Math.round(origin.y + row.shift * ratio - request.offset.y * scale),
+        Math.round(origin.x + column.shift * ratio),
+        Math.round(origin.y + row.shift * ratio),
         bitmap.width * scale,
         bitmap.height * scale,
       );

@@ -4,9 +4,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
-const [folder] = process.argv.slice(2);
+const [folder, kind = 'docx'] = process.argv.slice(2);
 const assets = new URL('../liquid/app/assets/', import.meta.url);
-const plain = gunzipSync(readFileSync(new URL('office/engine/docx.pack', assets)));
+const plain = gunzipSync(readFileSync(new URL(`office/engine/${kind}.pack`, assets)));
 let at = plain.indexOf(10) + 1;
 const { names, files } = JSON.parse(plain.subarray(0, at));
 for (const [path, length] of files) {
@@ -14,7 +14,7 @@ for (const [path, length] of files) {
   writeFileSync(join(folder, path), plain.subarray(at, (at += length)));
 }
 const held = (path) => pathToFileURL(join(folder, path)).href;
-const real = held(names['@betteroffice/docx/yrs']);
+const real = names['@betteroffice/docx/yrs'] && held(names['@betteroffice/docx/yrs']);
 const spied = 'spied:session';
 registerHooks({
   resolve(name, context, next) {
@@ -44,13 +44,26 @@ let receive;
 globalThis.self = globalThis;
 globalThis.ImageBitmap = class {};
 globalThis.Path2D = class {};
+let drawn = [];
+const draws = { fillText: (text) => drawn.push(text), drawImage: () => drawn.push('[picture]') };
+const measured = { width: 10, fontBoundingBoxAscent: 90, fontBoundingBoxDescent: 25 };
 globalThis.OffscreenCanvas = class {
   getContext() {
-    const measured = { width: 10, fontBoundingBoxAscent: 90, fontBoundingBoxDescent: 25 };
-    return new Proxy({}, { get: (_, name) => (name === 'measureText' ? () => measured : () => ({ data: [] })), set: () => true });
+    this.context ??= new Proxy({ canvas: this }, {
+      get: (own, name) => own[name] ?? draws[name] ?? (() => (name === 'measureText' ? measured : { data: [], addColorStop() {} })),
+      set: () => true,
+    });
+    return this.context;
   }
   transferToImageBitmap() {
-    return 'pixels';
+    return kind === 'docx' ? 'pixels' : drawn.splice(0);
+  }
+};
+globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
+self.fonts = new Set();
+globalThis.FontFace = class {
+  async load() {
+    return this;
   }
 };
 self.spy = (session) => {
@@ -74,7 +87,8 @@ self.fetch = async (url) => {
   const path = String(url.url ?? url);
   asked.add(path.slice(path.lastIndexOf('/') + 1));
   const font = new URL(`office/fonts/${path.slice(path.lastIndexOf('/') + 1)}`, assets);
-  const file = existsSync(fileURLToPath(path)) ? fileURLToPath(path) : font;
+  const packed = join(folder, path.replace(new URL('office/', assets).href, ''));
+  const file = [fileURLToPath(path), packed].find((one) => existsSync(one)) ?? font;
   return new Response(readFileSync(file), { headers: { 'content-type': path.endsWith('.wasm') ? 'application/wasm' : '' } });
 };
 let id = 0;
@@ -84,8 +98,26 @@ const call = (method, input) =>
     receive({ data: { id, method, input } });
   });
 
-await import(new URL('office/viewer/document_worker.js', assets));
+const viewer = { docx: 'document', pptx: 'presentation', xlsx: 'spreadsheet' }[kind];
+await import(new URL(`office/viewer/${viewer}_worker.js`, assets));
 const bytes = readFileSync(0);
+if (kind !== 'docx') {
+  const scripts = 'unpack crypt xml external_url workbook word_parts office_lock office_archive'.split(' ');
+  const source = scripts.map((name) => readFileSync(new URL(`previews/${name}.js`, assets), 'utf8')).join('\n');
+  const prepared = new Function(`${source};return prepareOffice`)()(Uint8Array.from(bytes), kind, null);
+  const opened = await call('open', { bytes: Uint8Array.from(prepared.bytes).buffer, view: prepared.view });
+  const shown = [];
+  if (kind === 'pptx')
+    for (const index of opened.value.keys()) shown.push((await call('paint', { index, density: 1 })).value.bitmap);
+  else
+    for (const { index, name } of opened.value.tabs) {
+      await call('show', { sheet: index });
+      const frame = await call('frame', { sheet: index, x: 0, y: 0, width: 800, height: 600, ratio: 1 });
+      shown.push([name, ...frame.value.bitmap]);
+    }
+  console.log(JSON.stringify({ shown, asked: [...asked] }));
+  process.exit(0);
+}
 const said = {};
 said.open = await call('open', { bytes: Uint8Array.from(bytes).buffer });
 const before = engine.encodeState();

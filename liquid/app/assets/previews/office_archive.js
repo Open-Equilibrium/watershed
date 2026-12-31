@@ -38,18 +38,17 @@ function boundedEntries(bytes, password, { total, single, tooLarge = () => 'offi
 
 const utf8Part = (path, content) => (/\.(?:xml|rels)$/i.test(path) ? officeXml(content) : content);
 
-function readWorkbook(bytes, password) {
-  const total = Math.min(WORKBOOK_BYTES, Math.max(bytes.length * WORKBOOK_RATIO, OFFICE_PART_BYTES));
-  const parts = new Map();
-  for (const { path, content } of boundedEntries(bytes, password, { total, single: () => WORKBOOK_PART_BYTES }))
-    parts.set(path, utf8Part(path, content()));
-  return parts;
-}
+const readWorkbook = (bytes, password) =>
+  readParts(bytes, password, utf8Part, {
+    total: Math.min(WORKBOOK_BYTES, Math.max(bytes.length * WORKBOOK_RATIO, OFFICE_PART_BYTES)),
+    single: () => WORKBOOK_PART_BYTES,
+  });
 
-function readParts(bytes, password, prepared = (_, content) => content) {
+const PART_LIMITS = { total: OFFICE_BYTES, single: (path) => (/\.xml$/i.test(path) ? OFFICE_PART_BYTES : OFFICE_BYTES) };
+
+function readParts(bytes, password, prepared = (_, content) => content, limits = PART_LIMITS) {
   const parts = new Map();
-  const single = (path) => (/\.xml$/i.test(path) ? OFFICE_PART_BYTES : OFFICE_BYTES);
-  for (const { path, content } of boundedEntries(bytes, password, { total: OFFICE_BYTES, single })) parts.set(path, prepared(path, content()));
+  for (const { path, content } of boundedEntries(bytes, password, limits)) parts.set(path, prepared(path, content()));
   return parts;
 }
 
@@ -94,8 +93,11 @@ function readWord(bytes, password) {
     if (isMetadata(path)) xml = types.metadata(path, xml);
     let cost = wordXmlCost(xml, roles);
     if (roles && [...roles].every((role) => WORD_DISABLED_PARTS.has(role))) continue;
-    if (roles?.has('numbering') && cost.pictures.length > 0) {
-      xml = omitXmlRanges(xml, cost.pictures);
+    const plain = roles?.has('numbering') && cost.bytes < Infinity
+      ? withoutTags(xml, (tag) => tag.local === 'numPicBullet' || tag.local === 'lvlPicBulletId')
+      : xml;
+    if (plain !== xml) {
+      xml = plain;
       cost = wordXmlCost(xml, roles);
       truncated = true;
     }
@@ -126,10 +128,9 @@ function boundWord(parts, word, types, mediaSizes, costs) {
   const used = new Set();
   const documents = [];
   for (const document of word.documents) {
-    const own = wordXmlCost(document, undefined);
     const extra = expansion.costs.get(document);
-    bytes += own.bytes + extra.bytes;
-    markup += own.markup + extra.markup;
+    bytes += extra.bytes;
+    markup += extra.markup;
     media += extra.media;
     if (bytes > WORD_LIMITS.expandedBytes || markup > WORD_LIMITS.expandedMarkup || media > OFFICE_BYTES) break;
     for (const path of extra.images) used.add(path);
@@ -156,22 +157,12 @@ function withoutLostHeaders(parts, xml) {
     });
     relationships.write(relations).close();
   }
-  const lost = [];
-  const parser = xmlParser();
-  let start = -1;
-  const isStory = (tag) => tag.local === 'headerReference' || tag.local === 'footerReference';
-  parser.on('opentag', (tag) => {
-    if (!isStory(tag)) return;
-    const id = Object.values(tag.attributes).find((attribute) => attribute.local === 'id')?.value ?? '';
-    if (references.get(id) !== tag.local.replace('Reference', '')) start = xml.lastIndexOf('<', parser.position - 1);
-  });
-  parser.on('closetag', (tag) => {
-    if (start < 0 || !isStory(tag)) return;
-    lost.push({ start, end: parser.position });
-    start = -1;
-  });
-  parser.write(xml).close();
-  return omitXmlRanges(xml, lost);
+  return withoutTags(
+    xml,
+    (tag) =>
+      (tag.local === 'headerReference' || tag.local === 'footerReference') &&
+      references.get(attributeOf(tag, 'id') ?? '') !== tag.local.replace('Reference', ''),
+  );
 }
 
 function storedZip(parts) {
@@ -211,5 +202,6 @@ function prepareOffice(bytes, kind, password) {
   else parts = kind === 'xlsx' ? readWorkbook(plain, password) : readParts(plain, password, utf8Part);
   if (!parts.has(OFFICE_ROOTS[kind])) refuse('office-not-open-xml');
   if (kind === 'xlsx') ({ truncated, view } = boundWorkbook(parts));
+  if (kind === 'pptx') view = storedZip(new Map([...parts].filter(([path]) => !path.startsWith('ppt/media/'))));
   return { bytes: storedZip(parts), truncated, view };
 }

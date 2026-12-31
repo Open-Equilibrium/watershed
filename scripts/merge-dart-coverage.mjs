@@ -18,7 +18,7 @@ for (const name of shards) {
   let measured = 0;
   for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
     const [, number, hits] = /^DA:(\d+),(\d+)$/.exec(line) ?? [];
-    if (line.startsWith("SF:") && !lines) {
+    if (/^SF:.+$/.test(line) && !lines) {
       const file = line.slice(3);
       lines = files.get(file) ?? new Map();
       files.set(file, lines);

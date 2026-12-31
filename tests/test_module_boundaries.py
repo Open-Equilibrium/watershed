@@ -209,10 +209,7 @@ class ModuleBoundariesTest(unittest.TestCase):
             baseline.unlink()
             git(root, "init", "-q")
             commit(root)
-            self.assertEqual(module_boundaries.base_baseline(root), (None, []))
-            (root / module_boundaries.CHECKER).write_text("", encoding="utf-8")
-            commit(root)
-            self.assertIn("is missing at", module_boundaries.base_baseline(root)[1][0])
+            self.assertIn("cannot read", module_boundaries.base_baseline(root)[1][0])
             baseline.write_text("liquid-app: one -> two\nliquid-app: x -> y\n", encoding="utf-8")
             commit(root)
             for content, gained in (

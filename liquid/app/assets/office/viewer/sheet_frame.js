@@ -63,10 +63,7 @@ export function chartFonts(frame, theme) {
     })),
   };
 }
-export function paintFrame(context, frame, input) {
-  const ratio = input.ratio;
-  const origin = input.origin;
-  const painter = context;
+export function paintFrame(context, frame, ratio) {
   const tiled = frame.tiles.length > 1;
   const text = tiled ? new OffscreenCanvas(context.canvas.width, context.canvas.height) : undefined;
   const textContext = text?.getContext('2d');
@@ -79,17 +76,17 @@ export function paintFrame(context, frame, input) {
         const top = Math.max(row.start, tile.clipY - row.shift);
         if (left >= column.end || top >= row.end) return [];
         const clip = {
-          left: Math.round(origin.x + left * ratio),
-          top: Math.round(origin.y + top * ratio),
-          right: Math.round(origin.x + column.end * ratio),
-          bottom: Math.round(origin.y + row.end * ratio),
+          left: Math.round(left * ratio),
+          top: Math.round(top * ratio),
+          right: Math.round(column.end * ratio),
+          bottom: Math.round(row.end * ratio),
         };
         return [
           {
             tile,
             at: {
-              x: origin.x + (tile.x - column.shift) * ratio,
-              y: origin.y + (tile.y - row.shift) * ratio,
+              x: (tile.x - column.shift) * ratio,
+              y: (tile.y - row.shift) * ratio,
             },
             clip:
               left === 0 && top === 0 && column.end === Infinity && row.end === Infinity ? undefined : clip,
@@ -117,7 +114,7 @@ export function paintFrame(context, frame, input) {
     const list = tiled
       ? { ...tile.list, commands: tile.list.commands.filter((command) => command.op !== 'text') }
       : tile.list;
-    clipped(clip, () => paintDisplayList(painter, list, ratio, at));
+    clipped(clip, () => paintDisplayList(context, list, ratio, at));
   });
   if (text && textContext)
     parts.forEach(({ tile, at, clip }) => {

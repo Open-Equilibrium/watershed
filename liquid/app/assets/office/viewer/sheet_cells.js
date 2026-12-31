@@ -28,14 +28,7 @@ export function coverMerges(range, merges) {
   for (let pass = 0; pass < 2; pass++) {
     const next = merges.reduce(
       (current, merge) =>
-        overlaps(current, merge)
-          ? {
-              top: Math.min(current.top, merge.top),
-              left: Math.min(current.left, merge.left),
-              bottom: Math.max(current.bottom, merge.bottom),
-              right: Math.max(current.right, merge.right),
-            }
-          : current,
+        overlaps(current, merge) ? union(current, merge) : current,
       grown,
     );
     if (same(next, grown)) return next;
@@ -64,13 +57,7 @@ export function coverMerges(range, merges) {
         const index = edge.index;
         crossed[index] = crossed[index] + 1;
         if (crossed[index] === 4) {
-          const merge = merges[index];
-          const next = {
-            top: Math.min(grown.top, merge.top),
-            left: Math.min(grown.left, merge.left),
-            bottom: Math.max(grown.bottom, merge.bottom),
-            right: Math.max(grown.right, merge.right),
-          };
+          const next = union(grown, merges[index]);
           changed ||= !same(grown, next);
           grown = next;
         }
@@ -256,6 +243,14 @@ function sameCell(a, b) {
 }
 function collapsed(selection) {
   return sameCell(selection.anchor, selection.focus);
+}
+function union(a, b) {
+  return {
+    top: Math.min(a.top, b.top),
+    left: Math.min(a.left, b.left),
+    bottom: Math.max(a.bottom, b.bottom),
+    right: Math.max(a.right, b.right),
+  };
 }
 function overlaps(a, b) {
   return a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;

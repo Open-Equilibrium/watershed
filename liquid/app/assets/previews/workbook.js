@@ -33,25 +33,13 @@ const isSpreadsheetTag = (uri) =>
   uri === 'http://purl.oclc.org/ooxml/spreadsheetml/main';
 function omitPhoneticRuns(xml, maxDepth = Infinity) {
   if (!xml.includes('rPh')) return xml;
-  const parser = xmlParser();
-  let kept = '';
-  let offset = 0;
-  let depth = 0;
-  let runDepth = 0;
-  parser.on('opentag', (tag) => {
-    if (++depth > maxDepth) refuse('workbook-xml-nesting');
-    if (runDepth || tag.local !== 'rPh' || !isSpreadsheetTag(tag.uri)) return;
-    runDepth = depth;
-    kept += xml.slice(offset, xml.lastIndexOf('<', parser.position - 1));
+  return withoutTags(xml, (tag, depth) => {
+    if (depth > maxDepth) refuse('workbook-xml-nesting');
+    return tag.local === 'rPh' && isSpreadsheetTag(tag.uri);
   });
-  parser.on('closetag', () => {
-    if (depth-- !== runDepth) return;
-    runDepth = 0;
-    offset = parser.position;
-  });
-  parser.write(xml).close();
-  return kept + xml.slice(offset);
 }
+const columnLetters = (column) =>
+  (column > 26 ? columnLetters(Math.floor((column - 1) / 26)) : '') + String.fromCharCode(65 + ((column - 1) % 26));
 const cellGraphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 function boundedWorksheet(xml, strings, budget) {
   xml = omitPhoneticRuns(xml, 64);
@@ -93,7 +81,7 @@ function boundedWorksheet(xml, strings, budget) {
       refuse('workbook-structure');
     const attribute = (name) => tag.attributes[name]?.value;
     if (['dimension', 'mergeCell', 'col'].includes(tag.local))
-      metadataAttributes.set(xml.slice(xml.lastIndexOf('<', parser.position - 1), parser.position), {
+      metadataAttributes.set(xml.slice(parser.start, parser.position), {
         ref: attribute('ref'),
         min: attribute('min'),
         max: attribute('max'),
@@ -110,7 +98,7 @@ function boundedWorksheet(xml, strings, budget) {
       row = attribute('r') === undefined ? row + 1 : Number(attribute('r'));
       if (!Number.isInteger(row) || row < 1 || row > 1048576)
         refuse('workbook-row-coordinates');
-      rowTag = xml.slice(xml.lastIndexOf('<', parser.position - 1), parser.position).replace(/\/>$/, '>');
+      rowTag = xml.slice(parser.start, parser.position).replace(/\/>$/, '>');
       column = 0;
       cells = rows.get(row) ?? new Map();
       if (row > WORKBOOK_ROWS) refuse('workbook-too-many-rows');
@@ -128,18 +116,13 @@ function boundedWorksheet(xml, strings, budget) {
       maxColumn = Math.max(maxColumn, column);
       if (++budget.cells > 2_000_000 || maxRow * maxColumn > 8_000_000)
         refuse('workbook-too-many-cells');
-      let letters = '';
-      for (let value = column; value > 0; value = Math.floor((value - 1) / 26))
-        letters = String.fromCharCode(65 + ((value - 1) % 26)) + letters;
       const style = attribute('s');
       const type = attribute('t');
       if ((style && !/^\d{1,6}$/.test(style)) || (type && !/^[a-zA-Z]+$/.test(type)))
         refuse('workbook-cell-metadata');
       cell = {
         start: parser.position,
-        opening: xml
-          .slice(xml.lastIndexOf('<', parser.position - 1), parser.position)
-          .replace(/\/?>$/, `${ref ? '' : ` r="${letters}${row}"`}>`),
+        opening: xml.slice(parser.start, parser.position).replace(/\/?>$/, `${ref ? '' : ` r="${columnLetters(column)}${row}"`}>`),
         name: tag.name,
         prefix: tag.prefix ? `${tag.prefix}:` : '',
         selfClosing: tag.isSelfClosing,
@@ -163,7 +146,7 @@ function boundedWorksheet(xml, strings, budget) {
       return;
     }
     if (depth === 4 && tag.local === 'c' && cell) {
-      const end = cell.selfClosing ? cell.start : xml.lastIndexOf('<', parser.position - 1);
+      const end = cell.selfClosing ? cell.start : parser.start;
       const raw = cell.opening + xml.slice(cell.start, end) + `</${cell.name}>`;
       const shown = cell.shared ? (strings[Number(cell.value)] ?? '') : cell.text || cell.value;
       let limit = Math.min(4096, budget.remaining);
@@ -172,12 +155,11 @@ function boundedWorksheet(xml, strings, budget) {
       budget.remaining -= kept.length;
       if (kept.length < shown.length) {
         truncated = true;
-        const escape = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
         cells.set(
           column,
           cell.opening.replace(/\s+t\s*=\s*(?:"[^"]*"|'[^']*')/, '').replace(/>$/, ' t="inlineStr">') +
             `<${cell.prefix}is><${cell.prefix}t>` +
-            escape(kept) +
+            escapeHtml(kept) +
             `</${cell.prefix}t></${cell.prefix}is></${cell.name}>`,
         );
       } else cells.set(column, raw);
@@ -187,7 +169,7 @@ function boundedWorksheet(xml, strings, budget) {
       rowTags.set(row, rowTag);
     }
     if (depth === 2 && tag.local === 'sheetData')
-      dataEnd = emptyData ? parser.position : xml.lastIndexOf('<', parser.position - 1);
+      dataEnd = emptyData ? parser.position : parser.start;
     if (cell?.reading === tag.local) cell.reading = '';
     depth--;
   });
@@ -198,10 +180,7 @@ function boundedWorksheet(xml, strings, budget) {
     const first = coordinate(a);
     const last = coordinate(b);
     if (first.col > WORKBOOK_COLUMNS || first.line > WORKBOOK_ROWS) return '';
-    let letters = '';
-    for (let col = Math.min(WORKBOOK_COLUMNS, last.col); col > 0; col = Math.floor((col - 1) / 26))
-      letters = String.fromCharCode(65 + ((col - 1) % 26)) + letters;
-    return a + ':' + letters + Math.min(WORKBOOK_ROWS, last.line);
+    return a + ':' + columnLetters(Math.min(WORKBOOK_COLUMNS, last.col)) + Math.min(WORKBOOK_ROWS, last.line);
   };
   const metadata = (part) =>
     part.replace(
@@ -299,13 +278,8 @@ function boundWorkbook(archive) {
     if (tag.local !== 'Relationship') return;
     const type = tag.attributes.Type?.value;
     const target = tag.attributes.Target?.value ?? '';
-    const segments = target.startsWith('/') ? [] : ['xl'];
-    for (const segment of target.split('/')) {
-      if (segment === '..') segments.pop();
-      else if (segment && segment !== '.') segments.push(segment);
-    }
     const external = tag.attributes.TargetMode?.value.toLowerCase() === 'external';
-    const path = external && type?.endsWith('/worksheet') ? '' : segments.join('/');
+    const path = external && type?.endsWith('/worksheet') ? '' : insidePath(target.startsWith('/') ? target : `xl/${target}`);
     if (type?.endsWith('/worksheet')) paths.set(tag.attributes.Id?.value ?? '', path);
     else if (/\/(?:chartsheet|dialogsheet|xlMacrosheet|xlIntlMacrosheet)$/.test(type ?? ''))
       otherSheets.add(tag.attributes.Id?.value ?? '');
@@ -318,7 +292,7 @@ function boundWorkbook(archive) {
   const workbook = xmlParser();
   workbook.on('opentag', (tag) => {
     if (tag.local !== 'sheet') return;
-    const id = Object.values(tag.attributes).find((attribute) => attribute.local === 'id')?.value;
+    const id = attributeOf(tag, 'id');
     if (otherSheets.has(id ?? '')) return;
     const path = paths.get(id ?? '');
     if (!path || sheetPaths.length === 100) refuse('workbook-sheet-count');
