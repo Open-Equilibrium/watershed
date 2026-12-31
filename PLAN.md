@@ -70,7 +70,6 @@ Complete the [headless service](docs/concept/V-Spec_MetaHarness.html) independen
 - Complete registry, routing, task and attention state, triggers, event/transcript streams, artifact/log/handoff indexing and queries, configuration proposals and revert for Liquid and BYOA. In `meta`, enter a secret an agent asks for, revert a turn and schedule a task without a persistent agent.
 - With accounts, add Can use/Can edit profile sharing, direct or encrypted relay links and offline moves via sync. Until then retain Tailscale and T3 handoff between responding hosts.
 - Address cross-volume Windows uninstall and concurrent install/uninstall on one prefix. Verify Windows ACP shutdown with the service. Provide ACP registration without editing T3 settings manually.
-- Exercise a scheduled news feed updating a Liquid database Page under its Role's approval policy.
 
 **Done when** one client monitors, steers and configures two different local CLI agents through one session/event model over both API transports. Reject cross-host process ownership. Resolve shared configuration without duplicate per-agent directories and require approval and audit for sensitive changes. Exercise start, message, read, steer and stop of another harness's subagent across hosts through [orchestration](docs/concept/V-Spec_MetaHarness.html#orchestration).
 
@@ -80,7 +79,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### Liquid agent surface — early slice
 
-- **Tide (approved 2026-12-15).** A first conversation that sets up the app, a memory, a name the person can change, Ask Tide beside the Page (⌘L), in object menus and on a selection, and the icon “Phase”. Draw it anew first; whether it opens as a panel or a tab is open.
+- **Tide (approved 2026-12-15).** A memory, a name the person can change, Ask Tide beside the Page (⌘L), in object menus and on a selection, and the icon “Phase”. Draw it anew first; whether it opens as a panel or a tab is open.
 - **Harness manager (approved 2026-12-16, ADR-0360).** An agent that changes other agents' configuration, except what applies to itself or widens a capability. Security review first.
 - Clarify Diff coverage using T3 wording. Show remote stream end reasons (ADR-0327). Android follows host links.
 - Finish the [Liquid look](docs/design/mockups/liquid-look.html). Collapse review into the Page end margin. Supply old values for strikethrough and Page-wide notifications for review counts and Edited after Automation or remote edits. Allow window dragging during dialogs and overlays.
@@ -120,7 +119,6 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - **Left from selecting rows (ADR-0413).** Selecting rows in a View over several Tables and in a Calendar; dragging several rows onto a group of a Table.
 - **Large changes beside the Workspace.** One change that starts agents on 1,000 selected rows holds the Workspace for 3 to 5 s until its question and as long after the answer: the core makes the change twice, and each start reads all starts that wait; taking back a button pressed on 1,000 rows holds it for 2.7 s (50,000 rows, release build). Such changes should run beside the Workspace, so people go on working meanwhile.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
-- **Decided, to build.** [Imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) in `liq` (ADR-0426).
 - **Later.** Mail in Messages and cloud storage in the Library (names chosen for them 2026-12-16), and uploaded pictures as Page icons.
 - **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 

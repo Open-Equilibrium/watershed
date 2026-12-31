@@ -249,12 +249,10 @@ meta price ...</code></pre>
 <ul>
 <li>recurring tasks;</li>
 <li>event-driven agent starts;</li>
-<li>session follow-ups;</li>
-<li>memory-building / "dreaming" jobs;</li>
-<li>central-config research;</li>
 <li>automated metric collection;</li>
 <li>policy-gated config-improvement proposals.</li>
 </ul>
+<p>Follow-ups, memory building, configuration research, a news overview and tasks from a template have no functions of their own: an agent does each from a prompt on a schedule or in a routine, and its changes take the usual approval.</p>
 <h3 id="orchestration">Agents orchestrating agents</h3>
 <p>Accepted target (ADR-0288): agents use T3 Code's own orchestration tools, and a tool that takes an <code>environmentId</code> acts on another host through T3's peer links. Each host's T3 stays on loopback and publishes itself over Tailscale HTTPS with <code>--tailscale-serve</code> (ADR-0350); Meta-Harness links two T3 servers with T3's own peer link, sets its access level by policy, and builds no tools of its own for this.</p>
 <p><span class="pd-key pd-ws">Watershed</span><span class="pd-key pd-t3">T3 Code, unchanged</span><span class="pd-key pd-h">Harness or outside agent</span><span class="pd-key pd-sy">Host connection</span></p>
