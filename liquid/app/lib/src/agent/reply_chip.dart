@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -20,7 +20,7 @@ class const ReplyChip({
   State<ReplyChip> createState() => _ReplyChipState();
 }
 
-class _ReplyChipState() extends State<ReplyChip> with Listening {
+class _ReplyChipState() extends State<ReplyChip> with Owns {
   late var _reply = widget.state.composerDrafts.reply;
   late var _key = widget.state.composerDrafts.key;
 

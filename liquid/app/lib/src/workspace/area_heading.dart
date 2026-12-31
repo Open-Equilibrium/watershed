@@ -16,6 +16,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'start_choices.dart';
 import 'workspace_general.dart' show storeAreaName;
+import '../owns.dart';
 
 class const AreaHeading({
   super.key,
@@ -30,17 +31,19 @@ class const AreaHeading({
   State<AreaHeading> createState() => _AreaHeadingState();
 }
 
-class _AreaHeadingState() extends State<AreaHeading> {
+class _AreaHeadingState() extends State<AreaHeading> with Owns {
   static const _reach = 4.0;
   static const _height = WsMetrics.lhSmall + 2 * _reach;
   static const _foldWidth = 24.0;
 
-  final _heading = FocusNode(debugLabel: 'Area heading');
-  late final _field = FocusNode(
-    debugLabel: 'Area name',
-    onKeyEvent: (_, event) => _fieldKey(event),
-  )..addListener(_fieldLeft);
-  final _name = TextEditingController();
+  late final _heading = own(FocusNode(debugLabel: 'Area heading'));
+  late final _field = own(
+    FocusNode(
+      debugLabel: 'Area name',
+      onKeyEvent: (_, event) => _fieldKey(event),
+    )..addListener(_fieldLeft),
+  );
+  late final _name = own(TextEditingController());
   String? _naming;
   var _editing = false;
   var _hovered = false;
@@ -51,14 +54,6 @@ class _AreaHeadingState() extends State<AreaHeading> {
   void didUpdateWidget(AreaHeading old) {
     super.didUpdateWidget(old);
     if (old.area.name != widget.area.name) _naming = null;
-  }
-
-  @override
-  void dispose() {
-    _heading.dispose();
-    _field.dispose();
-    _name.dispose();
-    super.dispose();
   }
 
   String get _shown => _naming ?? widget.area.name;

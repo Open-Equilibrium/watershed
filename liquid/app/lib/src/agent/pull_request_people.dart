@@ -18,9 +18,7 @@ const _reviewerWords = (
   disabled: 'Asking someone to review needs write access on this repository',
   search: 'Search people with access',
   empty: 'Nobody else has access to this repository.',
-  noMatch: 'Nobody with access matches that.',
   unread: 'The people with access could not be read.',
-  checked: 'Already asked',
   truncated:
       'This repository has more people with access than are listed here. Ask '
       'for the rest on the host.',
@@ -42,9 +40,7 @@ const _labelWords = (
   disabled: 'Changing labels needs triage access on this repository',
   search: 'Search labels',
   empty: 'This repository has no labels.',
-  noMatch: 'No label matches that.',
   unread: 'The labels could not be read.',
-  checked: 'Applied',
   truncated:
       'This repository has more labels than are listed here. Apply the rest '
       'on the host.',

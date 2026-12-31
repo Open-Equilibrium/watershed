@@ -1,20 +1,5 @@
 part of 'table_block.dart';
 
-double _width(FieldKind kind) => switch (kind) {
-  .text => 180,
-  .number => 104,
-  .select => 128,
-  .date => 120,
-  .checkbox => 72,
-  .file => 180,
-  .formula => 120,
-  .button => 120,
-  .link => 180,
-  .agent => 240,
-  .id => 104,
-  .createdBy || .createdTime || .editedBy || .editedTime => 152,
-};
-
 class const _NewRow({required final VoidCallback onTap})
     extends StatelessWidget {
   @override
@@ -338,7 +323,7 @@ extension _TableBlockGrid on _TableBlockState {
       for (final field in fields)
         field.kind == .date && _rows.timed.contains(field.id)
             ? 232.0
-            : _width(field.kind),
+            : field.kind.rules.width,
       _addWidth,
     ];
     widths[titleAt] = 0;
@@ -355,29 +340,6 @@ extension _TableBlockGrid on _TableBlockState {
     final count = _rows.count ?? 0;
     final lines = _rows.lines;
     final grouped = _grouping;
-    Widget content(
-      BridgeField field,
-      BridgeCell? cell,
-      List<PendingUpload> uploading,
-      Map<String, BridgeOption> options, [
-      BridgeRow? row,
-    ]) => CellView(
-      row: row,
-      cell: cell,
-      kind: field.kind,
-      options: options,
-      numbers: numbers,
-      days: days,
-      uploading: uploading,
-      format: field.format,
-      address: field.address,
-      onLink: switch (field.link) {
-        final table? => (row) => unawaited(_state.openRow(table, row)),
-        null => null,
-      },
-      moved: movedLinks(_state, field),
-    );
-
     Widget line({
       required double height,
       required Color? color,
@@ -797,7 +759,6 @@ extension _TableBlockGrid on _TableBlockState {
                                     'field “${titled(column.name)}”',
                               );
                             }
-                            final block = row?.table ?? _block;
                             if (_fill.covers(rowIndex, index)) {
                               return _filledCell(column, rowIndex, index);
                             }
@@ -819,76 +780,22 @@ extension _TableBlockGrid on _TableBlockState {
                                 );
                               }
                             }
-                            if (field.kind == .button && row != null) {
-                              return Align(
-                                alignment: .centerLeft,
-                                child: RowButton(
-                                  state: _state,
-                                  table: block,
-                                  row: row,
-                                  field: field,
-                                ),
-                              );
-                            }
-                            if (field.kind == .agent && row != null) {
-                              return Align(
-                                alignment: .centerLeft,
-                                child: reviewedCell(
-                                  context,
-                                  block,
-                                  row.id,
-                                  field.id,
-                                  AgentCell(
-                                    state: _state,
-                                    table: block,
-                                    row: row.id,
-                                    title: rowTitle(row, data.of(row).database),
-                                    worker: workerOn(row),
-                                    fields: data.of(row).database.fields,
-                                    onRemove: () => unawaited(
-                                      data
-                                          .of(row)
-                                          .setCell(
-                                            row.id,
-                                            field.id,
-                                            emptyValue,
-                                          ),
-                                    ),
-                                  ),
-                                  kind: field.kind,
-                                  value: cellOf(row, field.id),
-                                ),
-                              );
-                            }
                             final shown = Align(
-                              alignment: switch (column.kind) {
-                                .number || .formula => .centerRight,
-                                .checkbox => .center,
-                                _ => .centerLeft,
-                              },
+                              alignment: column.kind.rules.side,
                               child: row == null
-                                  ? content(field, null, const [], const {})
-                                  : reviewedCell(
+                                  ? field.kind == .checkbox
+                                        ? const CellCheckbox(checked: false)
+                                        : const SizedBox.shrink()
+                                  : cellFace(
                                       context,
-                                      block,
-                                      row.id,
-                                      field.id,
-                                      AiValue(
-                                        state: _state,
-                                        mark: markOn(row, field.id),
-                                        child: content(
-                                          field,
-                                          cellOf(row, field.id),
-                                          _cells.uploadsOf(
-                                            rowKey(row),
-                                            field.id,
-                                          ),
-                                          data.optionsIn(row, column),
-                                          row,
-                                        ),
-                                      ),
-                                      kind: field.kind,
+                                      data: data.of(row),
+                                      row: row,
+                                      field: field,
                                       value: cellOf(row, field.id),
+                                      uploading: _cells.uploadsOf(
+                                        rowKey(row),
+                                        field.id,
+                                      ),
                                     ),
                             );
                             if (index != titleAt || row == null) return shown;

@@ -2,14 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../after_build.dart';
 import '../agent/secret_box.dart';
+import '../confirm.dart';
 import '../controls.dart';
-import '../owned_subtree.dart';
-import '../rust/third_party/meta_harness_core.dart';
+import '../dialog_form.dart';
 import '../text.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
+import '../rust/third_party/meta_harness_core.dart';
+import '../setting_text.dart';
 
 class const LimitSourcesSection({super.key, required super.host})
     extends HostPane {
@@ -18,64 +19,109 @@ class const LimitSourcesSection({super.key, required super.host})
 }
 
 class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
-  List<SavedLimitSource>? _sources;
-  String? _problem;
-  var _reads = 0;
-
-  @override
-  Future<void> read() async {
-    final reading = ++_reads;
-    try {
-      final sources = await widget.host.limitSources();
-      if (!mounted || reading != _reads) return;
-      setState(() {
-        _sources = sources;
-        _problem = null;
-      });
-    } on Object catch (error) {
-      if (!mounted || reading != _reads) return;
-      setState(() => _problem = 'Could not read the usage providers: $error');
-    }
-  }
+  late final _sources = hold(
+    'usage providers',
+    () => widget.host.limitSources(),
+  );
 
   Future<void> _add(LimitSourceKind kind) async {
-    final added = await showOwnedDialog<bool>(
-      context: context,
-      builder: (_) => AddLimitSourceDialog(
-        kind: kind,
-        add: ({required label, required url, required key}) => queue(
-          (host) =>
-              host.addLimitSource(kind: kind, label: label, url: url, key: key),
-        ),
+    final http = kind == .http;
+    final (url, key, label) = (SecretInput(), SecretInput(), SecretInput());
+    final added = await askForm(
+      context,
+      FormDialog<bool>(
+        title: http ? 'Add an HTTP quota source' : 'Add a CLIProxyAPI hub',
+        action: http ? 'Add source' : 'Add hub',
+        doing: 'Adding…',
+        wait: 'Wait until it is added',
+        fields: [url, key, label],
+        missing: () => url.empty
+            ? 'Enter the address first'
+            : !http && key.empty
+            ? 'Enter the management key first'
+            : null,
+        send: () async {
+          await queue(
+            (host) => host.addLimitSource(
+              kind: kind,
+              label: label.empty ? null : label.controller.text.trim(),
+              url: url.controller.text.trim(),
+              key: key.controller.text.trim(),
+            ),
+          );
+          return true;
+        },
+        failed: (error) => 'Not added. ${messageOf(error)}',
+        children: (context, form) => [
+          Text(
+            http
+                ? 'The agent host reads quotas from this address.'
+                : 'Shows the quota of every Codex, Claude and Grok account '
+                      'the hub pools, next to the providers of this agent '
+                      'host. The key stays on the host.',
+            style: DangerDialog.text(context),
+          ),
+          for (final (input, name, hint, secret) in [
+            (
+              url,
+              http ? 'Endpoint URL' : 'Hub URL',
+              http
+                  ? 'https://quota.example.com/v1'
+                  : 'https://hub.example.ts.net:8318',
+              false,
+            ),
+            (
+              key,
+              http ? 'Bearer token (optional)' : 'Management key',
+              null,
+              true,
+            ),
+            (
+              label,
+              'Label (optional)',
+              'Defaults to the host name of the address',
+              false,
+            ),
+          ])
+            Column(
+              crossAxisAlignment: .stretch,
+              spacing: WsMetrics.space2,
+              children: [
+                ExcludeSemantics(
+                  child: Text(name, style: DangerDialog.text(context)),
+                ),
+                SecretBox(
+                  input,
+                  label: name,
+                  hint: hint,
+                  secret: secret,
+                  autofocus: input == url,
+                  onSubmitted: (_) => form.submit(),
+                ),
+              ],
+            ),
+        ],
       ),
     );
-    if (added == true && mounted) await read();
+    if (added == true && mounted) await _sources.read();
   }
 
   Future<void> _remove(SavedLimitSource source) async {
     final name = _name(source);
-    final confirmed = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Remove $name?',
-        action: 'Remove',
-        irreversible: true,
-        children: [
-          Text(
-            'The saved connection and its credentials are removed from this '
-            'agent host.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      cancelFirst: true,
+      title: 'Remove $name?',
+      action: 'Remove',
+      text:
+          'The saved connection and its credentials are removed from this '
+          'agent host.',
     );
-    if (confirmed != true || !mounted) return;
-    try {
-      await queue((host) => host.removeLimitSource(source.id));
-      if (mounted) await read();
-    } on Object catch (error) {
-      if (mounted) setState(() => _problem = 'Could not remove $name: $error');
-    }
+    if (!confirmed || !mounted) return;
+    await _sources.act(
+      'Could not remove $name',
+      () => queue((host) => host.removeLimitSource(source.id)),
+    );
   }
 
   static String _name(SavedLimitSource source) => source.label ?? source.url;
@@ -111,7 +157,7 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
           ],
         ),
       ),
-      for (final source in _sources ?? const <SavedLimitSource>[])
+      for (final source in _sources.value ?? const <SavedLimitSource>[])
         SettingRow(
           key: ValueKey(source.id),
           title: _name(source),
@@ -122,141 +168,8 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
             onPressed: () => unawaited(_remove(source)),
           ),
         ),
-      if (_problem case final problem?) WarningNotice(problem, danger: true),
-    ],
-  );
-}
-
-class const AddLimitSourceDialog({
-  super.key,
-  required final LimitSourceKind kind,
-  required final Future<void> Function({
-    required String? label,
-    required String url,
-    required String key,
-  })
-  add,
-}) extends StatefulWidget {
-  @override
-  State<AddLimitSourceDialog> createState() => _AddLimitSourceDialogState();
-}
-
-class _AddLimitSourceDialogState() extends State<AddLimitSourceDialog> {
-  final _url = SecretInput();
-  final _key = SecretInput();
-  final _label = SecretInput();
-  String? _problem;
-  var _adding = false;
-
-  bool get _http => widget.kind == .http;
-
-  @override
-  void initState() {
-    super.initState();
-    afterBuild(_url.focus.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    for (final input in [_url, _key, _label]) {
-      input.dispose();
-    }
-    super.dispose();
-  }
-
-  String? get _missing => _url.empty
-      ? 'Enter the address first'
-      : !_http && _key.empty
-      ? 'Enter the management key first'
-      : null;
-
-  Future<void> _add() async {
-    if (_adding || _missing != null) return;
-    setState(() {
-      _adding = true;
-      _problem = null;
-    });
-    final label = _label.controller.text.trim();
-    try {
-      await widget.add(
-        label: label.isEmpty ? null : label,
-        url: _url.controller.text.trim(),
-        key: _key.controller.text.trim(),
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _adding = false;
-        _problem = 'Not added. ${messageOf(error)}';
-      });
-    }
-  }
-
-  Widget _field(
-    String label,
-    SecretInput input, {
-    String? hint,
-    bool secret = false,
-  }) => Column(
-    crossAxisAlignment: .stretch,
-    spacing: WsMetrics.space2,
-    children: [
-      ExcludeSemantics(child: Text(label, style: DangerDialog.text(context))),
-      SecretBox(
-        input,
-        label: label,
-        hint: hint,
-        secret: secret,
-        onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => unawaited(_add()),
-      ),
-    ],
-  );
-
-  @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: _http ? 'Add an HTTP quota source' : 'Add a CLIProxyAPI hub',
-    dismissible: !_adding,
-    dismissReason: 'Wait until it is added',
-    actions: [
-      PrimaryButton(
-        label: _adding
-            ? 'Adding…'
-            : _http
-            ? 'Add source'
-            : 'Add hub',
-        onPressed: _adding || _missing != null ? null : () => unawaited(_add()),
-        disabledReason: _missing ?? 'Wait until it is added',
-      ),
-    ],
-    children: [
-      Text(
-        _http
-            ? 'The agent host reads quotas from this address.'
-            : 'Shows the quota of every Codex, Claude and Grok account the hub '
-                  'pools, next to the providers of this agent host. The key '
-                  'stays on the host.',
-        style: DangerDialog.text(context),
-      ),
-      _field(
-        _http ? 'Endpoint URL' : 'Hub URL',
-        _url,
-        hint: _http
-            ? 'https://quota.example.com/v1'
-            : 'https://hub.example.ts.net:8318',
-      ),
-      _field(
-        _http ? 'Bearer token (optional)' : 'Management key',
-        _key,
-        secret: true,
-      ),
-      _field(
-        'Label (optional)',
-        _label,
-        hint: 'Defaults to the host name of the address',
-      ),
-      if (_problem case final problem?) WarningNotice(problem, danger: true),
+      if (_sources.problem case final problem?)
+        WarningNotice(problem, danger: true),
     ],
   );
 }

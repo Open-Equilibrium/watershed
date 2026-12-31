@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
 import '../text.dart';
@@ -17,23 +17,15 @@ class const SessionTitle({
   State<SessionTitle> createState() => _SessionTitleState();
 }
 
-class _SessionTitleState()
-    extends State<SessionTitle>
-    with Listening<SessionTitle> {
+class _SessionTitleState() extends State<SessionTitle> with Owns {
   late final _thread = widget.state.thread;
-  final _field = TextEditingController();
+  late final _field = own(TextEditingController());
   var _renaming = false;
 
   @override
   void initState() {
     super.initState();
     listen(_thread.renaming, _renameRequested);
-  }
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
   }
 
   void _renameRequested() {

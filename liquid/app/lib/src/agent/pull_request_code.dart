@@ -19,7 +19,7 @@ import '../session/backend.dart';
 import '../session/review_drafts.dart';
 import '../session/session_state.dart';
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -93,16 +93,16 @@ class const PullRequestCode({
 
 class _PullRequestCodeState()
     extends State<PullRequestCode>
-    with Listening, DiffFiles {
+    with Owns, DiffFiles {
   final _shownResolved = <String>{};
   final _viewed = <String, String>{};
   @override
   late List<BridgeFileChange> changes;
   late Map<String, DiffLines> _lines;
   String? _lastTicked;
-  final _draftText = TextEditingController();
+  late final _draftText = own(TextEditingController());
   final _ticked = <String, DateTime?>{};
-  final _commitsShown = ValueNotifier(_commitPage);
+  late final _commitsShown = own(ValueNotifier(_commitPage));
   bool? _whitespaceChoice;
   bool? _wrapChoice;
   late bool _readHidden = _hideWhitespace;
@@ -195,13 +195,6 @@ class _PullRequestCodeState()
   }
 
   late final _drafts = widget.state.reviewDrafts;
-
-  @override
-  void dispose() {
-    _commitsShown.dispose();
-    _draftText.dispose();
-    super.dispose();
-  }
 
   @override
   DiffSettingsController get diffSettings => widget.settings;

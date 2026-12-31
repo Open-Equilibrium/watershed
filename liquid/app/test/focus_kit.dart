@@ -287,3 +287,23 @@ Future<void> typeAtLine(
   await tester.pumpAndSettle();
   expect(field.lines.shown(line), startsWith(typed));
 }
+
+Future<void> confirmComposed(
+  WidgetTester tester,
+  Finder field,
+  String text,
+) async {
+  textIn(tester, field).focus.requestFocus();
+  await tester.pump();
+  final typed = TextEditingValue(
+    text: text,
+    selection: .collapsed(offset: text.length),
+    composing: TextRange(start: 0, end: text.length),
+  );
+  tester.testTextInput.updateEditingValue(typed);
+  await tester.pumpAndSettle();
+  await key(tester, .enter);
+  expect(textIn(tester, field).controller.text, text);
+  tester.testTextInput.updateEditingValue(typed.copyWith(composing: .empty));
+  await tester.pumpAndSettle();
+}

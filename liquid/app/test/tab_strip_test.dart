@@ -239,7 +239,12 @@ void main() {
     await key(tester, .arrowDown);
     await key(tester, .f2);
     expect(
-      tester.widget<TextField>(keyed('rename name')).controller!.text,
+      tester
+          .widget<TextField>(
+            inside(find.byType(Dialog), find.byType(TextField)),
+          )
+          .controller!
+          .text,
       'Ideas',
     );
   });

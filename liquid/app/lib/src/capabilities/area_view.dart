@@ -19,6 +19,7 @@ import 'cli_page.dart';
 import 'how_used.dart';
 import 'set_page.dart';
 import 'sets_popover.dart';
+import '../owns.dart';
 
 const _propertyName = 88.0;
 const _settle = Duration(milliseconds: 600);
@@ -142,8 +143,8 @@ TextStyle _propertyStyle(WsPalette ws) => TextStyle(
   color: ws.textMuted,
 );
 
-class _DescriptionState() extends State<_Description> {
-  late final _text = TextEditingController(text: widget.skill.description);
+class _DescriptionState() extends State<_Description> with Owns {
+  late final _text = own(TextEditingController(text: widget.skill.description));
   late String _saved = widget.skill.description;
   Timer? _timer;
 
@@ -163,7 +164,6 @@ class _DescriptionState() extends State<_Description> {
   @override
   void dispose() {
     _save();
-    _text.dispose();
     super.dispose();
   }
 
@@ -280,8 +280,8 @@ class const _PlainCode({
   State<_PlainCode> createState() => _PlainCodeState();
 }
 
-class _PlainCodeState() extends State<_PlainCode> {
-  final _focus = FocusNode(debugLabel: 'Capability code');
+class _PlainCodeState() extends State<_PlainCode> with Owns {
+  late final _focus = own(FocusNode(debugLabel: 'Capability code'));
   TextEditingController? _text;
   String _saved = '';
   Timer? _timer;
@@ -300,7 +300,7 @@ class _PlainCodeState() extends State<_PlainCode> {
       if (!mounted) return;
       setState(() {
         _saved = text;
-        _text = TextEditingController(text: text);
+        _text = own(TextEditingController(text: text));
       });
     } on Object catch (error) {
       widget.caps.workspace.report('Liquid could not read this file: $error');
@@ -337,8 +337,6 @@ class _PlainCodeState() extends State<_PlainCode> {
   @override
   void dispose() {
     _save();
-    _text?.dispose();
-    _focus.dispose();
     super.dispose();
   }
 

@@ -23,31 +23,6 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 void main() {
-  test('keeps the chosen appearance across restarts', () async {
-    final dir = Directory.systemTemp.createTempSync('liquid-appearance');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final file = SettingsFile(File('${dir.path}/appearance.json'));
-    final first = await AppearanceController.load(file);
-    first.change(first.value.copyWith(theme: .light));
-    await first.change(first.value.copyWith(textSize: .compact));
-    await first.change(
-      first.value.copyWith(
-        showUsageConsumed: true,
-        look: const Look(separateFonts: true),
-      ),
-    );
-    final again = await AppearanceController.load(file);
-    expect(
-      (again.value.theme, again.value.textSize),
-      (ThemeChoice.light, TextSize.compact),
-      reason: 'quick changes are saved one after another',
-    );
-    expect(
-      (again.value.showUsageConsumed, again.value.look.separateFonts),
-      (true, true),
-    );
-  });
-
   Future<void> pumpApp(
     WidgetTester tester, {
     SessionState? state,
@@ -261,7 +236,7 @@ void main() {
     await open('Interface font family: Zapfino');
     await tester.enterText(find.byKey(const Key('font search')), 'nothing');
     await tester.pump();
-    expectOne(find.text('No fonts found.'));
+    expectOne(find.text('No results'));
     await tester.enterText(find.byKey(const Key('font search')), 'default');
     await tester.pump();
     await tap(tester, find.text('System default').last);

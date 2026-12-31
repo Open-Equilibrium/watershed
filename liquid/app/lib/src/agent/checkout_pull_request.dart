@@ -10,8 +10,10 @@ import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../waits.dart';
 import 'failures.dart';
 import 'pull_request_lookup.dart';
+import '../owns.dart';
 
 const stopFirstNotice = 'Stop the current turn to switch worktrees.';
 
@@ -80,23 +82,20 @@ class const _CheckoutPullRequest({
   State<_CheckoutPullRequest> createState() => _CheckoutPullRequestState();
 }
 
-class _CheckoutPullRequestState() extends State<_CheckoutPullRequest> {
-  late final _lookup = PullRequestLookup(
-    widget.git,
-    singular: terminologyFor(widget.status).singular,
-    reference: widget.reference,
+class _CheckoutPullRequestState()
+    extends State<_CheckoutPullRequest>
+    with Waits<_CheckoutPullRequest>, Owns {
+  late final _lookup = own(
+    PullRequestLookup(
+      widget.git,
+      singular: terminologyFor(widget.status).singular,
+      reference: widget.reference,
+    ),
   );
 
-  String? _preparing;
-  String? _prepareError;
+  var _worktree = false;
 
-  @override
-  void dispose() {
-    _lookup.dispose();
-    super.dispose();
-  }
-
-  bool get _ready => _lookup.found != null && _preparing == null;
+  bool get _ready => _lookup.found != null && !waiting;
 
   Future<void> _checkOut({required bool worktree}) async {
     final reference = _lookup.reference;
@@ -107,26 +106,21 @@ class _CheckoutPullRequestState() extends State<_CheckoutPullRequest> {
       return;
     }
     final singular = terminologyFor(widget.status).singular;
-    setState(() {
-      _preparing = worktree ? 'worktree' : 'local';
-      _prepareError = null;
-    });
-    try {
-      final checked = await widget.git.checkOutPullRequest(
-        reference,
-        worktree: worktree,
-      );
-      if (mounted) Navigator.of(context).pop();
-      startSession(state, widget.start);
-      state.draftFor(state.thread, checked);
-    } on Object catch (error) {
-      final failure = 'Failed to prepare $singular thread';
-      if (!mounted) return state.failed(failure, error);
-      setState(() {
-        _preparing = null;
-        _prepareError = '$failure. $error';
-      });
-    }
+    final failure = 'Failed to prepare $singular thread';
+    _worktree = worktree;
+    await waitFor(
+      () async {
+        final checked = await widget.git.checkOutPullRequest(
+          reference,
+          worktree: worktree,
+        );
+        if (mounted) Navigator.of(context).pop();
+        startSession(state, widget.start);
+        state.draftFor(state.thread, checked);
+      },
+      failed: (error) => '$failure. $error',
+      unseen: (error) => state.failed(failure, error),
+    );
   }
 
   @override
@@ -144,23 +138,23 @@ class _CheckoutPullRequestState() extends State<_CheckoutPullRequest> {
         : _lookup.reference == null
         ? 'Use a ${terms.singular} URL, checkout command, 123, or #123.'
         : null;
-    final notReady = _preparing != null
+    final notReady = waiting
         ? 'Wait for the checkout to finish'
         : _lookup.resolving
         ? 'Wait until the ${terms.singular} is found'
         : 'Resolve a ${terms.singular} first';
     return ActionDialog(
       title: 'Checkout ${terms.singular}',
-      dismissible: _preparing == null,
+      dismissible: !waiting,
       dismissReason: 'Wait for the checkout to finish',
       actions: [
         PrimaryButton(
-          label: _preparing == 'worktree' ? 'Preparing worktree…' : 'Worktree',
+          label: waiting && _worktree ? 'Preparing worktree…' : 'Worktree',
           onPressed: _ready ? () => unawaited(_checkOut(worktree: true)) : null,
           disabledReason: notReady,
         ),
         SecondaryButton(
-          label: _preparing == 'local' ? 'Preparing local…' : 'Local',
+          label: waiting && !_worktree ? 'Preparing local…' : 'Local',
           onPressed: _ready
               ? () => unawaited(_checkOut(worktree: false))
               : null,
@@ -180,11 +174,11 @@ class _CheckoutPullRequestState() extends State<_CheckoutPullRequest> {
         PullRequestLookupField(
           lookup: _lookup,
           hint: '${terms.short} URL, checkout command, or #42',
-          enabled: _preparing == null,
+          enabled: !waiting,
           onSubmitted: () {
             if (_ready) unawaited(_checkOut(worktree: true));
           },
-          error: validation ?? _prepareError,
+          error: validation ?? problem,
         ),
       ],
     );

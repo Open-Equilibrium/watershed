@@ -22,6 +22,7 @@ import 'app_locale.dart';
 import 'theme/theme.dart';
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
+import 'owns.dart';
 
 class const LiquidApp({
   super.key,
@@ -43,14 +44,8 @@ class const LiquidApp({
   State<LiquidApp> createState() => _LiquidAppState();
 }
 
-class _LiquidAppState() extends State<LiquidApp> {
-  final _settings = ValueNotifier<SettingsSection?>(null);
-
-  @override
-  void dispose() {
-    _settings.dispose();
-    super.dispose();
-  }
+class _LiquidAppState() extends State<LiquidApp> with Owns {
+  late final _settings = own(ValueNotifier<SettingsSection?>(null));
 
   @override
   Widget build(BuildContext context) {

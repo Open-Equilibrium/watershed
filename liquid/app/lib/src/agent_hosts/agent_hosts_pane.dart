@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../agent/session_menus.dart';
+import '../confirm.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../menu.dart';
@@ -13,9 +14,9 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
 import 'add_agent_host_dialog.dart';
 import 'agent_hosts.dart';
+import '../owns.dart';
 
 typedef _Check = ({BridgeReach? reach, String? error});
 typedef _VersionCheck = ({String? environment, bool on});
@@ -209,10 +210,7 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
   ];
 
   Future<void> _add() async {
-    final added = await showDialog<SavedAgentHost>(
-      context: context,
-      builder: (_) => AddAgentHostDialog(hosts: widget.hosts),
-    );
+    final added = await askAgentHost(context, widget.hosts);
     if (added == null || !mounted) return;
     widget.saveOutcome(null);
     setState(() => _checks.remove(added.address));
@@ -234,9 +232,9 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
   Future<void> _remove(SavedAgentHost host) async {
     final confirmed = await confirmDanger(
       context,
+      cancelFirst: true,
       title: 'Remove ${host.name} from this device?',
       action: 'Remove host',
-      irreversible: true,
       text:
           'This forgets its address and device token here. ${host.name} keeps this device paired as ${host.client}, until meta host revoke ${host.client} runs there.',
     );
@@ -571,14 +569,8 @@ class const _FollowsButton({
   State<_FollowsButton> createState() => _FollowsButtonState();
 }
 
-class _FollowsButtonState() extends State<_FollowsButton> {
-  final _focus = FocusNode(debugLabel: 'Follows');
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
+class _FollowsButtonState() extends State<_FollowsButton> with Owns {
+  late final _focus = own(FocusNode(debugLabel: 'Follows'));
 
   void _choose(BridgeFollows to) {
     _focus.requestFocus();

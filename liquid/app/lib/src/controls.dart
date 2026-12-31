@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
-import 'after_build.dart';
 import 'app_locale.dart';
 import 'editing/line_field.dart' show inTextField;
 import 'shortcuts/keymap.dart';
@@ -15,6 +14,7 @@ import 'theme/glass.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
+import 'owns.dart';
 
 const double readingWidth = WsMetrics.widthReading;
 
@@ -180,6 +180,7 @@ abstract class const _Button({
   final String? disabledReason,
   final double height = WsMetrics.sizeButton,
   final bool focusable = false,
+  final bool autofocus = false,
 }) extends StatelessWidget {
   this
     : assert(
@@ -208,8 +209,12 @@ abstract class const _Button({
       child: _Pressable(
         onTap: onPressed,
         focusNode: focusNode,
+        autofocus: autofocus,
         canRequestFocus:
-            focusable || focusNode != null || FocusableButtons.around(context),
+            focusable ||
+            focusNode != null ||
+            ActionDialog.startsOnCancel(context) ||
+            FocusableButtons.around(context),
         shape: const StadiumBorder(),
         fill: fill == null || enabled ? fill : ws.hoverCard,
         child: Container(
@@ -253,6 +258,7 @@ class const _Pressable({
   final Color? fill,
   final FocusNode? focusNode,
   final bool canRequestFocus = true,
+  final bool autofocus = false,
 }) extends StatefulWidget {
   @override
   State<_Pressable> createState() => _PressableState();
@@ -271,6 +277,7 @@ class _PressableState() extends State<_Pressable> {
       child: InkWell(
         onTap: widget.onTap,
         focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
         canRequestFocus: widget.canRequestFocus,
         customBorder: widget.shape,
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -568,6 +575,7 @@ class const PrimaryButton({
   super.semanticsLabel,
   super.disabledReason,
   super.focusable,
+  super.autofocus,
 }) extends _Button {
   @override
   FontWeight get _weight => WsMetrics.fwSemibold;
@@ -597,8 +605,7 @@ class const DangerDialog({
   required final String title,
   required final List<Widget> children,
   final String? action,
-  final bool irreversible = false,
-  final VoidCallback? onConfirm,
+  final bool cancelFirst = false,
 }) extends StatelessWidget {
   static TextStyle text(BuildContext context) => TextStyle(
     color: context.ws.textMuted,
@@ -610,15 +617,12 @@ class const DangerDialog({
   Widget build(BuildContext context) => ActionDialog(
     title: title,
     cancelled: false,
-    irreversible: irreversible,
+    cancelFirst: cancelFirst,
     actions: [
       if (action case final label?)
         DangerButton(
           label: label,
-          onPressed: () {
-            onConfirm?.call();
-            Navigator.of(context).pop(true);
-          },
+          onPressed: () => Navigator.of(context).pop(true),
         ),
     ],
     children: children,
@@ -634,13 +638,16 @@ class const ActionDialog({
   final String? dismiss,
   final bool dismissible = true,
   final String? dismissReason,
-  final FocusNode? dismissFocus,
-  final bool irreversible = false,
+  final bool cancelFirst = false,
   final bool primaryDismiss = false,
   final double width = 520,
 }) extends StatelessWidget {
+  static bool startsOnCancel(BuildContext context) =>
+      context.findAncestorWidgetOfExactType<ActionDialog>()?.cancelFirst ??
+      false;
+
   VoidCallback? get _main => switch (actions.firstOrNull) {
-    _ when irreversible || dismissFocus != null => null,
+    _ when cancelFirst => null,
     PrimaryButton(:final onPressed) ||
     DangerButton(:final onPressed) => onPressed,
     _ => null,
@@ -664,38 +671,6 @@ class const ActionDialog({
     return .handled;
   }
 
-  Widget _buttons(BuildContext context, FocusNode? focus) => OverflowBar(
-    alignment: .end,
-    spacing: WsMetrics.space3,
-    overflowSpacing: WsMetrics.space3,
-    overflowDirection: .up,
-    children: [
-      if (primaryDismiss && dismissible)
-        PrimaryButton(
-          label: dismiss ?? 'Cancel',
-          focusNode: focus,
-          focusable: true,
-          onPressed: () => Navigator.of(context).pop(cancelled),
-        )
-      else
-        SecondaryButton(
-          label: dismiss ?? (actions.isEmpty ? 'Close' : 'Cancel'),
-          shortcut: 'esc',
-          onPressed: dismissible
-              ? () => Navigator.of(context).pop(cancelled)
-              : null,
-          disabledReason: dismissReason,
-          focusNode: focus,
-        ),
-      for (final action in actions.reversed)
-        ShortcutReveal.shown(context) &&
-                _main != null &&
-                identical(action, actions.first)
-            ? BadgedAction(hint: '⏎', child: action)
-            : action,
-    ],
-  );
-
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
@@ -705,8 +680,8 @@ class const ActionDialog({
     },
     child: PopScope(
       canPop: dismissible,
-      child: Focus(
-        autofocus: !irreversible && dismissFocus == null,
+      child: FocusScope(
+        autofocus: !cancelFirst,
         onKeyEvent: (_, event) => _enter(event),
         child: Dialog(
           backgroundColor: Colors.transparent,
@@ -738,10 +713,38 @@ class const ActionDialog({
                       ),
                     ),
                   ),
-                  if (irreversible)
-                    _CancelFirst(this)
-                  else
-                    _buttons(context, dismissFocus),
+                  OverflowBar(
+                    alignment: .end,
+                    spacing: WsMetrics.space3,
+                    overflowSpacing: WsMetrics.space3,
+                    overflowDirection: .up,
+                    children: [
+                      if (primaryDismiss && dismissible)
+                        PrimaryButton(
+                          label: dismiss ?? 'Cancel',
+                          autofocus: cancelFirst,
+                          focusable: true,
+                          onPressed: () => Navigator.of(context).pop(cancelled),
+                        )
+                      else
+                        SecondaryButton(
+                          label:
+                              dismiss ?? (actions.isEmpty ? 'Close' : 'Cancel'),
+                          shortcut: 'esc',
+                          onPressed: dismissible
+                              ? () => Navigator.of(context).pop(cancelled)
+                              : null,
+                          disabledReason: dismissReason,
+                          autofocus: cancelFirst,
+                        ),
+                      for (final action in actions.reversed)
+                        ShortcutReveal.shown(context) &&
+                                _main != null &&
+                                identical(action, actions.first)
+                            ? BadgedAction(hint: '⏎', child: action)
+                            : action,
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -750,20 +753,6 @@ class const ActionDialog({
       ),
     ),
   );
-}
-
-class const _CancelFirst(final ActionDialog dialog) extends StatefulWidget {
-  @override
-  State<_CancelFirst> createState() => _CancelFirstState();
-}
-
-class _CancelFirstState() extends State<_CancelFirst> with FocusOnOpen {
-  @override
-  final initialFocus = FocusNode(debugLabel: 'Cancel deletion');
-
-  @override
-  Widget build(BuildContext context) =>
-      FocusableButtons(child: widget.dialog._buttons(context, initialFocus));
 }
 
 class const LargeDialog({
@@ -961,6 +950,7 @@ class const SecondaryButton({
   super.semanticsLabel,
   super.disabledReason,
   super.focusable,
+  super.autofocus,
   final Color? background,
   super.height,
 }) extends _Button {
@@ -1090,10 +1080,11 @@ class const _Spin({required final Widget child}) extends StatefulWidget {
   State<_Spin> createState() => _SpinState();
 }
 
-class _SpinState() extends State<_Spin> with SingleTickerProviderStateMixin {
-  late final _turns = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 1),
+class _SpinState()
+    extends State<_Spin>
+    with SingleTickerProviderStateMixin, Owns {
+  late final _turns = own(
+    AnimationController(vsync: this, duration: const Duration(seconds: 1)),
   );
 
   @override
@@ -1104,12 +1095,6 @@ class _SpinState() extends State<_Spin> with SingleTickerProviderStateMixin {
     } else {
       _turns.repeat();
     }
-  }
-
-  @override
-  void dispose() {
-    _turns.dispose();
-    super.dispose();
   }
 
   @override

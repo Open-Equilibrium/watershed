@@ -18,8 +18,8 @@ BridgeHostSettings patchedHostSettings({
   patch: patch,
 );
 
-List<BridgeSnoozePreset> snoozeDefaults() =>
-    RustLib.instance.api.crateApiHostSettingsSnoozeDefaults();
+BridgeHostSettings defaultHostSettings() =>
+    RustLib.instance.api.crateApiHostSettingsDefaultHostSettings();
 
 class BridgeHostSettings {
   final bool settleOnMerge;

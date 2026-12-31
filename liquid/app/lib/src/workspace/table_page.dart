@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../rust/api/database.dart';
+import '../owns.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'confirm_danger.dart';
 import 'follow.dart';
 import 'import_files.dart';
 import 'lookup.dart';
@@ -39,7 +40,9 @@ class const TablePage({
 
 typedef _Shown = ({String area, String page, String pageTitle, String title});
 
-class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
+class _TablePageState()
+    extends State<TablePage>
+    with Owns, NamedState<TablePage> {
   late var _views = PageViews(widget.state, '');
   BridgeView? _opened;
   StreamSubscription<BridgeChange>? _parent;
@@ -58,11 +61,10 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
     mutation(.renameDatabase, block: widget.table, text: name),
   );
 
-  final _nameHint = ValueNotifier(false);
+  late final _nameHint = own(ValueNotifier(false));
 
   List<_Shown> _shown = const [];
   String? _pageTemplate;
-  StreamSubscription<BridgeChange>? _followed;
   int _reads = 0;
 
   BridgeTable? get _table => widget.state.tables.value.byId(widget.table);
@@ -70,12 +72,14 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
   @override
   void initState() {
     super.initState();
-    widget.state.tables.addListener(_tablesChanged);
+    listen(widget.state.tables, _tablesChanged);
     nameFocus.addListener(() => _nameHint.value = nameFocus.hasFocus);
-    _followed = follow(
-      widget.state.workspace,
-      BridgeResource(kind: .table, block: widget.table),
-    ).listen((_) => unawaited(_readShown()));
+    own(
+      follow(
+        widget.state.workspace,
+        BridgeResource(kind: .table, block: widget.table),
+      ).listen((_) => unawaited(_readShown())),
+    );
   }
 
   void _tablesChanged() {
@@ -152,9 +156,9 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
     if (!mounted) return;
     final confirmed = await confirmDanger(
       context,
+      cancelFirst: true,
       title: 'Delete the earlier versions of “$name”?',
       action: 'Delete earlier versions',
-      irreversible: true,
       text:
           'The Table stays as it is now. Its earlier versions, and the '
           'rows, their Pages and the values only they still hold, leave '
@@ -168,10 +172,7 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
 
   @override
   void dispose() {
-    widget.state.tables.removeListener(_tablesChanged);
-    unawaited(_followed?.cancel());
     unawaited(_parent?.cancel());
-    _nameHint.dispose();
     _views.dispose();
     super.dispose();
   }

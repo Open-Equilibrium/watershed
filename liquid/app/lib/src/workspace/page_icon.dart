@@ -9,6 +9,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 const lucidePrefix = 'lucide:';
 
@@ -350,24 +351,18 @@ class const IconPicker({
   State<IconPicker> createState() => _IconPickerState();
 }
 
-class _IconPickerState() extends State<IconPicker> {
+class _IconPickerState() extends State<IconPicker> with Owns {
   static const _recentKey = 'page icons';
   var _icons = false;
   var _query = '';
   List<String> _recent = const [];
-  final _search = FocusNode(debugLabel: 'Icon search');
+  late final _search = own(FocusNode(debugLabel: 'Icon search'));
 
   @override
   void initState() {
     super.initState();
     unawaited(_readRecent());
     afterBuild(_search.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
   }
 
   Future<void> _readRecent() async {

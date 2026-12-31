@@ -16,6 +16,7 @@ import 'shortcuts/keymap.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
+import 'owns.dart';
 
 typedef MenuPin = ({String name, bool on, VoidCallback toggle});
 
@@ -38,6 +39,7 @@ final class MenuRow extends MenuEntry {
     this.wrap = false,
     this.pin,
   }) : child = null,
+       onMenu = null,
        submenuLabel = null,
        submenu = null;
 
@@ -58,19 +60,21 @@ final class MenuRow extends MenuEntry {
        danger = false,
        wrap = false,
        pin = null,
+       onMenu = null,
        child = null;
 
   const MenuRow.custom({
     this.key,
     required Widget this.child,
+    this.label,
     this.onTap,
     this.leading,
     this.trailing,
     this.checked = false,
     this.disabledReason,
+    this.onMenu,
     this.wrap = false,
-  }) : label = null,
-       lead = null,
+  }) : lead = null,
        icon = null,
        detail = null,
        description = null,
@@ -84,6 +88,7 @@ final class MenuRow extends MenuEntry {
   final String? lead;
   final Widget? child;
   final VoidCallback? onTap;
+  final ValueChanged<Offset>? onMenu;
   final MenuPin? pin;
   final IconData? icon;
   final Widget? leading;
@@ -115,6 +120,7 @@ class const Menu({
   final ValueChanged<int>? onHighlight,
   final bool fromChecked = false,
   final VoidCallback? onLeave,
+  final FocusNode? focus,
   final Object? resetOn,
   final bool tall = false,
 }) extends StatefulWidget {
@@ -150,13 +156,13 @@ final class const _Run(final GlobalKey key, final int first, final int end) {
   bool holds(int index) => index >= first && index < end;
 }
 
-class _MenuState() extends State<Menu> {
-  late final _focus = FocusNode(debugLabel: 'Menu', onKeyEvent: _key);
+class _MenuState() extends State<Menu> with Owns {
+  late final _focus = widget.focus ?? own(FocusNode(debugLabel: 'Menu'));
   final _rows = <int, GlobalKey>{};
   final _runKeys = <int, GlobalKey>{};
   final _runs = <_Run>[];
   final _looks = KeptLooks<int>();
-  final _scroll = ScrollController();
+  late final _scroll = own(ScrollController());
   final _opened = <int>{};
   late var _shown = _laidOut();
   int? _highlight;
@@ -184,9 +190,10 @@ class _MenuState() extends State<Menu> {
       final at = widget.entries.indexWhere(
         (entry) => entry is MenuRow && entry.checked,
       );
-      if (at >= 0) _highlight = at;
+      _highlight = at < 0 ? _edge(last: false) : at;
     }
-    if (_keyed) {
+    if (_at case final at? when at > 0) _reveal(at, down: true);
+    if (_keyed && widget.focus == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
       });
@@ -211,13 +218,6 @@ class _MenuState() extends State<Menu> {
     if (_highlight case final at? when at > last) {
       _highlight = last < 0 ? null : last;
     }
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    _scroll.dispose();
-    super.dispose();
   }
 
   bool _actionable(int index) {
@@ -435,7 +435,12 @@ class _MenuState() extends State<Menu> {
       },
       child: GestureDetector(
         behavior: .opaque,
+        excludeFromSemantics: !enabled,
         onTap: row.onTap ?? (submenu == null ? null : () => _toggle(top)),
+        onSecondaryTapUp: switch (row.onMenu) {
+          final open? => (details) => open(details.globalPosition),
+          null => null,
+        },
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(
@@ -472,7 +477,12 @@ class _MenuState() extends State<Menu> {
                   child:
                       row.child ??
                       (row.wrap ? _wrapped(context, row) : null) ??
-                      _labelled(ws, row, tint ?? ws.text),
+                      MenuLabel(
+                        row.label!,
+                        lead: row.lead,
+                        detail: row.detail,
+                        color: tint,
+                      ),
                 ),
                 if (submenu != null)
                   _chevron(ws, row, open: open, toggle: () => _toggle(top))
@@ -523,35 +533,6 @@ class _MenuState() extends State<Menu> {
             onPressed: toggle,
             builder: (context, hovered, focused) => icon,
           );
-  }
-
-  Widget _labelled(WsPalette ws, MenuRow row, Color color) {
-    final label = Text.rich(
-      TextSpan(
-        children: [
-          if (row.lead case final lead?)
-            TextSpan(text: '$lead  ', style: uiStyle(ws.textMuted)),
-          TextSpan(text: row.label),
-        ],
-      ),
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: uiStyle(color),
-    );
-    final detail = row.detail;
-    if (detail == null) return label;
-    return LayoutBuilder(
-      builder: (context, room) => Row(
-        spacing: WsMetrics.space2,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: room.maxWidth * _labelShare),
-            child: label,
-          ),
-          Expanded(child: OneLine(detail, smallStyle(ws.textFaint))),
-        ],
-      ),
-    );
   }
 
   Widget _wrapped(BuildContext context, MenuRow row) {
@@ -707,9 +688,51 @@ class _MenuState() extends State<Menu> {
     );
     return Focus(
       focusNode: _focus,
+      onKeyEvent: _key,
       child: widget.framed
           ? FloatingPanel(width: widget.width, child: list)
           : list,
+    );
+  }
+}
+
+class const MenuLabel(
+  final String label, {
+  super.key,
+  final String? lead,
+  final String? detail,
+  final Color? color,
+}) extends StatelessWidget {
+  static const _share = 0.6;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final text = Text.rich(
+      TextSpan(
+        children: [
+          if (lead case final lead?)
+            TextSpan(text: '$lead  ', style: uiStyle(ws.textMuted)),
+          TextSpan(text: label),
+        ],
+      ),
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: uiStyle(color ?? ws.text),
+    );
+    final detail = this.detail;
+    if (detail == null) return text;
+    return LayoutBuilder(
+      builder: (context, room) => Row(
+        spacing: WsMetrics.space2,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: room.maxWidth * _share),
+            child: text,
+          ),
+          Expanded(child: OneLine(detail, smallStyle(ws.textFaint))),
+        ],
+      ),
     );
   }
 }
@@ -793,9 +816,14 @@ class MenuPlacement(final Offset at, {final double margin = 0})
       old.at != at || old.margin != margin;
 }
 
+typedef MenuPanel = ({double height, Widget Function(VoidCallback hide) build});
+
+List<MenuEntry> _noEntries(Object? _) => const [];
+
 class const MenuButton<T>({
   super.key,
-  required final List<MenuEntry> Function(ValueChanged<T> choose) entries,
+  final List<MenuEntry> Function(ValueChanged<T> choose) entries = _noEntries,
+  final MenuPanel? panel,
   final ValueChanged<T>? onSelected,
   final Widget? child,
   final IconData? icon,
@@ -818,9 +846,9 @@ class const MenuButton<T>({
   State<MenuButton<T>> createState() => MenuButtonState<T>();
 }
 
-class MenuButtonState<T>() extends State<MenuButton<T>> {
+class MenuButtonState<T>() extends State<MenuButton<T>> with Owns {
   final _own = OverlayPortalController();
-  final _trigger = FocusNode(debugLabel: 'Menu button');
+  late final _trigger = own(FocusNode(debugLabel: 'Menu button'));
   FocusNode? _returnTo;
 
   OverlayPortalController get _menu => widget.controller ?? _own;
@@ -832,12 +860,6 @@ class MenuButtonState<T>() extends State<MenuButton<T>> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !widget.enabled && _menu.isShowing) hide();
     });
-  }
-
-  @override
-  void dispose() {
-    _trigger.dispose();
-    super.dispose();
   }
 
   void toggle() => _menu.isShowing ? hide() : show();
@@ -883,6 +905,7 @@ class MenuButtonState<T>() extends State<MenuButton<T>> {
         null => tap,
       };
     }
+    final panel = widget.panel;
     return AnchoredMenu(
       opener: true,
       controller: _menu,
@@ -891,20 +914,26 @@ class MenuButtonState<T>() extends State<MenuButton<T>> {
       beside: widget.beside ? widget.width : null,
       end: widget.end,
       width: widget.width,
-      height: Menu.heightOf(widget.entries(_choose)),
+      height: panel?.height ?? Menu.heightOf(widget.entries(_choose)),
       onTapOutside: (_) => hide(),
-      menu: (_) => CallbackShortcuts(
-        bindings: {const Keys(.escape).activator: hide},
-        child: ListenableBuilder(
-          listenable: widget.listenable ?? .merge(const []),
-          builder: (context, _) => Menu(
-            width: widget.width,
-            entries: widget.entries(_choose),
-            fromChecked: widget.fromChecked,
-            onLeave: widget.beside ? hide : null,
-          ),
-        ),
-      ),
+      menu: (_) => panel != null
+          ? FloatingPanel(
+              width: widget.width,
+              constraints: BoxConstraints(maxHeight: panel.height),
+              child: panel.build(hide),
+            )
+          : CallbackShortcuts(
+              bindings: {const Keys(.escape).activator: hide},
+              child: ListenableBuilder(
+                listenable: widget.listenable ?? .merge(const []),
+                builder: (context, _) => Menu(
+                  width: widget.width,
+                  entries: widget.entries(_choose),
+                  fromChecked: widget.fromChecked,
+                  onLeave: widget.beside ? hide : null,
+                ),
+              ),
+            ),
       child: trigger,
     );
   }
@@ -1124,7 +1153,6 @@ const touchTarget = 44.0;
 
 bool narrowWindow(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 480;
-const _labelShare = 0.6;
 
 final class const Picker({
   required final int count,
@@ -1204,124 +1232,41 @@ final class const Picker({
   }
 }
 
-class const ChoiceList({
-  super.key,
-  required final int count,
-  required final IndexedWidgetBuilder itemBuilder,
-  required final ValueChanged<int> onChoose,
-  final Map<int, String> headings = const {},
-  final Widget? header,
-  final int initial = 0,
-  final Object? resetOn,
-  final bool wrap = false,
-}) extends StatefulWidget {
-  @override
-  State<ChoiceList> createState() => _ChoiceListState();
-}
-
-class _ChoiceListState() extends State<ChoiceList> {
-  late final _focus = FocusNode(
-    debugLabel: 'Choices',
-    onKeyEvent: (_, event) => _picker.key(event),
-  );
-  late int _chosen;
-
-  @override
-  void initState() {
-    super.initState();
-    _chosen = widget.initial;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.header == null) _focus.requestFocus();
-    });
-  }
-
-  @override
-  void didUpdateWidget(ChoiceList old) {
-    super.didUpdateWidget(old);
-    if (widget.count != old.count || widget.resetOn != old.resetOn) {
-      _chosen = widget.initial;
-    }
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  Picker get _picker => Picker(
-    count: widget.count,
-    chosen: _chosen,
-    onChoose: (index) => setState(() => _chosen = index),
-    onTake: widget.onChoose,
-    before: {
-      for (final MapEntry(:key, :value) in widget.headings.entries)
-        key: MenuHeading(value),
-    },
-  );
-
-  @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _focus,
-    child: Column(
-      mainAxisSize: .min,
-      crossAxisAlignment: .stretch,
-      children: [
-        ?widget.header,
-        Flexible(
-          child: _picker.menu(
-            (index, take) => .custom(
-              child: widget.itemBuilder(context, index),
-              onTap: take,
-              wrap: widget.wrap,
-            ),
-            resetOn: (widget.count, widget.resetOn),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 Widget choiceMenu(
   List<(String, bool, VoidCallback)> choices, {
   List<String> means = const [],
-}) => FloatingPanel(
-  width: WsMetrics.widthMenu,
-  child: ConstrainedBox(
-    constraints: const BoxConstraints(maxHeight: 320),
-    child: ChoiceList(
-      count: choices.length,
-      onChoose: (index) => choices[index].$3(),
-      wrap: means.isNotEmpty,
-      itemBuilder: (context, index) {
-        final (label, checked, _) = choices[index];
-        final ws = context.ws;
-        return Row(
-          spacing: WsMetrics.space2,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: .start,
-                mainAxisSize: .min,
-                children: [
-                  AddressedText(
-                    label,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                  ),
-                  if (means.elementAtOrNull(index) case final meaning?
-                      when meaning.isNotEmpty)
-                    Text(meaning, style: smallStyle(ws.textMuted)),
-                ],
-              ),
-            ),
-            if (checked)
-              Icon(LucideIcons.check, size: WsMetrics.iconMd, color: ws.accent),
-          ],
-        );
-      },
-    ),
+}) => ConstrainedBox(
+  constraints: const BoxConstraints(maxHeight: 320),
+  child: Menu(
+    width: WsMetrics.widthMenu,
+    fromChecked: true,
+    entries: [
+      for (final (index, (label, checked, onTap)) in choices.indexed)
+        MenuRow.custom(
+          label: label,
+          checked: checked,
+          onTap: onTap,
+          wrap: means.isNotEmpty,
+          child: _choice(label, means.elementAtOrNull(index)),
+        ),
+    ],
   ),
+);
+
+Widget _choice(String label, String? meaning) => Column(
+  crossAxisAlignment: .start,
+  mainAxisSize: .min,
+  children: [
+    AddressedText(
+      label,
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: const TextStyle(fontSize: WsMetrics.fsUi),
+    ),
+    if (meaning != null && meaning.isNotEmpty)
+      Builder(
+        builder: (context) =>
+            Text(meaning, style: smallStyle(context.ws.textMuted)),
+      ),
+  ],
 );

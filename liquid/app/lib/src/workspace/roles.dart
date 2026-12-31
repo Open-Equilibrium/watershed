@@ -12,11 +12,14 @@ import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../ticked.dart';
 import 'automation_tokens.dart' show Token;
 import 'explorer.dart' show untitled;
 import 'lookup.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
+import '../owns.dart';
+import '../dialog_form.dart';
 
 part 'role_grants.dart';
 
@@ -125,9 +128,9 @@ class const RolesPane({super.key, required final WorkspaceState state})
   State<RolesPane> createState() => _RolesPaneState();
 }
 
-class _RolesPaneState() extends State<RolesPane> {
+class _RolesPaneState() extends State<RolesPane> with Owns {
   String? _chosen;
-  final _name = TextEditingController();
+  late final _name = own(TextEditingController());
   String? _named;
   bool _editing = false;
   int _writes = 0;
@@ -139,12 +142,6 @@ class _RolesPaneState() extends State<RolesPane> {
     final roles = _state.roles.value;
     return roles.where((role) => role.id == _chosen).firstOrNull ??
         roles.firstOrNull;
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
   }
 
   BridgeRoleSetup _latest(BridgeRole role) {
@@ -466,18 +463,13 @@ class _RolesPaneState() extends State<RolesPane> {
                     runSpacing: WsMetrics.space2,
                     children: [
                       for (final kind in BridgeSensitive.values)
-                        Row(
-                          mainAxisSize: .min,
-                          children: [
-                            Checkbox(
-                              key: Key('sensitive ${kind.name}'),
-                              value: latest.sensitive.contains(kind),
-                              onChanged: fixed
-                                  ? null
-                                  : (on) => setSensitive(kind, on ?? false),
-                            ),
-                            Text(sensitiveNames[kind]!),
-                          ],
+                        Ticked(
+                          key: Key('sensitive ${kind.name}'),
+                          on: latest.sensitive.contains(kind),
+                          onChanged: fixed
+                              ? null
+                              : (on) => setSensitive(kind, on),
+                          label: sensitiveNames[kind]!,
                         ),
                     ],
                   ),
@@ -606,6 +598,7 @@ Future<void> protectTable(
   String name,
 ) async {
   final shown = titled(name);
+  final chosen = <String>{};
   final kept = await showDialog<List<String>>(
     context: context,
     builder: (_) => LoadedDialog(
@@ -613,7 +606,7 @@ Future<void> protectTable(
       title: 'Protect “$shown”?',
       load: state.allowsOn(table),
       builder: (_, allows) =>
-          _ProtectDialog(name: shown, roles: state.roles.value, allows: allows),
+          _protectDialog(shown, state.roles.value, allows, chosen),
     ),
   );
   if (kept == null) return;
@@ -622,77 +615,63 @@ Future<void> protectTable(
       .then<void>((_) {}, onError: (Object _) {});
 }
 
-class const _ProtectDialog({
-  required final String name,
-  required final List<BridgeRole> roles,
-  required final Map<String, BridgeAllows> allows,
-}) extends StatefulWidget {
-  @override
-  State<_ProtectDialog> createState() => _ProtectDialogState();
-}
-
-class _ProtectDialogState() extends State<_ProtectDialog> {
-  final _kept = <String>{};
-
-  @override
-  Widget build(BuildContext context) {
+Widget _protectDialog(
+  String name,
+  List<BridgeRole> roles,
+  Map<String, BridgeAllows> allows,
+  Set<String> kept,
+) => FormDialog<List<String>>(
+  title: 'Protect “$name”?',
+  action: 'Protect',
+  send: () async => [
+    for (final role in roles)
+      if (kept.contains(role.id)) role.id,
+  ],
+  children: (context, form) {
     final ws = context.ws;
     final faint = smallStyle(ws.textFaint);
-    return ActionDialog(
-      title: 'Protect “${widget.name}”?',
-      actions: [
-        PrimaryButton(
-          label: 'Protect',
-          onPressed: () => Navigator.of(context).pop([
-            for (final role in widget.roles)
-              if (_kept.contains(role.id)) role.id,
-          ]),
-        ),
-      ],
-      children: [
-        Text(
-          'It stops inheriting rights from its area. Only the Roles chosen '
-          'here may change it.',
-          style: TextStyle(color: ws.textMuted),
-        ),
-        Column(
-          children: [
-            for (final role in widget.roles)
-              Row(
-                children: [
-                  Checkbox(
-                    key: Key('keep ${role.id}'),
-                    value:
-                        role.template == .canManage || _kept.contains(role.id),
-                    onChanged: role.template == .canManage
-                        ? null
-                        : (on) => setState(
-                            () => on ?? false
-                                ? _kept.add(role.id)
-                                : _kept.remove(role.id),
-                          ),
+    return [
+      Text(
+        'It stops inheriting rights from its area. Only the Roles chosen '
+        'here may change it.',
+        style: TextStyle(color: ws.textMuted),
+      ),
+      Column(
+        children: [
+          for (final role in roles)
+            Row(
+              children: [
+                Checkbox(
+                  key: Key('keep ${role.id}'),
+                  value: role.template == .canManage || kept.contains(role.id),
+                  onChanged: role.template == .canManage
+                      ? null
+                      : (on) {
+                          on ?? false
+                              ? kept.add(role.id)
+                              : kept.remove(role.id);
+                          form.changed();
+                        },
+                ),
+                Expanded(child: Text(role.setup.name)),
+                Text(switch (role) {
+                  BridgeRole(template: .canManage) => 'always',
+                  _ when kept.contains(role.id) => allowsText(
+                    allows[role.id] ?? _read,
                   ),
-                  Expanded(child: Text(role.setup.name)),
-                  Text(switch (role) {
-                    BridgeRole(template: .canManage) => 'always',
-                    _ when _kept.contains(role.id) => allowsText(
-                      widget.allows[role.id] ?? _read,
-                    ),
-                    _ when widget.allows[role.id]?.apply ?? false =>
-                      'loses Apply here',
-                    _ => allowsText(widget.allows[role.id] ?? _read),
-                  }, style: faint),
-                ],
-              ),
-          ],
-        ),
-        Text(
-          'Reading still follows the area, and every device in this '
-          'Workspace holds its content. To keep it off other people’s '
-          'devices, put it in a separate Workspace.',
-          style: TextStyle(color: ws.textMuted),
-        ),
-      ],
-    );
-  }
-}
+                  _ when allows[role.id]?.apply ?? false => 'loses Apply here',
+                  _ => allowsText(allows[role.id] ?? _read),
+                }, style: faint),
+              ],
+            ),
+        ],
+      ),
+      Text(
+        'Reading still follows the area, and every device in this '
+        'Workspace holds its content. To keep it off other people’s '
+        'devices, put it in a separate Workspace.',
+        style: TextStyle(color: ws.textMuted),
+      ),
+    ];
+  },
+);

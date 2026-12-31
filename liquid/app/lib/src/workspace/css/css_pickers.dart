@@ -15,6 +15,7 @@ import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_moments.dart';
 import 'css_value.dart';
+import '../../owns.dart';
 
 class const CssPicker({
   super.key,
@@ -28,9 +29,9 @@ class const CssPicker({
   State<CssPicker> createState() => _CssPickerState();
 }
 
-class _CssPickerState() extends State<CssPicker> {
+class _CssPickerState() extends State<CssPicker> with Owns {
   final _shown = OverlayPortalController();
-  final _typed = TextEditingController();
+  late final _typed = own(TextEditingController());
 
   CssInput get _input => widget.input;
 
@@ -48,12 +49,6 @@ class _CssPickerState() extends State<CssPicker> {
   void didUpdateWidget(CssPicker old) {
     super.didUpdateWidget(old);
     _input.openers[widget.box.token] = _open;
-  }
-
-  @override
-  void dispose() {
-    _typed.dispose();
-    super.dispose();
   }
 
   String get _locale => daysLocale(context);
@@ -85,7 +80,8 @@ class _CssPickerState() extends State<CssPicker> {
     _close();
   }
 
-  void _day(DateTime day) => _give(dayIn(_box.kind, day, _value));
+  void _day(String? day) =>
+      _give(day == null ? '' : dayIn(_box.kind, DateTime.parse(day), _value));
 
   Widget _menu(BuildContext context) {
     final box = _box;
@@ -124,12 +120,8 @@ class _CssPickerState() extends State<CssPicker> {
       _ => DatePicker(
         text: _typed,
         locale: _locale,
-        onDay: _day,
-        onEnter: () {
-          final day = parseDay(_typed.text, _locale);
-          day == null ? _close() : _day(day);
-        },
-        onClear: () => _give(''),
+        onPick: _day,
+        onEnter: (day, _) => day == null ? _close() : _day(day),
         onClose: _close,
         onTab: (_) => _close(),
       ),

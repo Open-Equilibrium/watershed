@@ -3,8 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../format.dart';
 import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -14,7 +15,6 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
 import 'failures.dart';
 import 'git_list.dart';
 import 'page_notice.dart';
@@ -56,7 +56,7 @@ class const WorkflowsPage({
   State<WorkflowsPage> createState() => _WorkflowsPageState();
 }
 
-class _WorkflowsPageState() extends State<WorkflowsPage> with Listening {
+class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
   String _filter = 'all';
   _View _view = .runs;
   bool? _on;

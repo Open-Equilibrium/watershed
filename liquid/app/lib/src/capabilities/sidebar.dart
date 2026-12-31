@@ -17,6 +17,7 @@ import 'dialogs.dart';
 import 'entry_menus.dart';
 import 'sidebar_row.dart';
 import 'sidebar_rows.dart';
+import '../owns.dart';
 
 const _blocked = 'Take over a host’s configuration first';
 
@@ -29,24 +30,17 @@ class const CapabilitiesSidebar({
   State<CapabilitiesSidebar> createState() => _CapabilitiesSidebarState();
 }
 
-class _CapabilitiesSidebarState() extends State<CapabilitiesSidebar> {
+class _CapabilitiesSidebarState() extends State<CapabilitiesSidebar> with Owns {
   final _nodes = <String, FocusNode>{};
-  final _scroll = ScrollController();
+  late final _scroll = own(ScrollController());
   var _under = false;
 
   CapabilitiesState get _caps => widget.caps;
 
-  @override
-  void dispose() {
-    for (final node in _nodes.values) {
-      node.dispose();
-    }
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  FocusNode _node(String id) =>
-      _nodes.putIfAbsent(id, () => FocusNode(debugLabel: 'Capability $id'));
+  FocusNode _node(String id) => _nodes.putIfAbsent(
+    id,
+    () => own(FocusNode(debugLabel: 'Capability $id')),
+  );
 
   void _open(CapabilityRow row) =>
       row.folder ? _toggle(row) : _caps.select(row.id);

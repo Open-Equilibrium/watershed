@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../menu.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
 import 'file_find.dart';
@@ -168,27 +167,11 @@ class _DocumentPreviewState()
           onShow: _show,
           child: Align(
             alignment: .centerStart,
-            child: MenuButton<int>(
-              width: 280,
-              fromChecked: true,
-              entries: (choose) => [
-                for (final (
-                      index,
-                      (:name, columns: _, rows: _, numbers: _, truncated: _),
-                    )
-                    in sheets.indexed)
-                  MenuRow(
-                    label: name,
-                    checked: index == _index,
-                    onTap: () => choose(index),
-                  ),
-              ],
-              onSelected: _show,
-              trigger: (open) => SecondaryButton(
-                label: sheet.name,
-                semanticsLabel: 'Sheet: ${sheet.name}',
-                onPressed: open,
-              ),
+            child: PreviewChoice(
+              kind: 'Sheet',
+              names: [for (final sheet in sheets) sheet.name],
+              at: _index,
+              onShow: _show,
             ),
           ),
         ),

@@ -16,6 +16,7 @@ import '../theme/tokens.g.dart';
 import 'editor_links.dart';
 import 'file_breadcrumbs.dart';
 import 'file_mentions.dart';
+import '../owns.dart';
 
 @immutable
 class const FileMention(final String text);
@@ -160,11 +161,11 @@ class const FileTree({
   State<FileTree> createState() => _FileTreeState();
 }
 
-class _FileTreeState() extends State<FileTree> {
+class _FileTreeState() extends State<FileTree> with Owns {
   static const _indent = 14.0;
 
   final _picked = <String>{};
-  final _taps = DoubleTap();
+  late final _taps = own(DoubleTap());
   String? _anchor;
   late Future<FileShell?> _shell = _readShell();
 
@@ -179,12 +180,6 @@ class _FileTreeState() extends State<FileTree> {
     _shell = _readShell();
     _picked.clear();
     _anchor = null;
-  }
-
-  @override
-  void dispose() {
-    _taps.dispose();
-    super.dispose();
   }
 
   Future<void> _openPath(

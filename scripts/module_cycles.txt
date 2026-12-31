@@ -1,5 +1,4 @@
 liquid-app: agent -> agent_hosts
-liquid-app: agent -> appearance
 liquid-app: agent -> browser
 liquid-app: agent -> capabilities
 liquid-app: agent -> diff
@@ -10,7 +9,6 @@ liquid-app: agent -> terminal
 liquid-app: agent -> workspace
 liquid-app: agent_hosts -> agent
 liquid-app: agent_hosts -> workspace
-liquid-app: appearance -> agent
 liquid-app: browser -> session
 liquid-app: capabilities -> agent
 liquid-app: capabilities -> agent_hosts
@@ -24,7 +22,6 @@ liquid-app: settings -> agent
 liquid-app: settings -> diff
 liquid-app: settings -> session
 liquid-app: settings_page -> agent
-liquid-app: settings_page -> appearance
 liquid-app: settings_page -> settings
 liquid-app: settings_page -> workspace
 liquid-app: terminal -> session

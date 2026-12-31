@@ -1,17 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
-import '../rust/api/host_settings.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
-import '../theme/tokens.g.dart';
 import 'github_accounts_section.dart';
 import 'host_model_row.dart';
+import 'host_setting_list.dart';
 import 'host_settings_pane.dart';
-import 'number_field.dart';
-
-const _defaultGitFetchSeconds = 30;
-const _mostGitFetchSeconds = 86400;
 
 class const SourceControlPane({
   super.key,
@@ -21,32 +15,27 @@ class const SourceControlPane({
   @override
   Widget build(BuildContext context) => HostSettingsPane(
     host: host,
-    title: 'Source control & issues',
     onSaved: onSaved,
-    builder: (context, settings, save) => Column(
-      crossAxisAlignment: .start,
-      children: [
-        const SettingsSectionTitle('Commits & pull requests'),
-        choiceSetting<WritingMode>(
-          SettingText(
-            'Commit and pull request writing',
-            _writingDescription(settings.writingMode),
-          ),
-          value: settings.writingMode,
-          defaultValue: .repoConventions,
-          options: const [
-            (.repoConventions, 'Repository conventions'),
-            (.conventionalCommits, 'Conventional Commits'),
-            (.custom, 'Custom instructions'),
-          ],
-          onChanged: (mode) => save(
-            BridgeHostSettingsPatch(writingMode: mode, settleAfterOff: false),
-          ),
-        ),
-        if (settings.writingMode == .custom)
-          Padding(
-            padding: const .only(bottom: WsMetrics.space5),
-            child: CommitTextField(
+    title: 'Source control & issues',
+    groups: sourceControlSettings(host),
+  );
+}
+
+List<HostSettingGroup> sourceControlSettings([HostBackend? host]) => [
+  .new('Commits & pull requests', [
+    .choice(
+      'Commit and pull request writing',
+      _writing(.repoConventions),
+      options: const [
+        (WritingMode.repoConventions, 'Repository conventions'),
+        (WritingMode.conventionalCommits, 'Conventional Commits'),
+        (WritingMode.custom, 'Custom instructions'),
+      ],
+      read: (settings) => settings.writingMode,
+      write: (_, mode) => .new(writingMode: mode),
+      says: (settings) => _writing(settings.writingMode),
+      below: (settings, save) => settings.writingMode == .custom
+          ? CommitTextField(
               key: const Key('source-control-instructions'),
               hint: 'Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.',
               dense: false,
@@ -54,131 +43,65 @@ class const SourceControlPane({
               minLines: 3,
               maxLines: 6,
               value: settings.customInstructions,
-              onCommit: (text) => save(
-                BridgeHostSettingsPatch(
-                  customInstructions: text,
-                  settleAfterOff: false,
-                ),
-              ),
-            ),
-          ),
-        switchSetting(
-          reviewGuidesText,
-          key: const Key('review-guides'),
-          value: settings.reviewGuides,
-          onChanged: (on) => save(
-            BridgeHostSettingsPatch(reviewGuides: on, settleAfterOff: false),
-          ),
-        ),
-        switchSetting(
-          followPullRequestTemplatesText,
-          key: const Key('follow-templates'),
-          resetLabel: 'Reset pull request templates to default',
-          defaultValue: true,
-          value: settings.followTemplates,
-          onChanged: (on) => save(
-            BridgeHostSettingsPatch(followTemplates: on, settleAfterOff: false),
-          ),
-        ),
-        WriterModelRow(host: host),
-        const SettingsSectionTitle('Merging'),
-        choiceSetting<DefaultMergeMethod>(
-          defaultMergeMethodText,
-          value: settings.mergeMethod,
-          defaultValue: .lastSelected,
-          options: _mergeMethods,
-          onChanged: (method) => save(
-            BridgeHostSettingsPatch(settleAfterOff: false, mergeMethod: method),
-          ),
-        ),
-        switchSetting(
-          removeAgentCreditsText,
-          key: const Key('remove-agent-credits'),
-          defaultValue: false,
-          value: settings.removeAgentCredits,
-          onChanged: (on) => save(
-            BridgeHostSettingsPatch(
-              settleAfterOff: false,
-              removeAgentCredits: on,
-            ),
-          ),
-        ),
-        const SettingsSectionTitle('Background'),
-        SettingRow.text(
-          gitFetchIntervalText,
-          reset: settings.gitFetchSeconds == _defaultGitFetchSeconds
-              ? null
-              : SettingResetIcon(
-                  label: 'Reset Git fetch interval to default',
-                  onPressed: () => save(
-                    const BridgeHostSettingsPatch(
-                      settleAfterOff: false,
-                      gitFetchSeconds: _defaultGitFetchSeconds,
-                    ),
-                  ),
-                ),
-          control: NumberField(
-            key: const Key('git-fetch-seconds'),
-            value: settings.gitFetchSeconds,
-            max: _mostGitFetchSeconds,
-            onCommit: (seconds) => save(
-              BridgeHostSettingsPatch(
-                settleAfterOff: false,
-                gitFetchSeconds: seconds,
-              ),
-            ),
-          ),
-        ),
-        GitHubAccountsSection(host: host),
-      ],
+              onCommit: (words) => save(.new(customInstructions: words)),
+            )
+          : null,
     ),
-  );
-}
+    .toggle(
+      'Review guides (beta)',
+      'Add a Guide tab to pull requests. An agent explains the changes and points out decisions that need review. The source control writer model reads the pull request, or Codex or Claude if that model cannot.',
+      key: const Key('review-guides'),
+      read: (settings) => settings.reviewGuides,
+      write: (_, on) => .new(reviewGuides: on),
+    ),
+    .toggle(
+      'Follow pull request templates',
+      'Use the repository’s pull request template when it has one.',
+      key: const Key('follow-templates'),
+      read: (settings) => settings.followTemplates,
+      write: (_, on) => .new(followTemplates: on),
+    ),
+    .new(
+      sourceControlWriterModelText,
+      (_, _) => HostModelRow(host: host!, model: .writer),
+    ),
+  ]),
+  .new('Merging', [
+    .choice(
+      'Default merge method',
+      'Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.',
+      options: const [
+        (DefaultMergeMethod.lastSelected, 'Last selected'),
+        (DefaultMergeMethod.merge, 'Merge'),
+        (DefaultMergeMethod.squash, 'Squash and merge'),
+        (DefaultMergeMethod.rebase, 'Rebase and merge'),
+      ],
+      read: (settings) => settings.mergeMethod,
+      write: (_, method) => .new(mergeMethod: method),
+    ),
+    .toggle(
+      'Remove agent credits when merging',
+      'Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.',
+      key: const Key('remove-agent-credits'),
+      read: (settings) => settings.removeAgentCredits,
+      write: (_, on) => .new(removeAgentCredits: on),
+    ),
+  ]),
+  .new('Background', [
+    .number(
+      'Git fetch interval',
+      'Refresh remote branch status in the background, every so many seconds. 0 turns it off.',
+      key: const Key('git-fetch-seconds'),
+      read: (settings) => settings.gitFetchSeconds,
+      write: (_, seconds) => .new(gitFetchSeconds: seconds),
+      max: 86400,
+    ),
+    .new(githubAccountsText, (_, _) => GitHubAccountsSection(host: host!)),
+  ]),
+];
 
-String _writingDescription(WritingMode mode) => switch (mode) {
+String _writing(WritingMode mode) => switch (mode) {
   .repoConventions => "Commit messages and pull request titles and descriptions match each project's history.",
   .conventionalCommits => 'Conventional Commit prefixes, with short pull request titles and descriptions.',
   .custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
 };
-
-const _mergeMethods = [
-  (DefaultMergeMethod.lastSelected, 'Last selected'),
-  (DefaultMergeMethod.merge, 'Merge'),
-  (DefaultMergeMethod.squash, 'Squash and merge'),
-  (DefaultMergeMethod.rebase, 'Rebase and merge'),
-];
-
-const removeAgentCreditsText = SettingText(
-  'Remove agent credits when merging',
-  'Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.',
-);
-
-const defaultMergeMethodText = SettingText(
-  'Default merge method',
-  'Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.',
-);
-
-const gitFetchIntervalText = SettingText(
-  'Git fetch interval',
-  'Refresh remote branch status in the background, every so many seconds. 0 turns it off.',
-);
-
-const followPullRequestTemplatesText = SettingText(
-  'Follow pull request templates',
-  'Use the repository’s pull request template when it has one.',
-);
-
-const reviewGuidesText = SettingText(
-  'Review guides (beta)',
-  'Add a Guide tab to pull requests. An agent explains the changes and points out decisions that need review. The source control writer model reads the pull request, or Codex or Claude if that model cannot.',
-);
-
-const sourceControlTexts = [
-  reviewGuidesText,
-  followPullRequestTemplatesText,
-  sourceControlWriterModelText,
-  githubAccountsText,
-  defaultMergeMethodText,
-  removeAgentCreditsText,
-  gitFetchIntervalText,
-];

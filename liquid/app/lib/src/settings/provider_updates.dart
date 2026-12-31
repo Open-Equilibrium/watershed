@@ -3,14 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/host_settings.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/host_notices.dart';
 import '../session/update_rows.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'host_settings_pane.dart';
+import 'host_setting_list.dart';
 
 class const ProviderUpdateLine({
   super.key,
@@ -77,56 +76,15 @@ class const ProviderUpdateLine({
 String versionLabel(String version) =>
     version.startsWith('v') ? version : 'v$version';
 
-class const ProviderUpdatesFold({super.key, required super.host})
-    extends HostPane {
-  @override
-  State<ProviderUpdatesFold> createState() => _ProviderUpdatesFoldState();
-}
-
-class _ProviderUpdatesFoldState()
-    extends SettingsState<ProviderUpdatesFold, BridgeHostSettings> {
-  @override
-  String get description => 'provider update setting';
-
-  @override
-  Future<BridgeHostSettings> load() => widget.host.hostSettings();
-
-  void _set(bool on) {
-    final patch = BridgeHostSettingsPatch(
-      settleAfterOff: false,
-      autoUpdateProviders: on,
-    );
-    save(
-      patchedHostSettings(settings: settings!, patch: patch),
-      (host) => host.updateHostSettings(patch),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: .stretch,
-    children: [
-      if (settings case final current?)
-        SettingsFold(
-          title: 'Advanced',
-          children: [
-            switchSetting(
-              autoUpdateProvidersText,
-              key: const Key('auto-update-providers'),
-              resetLabel: 'Reset automatic provider updates to default',
-              defaultValue: false,
-              value: current.autoUpdateProviders,
-              onChanged: _set,
-            ),
-          ],
-        ),
-      if (problem case final problem?) WarningNotice(problem, danger: true),
-    ],
-  );
-}
-
-const autoUpdateProvidersText = SettingText(
-  'Automatically update provider CLIs',
-  'Install newer provider CLIs when no agent is working. Needs provider '
-      'update checks; pinned or manually installed CLIs are left alone.',
-);
+final providerUpdateSettings = <HostSettingGroup>[
+  .new('Advanced', folded: true, [
+    .toggle(
+      'Automatically update provider CLIs',
+      'Install newer provider CLIs when no agent is working. Needs provider '
+          'update checks; pinned or manually installed CLIs are left alone.',
+      key: const Key('auto-update-providers'),
+      read: (settings) => settings.autoUpdateProviders,
+      write: (_, on) => .new(autoUpdateProviders: on),
+    ),
+  ]),
+];

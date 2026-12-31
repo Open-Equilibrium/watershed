@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../dialog_form.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -10,7 +11,6 @@ import '../theme/tokens.g.dart';
 import '../agent/side_row.dart';
 import 'menu_field.dart';
 import 'stored_name.dart';
-import 'workspace_general.dart' show askName;
 import 'workspace_state.dart';
 import 'workspaces.dart';
 
@@ -71,13 +71,8 @@ class const WorkspaceIcon({
 }
 
 Future<void> _create(BuildContext context, Workspaces workspaces) async {
-  final name = (await askName(
-    context,
-    'New Workspace',
-    '',
-    action: 'Create',
-  ))?.trim();
-  if (name != null && name.isNotEmpty && context.mounted) {
+  final name = await askText(context, title: 'New Workspace', action: 'Create');
+  if (name != null && context.mounted) {
     await workspaces.create(name);
   }
 }

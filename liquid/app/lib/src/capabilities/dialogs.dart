@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
+import '../dialog_form.dart';
 import '../rust/api/capabilities_area.dart';
 import '../theme/tokens.g.dart';
 import 'area_state.dart';
-import '../dialog_form.dart';
 import 'how_used.dart';
 import 'sync_report.dart';
 
@@ -46,65 +47,54 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
   final name = TextEditingController();
   final description = TextEditingController();
   var byName = false;
-  final created = await showDialog<(String, String)>(
-    context: context,
-    builder: (_) => DialogForm(
+  final created = await askForm<(String, String)>(
+    context,
+    FormDialog(
+      title: 'New skill',
+      action: 'Create skill',
       fields: [name, description],
-      build: (context, changed) {
-        final typed = name.text;
-        final wrong = _skillProblem(caps, typed);
-        final fine = wrong == null;
-        final said = oneLine(description.text);
-        return ActionDialog(
-          title: 'New skill',
-          actions: [
-            PrimaryButton(
-              label: 'Create skill',
-              onPressed: fine && said.isNotEmpty
-                  ? () =>
-                        Navigator.of(context)
-                            .pop((name.text, oneLine(description.text)))
-                  : null,
-              disabledReason: fine
-                  ? 'Say what the skill does and when to use it'
-                  : wrong,
-            ),
-          ],
-          children: [
-            DialogField(
-              label: 'Name',
-              controller: name,
-              autofocus: true,
-              prefix: byName ? '/' : null,
-              problem: typed.isNotEmpty && !fine,
-              hint: wrong ?? _skillRule,
-            ),
-            DialogField(
-              label: 'Description',
-              controller: description,
-              lines: 3,
-              placeholder:
-                  'What it does and when to use it. Agents read this to '
-                  'decide.',
-            ),
-            Column(
-              crossAxisAlignment: .stretch,
-              spacing: WsMetrics.space2,
-              children: [
-                const DialogLabel('How it’s used'),
-                HowUsed(
-                  name: fine ? typed : '',
-                  byName: byName,
-                  onChanged: (value) {
-                    byName = value;
-                    changed();
-                  },
-                ),
-              ],
-            ),
-            Text(_startsOff, style: DangerDialog.text(context)),
-          ],
-        );
+      missing: () =>
+          _skillProblem(caps, name.text) ??
+          (oneLine(description.text).isEmpty
+              ? 'Say what the skill does and when to use it'
+              : null),
+      send: () async => (name.text, oneLine(description.text)),
+      children: (context, form) {
+        final wrong = _skillProblem(caps, name.text);
+        return [
+          DialogField(
+            label: 'Name',
+            controller: name,
+            autofocus: true,
+            prefix: byName ? '/' : null,
+            problem: name.text.isNotEmpty && wrong != null,
+            hint: wrong ?? _skillRule,
+          ),
+          DialogField(
+            label: 'Description',
+            controller: description,
+            lines: 3,
+            placeholder:
+                'What it does and when to use it. Agents read this to '
+                'decide.',
+          ),
+          Column(
+            crossAxisAlignment: .stretch,
+            spacing: WsMetrics.space2,
+            children: [
+              const DialogLabel('How it’s used'),
+              HowUsed(
+                name: wrong == null ? name.text : '',
+                byName: byName,
+                onChanged: (value) {
+                  byName = value;
+                  form.changed();
+                },
+              ),
+            ],
+          ),
+          Text(_startsOff, style: DangerDialog.text(context)),
+        ];
       },
     ),
   );
@@ -119,58 +109,48 @@ Future<void> newMcpServerAsked(
 ) async {
   final name = TextEditingController();
   var url = false;
-  final created = await showDialog<String>(
-    context: context,
-    builder: (_) => DialogForm(
+  String? wrong() =>
+      name.text.trim().isEmpty ? null : _serverProblem(caps, name.text.trim());
+  final created = await askForm<String>(
+    context,
+    FormDialog(
+      title: 'New MCP server',
+      action: 'Create MCP server',
       fields: [name],
-      build: (context, changed) {
-        final typed = name.text.trim();
-        final problem = typed.isEmpty ? null : _serverProblem(caps, typed);
-        return ActionDialog(
-          title: 'New MCP server',
-          actions: [
-            PrimaryButton(
-              label: 'Create MCP server',
-              onPressed: typed.isEmpty || problem != null
-                  ? null
-                  : () => Navigator.of(context).pop(name.text.trim()),
-              disabledReason: problem ?? 'Name the MCP server',
-            ),
-          ],
+      missing: () => name.text.trim().isEmpty ? 'Name the MCP server' : wrong(),
+      send: () async => name.text.trim(),
+      children: (context, form) => [
+        DialogField(
+          label: 'Name',
+          controller: name,
+          autofocus: true,
+          hint: wrong() ?? _serverRule,
+          problem: wrong() != null,
+        ),
+        Column(
+          crossAxisAlignment: .start,
+          spacing: WsMetrics.space2,
           children: [
-            DialogField(
-              label: 'Name',
-              controller: name,
-              autofocus: true,
-              hint: problem ?? _serverRule,
-              problem: problem != null,
+            const DialogLabel('Connects by'),
+            Segments<bool>(
+              options: const [(false, 'Command'), (true, 'URL')],
+              selected: url,
+              onSelect: (value) {
+                url = value;
+                form.changed();
+              },
             ),
-            Column(
-              crossAxisAlignment: .start,
-              spacing: WsMetrics.space2,
-              children: [
-                const DialogLabel('Connects by'),
-                Segments<bool>(
-                  options: const [(false, 'Command'), (true, 'URL')],
-                  selected: url,
-                  onSelect: (value) {
-                    url = value;
-                    changed();
-                  },
-                ),
-                Text(
-                  url
-                      ? 'Connects to a server at an address over HTTP.'
-                      : 'Starts a program on each agent host and talks to it '
-                            'over stdio.',
-                  style: DangerDialog.text(context),
-                ),
-              ],
+            Text(
+              url
+                  ? 'Connects to a server at an address over HTTP.'
+                  : 'Starts a program on each agent host and talks to it '
+                        'over stdio.',
+              style: DangerDialog.text(context),
             ),
-            Text(_startsOff, style: DangerDialog.text(context)),
           ],
-        );
-      },
+        ),
+        Text(_startsOff, style: DangerDialog.text(context)),
+      ],
     ),
   );
   if (created != null) await caps.newMcpServer(created, url: url);
@@ -181,7 +161,7 @@ Future<void> addFileAsked(
   CapabilitiesState caps,
   BridgeSkillEntry skill,
 ) async {
-  final path = await nameAsked(
+  final path = await askText(
     context,
     title: 'Add a file to ${skill.name}',
     action: 'Add file',
@@ -211,16 +191,14 @@ Future<void> renameAsked(
     ),
     _ => (null, null),
   };
-  final name = await nameAsked(
+  final name = await askText(
     context,
     title: 'Rename “$before”',
     action: 'Rename',
     label: file ? 'Path in the skill' : 'Name',
     before: before,
     hint: rule,
-    problem: problem == null
-        ? null
-        : (typed) => typed.isEmpty ? null : problem(typed),
+    problem: problem,
   );
   if (name != null) await caps.renameAsked(item.id, name);
 }
@@ -249,16 +227,18 @@ Future<void> deleteAsked(
     .mcpServer => ('Delete the MCP server “${item.title}”?', 'It leaves $on.'),
     _ => ('Delete “${item.name}” from $skill?', 'It leaves $skill on $on.'),
   };
-  final confirmed = await deletionConfirmed(
+  final confirmed = await confirmDanger(
     context,
+    cancelFirst: true,
     title: title,
-    lines: [
+    action: 'Delete',
+    text: [
       if (sets.isNotEmpty)
         sets.length == 1
             ? 'The set ${sets.single} loses it.'
             : 'The sets ${listed(sets)} lose it.',
       line,
-    ],
+    ].join('\n'),
   );
   if (confirmed) await caps.delete(item.id);
 }

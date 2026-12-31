@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../menu.dart';
 import '../rust/api/database.dart';
+import 'field_rules.dart';
 import 'table_cells.dart' show fieldNumberText;
 import 'joined_data.dart' show tableColumn;
 
@@ -18,7 +19,7 @@ String totalName(BridgeTotal total) => switch (total) {
 };
 
 bool calculable(BridgeField field) =>
-    field.kind != .button && field.kind != .id && field.id != tableColumn;
+    field.kind.rules.totalled && field.id != tableColumn;
 
 bool numericField(BridgeField field) =>
     field.kind == .number || field.kind == .formula;

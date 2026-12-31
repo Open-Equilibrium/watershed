@@ -15,6 +15,7 @@ import '../workspace/app_view.dart';
 import '../workspace/css/css_view.dart';
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
+import '../owns.dart';
 
 class const AppEmbed({
   super.key,
@@ -48,23 +49,26 @@ class const _LiveApp({
   State<_LiveApp> createState() => _LiveAppState();
 }
 
-class _LiveAppState() extends State<_LiveApp> {
-  late final _view = AppView(
-    widget.state.workspace,
-    page: widget.app.page,
-    block: widget.app.id,
-    refused: widget.state.report,
-  )..open();
-  late final StreamSubscription<BridgeChange> _changes;
+class _LiveAppState() extends State<_LiveApp> with Owns {
+  late final _view = own(
+    AppView(
+      widget.state.workspace,
+      page: widget.app.page,
+      block: widget.app.id,
+      refused: widget.state.report,
+    )..open(),
+  );
   BridgeAppDraft? _draft;
 
   @override
   void initState() {
     super.initState();
-    _changes = follow(
-      widget.state.workspace,
-      BridgeResource(kind: .app, block: widget.app.id),
-    ).listen((_) => unawaited(_read()));
+    own(
+      follow(
+        widget.state.workspace,
+        BridgeResource(kind: .app, block: widget.app.id),
+      ).listen((_) => unawaited(_read())),
+    );
   }
 
   Future<void> _read() async {
@@ -74,13 +78,6 @@ class _LiveAppState() extends State<_LiveApp> {
     } on Object {
       return;
     }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_changes.cancel());
-    _view.dispose();
-    super.dispose();
   }
 
   String? get _pageTitle => widget.state.areaOfPage(widget.app.page) == null

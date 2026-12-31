@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_menus.dart';
+import '../owns.dart';
 
 class const ArchivedThreadsPane({super.key, required final SessionState state})
     extends StatefulWidget {
@@ -18,18 +19,11 @@ class const ArchivedThreadsPane({super.key, required final SessionState state})
   State<ArchivedThreadsPane> createState() => _ArchivedThreadsPaneState();
 }
 
-class _ArchivedThreadsPaneState() extends State<ArchivedThreadsPane> {
-  final _search = TextEditingController();
-  final _focus = FocusNode(debugLabel: 'archive search');
+class _ArchivedThreadsPaneState() extends State<ArchivedThreadsPane> with Owns {
+  late final _search = own(TextEditingController());
+  late final _focus = own(FocusNode(debugLabel: 'archive search'));
 
   SessionState get _state => widget.state;
-
-  @override
-  void dispose() {
-    _search.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
 
   void _clear() {
     _search.clear();

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/host_notices.dart';
@@ -11,7 +12,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../while_shown.dart';
-import '../workspace/confirm_danger.dart';
 import 'host_pressure_text.dart';
 import 'side_row.dart';
 

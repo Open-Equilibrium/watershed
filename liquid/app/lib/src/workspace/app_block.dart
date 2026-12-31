@@ -18,6 +18,7 @@ import 'css/css_view.dart';
 import 'page_views.dart';
 import 'follow.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 class const AppBlock({
   super.key,
@@ -29,9 +30,8 @@ class const AppBlock({
   State<AppBlock> createState() => _AppBlockState();
 }
 
-class _AppBlockState() extends State<AppBlock> {
+class _AppBlockState() extends State<AppBlock> with Owns {
   late final AppView _app;
-  late final StreamSubscription<BridgeChange> _changes;
   BridgeApp? _summary;
 
   AppEntry get _entry => AppEntry(
@@ -44,17 +44,21 @@ class _AppBlockState() extends State<AppBlock> {
   void initState() {
     super.initState();
     widget.views.blockRows[widget.view.id] = _rows;
-    _app = AppView(
-      widget.views.state.workspace,
-      page: widget.views.page,
-      block: widget.view.block,
-      refused: widget.views.state.report,
-      recent: widget.views.recentApps,
-    )..open();
-    _changes = follow(
-      widget.views.state.workspace,
-      BridgeResource(kind: .app, block: widget.view.block),
-    ).skip(1).listen((_) => unawaited(_load()));
+    _app = own(
+      AppView(
+        widget.views.state.workspace,
+        page: widget.views.page,
+        block: widget.view.block,
+        refused: widget.views.state.report,
+        recent: widget.views.recentApps,
+      )..open(),
+    );
+    own(
+      follow(
+        widget.views.state.workspace,
+        BridgeResource(kind: .app, block: widget.view.block),
+      ).skip(1).listen((_) => unawaited(_load())),
+    );
     unawaited(_load());
   }
 
@@ -72,8 +76,6 @@ class _AppBlockState() extends State<AppBlock> {
 
   @override
   void dispose() {
-    unawaited(_changes.cancel());
-    _app.dispose();
     if (widget.views.blockRows[widget.view.id] == _rows) {
       widget.views.blockRows.remove(widget.view.id);
     }

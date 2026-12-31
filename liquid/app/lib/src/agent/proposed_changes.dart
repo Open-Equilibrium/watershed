@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../workspace/follow.dart';
 import '../workspace/history_dialog.dart' show changeRow;
 import '../workspace/workspace_state.dart';
+import '../owns.dart';
 
 class const ProposedChanges({
   super.key,
@@ -20,7 +21,7 @@ class const ProposedChanges({
   State<ProposedChanges> createState() => _ProposedChangesState();
 }
 
-class _ProposedChangesState() extends State<ProposedChanges> {
+class _ProposedChangesState() extends State<ProposedChanges> with Owns {
   static const _shown = 8;
 
   List<BridgeObjectChange> _changes = const [];
@@ -28,10 +29,12 @@ class _ProposedChangesState() extends State<ProposedChanges> {
   bool _all = false;
   bool _reading = false;
   bool _stale = false;
-  late final FollowedSources _followed = FollowedSources(
-    widget.workspace,
-    changed: () => unawaited(_read()),
-    failed: widget.workspace.readFailed,
+  late final FollowedSources _followed = own(
+    FollowedSources(
+      widget.workspace,
+      changed: () => unawaited(_read()),
+      failed: widget.workspace.readFailed,
+    ),
   );
 
   @override
@@ -44,12 +47,6 @@ class _ProposedChangesState() extends State<ProposedChanges> {
   void didUpdateWidget(ProposedChanges old) {
     super.didUpdateWidget(old);
     if (old.proposal.id != widget.proposal.id) unawaited(_read());
-  }
-
-  @override
-  void dispose() {
-    _followed.dispose();
-    super.dispose();
   }
 
   Future<void> _read() async {

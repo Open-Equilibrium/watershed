@@ -14,7 +14,9 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_model_row.dart';
+import 'host_setting_list.dart';
 import 'host_settings_pane.dart';
+import 'setting_list.dart';
 import 'limit_sources_section.dart';
 import 'provider_instances.dart';
 import 'provider_setup.dart';
@@ -37,23 +39,21 @@ class const ProvidersPane({
 }
 
 class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
-  List<ProviderStatus>? _statuses;
+  late final _providers = hold('providers', _read, quiet: true);
   final _access = <String, bool>{};
   final _refused = <String, String>{};
   final _unchecked = <String, Object>{};
   final _reset = <String, List<String>>{};
-  final _textGeneration = GlobalKey<HostModelRowState>();
+  final _textGeneration = GlobalKey<HostPaneState>();
   final _revealed = GlobalKey();
   late var _reveal = widget.reveal != null;
   late var _notices = widget.notices ?? HostNotices();
-  String? _problem;
-  int _reads = 0;
 
   void _updatesChanged() => unawaited(_readAll());
 
   Future<void> _readAll() async {
     unawaited(_textGeneration.currentState?.readAgain());
-    await read();
+    await _providers.read();
   }
 
   @override
@@ -77,29 +77,17 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     super.dispose();
   }
 
-  @override
-  Future<void> read() async {
-    final reading = ++_reads;
-    try {
-      final statuses = await widget.host.providerStatuses();
-      if (!mounted || reading != _reads) return;
-      setState(() {
-        _problem = null;
-        _statuses = statuses;
+  Future<List<ProviderStatus>> _read() async {
+    final statuses = await widget.host.providerStatuses();
+    if (_reveal) {
+      _reveal = false;
+      afterBuild(() {
+        if (_revealed.currentContext case final shown?) {
+          unawaited(Scrollable.ensureVisible(shown));
+        }
       });
-      if (_reveal) {
-        _reveal = false;
-        afterBuild(() {
-          if (_revealed.currentContext case final shown?) {
-            unawaited(Scrollable.ensureVisible(shown));
-          }
-        });
-      }
-    } on Object catch (error) {
-      if (mounted && reading == _reads && _statuses == null) {
-        setState(() => _problem = 'Could not read the providers: $error');
-      }
     }
+    return statuses;
   }
 
   Future<void> _changed() async {
@@ -144,6 +132,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     bool probe = false,
   }) async {
     setState(() {
+      _providers.problem = null;
       _refused.remove(status.instance);
       _unchecked.remove(status.instance);
       _reset.remove(status.instance);
@@ -176,9 +165,9 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
       builder: (_) => FutureBuilder(
         future: using,
         builder: (context, read) => DangerDialog(
+          cancelFirst: true,
           title: 'Remove the ${status.name} provider instance?',
           action: read.hasData ? 'Delete instance' : null,
-          irreversible: true,
           children: [
             for (final text in _removal(status.driver, widget.place))
               Text(text, style: DangerDialog.text(context)),
@@ -203,30 +192,28 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     );
     if (error == null || !mounted) return;
     await _changed();
-    final statuses = _statuses ?? const <ProviderStatus>[];
+    final statuses = _providers.value ?? const <ProviderStatus>[];
     if (!mounted || statuses.any((s) => s.instance == status.instance)) return;
     _refused.remove(status.instance);
-    setState(() => _problem = '$error');
+    _providers.problem = '$error';
   }
 
   void _add(List<ProviderStatus> statuses) => unawaited(
-    showDialog<void>(
-      context: context,
-      builder: (_) => AddProviderDialog(
-        statuses: statuses,
-        place: widget.place,
-        onAdd: (provider) async {
-          await queue((host) => host.addProvider(provider));
-          unawaited(_probe(provider.instance));
-        },
-      ),
+    askProvider(
+      context,
+      statuses: statuses,
+      place: widget.place,
+      onAdd: (provider) async {
+        await queue((host) => host.addProvider(provider));
+        unawaited(_probe(provider.instance));
+      },
     ),
   );
 
   Future<void> _setAccess(String instance, bool allowed) async {
     setState(() {
       _access[instance] = allowed;
-      _problem = null;
+      _providers.problem = null;
     });
     final tell = widget.onAccess;
     String? problem;
@@ -237,10 +224,10 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
       problem = 'Could not save usage access: $error';
     }
     if (!mounted) return;
-    await read();
+    await _providers.read();
     if (!mounted) return;
     setState(() {
-      _problem = problem ?? _problem;
+      if (problem != null) _providers.problem = problem;
       if (_access[instance] == allowed) _access.remove(instance);
     });
   }
@@ -251,7 +238,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     spacing: WsMetrics.space5,
     children: [
       ?widget.top,
-      for (final status in _statuses ?? const <ProviderStatus>[])
+      for (final status in _providers.value ?? const <ProviderStatus>[])
         _ProviderStatusRow(
           key: status.instance == widget.reveal
               ? _revealed
@@ -294,10 +281,11 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
           access: _access[status.instance] ?? status.usageAccess ?? false,
           onAccess: (allowed) =>
               unawaited(_setAccess(status.instance, allowed)),
-          onUpdated: read,
+          onUpdated: _providers.read,
         ),
-      if (_problem case final problem?) WarningNotice(problem, danger: true),
-      if (_statuses case final statuses?
+      if (_providers.problem case final problem?)
+        WarningNotice(problem, danger: true),
+      if (_providers.value case final statuses?
           when addableProviders(statuses).isNotEmpty)
         SettingRow.text(
           addProviderText,
@@ -311,7 +299,11 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
       LimitSourcesSection(host: widget.host),
       HostModelRow(key: _textGeneration, host: widget.host, model: .generation),
       ToolApprovalsSection(host: widget.host),
-      ProviderUpdatesFold(host: widget.host),
+      HostSettingList(
+        host: widget.host,
+        name: 'provider update setting',
+        groups: providerUpdateSettings,
+      ),
     ],
   );
 }
@@ -463,12 +455,12 @@ class const _ProviderStatusRow({
   }
 }
 
-const providersTexts = [
+final providersTexts = [
   addProviderText,
   limitSourcesText,
   textGenerationText,
   toolApprovalsText,
-  autoUpdateProvidersText,
+  ...providerUpdateSettings.texts,
 ];
 
 List<String> _removal(String driver, String place) {

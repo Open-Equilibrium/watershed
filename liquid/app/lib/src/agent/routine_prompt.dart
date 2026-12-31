@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../format.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 
 final _spelled = RegExp('<U\\+(?!003C>)[0-9A-F]{4,6}>');
 final _written = RegExp('<U\\+[0-9A-F]{4,6}>');
@@ -27,16 +28,10 @@ class const RoutinePrompt(
   State<RoutinePrompt> createState() => _RoutinePromptState();
 }
 
-class _RoutinePromptState() extends State<RoutinePrompt> {
-  final _scroll = ScrollController();
+class _RoutinePromptState() extends State<RoutinePrompt> with Owns {
+  late final _scroll = own(ScrollController());
   final _text = GlobalKey();
   bool _focused = false;
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
 
   List<TextSpan> _spans(WsPalette ws) {
     final prompt = widget.prompt;

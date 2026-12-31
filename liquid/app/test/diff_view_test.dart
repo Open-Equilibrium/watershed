@@ -275,7 +275,7 @@ void main() {
       await chooseScope(tester, 'Latest turn', 'Changes');
       await tap(tester, find.text('origin/main'));
       expectNone(inside(find.byType(Dialog), find.text('origin/main')));
-      expectOne(find.byTooltip('Remote only'));
+      expectOne(find.text('remote only'));
       await tap(tester, find.byType(Switch));
       expect(
         project.session.gitBackend.calls,

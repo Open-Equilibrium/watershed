@@ -7,6 +7,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 
 String questionKey(BridgeWorkflowQuestion question) =>
     '${question.runId}\u0000${question.name}\u0000${question.asked}';
@@ -23,9 +24,11 @@ class const WorkflowQuestionCard({
   State<WorkflowQuestionCard> createState() => _WorkflowQuestionCardState();
 }
 
-class _WorkflowQuestionCardState() extends State<WorkflowQuestionCard> {
-  final _reason = TextEditingController();
-  final _reasonFocus = FocusNode();
+class _WorkflowQuestionCardState()
+    extends State<WorkflowQuestionCard>
+    with Owns {
+  late final _reason = own(TextEditingController());
+  late final _reasonFocus = own(FocusNode());
   BridgeWorkflowChoice? _armed;
   String? _pending;
   String? _error;
@@ -34,13 +37,6 @@ class _WorkflowQuestionCardState() extends State<WorkflowQuestionCard> {
   void initState() {
     super.initState();
     _reason.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    _reasonFocus.dispose();
-    super.dispose();
   }
 
   void _changed() => setState(() {});

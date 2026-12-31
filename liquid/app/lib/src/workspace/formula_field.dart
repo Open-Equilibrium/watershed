@@ -9,6 +9,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'formula_text.dart';
+import '../owns.dart';
 
 const formulaHint = 'A value, or = and a formula';
 
@@ -28,11 +29,10 @@ class const FormulaField({
   State<FormulaField> createState() => _FormulaFieldState();
 }
 
-class _FormulaFieldState() extends State<FormulaField> {
-  final _text = FormulaText();
-  late final _focus = FocusNode(
-    debugLabel: 'Formula',
-    onKeyEvent: (_, event) => _key(event),
+class _FormulaFieldState() extends State<FormulaField> with Owns {
+  late final _text = own(FormulaText());
+  late final _focus = own(
+    FocusNode(debugLabel: 'Formula', onKeyEvent: (_, event) => _key(event)),
   );
   final _menu = OverlayPortalController();
   List<Suggestion> _suggestions = const [];
@@ -56,13 +56,6 @@ class _FormulaFieldState() extends State<FormulaField> {
     _text.addListener(_typed);
     _focus.addListener(_left);
     afterBuild(_focus.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
   }
 
   void _left() {

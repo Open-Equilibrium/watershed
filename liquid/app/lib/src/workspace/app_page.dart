@@ -21,6 +21,7 @@ import 'app_view.dart';
 import 'css/css_view.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 enum _Part() {
   app,
@@ -254,7 +255,7 @@ class const _CodeView({
   State<_CodeView> createState() => _CodeViewState();
 }
 
-class _CodeViewState() extends State<_CodeView> with DiffFiles {
+class _CodeViewState() extends State<_CodeView> with Owns, DiffFiles {
   late final Future<void> _listing = _read();
   Map<String, String> _files = const {};
   String? _entry;

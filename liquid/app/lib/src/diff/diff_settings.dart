@@ -64,17 +64,13 @@ class DiffSettingsController([
   SettingsFile? file,
 ]) extends SavedSettings<DiffSettings> {
   this
-    : super(
+    : super.inFile(
         value,
-        file == null ? null : (settings) => file.save(settings.toJson()),
+        file,
+        (settings) => settings.toJson(),
         'the Diff settings',
       );
 
-  static Future<DiffSettingsController> load(SettingsFile file) async {
-    final json = await file.load();
-    return DiffSettingsController(
-      json == null ? const DiffSettings() : .fromJson(json),
-      file,
-    );
-  }
+  static Future<DiffSettingsController> load(SettingsFile file) async =>
+      DiffSettingsController(await file.read(DiffSettings.fromJson), file);
 }

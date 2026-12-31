@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../shortcuts/keymap.dart';
@@ -99,9 +100,9 @@ class _Entry(var String? table, void Function(_Entry) changed) {
   String get title => text.text.trim();
 }
 
-class _NewRowEntryState() extends State<NewRowEntry> {
+class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   late _Entry _shown = _entry();
-  late final _focus = FocusNode(debugLabel: 'New row', onKeyEvent: _key);
+  late final _focus = own(FocusNode(debugLabel: 'New row', onKeyEvent: _key));
   final _list = OverlayPortalController();
   String? _table;
   int? _pointed;
@@ -134,7 +135,6 @@ class _NewRowEntryState() extends State<NewRowEntry> {
     for (final entry in _entries) {
       entry.text.dispose();
     }
-    _focus.dispose();
     super.dispose();
   }
 

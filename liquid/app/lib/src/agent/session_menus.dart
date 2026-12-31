@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../browser/browser_address.dart';
+import '../confirm.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
@@ -11,7 +12,7 @@ import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../system_open.dart';
 import '../theme/icons.dart';
-import '../workspace/confirm_danger.dart';
+import '../ticked.dart';
 import '../workspace/section/section_links.dart' show Links;
 import 'deleted_agents.dart';
 
@@ -211,9 +212,9 @@ Future<List<HostThread>?> confirmDeleteThreads(
       final answer = await showOwnedDialog<bool>(
         context: context,
         builder: (context) => DangerDialog(
+          cancelFirst: true,
           title: 'Delete ${plural(threads.length, 'thread')}?',
           action: 'Delete',
-          irreversible: true,
           children: [
             Text(
               'This permanently clears conversation history for these threads.',
@@ -319,8 +320,8 @@ class _DeleteThreadDialogState() extends State<_DeleteThreadDialog> {
     final thread = widget.listed.thread;
     final only = _onlyInWorktree;
     return ActionDialog(
+      cancelFirst: true,
       title: 'Delete thread “${thread.title}”?',
-      irreversible: true,
       actions: [
         DangerButton(
           label: 'Delete thread',
@@ -339,18 +340,13 @@ class _DeleteThreadDialogState() extends State<_DeleteThreadDialog> {
           Text(warning, style: DangerDialog.text(context)),
         if (only == null) const LoadingRow(),
         if (only ?? false)
-          CheckboxListTile(
-            contentPadding: .zero,
-            controlAffinity: .leading,
-            value: _deleteWorktree,
-            onChanged: (value) =>
-                setState(() => _deleteWorktree = value ?? false),
-            title: const Text('Also delete the worktree'),
-            subtitle: Text(
-              'This thread is the only one linked to this worktree:\n'
-              '${thread.worktree}',
-              style: DangerDialog.text(context),
-            ),
+          Ticked(
+            on: _deleteWorktree,
+            onChanged: (on) => setState(() => _deleteWorktree = on),
+            label: 'Also delete the worktree',
+            note:
+                'This thread is the only one linked to this worktree:\n'
+                '${thread.worktree}',
           ),
       ],
     );

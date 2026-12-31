@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../after_build.dart';
 import '../../controls.dart';
-import '../../listening.dart';
+import '../../owns.dart';
 import '../../menu.dart';
 import '../../rust/api/workspace.dart';
 import '../../theme/theme.dart';
@@ -47,7 +47,7 @@ class const OutlineView({
   State<OutlineView> createState() => _OutlineViewState();
 }
 
-class _OutlineViewState() extends State<OutlineView> with Listening {
+class _OutlineViewState() extends State<OutlineView> with Owns {
   static const _width = 248.0;
 
   final _menu = OverlayPortalController();

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../reveal_file.dart' show revealLabel;
 import '../theme/icons.dart';
@@ -14,6 +14,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/roles.dart' show agentRoleOf, roleSays;
 import '../workspace/workspace_state.dart';
+import '../held.dart';
 import 'agent_dialogs.dart';
 import 'agents_section.dart' show AgentIcon;
 import 'instruction_list.dart';
@@ -33,31 +34,23 @@ class const AgentSection({
   State<AgentSection> createState() => _AgentSectionState();
 }
 
-class _AgentSectionState() extends State<AgentSection> with Listening {
-  String? _instructions;
-  int _reads = 0;
+class _AgentSectionState() extends State<AgentSection> with Holds, Owns {
+  late final _instructions = hold(
+    'instructions',
+    () async => await agents.instructions(widget.hosted) ?? '',
+  );
 
   AgentsState get agents => widget.state.agents;
 
   @override
   void initState() {
     super.initState();
-    listen(agents.open, _read);
-    listen(agents.changes, _read);
-    _read();
-  }
-
-  void _read() {
-    final read = ++_reads;
-    unawaited(
-      agents.instructions(widget.hosted).then((text) {
-        if (mounted && read == _reads) setState(() => _instructions = text);
-      }),
-    );
+    listen(agents.open, _instructions.read);
+    listen(agents.changes, _instructions.read);
   }
 
   String get _summary {
-    final lines = (_instructions ?? '')
+    final lines = (_instructions.value ?? '')
         .split('\n')
         .where((line) => line.trim().isNotEmpty && !line.startsWith('# '))
         .toList();
@@ -77,7 +70,8 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
     final local = widget.hosted.address == null;
     final grouped = widget.state.thread.tools.sets != null;
     final instructionsRow = CardRow(
-      onTap: () => showEditInstructions(context, agents, widget.hosted),
+      onTap: () =>
+          unawaited(showEditInstructions(context, agents, widget.hosted)),
       children: [
         Expanded(child: OneLine(grouped ? 'This agent' : 'Instructions', null)),
         Text('Edit', style: link),

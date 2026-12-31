@@ -138,7 +138,7 @@ pub use host::{
 pub use host_settings::{
     BranchNamingMode, DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention,
     SettleAfter, SnoozeDay, SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle,
-    WritingStylePatch, default_snooze_presets,
+    WritingStylePatch,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};

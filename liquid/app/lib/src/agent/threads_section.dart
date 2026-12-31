@@ -12,6 +12,7 @@ import '../theme/tokens.g.dart';
 import '../while_shown.dart';
 import '../workspace/workspace_state.dart';
 import '../session/thread_selection.dart';
+import '../owns.dart';
 import 'side_row.dart';
 import 'thread_card.dart';
 import 'ticking.dart';
@@ -37,26 +38,19 @@ class const ThreadsSection({
   State<ThreadsSection> createState() => _ThreadsSectionState();
 }
 
-class _ThreadsSectionState() extends State<ThreadsSection> {
+class _ThreadsSectionState() extends State<ThreadsSection> with Owns {
   final _collapsed = {
     ThreadSection.working,
     ThreadSection.snoozed,
     ThreadSection.settled,
   };
   var _settledShown = _settledInitialCount;
-  final _selection = ThreadSelection();
+  late final _selection = own(ThreadSelection());
 
   @override
   void initState() {
     super.initState();
-    widget.state.sidebar.addListener(_selection.clear);
-  }
-
-  @override
-  void dispose() {
-    widget.state.sidebar.removeListener(_selection.clear);
-    _selection.dispose();
-    super.dispose();
+    listen(widget.state.sidebar, _selection.clear);
   }
 
   void _toggle(ThreadSection section) => setState(() {

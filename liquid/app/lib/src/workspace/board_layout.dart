@@ -432,14 +432,13 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     }
     return Padding(
       padding: .only(bottom: last ? 0 : WsMetrics.space2),
-      child: DragTarget<_Carried>(
-        onWillAcceptWithDetails: (offered) => _offered(offered.data, cell),
-        onLeave: (_) => _entered.value = null,
-        onAcceptWithDetails: (dropped) => _dropped(dropped.data, cell, row),
-        builder: (context, offered, _) => Column(
+      child: _target(
+        cell,
+        before: row,
+        (over) => Column(
           mainAxisSize: .min,
           children: [
-            if (offered.isNotEmpty)
+            if (over)
               Container(
                 height: 2,
                 margin: const .only(bottom: WsMetrics.space1),
@@ -564,13 +563,16 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     );
   }
 
-  Widget _target(_Cell cell, Widget Function(bool over) shown) =>
-      DragTarget<_Carried>(
-        onWillAcceptWithDetails: (offered) => _offered(offered.data, cell),
-        onLeave: (_) => _entered.value = null,
-        onAcceptWithDetails: (dropped) => _dropped(dropped.data, cell, null),
-        builder: (context, offered, _) => shown(offered.isNotEmpty),
-      );
+  Widget _target(
+    _Cell cell,
+    Widget Function(bool over) shown, {
+    BridgeRow? before,
+  }) => DragTarget<_Carried>(
+    onWillAcceptWithDetails: (offered) => _offered(offered.data, cell),
+    onLeave: (_) => _entered.value = null,
+    onAcceptWithDetails: (dropped) => _dropped(dropped.data, cell, before),
+    builder: (context, offered, _) => shown(offered.isNotEmpty),
+  );
 
   Widget _unseen(
     BridgeGroup group,

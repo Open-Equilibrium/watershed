@@ -642,8 +642,8 @@ void main() {
       expectOne(find.text('and 3 more'));
 
       Finder asked(String text) => find.descendant(
-        of: find.byType(DangerDialog),
-        matching: find.text(text),
+        of: find.byType(ActionDialog),
+        matching: find.textContaining(text),
       );
       const since = 'The values have changed since you looked.';
       await tap(tester, find.text('Allow'));
@@ -670,7 +670,7 @@ void main() {
 
       await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
       expect(kind(), FieldKind.number);
-      expectNone(find.byType(DangerDialog));
+      expectNone(find.byType(ActionDialog));
       expectOne(find.textContaining('Allowed · '));
     },
   );

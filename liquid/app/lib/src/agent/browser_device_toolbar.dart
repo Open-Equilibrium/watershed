@@ -8,6 +8,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 import 'browser_toolbar.dart' show browserToolbarHeight;
 
 const _dimensionsMinWidth = 560.0;
@@ -36,18 +37,20 @@ class const BrowserDeviceToolbar({
   State<BrowserDeviceToolbar> createState() => _BrowserDeviceToolbarState();
 }
 
-class _BrowserDeviceToolbarState() extends State<BrowserDeviceToolbar> {
-  final _width = TextEditingController();
-  final _height = TextEditingController();
-  final _widthFocus = FocusNode(debugLabel: 'viewport width');
-  final _heightFocus = FocusNode(debugLabel: 'viewport height');
+class _BrowserDeviceToolbarState()
+    extends State<BrowserDeviceToolbar>
+    with Owns {
+  late final _width = own(TextEditingController());
+  late final _height = own(TextEditingController());
+  late final _widthFocus = own(FocusNode(debugLabel: 'viewport width'));
+  late final _heightFocus = own(FocusNode(debugLabel: 'viewport height'));
   bool? _byWidth;
 
   @override
   void initState() {
     super.initState();
-    _widthFocus.addListener(_leftFields);
-    _heightFocus.addListener(_leftFields);
+    listen(_widthFocus, _leftFields);
+    listen(_heightFocus, _leftFields);
     _show();
   }
 
@@ -60,17 +63,6 @@ class _BrowserDeviceToolbarState() extends State<BrowserDeviceToolbar> {
         (viewport.width, viewport.height, viewport.preset)) {
       _show();
     }
-  }
-
-  @override
-  void dispose() {
-    _widthFocus.removeListener(_leftFields);
-    _heightFocus.removeListener(_leftFields);
-    _width.dispose();
-    _height.dispose();
-    _widthFocus.dispose();
-    _heightFocus.dispose();
-    super.dispose();
   }
 
   void _show() {

@@ -21,6 +21,7 @@ import 'pdf_notes.dart';
 import 'pdf_pages.dart';
 import 'whiteboard_block.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 class const DocumentBlock({
   super.key,
@@ -33,13 +34,13 @@ class const DocumentBlock({
   State<DocumentBlock> createState() => _DocumentBlockState();
 }
 
-class _DocumentBlockState() extends State<DocumentBlock> {
+class _DocumentBlockState() extends State<DocumentBlock> with Owns {
   late final BoardController _board = widget.views.boardFor(widget.view);
   PdfPages? _pdf;
   var _placed = false;
   var _width = 0.0;
   var _finding = false;
-  final _findFocus = FocusNode(debugLabel: 'Document find');
+  late final _findFocus = own(FocusNode(debugLabel: 'Document find'));
   var _query = '';
   var _current = 0;
   var _marks = <Rect>[];
@@ -128,12 +129,6 @@ class _DocumentBlockState() extends State<DocumentBlock> {
     } on Object catch (error) {
       state.report('Liquid did not save “${widget.media.name}”: $error');
     }
-  }
-
-  @override
-  void dispose() {
-    _findFocus.dispose();
-    super.dispose();
   }
 
   void _openFind() {

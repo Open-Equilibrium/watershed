@@ -14,13 +14,14 @@ import 'file_tile.dart';
 import 'review_comments.dart';
 import 'stacked_diff.dart';
 import 'test_files.dart';
+import '../owns.dart';
 
-mixin DiffFiles<T extends StatefulWidget> on State<T> {
+mixin DiffFiles<T extends StatefulWidget> on State<T>, Owns<T> {
   final collapsed = <String>{};
   final folded = <String>{};
   final fileKeys = <String, GlobalKey>{};
-  final diffScroll = ScrollController();
-  final filesFocus = FocusNode(debugLabel: 'files');
+  late final diffScroll = own(ScrollController());
+  late final filesFocus = own(FocusNode(debugLabel: 'files'));
   var generation = 0;
   String? selectedFile;
   ReviewDraft? commentDraft;
@@ -36,13 +37,6 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
   Iterable<String> get walkedFiles => stackedFiles.map((change) => change.path);
 
   bool sameHunk(String path, int from, int to) => true;
-
-  @override
-  void dispose() {
-    diffScroll.dispose();
-    filesFocus.dispose();
-    super.dispose();
-  }
 
   List<BridgeFileChange> get withoutHiddenTests => [
     for (final change in changes)

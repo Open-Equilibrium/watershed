@@ -4,6 +4,7 @@ import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'secret_box.dart';
+import '../owns.dart';
 
 class const FilePassword({
   super.key,
@@ -14,19 +15,13 @@ class const FilePassword({
   State<FilePassword> createState() => _FilePasswordState();
 }
 
-class _FilePasswordState() extends State<FilePassword> {
-  final _input = SecretInput();
+class _FilePasswordState() extends State<FilePassword> with Owns {
+  late final _input = own(SecretInput());
 
   @override
   void initState() {
     super.initState();
     if (widget.incorrect) _input.focus.requestFocus();
-  }
-
-  @override
-  void dispose() {
-    _input.dispose();
-    super.dispose();
   }
 
   void _unlock() {

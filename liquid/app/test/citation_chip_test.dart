@@ -25,7 +25,7 @@ AssistantCitation _citedIn(String thread, {String text = 'Use the cache'}) =>
     );
 
 final _quote = _citedIn('thread-1');
-final _comment = find.byKey(const Key('citation-comment'));
+final _comment = find.byKey(const Key('Comment (optional) field'));
 final _ask = userMessage(1, 'Why slow?');
 
 void main() {

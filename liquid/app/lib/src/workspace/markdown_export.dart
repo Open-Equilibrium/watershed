@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -9,8 +10,10 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../ticked.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
+import '../held.dart';
 
 abstract final class ExportPlatform() {
   static Future<String?> Function(String name) saveLocation = (name) async =>
@@ -88,28 +91,19 @@ class const ExportDialog({
   State<ExportDialog> createState() => _ExportDialogState();
 }
 
-class _ExportDialogState() extends State<ExportDialog> {
+class _ExportDialogState() extends State<ExportDialog> with Holds {
   var _subpages = false;
-  List<BridgeLeftOut>? _leftOut;
+  late final _leftOut = hold('left out Blocks', _read);
 
-  @override
-  void initState() {
-    super.initState();
-    _read();
-  }
-
-  Future<void> _read() async {
-    final subpages = _subpages;
+  Future<List<BridgeLeftOut>> _read() async {
     try {
       final export = await widget.state.workspace.exportMarkdown(
         page: widget.page,
-        subpages: subpages,
+        subpages: _subpages,
       );
-      if (mounted && subpages == _subpages) {
-        setState(() => _leftOut = export.leftOut);
-      }
+      return export.leftOut;
     } on Object catch (_) {
-      if (mounted) setState(() => _leftOut = const []);
+      return const [];
     }
   }
 
@@ -119,7 +113,7 @@ class _ExportDialogState() extends State<ExportDialog> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final named = titled(widget.title);
-    final leftOut = _leftOut;
+    final leftOut = _leftOut.value;
     return ActionDialog(
       title: 'Export as Markdown',
       actions: [
@@ -134,26 +128,19 @@ class _ExportDialogState() extends State<ExportDialog> {
           style: DangerDialog.text(context),
         ),
         if (widget.state.rowPages[widget.page] == null)
-          Row(
-            children: [
-              Checkbox(
-                key: const Key('include subpages'),
-                value: _subpages,
-                onChanged: (on) {
-                  setState(() {
-                    _subpages = on ?? false;
-                    _leftOut = null;
-                  });
-                  _read();
-                },
-              ),
-              const Expanded(
-                child: Text(
-                  'Include subpages and the Pages of rows, each as its own file '
-                  'in a folder',
-                ),
-              ),
-            ],
+          Ticked(
+            key: const Key('include subpages'),
+            on: _subpages,
+            onChanged: (on) {
+              setState(() {
+                _subpages = on;
+                _leftOut.value = null;
+              });
+              unawaited(_leftOut.read());
+            },
+            label:
+                'Include subpages and the Pages of rows, each as its own file '
+                'in a folder',
           ),
         if (leftOut != null && leftOut.isNotEmpty)
           Column(

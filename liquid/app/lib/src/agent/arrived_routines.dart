@@ -20,6 +20,7 @@ import 'card_automations.dart';
 import 'notice_box.dart';
 import 'routine_prompt.dart';
 import 'session_card_rows.dart';
+import '../owns.dart';
 
 const _rowsShown = 6;
 
@@ -446,11 +447,11 @@ class const _ArrivedRoutinesDialog({
   State<_ArrivedRoutinesDialog> createState() => _ArrivedRoutinesDialogState();
 }
 
-class _ArrivedRoutinesDialogState() extends State<_ArrivedRoutinesDialog> {
-  late final _review = ArrivedReview(
-    widget.state,
-    widget.hosted,
-    outside: widget.outside,
+class _ArrivedRoutinesDialogState()
+    extends State<_ArrivedRoutinesDialog>
+    with Owns {
+  late final _review = own(
+    ArrivedReview(widget.state, widget.hosted, outside: widget.outside),
   );
   final _noticeKey = GlobalKey();
   ArrivedAnswer? _answered;
@@ -459,12 +460,6 @@ class _ArrivedRoutinesDialogState() extends State<_ArrivedRoutinesDialog> {
   void initState() {
     super.initState();
     _review.addListener(_updated);
-  }
-
-  @override
-  void dispose() {
-    _review.dispose();
-    super.dispose();
   }
 
   void _updated() {

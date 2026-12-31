@@ -69,6 +69,13 @@ class const TableWriter(final PageViews views, final String block) {
   Future<BridgeApplied> setCell(String row, String field, BridgeCell cell) =>
       write(change(.setCell, row: row, field: field, cell: cell));
 
+  Future<String> addOption(BridgeField field, String name) async {
+    final added = await write(
+      change(.addOption, field: field.id, text: name, color: nextColor(field)),
+    );
+    return added.option!;
+  }
+
   Future<void> changeValues(
     String row,
     String field, {

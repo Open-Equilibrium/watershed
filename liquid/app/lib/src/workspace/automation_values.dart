@@ -2,7 +2,7 @@ part of 'automation_editor.dart';
 
 extension _ValueEditing on _AutomationEditorState {
   TextEditingController _text(String key, String stored) {
-    final text = _texts.putIfAbsent(key, TextEditingController.new);
+    final text = _texts.putIfAbsent(key, () => own(TextEditingController()));
     if (!_focused.contains(key) && text.text != stored) {
       writeText(text, TextEditingValue(text: stored));
     }

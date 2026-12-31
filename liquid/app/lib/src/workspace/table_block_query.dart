@@ -130,7 +130,7 @@ extension _TableBlockQuery on _TableBlockState {
       for (final field in database.fields)
         if (calendar
             ? field.kind == .date
-            : field.id != group?.id && groupable.contains(field.kind))
+            : field.id != group?.id && field.kind.rules.grouped)
           field,
     ];
     return QueryAnchor(
@@ -234,7 +234,7 @@ extension _TableBlockQuery on _TableBlockState {
 
     final filterable = [
       for (final field in database.fields)
-        if (field.kind != .button && field.kind != .agent) field,
+        if (field.kind.rules.filters.isNotEmpty) field,
     ];
     return Padding(
       padding: const .only(top: WsMetrics.space1, bottom: WsMetrics.space2),

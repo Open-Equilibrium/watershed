@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/media.dart';
 import '../theme/icons.dart';
@@ -125,8 +126,10 @@ class const FilesPicker({
   State<FilesPicker> createState() => _FilesPickerState();
 }
 
-class _FilesPickerState() extends State<FilesPicker> {
-  late final _focus = FocusNode(debugLabel: 'Files picker', onKeyEvent: _key);
+class _FilesPickerState() extends State<FilesPicker> with Owns {
+  late final _focus = own(
+    FocusNode(debugLabel: 'Files picker', onKeyEvent: _key),
+  );
   var _chosen = 0;
 
   void _choose(int index) => setState(() => _chosen = index);
@@ -141,7 +144,6 @@ class _FilesPickerState() extends State<FilesPicker> {
   @override
   void dispose() {
     widget.onKeys?.call(null);
-    _focus.dispose();
     super.dispose();
   }
 

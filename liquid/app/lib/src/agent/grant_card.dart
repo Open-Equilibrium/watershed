@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../format.dart';
-import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
 import '../workspace/host_names.dart';
 import '../workspace/roles.dart' show agentRoleOf, roleSays;
@@ -163,20 +163,14 @@ class _GrantCardState() extends State<GrantCard> {
 
   Future<void> _revoke(BuildContext context) async {
     final name = widget.name;
-    final revoke = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Revoke $name’s access?',
-        action: 'Revoke',
-        children: [
-          Text(
-            '$name stops working in your Workspace from this thread.'
-            '${widget.grant.linked ? '' : ' It can ask again.'}',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final revoke = await confirmDanger(
+      context,
+      title: 'Revoke $name’s access?',
+      action: 'Revoke',
+      text:
+          '$name stops working in your Workspace from this thread.'
+          '${widget.grant.linked ? '' : ' It can ask again.'}',
     );
-    if (revoke == true) await widget.cards.revoke(widget.grant);
+    if (revoke) await widget.cards.revoke(widget.grant);
   }
 }

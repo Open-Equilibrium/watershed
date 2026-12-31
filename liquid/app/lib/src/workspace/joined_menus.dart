@@ -12,6 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'joined_data.dart';
 import 'lookup.dart';
+import '../owns.dart';
 import 'menu_field.dart';
 
 const addable = {
@@ -40,8 +41,10 @@ class const JoinedColumnMenu({
   State<JoinedColumnMenu> createState() => _JoinedColumnMenuState();
 }
 
-class _JoinedColumnMenuState() extends State<JoinedColumnMenu> {
-  late final _focus = FocusNode(debugLabel: 'Column menu', onKeyEvent: _key);
+class _JoinedColumnMenuState() extends State<JoinedColumnMenu> with Owns {
+  late final _focus = own(
+    FocusNode(debugLabel: 'Column menu', onKeyEvent: _key),
+  );
 
   bool get _builtIn => widget.field.id == tableColumn;
 
@@ -49,12 +52,6 @@ class _JoinedColumnMenuState() extends State<JoinedColumnMenu> {
   void initState() {
     super.initState();
     if (!_builtIn) afterBuild(_focus.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {

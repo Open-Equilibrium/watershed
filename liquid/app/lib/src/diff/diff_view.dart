@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
@@ -43,7 +43,7 @@ class const DiffView({
   State<DiffView> createState() => _DiffViewState();
 }
 
-class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
+class _DiffViewState() extends State<DiffView> with Owns, DiffFiles {
   late final _thread = widget.state.thread;
   @override
   List<BridgeFileChange> changes = const [];

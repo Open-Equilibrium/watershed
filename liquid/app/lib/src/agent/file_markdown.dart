@@ -8,6 +8,7 @@ import '../rust/api/markdown.dart';
 import '../rust/api/workspace.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import '../owns.dart';
 import 'file_find.dart';
 
 String? tickTask(String source, int task, bool done) {
@@ -33,14 +34,14 @@ class const FileMarkdown({
   State<FileMarkdown> createState() => _FileMarkdownState();
 }
 
-class _FileMarkdownState() extends State<FileMarkdown> {
+class _FileMarkdownState() extends State<FileMarkdown> with Owns {
   final _place = FoundPlace();
   late var _steps = widget.find.steps;
 
   @override
   void initState() {
     super.initState();
-    widget.find.addListener(_found);
+    listen(widget.find, _found);
     afterBuild(_read);
   }
 
@@ -48,12 +49,6 @@ class _FileMarkdownState() extends State<FileMarkdown> {
   void didUpdateWidget(FileMarkdown old) {
     super.didUpdateWidget(old);
     if (widget.text != old.text) afterBuild(_read);
-  }
-
-  @override
-  void dispose() {
-    widget.find.removeListener(_found);
-    super.dispose();
   }
 
   void _read() => widget.find.read(chatMarkdownTexts(widget.text));

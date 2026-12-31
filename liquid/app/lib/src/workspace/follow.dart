@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 int _next = 0;
 
@@ -62,7 +63,7 @@ class FollowedSources(
   final WorkspaceState state, {
   required final void Function() changed,
   required final void Function(Object error) failed,
-}) {
+}) implements Owned {
   final _followed = <BridgeResource, StreamSubscription<BridgeChange>>{};
 
   void sync(
@@ -101,5 +102,6 @@ class FollowedSources(
     if (resource.kind == .today) state.newDay.leave();
   }
 
+  @override
   void dispose() => [..._followed.keys].forEach(_end);
 }

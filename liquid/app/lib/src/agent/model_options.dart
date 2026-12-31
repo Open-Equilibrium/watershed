@@ -7,6 +7,7 @@ import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 
 const modelPickerGroup = 'model picker';
 
@@ -196,22 +197,14 @@ class const ModelOptionsColumn({
   State<ModelOptionsColumn> createState() => ModelOptionsColumnState();
 }
 
-class ModelOptionsColumnState() extends State<ModelOptionsColumn> {
+class ModelOptionsColumnState() extends State<ModelOptionsColumn> with Owns {
   static const headerHeight = 44.0;
 
   final _nodes = <String, FocusNode>{};
   final _menus = <String, GlobalKey<MenuButtonState<String>>>{};
 
-  @override
-  void dispose() {
-    for (final node in _nodes.values) {
-      node.dispose();
-    }
-    super.dispose();
-  }
-
   FocusNode _node(String row, {required bool stop}) =>
-      _nodes.putIfAbsent(row, () => FocusNode(debugLabel: row))
+      _nodes.putIfAbsent(row, () => own(FocusNode(debugLabel: row)))
         ..skipTraversal = !stop;
 
   List<(String, String)> get _levels {

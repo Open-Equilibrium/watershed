@@ -36,6 +36,7 @@ import 'slash_commands.dart';
 import 'source_kind.dart' show sourceIcon;
 import 'table_pickers.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 const _width = 560.0;
 const _top = 64.0;
@@ -109,9 +110,9 @@ class const CommandCenter({
 bool _searchable(String typed) =>
     typed.trim().isNotEmpty && !_prefixes.any(typed.startsWith);
 
-class _CommandCenterState() extends State<CommandCenter> {
-  final _text = TextEditingController();
-  final _focus = FocusNode(debugLabel: 'Command Center');
+class _CommandCenterState() extends State<CommandCenter> with Owns {
+  late final _text = own(TextEditingController());
+  late final _focus = own(FocusNode(debugLabel: 'Command Center'));
   final _before = FocusManager.instance.primaryFocus;
   var _taken = false;
   (String, List<BridgeHit>) _hits = ('', const []);
@@ -127,7 +128,7 @@ class _CommandCenterState() extends State<CommandCenter> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
-    _state.rowPages.addListener(_redraw);
+    listen(_state.rowPages, _redraw);
     unawaited(
       _storedPage?.outline.read().then((_) {
         if (mounted) _redraw();
@@ -135,7 +136,7 @@ class _CommandCenterState() extends State<CommandCenter> {
     );
     unawaited(_state.findRecentRows());
     if (widget.sessions case final sessions?) {
-      _messages = MessageSearch(sessions)..addListener(_redraw);
+      _messages = own(MessageSearch(sessions))..addListener(_redraw);
     }
     afterBuild(_focus.requestFocus);
   }
@@ -143,15 +144,11 @@ class _CommandCenterState() extends State<CommandCenter> {
   @override
   void dispose() {
     _settle?.cancel();
-    _state.rowPages.removeListener(_redraw);
-    _messages?.dispose();
-    _text.dispose();
-    _focus.dispose();
+    super.dispose();
     if (_before case final before?
         when !_taken && (before.context?.mounted ?? false)) {
       before.requestFocus();
     }
-    super.dispose();
   }
 
   void _redraw() => setState(() {});

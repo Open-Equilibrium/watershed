@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import 'listening.dart';
+import 'owns.dart';
 
 class const OwnedSubtree<T extends Object>({
   super.key,
@@ -56,7 +56,7 @@ class const _Owned({
   State<_Owned> createState() => _OwnedState();
 }
 
-class _OwnedState() extends State<_Owned> with Listening {
+class _OwnedState() extends State<_Owned> with Owns {
   final _focus = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _pointers = <int>{};
   final _routes = <Route<Object?>>{};

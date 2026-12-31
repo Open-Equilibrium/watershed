@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../controls.dart';
 import '../rust/api/database.dart';
 import '../rust/api/several_rows.dart';
-import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -17,20 +16,6 @@ import 'table_view_parts.dart' show touchFirst;
 final _iso = DateFormat('yyyy-MM-dd');
 
 String isoDay(DateTime day) => _iso.format(day);
-
-const groupable = {
-  FieldKind.select,
-  FieldKind.checkbox,
-  FieldKind.text,
-  FieldKind.number,
-  FieldKind.date,
-  FieldKind.formula,
-  FieldKind.createdTime,
-  FieldKind.createdBy,
-  FieldKind.editedTime,
-  FieldKind.editedBy,
-  FieldKind.link,
-};
 
 List<BridgeField> cardFieldsOf(
   BridgeTab tab,

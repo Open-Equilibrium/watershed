@@ -18,6 +18,7 @@ import 'row_fields.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
 import 'workspace_state.dart';
+import '../owns.dart';
 
 class const RowPopover({
   super.key,
@@ -35,8 +36,8 @@ class const RowPopover({
   State<RowPopover> createState() => _RowPopoverState();
 }
 
-class _RowPopoverState() extends State<RowPopover> {
-  final _focus = FocusNode(debugLabel: 'Row popover');
+class _RowPopoverState() extends State<RowPopover> with Owns {
+  late final _focus = own(FocusNode(debugLabel: 'Row popover'));
   String? _excerpt;
 
   @override
@@ -50,12 +51,6 @@ class _RowPopoverState() extends State<RowPopover> {
   void didUpdateWidget(RowPopover old) {
     super.didUpdateWidget(old);
     if (widget.row.page) unawaited(_readExcerpt());
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
   }
 
   TableData get _data => widget.data.of(widget.row);

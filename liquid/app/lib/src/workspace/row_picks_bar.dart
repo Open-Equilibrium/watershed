@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/automation.dart' show BridgeWorker;
 import '../rust/api/database.dart';
@@ -92,7 +93,7 @@ enum _Sheet() {
   field,
 }
 
-class _RowPicksBarState() extends State<RowPicksBar> {
+class _RowPicksBarState() extends State<RowPicksBar> with Owns {
   static const _afterTicks = Duration(milliseconds: 600);
 
   BridgeHeldInRows? _held;
@@ -110,7 +111,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
   @override
   void initState() {
     super.initState();
-    _picks.addListener(_changed);
+    listen(_picks, _changed);
     unawaited(_read());
     _announce();
   }
@@ -123,7 +124,6 @@ class _RowPicksBarState() extends State<RowPicksBar> {
 
   @override
   void dispose() {
-    _picks.removeListener(_changed);
     _announcing?.cancel();
     super.dispose();
   }

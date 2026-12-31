@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../after_build.dart';
 import '../controls.dart';
 import '../format.dart' show plural;
 import '../owned_subtree.dart';
@@ -249,31 +248,22 @@ Future<void> askStopTracking(
   if (stop == true) await agents.stopTracking(start);
 }
 
-class const _StopTracking(final BridgeStart start) extends StatefulWidget {
-  @override
-  State<_StopTracking> createState() => _StopTrackingState();
-}
-
-class _StopTrackingState() extends State<_StopTracking> with FocusOnOpen {
-  @override
-  final initialFocus = FocusNode(debugLabel: 'Keep tracking');
-
+class const _StopTracking(final BridgeStart start) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final host = widget.start.to.hostName;
+    final host = start.to.hostName;
     final muted = DangerDialog.text(context);
     return ActionDialog(
-      title: 'Stop local tracking for “${titled(widget.start.title)}”?',
+      title: 'Stop local tracking for “${titled(start.title)}”?',
       width: 2 * WsMetrics.widthSide,
       cancelled: false,
       dismiss: 'Keep tracking',
-      dismissFocus: initialFocus,
+      cancelFirst: true,
       primaryDismiss: true,
       actions: [
         SecondaryButton(
           label: 'Stop local tracking',
           color: context.ws.danger,
-          focusable: true,
           onPressed: () => Navigator.of(context).pop(true),
         ),
       ],

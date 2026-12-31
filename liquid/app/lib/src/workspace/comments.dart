@@ -24,6 +24,7 @@ import 'open_aside.dart';
 import 'page_icon.dart';
 import 'section/section_editor.dart' show SectionMarkdown;
 import 'workspace_state.dart';
+import '../owns.dart';
 import 'writing_mentions.dart';
 import 'lookup.dart';
 
@@ -843,16 +844,10 @@ class const CommentBox({
   State<CommentBox> createState() => _CommentBoxState();
 }
 
-class _CommentBoxState() extends State<CommentBox> {
-  late final _own = FocusNode(debugLabel: widget.hint);
+class _CommentBoxState() extends State<CommentBox> with Owns {
+  late final _own = own(FocusNode(debugLabel: widget.hint));
 
   FocusNode get _focus => widget.focusNode ?? _own;
-
-  @override
-  void dispose() {
-    _own.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {

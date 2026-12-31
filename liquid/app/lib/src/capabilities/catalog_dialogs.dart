@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../confirm.dart';
+import '../dialog_form.dart';
 import '../format.dart' show plural;
 import '../rust/api/capability_sets.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart' show HostAgent;
 import 'area_state.dart';
 import 'catalog_changes.dart';
-import '../dialog_form.dart';
 import 'dialogs.dart';
 import 'sync_report.dart' show listed;
 
@@ -23,7 +23,7 @@ String? Function(String) _setTaken(CapabilitiesState caps, [String? except]) =>
     ], 'capability set');
 
 Future<void> newSetAsked(BuildContext context, CapabilitiesState caps) async {
-  final name = await nameAsked(
+  final name = await askText(
     context,
     title: 'New capability set',
     action: 'Create set',
@@ -38,7 +38,7 @@ Future<void> renameSetAsked(
   CapabilitiesState caps,
   BridgeCapabilitySet set,
 ) async {
-  final name = await nameAsked(
+  final name = await askText(
     context,
     title: 'Rename “${set.name}”',
     action: 'Rename',
@@ -65,17 +65,19 @@ Future<void> deleteSetAsked(
       plural(threads, 'thread'),
   ];
   final one = names.length + (threads ?? 2) == 1;
-  final confirmed = await deletionConfirmed(
+  final confirmed = await confirmDanger(
     context,
+    cancelFirst: true,
     title: 'Delete the capability set “${set.name}”?',
-    lines: [
+    action: 'Delete',
+    text: [
       if (affected.isEmpty)
         'No thread on a connected agent host uses it.'
       else
         '${listed(affected)} ${one ? 'continues' : 'continue'} with No set.',
       if (caps.tree.value?.defaultSet == set.id)
         'New threads without an agent start with No set.',
-    ],
+    ].join('\n'),
   );
   if (confirmed) await caps.deleteSet(set);
 }
@@ -93,51 +95,40 @@ Future<void> cliAsked(
     for (final other in caps.tree.value?.clis ?? <BridgeCliEntry>[])
       if (other.id != cli?.id) other.name,
   ];
-  final given = await showDialog<(String, String, String)>(
-    context: context,
-    builder: (_) => DialogForm(
+  String? taken() => takenName(name.text, others, 'CLI');
+  final given = await askForm<(String, String, String)>(
+    context,
+    FormDialog(
+      title: cli == null ? 'Add CLI or script' : 'Edit “${cli.name}”',
+      action: cli == null ? 'Add' : 'Save',
       fields: [name, command, description],
-      build: (context, _) {
-        final typed = name.text.trim();
-        final run = command.text.trim();
-        final taken = takenName(typed, others, 'CLI');
-        return ActionDialog(
-          title: cli == null ? 'Add CLI or script' : 'Edit “${cli.name}”',
-          actions: [
-            PrimaryButton(
-              label: cli == null ? 'Add' : 'Save',
-              onPressed: typed.isEmpty || run.isEmpty || taken != null
-                  ? null
-                  : () => Navigator.of(context).pop((
-                      name.text.trim(),
-                      command.text.trim(),
-                      oneLine(description.text),
-                    )),
-              disabledReason: taken ?? 'Give its name and its command',
-            ),
-          ],
-          children: [
-            DialogField(
-              label: 'Name',
-              controller: name,
-              autofocus: true,
-              hint: taken ?? 'Skills that name it show beside it',
-              problem: taken != null,
-            ),
-            DialogField(
-              label: 'Command',
-              controller: command,
-              code: true,
-              hint: 'As an agent types it on the agent hosts',
-            ),
-            DialogField(
-              label: 'Description',
-              controller: description,
-              placeholder: 'What it’s for',
-            ),
-          ],
-        );
-      },
+      missing: () =>
+          taken() ??
+          (name.text.trim().isEmpty || command.text.trim().isEmpty
+              ? 'Give its name and its command'
+              : null),
+      send: () async =>
+          (name.text.trim(), command.text.trim(), oneLine(description.text)),
+      children: (_, _) => [
+        DialogField(
+          label: 'Name',
+          controller: name,
+          autofocus: true,
+          hint: taken() ?? 'Skills that name it show beside it',
+          problem: taken() != null,
+        ),
+        DialogField(
+          label: 'Command',
+          controller: command,
+          code: true,
+          hint: 'As an agent types it on the agent hosts',
+        ),
+        DialogField(
+          label: 'Description',
+          controller: description,
+          placeholder: 'What it’s for',
+        ),
+      ],
     ),
   );
   if (given case (final name, final command, final description)) {
@@ -153,17 +144,19 @@ Future<void> deleteCliAsked(
   BridgeCliEntry cli,
 ) async {
   final skills = caps.notes.value.naming(cli) ?? const [];
-  final confirmed = await deletionConfirmed(
+  final confirmed = await confirmDanger(
     context,
+    cancelFirst: true,
     title: 'Delete the CLI “${cli.name}”?',
-    lines: [
+    action: 'Delete',
+    text: [
       [
         'It leaves this list, not the agent hosts.',
         if (skills.isNotEmpty)
           '${listed(skills)} still ${skills.length == 1 ? 'names' : 'name'} '
               'it.',
       ].join(' '),
-    ],
+    ].join('\n'),
   );
   if (confirmed) await caps.deleteCli(cli);
 }
@@ -186,7 +179,7 @@ Future<void> newFolderAsked(
   FolderKind kind, {
   String? holding,
 }) async {
-  final name = await nameAsked(
+  final name = await askText(
     context,
     title: 'New folder',
     action: 'Create folder',
@@ -204,7 +197,7 @@ Future<void> renameFolderAsked(
   CapabilitiesState caps,
   CapabilityFolder folder,
 ) async {
-  final name = await nameAsked(
+  final name = await askText(
     context,
     title: 'Rename “${folder.name}”',
     action: 'Rename',
@@ -219,10 +212,12 @@ Future<void> deleteFolderAsked(
   CapabilitiesState caps,
   CapabilityFolder folder,
 ) async {
-  final confirmed = await deletionConfirmed(
+  final confirmed = await confirmDanger(
     context,
+    cancelFirst: true,
     title: 'Delete the folder “${folder.name}”?',
-    lines: const ['Its entries stay, outside the folder.'],
+    action: 'Delete',
+    text: 'Its entries stay, outside the folder.',
   );
   if (confirmed) await caps.deleteFolder(folder);
 }

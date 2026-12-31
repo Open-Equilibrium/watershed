@@ -43,7 +43,7 @@ extension _OnlyIfEditing on _AutomationEditorState {
     label: label,
     add: true,
     choices: _fieldChoices(
-      _fields(_conditionable),
+      _asked,
       null,
       (field) => _editOnlyIf(index, of, of)((_) => _firstCondition(field)),
     ),

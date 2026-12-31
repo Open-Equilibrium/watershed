@@ -7,6 +7,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
 import '../rust/api/github.dart';
 import '../theme/tokens.g.dart';
+import '../held.dart';
 
 typedef GithubHost = ({String? address, String name});
 
@@ -19,21 +20,14 @@ class const GithubNotice({
   State<GithubNotice> createState() => _GithubNoticeState();
 }
 
-class _GithubNoticeState() extends State<GithubNotice> {
-  List<String> _texts = const [];
-  int _generation = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_check());
-  }
+class _GithubNoticeState() extends State<GithubNotice> with Holds {
+  late final _texts = hold('GitHub links', _check);
 
   @override
   void didUpdateWidget(GithubNotice old) {
     super.didUpdateWidget(old);
     if (old.links != widget.links || !listEquals(old.hosts, widget.hosts)) {
-      unawaited(_check());
+      unawaited(_texts.read());
     }
   }
 
@@ -45,8 +39,7 @@ class _GithubNoticeState() extends State<GithubNotice> {
     }
   }
 
-  Future<void> _check() async {
-    final generation = ++_generation;
+  Future<List<String>> _check() async {
     final texts = <String>[];
     for (final host in widget.hosts) {
       final reason = switch (await _stateOf(host.address)) {
@@ -58,15 +51,14 @@ class _GithubNoticeState() extends State<GithubNotice> {
         texts.add('${host.name} can’t read GitHub links: $reason');
       }
     }
-    if (!mounted || generation != _generation) return;
-    setState(() => _texts = texts);
+    return texts;
   }
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: .stretch,
     children: [
-      for (final text in _texts)
+      for (final text in _texts.value ?? const <String>[])
         Padding(
           padding: const .only(top: WsMetrics.space3),
           child: WarningNotice(text),

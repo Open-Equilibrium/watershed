@@ -11,6 +11,7 @@ import '../sign_in_page.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../waits.dart';
 
 class const McpSignInNotice({
   super.key,
@@ -113,11 +114,11 @@ class const _McpSignInDialog({
   State<_McpSignInDialog> createState() => _McpSignInDialogState();
 }
 
-class _McpSignInDialogState() extends State<_McpSignInDialog> {
+class _McpSignInDialogState()
+    extends State<_McpSignInDialog>
+    with Waits<_McpSignInDialog> {
   final _address = TextEditingController();
   BridgeMcpSignInPage? _page;
-  String? _problem;
-  var _asking = false;
 
   @override
   void initState() {
@@ -133,53 +134,35 @@ class _McpSignInDialogState() extends State<_McpSignInDialog> {
     super.dispose();
   }
 
-  Future<void> _start() => _ask(() async {
+  Future<void> _start() => waitFor(() async {
     final page = await widget.thread.startMcpSignIn(widget.asked);
     if (page.url != null) {
       _page = page;
-      return false;
+    } else if (page.signedInMs != null) {
+      _signedIn();
     }
-    return page.signedInMs != null;
   });
 
   Future<void> _open(String url) async {
     final problem = await openSignInPage(url);
-    if (mounted) setState(() => _problem = problem);
+    if (mounted) setState(() => this.problem = problem);
   }
 
   Future<void> _finish() async {
     final address = _address.text.trim();
     final page = _page;
-    if (_asking || address.isEmpty || page == null) return;
+    if (waiting || address.isEmpty || page == null) return;
     _address.clear();
-    await _ask(() async {
+    await waitFor(() async {
       await widget.thread.finishMcpSignIn(widget.asked, page, address);
-      return true;
+      _signedIn();
     });
   }
 
-  Future<void> _ask(Future<bool> Function() step) async {
-    setState(() {
-      _asking = true;
-      _problem = null;
-    });
-    var done = false;
-    String? problem;
-    try {
-      done = await step();
-    } on Object catch (error) {
-      problem = '$error';
-    }
+  void _signedIn() {
     if (!mounted) return;
-    if (done) {
-      widget.state.notify(.info, 'Signed in to ${widget.asked.server}');
-      Navigator.of(context).pop();
-      return;
-    }
-    setState(() {
-      _asking = false;
-      _problem = problem;
-    });
+    widget.state.notify(.info, 'Signed in to ${widget.asked.server}');
+    Navigator.of(context).pop();
   }
 
   @override
@@ -187,7 +170,7 @@ class _McpSignInDialogState() extends State<_McpSignInDialog> {
     listenable: _address,
     builder: (context, _) {
       final url = _page?.url;
-      final failedStart = url == null && !_asking;
+      final failedStart = url == null && !waiting;
       return ActionDialog(
         title: 'Sign in to ${widget.asked.server}',
         actions: [
@@ -198,10 +181,10 @@ class _McpSignInDialogState() extends State<_McpSignInDialog> {
                 )
               : PrimaryButton(
                   label: 'Finish sign-in',
-                  onPressed: _asking || _address.text.trim().isEmpty
+                  onPressed: waiting || _address.text.trim().isEmpty
                       ? null
                       : () => unawaited(_finish()),
-                  disabledReason: _asking
+                  disabledReason: waiting
                       ? 'Wait until the agent host answers'
                       : 'Paste the address first',
                 ),
@@ -212,7 +195,7 @@ class _McpSignInDialogState() extends State<_McpSignInDialog> {
             'not load: copy that page’s address and paste it here.',
             style: DangerDialog.text(context),
           ),
-          if (url == null && _asking)
+          if (url == null && waiting)
             Text('Starting the sign-in…', style: DangerDialog.text(context)),
           if (url != null) ...[
             SignInPage(
@@ -220,16 +203,15 @@ class _McpSignInDialogState() extends State<_McpSignInDialog> {
               open: 'Open sign-in page',
               onOpen: () => unawaited(_open(url)),
               copy: () => Clipboard.setData(ClipboardData(text: url)),
-              onError: (problem) => setState(() => _problem = problem),
+              onError: (problem) => setState(() => this.problem = problem),
             ),
             PastedBackField(
               label: 'Address of the page your browser opened',
               controller: _address,
-              enabled: !_asking,
+              enabled: !waiting,
             ),
           ],
-          if (_problem case final problem?)
-            WarningNotice(problem, danger: true),
+          if (problem case final problem?) WarningNotice(problem, danger: true),
         ],
       );
     },

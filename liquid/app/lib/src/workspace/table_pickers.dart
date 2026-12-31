@@ -96,42 +96,34 @@ class const _AddView({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
-    Widget text(String text, {bool faint = false}) => OneLine(
-      text,
-      TextStyle(
-        fontSize: faint ? WsMetrics.fsSmall : WsMetrics.fsCompact,
-        color: faint ? ws.textFaint : ws.text,
-      ),
-    );
+    void take(List<BridgeTab> tabs) => Navigator.of(context).pop(tabs);
     return ActionDialog(
       title: 'Add a View of “${titled(table.name)}”',
       actions: const [],
       dismiss: 'Cancel',
       children: [
-        ChoiceList(
-          count: views.length + 1,
-          headings: const {1: 'Or copy the tabs of'},
-          onChoose: (index) => Navigator.of(context)
-              .pop(index == 0 ? [tabOfLayout(layout)] : views[index - 1].tabs),
-          itemBuilder: (context, index) => Container(
-            child: index == 0
-                ? text('Start with one ${layoutName(layout)} tab')
-                : Row(
-                    children: [
-                      PageIcon(
-                        table.icon,
-                        fallback: LucideIcons.table,
-                        size: WsMetrics.iconSm,
-                        color: ws.textFaint,
-                      ),
-                      const SizedBox(width: WsMetrics.space3),
-                      Expanded(child: text(views[index - 1].title)),
-                      const SizedBox(width: WsMetrics.space3),
-                      text(views[index - 1].detail, faint: true),
-                    ],
-                  ),
-          ),
+        Menu(
+          framed: false,
+          fromChecked: true,
+          entries: [
+            MenuRow(
+              label: 'Start with one ${layoutName(layout)} tab',
+              onTap: () => take([tabOfLayout(layout)]),
+            ),
+            if (views.isNotEmpty) const MenuHeading('Or copy the tabs of'),
+            for (final (:title, :detail, :tabs) in views)
+              MenuRow(
+                leading: PageIcon(
+                  table.icon,
+                  fallback: LucideIcons.table,
+                  size: WsMetrics.iconSm,
+                  color: context.ws.textFaint,
+                ),
+                label: title,
+                trailing: Text(detail, style: smallStyle(context.ws.textFaint)),
+                onTap: () => take(tabs),
+              ),
+          ],
         ),
       ],
     );

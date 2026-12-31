@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../addressed_text.dart';
+import '../confirm.dart';
 import '../controls.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
@@ -10,7 +11,6 @@ import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
-import 'confirm_danger.dart';
 import '../session/agents_state.dart' show HostAgent;
 import 'history_dialog.dart' show actorName, whenOf;
 import 'workspace_state.dart';

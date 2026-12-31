@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart' show plural;
+import '../owns.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/local_model.dart';
@@ -42,7 +43,7 @@ class const TableModelLine({
   State<TableModelLine> createState() => _TableModelLineState();
 }
 
-class _TableModelLineState() extends State<TableModelLine> {
+class _TableModelLineState() extends State<TableModelLine> with Owns {
   late final _local = widget.state.localModel;
   _Offered? _offered;
   int? _counted;
@@ -52,8 +53,8 @@ class _TableModelLineState() extends State<TableModelLine> {
   @override
   void initState() {
     super.initState();
-    _local.addListener(_look);
-    _local.offers.addListener(_look);
+    listen(_local, _look);
+    listen(_local.offers, _look);
     widget.state.automations.addListener(_look);
     _read();
   }
@@ -71,8 +72,6 @@ class _TableModelLineState() extends State<TableModelLine> {
 
   @override
   void dispose() {
-    _local.removeListener(_look);
-    _local.offers.removeListener(_look);
     widget.state.automations.removeListener(_look);
     super.dispose();
   }

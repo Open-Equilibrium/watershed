@@ -7,12 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../after_build.dart';
+import '../confirm.dart';
 import 'address_view.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../format.dart';
 import 'agent_cell.dart';
-import 'ai_value.dart';
 import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
@@ -32,15 +32,16 @@ import '../theme/tokens.g.dart';
 import '../kept_looks.dart';
 import '../rust/third_party/liquid_core.dart';
 import 'cell_fill.dart';
+import 'cell_face.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';
-import 'confirm_danger.dart';
 import 'block_handle.dart';
 import 'block_title_field.dart';
 import 'board_layout.dart';
 import 'calendar_layout.dart';
 import 'field_menu.dart';
 import 'field_panel.dart';
+import 'field_rules.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
 import 'held_row.dart';
@@ -49,7 +50,6 @@ import 'joined_data.dart';
 import 'joined_dialogs.dart';
 import 'joined_menus.dart';
 import 'move_rows.dart';
-import 'moved_rows.dart' show movedLinks;
 import 'new_row_entry.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
@@ -60,7 +60,6 @@ import 'row_menu.dart';
 import 'row_picks.dart';
 import 'row_picks_bar.dart';
 import 'page_rect.dart';
-import 'link_menu.dart';
 import 'row_delete.dart';
 import 'row_page_mark.dart';
 import 'table_cells.dart';
@@ -82,7 +81,6 @@ import 'page_block.dart';
 import 'page_template.dart';
 import 'page_views.dart';
 import 'several_values.dart';
-import 'values_menu.dart';
 import 'paste.dart';
 import 'paste_questions.dart';
 import 'pending_setup.dart';
@@ -188,12 +186,11 @@ class _TableBlockState()
     rowNamed: _rowNamed,
     rowCount: () => _rows.count ?? 0,
     fields: () => _fields,
-    write: _setCell,
+    dataOf: _dataOf,
     typeFound: _typeFound,
     reveal: _reveal,
     leave: _leave,
     report: (problem) => scheduleMicrotask(() => _state.report(problem)),
-    addOption: _addOption,
     attach: (sources, progress) => attachAll(_state, sources, progress),
     save: (file) => saveCopy(_state, file),
     pressed: (event, command) => Keymap.of(context).pressed(event, command),
@@ -201,23 +198,6 @@ class _TableBlockState()
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
     openAgent: (row) => openRowAgent(_state, row.table ?? _block, row),
-    linkMenu: (field, row, done) => LinkMenu(
-      key: ValueKey('link menu ${field.id}'),
-      data: _data(_database!, _cells.numbers, _cells.days).of(row),
-      field: field,
-      row: row,
-      done: done,
-    ),
-    valuesMenu: (field, row, cells) => ValuesMenu(
-      key: ValueKey('values menu ${field.id}'),
-      data: _data(_database!, cells.numbers, cells.days).of(row),
-      field: field,
-      row: row,
-      text: cells.pickText,
-      onClose: cells.closePick,
-      onTab: cells.tabFromPick,
-      onKeys: (keys) => cells.pickKeys = keys,
-    ),
     keyAt: _rows.keyAt,
     fieldIn: _nativeField,
     absent: _isAbsent,

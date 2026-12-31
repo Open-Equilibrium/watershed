@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../confirm.dart';
 import '../controls.dart';
 import '../diff/diff_settings.dart';
-import '../listening.dart';
-import '../owned_subtree.dart';
+import '../owns.dart';
 import '../rust/api/session.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
@@ -110,9 +110,11 @@ class const SideChatPane({
   State<SideChatPane> createState() => _SideChatPaneState();
 }
 
-class _SideChatPaneState() extends State<SideChatPane> with Listening {
-  final _finding = ValueNotifier(false);
-  final _focus = FocusNode(debugLabel: 'side chat', canRequestFocus: false);
+class _SideChatPaneState() extends State<SideChatPane> with Owns {
+  late final _finding = own(ValueNotifier(false));
+  late final _focus = own(
+    FocusNode(debugLabel: 'side chat', canRequestFocus: false),
+  );
 
   SideChat get _side => widget.side;
 
@@ -130,8 +132,6 @@ class _SideChatPaneState() extends State<SideChatPane> with Listening {
   void dispose() {
     super.dispose();
     _side.leave(this);
-    _finding.dispose();
-    _focus.dispose();
   }
 
   void _rebuild() => setState(() {});
@@ -161,27 +161,17 @@ class _SideChatPaneState() extends State<SideChatPane> with Listening {
     ];
   }
 
-  void _delete() {
-    final listed = _side.listed;
+  Future<void> _delete() async {
+    final (:main, :listed) = (main: _side.main, listed: _side.listed);
     if (listed == null) return;
-    unawaited(
-      showOwnedDialog<void>(
-        context: context,
-        builder: (context) => DangerDialog(
-          title: 'Delete side chat "${sideChatTitle(listed)}"?',
-          action: 'Delete',
-          irreversible: true,
-          onConfirm: () =>
-              unawaited(_side.main.delete(listed, worktree: false)),
-          children: [
-            Text(
-              'This permanently clears its conversation history.',
-              style: DangerDialog.text(context),
-            ),
-          ],
-        ),
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      cancelFirst: true,
+      title: 'Delete side chat "${sideChatTitle(listed)}"?',
+      action: 'Delete',
+      text: 'This permanently clears its conversation history.',
     );
+    if (confirmed) await main.delete(listed, worktree: false);
   }
 
   Widget _header(SessionState? session) {

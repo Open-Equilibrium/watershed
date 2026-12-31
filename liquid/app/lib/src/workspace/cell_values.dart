@@ -6,6 +6,7 @@ import '../rust/api/media.dart';
 import 'lookup.dart';
 import '../rust/api/cells.dart' show typedDate;
 import 'region.dart';
+import '../rust/third_party/liquid_core.dart';
 
 const emptyValue = BridgeCell(
   links: [],
@@ -40,6 +41,9 @@ List<String> heldValues(BridgeCell? cell) => switch (cell?.kind) {
 String? heldName(BridgeField field, BridgeCell? held, String id) =>
     field.options.byId(id)?.name ??
     held?.links.where((link) => link.id == id).firstOrNull?.name;
+
+int nextColor(BridgeField field) =>
+    ((field.options.lastOrNull?.color ?? -1) + 1) % 10;
 
 String groupKey(BridgeCell value) => [
   value.kind.name,
@@ -149,3 +153,30 @@ String? dateInput(
   held: held,
   moved: move == null ? null : storedDays.format(move),
 );
+
+BridgeCell dateValue(String? stored) =>
+    stored == null ? emptyValue : textValue(.date, stored);
+
+BridgeCell? typedValue(
+  FieldKind kind,
+  String typed,
+  NumberFormat numbers,
+  String days, {
+  String? held,
+}) {
+  final trimmed = typed.trim();
+  if (trimmed.isEmpty) return emptyValue;
+  switch (kind) {
+    case .number:
+      final number = numbers.tryParse(trimmed)?.toDouble();
+      return number == null || !number.isFinite ? null : numberValue(number);
+    case .date:
+      final stored = dateInput(trimmed, days, held: held);
+      return stored == null ? null : dateValue(stored);
+    default:
+      return textValue(.text, typed);
+  }
+}
+
+String misfit(FieldKind kind, String typed) =>
+    '“$typed” is no ${kind == .date ? 'date' : 'number'}.';

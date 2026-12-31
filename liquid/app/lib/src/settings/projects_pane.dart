@@ -4,14 +4,17 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../pasted_keys/key_pastes.dart';
+import '../dialog_form.dart';
 import '../rust/api/project_settings.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../setting_text.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'github_accounts_section.dart';
 import 'host_settings_pane.dart';
+import 'setting_list.dart';
 
 const _actionIcons = [
   ('play', 'Play'),
@@ -27,23 +30,19 @@ class const ProjectsPane({super.key, required super.host}) extends HostPane {
   State<ProjectsPane> createState() => _ProjectsPaneState();
 }
 
-class _ProjectsPaneState()
-    extends SettingsState<ProjectsPane, List<HostProject>> {
-  @override
-  String get description => 'projects';
+class _ProjectsPaneState() extends HostPaneState<ProjectsPane> {
+  late final _projects = hold(
+    'projects',
+    () => widget.host.hostProjects(),
+    quiet: true,
+  );
 
   @override
-  Future<List<HostProject>> load() => widget.host.hostProjects();
-
-  @override
-  Widget build(BuildContext context) {
-    final projects = settings;
-    return SettingsPane(
-      title: 'Projects',
-      children: [
-        if (projects == null) ...[
-          if (problem == null) const LoadingRow(),
-        ] else if (projects.isEmpty)
+  Widget build(BuildContext context) => SettingsPane(
+    title: 'Projects',
+    children: _projects.rows(
+      (projects) => [
+        if (projects.isEmpty)
           Text('No projects yet', style: TextStyle(color: context.ws.textMuted))
         else
           ProjectAccounts(
@@ -64,10 +63,9 @@ class _ProjectsPaneState()
               ],
             ),
           ),
-        if (problem case final problem?) WarningNotice(problem, danger: true),
       ],
-    );
-  }
+    ),
+  );
 }
 
 class const _ProjectSettings({
@@ -79,24 +77,24 @@ class const _ProjectSettings({
   State<_ProjectSettings> createState() => _ProjectSettingsState();
 }
 
-class _ProjectSettingsState()
-    extends SettingsState<_ProjectSettings, BridgeProjectSettings> {
-  @override
-  String get description => 'settings of ${widget.project.title}';
-
-  @override
-  Future<BridgeProjectSettings> load() =>
-      widget.host.projectSettings(widget.project.root);
+class _ProjectSettingsState() extends HostPaneState<_ProjectSettings> {
+  late final _settings = hold(
+    'settings of ${widget.project.title}',
+    () => widget.host.projectSettings(widget.project.root),
+    quiet: true,
+  );
 
   void _save(BridgeProjectSettings current, BridgeProjectSettingsPatch patch) {
     final root = widget.project.root;
-    save(
-      BridgeProjectSettings(
-        actions: patch.actions ?? current.actions,
-        autoPull: patch.autoPull ?? current.autoPull,
-        file: current.file,
+    unawaited(
+      _settings.change(
+        .new(
+          actions: patch.actions ?? current.actions,
+          autoPull: patch.autoPull ?? current.autoPull,
+          file: current.file,
+        ),
+        () => queue((host) => host.updateProjectSettings(root, patch)),
       ),
-      (host) => host.updateProjectSettings(root, patch),
     );
   }
 
@@ -104,10 +102,7 @@ class _ProjectSettingsState()
     BridgeProjectSettings current,
     ProjectScriptConfig? original,
   ) async {
-    final result = await showDialog<_ActionEdit>(
-      context: context,
-      builder: (_) => _ActionDialog(original: original),
-    );
+    final result = await _askAction(context, original);
     if (result == null || !mounted) return;
     final actions = [...current.actions];
     if (result.delete) {
@@ -148,7 +143,6 @@ class _ProjectSettingsState()
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final settings = this.settings;
     return Column(
       crossAxisAlignment: .start,
       children: [
@@ -158,47 +152,47 @@ class _ProjectSettingsState()
         ),
         Text(widget.project.root, style: smallStyle(ws.textMuted)),
         const SizedBox(height: WsMetrics.space5),
-        if (settings == null) ...[
-          if (problem == null) const LoadingRow(),
-        ] else ...[
-          SettingRow.text(
-            actionsText,
-            control: Row(
-              mainAxisSize: .min,
-              children: [
-                if (_importable(settings).isNotEmpty)
-                  SecondaryButton(
-                    label: 'Import scripts',
-                    onPressed: () => unawaited(_import(settings)),
-                  ),
-                const SizedBox(width: WsMetrics.space3),
-                PrimaryButton(
-                  label: 'Add action',
-                  onPressed: () => unawaited(_edit(settings, null)),
-                ),
-              ],
-            ),
-          ),
-          for (final action in settings.actions)
-            _ActionRow(
-              action: action,
-              onEdit: () => unawaited(_edit(settings, action)),
-            ),
-          if (settings.file.status == .invalid)
-            SettingRow.text(t3JsonIsInvalidText),
-          switchSetting(
-            automaticallyPullText,
-            key: Key('automatic-pull ${widget.project.root}'),
-            value: settings.autoPull,
-            onChanged: (on) =>
-                _save(settings, BridgeProjectSettingsPatch(autoPull: on)),
-          ),
-          ?widget.account,
-        ],
-        if (problem case final message?) WarningNotice(message, danger: true),
+        ..._settings.rows(_rows),
       ],
     );
   }
+
+  List<Widget> _rows(BridgeProjectSettings settings) => [
+    SettingRow.text(
+      actionsText,
+      control: Row(
+        mainAxisSize: .min,
+        spacing: WsMetrics.space3,
+        children: [
+          if (_importable(settings).isNotEmpty)
+            SecondaryButton(
+              label: 'Import scripts',
+              onPressed: () => unawaited(_import(settings)),
+            ),
+          PrimaryButton(
+            label: 'Add action',
+            onPressed: () => unawaited(_edit(settings, null)),
+          ),
+        ],
+      ),
+    ),
+    for (final action in settings.actions)
+      _ActionRow(
+        action: action,
+        onEdit: () => unawaited(_edit(settings, action)),
+      ),
+    if (settings.file.status == .invalid) SettingRow.text(t3JsonIsInvalidText),
+    _projectSettings(widget.project.root).column(
+      settings,
+      const .new(
+        actions: [],
+        autoPull: false,
+        file: .new(status: .missing, actions: []),
+      ),
+      (patch) => _save(settings, patch),
+    ),
+    ?widget.account,
+  ];
 }
 
 Widget _actionText(BuildContext context, ProjectScriptConfig action) => Column(
@@ -231,128 +225,116 @@ class const _ActionRow({
 
 typedef _ActionEdit = ({bool delete, ProjectScriptConfig? action});
 
-class const _ActionDialog({required final ProjectScriptConfig? original})
-    extends StatefulWidget {
-  @override
-  State<_ActionDialog> createState() => _ActionDialogState();
-}
-
-class _ActionDialogState() extends State<_ActionDialog> {
-  late final _name = TextEditingController(text: widget.original?.name);
-  late final _command = TextEditingController(text: widget.original?.command);
-  late String _icon = widget.original?.icon ?? 'play';
-  late bool _onCreate = widget.original?.runOnWorktreeCreate ?? false;
-  late bool _wait = widget.original?.waitForSetup ?? false;
-  late bool _onSettle = widget.original?.runOnSettle ?? false;
-  late bool _stopOnSettle = widget.original?.stopOnSettle ?? false;
-  String? _problem;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _command.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final name = _name.text.trim();
-    final command = _command.text.trim();
-    if (name.isEmpty) {
-      setState(() => _problem = 'Name is required.');
-      return;
-    }
-    if (command.isEmpty) {
-      setState(() => _problem = 'Command is required.');
-      return;
-    }
-    final original = widget.original;
-    Navigator.of(context).pop((
-      delete: false,
-      action: ProjectScriptConfig(
-        id: original?.id ?? '',
-        name: name,
-        command: command,
-        icon: _icon,
-        runOnWorktreeCreate: _onCreate,
-        waitForSetup: _onCreate && _wait,
-        runOnSettle: _onSettle,
-        stopOnSettle: _stopOnSettle,
-        previewUrl: original?.previewUrl,
-        autoOpenPreview: original?.autoOpenPreview ?? false,
-      ),
-    ));
-  }
-
-  Widget _switch(String label, bool value, ValueChanged<bool>? onChanged) =>
-      Row(
-        children: [
-          Expanded(child: Text(label)),
-          SettingSwitch(value: value, onChanged: onChanged),
-        ],
-      );
-
-  @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: widget.original == null ? 'Add Action' : 'Edit Action',
-    actions: [
-      SecondaryButton(
-        label: 'Cancel',
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-      if (widget.original != null)
-        DangerButton(
-          label: 'Delete action',
-          onPressed: () =>
-              Navigator.of(context).pop((delete: true, action: null)),
-        ),
-      PrimaryButton(label: 'Save action', onPressed: _save),
-    ],
-    children: [
-      TextField(
-        key: const Key('action-name'),
-        controller: _name,
-        autofocus: true,
-        decoration: const InputDecoration(hintText: 'Name', isDense: true),
-      ),
-      Segments<String>(
-        dense: true,
-        options: _actionIcons,
-        selected: _icon,
-        onSelect: (icon) => setState(() => _icon = icon),
-      ),
-      WithoutKeys(
-        builder: (keys) => TextField(
-          key: const Key('action-command'),
-          controller: _command,
-          inputFormatters: [keys],
-          contextMenuBuilder: keys.menu,
-          decoration: const InputDecoration(hintText: 'Command', isDense: true),
+Future<_ActionEdit?> _askAction(
+  BuildContext context,
+  ProjectScriptConfig? original,
+) {
+  final name = TextEditingController(text: original?.name);
+  final command = TextEditingController(text: original?.command);
+  var icon = original?.icon ?? 'play';
+  var onCreate = original?.runOnWorktreeCreate ?? false;
+  var wait = original?.waitForSetup ?? false;
+  var onSettle = original?.runOnSettle ?? false;
+  var stopOnSettle = original?.stopOnSettle ?? false;
+  return askForm(
+    context,
+    FormDialog(
+      title: original == null ? 'Add Action' : 'Edit Action',
+      action: 'Save action',
+      fields: [name, command],
+      wrong: () => name.text.trim().isEmpty
+          ? 'Name is required.'
+          : command.text.trim().isEmpty
+          ? 'Command is required.'
+          : null,
+      send: () async => (
+        delete: false,
+        action: ProjectScriptConfig(
+          id: original?.id ?? '',
+          name: name.text.trim(),
+          command: command.text.trim(),
+          icon: icon,
+          runOnWorktreeCreate: onCreate,
+          waitForSetup: onCreate && wait,
+          runOnSettle: onSettle,
+          stopOnSettle: stopOnSettle,
+          previewUrl: original?.previewUrl,
+          autoOpenPreview: original?.autoOpenPreview ?? false,
         ),
       ),
-      _switch(
-        'Run automatically on worktree creation',
-        _onCreate,
-        (on) => setState(() => _onCreate = on),
-      ),
-      if (_onCreate)
-        _switch(
-          'Wait for it to finish before the agent starts',
-          _wait,
-          (on) => setState(() => _wait = on),
-        ),
-      _switch(
-        "Run in the thread's worktree when the thread settles",
-        _onSettle,
-        (on) => setState(() => _onSettle = on),
-      ),
-      _switch(
-        'Stop this action when the thread settles',
-        _stopOnSettle,
-        (on) => setState(() => _stopOnSettle = on),
-      ),
-      if (_problem case final problem?)
-        Text(problem, style: smallStyle(context.ws.danger)),
-    ],
+      others: (context) => [
+        if (original != null)
+          DangerButton(
+            label: 'Delete action',
+            onPressed: () =>
+                Navigator.of(context).pop((delete: true, action: null)),
+          ),
+      ],
+      children: (_, form) {
+        Widget toggle(String label, bool value, ValueChanged<bool> set) => Row(
+          children: [
+            Expanded(child: Text(label)),
+            SettingSwitch(
+              value: value,
+              onChanged: (on) {
+                set(on);
+                form.changed();
+              },
+            ),
+          ],
+        );
+        return [
+          TextField(
+            key: const Key('action-name'),
+            controller: name,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: 'Name', isDense: true),
+          ),
+          Segments<String>(
+            dense: true,
+            options: _actionIcons,
+            selected: icon,
+            onSelect: (chosen) {
+              icon = chosen;
+              form.changed();
+            },
+          ),
+          WithoutKeys(
+            builder: (keys) => TextField(
+              key: const Key('action-command'),
+              controller: command,
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+              decoration: const InputDecoration(
+                hintText: 'Command',
+                isDense: true,
+              ),
+            ),
+          ),
+          toggle(
+            'Run automatically on worktree creation',
+            onCreate,
+            (on) => onCreate = on,
+          ),
+          if (onCreate)
+            toggle(
+              'Wait for it to finish before the agent starts',
+              wait,
+              (on) => wait = on,
+            ),
+          toggle(
+            "Run in the thread's worktree when the thread settles",
+            onSettle,
+            (on) => onSettle = on,
+          ),
+          toggle(
+            'Stop this action when the thread settles',
+            stopOnSettle,
+            (on) => stopOnSettle = on,
+          ),
+        ];
+      },
+    ),
   );
 }
 
@@ -361,12 +343,8 @@ class const _ImportDialog({required final List<ProjectScriptConfig> actions})
   @override
   Widget build(BuildContext context) => ActionDialog(
     title: 'Import from t3.json',
-    actions: [
-      SecondaryButton(
-        label: 'Cancel',
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-    ],
+    actions: const [],
+    dismiss: 'Cancel',
     children: [
       Text(
         'Add actions declared by this checkout without editing them first.',
@@ -392,14 +370,22 @@ const t3JsonIsInvalidText = SettingText(
   't3.json is invalid',
   'A t3.json exists in this checkout but fails to parse, so every action and icon it declares is ignored. Check the JSON syntax and icon values.',
 );
-const automaticallyPullText = SettingText(
-  'Automatically pull',
-  "Keeps this project's default branch current when the checkout has no local changes or commits.",
-);
+List<SettingGroup<BridgeProjectSettings, BridgeProjectSettingsPatch>>
+_projectSettings(String root) => [
+  .new('', [
+    .toggle(
+      'Automatically pull',
+      "Keeps this project's default branch current when the checkout has no local changes or commits.",
+      key: Key('automatic-pull $root'),
+      read: (settings) => settings.autoPull,
+      write: (_, on) => .new(autoPull: on),
+    ),
+  ]),
+];
 
-const projectsTexts = [
+final projectsTexts = [
   actionsText,
   t3JsonIsInvalidText,
-  automaticallyPullText,
+  ..._projectSettings('').texts,
   projectAccountText,
 ];

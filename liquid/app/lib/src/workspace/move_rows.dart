@@ -13,6 +13,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../ticked.dart';
 import 'automations.dart' show DialogHeader, tableName;
 import 'choice_anchor.dart';
 import 'chooser.dart';
@@ -522,7 +523,6 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
   }
 
   List<Widget> _otherArea(BuildContext context, BridgeMoveOffer offer) {
-    final ws = context.ws;
     final BridgeMoveOffer(:entersArea, :leavesArea, :comments) = offer;
     if (entersArea == null) return const [];
     final stay = comments == 0
@@ -533,39 +533,14 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
         '${titled(entersArea)} is another Area. Everyone there can then read '
         '${_several ? 'these Pages' : 'this Page'}.',
       ),
-      Semantics(
-        checked: _along,
-        child: InkWell(
-          key: const Key('take history along'),
-          onTap: () => setState(() => _along = !_along),
-          borderRadius: .circular(WsMetrics.radius),
-          child: Row(
-            crossAxisAlignment: .start,
-            spacing: WsMetrics.space3,
-            children: [
-              Padding(
-                padding: const .only(top: 3),
-                child: ExcludeSemantics(child: CellCheckbox(checked: _along)),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: .start,
-                  children: [
-                    Text(
-                      'Take comments and earlier versions along',
-                      style: uiStyle(ws.text),
-                    ),
-                    Text(
-                      'Without them, $_target gets today’s text and values. '
-                      '$stay stay readable in ${titled(leavesArea)}.',
-                      style: compactStyle(ws.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+      Ticked(
+        key: const Key('take history along'),
+        on: _along,
+        onChanged: (on) => setState(() => _along = on),
+        label: 'Take comments and earlier versions along',
+        note:
+            'Without them, $_target gets today’s text and values. '
+            '$stay stay readable in ${titled(leavesArea)}.',
       ),
     ];
   }

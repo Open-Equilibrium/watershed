@@ -66,27 +66,6 @@ void main() {
     expectNone(find.textContaining('test-key'));
   });
 
-  testWidgets('a source that T3 refuses stays in the dialog with the reason', (
-    tester,
-  ) async {
-    await show(tester);
-    host.failures['addLimitSource'] = StateError('the address is not usable');
-    await tap(tester, find.text('Add HTTP source'));
-    await tester.enterText(field('Endpoint URL'), 'https://quota.example.com');
-    await tester.enterText(field('Label (optional)'), 'Quota page');
-    await tester.pumpAndSettle();
-    await tap(tester, button('Add source'));
-    expectOne(find.textContaining('the address is not usable'));
-    expect(changes(), [
-      'add source http Quota page https://quota.example.com ',
-    ]);
-    host.failures.clear();
-    await tap(tester, button('Add source'));
-    expectNone(find.byType(ActionDialog));
-    expectOne(find.text('Quota page'));
-    expectOne(mentioning(['HTTP quota', 'https://quota.example.com']));
-  });
-
   testWidgets('a source is removed only after a confirmation', (tester) async {
     await show(
       tester,

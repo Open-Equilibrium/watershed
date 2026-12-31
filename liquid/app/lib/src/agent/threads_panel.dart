@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../session/session_state.dart';
 import '../session/thread_search.dart';
 import '../theme/icons.dart';
@@ -36,10 +36,10 @@ const _forget = #forget;
 
 typedef _Found = ({HostThread listed, MessageMatch? message});
 
-class _ThreadsPanelState() extends State<ThreadsPanel> with Listening {
-  final _field = TextEditingController();
-  final _focus = FocusNode();
-  late final _messages = MessageSearch(widget.state);
+class _ThreadsPanelState() extends State<ThreadsPanel> with Owns {
+  late final _field = own(TextEditingController());
+  late final _focus = own(FocusNode());
+  late final _messages = own(MessageSearch(widget.state));
   Object? _marked;
   var _shown = true;
 
@@ -61,14 +61,6 @@ class _ThreadsPanelState() extends State<ThreadsPanel> with Listening {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _shown = Visibility.of(context);
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-    _field.dispose();
-    _focus.dispose();
-    _messages.dispose();
   }
 
   void _rebuild() {

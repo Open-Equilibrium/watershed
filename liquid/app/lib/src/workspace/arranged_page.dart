@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../owns.dart';
 import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
@@ -44,7 +45,7 @@ enum _Edge() {
 const _reorderBy = 24.0;
 const _rowsRange = (3, 50);
 
-class _ArrangedPageState() extends State<ArrangedPage> {
+class _ArrangedPageState() extends State<ArrangedPage> with Owns {
   List<BridgeView> _all = const [];
   final _heights = <String, double>{};
   final _remembered = <String, double>{};
@@ -54,7 +55,7 @@ class _ArrangedPageState() extends State<ArrangedPage> {
   bool _narrow = false;
   Offset? _dragFrom;
   int _reads = 0;
-  final _keys = FocusNode(debugLabel: 'Arrange mode');
+  late final _keys = own(FocusNode(debugLabel: 'Arrange mode'));
   Timer? _keep;
 
   PageViews get _views => widget.views;
@@ -62,9 +63,9 @@ class _ArrangedPageState() extends State<ArrangedPage> {
   @override
   void initState() {
     super.initState();
-    _views.addListener(_reread);
-    _views.arranging.addListener(_arranging);
-    _views.narrowPreview.addListener(_changed);
+    listen(_views, _reread);
+    listen(_views.arranging, _arranging);
+    listen(_views.narrowPreview, _changed);
     _selected = _views.takeArrangeFrom();
     if (_views.arranging.value) {
       afterBuild(_keys.requestFocus);
@@ -74,12 +75,8 @@ class _ArrangedPageState() extends State<ArrangedPage> {
 
   @override
   void dispose() {
-    _views.removeListener(_reread);
-    _views.arranging.removeListener(_arranging);
-    _views.narrowPreview.removeListener(_changed);
     _keep?.cancel();
     _keepHeights();
-    _keys.dispose();
     _views.tileTops.clear();
     super.dispose();
   }

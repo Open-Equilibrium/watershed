@@ -2,63 +2,16 @@ part of 'automation_editor.dart';
 
 typedef _Test = (String label, BridgeMatch match, bool? checked);
 
-const _settable = {
-  FieldKind.text,
-  FieldKind.number,
-  FieldKind.select,
-  FieldKind.date,
-  FieldKind.checkbox,
-};
-
-const _severalTests = <_Test>[
-  ('contains any of', .anyOf, null),
-  ('contains all of', .allOf, null),
-  ('contains none of', .noneOf, null),
-  ('is empty', .empty, null),
-  ('is not empty', .notEmpty, null),
-];
-
-const _Test _isThisRow = ('is this row', .thisRow, null);
-
 bool _holdsSeveral(BridgeField field) => field.several && field.kind == .select;
 
-List<_Test> _tests(FieldKind kind) => switch (kind.valueKind) {
-  .text => const [
-    ('is', .is_, null),
-    ('is not', .isNot, null),
-    ('contains', .contains, null),
-    ('is empty', .empty, null),
-    ('is not empty', .notEmpty, null),
-  ],
-  .number => const [
-    ('is', .is_, null),
-    ('is not', .isNot, null),
-    ('is more than', .above, null),
-    ('is less than', .below, null),
-    ('is empty', .empty, null),
-    ('is not empty', .notEmpty, null),
-  ],
-  .date => const [
-    ('is', .is_, null),
-    ('is in', .moving, null),
-    ('is before', .below, null),
-    ('is after', .above, null),
-    ('is between', .between, null),
-    ('is empty', .empty, null),
-    ('is not empty', .notEmpty, null),
-  ],
-  .select => const [
-    ('is', .is_, null),
-    ('is not', .isNot, null),
-    ('is empty', .empty, null),
-    ('is not empty', .notEmpty, null),
-  ],
-  .checkbox => const [
-    ('is checked', .is_, true),
-    ('is not checked', .is_, false),
-  ],
-  _ => const [('is empty', .empty, null), ('is not empty', .notEmpty, null)],
-};
+List<_Test> _tests(FieldKind kind, List<BridgeMatch> matches) => [
+  for (final match in matches)
+    if (kind == .checkbox) ...[
+      ('is checked', match, true),
+      ('is not checked', match, false),
+    ] else
+      (matchName(kind, match), match, null),
+];
 
 BridgeCell? _firstValue(BridgeField field) => switch (field.kind.valueKind) {
   .number => numberValue(0),
@@ -88,16 +41,6 @@ bool _fits(BridgeField field, BridgeCell? value) => switch (value?.kind) {
 BridgeFilter _firstCondition(BridgeField field) => field.kind == .checkbox
     ? BridgeFilter(field: field.id, matches: .is_, value: checkedValue(true))
     : BridgeFilter(field: field.id, matches: .notEmpty);
-
-bool _needsValue(BridgeMatch match) => switch (match) {
-  .empty || .notEmpty || .moving || .thisRow => false,
-  _ => true,
-};
-
-bool _conditionable(BridgeField field) =>
-    field.kind != .button && field.kind != .agent && field.kind != .id;
-
-bool _copyable(FieldKind kind) => kind != .select && _settable.contains(kind);
 
 BridgeStepCell _firstCell(BridgeField field) => field.kind == .link
     ? BridgeStepCell(field: field.id, fromRow: true)

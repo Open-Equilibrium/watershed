@@ -3,13 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../dialog_form.dart';
 import '../copied.dart';
 import '../found_text.dart';
 import '../menu.dart';
-import '../owned_subtree.dart';
-import '../session/backend.dart';
 import '../session/session_state.dart';
-import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -59,7 +57,7 @@ class _PlanCardState() extends State<PlanCard> with Copied {
       final path = await ExportPlatform.saveLocation(plan.fileName);
       if (path != null) await ExportPlatform.write(path, plan.exported);
     } on Object catch (error) {
-      state.notify(.error, 'Could not save plan: $error');
+      state.notify(.error, _notSaved(error));
     }
   }
 
@@ -71,22 +69,55 @@ class _PlanCardState() extends State<PlanCard> with Copied {
     try {
       folder = (await session.fileShell()).folder;
     } on Object catch (error) {
-      state.notify(.error, 'Could not save plan: $error');
+      state.notify(.error, _notSaved(error));
       return;
     }
     if (!mounted) return;
-    await showOwnedDialog<void>(
-      context: context,
-      builder: (_) => _SavePlanDialog(
-        state: state,
-        session: session,
-        folder: folder,
-        path: _path ?? _plan.fileName,
-        contents: _plan.exported,
-        onPath: (path) => _path = path,
+    final path = TextEditingController(text: _path ?? _plan.fileName);
+    final contents = _plan.exported;
+    final saved = await askForm<String>(
+      context,
+      FormDialog(
+        title: 'Save plan to workspace',
+        action: 'Save',
+        doing: 'Saving...',
+        wait: 'The plan is being saved.',
+        fields: [path],
+        missing: () =>
+            path.text.trim().isEmpty ? 'Enter a workspace path' : null,
+        send: () async {
+          final to = _path = path.text.trim();
+          await session.writeFile(to, contents);
+          return to;
+        },
+        failed: _notSaved,
+        unseen: (error) => state.notify(.error, _notSaved(error)),
+        children: (context, form) => [
+          Text(
+            'Enter a path relative to $folder.',
+            style: DangerDialog.text(context),
+          ),
+          TextField(
+            key: const Key('plan path'),
+            controller: path,
+            autofocus: true,
+            enabled: !form.waiting,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+              isDense: true,
+              labelText: 'Workspace path',
+            ),
+          ),
+        ],
       ),
     );
+    if (saved != null) {
+      state.notify(.info, 'Plan saved to workspace: $saved');
+    }
   }
+
+  static String _notSaved(Object error) => 'Could not save plan: $error';
 
   Widget _body(BuildContext context, {required bool folded}) {
     if (folded) {
@@ -182,78 +213,4 @@ class _PlanCardState() extends State<PlanCard> with Copied {
       ),
     );
   }
-}
-
-class const _SavePlanDialog({
-  required final SessionState state,
-  required final SessionBackend session,
-  required final String folder,
-  required final String path,
-  required final String contents,
-  required final ValueChanged<String> onPath,
-}) extends StatefulWidget {
-  @override
-  State<_SavePlanDialog> createState() => _SavePlanDialogState();
-}
-
-class _SavePlanDialogState() extends State<_SavePlanDialog> with OwnsText {
-  @override
-  late final input = TextEditingController(text: widget.path);
-  var _saving = false;
-
-  Future<void> _save() async {
-    final path = input.text.trim();
-    final state = widget.state;
-    widget.onPath(path);
-    setState(() => _saving = true);
-    try {
-      await widget.session.writeFile(path, widget.contents);
-    } on Object catch (error) {
-      state.notify(.error, 'Could not save plan: $error');
-      if (mounted) setState(() => _saving = false);
-      return;
-    }
-    state.notify(.info, 'Plan saved to workspace: $path');
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: input,
-    builder: (context, _) {
-      final empty = input.text.trim().isEmpty;
-      return ActionDialog(
-        title: 'Save plan to workspace',
-        dismissible: !_saving,
-        dismissReason: 'The plan is being saved.',
-        actions: [
-          PrimaryButton(
-            label: _saving ? 'Saving...' : 'Save',
-            onPressed: empty || _saving ? null : () => unawaited(_save()),
-            disabledReason: empty
-                ? 'Enter a workspace path'
-                : 'The plan is being saved.',
-          ),
-        ],
-        children: [
-          Text(
-            'Enter a path relative to ${widget.folder}.',
-            style: DangerDialog.text(context),
-          ),
-          TextField(
-            key: const Key('plan path'),
-            controller: input,
-            autofocus: true,
-            enabled: !_saving,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(
-              isDense: true,
-              labelText: 'Workspace path',
-            ),
-          ),
-        ],
-      );
-    },
-  );
 }

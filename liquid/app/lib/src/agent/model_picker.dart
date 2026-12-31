@@ -12,6 +12,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 import 'model_options.dart';
 import 'permissions_menu.dart';
 import 'provider_mark.dart';
@@ -36,7 +37,7 @@ class const ModelMenu({
   State<ModelMenu> createState() => ModelMenuState();
 }
 
-class ModelMenuState() extends State<ModelMenu> {
+class ModelMenuState() extends State<ModelMenu> with Owns {
   static const _optionsWidth = 192.0;
   static const _panelWidth = 360.0 + _optionsWidth;
   static const _bodyHeight = 346.0;
@@ -47,7 +48,7 @@ class ModelMenuState() extends State<ModelMenu> {
   static const _marks = 3;
 
   final _menu = OverlayPortalController();
-  final _query = TextEditingController();
+  late final _query = own(TextEditingController());
   final _options = GlobalKey<ModelOptionsColumnState>();
   var _chosen = 0;
   var _section = _favoritesSection;
@@ -55,23 +56,13 @@ class ModelMenuState() extends State<ModelMenu> {
   var _starring = false;
   var _toLevels = false;
   FocusNode? _before;
-  late final _field = FocusNode(onKeyEvent: _fieldKey);
+  late final _field = own(FocusNode(onKeyEvent: _fieldKey));
   final _railFocus = <String, FocusNode>{};
 
   @override
   void didUpdateWidget(ModelMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_toLevels && widget.choice != oldWidget.choice) _focusLevels();
-  }
-
-  @override
-  void dispose() {
-    _query.dispose();
-    _field.dispose();
-    for (final node in _railFocus.values) {
-      node.dispose();
-    }
-    super.dispose();
   }
 
   void _focusLevels() {
@@ -88,7 +79,7 @@ class ModelMenuState() extends State<ModelMenu> {
 
   FocusNode _railNode(String section) => _railFocus.putIfAbsent(
     section,
-    () => FocusNode(onKeyEvent: (_, event) => _railKey(section, event)),
+    () => own(FocusNode(onKeyEvent: (_, event) => _railKey(section, event))),
   );
 
   KeyEventResult _railKey(String section, KeyEvent event) {

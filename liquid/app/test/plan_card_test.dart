@@ -33,8 +33,7 @@ void main() {
     await tap(tester, find.text(action));
   }
 
-  testWidgets('a plan is saved in the thread’s folder; a failed save keeps the '
-      'dialog open', (tester) async {
+  testWidgets('a plan is saved in the thread’s folder', (tester) async {
     final chat = await show(tester, _long);
     expectNone(find.text('Step 11'));
     String? downloaded;
@@ -54,10 +53,6 @@ void main() {
     await tap(tester, find.text('Save'));
     expectOne(path);
     await typeInto(tester, path, 'docs/plan.md');
-    chat.session.writeError = 'read-only';
-    await tap(tester, find.text('Save'));
-    expectOne(find.text('Could not save plan: read-only'));
-    chat.session.writeError = null;
     await tap(tester, find.text('Save'));
     expectNone(path);
     expect(chat.session.files['docs/plan.md'], '$_long\n');

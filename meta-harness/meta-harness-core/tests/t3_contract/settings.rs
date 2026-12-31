@@ -1,8 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, LimitSourceKind,
-    ModelChoice, NewLimitSource, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer, UsageRead,
-    current_period, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettings, HostSettingsPatch,
+    LimitSourceKind, ModelChoice, NewLimitSource, ProjectScriptConfig, ProjectSettingsPatch,
+    UsageAnswer, UsageRead, current_period,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -262,20 +262,11 @@ async fn project_settings(host: &remote::Host, home: &Path, repo: &Path) {
 }
 
 async fn settings(host: &remote::Host, home: &Path) {
-    let mut expected = json!({
-        "settle_on_merge":true,"settle_after":{"days":7},"keep_pull_requests":false,
-        "start_from_remote":true, "writing":{"mode":"repo_conventions","custom_instructions":"","follow_templates":true},
-        "snooze_presets":default_snooze_presets(),"auto_resume_limited_threads":false,
-        "snooze_limited_threads":false, "add_project_base_directory":"","ghq_clone_layout":false,
-        "thread_title_instructions":"","worktrees_directory":"","worktree_submodules":"inherit",
-        "branch_naming_mode":"static","branch_name_prefix":"t3","branch_name_instructions":"",
-        "worktree_keep_when":"uncommitted-changes","worktree_after":"off","worktree_settled_after":"off",
-        "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
-        "worktree_policy_overrides":false,"workflows":false,"auto_update_providers":false,"merge_method":"last_selected",
-        "remove_agent_credits":false,"git_fetch_seconds":30,"continue_after_restarts":true,
-        "keep_awake":true,"suggest_prompts":true,"review_guides":false
-    });
-    assert_eq!(json!(host.host_settings().await.unwrap()), expected);
+    assert_eq!(
+        host.host_settings().await.unwrap(),
+        HostSettings::t3_defaults()
+    );
+    let mut expected = json!(HostSettings::t3_defaults());
     let patch = json!({
         "settle_on_merge":false,"settle_after":"off","keep_pull_requests":true,"start_from_remote":false,
         "writing":{"mode":"custom","custom_instructions":"Keep commit subjects under 60 characters.","follow_templates":false},

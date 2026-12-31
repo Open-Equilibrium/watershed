@@ -9,7 +9,7 @@ import '../rust/api/routine_requests.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
+import '../confirm.dart';
 import 'agent_card_frame.dart';
 import 'routine_prompt.dart';
 import 'routine_requests.dart';
@@ -361,12 +361,16 @@ class const RoutineRequestCard({
       context,
       title: 'Decline $_named?',
       action: 'Decline',
-      above: _name,
-      text:
+      more: [
+        ..._name,
+        Text(
           'Liquid cannot delete the routine safely, so it deletes nothing. If '
           'the routine exists on $_host, it may keep running as scheduled '
           'until you delete it in T3 Code there. The request stays open until '
           'its outcome is clear.',
+          style: DangerDialog.text(context),
+        ),
+      ],
     );
     if (declines && context.mounted) await requests.decline(request);
   }

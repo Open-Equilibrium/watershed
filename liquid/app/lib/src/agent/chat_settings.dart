@@ -164,9 +164,10 @@ class ChatSettingsController([
   SettingsFile? file,
 ]) extends SavedSettings<ChatSettings> {
   this
-    : super(
+    : super.inFile(
         value,
-        file == null ? null : (settings) => file.save(settings.toJson()),
+        file,
+        (settings) => settings.toJson(),
         'the Chat settings',
       );
 

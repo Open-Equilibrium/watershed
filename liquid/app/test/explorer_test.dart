@@ -90,7 +90,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('Rename…'));
-    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
+    await tester.enterText(find.byKey(const Key('Name field')), 'Porto');
     await tap(tester, find.text('Rename'));
   }
 
@@ -382,7 +382,7 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.text('Move to…'));
       for (final name in ['Trip', 'Budget']) {
-        expectOne(find.bySemanticsLabel(RegExp('^Notes, .*$name')));
+        expectOne(find.bySemanticsLabel(RegExp('^Notes\n.*$name')));
       }
     },
   );

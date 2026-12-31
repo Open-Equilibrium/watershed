@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../waits.dart';
 import 'composer_attachments.dart';
 import 'sent_files.dart';
 import 'sent_text.dart';
@@ -69,9 +70,8 @@ class const ComposerQueue({
   State<ComposerQueue> createState() => _ComposerQueueState();
 }
 
-class _ComposerQueueState() extends State<ComposerQueue> {
+class _ComposerQueueState() extends State<ComposerQueue> with Waits {
   var _showAll = false;
-  var _moving = false;
 
   List<BridgeTurn> get _shown =>
       _showAll || widget.turns.length <= _visibleTurns
@@ -127,13 +127,13 @@ class _ComposerQueueState() extends State<ComposerQueue> {
   Future<void> _move(int index, int by) async {
     final turns = widget.turns;
     if (by > 0 && index == _shown.length - 1) _showAll = true;
-    setState(() => _moving = true);
     final before = index + (by < 0 ? -1 : 2);
-    await widget.state.thread.moveQueued(
-      turns[index],
-      before < turns.length ? turns[before] : null,
+    await waitFor(
+      () => widget.state.thread.moveQueued(
+        turns[index],
+        before < turns.length ? turns[before] : null,
+      ),
     );
-    if (mounted) setState(() => _moving = false);
   }
 
   Widget? _source(BuildContext context, BridgeQueuedMessage? queued) {
@@ -272,14 +272,14 @@ class _ComposerQueueState() extends State<ComposerQueue> {
             _QueueIcon(
               icon: LucideIcons.chevronUp,
               message: 'Move up',
-              onTap: _moving || index == 0
+              onTap: waiting || index == 0
                   ? null
                   : () => unawaited(_move(index, -1)),
             ),
             _QueueIcon(
               icon: LucideIcons.chevronDown,
               message: 'Move down',
-              onTap: _moving || index == last
+              onTap: waiting || index == last
                   ? null
                   : () => unawaited(_move(index, 1)),
             ),

@@ -91,4 +91,17 @@ void main() {
     await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
     expect(git.calls, ['switch main']);
   });
+
+  testWidgets('Enter on the current ref never switches to a similar one', (
+    tester,
+  ) async {
+    await pump(tester);
+    git.refList = [refOf('feature', current: true), refOf('feature-next')];
+    await openPicker(tester);
+    await tester.enterText(find.byKey(const Key('branch-search')), 'feature');
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(git.calls, isEmpty);
+    expectNone(find.byKey(const Key('branch-search')));
+  });
 }

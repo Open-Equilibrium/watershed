@@ -116,8 +116,8 @@ extension ThreadPanels on ThreadSession {
     return readChanges();
   }
 
-  Future<List<BridgeRef>> diffRefs(String query) async =>
-      (await _diffGit.refs(query)).refs;
+  Future<BridgeRefs> diffRefs(String query, {int cursor = 0}) =>
+      _diffGit.refs(query, cursor: cursor);
 
   Future<BridgeSourceRepository?> _projectRemote() async {
     final projects = await host?.gitProjects() ?? const <HostProject>[];

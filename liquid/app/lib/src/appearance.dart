@@ -1,14 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'agent/session_card_rows.dart';
-import 'agent/session_card_settings.dart';
-import 'controls.dart';
 import 'format.dart';
-import 'menu.dart';
 import 'settings_file.dart';
 import 'theme/look.dart';
-import 'theme/theme.dart';
-import 'theme/tokens.g.dart';
 
 enum ThemeChoice(final ThemeMode mode) {
   system(.system),
@@ -27,13 +21,6 @@ enum TimeFormat() {
   hour12,
   hour24,
 }
-
-const timeFormatTitle = 'Time format';
-const timeFormatNote = 'System default follows your OS clock preference.';
-const usageConsumedTitle = 'Show usage consumed';
-const usageConsumedNote =
-    'Fill usage limit bars from 0% to 100% used instead of draining the '
-    'remaining allowance.';
 
 @immutable
 class const Appearance({
@@ -79,19 +66,15 @@ class AppearanceController([
   SettingsFile? file,
 ]) extends SavedSettings<Appearance> {
   this
-    : super(
+    : super.inFile(
         value,
-        file == null ? null : (appearance) => file.save(appearance.toJson()),
+        file,
+        (appearance) => appearance.toJson(),
         'the appearance',
       );
 
-  static Future<AppearanceController> load(SettingsFile file) async {
-    final json = await file.load();
-    return AppearanceController(
-      json == null ? const Appearance() : .fromJson(json),
-      file,
-    );
-  }
+  static Future<AppearanceController> load(SettingsFile file) async =>
+      AppearanceController(await file.read(Appearance.fromJson), file);
 }
 
 class const DisplayFormats({
@@ -173,162 +156,4 @@ class const UiScale({
       },
     );
   }
-}
-
-class const AppearancePane({
-  super.key,
-  required final AppearanceController appearance,
-  final SessionCardSettingsController? cardSettings,
-  final Widget Function(Look look, ValueChanged<Look> onChanged)? lookRows,
-}) extends StatelessWidget {
-  void _change(Appearance Function(Appearance appearance) change) =>
-      appearance.change(change(appearance.value));
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final label = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
-    Widget row(String title, Widget control, {String? note}) => Padding(
-      padding: const .only(bottom: WsMetrics.space4),
-      child: Column(
-        crossAxisAlignment: .start,
-        children: [
-          Row(
-            children: [
-              SizedBox(width: 120, child: Text(title, style: label)),
-              control,
-            ],
-          ),
-          if (note case final text?)
-            Padding(
-              padding: const .only(left: 120, top: WsMetrics.space2),
-              child: Text(
-                text,
-                style: TextStyle(
-                  color: ws.textFaint,
-                  fontSize: WsMetrics.fsSmall,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    return ValueListenableBuilder(
-      valueListenable: appearance,
-      builder: (context, chosen, _) => SingleChildScrollView(
-        padding: const .fromLTRB(
-          WsMetrics.space6,
-          WsMetrics.space5,
-          WsMetrics.space6,
-          WsMetrics.space5,
-        ),
-        child: Column(
-          crossAxisAlignment: .start,
-          children: [
-            Text(
-              'Appearance',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-            ),
-            const SizedBox(height: WsMetrics.space5),
-            row(
-              'Theme',
-              Segments(
-                options: const [
-                  (ThemeChoice.system, 'System'),
-                  (ThemeChoice.light, 'Light'),
-                  (ThemeChoice.dark, 'Dark'),
-                ],
-                selected: chosen.theme,
-                onSelect: (theme) => _change((it) => it.copyWith(theme: theme)),
-              ),
-            ),
-            row(
-              'Text size',
-              Segments(
-                options: const [
-                  (TextSize.compact, 'Compact'),
-                  (TextSize.standard, 'Default'),
-                  (TextSize.large, 'Large'),
-                ],
-                selected: chosen.textSize,
-                onSelect: (size) =>
-                    _change((it) => it.copyWith(textSize: size)),
-              ),
-            ),
-            row(
-              timeFormatTitle,
-              Segments(
-                options: const [
-                  (TimeFormat.system, 'System default'),
-                  (TimeFormat.hour12, '12-hour'),
-                  (TimeFormat.hour24, '24-hour'),
-                ],
-                selected: chosen.timeFormat,
-                onSelect: (format) =>
-                    _change((it) => it.copyWith(timeFormat: format)),
-              ),
-              note: timeFormatNote,
-            ),
-            row(
-              usageConsumedTitle,
-              Switch(
-                value: chosen.showUsageConsumed,
-                activeTrackColor: ws.accent,
-                onChanged: (on) =>
-                    _change((it) => it.copyWith(showUsageConsumed: on)),
-              ),
-              note: usageConsumedNote,
-            ),
-            if (cardSettings case final cards?)
-              row(
-                'Thread details',
-                _ThreadDetailsMenu(settings: cards),
-                note: 'Choose what the thread details card shows. You can also right-click the card.',
-              ),
-            ?lookRows?.call(
-              chosen.look,
-              (look) => _change((it) => it.copyWith(look: look)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class const _ThreadDetailsMenu({
-  required final SessionCardSettingsController settings,
-}) extends StatefulWidget {
-  @override
-  State<_ThreadDetailsMenu> createState() => _ThreadDetailsMenuState();
-}
-
-class _ThreadDetailsMenuState() extends State<_ThreadDetailsMenu> {
-  final _button = FocusNode(debugLabel: 'thread details');
-
-  @override
-  void dispose() {
-    _button.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.settings,
-    builder: (context, _) {
-      final shown = CardItem.values.where(widget.settings.value.shows).length;
-      final count = '$shown of ${CardItem.values.length} on';
-      return MenuButton<bool>(
-        listenable: widget.settings,
-        entries: (choose) => threadDetailsEntries(widget.settings, choose),
-        trigger: (open) => SecondaryButton(
-          label: count,
-          semanticsLabel: 'Thread details: $count',
-          focusNode: _button,
-          onPressed: open,
-        ),
-      );
-    },
-  );
 }

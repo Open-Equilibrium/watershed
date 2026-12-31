@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
-import '../owned_subtree.dart';
 import '../rust/api/automation.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -91,28 +91,14 @@ class const TestPlanSteps(final BridgeTestPlan plan, {super.key})
   }
 }
 
-Future<bool> askTest(BuildContext context, BridgeTestPlan plan) async =>
-    await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
-        title: testTitle(plan.title),
-        actions: [
-          PrimaryButton(
-            label: 'Run',
-            onPressed: plan.failure == null
-                ? () => Navigator.of(context).pop(true)
-                : null,
-            disabledReason: 'This run would stop.',
-          ),
-        ],
-        children: [
-          Text(
-            'This really runs the steps on the row. You can revert it in '
-            'History.',
-            style: DangerDialog.text(context),
-          ),
-          TestPlanSteps(plan),
-        ],
-      ),
-    ) ??
-    false;
+Future<bool> askTest(BuildContext context, BridgeTestPlan plan) =>
+    confirmAction(
+      context,
+      title: testTitle(plan.title),
+      action: 'Run',
+      refused: plan.failure == null ? null : 'This run would stop.',
+      text:
+          'This really runs the steps on the row. You can revert it in '
+          'History.',
+      more: [TestPlanSteps(plan)],
+    );

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../after_build.dart';
 import '../controls.dart';
 import '../owned_subtree.dart';
 import '../theme/theme.dart';
@@ -175,14 +174,12 @@ class const _Question(final WebAddress address) extends StatefulWidget {
 }
 
 class _QuestionState() extends State<_Question> {
-  final _cancel = FocusNode(debugLabel: 'Cancel opening an address');
   late final Timer _wait;
   var _ready = false;
 
   @override
   void initState() {
     super.initState();
-    afterBuild(_cancel.requestFocus);
     _wait = Timer(openDelay, () => _ready = true);
   }
 
@@ -190,7 +187,6 @@ class _QuestionState() extends State<_Question> {
   void dispose() {
     AppLinks._asking = false;
     _wait.cancel();
-    _cancel.dispose();
     super.dispose();
   }
 
@@ -202,7 +198,7 @@ class _QuestionState() extends State<_Question> {
     return ActionDialog(
       title: 'Open this address in your browser?',
       cancelled: false,
-      dismissFocus: _cancel,
+      cancelFirst: true,
       actions: [
         PrimaryButton(
           label: 'Open',

@@ -3,9 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../controls.dart';
+import '../confirm.dart';
 import '../menu.dart';
-import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -20,6 +19,7 @@ import 'failures.dart';
 import 'pull_request_prompts.dart';
 import 'pull_request_review.dart';
 import 'session_menus.dart';
+import '../owns.dart';
 
 const mergeMethodLabels = {
   'merge': 'Merge',
@@ -206,9 +206,11 @@ class const PullRequestMoreMenu({
   State<PullRequestMoreMenu> createState() => _PullRequestMoreMenuState();
 }
 
-class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
-  final _armed = ArmedAction();
-  final _maintainers = ValueNotifier<({bool allowed, bool saving})?>(null);
+class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> with Owns {
+  late final _armed = own(ArmedAction());
+  late final _maintainers = own(
+    ValueNotifier<({bool allowed, bool saving})?>(null),
+  );
 
   @override
   void didUpdateWidget(PullRequestMoreMenu old) {
@@ -219,13 +221,6 @@ class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
         if (mounted) _maintainers.value = null;
       });
     }
-  }
-
-  @override
-  void dispose() {
-    _armed.dispose();
-    _maintainers.dispose();
-    super.dispose();
   }
 
   Future<void> _allowMaintainers(bool allowed) async {
@@ -315,22 +310,16 @@ class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
 
   Future<void> _deleteBranch() async {
     final PullRequestMoreMenu(:state, :git, :detail, :refresh) = widget;
-    final delete = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Delete branch ${detail.head}?',
-        action: 'Delete branch',
-        irreversible: true,
-        children: [
-          Text(
-            'This deletes ${detail.head} from ${_repository(detail.url)}. '
-            'Local branches and worktrees are not changed.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final delete = await confirmDanger(
+      context,
+      cancelFirst: true,
+      title: 'Delete branch ${detail.head}?',
+      action: 'Delete branch',
+      text:
+          'This deletes ${detail.head} from ${_repository(detail.url)}. '
+          'Local branches and worktrees are not changed.',
     );
-    if (delete != true) return;
+    if (!delete) return;
     await runPullRequestActionFor(
       state,
       git,

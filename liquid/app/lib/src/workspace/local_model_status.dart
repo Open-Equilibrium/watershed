@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../format.dart' show capitalized, plural;
 import '../rust/api/local_model.dart';
 import '../theme/tokens.g.dart';
-import 'confirm_danger.dart';
 import 'local_model.dart';
 import 'lookup.dart' show titled;
 

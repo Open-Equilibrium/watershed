@@ -47,6 +47,9 @@ class SettingsFile(
 
   static String _name(File file) => file.uri.pathSegments.last;
 
+  Future<T> read<T>(T Function(Map<String, Object?> json) parse) async =>
+      parse(await load() ?? const {});
+
   Future<void> save(Map<String, Object?> json) async {
     final bytes = utf8.encode(jsonEncode(json));
     if (bytes.length > most) throw FileSystemException(_tooLarge, file.path);
@@ -92,6 +95,17 @@ class SavedSettings<T>(
   final Future<void> Function(T settings)? _save,
   final String _name,
 ) extends ValueNotifier<T> {
+  SavedSettings.inFile(
+    T value,
+    SettingsFile? file,
+    Map<String, Object?> Function(T settings) toJson,
+    String name,
+  ) : this(
+        value,
+        file == null ? null : (settings) => file.save(toJson(settings)),
+        name,
+      );
+
   Future<void> _saving = Future.value();
 
   void Function(String? failure)? saveOutcome;

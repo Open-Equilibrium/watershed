@@ -29,6 +29,7 @@ import 'sync_report.dart';
 import 'tide_fix.dart';
 import 'value_chips.dart';
 import 'value_slots.dart';
+import '../owns.dart';
 
 abstract interface class CodeDocuments() {
   Future<String> codeText(String code);
@@ -123,14 +124,16 @@ class const CodeEditor({
   State<CodeEditor> createState() => _CodeEditorState();
 }
 
-class _CodeEditorState() extends State<CodeEditor> {
-  final _text = TextEditingController();
+class _CodeEditorState() extends State<CodeEditor> with Owns {
+  late final _text = own(TextEditingController());
   late final _colours = LineColours(languageOf(widget.fileName));
   final _field = GlobalKey<LineFieldState>();
   List<TextRange> _errorRanges = const [];
-  late final _focus = FocusNode(
-    debugLabel: 'Capability code',
-    onKeyEvent: (_, event) => _key(event),
+  late final _focus = own(
+    FocusNode(
+      debugLabel: 'Capability code',
+      onKeyEvent: (_, event) => _key(event),
+    ),
   );
   late final _chips = ValueChipFormatter(
     onKept: (count) => widget.statusNotice?.call(keptNotice(count)),
@@ -142,14 +145,14 @@ class _CodeEditorState() extends State<CodeEditor> {
   final _chipKeys = <GlobalKey<ValueChipState>>[];
   final _popups = <OverlayPortalController>[];
   final _markers = <FocusNode>[];
-  final _fix = FocusNode(debugLabel: 'Fix with Tide');
-  final _keep = FocusNode(debugLabel: 'Keep Tide’s change');
+  late final _fix = own(FocusNode(debugLabel: 'Fix with Tide'));
+  late final _keep = own(FocusNode(debugLabel: 'Keep Tide’s change'));
   late final _review = switch (widget.workspace) {
-    final state? => CodeReview(state, widget.code),
+    final state? => own(CodeReview(state, widget.code)),
     null => null,
   };
   String? _arrived;
-  final _read = ValueNotifier<_Read?>(null);
+  late final _read = own(ValueNotifier<_Read?>(null));
 
   String? _stored;
   String _last = '';
@@ -160,12 +163,12 @@ class _CodeEditorState() extends State<CodeEditor> {
   @override
   void initState() {
     super.initState();
-    _text.addListener(_typed);
-    _focus.addListener(_left);
-    widget.checks.addListener(_checked);
-    widget.checks.opened.addListener(_openRequested);
-    _review?.addListener(_reviewed);
-    _read.addListener(_showRead);
+    listen(_text, _typed);
+    listen(_focus, _left);
+    listen(widget.checks, _checked);
+    listen(widget.checks.opened, _openRequested);
+    listen(_review, _reviewed);
+    listen(_read, _showRead);
     unawaited(_reload());
   }
 
@@ -182,20 +185,6 @@ class _CodeEditorState() extends State<CodeEditor> {
     if (_pause?.isActive ?? false) {
       _pause!.cancel();
       unawaited(_check());
-    }
-    widget.checks.removeListener(_checked);
-    widget.checks.opened.removeListener(_openRequested);
-    _review?.removeListener(_reviewed);
-    _review?.dispose();
-    _read
-      ..removeListener(_showRead)
-      ..dispose();
-    _text.dispose();
-    _focus.dispose();
-    _fix.dispose();
-    _keep.dispose();
-    for (final marker in _markers) {
-      marker.dispose();
     }
     super.dispose();
   }
@@ -328,7 +317,7 @@ class _CodeEditorState() extends State<CodeEditor> {
     if (!mounted) return;
     final errors = _errors;
     while (_markers.length < errors.length) {
-      _markers.add(FocusNode(debugLabel: 'Error marker'));
+      _markers.add(own(FocusNode(debugLabel: 'Error marker')));
       _popups.add(OverlayPortalController());
     }
     if (_open != null && _open! >= errors.length) _closePopup();

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/local_model.dart';
+import '../setting_text.dart';
 import '../settings/host_settings_pane.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';

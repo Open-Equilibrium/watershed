@@ -57,7 +57,10 @@ void main() {
     await key(tester, .escape);
     expect(opened, hasLength(1));
     await tap(tester, find.byKey(const Key('new workspace')));
-    await tester.enterText(keyed('rename name'), 'Writing');
+    await tester.enterText(
+      inside(find.byType(Dialog), find.byType(TextField)),
+      'Writing',
+    );
     await pressDone(tester);
     await settle(tester);
     expect(workspaces.at, 1);

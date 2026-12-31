@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
-import '../owned_subtree.dart';
 import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
@@ -110,28 +110,21 @@ class _ProposalCardState() extends State<ProposalCard> {
     final kind = asked.sensitive;
     final loss = asked.loss;
     if (loss == null && kind != .deletion && kind != .permission) return true;
-    final allow = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: loss != null
-            ? 'Allow this change of values?'
-            : asked.moves
-            ? 'Allow this move?'
-            : kind == .deletion
-            ? 'Allow this deletion?'
-            : 'Allow this permission change?',
-        action: 'Allow',
-        children: [
-          if (changed)
-            Text(
-              'The values have changed since you looked.',
-              style: DangerDialog.text(context),
-            ),
-          Text(asked.description, style: DangerDialog.text(context)),
-          if (loss != null) ValueLoss(loss),
-        ],
-      ),
+    return confirmDanger(
+      context,
+      title: loss != null
+          ? 'Allow this change of values?'
+          : asked.moves
+          ? 'Allow this move?'
+          : kind == .deletion
+          ? 'Allow this deletion?'
+          : 'Allow this permission change?',
+      action: 'Allow',
+      text: [
+        if (changed) 'The values have changed since you looked.',
+        asked.description,
+      ].join('\n\n'),
+      more: [if (loss != null) ValueLoss(loss)],
     );
-    return allow ?? false;
   }
 }

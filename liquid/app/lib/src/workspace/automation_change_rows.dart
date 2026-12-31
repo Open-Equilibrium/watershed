@@ -15,7 +15,9 @@ extension _ChangeRowsEditing on _AutomationEditorState {
   }
 
   Iterable<BridgeField> _filterable(BridgeDatabase? target) =>
-      (target?.fields ?? const <BridgeField>[]).where(_conditionable);
+      (target?.fields ?? const <BridgeField>[]).where(
+        (known) => known.kind.rules.tested,
+      );
 
   Iterable<BridgeField> _linksAlike(BridgeField field) => _fields(
     (known) =>
@@ -134,7 +136,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
     List<BridgeStepCell> others,
   ) => (target?.fields ?? const <BridgeField>[]).where(
     (field) =>
-        (field.kind == .link || _settable.contains(field.kind)) &&
+        (field.kind == .link || field.kind.rules.set) &&
         _openChanges(field, others).isNotEmpty,
   );
 
@@ -185,7 +187,9 @@ extension _ChangeRowsEditing on _AutomationEditorState {
         ? const <BridgeField>[]
         : linking
         ? _linksAlike(field)
-        : _fields((known) => known.kind == field.kind && _copyable(known.kind));
+        : _fields(
+            (known) => known.kind == field.kind && known.kind.rules.copied,
+          );
     final sources = <Choice>[
       if (field != null) ...[
         if (!linking)

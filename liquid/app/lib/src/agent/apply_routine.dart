@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../hidden_characters.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../session/routine_access.dart';
-import '../workspace/confirm_danger.dart';
 import 'card_automations.dart';
 
 const _raise = 'until you give this routine Full Access in T3 Code.';

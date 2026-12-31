@@ -103,7 +103,7 @@ class _AddressViewState() extends State<AddressView> {
       children: [
         Expanded(
           child: Align(
-            alignment: AlignmentDirectional.centerStart,
+            alignment: .centerStart,
             heightFactor: 1,
             child: Semantics(
               link: true,

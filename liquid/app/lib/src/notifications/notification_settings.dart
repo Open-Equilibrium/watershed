@@ -40,23 +40,21 @@ class NotificationSettingsController(
   SettingsFile? file,
 ]) extends SavedSettings<NotificationSettings> {
   this
-    : super(
+    : super.inFile(
         value,
-        file == null ? null : (settings) => file.save(settings.toJson()),
+        file,
+        (settings) => settings.toJson(),
         'the notification settings',
       );
 
   static Future<NotificationSettingsController> load(
     SettingsFile file,
     SystemNotifications system,
-  ) async {
-    final json = await file.load();
-    return NotificationSettingsController(
-      system,
-      json == null ? const NotificationSettings() : .fromJson(json),
-      file,
-    );
-  }
+  ) async => NotificationSettingsController(
+    system,
+    await file.read(NotificationSettings.fromJson),
+    file,
+  );
 
   Future<String?> choose(NotificationMode mode) async {
     if (mode != .off && defaultTargetPlatform == .linux) {

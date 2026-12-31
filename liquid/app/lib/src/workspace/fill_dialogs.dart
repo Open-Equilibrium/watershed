@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../format.dart' show plural;
 import '../owned_subtree.dart';
@@ -9,10 +10,10 @@ import '../rust/api/local_model.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../ticked.dart';
 import 'assign_dialogs.dart' show assignedTo;
 import 'automation_tokens.dart';
 import 'automations.dart' show tableName;
-import 'confirm_danger.dart';
 import 'lookup.dart';
 import 'local_model.dart';
 import 'workspace_state.dart';
@@ -113,39 +114,6 @@ Future<int?> askManyFills(
     );
   },
 );
-
-class const Ticked({
-  super.key,
-  required final bool on,
-  required final ValueChanged<bool> onChanged,
-  required final String label,
-  final String? note,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: InkWell(
-      borderRadius: .circular(WsMetrics.radius),
-      onTap: () => onChanged(!on),
-      child: Row(
-        crossAxisAlignment: note == null ? .center : .start,
-        mainAxisSize: .min,
-        children: [
-          Checkbox(value: on, onChanged: (on) => onChanged(on ?? false)),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Text(label),
-                if (note case final note?)
-                  Text(note, style: compactStyle(context.ws.textMuted)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
 
 class const _Facts(final List<(String, String)> facts) extends StatelessWidget {
   @override

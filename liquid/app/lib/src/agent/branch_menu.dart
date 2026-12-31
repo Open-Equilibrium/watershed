@@ -1,24 +1,23 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
-import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
-import '../session/backend.dart';
+import '../search_menu.dart';
 import '../session/session_state.dart';
-import '../shortcuts/keymap.dart';
-import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
 import 'checkout_pull_request.dart';
-import '../workspace/confirm_danger.dart';
 import 'failures.dart';
+import '../diff/found_refs.dart';
 import 'session_card_rows.dart';
 import 'pull_request_lookup.dart';
 
@@ -137,45 +136,136 @@ Future<void> _copy(SessionState state, String name) async {
   });
 }
 
-sealed class _Pick();
-
-final class _Switch(final BridgeRef ref) extends _Pick;
-
-final class _Create(final String name) extends _Pick;
-
-final class _Checkout(final String reference) extends _Pick;
-
 Future<void> showBranchMenu(BuildContext context, SessionState state) async {
   final thread = state.thread;
   final git = thread.git.value;
   final status = git.status.value;
   if (status == null) return;
-  final picked = await showOwnedDialog<_Pick>(
+  final run = await showOwnedDialog<AsyncCallback>(
     context: context,
     barrierColor: Colors.transparent,
-    builder: (_) => _BranchPicker(
-      state: state,
-      thread: thread,
-      git: git.backend,
-      status: status,
+    builder: (dialog) => Stack(
+      children: [
+        Positioned(
+          top: 76,
+          right: WsMetrics.space7,
+          width: 360,
+          child: FloatingPanel(
+            constraints: const BoxConstraints(maxHeight: 420),
+            child: ValueListenableBuilder(
+              valueListenable: thread.status,
+              builder: (_, running, _) => _refs(
+                context,
+                state,
+                git,
+                status,
+                running: running != .idle,
+                choose: Navigator.of(dialog).pop,
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
-  if (!context.mounted || picked == null) return;
-  if (refusedWhileRunning(state, thread)) return;
-  switch (picked) {
-    case _Switch(:final ref):
-      await _switchTo(context, state, thread, git, ref);
-    case _Create(:final name):
-      await _create(context, state, thread, git, name);
-    case _Checkout(:final reference):
-      await showCheckoutPullRequestDialog(
-        context,
-        state,
-        status,
-        thread: thread,
-        reference: reference,
-      );
+  if (!context.mounted || run == null) return;
+  if (!refusedWhileRunning(state, thread)) await run();
+}
+
+SearchMenu _refs(
+  BuildContext context,
+  SessionState state,
+  GitState git,
+  BridgeGitStatus status, {
+  required bool running,
+  required ValueChanged<AsyncCallback?> choose,
+}) {
+  final thread = state.thread;
+  final ws = context.ws;
+  MenuRow row(
+    String name,
+    AsyncCallback? run, {
+    IconData? icon,
+    String? detail,
+    BridgeRef? ref,
+  }) => .custom(
+    label: name,
+    leading: icon == null ? null : SmallIcon(icon, ws.textMuted),
+    trailing: detail == null
+        ? null
+        : Flexible(child: OneLine(detail, smallStyle(ws.textFaint))),
+    checked: ref?.current ?? false,
+    onTap: running ? null : () => choose(run),
+    onMenu: ref == null
+        ? null
+        : (at) => unawaited(_copyName(context, state, ref.name, at)),
+    child: OneLine(name, monoStyle(context, color: ws.text)),
+  );
+  MenuRow known(BridgeRef ref) => row(
+    ref.shown,
+    ref.current ? null : () => _switchTo(context, state, thread, git, ref),
+    detail: switch ((ref.current, ref.worktree, ref.remote, ref.default_)) {
+      (true, _, _, _) => 'current',
+      (_, _?, _, _) => 'worktree',
+      (_, _, _?, _) => 'remote',
+      (_, _, _, true) => 'default',
+      _ => null,
+    },
+    ref: ref,
+  );
+  Found found(String typed) {
+    final warning = [
+      if (running) const MenuWidget(WarningNotice(stopFirstNotice)),
+    ];
+    final checkout = [
+      if (pullRequestReference(typed) case final reference?)
+        row(
+          'Checkout ${terminologyFor(status).singular}',
+          () => showCheckoutPullRequestDialog(
+            context,
+            state,
+            status,
+            thread: thread,
+            reference: reference,
+          ),
+          icon: LucideIcons.gitPullRequest,
+          detail: reference,
+        ),
+    ];
+    final name = typed.trim().replaceAll(RegExp(r'[ \t\n\r\f\v]+'), '-');
+    return Found(
+      checkout.isEmpty ? null : checkout,
+      first: warning,
+      then: () => foundRefs(
+        git.backend.refs,
+        typed,
+        (all, more) => Found(
+          [...checkout, ...all.refs.map(known)],
+          first: warning,
+          last: [
+            if (name.isNotEmpty && all.refs.every((ref) => ref.name != name))
+              row(
+                'Create new ref “$name”',
+                () => _create(context, state, thread, git, name),
+                icon: LucideIcons.gitBranch,
+              ),
+          ],
+          note: more == null
+              ? null
+              : 'Showing ${all.refs.length} of ${all.total} refs',
+          more: more,
+        ),
+      ),
+    );
   }
+
+  return SearchMenu(
+    searchKey: const Key('branch-search'),
+    hint: 'Search refs…',
+    failed: (error) => 'Could not list the refs: $error',
+    again: running,
+    find: found,
+  );
 }
 
 Future<void> _switchTo(
@@ -224,265 +314,5 @@ Future<bool> _carryChanges(
     title: 'Switch to $branch?',
     action: 'Switch branch',
     text: 'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
-  );
-}
-
-class const _BranchPicker({
-  required final SessionState state,
-  required final ThreadSession thread,
-  required final GitBackend git,
-  required final BridgeGitStatus status,
-}) extends StatefulWidget {
-  @override
-  State<_BranchPicker> createState() => _BranchPickerState();
-}
-
-class _BranchPickerState() extends State<_BranchPicker> with OwnsText {
-  @override
-  final input = TextEditingController();
-  BridgeRefs? _refs;
-  String? _refsQuery;
-
-  int _attempt = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    input.addListener(() => unawaited(_read()));
-    unawaited(_read());
-  }
-
-  BridgeRefs? get _current => _refsQuery == input.text.trim() ? _refs : null;
-
-  Future<void> _read() async {
-    final attempt = ++_attempt;
-    final query = input.text.trim();
-    try {
-      final refs = await widget.git.refs(query);
-      if (mounted && attempt == _attempt) {
-        setState(() {
-          _refs = refs;
-          _refsQuery = query;
-        });
-      }
-    } on Object catch (error) {
-      if (!mounted || attempt != _attempt) return;
-      widget.state.notify(.error, 'Could not list the refs: $error');
-      Navigator.of(context).pop();
-    }
-  }
-
-  String? _newName() {
-    final name = input.text.trim().replaceAll(RegExp(r'[ \t\n\r\f\v]+'), '-');
-    final refs = _current;
-    if (name.isEmpty ||
-        refs == null ||
-        refs.refs.any((ref) => ref.name == name)) {
-      return null;
-    }
-    return name;
-  }
-
-  void _submit() {
-    if (widget.thread.status.value != RunStatus.idle) return;
-    final checkout = pullRequestReference(input.text);
-    final first = _current?.refs.firstOrNull;
-    final create = _newName();
-    if (checkout != null) {
-      Navigator.of(context).pop(_Checkout(checkout));
-    } else if (first != null) {
-      Navigator.of(context).pop(first.current ? null : _Switch(first));
-    } else if (create != null) {
-      Navigator.of(context).pop(_Create(create));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final refs = _refs;
-    final checkout = pullRequestReference(input.text);
-    final create = _newName();
-    final terms = terminologyFor(widget.status);
-    return Stack(
-      children: [
-        Positioned(
-          top: 76,
-          right: WsMetrics.space7,
-          width: 360,
-          child: FloatingPanel(
-            child: Material(
-              type: .transparency,
-              child: CallbackShortcuts(
-                bindings: {const Keys(.enter).activator: _submit},
-                child: Padding(
-                  padding: const .all(WsMetrics.space2),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 420),
-                    child: ValueListenableBuilder<RunStatus>(
-                      valueListenable: widget.thread.status,
-                      builder: (context, status, _) {
-                        final running = status != .idle;
-                        return ListView(
-                          shrinkWrap: true,
-                          children: [
-                            WithoutKeys(
-                              builder: (keys) => TextField(
-                                inputFormatters: [keys],
-                                contextMenuBuilder: keys.menu,
-                                key: const Key('branch-search'),
-                                controller: input,
-                                autofocus: true,
-                                style: compactStyle(ws.text),
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  hintText: 'Search refs…',
-                                  prefixIcon: Icon(
-                                    LucideIcons.search,
-                                    size: 14,
-                                    color: ws.textFaint,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: WsMetrics.space1),
-                            if (running) const WarningNotice(stopFirstNotice),
-                            if (checkout case final reference?)
-                              _MenuRow(
-                                leading: Icon(
-                                  LucideIcons.gitPullRequest,
-                                  size: 14,
-                                  color: ws.textMuted,
-                                ),
-                                name: Text('Checkout ${terms.singular}'),
-                                detail: reference,
-                                onTap: running
-                                    ? null
-                                    : () =>
-                                          Navigator.of(context)
-                                              .pop(_Checkout(reference)),
-                              ),
-                            if (refs != null)
-                              for (final ref in refs.refs) _ref(ref, running),
-                            if (create case final name?)
-                              _MenuRow(
-                                leading: Icon(
-                                  LucideIcons.gitBranch,
-                                  size: 14,
-                                  color: ws.textMuted,
-                                ),
-                                name: Text('Create new ref “$name”'),
-                                onTap: running
-                                    ? null
-                                    : () =>
-                                          Navigator.of(context)
-                                              .pop(_Create(name)),
-                              ),
-                            if (refs == null)
-                              const LoadingRow()
-                            else if (refs.refs.isEmpty &&
-                                checkout == null &&
-                                create == null)
-                              const _Foot('No results')
-                            else if (refs.next != null)
-                              _Foot(
-                                'Showing ${refs.refs.length} of ${refs.total} refs',
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _ref(BridgeRef ref, bool running) {
-    final ws = context.ws;
-    return GestureDetector(
-      excludeFromSemantics: true,
-      onSecondaryTapUp: (details) => unawaited(
-        _copyName(context, widget.state, ref.name, details.globalPosition),
-      ),
-      child: _MenuRow(
-        leading: ref.current
-            ? Icon(LucideIcons.check, size: 14, color: ws.accent)
-            : const SizedBox.shrink(),
-        name: Text(ref.shown),
-        selected: ref.current,
-        detail: switch ((ref.current, ref.worktree, ref.remote, ref.default_)) {
-          (true, _, _, _) => 'current',
-          (_, _?, _, _) => 'worktree',
-          (_, _, _?, _) => 'remote',
-          (_, _, _, true) => 'default',
-          _ => null,
-        },
-        onTap: running
-            ? null
-            : () =>
-                  Navigator.of(context).pop(ref.current ? null : _Switch(ref)),
-      ),
-    );
-  }
-}
-
-class const _MenuRow({
-  required final Widget leading,
-  required final Widget name,
-  final String? detail,
-  final VoidCallback? onTap,
-  final bool? selected,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return InkButton(
-      selected: selected,
-      borderRadius: .circular(WsMetrics.radius),
-      onTap: onTap,
-      child: SizedBox(
-        height: 28,
-        child: Padding(
-          padding: const .symmetric(horizontal: WsMetrics.space3),
-          child: Row(
-            spacing: WsMetrics.space3,
-            children: [
-              SizedBox(width: 14, child: leading),
-              Expanded(
-                child: DefaultTextStyle.merge(
-                  style: monoStyle(
-                    context,
-                    color: onTap == null ? ws.textFaint : ws.text,
-                  ),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  child: name,
-                ),
-              ),
-              if (detail case final detail?)
-                Flexible(child: OneLine(detail, smallStyle(ws.textFaint))),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class const _Foot(final String text) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const .fromLTRB(
-      WsMetrics.space3,
-      WsMetrics.space1,
-      WsMetrics.space3,
-      WsMetrics.space1,
-    ),
-    child: Text(text, style: smallStyle(context.ws.textFaint)),
   );
 }

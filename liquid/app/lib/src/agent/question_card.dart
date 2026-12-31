@@ -14,6 +14,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../owns.dart';
 import 'citation_text.dart';
 import 'pasted_key_chips.dart';
 import 'prompt_formatter.dart';
@@ -30,7 +31,7 @@ class const QuestionCard({
   State<QuestionCard> createState() => _QuestionCardState();
 }
 
-class _QuestionCardState() extends State<QuestionCard> with ReadDelay {
+class _QuestionCardState() extends State<QuestionCard> with ReadDelay, Owns {
   int _index = 0;
 
   final _chosen = <String, List<String>>{};
@@ -38,8 +39,8 @@ class _QuestionCardState() extends State<QuestionCard> with ReadDelay {
   final _typed = <String, String>{};
   final _texts = <String, TextEditingController>{};
   final _keys = <String, PastedKeys>{};
-  final _field = FocusNode(debugLabel: 'answer');
-  final _card = FocusNode(debugLabel: 'question');
+  late final _field = own(FocusNode(debugLabel: 'answer'));
+  late final _card = own(FocusNode(debugLabel: 'question'));
   Timer? _advance;
 
   List<BridgeQuestion> get _questions => widget.request.questions;
@@ -110,17 +111,12 @@ class _QuestionCardState() extends State<QuestionCard> with ReadDelay {
         (_) => thread.takeKeys(left),
       );
     }
-    for (final text in _texts.values) {
-      text.dispose();
-    }
-    _field.dispose();
-    _card.dispose();
     super.dispose();
   }
 
   TextEditingController _textOf(BridgeQuestion question) => _texts.putIfAbsent(
     question.id,
-    () => CitationText(text: _typed[question.id], onOpen: (_) {}),
+    () => own(CitationText(text: _typed[question.id], onOpen: (_) {})),
   );
 
   void _go(int index) => setState(() {

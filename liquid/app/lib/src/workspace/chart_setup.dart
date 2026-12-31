@@ -1,6 +1,7 @@
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
 import '../rust/third_party/liquid_core.dart';
+import 'field_rules.dart';
 import 'lookup.dart';
 
 typedef ChartEdit = BridgeChartSetup Function(BridgeChartSetup now);
@@ -130,9 +131,7 @@ List<BridgeField> chartFilterFields(
   required bool overTime,
 }) => [
   for (final field in fields)
-    if (field.kind != .button &&
-        field.kind != .agent &&
-        (!overTime || _stored(field)))
+    if (field.kind.rules.filters.isNotEmpty && (!overTime || _stored(field)))
       field,
 ];
 

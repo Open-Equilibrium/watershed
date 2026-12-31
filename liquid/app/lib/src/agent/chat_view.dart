@@ -10,7 +10,7 @@ import '../workspace/document_find.dart';
 import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../found_text.dart';
-import '../listening.dart';
+import '../owns.dart';
 import '../rust/api/events.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
@@ -55,12 +55,12 @@ class const ChatView({
   State<ChatView> createState() => _ChatViewState();
 }
 
-class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
+class _ChatViewState() extends State<ChatView> with Owns {
   static const _revealJumps = 6;
 
-  final _scroll = ScrollController();
+  late final _scroll = own(ScrollController());
 
-  final _away = ValueNotifier(false);
+  late final _away = own(ValueNotifier(false));
 
   final _itemKeys = <int, _RowKey>{};
 
@@ -71,7 +71,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
 
   final _unfolded = <int>{};
 
-  final _field = TextEditingController();
+  late final _field = own(TextEditingController());
   final _agentsFolded = <int>{};
 
   final _find = ChatFind();
@@ -317,11 +317,8 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
 
   @override
   void dispose() {
-    _field.dispose();
     _refind?.cancel();
     _growing?.text.removeListener(_findLater);
-    _scroll.dispose();
-    _away.dispose();
     super.dispose();
   }
 

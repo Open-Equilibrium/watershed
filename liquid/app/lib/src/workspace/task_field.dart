@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../owns.dart';
 import '../menu.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/database.dart';
@@ -19,14 +20,17 @@ class const TaskField({
   State<TaskField> createState() => _TaskFieldState();
 }
 
-class _TaskFieldState() extends State<TaskField> {
+class _TaskFieldState() extends State<TaskField> with Owns {
   static final _open = RegExp(r'\{([^{}\n]*)$');
   static const _most = 8;
 
   final _menu = OverlayPortalController();
-  late final _focus = FocusNode(
-    debugLabel: 'Task',
-    onKeyEvent: (_, event) => _offered.isEmpty ? .ignored : _picker.key(event),
+  late final _focus = own(
+    FocusNode(
+      debugLabel: 'Task',
+      onKeyEvent: (_, event) =>
+          _offered.isEmpty ? .ignored : _picker.key(event),
+    ),
   );
   List<BridgeField> _offered = const [];
   int _chosen = 0;
@@ -49,7 +53,6 @@ class _TaskFieldState() extends State<TaskField> {
   @override
   void dispose() {
     widget.controller.removeListener(_typed);
-    _focus.dispose();
     super.dispose();
   }
 

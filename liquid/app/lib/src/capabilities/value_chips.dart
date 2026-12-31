@@ -14,6 +14,7 @@ import '../workspace/formula_text.dart' show chipMark;
 import '../workspace/paste.dart' show writeClipboard;
 import 'sync_report.dart' show listed;
 import 'value_slots.dart';
+import '../owns.dart';
 
 String _replaceSlots(String text, String by) {
   var result = text;
@@ -217,17 +218,11 @@ class const ValueChip({
   State<ValueChip> createState() => ValueChipState();
 }
 
-class ValueChipState() extends State<ValueChip> {
+class ValueChipState() extends State<ValueChip> with Owns {
   final _popup = OverlayPortalController();
   final _tooltip = GlobalKey<TooltipState>();
-  final _copy = FocusNode(debugLabel: 'Copy command');
+  late final _copy = own(FocusNode(debugLabel: 'Copy command'));
   FocusNode? _back;
-
-  @override
-  void dispose() {
-    _copy.dispose();
-    super.dispose();
-  }
 
   void open() {
     if (!widget.status.opens) {

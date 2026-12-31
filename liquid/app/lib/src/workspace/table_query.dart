@@ -14,9 +14,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'field_panel.dart';
+import 'field_rules.dart';
 import 'lookup.dart';
 import 'same_content.dart';
 import 'table_cells.dart';
+import '../owns.dart';
+import '../rust/third_party/liquid_core.dart';
 
 const _menuWidth = 280.0;
 const _menuHeight = 360.0;
@@ -73,46 +76,45 @@ String? filterLabel(
   final field = fields.byId(filter.field);
   if (field == null) return null;
   final value = filter.value;
-  final name = field.name;
-  final named = {
-    for (final id in heldValues(value))
-      heldName(field, value, id) ?? 'a removed option',
-  }.join(', ');
-  String shown(String? stored) => switch (DateTime.tryParse(stored ?? '')) {
-    final day? => days.format(day),
-    null => stored ?? '',
-  };
-  return switch (matchOf(field, filter.matches)) {
-    .anyOf => '$name contains any of $named',
-    .allOf => '$name contains all of $named',
-    .noneOf => '$name contains none of $named',
-    .empty => '$name is empty',
-    .notEmpty => '$name is not empty',
-    .contains => '$name contains ${value?.text ?? ''}',
-    .thisRow => '$name is this row',
+  final matches = matchOf(field, filter.matches);
+  final phrase = '${field.name} ${matchName(field.kind, matches)}';
+  return switch (matches) {
+    .empty || .notEmpty || .thisRow => phrase,
+    .anyOf || .allOf || .noneOf =>
+      '$phrase ${[for (final id in heldValues(value)) _optionName(field, id)].join(', ')}',
     .between =>
-      '$name is between ${shown(value?.text)} and ${shown(filter.until)}',
-    .moving => '$name: ${movingDateName(filter.moving!).toLowerCase()}',
-    .above when field.kind.valueKind == .date =>
-      '$name is after ${shown(value?.text)}',
-    .below when field.kind.valueKind == .date =>
-      '$name is before ${shown(value?.text)}',
-    .isNot when value?.kind == .select =>
-      '$name is not ${field.options.byId(value!.text)?.name ?? 'a removed option'}',
-    .isNot || .above || .below => null,
-    .is_ => switch (value?.kind) {
-      .number when field.kind == .id =>
-        '$name is ${field.prefix}-${value!.number.toInt()}',
-      .number => '$name is ${numberText(numbers, value!.number)}',
-      .checkbox => value!.checked ? '$name is ticked' : '$name is not ticked',
-      .date => '$name is ${shown(value!.text)}',
-      .select =>
-        '$name is ${field.options.byId(value!.text)?.name ?? 'a removed option'}',
-      .links => '$name is $named',
-      _ => '$name is ${value?.text ?? ''}',
-    },
+      '$phrase ${_shownDay(value?.text, days)} and '
+          '${_shownDay(filter.until, days)}',
+    .moving => '${field.name}: ${movingDateName(filter.moving!).toLowerCase()}',
+    .above || .below when field.kind.valueKind != .date => null,
+    .isNot when value?.kind != .select => null,
+    .is_ when value?.kind == .checkbox =>
+      value!.checked ? '$phrase ticked' : '$phrase not ticked',
+    _ => '$phrase ${_askedText(field, value, numbers, days)}',
   };
 }
+
+String _optionName(BridgeField field, String? id) =>
+    field.options.byId(id)?.name ?? 'a removed option';
+
+String _shownDay(String? stored, DateFormat days) =>
+    switch (DateTime.tryParse(stored ?? '')) {
+      final day? => days.format(day),
+      null => stored ?? '',
+    };
+
+String _askedText(
+  BridgeField field,
+  BridgeCell? value,
+  NumberFormat numbers,
+  DateFormat days,
+) => switch (value?.kind) {
+  .number when field.kind == .id => '${field.prefix}-${value!.number.toInt()}',
+  .number => numberText(numbers, value!.number),
+  .date => _shownDay(value!.text, days),
+  .select => _optionName(field, value!.text),
+  _ => value?.text ?? '',
+};
 
 class const _Panel({
   required final VoidCallback onEscape,
@@ -123,8 +125,8 @@ class const _Panel({
   State<_Panel> createState() => _PanelState();
 }
 
-class _PanelState() extends State<_Panel> {
-  final _focus = FocusNode(debugLabel: 'Table query menu');
+class _PanelState() extends State<_Panel> with Owns {
+  late final _focus = own(FocusNode(debugLabel: 'Table query menu'));
 
   @override
   void initState() {
@@ -142,12 +144,6 @@ class _PanelState() extends State<_Panel> {
     afterBuild(() {
       if (widget.takesKeys) _focus.requestFocus();
     });
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
   }
 
   @override
@@ -220,10 +216,7 @@ class const SortMenu({
   Widget build(BuildContext context) {
     final sortable = [
       for (final field in fields)
-        if (field.kind != .file &&
-            field.kind != .button &&
-            field.kind != .agent)
-          field,
+        if (field.kind.rules.sorted) field,
     ];
     final sorted = {for (final sort in sorts) sort.field};
     final addable = [
@@ -405,7 +398,7 @@ class const FilterEditor({
   State<FilterEditor> createState() => _FilterEditorState();
 }
 
-class _FilterEditorState() extends State<FilterEditor> {
+class _FilterEditorState() extends State<FilterEditor> with Owns {
   late BridgeField _field;
   late BridgeMatch _match;
   BridgeCell? _value;
@@ -414,59 +407,23 @@ class _FilterEditorState() extends State<FilterEditor> {
   var _until = TextEditingController();
 
   var _replaced = false;
-  final _typing = FocusNode(debugLabel: 'Filter value');
-  final _typingUntil = FocusNode(debugLabel: 'Filter until');
+  late final _typing = own(FocusNode(debugLabel: 'Filter value'));
+  late final _typingUntil = own(FocusNode(debugLabel: 'Filter until'));
   var _choosing = _Choosing.value;
   var _refused = false;
   var _dropTyped = false;
 
-  List<BridgeMatch> _matchesOf(BridgeField field) =>
-      switch (field.kind.valueKind) {
-        .text => const [.contains, .is_, .empty, .notEmpty],
-        .file => const [.notEmpty, .empty],
-        .id => const [.is_, .contains],
-        .select when field.several => const [
-          .anyOf,
-          .allOf,
-          .noneOf,
-          .empty,
-          .notEmpty,
-        ],
-        .select => const [.is_, .isNot, .empty, .notEmpty],
-        .date => const [
-          .moving,
-          .is_,
-          .below,
-          .above,
-          .between,
-          .empty,
-          .notEmpty,
-        ],
-        .link when widget.offersThisRow(field) || _shownThisRow(field) =>
-          const [.thisRow, .is_, .empty, .notEmpty],
-        _ => const [.is_, .empty, .notEmpty],
-      };
+  List<BridgeMatch> _matchesOf(BridgeField field) => [
+    if (field.kind == .link &&
+        (widget.offersThisRow(field) || _shownThisRow(field)))
+      .thisRow,
+    ...field.kind == .select && field.several
+        ? severalMatches
+        : field.kind.rules.filters,
+  ];
 
   bool _shownThisRow(BridgeField field) =>
       widget.filter?.field == field.id && widget.filter?.matches == .thisRow;
-
-  String _matchLabel(BridgeMatch match) => switch (match) {
-    .moving => 'is in',
-    .above when _field.kind.valueKind == .date => 'is after',
-    .below when _field.kind.valueKind == .date => 'is before',
-    .contains => 'contains',
-    .is_ => 'is',
-    .empty => 'is empty',
-    .notEmpty => 'is not empty',
-    .between => 'is between',
-    .isNot => 'is not',
-    .above => 'is more than',
-    .below => 'is less than',
-    .thisRow => 'is this row',
-    .anyOf => 'contains any of',
-    .allOf => 'contains all of',
-    .noneOf => 'contains none of',
-  };
 
   bool get _several => matchesSeveral(_match);
 
@@ -510,22 +467,14 @@ class _FilterEditorState() extends State<FilterEditor> {
     _match = matchOf(field, filter.matches);
     _value = _several ? optionsValue(heldValues(filter.value)) : filter.value;
     _moving = filter.moving;
-    _show(_shownText(filter.value), _shownDay(filter.until));
+    _show(_shownText(filter.value), _shownDay(filter.until, _days));
   }
 
-  String _shownText(BridgeCell? value) => switch (value?.kind) {
-    .number when _field.kind == .id =>
-      '${_field.prefix}-${value!.number.toInt()}',
-    .number => numberText(widget.numbers, value!.number),
-    .date => _shownDay(value!.text),
-    .text => value!.text ?? '',
-    _ => '',
-  };
+  DateFormat get _days => shownDays(widget.locale);
 
-  String _shownDay(String? stored) => switch (DateTime.tryParse(stored ?? '')) {
-    final day? => shownDays(widget.locale).format(day),
-    null => stored ?? '',
-  };
+  String _shownText(BridgeCell? value) => value?.kind == .select
+      ? ''
+      : _askedText(_field, value, widget.numbers, _days);
 
   void _show(String text, [String until = '']) {
     for (final (field, shown) in [(_typed, text), (_until, until)]) {
@@ -563,40 +512,25 @@ class _FilterEditorState() extends State<FilterEditor> {
     if (_types && !_dropTyped) _writeTyped();
     _typed.dispose();
     _until.dispose();
-    _typing.dispose();
-    _typingUntil.dispose();
     super.dispose();
   }
 
   BridgeCell? _parsed() {
     final typed = _typed.text.trim();
     if (typed.isEmpty) return null;
-    if (_match == .contains) {
-      return textValue(.text, typed);
-    }
-    switch (_field.kind.valueKind) {
-      case .number || .formula:
-        try {
-          final number = widget.numbers.parse(typed).toDouble();
-          return number.isFinite ? numberValue(number) : null;
-        } on FormatException {
-          return _field.kind == .formula ? textValue(.text, typed) : null;
-        }
-      case .id:
-        final saved = widget.filter;
-        return saved != null &&
-                saved.field == _field.id &&
-                typed == _shownText(saved.value)
-            ? saved.value
-            : textValue(.text, typed);
-      case .date:
-        return switch (_storedDay(_typed)) {
-          final day? => textValue(.date, day),
-          null => null,
-        };
-      default:
-        return textValue(.text, typed);
-    }
+    if (_match == .contains) return textValue(.text, typed);
+    BridgeCell? read(FieldKind kind) =>
+        typedValue(kind.valueKind, typed, widget.numbers, widget.locale);
+    final saved = widget.filter;
+    return switch (_field.kind) {
+      .formula => read(.number) ?? textValue(.text, typed),
+      .id
+          when saved != null &&
+              saved.field == _field.id &&
+              typed == _shownText(saved.value) =>
+        saved.value,
+      final kind => read(kind),
+    };
   }
 
   String? _storedDay(TextEditingController typed) =>
@@ -623,20 +557,15 @@ class _FilterEditorState() extends State<FilterEditor> {
               until: until,
             );
     }
-    final needsValue =
-        _several ||
-        _types ||
-        _match == .is_ ||
-        _match == .isNot ||
-        _match == .contains;
+    final needs = needsValue(_match);
     final value = _types ? _parsed() : _value;
-    if (needsValue && (value == null || value.kind == .empty)) {
+    if (needs && (value == null || value.kind == .empty)) {
       return null;
     }
     return BridgeFilter(
       field: _field.id,
       matches: _match,
-      value: needsValue ? value : null,
+      value: needs ? value : null,
     );
   }
 
@@ -869,7 +798,7 @@ class _FilterEditorState() extends State<FilterEditor> {
                   Flexible(
                     child: _dropdown(
                       const Key('filter match'),
-                      _matchLabel(_match),
+                      matchName(_field.kind, _match),
                       .match,
                     ),
                   ),
@@ -891,7 +820,7 @@ class _FilterEditorState() extends State<FilterEditor> {
               _Choosing.match => _choices([
                 for (final match in _matchesOf(_field))
                   MenuRow(
-                    label: _matchLabel(match),
+                    label: matchName(_field.kind, match),
                     checked: match == _match,
                     onTap: () => _choose(() => _match = match),
                   ),
