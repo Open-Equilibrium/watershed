@@ -23,6 +23,10 @@ s=lab.read_text().replace('let confinement = Confinement::Seatbelt;', 'let confi
 s=s.replace('let mut files = Files::default();','''if !matches!(folder.to_str(), Some("quiet" | "blink" | "motion" | "big" | "compact" | "controls" | "t1000" | "t10000" | "t20000" | "t50000" | "t100000" | "t200000")) { return Err("unknown fixture".into()); }
         let folder = &std::env::current_exe()?.parent().ok_or("lab")?.join("fixtures").join(folder);
         let mut files = Files::default();''')
+if (Path('draw/public')).is_dir():
+    assert os in ('linux','android')
+    s=s.replace('if !matches!(folder.to_str()', """let public = matches!(folder.as_os_str().as_encoded_bytes(), [b'a'..=b'd', b'0'..=b'9', b'0'..=b'9', b'0'..=b'9']);
+        if !public && !matches!(folder.to_str()""")
 lab.write_text(s)
 
 if os=='android':

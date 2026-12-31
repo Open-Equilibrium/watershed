@@ -151,6 +151,24 @@ def measure():
             log(speed=speed,to=to,scrollPixels=samples)
             pause(.5)
             shot(f'{speed}-{to}')
+def census():
+    if windows:raise ValueError("Synthetic Windows fixtures only")
+    opened=ask('open',apps=[scene],sealed=way=='B',wide=390 if phone else 760)
+    pause(.25)
+    state=ask('state')
+    x,y,w,h=map(round,state['boxes'][0])
+    log(height=h,width=w,live=state['live'],known=state['known'])
+    if way=='B' and (not state['tall'].get(scene) or not state['live'][0]):
+        raise ValueError('Missing live picture')
+    for index,offset in enumerate(range(0,h,600)):
+        ask('scroll',to=y-60+offset)
+        pause(.15 if h>2048 else .08)
+        if phone:shot(index)
+        else:
+            filename=out/(scene+('.'+str(index) if index else '')+'.png')
+            sp.run(['import','-window',wid,'-crop',f'{w}x{min(h-offset,600)}+{x}+60','+repage','-strip',str(filename)],check=True,timeout=10)
+    log(captured=index+1)
+
 with socket.socket() as listener:
     listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
     listener.bind(('127.0.0.1',43454))
@@ -174,14 +192,15 @@ with socket.socket() as listener:
             if windows:wid=sp.check_output(['pwsh','-NoProfile','-Command',f'(Get-Process -Id {child.pid}).MainWindowHandle']).decode().strip()
             if phone:wid=None
             errors=0
-            for scene in ['empty','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000']:
-                try: measure()
+            survey=Path('draw/public').is_dir()
+            for scene in sorted(p.name for p in Path('draw/public').iterdir()) if survey else ['empty','quiet','three','ten','big','compact','blink','motion','controls','t1000','t10000','t20000','t50000','t100000','t200000']:
+                try: census() if survey else measure()
                 except ValueError as e:
                     errors+=1
                     log(error=str(e))
-                    if errors>=3: raise
+                    if errors>=(12 if survey else 3): raise
                 finally: ask('close')
-                pause(.5)
+                if not survey:pause(.5)
         if phone: adb('shell','am','force-stop','com.example.drawtrial')
         else:child.wait(timeout=10)
         log(done=True,errors=errors)

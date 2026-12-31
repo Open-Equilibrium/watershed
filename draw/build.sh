@@ -2,6 +2,18 @@ set -euo pipefail
 export PYTHONUTF8=1 CARGO_TERM_COLOR=never CARGO_PROFILE_DEV_DEBUG=0
 mkdir -p observations
 platform=$1
+git rev-parse HEAD > observations/machine.txt
+if [[ $platform = windows ]]; then
+  pwsh -NoProfile -Command 'Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors; Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List' >> observations/machine.txt
+else
+  lscpu | grep -E '^Model name|^CPU\(s\):' >> observations/machine.txt
+  nproc >> observations/machine.txt
+  pkg-config --modversion webkit2gtk-4.1 >> observations/machine.txt
+fi
+if [[ -d draw/public ]]; then
+  [[ $platform != windows ]]
+  export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+fi
 case "$2" in
   *-paired-*) ways=AB;;
   *-system-*) ways=B;;
@@ -47,6 +59,7 @@ cargo build --release -q --locked -p liquid-core --example app_lab
 cargo build --release -q --locked -p liquid-app-runtime --features "$features" --bin liquid-app-worker
 mkdir -p target/release/examples/fixtures
 cp -R draw/{quiet,blink,big,compact,motion,controls,t[0-9]*} target/release/examples/fixtures/
+if [[ -d draw/public ]]; then node draw/public.mjs; fi
 case "$platform" in
   linux)
     sudo cp -R display /opt/liquid
