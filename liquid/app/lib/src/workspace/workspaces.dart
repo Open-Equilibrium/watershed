@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../comment_draft.dart';
 import '../rust/api/replica.dart';
 import '../settings_file.dart';
 import 'workspace_state.dart';
@@ -33,6 +34,7 @@ class Workspaces._(
   int _at = 0;
   int get at => _at;
 
+  final _drafts = <String, Map<String, CommentDraft>>{};
   WorkspaceState? _current;
   WorkspaceState? get current => _current;
 
@@ -63,6 +65,7 @@ class Workspaces._(
   }) async {
     final json = await file?.load();
     final entries = <WorkspaceEntry>[];
+    final known = <String>{};
     if (json?['list'] case final List<Object?> list) {
       for (final item in list) {
         if (item
@@ -71,27 +74,56 @@ class Workspaces._(
               'name': final String name,
               'icon': final String icon,
             }
-            when _folder.hasMatch(dir) && !entries.any((e) => e.dir == dir)) {
+            when _folder.hasMatch(dir) && known.add(dir)) {
           entries.add((dir: dir, name: name, icon: icon));
         }
       }
     }
-    if (file?.unread ?? false) {
-      final found = [
-        await for (final entry in Directory(root).list())
-          if (entry is Directory) entry.uri.pathSegments.reversed.elementAt(1),
-      ]..sort();
-      entries.addAll([
-        for (final dir in found)
-          if (_folder.hasMatch(dir)) (dir: dir, name: '', icon: ''),
-      ]);
+    if (file != null) {
+      final found = <String>[];
+      try {
+        await for (final folder in Directory(root).list(followLinks: false)) {
+          if (folder is! Directory) continue;
+          final dir = folder.uri.pathSegments.reversed.elementAt(1);
+          if (_folder.hasMatch(dir) &&
+              !known.contains(dir) &&
+              await _recoverable(folder.path, file.unread)) {
+            found.add(dir);
+          }
+        }
+      } on FileSystemException catch (error) {
+        if (error is! PathNotFoundException) {
+          file.told?.call('Could not list Workspaces: ${error.message}');
+        }
+      }
+      for (final dir in found..sort()) {
+        entries.add((dir: dir, name: '', icon: ''));
+      }
     }
     if (entries.isEmpty) entries.add((dir: 'Workspace', name: '', icon: ''));
     final opened = json?['open'];
     final at = entries.indexWhere((entry) => entry.dir == opened);
     final workspaces = Workspaces._(root, file, open, entries);
-    await workspaces._openAt(at < 0 ? 0 : at);
+    await workspaces._openAt(at < 0 ? 0 : at, save: json == null);
     return workspaces;
+  }
+
+  static Future<bool> _recoverable(String path, bool unread) async {
+    Future<FileSystemEntityType> type(String name) =>
+        FileSystemEntity.type('$path/replica.$name', followLinks: false);
+    try {
+      for (final name in ['db', 'keyname']) {
+        final kind = await type(name);
+        if (unread && name == 'db' && kind == .notFound) continue;
+        if (kind != .file || await File('$path/replica.$name').length() == 0) {
+          return false;
+        }
+      }
+      return await type('creating') == .notFound &&
+          await type('deleting') == .notFound;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   Future<void> switchTo(int index) => _queued(() async {
@@ -127,16 +159,18 @@ class Workspaces._(
     return next;
   }
 
-  Future<void> _openAt(int index) async {
-    final opened = await _open('$root/${_entries[index].dir}');
+  Future<void> _openAt(int index, {bool save = true}) async {
+    final dir = _entries[index].dir;
+    final opened = await _open('$root/$dir');
     _at = index;
     _current = opened.state;
+    _current?.commentDrafts = _drafts.putIfAbsent(dir, () => {});
     _problem = opened.problem;
     _unopened = opened.unopened;
     _switching = false;
     _current?.named.addListener(_named);
     notifyListeners();
-    _save();
+    if (save) _save();
     if (_current?.named.value case (:final name, :final icon)
         when name.isNotEmpty || icon.isNotEmpty) {
       _named();
@@ -176,6 +210,7 @@ class Workspaces._(
       return;
     }
     await _close();
+    _drafts.remove(dir);
     _entries = [
       for (final entry in _entries)
         if (entry.dir != dir) entry,
