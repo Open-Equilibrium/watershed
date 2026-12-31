@@ -104,6 +104,20 @@ void main() {
     expect(scroll().pixels, 800);
   });
 
+  testWidgets('leaving the App page closes its worker view', (tester) async {
+    final kit = await _shown(tester);
+    final view = kit.views.single;
+    kit.workspace.open.value = .app(kit.page, view.block, view.title);
+    await tester.pumpAndSettle();
+    await kit.appShows(tester, _total);
+    final id = tester.widget<CssView>(find.byType(CssView)).app.view;
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      kit.core.called('close_app_view').map((call) => call['view']),
+      contains(id),
+    );
+  });
+
   testWidgets('a crash after a tree replaces the App in place', (tester) async {
     final kit = await _shown(tester);
 
