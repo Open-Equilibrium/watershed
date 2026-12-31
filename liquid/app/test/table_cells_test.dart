@@ -110,6 +110,27 @@ void main() {
       await key(tester, .enter);
     }
 
+    testWidgets('Ctrl+A selects the date without typing a letter', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'r1');
+      final before = typed(tester);
+      await tester.sendKeyDownEvent(.controlLeft);
+      await tester.sendKeyEvent(.keyA, character: 'a');
+      await tester.sendKeyUpEvent(.controlLeft);
+      await tester.pump();
+      expect(typed(tester), before);
+      expect(
+        tester
+            .widget<TextField>(inPicker(find.byType(TextField)))
+            .controller!
+            .selection
+            .textInside(before),
+        before,
+      );
+    }, variant: TargetPlatformVariant.only(.linux));
+
     testWidgets('only an explicit confirmation rewrites the same date', (
       tester,
     ) async {
@@ -128,6 +149,10 @@ void main() {
     ) async {
       await kit.show(tester, [TablePart(expenses)]);
       await open(tester, 'r1');
+      await type(tester, '2027-01-05 25:10');
+      await key(tester, .enter);
+      expectOne(inPicker(find.textContaining('23:59')));
+      expect(written(), isEmpty);
       await type(tester, '2:30pm');
       await key(tester, .arrowDown);
       await key(tester, .enter);
