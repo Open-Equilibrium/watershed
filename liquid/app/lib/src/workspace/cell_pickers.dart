@@ -598,7 +598,11 @@ class _DatePickerState() extends State<DatePicker> {
               ),
               Divider(height: 1, thickness: 1, color: ws.border),
               const SizedBox(height: WsMetrics.space2),
-              if (widget.allowTime) _time(context),
+              if (widget.allowTime)
+                Padding(
+                  padding: const .symmetric(horizontal: WsMetrics.space2),
+                  child: _time(context),
+                ),
               _Hovered(
                 onTap: widget.onClear,
                 alignment: .centerLeft,
