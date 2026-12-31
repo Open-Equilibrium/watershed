@@ -336,8 +336,6 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                                       ),
                                     ),
                                   ),
-                              ],
-                              items: [
                                 (
                                   LucideIcons.upload,
                                   'Import rows…',
@@ -357,6 +355,8 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                                     ),
                                   ),
                                 ),
+                              ],
+                              items: [
                                 (
                                   LucideIcons.trash,
                                   'Delete earlier versions…',
