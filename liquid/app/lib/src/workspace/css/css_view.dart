@@ -16,6 +16,7 @@ import 'css_canvas.dart';
 import 'css_elements.dart';
 import 'css_events.dart';
 import 'css_files.dart';
+import 'css_find.dart';
 import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_input.dart';
@@ -175,6 +176,7 @@ class CssViewState()
     files: _files,
     draws: _draws,
   );
+  late final _find = CssFind(_asks);
   late final _timers = CssTimers((id) => widget.opening.send(id, const {}));
   late final _parts = SceneParts(scene, input);
   late final Ticker _ticker = createTicker((elapsed) {
@@ -287,6 +289,7 @@ class CssViewState()
     HardwareKeyboard.instance.removeHandler(input.pressedKey);
     _page?.removeListener(_look);
     _ticker.dispose();
+    _find.dispose();
     _timers.clear();
     _files.closed = true;
     _scrolls.dispose();
@@ -365,6 +368,7 @@ class CssViewState()
     _state = css;
     scene.update(tree);
     input.rebind();
+    _find.stale = true;
     _waited();
     elements.track();
     for (final box in scene.canvases) {
@@ -393,6 +397,7 @@ class CssViewState()
     if (_asked > 0 && _visibleHeight() != _height) _restyle();
     if (_placed() != _place) _look();
     _remember();
+    _find.read();
     _run();
   }
 
@@ -626,7 +631,7 @@ class CssViewState()
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return LayoutBuilder(builder: _build);
+    return _find.around(LayoutBuilder(builder: _build));
   }
 
   Widget _build(BuildContext context, BoxConstraints constraints) {

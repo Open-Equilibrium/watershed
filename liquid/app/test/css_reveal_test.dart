@@ -67,6 +67,74 @@ void main() {
     return (app, page);
   }
 
+  testWidgets(
+    'Find reveals drawn text across styles and restores focus',
+    variant: TargetPlatformVariant.only(.macOS),
+    (tester) async {
+      final (app, page) = await open(
+        tester,
+        '$_go<p>Vienna</p><p style={{display:"none"}}>Vienna</p>'
+        '<p style={{visibility:"hidden"}}>Vienna</p><details><summary>Places</summary>Vienna</details>'
+        '<div style={{overflow:"clip",height:0}}>Vienna</div>'
+        '<div style={{overflow:"hidden",height:1,width:1}}>Vienna</div>'
+        '<p style={{fontSize:0}}>Vienna</p><p style={{color:"transparent"}}>Vienna</p>'
+        '<p style={{position:"absolute",left:-9000}}>Vienna</p>'
+        '<p style={{opacity:0}}>Vienna</p><input type="password" defaultValue="Vienna" />'
+        '${_in("area", 2000, '<div style={{height:900}}/><p style={{userSelect:"none"}}>Vie<b>nna</b></p>')}',
+      );
+      final focus = primaryFocus;
+      await tester.sendKeyDownEvent(.metaLeft);
+      await tester.sendKeyEvent(.keyF);
+      await tester.sendKeyUpEvent(.metaLeft);
+      await app.rest();
+      final field = find.byKey(const Key('document find field'));
+      expect(field, findsOneWidget);
+      await tester.enterText(field, 'vienna');
+      await app.rest();
+      expect(find.text('1/2'), findsOneWidget);
+      expect(page.offset, 0);
+      await tester.tap(find.byKey(const Key('document find next')));
+      await app.rest();
+      expect(find.text('2/2'), findsOneWidget);
+      expect(page.offset, greaterThan(1400));
+      expect(app.box('area').scroll.dy, greaterThan(650));
+      await tester.sendKeyEvent(.escape);
+      await app.rest();
+      expect(field, findsNothing);
+      expect(primaryFocus, focus);
+    },
+  );
+
+  testWidgets('Find follows a redraw while the query stays open', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<main><p className="a" style={{width:112}}>Vienna Airport</p><input className="day" type="date" /><p className="b" onPointerEnter={() => say("Vienna")}>Travel</p><p>{said}</p></main>',
+      css: 'main { font: 16px Ahem; }',
+    );
+    final at = app.rect(app.box('a')).topLeft + const Offset(4, 8);
+    app.page.input.focusOf(app.box('day')).requestFocus();
+    await app.rest();
+    await tester.sendKeyDownEvent(.controlLeft);
+    await tester.sendKeyEvent(.keyF);
+    await tester.sendKeyUpEvent(.controlLeft);
+    await app.rest();
+    final field = find.byKey(const Key('document find field'));
+    for (final text in ['vienna airport', 'vienna']) {
+      await tester.enterText(field, text);
+      await app.rest();
+      expect(find.text('1/1'), findsOneWidget, reason: text);
+    }
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.moveTo(at);
+    await mouse.moveTo(app.rect(app.box('b')).center);
+    await app.rest();
+    expect(find.text('1/2'), findsOneWidget);
+    expect(app.box('a').all.any((b) => b.selection != null), isTrue);
+    await mouse.removePointer();
+  }, variant: TargetPlatformVariant.only(.linux));
+
   for (final (name, view, end) in [
     ('a visible element stays', _to(1360), [800]),
     ('a visible field stays', _field(1360, 'text'), [800]),

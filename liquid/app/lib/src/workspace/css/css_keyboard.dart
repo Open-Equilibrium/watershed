@@ -85,7 +85,9 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
     final back = HardwareKeyboard.instance.isShiftPressed;
     return after(() => input.leave(box, back: back));
   }
-  if (box.isMoment && !up) {
+  final keyboard = HardwareKeyboard.instance;
+  final led = keyboard.isMetaPressed || keyboard.isControlPressed;
+  if (box.isMoment && !up && !led) {
     final arrow = const {'ArrowUp', 'ArrowDown'}.contains(name);
     if (name == 'Tab') {
       final back = HardwareKeyboard.instance.isShiftPressed;
@@ -115,11 +117,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   }
   events.send([step]);
   if (box.isField) return .ignored;
-  final keyboard = HardwareKeyboard.instance;
-  final typed =
-      !keyboard.isMetaPressed &&
-      !keyboard.isControlPressed &&
-      (name.length == 1 || name.startsWith('Arrow'));
+  final typed = !led && (name.length == 1 || name.startsWith('Arrow'));
   return heard && typed ? .handled : .ignored;
 }
 
