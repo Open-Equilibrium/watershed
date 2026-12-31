@@ -7,7 +7,7 @@ use liquid_core::{
     Answer, AreaId, Asking, AutomationSetup, BlockId, Cell, Changed, ChartSource, ChartValue,
     Created, Document, FieldKind, Fill, FillLimit, LineSetup, LineStyle, MemoryStore,
     Mutation::{self, *},
-    PageId, Purge, SectionEdit, Shown, SourceId, Step, Trigger,
+    PageId, Purge, SectionEdit, SourceId, Step, Trigger,
 };
 
 struct Ledger {
@@ -27,9 +27,7 @@ impl Ledger {
         spend(&path, "900");
         let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
         let source = id_of!(Source, added.unwrap().created.unwrap());
-        let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
-            panic!("a table")
-        };
+        let csv = table_of(&w.source_root(&source).unwrap(), "");
         let sum = format!("SUM({{{source}.{}}})", csv.columns[1].id);
         let ledger = Self {
             folder,

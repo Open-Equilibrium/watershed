@@ -1,11 +1,9 @@
 use crate::common;
 
-use std::path::Path;
-
 use common::*;
 use liquid_core::{
     Actor, Document, Error, Found, MAX_FIELDS, MAX_SOURCE_FILE, Mutation, PageId, PersonId, Purge,
-    Shown, SourceId, SourceKind, SourceTable, Store, list_source, read_source,
+    Shown, SourceId, SourceKind, Store, list_source, read_source,
 };
 
 const BANK: &str = "Date,Text,Amount\n\
@@ -24,13 +22,6 @@ fn add(w: &mut Workspace, parent: &PageId, path: &str) -> SourceId {
     let area = w.areas().unwrap()[0].id.clone();
     let added = w.add_source(&owner(), &area, Some(parent), path).unwrap();
     id_of!(Source, added.created.unwrap())
-}
-
-fn table_of(root: &Path, name: &str) -> SourceTable {
-    let Shown::Table(table) = read_source(root, name).unwrap().shown else {
-        panic!("a table")
-    };
-    table
 }
 
 fn traces(w: Workspace, documents: &[Document], words: &[&str]) -> (Vec<bool>, Workspace) {
@@ -159,7 +150,7 @@ fn a_folder_source_shows_its_files_and_nothing_outside_it() {
     assert_eq!(names("drafts"), [("idea.txt".into(), false)]);
     let text = Shown::Text("# Packing list\n".into());
     for (name, shown) in [("packing-list.md", text), ("schema.sql", Shown::Other)] {
-        assert_eq!(w.source_file(&source, name).unwrap().shown, shown);
+        assert_eq!(read_source(&root, name).unwrap().shown, shown);
     }
     #[cfg(unix)]
     std::os::unix::fs::symlink(&secret, docs.join("link.txt")).unwrap();
@@ -171,7 +162,7 @@ fn a_folder_source_shows_its_files_and_nothing_outside_it() {
         "link.txt",
     ];
     for outside in outside {
-        let refused = w.source_file(&source, outside).unwrap_err();
+        let refused = read_source(&root, outside).unwrap_err();
         assert_eq!(refused, Error::NotFound, "{outside}");
     }
 }
@@ -184,13 +175,15 @@ fn a_file_past_50_mib_is_refused_and_a_moved_file_is_located_again() {
     file.set_len(MAX_SOURCE_FILE + 1).unwrap();
     let (mut w, _, page) = private_page("Household budget");
     let source = add(&mut w, &page, &path);
-    assert_eq!(w.source_file(&source, "").unwrap_err(), Error::TooLarge);
+    let root = w.source_root(&source).unwrap();
+    assert_eq!(read_source(&root, "").unwrap_err(), Error::TooLarge);
 
     let moved = write(&folder, "moved.txt", "here");
     std::fs::remove_file(&path).unwrap();
-    assert_eq!(w.source_file(&source, "").unwrap_err(), Error::NotFound);
+    assert_eq!(read_source(&root, "").unwrap_err(), Error::NotFound);
     w.locate_source(&owner(), &source, &moved).unwrap();
-    let shown = w.source_file(&source, "").unwrap().shown;
+    let root = w.source_root(&source).unwrap();
+    let shown = read_source(&root, "").unwrap().shown;
     assert_eq!(shown, Shown::Text("here".into()));
 }
 

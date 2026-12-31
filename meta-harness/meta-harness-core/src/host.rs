@@ -103,9 +103,8 @@ impl Host {
 
     async fn update_settings(&self, patch: Value) -> Result<(), String> {
         self.client
-            .call("server.updateSettings", json!({"patch": patch}))
+            .tell("server.updateSettings", json!({"patch": patch}))
             .await
-            .map(|_| ())
     }
 
     pub fn git(&self, root: &str) -> crate::Git {
@@ -980,12 +979,11 @@ pub(crate) async fn delete_thread(
         return Ok(());
     }
     client
-        .call(
+        .tell(
             "vcs.removeWorktree",
             json!({"cwd": root, "path": path.to_string_lossy(), "force": true}),
         )
         .await
-        .map(|_| ())
 }
 
 async fn only_thread_in_worktree(client: &Client, thread: &ThreadSummary) -> Result<bool, String> {
@@ -1230,12 +1228,11 @@ impl Project {
             }
         };
         self.client
-            .call(
+            .tell(
                 "threads.moveWorkspace",
                 json!({"threadId": thread, "target": target}),
             )
             .await
-            .map(|_| ())
     }
 
     pub async fn rename(&self, thread: &str, title: &str) -> Result<(), String> {
@@ -1321,9 +1318,8 @@ impl Project {
             ThreadChange::TurnIntoProject => {
                 return self
                     .client
-                    .call("projects.createFromThread", json!({"threadId": thread}))
-                    .await
-                    .map(|_| ());
+                    .tell("projects.createFromThread", json!({"threadId": thread}))
+                    .await;
             }
             ThreadChange::UnlinkIssue(reference) => {
                 let mut command = reference.link_fields();

@@ -11,8 +11,8 @@ use crate::values::{self, changed, ids};
 use crate::workspace::Written;
 use crate::{
     Attention, Automation, AutomationSetup, BlockId, Cell, CellInput, Database, Error, Field,
-    FieldId, FieldKind, Filter, GroupUnit, Match, MovedCell, OptionId, Permission, RowId, RowQuery,
-    Step, ValueChange, Workspace, database, database_query, row_move,
+    FieldId, FieldKind, Filter, Match, MovedCell, OptionId, Permission, RowId, RowQuery, Step,
+    ValueChange, Workspace, database, database_query, row_move,
 };
 
 pub const MAX_CHANGED_ROWS: usize = 1_000;
@@ -460,14 +460,7 @@ impl<S: Store> Workspace<S> {
         }
         let query = RowQuery {
             filters,
-            sorts: Vec::new(),
-            unit: GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..RowQuery::with_limit(usize::MAX)
         };
         let mut found = self.row_ids_for(role, to, &query)?;
         let (_, index) = self.table_index(to)?;

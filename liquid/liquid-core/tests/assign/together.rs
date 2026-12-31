@@ -58,7 +58,7 @@ impl Group {
         let first = self.ready().remove(0);
         let rows = self.order(&first).rows;
         let ids: Vec<String> = rows.into_iter().map(|row| row.id).collect();
-        assert!(self.t.w.send_starts(&ids, thread, None).unwrap());
+        assert!(self.t.w.send_order(&ids, thread, None, None).unwrap());
         ids
     }
 
@@ -240,7 +240,7 @@ fn one_press_on_more_rows_than_a_thread_takes_is_one_entry_and_one_revert() {
                 false => vec![first],
             };
             let thread = format!("t{thread}");
-            assert!(g.t.w.send_starts(&ids, &thread, None).unwrap());
+            assert!(g.t.w.send_order(&ids, &thread, None, None).unwrap());
             assert!(g.accept(&ids[0]).outcome.is_ok());
         }
         assert_eq!((g.starts(), g.assigned()), (Vec::new(), rows));
@@ -336,7 +336,7 @@ fn a_row_pressed_again_after_a_refusal_never_starts_the_thread_of_the_others_twi
         .unwrap();
     assert!(
         g.t.w
-            .send_starts(std::slice::from_ref(&id), "t1", None)
+            .send_order(std::slice::from_ref(&id), "t1", None, None)
             .unwrap()
     );
     g.accept(&id);

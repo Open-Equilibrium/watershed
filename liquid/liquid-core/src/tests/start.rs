@@ -98,8 +98,9 @@ impl Shop {
         let ran = shop.w.press(&owner, &shop.table, &shop.row, &button);
         assert_eq!(ran.unwrap()[0].outcome, Ok(None));
         shop.start = shop.w.starts().unwrap().remove(0).id;
-        shop.w.confirm_starts(&[shop.start.clone()], &[]).unwrap();
-        assert!(shop.w.send_start(&shop.start, "t1", None).unwrap());
+        let ids = std::slice::from_ref(&shop.start);
+        shop.w.confirm_starts(ids, &[]).unwrap();
+        assert!(shop.w.send_order(ids, "t1", None, None).unwrap());
         shop
     }
 
@@ -505,5 +506,6 @@ fn a_row_held_after_manual_start_cannot_send_the_message() {
     assert!(order.message.contains("Fix it."));
     let (doc, index) = shop.w.table_index(&shop.table).unwrap();
     database::hold(doc, index, &shop.table, &shop.row, &[]).unwrap();
-    assert!(!shop.w.send_start(&shop.start, "t1", None).unwrap());
+    let ids = std::slice::from_ref(&shop.start);
+    assert!(!shop.w.send_order(ids, "t1", None, None).unwrap());
 }

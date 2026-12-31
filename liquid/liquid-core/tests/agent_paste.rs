@@ -4,7 +4,7 @@ use common::desk::{Desk, text};
 use common::*;
 use liquid_core::{
     ActionId, BlockId, Cell, Created, FieldChange, FieldId, FieldKind, FieldMark, Mutation,
-    NewOption, OptionId, RowChange, RowId, SectionEdit, Shown, TableChange,
+    NewOption, OptionId, RowChange, RowId, SectionEdit, TableChange,
 };
 
 fn shaped(field: &FieldId, name: &str, kind: FieldKind) -> FieldChange {
@@ -219,9 +219,7 @@ fn a_result_written_by_itself_is_no_change_to_review_and_no_work() {
         .w
         .add_source(&owner(), &area, None, path.to_str().unwrap());
     let source = id_of!(Source, added.unwrap().created.unwrap());
-    let Shown::Table(read) = desk.w.source_file(&source, "").unwrap().shown else {
-        panic!("a table")
-    };
+    let read = table_of(&desk.w.source_root(&source).unwrap(), "");
     let formula = format!("SUM({{{source}.{}}})", read.columns[1].id);
     let value = |page, block| Mutation::EditSection {
         page,

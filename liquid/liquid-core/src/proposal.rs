@@ -441,12 +441,8 @@ impl<S: Store> Workspace<S> {
         let touched = [Document::Workspace];
         self.record(action, &touched, Vec::new(), Vec::new(), &mut changed)?;
         Ok(Applied {
-            action: id,
             created: Some(Created::Proposal(proposal.id)),
-            changed,
-            ran: Vec::new(),
-            left: crate::Left::default(),
-            went: Vec::new(),
+            ..Applied::new(id, changed)
         })
     }
 
@@ -650,13 +646,6 @@ impl<S: Store> Workspace<S> {
         let mut changed = vec![Changed::Proposals];
         let touched = &written.touched;
         self.record(action, touched, Vec::new(), Vec::new(), &mut changed)?;
-        Ok(Applied {
-            action: id,
-            created: None,
-            changed,
-            ran: Vec::new(),
-            left: crate::Left::default(),
-            went: Vec::new(),
-        })
+        Ok(Applied::new(id, changed))
     }
 }

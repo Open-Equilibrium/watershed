@@ -192,14 +192,20 @@ impl Desk {
             region: region(),
             answers: None,
         };
-        let pasted = self.w.paste_cells(owner(), Origin::Ui, &paste).unwrap();
+        let pasted = self
+            .w
+            .paste_cells_as(owner(), Origin::Ui, &paste, false)
+            .unwrap();
         if let Pasted::Asked {
             asked, questions, ..
         } = pasted
         {
             let answers = questions.iter().map(|_| PasteAnswer::AddRows).collect();
             paste.answers = Some(Answers { asked, answers });
-            let pasted = self.w.paste_cells(owner(), Origin::Ui, &paste).unwrap();
+            let pasted = self
+                .w
+                .paste_cells_as(owner(), Origin::Ui, &paste, false)
+                .unwrap();
             assert!(matches!(pasted, Pasted::Written(_)));
         }
     }
@@ -257,12 +263,12 @@ fn a_row_that_gets_text_from_outside_while_it_waits_leaves_the_group() {
             }
             d.spread(&from).unwrap();
             if sent {
-                assert!(!d.w.send_starts(&ids, "t1", None).unwrap());
+                assert!(!d.w.send_order(&ids, "t1", None, None).unwrap());
             }
             let order = d.w.start_order(&ids[1], None).unwrap().unwrap();
             assert_eq!(order.rows.len(), 2);
             assert!(!order.message.contains(STRANGER));
-            assert!(d.w.send_starts(&ids[1..], "t1", None).unwrap());
+            assert!(d.w.send_order(&ids[1..], "t1", None, None).unwrap());
             d.w.accept_start(&ids[1], None, None).unwrap().unwrap();
 
             let alone = d.start(&rows[0]);
@@ -489,7 +495,8 @@ fn text_from_outside_names_no_new_option() {
             region: region(),
             answers: None,
         };
-        d.w.paste_cells(owner(), Origin::Ui, &paste).unwrap()
+        d.w.paste_cells_as(owner(), Origin::Ui, &paste, false)
+            .unwrap()
     };
     let Pasted::Asked { questions, .. } = paste(&mut d) else {
         panic!("a question")

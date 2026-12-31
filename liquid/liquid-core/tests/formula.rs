@@ -82,6 +82,9 @@ fn shown(source: &str) -> String {
 fn excel_functions_read_references_and_ranges() {
     for (source, expected) in [
         ("2000 − SUM($A)", "715.5"),
+        ("1 + 2 * 3 ^ 2 & 1 = \"191\"", "TRUE"),
+        ("8 - 3 - 2 & 8 / 4 / 2 & 2 ^ 3 ^ 2", "3164"),
+        ("-2 ^ 2 + 50% * 4", "6"),
         ("$L * 2", "1431"),
         ("AVERAGE($A)", "428.166666666667"),
         (

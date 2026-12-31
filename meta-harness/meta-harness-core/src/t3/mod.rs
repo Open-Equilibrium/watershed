@@ -12,10 +12,7 @@ mod shell;
 
 pub use live::Watch;
 
-pub(crate) use cli::{
-    LINK_PAIRING_LABEL, Verified, end_session, link, links, migrate, pairing_code, pairing_codes,
-    revoke_pairing_code, sessions, unlink, verified,
-};
+pub(crate) use cli::{Cli, LINK_PAIRING_LABEL, Verified, migrate, verified};
 pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
 pub use client::{FIRST_WAIT, in_time};
 pub(crate) use http::Socket;

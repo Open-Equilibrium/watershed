@@ -1693,8 +1693,8 @@ impl Shop {
                         panic!("{start:?}");
                     };
                     self.may_start(row, automation);
-                    self.w
-                        .send_start(&start.id, &format!("t{}", self.names), None)?;
+                    let thread = format!("t{}", self.names);
+                    self.w.send_order(&ids, &thread, None, None)?;
                 } else {
                     self.w.cancel_start(&start.id)?;
                 }

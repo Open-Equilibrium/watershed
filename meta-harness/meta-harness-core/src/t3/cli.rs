@@ -26,10 +26,6 @@ fn scopes(access: Access) -> &'static [&'static str] {
     }
 }
 
-async fn run(binary: &Verified, home: &Path, what: &str, args: &[&str]) -> Result<String, String> {
-    run_with_input(binary, home, what, args, None, &[]).await
-}
-
 #[derive(Clone)]
 pub(crate) struct Verified {
     path: PathBuf,
@@ -45,6 +41,14 @@ impl Verified {
             ));
         }
         Ok(&self.path)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn absent() -> Self {
+        Self {
+            path: PathBuf::new(),
+            file: (0, 0),
+        }
     }
 
     pub(crate) async fn recheck(&self) -> Result<(), String> {
@@ -96,35 +100,6 @@ pub(crate) async fn migrate(binary: &Verified, home: &Path) -> Result<(), String
         .map(drop)
 }
 
-async fn run_with_input(
-    binary: &Verified,
-    home: &Path,
-    what: &str,
-    args: &[&str],
-    input: Option<&str>,
-    env: &[(&str, &str)],
-) -> Result<String, String> {
-    let mut command = command(binary.path()?, home, args);
-    command.envs(env.iter().copied());
-    if input.is_some() {
-        command.stdin(Stdio::piped());
-    }
-    let mut child = spawn(&mut command)?;
-    let ran = async {
-        if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
-            use tokio::io::AsyncWriteExt;
-            stdin
-                .write_all(text.as_bytes())
-                .await
-                .map_err(|e| format!("Could not give T3 its input: {e}"))?;
-        }
-        ended(child, what).await
-    };
-    tokio::time::timeout(TIMEOUT, ran)
-        .await
-        .map_err(|_| format!("T3 could not {what}: it took longer than 30 seconds."))?
-}
-
 fn command(binary: &Path, home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(binary);
     command
@@ -157,62 +132,7 @@ async fn ended(child: Child, what: &str) -> Result<String, String> {
     }
 }
 
-pub(super) async fn issue(binary: Verified, home: PathBuf) -> Result<String, String> {
-    run(
-        &binary,
-        &home,
-        "issue a session",
-        &[
-            "auth",
-            "session",
-            "issue",
-            "--label",
-            LINK_PAIRING_LABEL,
-            "--ttl",
-            "24h",
-            "--token-only",
-        ],
-    )
-    .await
-    .map(|token| token.trim().to_owned())
-}
-
-async fn list<T: serde::de::DeserializeOwned>(
-    binary: &Verified,
-    home: &Path,
-    what: &str,
-    args: &[&str],
-) -> Result<Vec<T>, String> {
-    let text = run(binary, home, &format!("list the {what}"), args).await?;
-    serde_json::from_str(&text).map_err(|e| format!("T3 listed its {what} unexpectedly: {e}"))
-}
-
 pub(crate) const LINK_PAIRING_LABEL: &str = "meta-harness";
-
-pub(crate) async fn pairing_code(
-    binary: &Verified,
-    home: &Path,
-    access: Access,
-) -> Result<String, String> {
-    let mut args = vec![
-        "auth",
-        "pairing",
-        "create",
-        "--json",
-        "--ttl",
-        "5m",
-        "--label",
-        LINK_PAIRING_LABEL,
-    ];
-    for scope in scopes(access) {
-        args.extend(["--scope", scope]);
-    }
-    let text = run(binary, home, "issue a pairing code", &args).await?;
-    serde_json::from_str::<Value>(&text)
-        .ok()
-        .and_then(|value| value["credential"].as_str().map(str::to_owned))
-        .ok_or_else(|| "T3 issued no pairing code.".to_owned())
-}
 
 #[derive(serde::Deserialize)]
 pub(crate) struct PairingCode {
@@ -220,69 +140,11 @@ pub(crate) struct PairingCode {
     pub(crate) label: Option<String>,
 }
 
-pub(crate) async fn pairing_codes(
-    binary: &Verified,
-    home: &Path,
-) -> Result<Vec<PairingCode>, String> {
-    list(
-        binary,
-        home,
-        "pairing codes",
-        &["auth", "pairing", "list", "--json"],
-    )
-    .await
-}
-
-pub(crate) async fn revoke_pairing_code(
-    binary: &Verified,
-    home: &Path,
-    id: &str,
-) -> Result<(), String> {
-    run(
-        binary,
-        home,
-        "revoke a pairing code",
-        &["auth", "pairing", "revoke", id],
-    )
-    .await
-    .map(|_| ())
-}
-
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Linked {
     pub(crate) environment_id: String,
     pub(crate) status: String,
-}
-
-pub(crate) async fn links(binary: &Verified, home: &Path) -> Result<Vec<Linked>, String> {
-    list(
-        binary,
-        home,
-        "linked environments",
-        &["environment", "list", "--json"],
-    )
-    .await
-}
-
-pub(crate) async fn link(
-    binary: &Verified,
-    home: &Path,
-    url: &str,
-    code: &str,
-    access: &str,
-    label: &str,
-) -> Result<(), String> {
-    run_with_input(
-        binary,
-        home,
-        "link the environment",
-        &["environment", "link", "--from", "-", "--access", access],
-        Some(&format!("{url} {code}\n")),
-        &[("T3CODE_ENVIRONMENT_LABEL", label)],
-    )
-    .await
-    .map(|_| ())
 }
 
 #[derive(serde::Deserialize)]
@@ -298,38 +160,147 @@ pub(crate) struct SessionClient {
     pub(crate) label: Option<String>,
 }
 
-pub(crate) async fn sessions(binary: &Verified, home: &Path) -> Result<Vec<Session>, String> {
-    list(
-        binary,
-        home,
-        "sessions",
-        &["auth", "session", "list", "--json"],
-    )
-    .await
+#[derive(Clone)]
+pub(crate) struct Cli {
+    binary: Verified,
+    home: PathBuf,
 }
 
-pub(crate) async fn end_session(binary: &Verified, home: &Path, id: &str) -> Result<(), String> {
-    run(
-        binary,
-        home,
-        "end a session",
-        &["auth", "session", "revoke", id],
-    )
-    .await
-    .map(|_| ())
-}
+impl Cli {
+    pub(crate) fn new(binary: Verified, home: PathBuf) -> Self {
+        Self { binary, home }
+    }
 
-pub(crate) async fn unlink(
-    binary: &Verified,
-    home: &Path,
-    environment_id: &str,
-) -> Result<(), String> {
-    run(
-        binary,
-        home,
-        "unlink the environment",
-        &["environment", "unlink", environment_id],
-    )
-    .await
-    .map(|_| ())
+    async fn run(&self, what: &str, args: &[&str]) -> Result<String, String> {
+        self.run_with_input(what, args, None, &[]).await
+    }
+
+    async fn run_with_input(
+        &self,
+        what: &str,
+        args: &[&str],
+        input: Option<&str>,
+        env: &[(&str, &str)],
+    ) -> Result<String, String> {
+        let mut command = command(self.binary.path()?, &self.home, args);
+        command.envs(env.iter().copied());
+        if input.is_some() {
+            command.stdin(Stdio::piped());
+        }
+        let mut child = spawn(&mut command)?;
+        let ran = async {
+            if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+                use tokio::io::AsyncWriteExt;
+                stdin
+                    .write_all(text.as_bytes())
+                    .await
+                    .map_err(|e| format!("Could not give T3 its input: {e}"))?;
+            }
+            ended(child, what).await
+        };
+        tokio::time::timeout(TIMEOUT, ran)
+            .await
+            .map_err(|_| format!("T3 could not {what}: it took longer than 30 seconds."))?
+    }
+
+    async fn list<T: serde::de::DeserializeOwned>(
+        &self,
+        what: &str,
+        args: &[&str],
+    ) -> Result<Vec<T>, String> {
+        let text = self.run(&format!("list the {what}"), args).await?;
+        serde_json::from_str(&text).map_err(|e| format!("T3 listed its {what} unexpectedly: {e}"))
+    }
+
+    pub(super) async fn issue(&self) -> Result<String, String> {
+        self.run(
+            "issue a session",
+            &[
+                "auth",
+                "session",
+                "issue",
+                "--label",
+                LINK_PAIRING_LABEL,
+                "--ttl",
+                "24h",
+                "--token-only",
+            ],
+        )
+        .await
+        .map(|token| token.trim().to_owned())
+    }
+
+    pub(crate) async fn pairing_code(&self, access: Access) -> Result<String, String> {
+        let mut args = vec![
+            "auth",
+            "pairing",
+            "create",
+            "--json",
+            "--ttl",
+            "5m",
+            "--label",
+            LINK_PAIRING_LABEL,
+        ];
+        for scope in scopes(access) {
+            args.extend(["--scope", scope]);
+        }
+        let text = self.run("issue a pairing code", &args).await?;
+        serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|value| value["credential"].as_str().map(str::to_owned))
+            .ok_or_else(|| "T3 issued no pairing code.".to_owned())
+    }
+
+    pub(crate) async fn pairing_codes(&self) -> Result<Vec<PairingCode>, String> {
+        self.list("pairing codes", &["auth", "pairing", "list", "--json"])
+            .await
+    }
+
+    pub(crate) async fn revoke_pairing_code(&self, id: &str) -> Result<(), String> {
+        self.run("revoke a pairing code", &["auth", "pairing", "revoke", id])
+            .await
+            .map(drop)
+    }
+
+    pub(crate) async fn links(&self) -> Result<Vec<Linked>, String> {
+        self.list("linked environments", &["environment", "list", "--json"])
+            .await
+    }
+
+    pub(crate) async fn link(
+        &self,
+        url: &str,
+        code: &str,
+        access: &str,
+        label: &str,
+    ) -> Result<(), String> {
+        self.run_with_input(
+            "link the environment",
+            &["environment", "link", "--from", "-", "--access", access],
+            Some(&format!("{url} {code}\n")),
+            &[("T3CODE_ENVIRONMENT_LABEL", label)],
+        )
+        .await
+        .map(drop)
+    }
+
+    pub(crate) async fn unlink(&self, environment_id: &str) -> Result<(), String> {
+        self.run(
+            "unlink the environment",
+            &["environment", "unlink", environment_id],
+        )
+        .await
+        .map(drop)
+    }
+
+    pub(crate) async fn sessions(&self) -> Result<Vec<Session>, String> {
+        self.list("sessions", &["auth", "session", "list", "--json"])
+            .await
+    }
+
+    pub(crate) async fn end_session(&self, id: &str) -> Result<(), String> {
+        self.run("end a session", &["auth", "session", "revoke", id])
+            .await
+            .map(drop)
+    }
 }

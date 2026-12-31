@@ -6,7 +6,7 @@ use liquid_core::{
     ChartSetup, ChartSource, ChartValue, Created, Document, Error, FieldId, FieldKind, Grant,
     LIQUID_AI, LineSetup, Match, Mutation, OTHER_AGENTS, Operation, Origin, PAGE_LINK, PageId,
     Permission, Place, Proposal, ProposalId, Purge, Request, RoleSetup, SectionEdit, Sensitive,
-    Shown, Step, Target, Template, TextMark, Trigger,
+    Step, Target, Template, TextMark, Trigger,
 };
 use serde_json::json;
 
@@ -409,9 +409,7 @@ fn a_formula_is_refused_while_the_area_of_what_it_reads_cannot_be_read() {
     std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
     let added = w.add_source(&owner(), &archive, None, path.to_str().unwrap());
     let source = id_of!(Source, added.unwrap().created.unwrap());
-    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
-        panic!("a table")
-    };
+    let csv = table_of(&w.source_root(&source).unwrap(), "");
     allow_grant(&mut w, "t", Template::CanManage, Some(own), None);
     let profile = AgentProfileId::new("scribe");
     let agent = w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
@@ -514,9 +512,7 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
     std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
     let made = w.add_source(&owner(), &archive, None, path.to_str().unwrap());
     let source = id_of!(Source, made.unwrap().created.unwrap());
-    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
-        panic!()
-    };
+    let csv = table_of(&w.source_root(&source).unwrap(), "");
     let column = &csv.columns[1].id;
     let secret = table_in_area(w, &archive, "Secret");
     let amount = field(w, &secret, "Amount", FieldKind::Number);

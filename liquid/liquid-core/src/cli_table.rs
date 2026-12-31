@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::database::{Database, Field, valid_date};
-use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
+use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::mutation::Cells;
 use crate::role::Scope;
 use crate::row_json::{field_json, value_json};
@@ -776,13 +776,10 @@ impl<S: Store> Workspace<S> {
         let query = RowQuery {
             sorts,
             filters,
-            unit: GroupUnit::default(),
-            within: Vec::new(),
             start: window.start,
-            limit: window.limit,
             search: call.text("search")?.map(str::to_owned),
             totals,
-            empty_groups: None,
+            ..RowQuery::with_limit(window.limit)
         };
         let page = self.rows_for(call.permission, &table, &query)?;
         let rows = page.rows.iter().map(|row| row_json(&table, &fields, row));

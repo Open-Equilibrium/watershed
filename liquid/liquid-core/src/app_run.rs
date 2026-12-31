@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::agent::{Gate, scope_of};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::database::Database;
-use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
+use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::row_json::row_fields;
@@ -34,16 +34,6 @@ pub struct ActionRun {
 }
 
 impl<S: Store> Workspace<S> {
-    pub fn run_query(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        call: &AppCall,
-        query: &str,
-    ) -> Result<QueryRun, Error> {
-        self.run_query_with(page, block, call, query, Value::Null)
-    }
-
     pub fn run_query_with(
         &mut self,
         page: &PageId,
@@ -360,12 +350,8 @@ impl<S: Store> Workspace<S> {
         self.settle_files(&mut changed);
         let ran = self.run_fired(&call.actor, &fired, &id, &mut changed);
         Ok(Some(Applied {
-            action: id,
-            created: None,
-            changed,
             ran,
-            left: crate::Left::default(),
-            went: Vec::new(),
+            ..Applied::new(id, changed)
         }))
     }
 }
@@ -675,13 +661,8 @@ impl<'a, S: Store> Access<'a, S> {
         let query = RowQuery {
             sorts,
             filters,
-            unit: GroupUnit::default(),
-            within: Vec::new(),
             start: start as usize,
-            limit,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..RowQuery::with_limit(limit)
         };
         let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page

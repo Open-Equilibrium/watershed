@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::chart::{ChartPoint, ChartSetup, ChartValue};
+use crate::chart::{ChartPoint, ChartSetup};
 use crate::chart_sum::Found;
 use crate::database::valid_date;
 use crate::database_query::{civil, civil_from_days, days_from_civil};
@@ -210,11 +210,9 @@ pub(crate) fn by_date(
         },
     };
     let mut found = vec![Found::default(); steps.starts.len()];
+    let value = setup.value.field();
     for (day, row) in dated {
-        let number = match &setup.value {
-            ChartValue::Count => Some(1.0),
-            ChartValue::Sum(field) | ChartValue::Average(field) => row.number(field),
-        };
+        let number = value.map_or(Some(1.0), |field| row.number(field));
         if let (Some(at), Some(number)) = (steps.at(stride, day), number) {
             found[at].add(number);
         }
