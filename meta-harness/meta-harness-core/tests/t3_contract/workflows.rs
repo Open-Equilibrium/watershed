@@ -48,7 +48,8 @@ export default T3.workflow(
     let address = format!("{origin}/api/hooks/{hook}");
     assert_eq!(scheduled_tasks::post(&address, "opened").await, 202);
     let asked = settle("the workflow asks", async || {
-        host.workflow_runs().await.unwrap().questions.pop()
+        let watch = host.watch_workflows().await.unwrap();
+        watch.current().questions.pop()
     })
     .await;
 

@@ -769,6 +769,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     runs: [],
     questions: [],
   );
+  final workflowChanges = StreamController<BridgeWorkflowInbox>.broadcast();
   BridgeWorkflowDetail? workflowDetail;
   BridgeWorkflowDefinitions workflowFiles = const BridgeWorkflowDefinitions(
     directory: '/home/.t3/workflows',
@@ -783,10 +784,11 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Object? workflowError;
 
   @override
-  Future<BridgeWorkflowInbox> workflowRuns() async {
+  Stream<BridgeWorkflowInbox> workflows() async* {
     calls.add('workflows');
     await hook('workflows');
-    return workflowInbox;
+    yield workflowInbox;
+    yield* workflowChanges.stream;
   }
 
   @override
@@ -806,6 +808,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     calls.add(['answer $runId $name $choice', ?reason].join(' '));
     await hook('answer');
     if (workflowError case final error?) throw error;
+    workflowChanges.add(workflowInbox);
   }
 
   @override

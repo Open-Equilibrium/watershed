@@ -1757,6 +1757,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                 child: SettingsPage(
                   shortcuts: _shortcuts,
                   section: section,
+                  finishing: widget.state?.finishing,
                   onAutomations: () {
                     _toggleSettings();
                     _showAutomations();

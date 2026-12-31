@@ -90,6 +90,32 @@ void main() {
     expect(kit.applied(.removeRole), hasLength(1));
   });
 
+  testWidgets('a refused Role deletion names the Automation using it', (
+    tester,
+  ) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(tester, kit);
+    final id = addAutomation(kit, 'Publish budget');
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text('Roles'));
+    await tap(tester, find.text('New Role'));
+    final role = kit.workspace.roles.value.lastWhere(
+      (role) => role.template == null,
+    );
+    kit.change(mutation(.setAutomationRole, automation: id, role: role.id));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('role actions')));
+    await tap(tester, find.text('Delete Role'));
+    expectOne(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Text &&
+            w.data != 'Publish budget' &&
+            (w.data?.contains('Publish budget') ?? false),
+      ),
+    );
+  });
+
   testWidgets('Protect… opens at once and lists the Roles when they answer', (
     tester,
   ) async {

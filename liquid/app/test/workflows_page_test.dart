@@ -104,6 +104,45 @@ void main() {
     return host;
   }
 
+  testWidgets('a host connecting after opening supplies the run list', (
+    tester,
+  ) async {
+    final state = SessionState(null);
+    addTearDown(state.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: WorkflowsPage(state: state, onClose: () {}),
+      ),
+    );
+    final run = runOf('new', 'running');
+    final host = FakeAgentHost()
+      ..workflowInbox = BridgeWorkflowInbox(runs: [run], questions: const []);
+    await state.addHost(null, host);
+    await tester.pumpAndSettle();
+    expectOne(find.text(run.title));
+  });
+
+  testWidgets('the open run follows what its host reports', (tester) async {
+    final run = runOf('deploy', 'running');
+    final host = await pumpPage(tester, runs: [run]);
+    host.workflowDetail = detailOf(run);
+    await tap(tester, find.text(run.title));
+    final reads = host.calls.length;
+    await tester.pump(const Duration(seconds: 10));
+    expect(host.calls, hasLength(reads));
+    final done = runOf('deploy', 'completed');
+    host.workflowDetail = detailOf(
+      done,
+      steps: [stepOf('released', 'completed')],
+    );
+    host.workflowChanges.add(
+      BridgeWorkflowInbox(runs: [done], questions: const []),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('released'));
+  });
+
   testWidgets(
     'the Workflows page lists the runs, filters them to the active or ended '
     'ones, and opens a run to its steps',
@@ -139,7 +178,7 @@ void main() {
 
   testWidgets(
     'Needs you takes a choice and then its answer, asks for a required '
-    'reason first, re-reads the runs, and ends with the queue clear',
+    'reason first, and ends with the queue clear',
     (tester) async {
       final host = await pumpPage(
         tester,
@@ -173,10 +212,7 @@ void main() {
       await tap(tester, find.text('yes'));
       expect(host.calls.last, 'answer run-1 approve no Not ready');
       await tap(tester, find.text('Submit answer'));
-      expect(host.calls.sublist(host.calls.length - 2), [
-        'answer run-1 approve yes Not ready',
-        'workflows',
-      ]);
+      expect(host.calls.last, 'answer run-1 approve yes Not ready');
       expectOne(find.text('Ship it? · yes'));
       expectOne(find.text('Queue clear.'));
     },
@@ -302,6 +338,10 @@ void main() {
         await enterCode(tester, source, 'export default deploy;\n');
         await tester.pumpAndSettle();
         expectOne(find.text('Unsaved changes'));
+        await tap(tester, find.text('Definitions'));
+        await tap(tester, find.text('deploy.ts'));
+        expect(codeIn(tester, source).text, 'export default deploy;\n');
+        await tap(tester, source);
         host.workflowWrite = const WorkflowWrite(
           changed: false,
           problems: [WorkflowProblem(message: 'Bad', line: 1)],

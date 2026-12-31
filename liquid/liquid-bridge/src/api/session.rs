@@ -295,6 +295,7 @@ pub struct AgentHost {
     announcements: stream::Generation,
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
+    pub(crate) workflows: stream::Readings,
     pub(crate) scheduled_tasks: stream::Readings,
     pub(crate) provider_setups: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<()>>>>,
 }
@@ -317,6 +318,7 @@ impl AgentHost {
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
+            workflows: stream::Readings::default(),
             scheduled_tasks: stream::Readings::default(),
             provider_setups: Arc::default(),
         }

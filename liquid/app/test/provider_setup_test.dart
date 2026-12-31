@@ -715,11 +715,20 @@ void main() {
       expectOne(find.text('gpt-6-preview'));
       await tap(tester, find.text('Add custom model'));
       await typeInto(tester, find.byType(TextField), ' gpt-7 ');
+      host.failures['addProviderModel'] = StateError('refused');
+      await tap(tester, find.text('gpt-6-preview'));
+      expectOne(find.textContaining('refused'));
+      expectOne(find.text(' gpt-7 '));
+      await tap(tester, find.byType(TextField));
       await pressDone(tester);
       expect(host.calls, contains('add model codex gpt-7'));
       expect(find.byType(TextField), findsNothing);
       await tap(tester, find.byTooltip('Remove custom model'));
       expect(host.calls, contains('remove model codex gpt-6-preview'));
+      await tap(tester, find.text('Add custom model'));
+      await typeInto(tester, find.byType(TextField), 'gpt-8');
+      await pumpApp(tester, const SizedBox());
+      expect(host.calls, contains('add model codex gpt-8'));
     });
   });
 

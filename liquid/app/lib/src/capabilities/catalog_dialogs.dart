@@ -23,14 +23,14 @@ String? Function(String) _setTaken(CapabilitiesState caps, [String? except]) =>
     ], 'capability set');
 
 Future<void> newSetAsked(BuildContext context, CapabilitiesState caps) async {
-  final name = await askText(
+  await askText(
     context,
     title: 'New capability set',
     action: 'Create set',
+    send: caps.newSet,
     hint: 'Skills and MCP servers start off in it.',
     problem: _setTaken(caps),
   );
-  if (name != null) await caps.newSet(name);
 }
 
 Future<void> renameSetAsked(
@@ -96,7 +96,7 @@ Future<void> cliAsked(
       if (other.id != cli?.id) other.name,
   ];
   String? taken() => takenName(name.text, others, 'CLI');
-  final given = await askForm<(String, String, String)>(
+  await askForm<void>(
     context,
     FormDialog(
       title: cli == null ? 'Add CLI or script' : 'Edit “${cli.name}”',
@@ -107,8 +107,14 @@ Future<void> cliAsked(
           (name.text.trim().isEmpty || command.text.trim().isEmpty
               ? 'Give its name and its command'
               : null),
-      send: () async =>
-          (name.text.trim(), command.text.trim(), oneLine(description.text)),
+      send: () {
+        final title = name.text.trim();
+        final line = command.text.trim();
+        final about = oneLine(description.text);
+        return cli == null
+            ? caps.newCli(title, line, about)
+            : caps.editCli(cli, title, line, about);
+      },
       children: (_, _) => [
         DialogField(
           label: 'Name',
@@ -131,11 +137,6 @@ Future<void> cliAsked(
       ],
     ),
   );
-  if (given case (final name, final command, final description)) {
-    await (cli == null
-        ? caps.newCli(name, command, description)
-        : caps.editCli(cli, name, command, description));
-  }
 }
 
 Future<void> deleteCliAsked(
@@ -179,17 +180,16 @@ Future<void> newFolderAsked(
   FolderKind kind, {
   String? holding,
 }) async {
-  final name = await askText(
+  await askText(
     context,
     title: 'New folder',
     action: 'Create folder',
     problem: _folderTaken(caps, kind),
+    send: (name) async {
+      final folder = await caps.newFolder(kind, name);
+      if (holding != null) await caps.moveToFolder(holding, kind, folder);
+    },
   );
-  if (name == null) return;
-  final folder = await caps.newFolder(kind, name);
-  if (folder != null && holding != null) {
-    await caps.moveToFolder(holding, kind, folder);
-  }
 }
 
 Future<void> renameFolderAsked(

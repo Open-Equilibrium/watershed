@@ -35,6 +35,7 @@ class Held<T extends Object>._(
   var acting = false;
   var _reads = 0;
   var _changes = 0;
+  var _pending = 0;
 
   String? get problem => _refused ?? _unread;
 
@@ -62,20 +63,25 @@ class Held<T extends Object>._(
     Future<void> Function() send, {
     String? name,
   }) async {
-    final change = ++_changes;
+    _changes++;
+    _pending++;
     _state._show(() {
       value = next;
-      _refused = null;
+      if (_pending == 1) _refused = null;
     });
     try {
       await send();
       return true;
     } on Object catch (error) {
-      if (change == _changes) {
-        problem = 'Could not save the ${name ?? _name}: $error';
+      problem = [
+        ?_refused,
+        'Could not save the ${name ?? _name}: $error',
+      ].join('\n');
+      return false;
+    } finally {
+      if (--_pending == 0 && _refused != null && _state.mounted) {
         unawaited(read());
       }
-      return false;
     }
   }
 

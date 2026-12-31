@@ -524,6 +524,7 @@ class SessionState {
     finishing.run();
     return Future.wait([
       _renamed,
+      finishing.saved,
       for (final beside in _beside) beside.finish(),
     ]).timeout(quitWait, onTimeout: () => const []);
   }

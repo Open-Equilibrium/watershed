@@ -18,10 +18,10 @@ import 'cli_page.dart';
 import 'how_used.dart';
 import 'set_page.dart';
 import 'sets_popover.dart';
-import '../owns.dart';
+import '../finishing.dart';
+import 'dialogs.dart';
 
 const _propertyName = 88.0;
-const _settle = Duration(milliseconds: 600);
 
 class const CapabilitiesContent({
   super.key,
@@ -127,45 +127,17 @@ class const _TitleRefusal({
   );
 }
 
-class const _Description({
-  super.key,
-  required final CapabilitiesState caps,
-  required final BridgeSkillEntry skill,
-}) extends StatefulWidget {
-  @override
-  State<_Description> createState() => _DescriptionState();
-}
-
 TextStyle _propertyStyle(WsPalette ws) => TextStyle(
   fontSize: WsMetrics.fsCompact,
   height: WsMetrics.lhCompact / WsMetrics.fsCompact,
   color: ws.textMuted,
 );
 
-class _DescriptionState() extends State<_Description> with Owns {
-  late final _text = own(TextEditingController(text: widget.skill.description));
-  late String _saved = widget.skill.description;
-  Timer? _timer;
-
-  void _typed(String _) {
-    _timer?.cancel();
-    _timer = Timer(_settle, _save);
-  }
-
-  void _save() {
-    _timer?.cancel();
-    final text = _text.text.trim();
-    if (text.isEmpty || text == _saved) return;
-    _saved = text;
-    unawaited(widget.caps.setDescription(widget.skill.id, text));
-  }
-
-  @override
-  void dispose() {
-    _save();
-    super.dispose();
-  }
-
+class const _Description({
+  super.key,
+  required final CapabilitiesState caps,
+  required final BridgeSkillEntry skill,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -181,19 +153,23 @@ class _DescriptionState() extends State<_Description> with Owns {
             child: Text('Description', style: style),
           ),
           Expanded(
-            child: WithoutKeys(
-              builder: (keys) => TextField(
-                key: const Key('skill description'),
-                controller: _text,
-                maxLines: null,
-                onChanged: _typed,
-                onTapOutside: (_) => _save(),
-                style: style.copyWith(color: ws.text),
-                decoration: .collapsed(
-                  hintText: 'What it does and when to use it',
-                ).copyWith(isDense: true),
-                inputFormatters: [keys],
-                contextMenuBuilder: keys.menu,
+            child: BlurEdit(
+              finishing: caps.workspace.finishing,
+              value: skill.description,
+              save: (text) => caps.setDescription(skill.id, oneLine(text)),
+              builder: (text, focus) => WithoutKeys(
+                builder: (keys) => TextField(
+                  key: const Key('skill description'),
+                  controller: text,
+                  focusNode: focus,
+                  maxLines: null,
+                  style: style.copyWith(color: ws.text),
+                  decoration: .collapsed(
+                    hintText: 'What it does and when to use it',
+                  ).copyWith(isDense: true),
+                  inputFormatters: [keys],
+                  contextMenuBuilder: keys.menu,
+                ),
               ),
             ),
           ),

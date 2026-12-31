@@ -64,7 +64,6 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
   bool? _on;
   BridgeWorkflowInbox? _inbox;
   bool _inboxFailed = false;
-  int _inboxReads = 0;
   String? _open;
   BridgeWorkflowDetail? _detail;
   bool _detailFailed = false;
@@ -74,16 +73,64 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
   final _answered =
       <String, ({BridgeWorkflowQuestion question, String choice})>{};
 
-  late final HostBackend? _host = widget.state.startHost;
+  HostBackend? _host;
+  StreamSubscription<BridgeWorkflowInbox>? _watch;
+
+  void _stop() {
+    unawaited(_watch?.cancel());
+    _watch = null;
+  }
+
+  void _follow(HostBackend host) {
+    _stop();
+    _watch = host.workflows().listen(
+      (inbox) {
+        setState(() {
+          _inbox = inbox;
+          _inboxFailed = false;
+        });
+        if (_open case final run?) unawaited(_readDetail(run));
+      },
+      onError: (Object error) {
+        widget.state.failed('Could not load workflow runs', error);
+        setState(() => _inboxFailed = true);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  void _connect() {
+    final host = widget.state.startHost;
+    if (_on != null && !_inboxFailed && identical(host, _host)) return;
+    _stop();
+    _detailReads++;
+    setState(() {
+      _host = host;
+      _on = null;
+      _inboxFailed = host == null;
+      _inbox = null;
+      _detail = null;
+      _open = _file = null;
+      _answered.clear();
+    });
+    unawaited(_start());
+  }
 
   @override
   void initState() {
     super.initState();
     listen(widget.settings, _settingsChanged);
-    unawaited(_start());
+    listen(widget.state.hostProblems, _connect);
+    _connect();
   }
 
   void _settingsChanged() {
+    _stop();
     if (widget.settings?.value == null) unawaited(_start());
   }
 
@@ -97,30 +144,9 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
         on = true;
       }
     }
-    if (!mounted) return;
+    if (!mounted || !identical(host, _host)) return;
     setState(() => _on = on);
-    if (on) await _readInbox();
-  }
-
-  Future<void> _readInbox() async {
-    final host = _host;
-    if (host == null) {
-      setState(() => _inboxFailed = true);
-      return;
-    }
-    final read = ++_inboxReads;
-    try {
-      final inbox = await host.workflowRuns();
-      if (!mounted || read != _inboxReads) return;
-      setState(() {
-        _inbox = inbox;
-        _inboxFailed = false;
-      });
-    } on Object catch (error) {
-      if (!mounted || read != _inboxReads) return;
-      widget.state.failed('Could not load workflow runs', error);
-      setState(() => _inboxFailed = _inbox == null);
-    }
+    if (on && host != null) _follow(host);
   }
 
   Future<void> _readDetail(String runId) async {
@@ -152,7 +178,6 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
 
   void _closeRun() {
     setState(() => _open = null);
-    unawaited(_readInbox());
   }
 
   void _show(_View view) {
@@ -162,7 +187,6 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
       _open = null;
       _file = null;
     });
-    if (view != .definitions) unawaited(_readInbox());
   }
 
   Future<String?> _answer(
@@ -177,18 +201,14 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
     } on Object catch (error) {
       return 'Could not answer: ${messageOf(error)}';
     }
-    if (!mounted) return null;
+    if (!mounted || !identical(host, _host)) return null;
     setState(
       () => _answered[questionKey(question)] = (
         question: question,
         choice: choice,
       ),
     );
-    if (_open case final open?) {
-      unawaited(_readDetail(open));
-    } else {
-      unawaited(_readInbox());
-    }
+    if (_open case final open?) unawaited(_readDetail(open));
     return null;
   }
 
@@ -219,7 +239,7 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
     );
     if (!mounted) return;
     setState(() => _busy = false);
-    if (!confirmed) return;
+    if (!confirmed || _detail?.run.runId != run.runId) return;
     await _act(
       'Could not cancel the run',
       (host, runId) => host.cancelWorkflow(runId),

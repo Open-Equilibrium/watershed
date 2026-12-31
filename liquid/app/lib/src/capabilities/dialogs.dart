@@ -47,7 +47,7 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
   final name = TextEditingController();
   final description = TextEditingController();
   var byName = false;
-  final created = await askForm<(String, String)>(
+  await askForm<String>(
     context,
     FormDialog(
       title: 'New skill',
@@ -58,7 +58,8 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
           (oneLine(description.text).isEmpty
               ? 'Say what the skill does and when to use it'
               : null),
-      send: () async => (name.text, oneLine(description.text)),
+      send: () =>
+          caps.newSkill(name.text, oneLine(description.text), byName: byName),
       children: (context, form) {
         final wrong = _skillProblem(caps, name.text);
         return [
@@ -98,9 +99,6 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
       },
     ),
   );
-  if (created case (final name, final description)) {
-    await caps.newSkill(name, description, byName: byName);
-  }
 }
 
 Future<void> newMcpServerAsked(
@@ -111,14 +109,14 @@ Future<void> newMcpServerAsked(
   var url = false;
   String? wrong() =>
       name.text.trim().isEmpty ? null : _serverProblem(caps, name.text.trim());
-  final created = await askForm<String>(
+  await askForm<void>(
     context,
     FormDialog(
       title: 'New MCP server',
       action: 'Create MCP server',
       fields: [name],
       missing: () => name.text.trim().isEmpty ? 'Name the MCP server' : wrong(),
-      send: () async => name.text.trim(),
+      send: () => caps.newMcpServer(name.text.trim(), url: url),
       children: (context, form) => [
         DialogField(
           label: 'Name',
@@ -153,7 +151,6 @@ Future<void> newMcpServerAsked(
       ],
     ),
   );
-  if (created != null) await caps.newMcpServer(created, url: url);
 }
 
 Future<void> addFileAsked(
@@ -161,16 +158,16 @@ Future<void> addFileAsked(
   CapabilitiesState caps,
   BridgeSkillEntry skill,
 ) async {
-  final path = await askText(
+  await askText(
     context,
     title: 'Add a file to ${skill.name}',
     action: 'Add file',
+    send: (path) => caps.addFile(skill.id, path),
     label: 'Path in the skill',
     hint:
         'A Markdown file opens as a Page; any other file opens as a Code '
         'Block that the agent hosts check.',
   );
-  if (path != null) await caps.addFile(skill.id, path);
 }
 
 Future<void> renameAsked(

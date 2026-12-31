@@ -10,7 +10,11 @@ import 'host_settings_pane.dart';
 import 'number_field.dart';
 import 'setting_menu.dart';
 
-typedef HeldSettings<S, P> = ({S now, S standard, ValueChanged<P> save});
+typedef HeldSettings<S, P> = ({
+  S now,
+  S standard,
+  Future<bool> Function(P) save,
+});
 
 class const Setting<S, P>(
   final SettingText text,
@@ -22,8 +26,9 @@ class const Setting<S, P>(
     String description, {
     required V Function(S now) read,
     required P Function(S now, V value) write,
-    required Widget Function(S now, V value, ValueChanged<V> save) control,
-    Widget? Function(S now, ValueChanged<P> save)? below,
+    required Widget Function(S now, V value, Future<bool> Function(V) save)
+    control,
+    Widget? Function(S now, Future<bool> Function(P) save)? below,
     String? Function(S now)? says,
     String? Function(S now)? fixed,
     bool wide = false,
@@ -31,7 +36,7 @@ class const Setting<S, P>(
     bool Function(S now)? shown,
   }) => Setting(SettingText(title, description), shown: shown, (text, held) {
     final (:now, :standard, save: change) = held;
-    void save(V value) => change(write(now, value));
+    Future<bool> save(V value) => change(write(now, value));
     final value = read(now);
     final usual = read(standard);
     final refused = fixed?.call(now);
@@ -86,7 +91,7 @@ class const Setting<S, P>(
     required List<(V, String)> options,
     required V Function(S now) read,
     required P Function(S now, V value) write,
-    Widget? Function(S now, ValueChanged<P> save)? below,
+    Widget? Function(S now, Future<bool> Function(P) save)? below,
     String? Function(S now)? says,
     String? Function(S now)? fixed,
     bool wide = true,
@@ -226,7 +231,7 @@ extension SettingGroups<S, P> on List<SettingGroup<S, P>> {
       for (final setting in group.settings) setting.text,
   ];
 
-  Widget column(S now, S standard, ValueChanged<P> save) {
+  Widget column(S now, S standard, Future<bool> Function(P) save) {
     final held = (now: now, standard: standard, save: save);
     return Column(
       crossAxisAlignment: .stretch,

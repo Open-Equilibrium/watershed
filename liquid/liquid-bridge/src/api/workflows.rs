@@ -1,5 +1,7 @@
 use crate::api::session::{AgentHost, run};
+use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
+use crate::stream::{attach_results, connected, follow_list};
 use meta_harness_core::{WorkflowProblem, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,8 +54,24 @@ pub struct BridgeWorkflowDefinitions {
 }
 
 impl AgentHost {
-    pub fn workflow_runs(&self) -> Result<BridgeWorkflowInbox, String> {
-        run(self.host.workflow_runs()).map(Mirror::mirror)
+    pub fn workflows(
+        &self,
+        reading: i64,
+        sink: StreamSink<BridgeWorkflowInbox>,
+    ) -> Result<(), String> {
+        attach_results(sink, |mut deliver| {
+            let host = self.host.clone();
+            let show = move |inbox: Result<_, _>| deliver(inbox.map(Mirror::mirror));
+            self.workflows.start(reading, async move {
+                let open = || host.watch_workflows();
+                follow_list(connected(open).await, open, show).await
+            });
+            Ok(())
+        })
+    }
+
+    pub fn workflows_stop(&self, reading: i64) {
+        self.workflows.stop(reading);
     }
 
     pub fn workflow_run(&self, run_id: String) -> Result<BridgeWorkflowDetail, String> {

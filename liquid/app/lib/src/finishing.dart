@@ -1,5 +1,8 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show FocusNode;
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'owns.dart';
 
 class SaveOnBlur({
   super.debugLabel,
@@ -32,6 +35,9 @@ class SaveOnBlur({
 class Finishing() {
   SaveOnBlur? _active;
   final _held = <Object, bool Function()>{};
+  final _saves = <Future<void>>{};
+
+  Future<void> get saved => Future.wait(_saves);
 
   @visibleForTesting
   int get length => _held.length;
@@ -54,4 +60,69 @@ class Finishing() {
     _active?.save();
     return results.every((fits) => fits);
   }
+}
+
+class const BlurEdit({
+  super.key,
+  required final Finishing? finishing,
+  required final String value,
+  required final Future<bool> Function(String) save,
+  required final Widget Function(TextEditingController, FocusNode) builder,
+}) extends StatefulWidget {
+  @override
+  State<BlurEdit> createState() => _BlurEditState();
+}
+
+class _BlurEditState() extends State<BlurEdit> with Owns {
+  late final _finishing = widget.finishing ?? Finishing();
+  late String _seen = widget.value;
+  late String _saved = _seen;
+  late final _text = own(TextEditingController(text: _saved));
+  late final _focus = own(SaveOnBlur(finishing: _finishing, save: _save));
+  String? _pending;
+  var _refused = false;
+  var _writes = 0;
+
+  @override
+  void didUpdateWidget(BlurEdit old) {
+    super.didUpdateWidget(old);
+    if (_pending != null || widget.value == _seen) return;
+    _seen = widget.value;
+    if (_text.text == _saved) _text.text = _seen;
+    _saved = _seen;
+  }
+
+  void _save() {
+    final text = _text.text;
+    if (text == (_pending ?? _saved) && !_refused) return;
+    final write = ++_writes;
+    _pending = text;
+    _refused = false;
+    final saving = Future.microtask(() => widget.save(text)).then((ok) {
+      if (!mounted || write != _writes) return;
+      _pending = null;
+      _refused = !ok;
+      if (ok) {
+        _saved = text;
+      } else {
+        _seen = widget.value;
+      }
+    });
+    _finishing._saves.add(saving);
+    unawaited(saving.whenComplete(() => _finishing._saves.remove(saving)));
+  }
+
+  @override
+  void dispose() {
+    if (_finishing._active == _focus) _save();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TapRegion(
+    onTapOutside: (_) {
+      if (_focus.hasFocus) _focus.unfocus();
+    },
+    child: widget.builder(_text, _focus),
+  );
 }

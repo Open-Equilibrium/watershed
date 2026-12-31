@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../pasted_keys/name_text.dart';
 
 import '../controls.dart';
+import '../finishing.dart';
+import 'host_settings_pane.dart';
 import '../dialog_form.dart';
 import '../menu.dart';
 import '../rust/api/provider_setup.dart';
@@ -196,7 +198,7 @@ Future<bool?> askProvider(
 class const CustomModels({
   super.key,
   required final List<String> models,
-  required final ValueChanged<String> onAdd,
+  required final Future<bool> Function(String) onAdd,
   required final ValueChanged<String> onRemove,
 }) extends StatefulWidget {
   @override
@@ -206,10 +208,11 @@ class const CustomModels({
 class _CustomModelsState() extends State<CustomModels> {
   var _adding = false;
 
-  void _add(String text) {
-    setState(() => _adding = false);
+  Future<bool> _add(String text) async {
     final model = text.trim();
-    if (model.isNotEmpty) widget.onAdd(model);
+    if (model.isNotEmpty && !await widget.onAdd(model)) return false;
+    if (mounted) setState(() => _adding = false);
+    return true;
   }
 
   @override
@@ -230,13 +233,27 @@ class _CustomModelsState() extends State<CustomModels> {
       if (_adding)
         SizedBox(
           width: 240,
-          child: TextField(
-            autofocus: true,
-            onSubmitted: _add,
-            onTapOutside: (_) => setState(() => _adding = false),
-            decoration: const InputDecoration(
-              hintText: 'Model ID',
-              isDense: true,
+          child: BlurEdit(
+            finishing: SettingsFocus.saves(context),
+            value: '',
+            save: _add,
+            builder: (text, focus) => Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: (on) {
+                if (!on && text.text.trim().isEmpty) {
+                  setState(() => _adding = false);
+                }
+              },
+              child: TextField(
+                controller: text,
+                focusNode: focus,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Model ID',
+                  isDense: true,
+                ),
+              ),
             ),
           ),
         )

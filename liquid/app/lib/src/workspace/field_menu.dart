@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../finishing.dart';
@@ -11,7 +10,6 @@ import '../menu.dart';
 import '../owns.dart';
 import '../pasted_keys/name_text.dart';
 import '../rust/api/database.dart';
-import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -41,7 +39,11 @@ class const FieldMenu({
   required final void Function({bool drop}) onClose,
   required final VoidCallback onDelete,
   required final VoidCallback onSelect,
-  required final void Function(BridgeOption option, String name, int color)
+  required final Future<bool> Function(
+    BridgeOption option,
+    String name,
+    int color,
+  )
   onOption,
   required final void Function(BridgeOption option) onRemoveOption,
   required final ValueChanged<ShownKind> onKind,
@@ -60,12 +62,11 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
   late final _focus = own(
     FocusNode(debugLabel: 'Field menu', onKeyEvent: _key),
   );
-
-  var _deleting = false;
+  late Picker _keys;
+  var _at = 0;
   late _Open? _open = widget.kinds ? .kind : null;
   var _numbering = false;
   String? _editing;
-  late final _optionName = own(TextEditingController());
 
   @override
   void initState() {
@@ -75,16 +76,20 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
   }
 
   void _typed() {
-    if (_deleting) setState(() => _deleting = false);
+    if (_at != 0) setState(() => _at = 0);
   }
+
+  KeyEventResult _key(FocusNode _, KeyEvent event) =>
+      switch (event.logicalKey) {
+        .home || .end when _at == 0 => .ignored,
+        _ => _keys.key(event),
+      };
 
   void _toggle(_Open section) =>
       setState(() => _open = _open == section ? null : section);
 
   void _edit(BridgeOption option) => setState(() {
-    final editing = _editing == option.id ? null : option.id;
-    _editing = editing;
-    writeText(_optionName, TextEditingValue(text: option.name));
+    _editing = _editing == option.id ? null : option.id;
   });
 
   MenuRow _optionRow(BuildContext context, BridgeOption option) {
@@ -202,79 +207,73 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
 
   Widget _optionEditor(BuildContext context, BridgeOption option) {
     final ws = context.ws;
-    void save(String name, int color) {
+    Future<bool> save(String name, int color) {
       final trimmed = name.trim();
-      widget.onOption(option, trimmed.isEmpty ? option.name : trimmed, color);
+      return widget.onOption(
+        option,
+        trimmed.isEmpty ? option.name : trimmed,
+        color,
+      );
     }
 
-    return Padding(
-      padding: const .all(WsMetrics.space1),
-      child: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .stretch,
-        children: [
-          menuField(
-            ws,
-            child: Semantics(
-              label: 'Name',
-              child: NameText(
-                field: const Key('option name'),
-                controller: _optionName,
-                selectAllOnFocus: false,
-                style: uiStyle(ws.text),
-                decoration: const .collapsed(hintText: null),
-                onSubmitted: (name) => save(name, option.color),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const .symmetric(vertical: WsMetrics.space1),
-            child: Wrap(
-              spacing: WsMetrics.space2,
-              runSpacing: WsMetrics.space2,
-              children: [
-                for (final (at, tone) in _tones(ws).indexed)
-                  TapButton(
-                    key: Key('option color $at'),
-                    label: 'Color ${at + 1}',
-                    selected: at == option.color,
-                    onTap: () => save(_optionName.text, at),
-                    child: Container(
-                      width: WsMetrics.iconMd,
-                      height: WsMetrics.iconMd,
-                      decoration: BoxDecoration(
-                        color: tone,
-                        shape: .circle,
-                        border: at == option.color
-                            ? .all(color: ws.text, width: 2)
-                            : null,
-                      ),
-                    ),
+    return BlurEdit(
+      key: ValueKey(option.id),
+      finishing: widget.formula?.finishing,
+      value: option.name,
+      save: (text) => save(text, option.color),
+      builder: (name, focus) => TextFieldTapRegion(
+        child: Padding(
+          padding: const .all(WsMetrics.space1),
+          child: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
+            children: [
+              menuField(
+                ws,
+                child: Semantics(
+                  label: 'Name',
+                  child: NameText(
+                    field: const Key('option name'),
+                    controller: name,
+                    focusNode: focus,
+                    selectAllOnFocus: false,
+                    style: uiStyle(ws.text),
+                    decoration: const .collapsed(hintText: null),
                   ),
-              ],
-            ),
+                ),
+              ),
+              Padding(
+                padding: const .symmetric(vertical: WsMetrics.space1),
+                child: Wrap(
+                  spacing: WsMetrics.space2,
+                  runSpacing: WsMetrics.space2,
+                  children: [
+                    for (final (at, tone) in _tones(ws).indexed)
+                      TapButton(
+                        key: Key('option color $at'),
+                        label: 'Color ${at + 1}',
+                        selected: at == option.color,
+                        onTap: () => unawaited(save(name.text, at)),
+                        child: Container(
+                          width: WsMetrics.iconMd,
+                          height: WsMetrics.iconMd,
+                          decoration: BoxDecoration(
+                            color: tone,
+                            shape: .circle,
+                            border: at == option.color
+                                ? .all(color: ws.text, width: 2)
+                                : null,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
-  }
-
-  KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent || !widget.name.value.composing.isCollapsed) {
-      return .ignored;
-    }
-    switch (event.logicalKey) {
-      case .arrowDown || .arrowUp:
-        setState(() => _deleting = !_deleting);
-      case .enter || .numpadEnter:
-        if (event is KeyRepeatEvent) break;
-        _deleting ? widget.onDelete() : widget.onClose();
-      case .escape:
-        widget.onClose(drop: true);
-      default:
-        return .ignored;
-    }
-    return .handled;
   }
 
   @override
@@ -306,13 +305,12 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
     ];
     final entries = <MenuEntry>[
       menuNameField(ws, widget.name, _focus),
-      MenuWidget(
-        TapButton(
-          key: const Key('field kind'),
-          expanded: _open == .kind,
-          onTap: choices.contains(shown) ? () => _toggle(.kind) : null,
-          child: _kindRow(context, shown),
-        ),
+      MenuRow(
+        key: const Key('field kind'),
+        icon: shown.icon,
+        label: shown.label,
+        detail: 'kind',
+        onTap: choices.contains(shown) ? () => _toggle(.kind) : null,
       ),
       if (_open == .kind)
         for (final choice in choices) ...[
@@ -402,28 +400,28 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
         onTap: () => widget.onDelete(),
       ),
     ];
+    final rows = [
+      0,
+      for (final (i, entry) in entries.indexed)
+        if (entry is MenuRow && entry.onTap != null) i,
+    ];
+    if (!rows.contains(_at)) _at = 0;
+    void highlight(int at) => setState(() => _at = at);
+    _keys = Picker(
+      field: widget.name,
+      count: rows.length,
+      chosen: rows.indexOf(_at),
+      onChoose: (i) => highlight(rows[i]),
+      onEscape: () => widget.onClose(drop: true),
+      onTake: (i) =>
+          i == 0 ? widget.onClose() : (entries[rows[i]] as MenuRow).onTap!(),
+    );
     return Menu(
       key: const Key('field menu'),
       width: 230,
-      highlight: _deleting ? entries.length - 1 : 0,
-      onHighlight: (_) => setState(() => _deleting = true),
+      highlight: _at,
+      onHighlight: highlight,
       entries: entries,
-    );
-  }
-
-  static Widget _kindRow(BuildContext context, ShownKind kind) {
-    final ws = context.ws;
-    return Container(
-      height: WsMetrics.rowMenu,
-      padding: const .symmetric(horizontal: WsMetrics.space3),
-      child: Row(
-        spacing: WsMetrics.space3,
-        children: [
-          Icon(kind.icon, size: WsMetrics.iconMd, color: ws.textMuted),
-          Expanded(child: Text(kind.label, style: uiStyle(ws.text))),
-          Text('kind', style: smallStyle(ws.textFaint)),
-        ],
-      ),
     );
   }
 }
@@ -478,7 +476,7 @@ class FieldMenus({
   required final Future<void> Function(String field, String formula) formula,
   required final List<Suggestion> Function(String field) linked,
   required final void Function(String field, String name) rename,
-  required final void Function(
+  required final Future<bool> Function(
     String field,
     String option,
     String name,

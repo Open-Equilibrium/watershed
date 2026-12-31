@@ -9,7 +9,7 @@ use crate::{
     ResetCreditUse, SavedLimitSource, Secret, SetChoice, SignInCode, TaskChange, TaskProject,
     ThreadMatch, ToolApproval, ToolChanges, UnfinishedMove, UsageAnswer, UsagePeriod,
     UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WebhookDelivery, WebhookRequest,
-    WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    WorkflowDefinitions, WorkflowRunDetail, WorkflowWrite,
 };
 
 requests! {
@@ -99,7 +99,6 @@ requests! {
         [Nothing] AddLimitSource(source: NewLimitSource) => add_limit_source -> ();
         [Nothing] RemoveLimitSource(id: String) => remove_limit_source -> ()
             = ask("server.updateSettings", {"patch": {"usageLimitSources": {id: null}}});
-        [Nothing] Workflows => workflow_runs -> WorkflowInbox;
         [Nothing] WorkflowRun(run_id: String) => workflow_run -> WorkflowRunDetail
             = ask("workflows.get", {"runId": run_id});
         [Workflow(run_id)] AnswerWorkflow {

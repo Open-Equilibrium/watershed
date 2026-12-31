@@ -96,9 +96,9 @@ fn title_of(question: &Value) -> String {
 }
 
 impl Host {
-    pub async fn workflow_runs(&self) -> Result<WorkflowInbox, String> {
-        let sent = self.client.first("workflows.subscribe").await?;
-        Ok(WorkflowInbox::of(&sent.ok_or("T3 sent no workflows.")?))
+    pub async fn watch_workflows(&self) -> Result<crate::Watch<WorkflowInbox>, String> {
+        let stream = self.client.stream("workflows.subscribe", json!({})).await?;
+        crate::Watch::follow(stream, |list| Some(WorkflowInbox::of(list))).await
     }
 
     pub async fn answer_workflow(

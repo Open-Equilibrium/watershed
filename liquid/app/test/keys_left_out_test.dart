@@ -339,7 +339,7 @@ final _leavesKeysOut = <String, _Open>{
   },
   'instructions in Settings': _shown(
     find.byType(TextField),
-    (_) => CommitTextField(value: '', maxLines: 4, onCommit: (_) {}),
+    (_) => CommitTextField(value: '', maxLines: 4, onCommit: (_) async => true),
   ),
   'description of a skill': (tester) async {
     await CapsKit().show(tester);
