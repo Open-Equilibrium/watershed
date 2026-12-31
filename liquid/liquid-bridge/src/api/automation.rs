@@ -353,7 +353,10 @@ impl LiquidWorkspace {
         if more {
             let rest = Some(ImportProgress::default());
             match self.beside(inner, rest, |workspace, _| workspace.run_due()) {
-                Ok(rest) => ran.extend(rest),
+                Ok(mut rest) => {
+                    rest.retain(|run| run.outcome.is_ok() || !ran.contains(run));
+                    ran.extend(rest);
+                }
                 Err(error) if ran.is_empty() => return Err(message(error)),
                 Err(_) => {}
             }

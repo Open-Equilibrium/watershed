@@ -1744,9 +1744,18 @@ class WorkspaceState(
     final done = (alongside ? _typingAlongside : _applied).then((_) async {
       if (!beside) return work();
       _changing = saved;
+      final slow = Completer<void>();
+      void tell() {
+        if (!slow.isCompleted) slow.complete();
+      }
+
+      _typingAlongside = slow.future;
+      working.addListener(tell);
       try {
         return await work();
       } finally {
+        working.removeListener(tell);
+        tell();
         _changing = null;
       }
     });
