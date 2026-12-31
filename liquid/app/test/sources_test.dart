@@ -196,7 +196,7 @@ void main() {
       return ProcessResult(0, 0, '', '');
     };
     await tester.tap(find.text(revealLabel));
-    await settle(tester);
+    await answer(tester, 'The folder', () => shown.isNotEmpty);
     expect(shown.single.last, contains('docs'));
     await tester.tap(find.text('Close'));
     await settle(tester);
