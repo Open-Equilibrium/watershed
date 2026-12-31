@@ -45,7 +45,7 @@ Future<void> Function(BuildContext context)? _refuse(
   final named = books.length == 1
       ? '“${_name(books.single)}”'
       : counted(books.length, 'file');
-  final ask = state.agentAnswers() ? state.askLiquid : null;
+  final ask = state.askAnswering;
   if (ask == null) {
     state.inform('Liquid reads .csv. Save $named as .csv, then import again.');
     return null;

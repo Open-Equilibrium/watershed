@@ -370,6 +370,37 @@ fn the_card_says_whether_it_runs_after_allow() {
 }
 
 #[test]
+fn an_agents_repair_of_a_stopped_automation_waits_and_never_goes_live_by_itself() {
+    let mut o = Office::new();
+    let log = table_in_area(&mut o.w, &o.here, "Log");
+    let writes = o.setup("Log it", json!({"AddRow": {"table": log, "cells": []}}));
+    let known = o.persons(writes);
+    apply(&mut o.w, DeleteTable { block: log }).unwrap();
+    let stopped = o.w.automations().unwrap().remove(0);
+    assert!(!stopped.on && stopped.attention.is_some());
+
+    let listed = o.liq("automation list", json!({})).unwrap();
+    assert_eq!(listed[0]["needs_attention"], true);
+    let mut repaired = listed[0]["setup"].clone();
+    repaired["steps"] = json!([{"AddRow": {"table": o.ledger, "cells": []}}]);
+    let args = json!({"id": known, "text": repaired.to_string()});
+    let asked = o.liq("automation set", args).unwrap();
+    let id = ProposalId::parse(asked["proposal"].as_str().unwrap()).unwrap();
+    let (on, _) = o.waits(turn(&known, true));
+    let agent = o.agent.clone();
+    for proposal in [&id, &on] {
+        let role = Permission::Role(Template::CanManage.id());
+        assert!(o.w.approve(&agent, &role, proposal).is_err());
+    }
+    assert_eq!(o.w.automations().unwrap(), [stopped]);
+
+    o.allow(&id).unwrap();
+    let allowed = o.w.automations().unwrap().remove(0);
+    assert_eq!(json!(allowed.setup.steps), json!(repaired["steps"]));
+    assert!(!allowed.on);
+}
+
+#[test]
 fn only_a_person_chooses_who_works_on_the_rows() {
     let mut o = Office::new();
     let mut persons = open_step("Look");

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -332,14 +333,32 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     if (mounted && !_editing && !stored.contains(false)) await act();
   }());
 
+  Widget? _askAbout(BridgeWorkspaceAutomation automation, String reason) =>
+      switch (_state.askAnswering) {
+        final ask? when automation.template == null && !_editing =>
+          SecondaryButton(
+            key: const Key('automation ask'),
+            label: 'Ask an agent',
+            icon: LucideIcons.bot,
+            onPressed: () {
+              widget.onClose();
+              ask(_repairRequest(automation, reason));
+            },
+          ),
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final automation = _automation;
     if (automation == null) return const SizedBox.shrink();
     final setup = _setup;
-    final BridgeWorkspaceAutomation(:attention, :missing, :template) =
+    final BridgeWorkspaceAutomation(:attention, :missing, :template, :last) =
         automation;
+    final off = attention == null ? null : attentionText(attention);
+    final refused = off == null ? refusedStart(_state, automation.id) : null;
+    final failed = off == null && refused == null ? last?.stopped : null;
     final stays = _editing
         ? automation.on_
               ? '$_finishEdit The saved Automation still runs.'
@@ -462,7 +481,11 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
               crossAxisAlignment: .stretch,
               spacing: WsMetrics.space4,
               children: [
-                if (attention != null) WarningNotice(attentionText(attention)),
+                if (off ?? refused case final reason?)
+                  WarningNotice(
+                    off ?? 'Failed: $reason',
+                    actions: [?_askAbout(automation, reason)],
+                  ),
                 if (stays != null)
                   WarningNotice(
                     key: const Key('stays off'),
@@ -550,7 +573,18 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                           'Workspace · stays when Tables it uses are deleted',
                       }),
                     ),
-                    ('Last run', Text(runResult(automation.last).join(' · '))),
+                    (
+                      'Last run',
+                      Wrap(
+                        spacing: WsMetrics.space3,
+                        runSpacing: WsMetrics.space2,
+                        crossAxisAlignment: .center,
+                        children: [
+                          Text(runResult(last).join(' · ')),
+                          if (failed != null) ?_askAbout(automation, failed),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ],

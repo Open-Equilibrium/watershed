@@ -11,7 +11,7 @@ import '../session/scheduled_tasks.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../workspace/automation_editor.dart'
-    show attentionText, ranAt, runResult;
+    show attentionText, ranAt, refusedStart, runResult;
 import '../workspace/automations.dart';
 import '../workspace/lookup.dart';
 import '../workspace/template_parts.dart' show missingText;
@@ -95,7 +95,7 @@ AutomationEntry ruleEntry(
   final waiting = state.starts.value.where(
     (start) => start.row?.automation == rule.id && start.state != .canceled,
   );
-  final refused = waiting.where((start) => start.state == .refused).firstOrNull;
+  final refused = refusedStart(state, rule.id);
   final off = !rule.on_ ? rule.attention : null;
   final failed =
       off == null &&
@@ -103,7 +103,7 @@ AutomationEntry ruleEntry(
   final [run, ...more] = off != null
       ? ['Switched itself off', attentionText(off)]
       : refused != null
-      ? ['Failed', ?refused.refused]
+      ? ['Failed', refused]
       : waiting.isNotEmpty
       ? ['Queued', plural(waiting.length, 'row')]
       : runResult(rule.last);
