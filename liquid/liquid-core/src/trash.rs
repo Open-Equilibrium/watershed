@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
+use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 
 use crate::history::Header;
 use crate::model::{
@@ -62,9 +62,14 @@ impl Purge {
 }
 
 fn deletion(doc: &AutoCommit, obj: &ObjId) -> Option<(ActionId, Actor, i64)> {
-    let (value, by) = doc.get(obj, DELETED).ok()??;
-    if !value.as_bool()? || model::string(doc, obj, PURGED).is_some() || model::is_undone(doc, obj)
-    {
+    if model::string(doc, obj, PURGED).is_some() || model::is_undone(doc, obj) {
+        return None;
+    }
+    deleted_by(doc, doc.get(obj, DELETED).ok()??)
+}
+
+fn deleted_by(doc: &AutoCommit, (value, by): (Value, ObjId)) -> Option<(ActionId, Actor, i64)> {
+    if !value.as_bool()? {
         return None;
     }
     let change = doc.get_change_by_hash(&doc.hash_for_opid(&by)?)?;
@@ -216,8 +221,34 @@ impl<S: Store> Workspace<S> {
                     Operation::Mutation(Mutation::RemoveSource { source }) => {
                         Purge::Source(source.clone())
                     }
-                    Operation::Restore { .. }
-                    | Operation::Mutation(
+                    Operation::Restore { .. } => {
+                        let on = |(on, _): &&(Document, _)| *on == Document::Workspace;
+                        let app = items.iter().find_map(|(_, item)| match &item.target {
+                            Purge::App(app) => Some(app.clone()),
+                            _ => None,
+                        });
+                        let (Some(app), Some((_, hash))) = (app, original.changes.iter().find(on))
+                        else {
+                            continue;
+                        };
+                        let doc = self.doc(&Document::Workspace)?;
+                        let top = model::top(doc, APPS)?;
+                        let entry = model::child(doc, &top, app.as_str()).ok_or(Error::NotFound)?;
+                        let before = doc
+                            .get_change_by_hash(hash)
+                            .map(|made| made.deps().to_vec());
+                        let by = |at: &[ChangeHash]| {
+                            deleted_by(doc, doc.get_at(&entry, DELETED, at).ok()??).map(|by| by.0)
+                        };
+                        if by(&[*hash]).as_ref() != Some(&original.id) {
+                            let earlier: Vec<_> =
+                                before.and_then(|at| by(&at)).into_iter().collect();
+                            pending_actions.extend(self.store.actions(&earlier)?);
+                            continue;
+                        }
+                        Purge::App(app)
+                    }
+                    Operation::Mutation(
                         Mutation::RemoveView { .. } | Mutation::RemoveViews { .. },
                     ) => {
                         let Some((_, app)) = items

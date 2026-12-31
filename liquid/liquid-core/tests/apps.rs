@@ -1777,6 +1777,21 @@ fn a_version_from_before_an_app_sends_the_app_to_trash() {
 }
 
 #[test]
+fn an_app_a_version_brought_back_returns_to_trash_on_undo() {
+    let (mut w, _, home) = app_workspace();
+    let (app, view) = create_app(&mut w, &home, HABITS);
+    let made = w.history(None, 1).unwrap()[0].id.clone();
+    let deleted = apply(&mut w, remove_view(&home, &view)).unwrap().action;
+    w.restore(&owner(), &home, &made).unwrap();
+    assert!(w.trash().unwrap().is_empty());
+    w.undo(&owner()).unwrap().unwrap();
+    let entry = w.trash().unwrap().remove(0);
+    assert_eq!(entry.original, deleted);
+    w.restore_trash(&owner(), &entry.action).unwrap();
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+}
+
+#[test]
 fn an_app_reverted_from_trash_is_shown_after_its_page_lost_earlier_versions() {
     let (mut w, _, home) = app_workspace();
     let (app, view) = create_app(&mut w, &home, NO_TABLES);

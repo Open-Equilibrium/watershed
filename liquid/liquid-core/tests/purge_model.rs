@@ -2550,6 +2550,10 @@ impl Model {
 
     fn trashed(&self) -> Vec<Trash> {
         let mut groups: BTreeMap<usize, BTreeSet<Key>> = BTreeMap::new();
+        let took = |act: &Act, key: &Key| {
+            let gone = |after: &Option<Held>| after.as_ref().is_some_and(|after| after.gone);
+            (act.delta.iter()).any(|(on, _, after)| on == key && gone(after))
+        };
         for (key, held) in &self.state {
             let listed = matches!(
                 key,
@@ -2561,13 +2565,8 @@ impl Model {
             if !listed || owned || hidden || !held.gone || self.purged.contains(key) {
                 continue;
             }
-            let took = |act: &Act| {
-                (act.delta.iter()).any(|(on, _, after)| {
-                    on == key && after.as_ref().is_some_and(|after| after.gone)
-                })
-            };
             if !self.taken_away(self.acts.len(), key)
-                && let Some(last) = self.acts.iter().rposition(took)
+                && let Some(last) = self.acts.iter().rposition(|act| took(act, key))
             {
                 groups.entry(last).or_default().insert(key.clone());
             }
@@ -2590,6 +2589,14 @@ impl Model {
                             below,
                         });
                         break;
+                    }
+                    _ if self.acts[at].kind == Kind::Restore => {
+                        let earlier = |key: &Key| {
+                            let took = |act: &Act| took(act, key);
+                            self.acts[..at].iter().rposition(took)
+                        };
+                        let app = below.iter().find(|key| matches!(key, Key::App(_)));
+                        pending.extend(app.and_then(earlier));
                     }
                     _ => pending.extend(self.acts[at].kind.reverted()),
                 }
