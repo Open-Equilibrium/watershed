@@ -12,6 +12,7 @@ use liquid_core::{
 use crate::api::replica::LiquidWorkspace;
 use crate::keys::{KEY_NAME_FILE, Keys};
 use crate::message::message;
+use crate::state::locked;
 use crate::threads;
 
 fn keychain() -> &'static Mutex<HashMap<String, [u8; 32]>> {
@@ -36,6 +37,11 @@ impl Keys for Scratch {
             .lock()
             .map_err(|error| error.to_string())?
             .insert(name.to_owned(), *key);
+        Ok(())
+    }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        locked(keychain()).remove(name);
         Ok(())
     }
 }

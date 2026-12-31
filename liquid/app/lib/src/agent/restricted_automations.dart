@@ -67,6 +67,7 @@ Future<bool> confirmDeleteForGood(
   context,
   title: 'Delete “${escapeHidden(task.title)}”?',
   action: 'Delete',
+  irreversible: true,
   text: 'This deletes the routine on $host. Liquid cannot bring it back.',
 );
 

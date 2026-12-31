@@ -37,7 +37,7 @@ const _cell = 30.0;
 
 const unnamedWorkspace = 'Workspace';
 
-String _shown(String name) => name.isEmpty ? unnamedWorkspace : name;
+String shownWorkspace(String name) => name.isEmpty ? unnamedWorkspace : name;
 
 class const WorkspaceIcon({
   super.key,
@@ -54,7 +54,9 @@ class const WorkspaceIcon({
       alignment: .center,
       decoration: roundedBox(ws.raised, border: ws.border),
       child: Text(
-        icon.isNotEmpty ? icon : _shown(name).characters.first.toUpperCase(),
+        icon.isNotEmpty
+            ? icon
+            : shownWorkspace(name).characters.first.toUpperCase(),
         semanticsLabel: '',
         style: TextStyle(
           color: ws.text,
@@ -122,10 +124,10 @@ class const WorkspaceSwitcher({
                       )
                     else if (shown.any((item) => item.$1 == index))
                       Tooltip(
-                        message: _shown(entry.name),
+                        message: shownWorkspace(entry.name),
                         child: InkButton(
                           key: Key('workspace $index'),
-                          label: _shown(entry.name),
+                          label: shownWorkspace(entry.name),
                           borderRadius: .circular(WsMetrics.radius),
                           onTap: () => unawaited(workspaces?.switchTo(index)),
                           child: SizedBox(
@@ -295,7 +297,7 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
               ),
               Flexible(
                 child: OneLine(
-                  _shown(named.name),
+                  shownWorkspace(named.name),
                   TextStyle(
                     fontSize: WsMetrics.fsSide,
                     fontWeight: WsMetrics.fwSemibold,
@@ -352,7 +354,7 @@ class _MoreState() extends State<_More> {
             name: entry.name,
             icon: entry.icon,
           ),
-          label: _shown(entry.name),
+          label: shownWorkspace(entry.name),
           onTap: () => run(() => unawaited(widget.workspaces.switchTo(index))),
         ),
       MenuRow(

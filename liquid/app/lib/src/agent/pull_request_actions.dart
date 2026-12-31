@@ -320,6 +320,7 @@ class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
       builder: (context) => DangerDialog(
         title: 'Delete branch ${detail.head}?',
         action: 'Delete branch',
+        irreversible: true,
         children: [
           Text(
             'This deletes ${detail.head} from ${_repository(detail.url)}. '

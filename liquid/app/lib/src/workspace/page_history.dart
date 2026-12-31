@@ -253,6 +253,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
         builder: (context, count) => DangerDialog(
           title: title,
           action: 'Delete earlier versions',
+          irreversible: true,
           children: [
             Text(
               'The Page stays as it is now. Its $count '

@@ -762,6 +762,7 @@ void main() {
         await tap(tester, find.text('$action…'));
         expectOne(find.text('$action “Morning news”?'));
         expectOne(find.text(text));
+        await tester.pump(answerStands);
         await tap(tester, choice);
       }
 
@@ -774,7 +775,7 @@ void main() {
       card.state.thread.automations.value = [
         _routine('r1', 'Morning news', enabled: false).copyMade('later'),
       ];
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(answerStands);
       await tap(tester, find.widgetWithText(button, action));
       expect(calls(), [sent]);
       expect(

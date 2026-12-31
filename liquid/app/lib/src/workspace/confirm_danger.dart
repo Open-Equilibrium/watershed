@@ -8,12 +8,14 @@ Future<bool> confirmDanger(
   required String title,
   required String action,
   String? text,
+  bool irreversible = false,
 }) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => DangerDialog(
         title: title,
         action: action,
+        irreversible: irreversible,
         children: [
           if (text != null) Text(text, style: DangerDialog.text(context)),
         ],

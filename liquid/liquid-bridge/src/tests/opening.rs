@@ -46,6 +46,10 @@ impl Keys for Scripted<'_> {
         }
         self.inner.map_or(Ok(()), |inner| inner.write(name, key))
     }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        self.write(name, &[0; 32])
+    }
 }
 
 impl Keys for Memory {
@@ -55,6 +59,11 @@ impl Keys for Memory {
 
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
         self.0.lock().unwrap().insert(name.into(), *key);
+        Ok(())
+    }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        self.0.lock().unwrap().remove(name);
         Ok(())
     }
 }
@@ -240,6 +249,241 @@ fn a_workspace_of_an_older_liquid_is_refused_unchanged_and_not_begun_anew() {
         "{refused}"
     );
     assert!(chosen.exists() && !file.exists());
+}
+
+struct Older {
+    root: Folder,
+    dir: PathBuf,
+    keys: Memory,
+}
+
+fn older(name: &str) -> Older {
+    let root = Folder::new(name);
+    let dir = root.0.join("Workspace");
+    let keys = Memory::default();
+    drop(LiquidWorkspace::open_with(&dir, &keys).unwrap());
+    save_by_another(&dir, &keys, false);
+    Older { root, dir, keys }
+}
+
+fn save_by_another(dir: &Path, keys: &Memory, newer: bool) {
+    let store = Sqlite::open(&dir.join("replica.db"), &keys.only().unwrap()).unwrap();
+    store.saved_by_another_liquid(newer).unwrap();
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).unwrap();
+    let mut names: Vec<_> = entries
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn an_older_workspace_is_deleted_with_its_key_and_a_deletion_cut_off_is_finished() {
+    let Older { root, dir, keys } = older("delete");
+    let own_key = keys.only();
+    let next = root.0.join("Workspace-next");
+    drop(LiquidWorkspace::open_with(&next, &keys).unwrap());
+    let before = names(&next);
+    std::fs::create_dir(dir.join("replica.db.set-aside")).unwrap();
+    #[cfg(unix)]
+    for link in ["replica.linked", "replica.db.set-aside/linked"] {
+        std::os::unix::fs::symlink(&next, dir.join(link)).unwrap();
+    }
+
+    let locked = Scripted {
+        inner: Some(&keys),
+        refuse_write: true,
+        ..Scripted::default()
+    };
+    assert!(LiquidWorkspace::delete_older_with(&dir, &locked).is_err());
+    let why = |dir: &Path| LiquidWorkspace::open_with(dir, &keys).err().unwrap().why;
+    assert_eq!(why(&dir), BridgeUnopenedWhy::Deleting);
+
+    for _ in 0..2 {
+        LiquidWorkspace::delete_older_with(&dir, &keys).unwrap();
+        assert_eq!(names(&dir), ["replica.deleting", "replica.lock"]);
+        assert_eq!(why(&dir), BridgeUnopenedWhy::Deleting);
+    }
+    assert!(keys.only().is_some() && keys.only() != own_key);
+    assert_eq!(names(&next), before);
+    LiquidWorkspace::open_with(&next, &keys).unwrap();
+}
+
+#[test]
+fn a_deletion_cut_off_after_any_step_is_finished_and_what_a_person_put_there_stays() {
+    for step in 0..=4 {
+        let Older {
+            root: _root,
+            dir,
+            keys,
+        } = older(&format!("delete-cut-{step}"));
+        let name = std::fs::read_to_string(dir.join(KEY_NAME_FILE)).unwrap();
+        std::fs::write(dir.join("notes.txt"), "mine").unwrap();
+        for done in 0..step {
+            match done {
+                0 => std::fs::write(dir.join("replica.deleting"), &name).unwrap(),
+                1 => std::fs::remove_file(dir.join("replica.db")).unwrap(),
+                2 => keys.delete(&name).unwrap(),
+                _ => std::fs::remove_file(dir.join(KEY_NAME_FILE)).unwrap(),
+            }
+        }
+        let refused = LiquidWorkspace::open_with(&dir, &keys).err().unwrap();
+        let deleting = step > 1;
+        assert_eq!(refused.why == BridgeUnopenedWhy::Deleting, deleting);
+        assert_eq!(refused.why == BridgeUnopenedWhy::Older, !deleting);
+        assert_eq!(refused.untouched, !deleting);
+        LiquidWorkspace::delete_older_with(&dir, &keys).unwrap();
+        assert!(keys.0.lock().unwrap().is_empty());
+        assert_eq!(
+            names(&dir),
+            ["notes.txt", "replica.deleting", "replica.lock"]
+        );
+    }
+}
+
+#[test]
+fn a_mark_in_a_workspace_this_liquid_can_open_deletes_nothing_and_goes() {
+    let (folder, keys) = seeded("delete-marked");
+    let dir = &folder.0;
+    let mark = dir.join("replica.deleting");
+    let own = std::fs::read_to_string(dir.join(KEY_NAME_FILE)).unwrap();
+    let file = dir.join("replica.db");
+    let away = dir.join("away");
+    for name in ["", "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", &own] {
+        std::fs::write(&mark, name).unwrap();
+        let told = LiquidWorkspace::delete_older_with(dir, &keys).unwrap_err();
+        assert!(told.contains("can open it"), "{told}");
+        assert_eq!(reopen(&folder, &keys), Ok(1));
+        assert!(!mark.exists());
+        std::fs::rename(&file, &away).unwrap();
+        if name != own {
+            std::fs::write(&mark, name).unwrap();
+        }
+        assert!(LiquidWorkspace::delete_older_with(dir, &keys).is_err());
+        assert!(is_missing(&folder, &keys) && keys.only().is_some());
+        std::fs::rename(&away, &file).unwrap();
+    }
+}
+
+#[cfg(unix)]
+struct Swapping<'a> {
+    keys: &'a Memory,
+    dir: &'a Path,
+    other: &'a Path,
+}
+
+#[cfg(unix)]
+impl Keys for Swapping<'_> {
+    fn read(&self, name: &str) -> Result<Option<[u8; 32]>, String> {
+        self.keys.read(name)
+    }
+
+    fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
+        self.keys.write(name, key)
+    }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        self.keys.delete(name)?;
+        std::fs::rename(self.dir, self.dir.with_extension("moved")).unwrap();
+        std::os::unix::fs::symlink(self.other, self.dir).unwrap();
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_replaced_by_a_link_while_it_is_deleted_leaves_the_other_whole() {
+    let Older { root, dir, keys } = older("delete-swapped");
+    let other = root.0.join("Workspace-other");
+    drop(LiquidWorkspace::open_with(&other, &keys).unwrap());
+    let before = names(&other);
+    let swapping = Swapping {
+        keys: &keys,
+        dir: &dir,
+        other: &other,
+    };
+    let told = LiquidWorkspace::delete_older_with(&dir, &swapping);
+    assert_eq!(names(&other), before);
+    assert!(told.unwrap_err().contains("was replaced"));
+}
+
+#[test]
+fn a_key_that_a_copied_workspace_still_needs_is_kept() {
+    let Older { root, dir, keys } = older("delete-copied");
+    let copy = root.0.join("Workspace-copy");
+    std::fs::create_dir(&copy).unwrap();
+    for name in ["replica.db", KEY_NAME_FILE] {
+        std::fs::copy(dir.join(name), copy.join(name)).unwrap();
+    }
+    LiquidWorkspace::delete_older_with(&dir, &keys).unwrap();
+    assert!(keys.only().is_some());
+    LiquidWorkspace::delete_older_with(&copy, &keys).unwrap();
+    assert_eq!(keys.only(), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_key_is_kept_while_a_linked_folder_cannot_be_reached() {
+    let Older { root, dir, keys } = older("delete-unreachable");
+    let gone = root.0.join("unplugged/Workspace");
+    std::os::unix::fs::symlink(gone, root.0.join("Workspace-linked")).unwrap();
+    LiquidWorkspace::delete_older_with(&dir, &keys).unwrap();
+    assert!(keys.only().is_some());
+}
+
+#[test]
+fn only_a_closed_workspace_of_an_older_liquid_in_its_own_folder_is_deleted() {
+    let Older { root, dir, keys } = older("delete-refused");
+    let name = std::fs::read_to_string(dir.join(KEY_NAME_FILE)).unwrap();
+    let file = dir.join("replica.db");
+    let refused = |dir: &Path, by: &dyn Keys, why: &str| {
+        let before = (names(dir), std::fs::read(&file).unwrap());
+        let told = LiquidWorkspace::delete_older_with(dir, by).unwrap_err();
+        assert!(told.contains(why), "{told}");
+        assert_eq!((names(dir), std::fs::read(&file).unwrap()), before);
+        assert!(keys.only().is_some());
+    };
+    let wrong = Scripted {
+        key: Some([9; 32]),
+        ..Scripted::default()
+    };
+    refused(&dir, &wrong, "wrong key");
+    let locked = Scripted {
+        unreadable: Some(name),
+        ..Scripted::default()
+    };
+    refused(&dir, &locked, "locked");
+    refused(&dir, &Memory::default(), "holds no key");
+    #[cfg(unix)]
+    {
+        let link = root.0.join("Workspace-link");
+        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        refused(&link, &keys, "not what Liquid put there");
+        let linking = root.0.join("Workspace-linking");
+        std::fs::create_dir(&linking).unwrap();
+        std::fs::write(linking.join("replica.lock"), "").unwrap();
+        for name in ["replica.db", KEY_NAME_FILE] {
+            std::os::unix::fs::symlink(dir.join(name), linking.join(name)).unwrap();
+        }
+        refused(&linking, &keys, "not what Liquid put there");
+    }
+
+    let current = root.0.join("Workspace-current");
+    let own = Memory::default();
+    let session = LiquidWorkspace::open_with(&current, &own).unwrap();
+    let refused = |why: &str| {
+        let told = LiquidWorkspace::delete_older_with(&current, &own).unwrap_err();
+        assert!(told.contains(why), "{told}");
+        assert!(own.only().is_some() && current.join("replica.db").exists());
+    };
+    refused("another Liquid");
+    drop(session);
+    refused("can open it");
+    save_by_another(&current, &own, true);
+    refused("newer");
 }
 
 #[test]

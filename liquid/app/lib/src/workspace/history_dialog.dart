@@ -263,6 +263,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
       context,
       title: 'Delete it for good?',
       action: 'Delete for good',
+      irreversible: true,
       text: table != null
           ? 'The deleted Table’s rows, their Pages and every earlier version '
                 'of it leave this device for good. Its deletion can no longer '

@@ -434,6 +434,7 @@ class const _TaskRow({
             context,
             title: 'Delete "${_automation.title}"?',
             action: 'Delete',
+            irreversible: true,
             text: 'This cannot be undone.',
           )
         : await confirmDeleteForGood(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -166,6 +167,35 @@ class Workspaces._(
     await _openAt(_at);
   });
 
+  Future<void> deleteOlder(String dir) => _queued(() async {
+    final why = _unopened?.why;
+    if (_entries[_at].dir != dir || why != .older && why != .deleting) return;
+    try {
+      await LiquidWorkspace.deleteOlder(dir: '$root/$dir');
+    } on Object catch (error) {
+      await _openAt(_at);
+      _problem = 'Could not delete this Workspace: $error';
+      notifyListeners();
+      return;
+    }
+    await _close();
+    _entries = [
+      for (final entry in _entries)
+        if (entry.dir != dir) entry,
+    ];
+    if (_entries.isEmpty) {
+      _entries = [(dir: 'Workspace-${newId()}', name: '', icon: '')];
+    }
+    await _openAt(_at = min(_at, _entries.length - 1));
+    if (!await _saving) return;
+    try {
+      for (final name in ['replica.deleting', 'replica.lock']) {
+        await File('$root/$dir/$name').delete();
+      }
+      await Directory('$root/$dir').delete();
+    } on FileSystemException catch (_) {}
+  });
+
   Future<void> _close() async {
     final state = _current;
     state?.named.removeListener(_named);
@@ -196,7 +226,7 @@ class Workspaces._(
     _save();
   }
 
-  Future<void> _saving = Future.value();
+  Future<bool> _saving = Future.value(true);
 
   @visibleForTesting
   Future<void> get saved => _saving;
@@ -213,10 +243,12 @@ class Workspaces._(
     };
     _saving = _saving
         .then((_) => file.save(json))
-        .then<void>(
-          (_) {},
-          onError: (Object error) =>
-              file.told?.call(notSaved('the list of Workspaces', error)),
+        .then(
+          (_) => true,
+          onError: (Object error) {
+            file.told?.call(notSaved('the list of Workspaces', error));
+            return false;
+          },
         );
   }
 }

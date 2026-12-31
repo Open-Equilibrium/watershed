@@ -178,6 +178,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
         builder: (context, read) => DangerDialog(
           title: 'Remove the ${status.name} provider instance?',
           action: read.hasData ? 'Delete instance' : null,
+          irreversible: true,
           children: [
             for (final text in _removal(status.driver, widget.place))
               Text(text, style: DangerDialog.text(context)),

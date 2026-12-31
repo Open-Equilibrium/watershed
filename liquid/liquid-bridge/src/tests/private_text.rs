@@ -1,7 +1,7 @@
 use super::opening::{Memory, Scripted};
 use super::workspace::Folder;
 use crate::api::private_text::LiquidPrivateText;
-use crate::keys::{KEY_STORE, Keychain, private_text_key};
+use crate::keys::{KEY_STORE, Keychain, Keys, private_text_key};
 
 const NAME: &str = "recent-searches";
 

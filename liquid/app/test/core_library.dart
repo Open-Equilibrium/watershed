@@ -155,6 +155,9 @@ class CoreLibrary._() {
     _savedByAnother(path.address, path.length, keychain.address, newer);
   }
 
+  void deleteOlder(String folder) =>
+      _askOn(_newPort(), {'delete': folder, 'key': keychain});
+
   LiquidWorkspace open(
     String folder,
     Uint8List key, {
@@ -404,6 +407,11 @@ class _Api(
     _core.weeksBegun.add(weekBegins);
     return workspace;
   });
+
+  @override
+  Future<void> crateApiReplicaLiquidWorkspaceDeleteOlder({
+    required String dir,
+  }) async => _core.deleteOlder(dir);
 
   @override
   Stream<BridgeChange> crateApiReplicaLiquidWorkspaceSubscribe({

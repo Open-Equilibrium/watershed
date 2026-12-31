@@ -103,6 +103,7 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
       title:
           'Delete ${file.shownName}? The workflows it defines can no longer be started.',
       action: 'Delete file',
+      irreversible: true,
     );
     if (!confirmed || !mounted) return false;
     try {

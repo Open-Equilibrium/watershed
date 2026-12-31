@@ -10,16 +10,19 @@ import 'confirm_danger.dart';
 class const UnopenedWorkspace({
   super.key,
   required final BridgeUnopened unopened,
+  required final String name,
   final String? problem,
   required final VoidCallback onTryAgain,
   required final VoidCallback onChoose,
   required final VoidCallback onStartNew,
+  required final VoidCallback onDelete,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final missing = unopened.why == .missing;
     final damaged = unopened.why == .wrongKey;
+    final deletable = unopened.why == .older || unopened.why == .deleting;
     final body = compactStyle(ws.textMuted);
     return Center(
       child: SingleChildScrollView(
@@ -38,6 +41,9 @@ class const UnopenedWorkspace({
                 .newer =>
                   'It was last saved by a newer Liquid. Update Liquid to open '
                       'it.',
+                .deleting =>
+                  'Liquid began to delete it and did not finish. Delete it '
+                      'again to finish.',
                 .held =>
                   'It is open in another Liquid. Close it there, then try '
                       'again.',
@@ -51,6 +57,11 @@ class const UnopenedWorkspace({
                       'wrong. Liquid cannot tell which. The file is here:',
                 .older || .other => unopened.text,
               }, style: compactStyle(ws.text)),
+              if (unopened.why == .older)
+                Text(
+                  'This Workspace stays as it is until you delete it.',
+                  style: body,
+                ),
               if (missing || damaged)
                 SelectableText(
                   unopened.text,
@@ -96,7 +107,7 @@ class const UnopenedWorkspace({
                           label: 'Choose the file…',
                           onPressed: onChoose,
                         )
-                      else if (unopened.why == .older || damaged)
+                      else if (deletable || damaged)
                         PrimaryButton(
                           label: 'Start a new, empty Workspace',
                           onPressed: onStartNew,
@@ -105,6 +116,11 @@ class const UnopenedWorkspace({
                         PrimaryButton(
                           label: 'Try again',
                           onPressed: onTryAgain,
+                        ),
+                      if (deletable)
+                        SecondaryButton(
+                          label: 'Delete this Workspace',
+                          onPressed: () => _confirmDelete(context),
                         ),
                       if (missing) ...[
                         SecondaryButton(
@@ -137,5 +153,19 @@ class const UnopenedWorkspace({
           'The new Workspace starts empty in its own folder.',
     );
     if (confirmed) onStartNew();
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Delete the Workspace “$name”?',
+      action: 'Delete Workspace',
+      irreversible: true,
+      text:
+          'Its files on this device are deleted, and so is its key in the '
+          '$keyStoreName, unless another Workspace may still need the key. '
+          'A copy kept elsewhere may never open again. This cannot be undone.',
+    );
+    if (confirmed) onDelete();
   }
 }

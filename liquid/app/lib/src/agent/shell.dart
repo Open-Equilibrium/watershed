@@ -68,6 +68,7 @@ import '../workspace/section/section_links.dart' show Links;
 import '../workspace/unopened_workspace.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
+import '../workspace/workspace_switcher.dart' show shownWorkspace;
 import '../workspace/workspaces.dart';
 import 'action_area.dart';
 import 'agent_cards.dart';
@@ -1476,6 +1477,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     final open = widget.workspace?.open.value;
     final caps = widget.capabilities;
     final unopened = _unopened;
+    final entry = widget.workspaces?.entries[widget.workspaces!.at];
     return IndexedStack(
       index: _overTabs && (unopened != null || caps != null)
           ? 3
@@ -1503,10 +1505,13 @@ class _AgentShellState() extends State<AgentShell> with Listening {
         if (unopened != null)
           UnopenedWorkspace(
             unopened: unopened,
+            name: shownWorkspace(entry!.name),
             problem: widget.workspaces!.problem,
             onTryAgain: () => unawaited(widget.workspaces!.tryAgain()),
             onChoose: () => unawaited(widget.workspaces!.chooseMissingFile()),
             onStartNew: () => unawaited(widget.workspaces!.create()),
+            onDelete: () =>
+                unawaited(widget.workspaces!.deleteOlder(entry.dir)),
           )
         else if (caps != null)
           Column(
