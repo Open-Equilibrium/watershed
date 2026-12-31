@@ -771,6 +771,21 @@ impl<S: Store> Workspace<S> {
             }
             looked.extend(further);
         }
+        for action in &redact {
+            if !matches!(
+                action.operation,
+                Operation::Purged { .. } | Operation::Revert { purged: true, .. }
+            ) {
+                continue;
+            }
+            for (document, _) in &action.changes {
+                if matches!(document, Document::Area(_))
+                    && let Err(error @ Error::Storage(_)) = self.doc(document)
+                {
+                    return Err(error);
+                }
+            }
+        }
         Ok(redact)
     }
 

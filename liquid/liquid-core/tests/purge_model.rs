@@ -2367,7 +2367,7 @@ impl Model {
         }
     }
 
-    fn beneath(&self, page: &str) -> Vec<String> {
+    fn under(&self, page: &str) -> Vec<String> {
         let gone = |key: &Key| self.state.get(key).is_some_and(|held| held.gone);
         let mut under = vec![page.to_string()];
         let mut at = 0;
@@ -2382,6 +2382,28 @@ impl Model {
                 }
             }
         }
+        under
+    }
+
+    fn apps_under(&self, page: &str) -> BTreeSet<String> {
+        let under = self.under(page);
+        let gone = |key: &Key| self.state.get(key).is_some_and(|held| held.gone);
+        let shown = self.state.iter().filter_map(|(key, held)| match key {
+            Key::View(on, _) if under.contains(on) => shown_block(&held.value),
+            _ => None,
+        });
+        shown
+            .filter(|key| gone(key) && !self.purged.contains(key))
+            .filter_map(|key| match key {
+                Key::App(app) => Some(app),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn beneath(&self, page: &str) -> Vec<String> {
+        let gone = |key: &Key| self.state.get(key).is_some_and(|held| held.gone);
+        let under = self.under(page);
         self.state
             .iter()
             .filter_map(|(key, held)| match key {
@@ -2448,10 +2470,17 @@ impl Model {
             Purge::Source(_) => vec![id.clone()],
             _ => Vec::new(),
         };
+        let apps = match &target {
+            Purge::Page(_) if removed => self.apps_under(&id),
+            Purge::App(_) => BTreeSet::from([id.clone()]),
+            _ => BTreeSet::new(),
+        };
         let tables: Vec<String> = match &target {
             Purge::Table(_) => vec![id.clone()],
-            Purge::App(_) => self.known.owned[&id].clone(),
-            _ => Vec::new(),
+            _ => apps
+                .iter()
+                .flat_map(|app| self.known.owned[app].clone())
+                .collect(),
         };
         let row_pages: Vec<String> = self
             .known
@@ -2467,7 +2496,8 @@ impl Model {
         let shows = |held: &Held| {
             matches!(
                 shown_block(&held.value),
-                Some(Key::Table(shown) | Key::App(shown)) if shown == id || tables.contains(&shown)
+                Some(Key::Table(shown) | Key::App(shown))
+                    if shown == id || apps.contains(&shown) || tables.contains(&shown)
             )
         };
         let on: Vec<String> = self
@@ -2497,12 +2527,11 @@ impl Model {
                 named.push(id.clone());
             }
             Purge::Table(_) if removed => anywhere.push(id.clone()),
-            Purge::App(_) => {
-                gone.insert(format!("app/{id}"));
-                anywhere.push(id.clone());
-                anywhere.extend(tables.iter().cloned());
-            }
             _ => {}
+        }
+        if !apps.is_empty() {
+            gone.extend(apps.iter().map(|app| format!("app/{app}")));
+            anywhere.extend(apps.iter().chain(&tables).cloned());
         }
         let creates = match &target {
             Purge::Page(_) => Some(Key::Page(id.clone())),
@@ -2562,18 +2591,16 @@ impl Model {
                     .iter()
                     .map(|table| Document::Table(BlockId::parse(table).unwrap())),
             );
-            match &target {
-                Purge::Page(page) => {
-                    self.purged.insert(Key::Page(id.clone()));
-                    documents.push(Document::Page(page.clone()));
-                    documents.push(Document::Comments(page.clone()));
-                }
-                Purge::App(app) => {
-                    self.purged.insert(Key::App(id.clone()));
-                    documents.push(Document::App(app.clone()));
-                }
-                _ => {}
+            if let Purge::Page(page) = &target {
+                self.purged.insert(Key::Page(id.clone()));
+                documents.push(Document::Page(page.clone()));
+                documents.push(Document::Comments(page.clone()));
             }
+            for app in &apps {
+                self.purged.insert(Key::App(app.clone()));
+                documents.push(Document::App(BlockId::parse(app).unwrap()));
+            }
+            lost.extend(apps.iter().cloned());
         } else {
             for document in &gone {
                 self.rebuilt.insert(document.clone(), at);
