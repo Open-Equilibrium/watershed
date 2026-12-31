@@ -66,6 +66,21 @@ fn counting(w: &mut Workspace, page: &PageId, table: &BlockId) -> BlockId {
     )
 }
 
+#[test]
+fn a_waiting_view_returns_with_its_table_beside_a_text_that_reads_a_chart() {
+    let (mut w, area, plan) = private_page("Plan");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    apply(&mut w, show_table(&plan, &costs)).unwrap();
+    let total = counting(&mut w, &plan, &costs);
+    inline_value(&mut w, &plan, (&plan, &total));
+    let version = w.history(None, 1).unwrap()[0].id.clone();
+    let gone = delete_table(&mut w, &costs);
+    w.restore(&owner(), &plan, &version).unwrap();
+    assert_eq!(w.views(&plan, 0, 9).unwrap().len(), 2);
+    w.revert(&owner(), &[gone]).unwrap();
+    assert_eq!(w.views(&plan, 0, 9).unwrap().len(), 3);
+}
+
 fn kept_action(w: &mut Workspace, id: &ActionId) -> String {
     let changes = format!("{:?}", w.changes(from_ref(id)).unwrap());
     let history = w.history(None, 100).unwrap();

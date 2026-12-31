@@ -1061,7 +1061,8 @@ impl<S: Store> Workspace<S> {
             }
             for page in self.shown_on(holder)? {
                 let document = Document::Page(page.clone());
-                if live.contains(&document)
+                let is_live = live.contains(&document);
+                if is_live && !matches!(parts.get(&document), Some(Part::Texts(_)))
                     || !self.concerned(&page, holder)?
                     || !self.page_lives(&page)?
                 {
@@ -1069,7 +1070,7 @@ impl<S: Store> Workspace<S> {
                 }
                 let before = self.pending_in(&document);
                 lost.extend(self.settle_lost(&page)?);
-                if self.pending_in(&document) != before {
+                if !is_live && self.pending_in(&document) != before {
                     live.push(document);
                 }
             }
