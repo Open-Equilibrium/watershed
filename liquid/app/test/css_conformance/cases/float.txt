@@ -159,3 +159,8 @@ p { margin: 0 0 10px; }
   <p>aaaaa bbbbb ccccc <span className="note left" /> eeeee fffff ggggg hhhhh iiiii jjjjj kkkkk lllll mmmmm nnnnn</p>
   <p className="full">aaaaa bbbbb ccccc ddddd eeeee fffff <span className="note" /> ggggg hhhhh iiiii jjjjj kkkkk lllll mmmmm nnnnn ooooo ppppp <span className="note room" /> qqqqq rrrrr sssss ttttt uuuuu vvvvv wwwww xxxxx yyyyy zzzzz</p>
 </div>
+
+=== float-in-a-circle
+.page { font: 20px/20px Ahem; } p { margin: 0; } .disc { float: left; width: 100px; height: 100px; background: #393; border-radius: 50%; shape-outside: circle(50%); }
+---
+<div className="page"><i className="disc" /><p>one<br />two<br />three<br />four<br />five<br />six</p></div>

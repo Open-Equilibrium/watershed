@@ -166,3 +166,12 @@ ul { display: flex; flex-direction: row-reverse; gap: 8px; padding: 0; list-styl
   <div className="pair"><div className="card"><div>name one</div><div>work</div></div><div className="card half"><div>name</div><div>work</div></div></div>
   <div className="pair"><div className="card plain">some words</div></div>
 </div>
+
+=== combined-digits widths=300 paint=5
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 20px; } .v { writing-mode: vertical-rl; margin: 0 0 6px; background: #dde; height: 130px; line-height: 40px; } b { text-combine-upright: all; } .none { text-combine-upright: none; }
+---
+<div className="page">
+  <p className="v">本<b>1</b>本<b>3</b>本</p>
+  <p className="v">本<b className="none">12</b>本</p>
+</div>

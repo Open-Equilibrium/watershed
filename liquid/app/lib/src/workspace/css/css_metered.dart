@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
+import 'css_border.dart' show roundPath;
 import 'css_limits.dart';
 
 final class const Spent() implements Exception;
@@ -119,6 +121,17 @@ final class MeteredContext(final PaintingContext _outer, final Work _work)
 
   @override
   void setWillChangeHint() => _outer.setWillChangeHint();
+}
+
+const _largeRadius = 128.0;
+bool _large(double diameter) => Platform.isLinux && diameter > 2 * _largeRadius;
+
+Path ovalPath(Rect oval) {
+  if (!_large(oval.longestSide)) return Path()..addOval(oval);
+  return Path()
+    ..arcTo(oval, 0, math.pi, true)
+    ..arcTo(oval, math.pi, math.pi, false)
+    ..close();
 }
 
 final class MeteredCanvas(var Canvas _inner, final Work _work)
@@ -281,14 +294,29 @@ final class MeteredCanvas(var Canvas _inner, final Work _work)
     _inner.drawRect(rect, paint);
   }
 
+  static bool _largeCorners(RRect box) =>
+      Platform.isLinux &&
+      (box.tlRadiusX > _largeRadius ||
+          box.trRadiusX > _largeRadius ||
+          box.blRadiusX > _largeRadius ||
+          box.brRadiusX > _largeRadius);
+
   @override
   void drawRRect(RRect rrect, Paint paint) {
+    if (_largeCorners(rrect)) {
+      return drawPath(roundPath(rrect.scaleRadii()), paint);
+    }
     _work.spend(1 + _filled(rrect.outerRect));
     _inner.drawRRect(rrect, paint);
   }
 
   @override
   void drawDRRect(RRect outer, RRect inner, Paint paint) {
+    if (_largeCorners(outer)) {
+      final path = roundPath(outer.scaleRadii())..fillType = .evenOdd;
+      if (!inner.isEmpty) path.addPath(roundPath(inner.scaleRadii()), .zero);
+      return drawPath(path, paint);
+    }
     _work.spend(1 + _filled(outer.outerRect));
     _inner.drawDRRect(outer, inner, paint);
   }
@@ -301,13 +329,16 @@ final class MeteredCanvas(var Canvas _inner, final Work _work)
 
   @override
   void drawOval(Rect rect, Paint paint) {
+    if (_large(rect.longestSide)) return drawPath(ovalPath(rect), paint);
     _work.spend(1 + _filled(rect));
     _inner.drawOval(rect, paint);
   }
 
   @override
   void drawCircle(Offset c, double radius, Paint paint) {
-    _work.spend(1 + _filled(.fromCircle(center: c, radius: radius)));
+    final rect = Rect.fromCircle(center: c, radius: radius);
+    if (_large(2 * radius)) return drawPath(ovalPath(rect), paint);
+    _work.spend(1 + _filled(rect));
     _inner.drawCircle(c, radius, paint);
   }
 

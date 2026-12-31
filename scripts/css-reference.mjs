@@ -36,7 +36,8 @@ async function mount({ css, view, entry }) {
   };
   const make = (node, inside) => {
     const drawn = inside || node.localName === "svg";
-    const made = drawn ? document.createElementNS(SVG, node.localName) : document.createElement(node.localName);
+    const space = drawn ? SVG : /^m(ath|frac|n|o)$/.test(node.localName) ? "http://www.w3.org/1998/Math/MathML" : "http://www.w3.org/1999/xhtml";
+    const made = document.createElementNS(space, node.localName);
     for (const { name, value } of node.attributes) {
       made.setAttribute(attribute(name, drawn), value);
     }

@@ -60,6 +60,27 @@ void main() {
     return all.isEmpty ? null : all.single;
   }
 
+  testWidgets('read and copy fractions', variant: desktops, (tester) async {
+    final app = await open(
+      tester,
+      '<math display="block"><mfrac><mn className="top">3</mn>'
+          '<mn className="bottom">8</mn></mfrac><mo>=</mo><mfrac aria-label="six sixteenths"><mn>6</mn><mn>16</mn></mfrac></math>',
+      'math { font:44px/1 Ahem; }',
+    );
+    final top = app.rect(app.box('top'));
+    final bottom = app.rect(app.box('bottom'));
+    expect(top.bottom, closeTo(bottom.top, 1));
+    expect(top.center.dx, closeTo(bottom.center.dx, 1));
+    expect(app.box('top').border.bottom, greaterThan(1));
+    await tester.tapAt(top.center, kind: .mouse);
+    await app.rest();
+    await app.lead(.keyA);
+    await app.lead(.keyC);
+    expect(copied(), '3/8\n=\n6/16');
+    expect(find.bySemanticsLabel('six sixteenths'), findsOneWidget);
+    expect(find.bySemanticsLabel('3/8'), findsOneWidget);
+  });
+
   testWidgets(
     'text is selected across elements by mouse, keys and touch and '
     'copied only on command',

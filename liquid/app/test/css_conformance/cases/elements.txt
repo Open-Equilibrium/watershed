@@ -233,3 +233,8 @@ p { background: #39c; } input { font: 20px Ahem; width: 100px; } input:disabled 
   <ol reversed={true} className="halves"><li><i /></li><li><i /></li><p className="all"><i /></p><li><i /></li><li><i /></li></ol>
   <ol><li><i /></li><li>x<details open={true}><summary>x</summary><i /></details></li><li><i /></li><li className="loose"><i /></li><li><i /></li></ol>
 </div>
+
+=== math-in-boxes-of-the-page
+.page, math { font: 20px/40px Ahem; } p { margin: 0; } math, math * { display: block; margin: 0; padding: 0; border: 0; font: 20px/40px Ahem; text-align: left; }
+---
+<div className="page"><p><math><mfrac><mn>3</mn><mn>16</mn></mfrac><mo>=</mo><mn>6</mn></math></p></div>

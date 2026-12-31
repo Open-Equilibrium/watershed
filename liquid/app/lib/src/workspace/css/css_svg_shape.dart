@@ -252,11 +252,11 @@ Path _pathOf(Box box, Size view, Reach? reach) {
           ? (Path()..addRRect(shape))
           : roundPath(shape);
     case 'circle':
-      return Path()..addOval(
+      return ovalPath(
         .fromCircle(center: Offset(at('cx'), at('cy')), radius: at('r')),
       );
     case 'ellipse':
-      return Path()..addOval(
+      return ovalPath(
         .fromCenter(
           center: Offset(at('cx'), at('cy')),
           width: at('rx') * 2,
