@@ -1110,6 +1110,8 @@ class SectionBlockState()
     );
     return AnchoredMenu(
       controller: _menu,
+      anchor: caretRect,
+      width: 300,
       height: SlashCommands.heightFor(_choices),
       gap: 0,
       menu: (context) => SlashCommands(

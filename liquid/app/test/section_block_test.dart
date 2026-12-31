@@ -62,6 +62,14 @@ void main() {
     expect(sections().single.last, '(\uFFFC');
   });
 
+  testWidgets('a callout consumes one separator', (tester) async {
+    await showAt(tester, '', 0);
+    for (final part in ['> ', '[!tip]', ' ', ' text']) {
+      await typeIn(tester, part);
+    }
+    expect(sections().single.single, ' text');
+  });
+
   Future<String> transfer(WidgetTester tester, {bool blocks = false}) async {
     final (read, write) = (readClipboard, writeClipboard);
     addTearDown(() {
