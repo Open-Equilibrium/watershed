@@ -89,7 +89,7 @@ final class CssSelection(final CssInput input) {
       if (box.cell != null) {
         gap = text.length > before ? '\t' : '$gap\t';
       } else if (text.length > before) {
-        gap = '\n';
+        gap = box.parent?.tag == 'mfrac' ? '/' : '\n';
       }
     }
 

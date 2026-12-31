@@ -12,6 +12,16 @@ use serde_json::{Value as Json, json};
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let json = match name {
         "clip-path" => clip(value, context)?,
+        "shape-outside" if is(value, "none") => Json::Null,
+        "shape-outside" => match value {
+            [Token::Function(name, args)]
+                if name.eq_ignore_ascii_case("circle")
+                    && matches!(trimmed(args), [Token::Percent(50.0)]) =>
+            {
+                json!("circle")
+            }
+            _ => return Err("use circle(50%) on a single float".into()),
+        },
         _ if is(value, "none") => json!([]),
         "box-shadow" | "text-shadow" => {
             let outer = name == "box-shadow";

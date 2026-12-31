@@ -41,6 +41,7 @@ const _layoutNames = {
   'justify-content',
   'aspect-ratio',
   'float',
+  'shape-outside',
   'clear',
   'appearance',
   'field-sizing',
@@ -85,6 +86,7 @@ bool _forWords(String name) =>
       'direction',
       'writing-mode',
       'text-orientation',
+      'text-combine-upright',
       'unicode-bidi',
       'vertical-align',
     }.contains(name) ||
@@ -113,6 +115,8 @@ const _inherited = [
   'direction',
   'writing-mode',
   'text-orientation',
+  'text-combine-upright',
+  'text-emphasis-',
   'zoom',
   'white-space',
   'overflow-wrap',
@@ -226,9 +230,13 @@ final class CssStyle(final Json map) {
 
   late final bool vertical = str('writing-mode') == 'vertical-rl';
 
+  bool get combined => vertical && str('text-combine-upright') == 'all';
+
   late final bool upended = str('writing-mode').startsWith('vertical');
 
-  late final CssStyle across = CssStyle({...map}..remove('writing-mode'));
+  late final CssStyle across = CssStyle(
+    {...map, if (combined) 'letter-spacing': 0}..remove('writing-mode'),
+  );
 
   (double, CssStyle)? _enlarged;
 

@@ -99,6 +99,10 @@ final class SceneParts(final Scene scene, final CssInput input) {
       }
       if (off(box) && seen) return say(box, _control(box, names.of(box)));
       if (acts(box)) return;
+      if (seen && box.tag == 'mfrac' && !box.all.any(acts)) {
+        say(box, Semantics(container: true, label: named ?? wordsOf(box)));
+        return;
+      }
       if (tableWords(box) case final words? when seen) {
         say(box, Semantics(container: true, label: words));
         box.children.forEach(visit);

@@ -81,8 +81,11 @@ List<(int, int, bool)> standingRuns(String text, {required bool upright}) {
   return runs;
 }
 
-final class Standing(final Shaped whole, final List<StandingRun> runs)
-    implements Shaped {
+final class Standing(
+  final Shaped whole,
+  final List<StandingRun> runs, {
+  final bool combined = false,
+}) implements Shaped {
   @override
   String get text => whole.text;
 
@@ -154,6 +157,9 @@ final class Standing(final Shaped whole, final List<StandingRun> runs)
         ..save()
         ..translate(x, middle)
         ..rotate(-math.pi / 2);
+      if (combined && run.shaped.width > run.wide) {
+        canvas.scale(run.wide / run.shaped.width, 1);
+      }
       final from = ui.Offset(-run.shaped.width / 2, run.rise);
       run.shaped.paint(canvas, from, thrown);
       canvas.restore();
@@ -165,6 +171,7 @@ final class Standing(final Shaped whole, final List<StandingRun> runs)
 
   @override
   double between(int from, int to) {
+    if (combined) return runs.single.wide * (to - from) / text.length;
     var (wide, first, last) = (0.0, 0, runs.length);
     while (first < last) {
       final middle = (first + last) >> 1;
