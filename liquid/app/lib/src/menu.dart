@@ -204,12 +204,14 @@ class _MenuState() extends State<Menu> with Owns {
   void didUpdateWidget(Menu old) {
     super.didUpdateWidget(old);
     _shown = _laidOut();
-    if (widget.resetOn != old.resetOn) {
+    final reset = widget.resetOn != old.resetOn;
+    if (reset) {
       _resetAt = SchedulerBinding.instance.currentFrameTimeStamp;
       if (_scroll.hasClients) _scroll.jumpTo(0);
     }
-    if (widget.highlight case final index? when index != old.highlight) {
-      if (index != _pointed) {
+    if (widget.highlight case final index?
+        when reset || index != old.highlight) {
+      if (reset || index != _pointed) {
         _reveal(index, down: index > (old.highlight ?? -1));
       }
     }

@@ -49,17 +49,19 @@ extension _TableBlockData on _TableBlockState {
 
   void _setQuery(BridgeMutation change) => unawaited(_write(change));
 
-  Future<void> _writeField(BridgeMutation change) =>
+  Future<bool> _writeField(BridgeMutation change) =>
       _table.write(change).then((_) {
         if (mounted) unawaited(_read());
-      }, onError: (Object _) {});
+        return true;
+      }, onError: (Object _) => false);
 
   Future<void> _setSeveral(BridgeField field, bool several) async {
     if (several == field.several) return;
     if (several) {
-      return _writeField(
+      await _writeField(
         _table.change(.setFieldSeveral, field: field.id, on: true),
       );
+      return;
     }
     _fieldMenus.close();
     while (true) {

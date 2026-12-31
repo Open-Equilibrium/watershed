@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart' show Menu;
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'core_kit.dart';
@@ -50,6 +51,77 @@ void _search() {
   Future<void> enter(WidgetTester tester) async {
     await key(tester, .enter);
   }
+
+  testWidgets('late Page results keep the chosen thread', (tester) async {
+    final host = FakeAgentHost()
+      ..threadList = [
+        threadOf('one', title: 'Plans one'),
+        threadOf('two', title: 'Plans two'),
+      ];
+    final state = SessionState(host);
+    await state.loadStart();
+    await kit.show(tester, const [TextPart('Plans here')], session: state);
+    kit.core.deferReads(.search);
+    await open(tester);
+    await tester.enterText(inside(bar(), find.byType(TextField)), 'plans');
+    await tester.pump(const Duration(milliseconds: 300));
+    await keyAndPump(tester, .arrowDown);
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expectOne(inBar('Plans here'));
+    await enter(tester);
+    expect(host.calls, contains('open two'));
+  });
+
+  testWidgets('losing a choice gives time to see its replacement', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    final names = ValueNotifier(['One', 'Two']);
+    addTearDown(names.dispose);
+    final opened = <String>[];
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: ValueListenableBuilder(
+          valueListenable: names,
+          builder: (_, listed, _) => CommandCenter(
+            state: kit.workspace,
+            onClose: () {},
+            onNewPage: () {},
+            onSettings: () {},
+            onAutomations: () {},
+            actions: () => [
+              for (final name in listed)
+                CommandItem(
+                  group: 'Actions',
+                  label: name,
+                  icon: Icons.search,
+                  run: () async => opened.add(name),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await type(tester, '>');
+    await key(tester, .arrowDown);
+    names.value = ['One', 'Three'];
+    await tester.pump();
+    await enter(tester);
+    expect(opened, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    await enter(tester);
+    expect(opened, ['One']);
+  });
+
+  testWidgets('failed search surfaces the refusal', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await open(tester);
+    kit.core.refuseNextQuery = .search;
+    await type(tester, 'missingword');
+    expectOne(inside(bar(), find.textContaining('refused')));
+  });
 
   testWidgets('a plain search finds commands by name', (tester) async {
     await kit.show(tester, const [TextPart('Plan')]);

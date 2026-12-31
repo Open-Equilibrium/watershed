@@ -581,15 +581,13 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     format: (field, format) => unawaited(
       _writeField(_table.change(.setFieldFormat, field: field, format: format)),
     ),
-    option: (field, option, name, color) => unawaited(
-      _writeField(
-        _table.change(
-          .setOption,
-          field: field,
-          option: option,
-          text: name,
-          color: color,
-        ),
+    option: (field, option, name, color) => _writeField(
+      _table.change(
+        .setOption,
+        field: field,
+        option: option,
+        text: name,
+        color: color,
       ),
     ),
     prefix: (field, prefix) =>
