@@ -139,6 +139,33 @@ int main(int argc, char** argv) {
   web.flutter = GTK_WIDGET(layout);
   gtk_widget_set_can_focus(web.flutter, TRUE);
   std::string test = argv[2];
+  if (test == "fractions") {
+    g_autofree char* page = nullptr;
+    g_assert(g_file_get_contents("../assets/previews/app_page.js", &page, nullptr, nullptr));
+    std::string source = std::string(page) + R"js(
+      const CONTROLS = '';
+      function dressControls() {}
+      const app = appPage({height: 300, around: {theme: {}}}, () => {});
+      const number = value => ({type: 'mn', children: [value]});
+      app.take({tree: {type: 'div', css: {version: 1}, children: [
+        {type: 'math', children: [{type: 'mfrac', children: [number('3'), number('8')]}]}
+      ]}});
+      document.title = 'ready';
+    )js";
+    web.open_app(-1, source, [](const char* error) { g_assert_null(error); });
+    auto view = web.pages.at(-1);
+    gtk_widget_set_size_request(GTK_WIDGET(view), 480, 300);
+    gtk_widget_show(GTK_WIDGET(view));
+    WAIT(!g_strcmp0(webkit_web_view_get_title(view), "ready"));
+    g_assert(script(view, R"js(
+      (() => {
+        const [top, bottom] = document.querySelectorAll('mfrac > mn');
+        return !!bottom && top.textContent === '3' && bottom.textContent === '8' &&
+          top.getBoundingClientRect().bottom <= bottom.getBoundingClientRect().top;
+      })()
+    )js") == "true");
+    return 0;
+  }
   if (test == "controls") {
     g_autofree char* controls = nullptr;
     g_assert(g_file_get_contents("../assets/previews/app_controls_linux.js", &controls, nullptr, nullptr));
