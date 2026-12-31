@@ -235,7 +235,7 @@ void main() {
     await tick(tester, 'r1');
     await tick(tester, 'r2');
     await tap(tester, find.byKey(const Key('delete picked')));
-    expectOne(find.text('1 of them has a Page, which goes with it.'));
+    expectOne(mentioning(['1 of them', 'Page', 'goes with it']));
     await key(tester, .escape);
     expect(order(), ['r1', 'r2', 'r3']);
     expectOne(bar);

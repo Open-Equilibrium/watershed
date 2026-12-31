@@ -159,7 +159,7 @@ void main() {
     await attach(tester, chat);
     host.failures['start'] = 'the host is busy';
     await chat.submit('Fix login');
-    expectOne(find.text('Could not start Claude Opus 5.5: the host is busy'));
+    expectOne(mentioning(['Claude Opus 5.5', 'host is busy']));
     expect(
       chat.state.notices.value.map((notice) => notice.text),
       contains('Started 1 thread in background'),

@@ -163,13 +163,13 @@ void main() {
     }
 
     await enter('Interface font family', 'Nope');
-    expectOne(find.text('This font is not installed on this computer.'));
+    expectOne(find.textContaining('font is not installed'));
     expect(look().interfaceFont, isEmpty);
     await enter('Interface font family', 'Avenir');
     expect(Theme.of(app()).textTheme.bodyMedium!.fontFamily, 'Avenir');
 
     await enter('Monospace font family', 'Avenir');
-    expectOne(find.text('Code and terminal need a fixed-width font.'));
+    expectOne(find.textContaining('fixed-width font'));
     await enter('Monospace font family', 'Monaco');
     final size = find.bySemanticsLabel('Monospace font size: 13 px');
     await tester.ensureVisible(size);

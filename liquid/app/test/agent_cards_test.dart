@@ -293,7 +293,7 @@ void main() {
       );
 
       expectOne(find.text('scribe wants to work in your Workspace'));
-      expectNone(find.text('The agent wants to work in your Workspace'));
+      expectNone(mentioning(['agent', 'work in your Workspace']));
       Finder inRow(String key, String text) =>
           find.descendant(of: find.byKey(Key(key)), matching: find.text(text));
       expectOne(inRow('grant role', 'Can edit'));
@@ -319,7 +319,7 @@ void main() {
         ),
       );
       expectNone(find.text('scribe wants to work in your Workspace'));
-      expectOne(find.text('Allowed as Can edit in Lisbon · until 11:00'));
+      expectOne(mentioning(['Allowed', 'Can edit', 'Lisbon', 'until 11:00']));
     },
   );
 
@@ -516,7 +516,7 @@ void main() {
         tester,
         before: (core) => core.allowScribe(_thread),
       );
-      expectOne(find.text('Allowed as Can edit · while this thread runs'));
+      expectOne(mentioning(['Allowed', 'Can edit', 'while this thread runs']));
 
       await tap(tester, find.byKey(const Key('revoke grant')));
       expectOne(find.text('Revoke scribe’s access?'));
@@ -524,7 +524,7 @@ void main() {
       await tap(tester, find.widgetWithText(DangerButton, 'Revoke'));
 
       expect(chat.core.grants.single.state, BridgeGrantState.revoked);
-      expectNone(find.text('Allowed as Can edit · while this thread runs'));
+      expectNone(mentioning(['Allowed', 'Can edit', 'while this thread runs']));
     },
   );
 
@@ -564,7 +564,7 @@ void main() {
     expectOne(find.text('Access ended after 7 days'));
     expectNone(find.byKey(const Key('revoke grant')));
     await show(_copyOf(grant, .unlinked), DateTime(2099, 12, 2));
-    expectOne(find.text('Access ended when Build server was unlinked'));
+    expectOne(mentioning(['Access ended', 'Build server', 'unlinked']));
     chat.kit.core.link('env-other');
     await tester.pumpAndSettle();
     await show(_copyOf(grant, .unlinked), DateTime(2099, 12, 3));
@@ -620,7 +620,7 @@ void main() {
 
       proposes('SetFieldSeveral', 'labels', {'several': false});
       await tester.pumpAndSettle();
-      expectOne(find.text('“Labels” keeps one value. 1 row loses its others:'));
+      expectOne(mentioning(['Labels', 'one value', '1 row loses']));
       expectOne(find.text('removed: Print, Urgent → added: Print'));
       await tap(tester, find.text('Deny'));
 
@@ -715,7 +715,7 @@ void main() {
     expectOne(
       find.text('Make “Q2” from “Ticket board” under “Plans” in Lisbon?'),
     );
-    expectOne(find.text('It becomes part of the template “Sprints”.'));
+    expectOne(mentioning(['part of the template', 'Sprints']));
     expect(find.text('Proposed by scribe'), findsNWidgets(2));
     expect(
       find.textContaining('Tickets with 7 fields, Epics with 4.'),

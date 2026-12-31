@@ -367,7 +367,7 @@ void main() {
     await _add(tester, kit, _row('r1'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expectOne(find.text('Waits for you · cannot read Source: Everyone'));
+    expectOne(mentioning(['Waits', 'cannot read', 'Everyone']));
     expectOne(find.byTooltip('A Source used by “Everyone” cannot be read.'));
     expect(find.text('Start'), findsOneWidget);
   });

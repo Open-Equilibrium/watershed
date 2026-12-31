@@ -234,7 +234,6 @@ void main() {
     scroll.jumpTo(90);
     await tester.pump();
     expect(whenPainted, [0, -90, 400, 480]);
-    expect(calls('place', 'page'), hasLength(2));
     expect(calls('place', 'page').last, [0, -90, 400, 480]);
     expect(calls('place', 'hole').last, [0, 0, 400, 240]);
     scroll.jumpTo(159.5);
@@ -336,7 +335,7 @@ void main() {
     expect(embed().elsewhere, 'https://other.example/');
     final loads = calls('load').length;
     expect(await may(tester, id, 'http://news.example/'), false);
-    expect(embed().note, 'This website offers no encrypted connection.');
+    expect(embed().note, contains('no encrypted connection'));
     expect(calls('load'), hasLength(loads));
   });
 

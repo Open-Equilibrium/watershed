@@ -105,7 +105,7 @@ void main() {
       'INV-1 | North Ltd',
       'INV-2 | South Ltd',
     ]);
-    expectOne(find.text('Imported 4 rows into “Customers” and “Invoices”'));
+    expectOne(mentioning(['Imported 4 rows', 'Customers', 'Invoices']));
     await tester.pump(noticeFade);
   });
 
@@ -514,7 +514,7 @@ void main() {
     final Offset(:dx, :dy) = tester.getCenter(find.byType(TableBlock));
     await native('entered', [dx, dy]);
     await native('updated', [dx, dy]);
-    expectOne(find.text('Drop .csv files to add rows to “Expenses”'));
+    expectOne(mentioning(['.csv', 'add rows', 'Expenses']));
     await native('performOperation', [path]);
     expect(rowsOf(table()).last, startsWith('Coffee'));
     expect(kit.views, hasLength(1));

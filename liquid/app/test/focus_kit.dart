@@ -227,6 +227,10 @@ List<String> askedOfSystem() {
 Finder inside(Finder outer, Finder inner) =>
     find.descendant(of: outer, matching: inner);
 
+Finder mentioning(List<String> facts) => find.textContaining(
+  RegExp(facts.map(RegExp.escape).join('.*'), dotAll: true),
+);
+
 void expectOne(Finder finder) => expect(finder, findsOneWidget);
 
 void expectNone(Finder finder) => expect(finder, findsNothing);

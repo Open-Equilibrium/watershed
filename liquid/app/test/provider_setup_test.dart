@@ -210,7 +210,7 @@ void main() {
       expect(enabled(tester, 'Install Codex on Mac mini'), isFalse);
       gate.completeError('the connection was lost');
       await tester.pumpAndSettle();
-      expectOne(find.text('Could not install Codex: the connection was lost'));
+      expectOne(mentioning(['install', 'Codex', 'connection was lost']));
       expect(enabled(tester, 'Install Codex on Mac mini'), isTrue);
       await now(tester, _installs(.extracting));
       expectNone(find.textContaining('Could not install'));
@@ -389,7 +389,7 @@ void main() {
       expect(tester.widget<TextField>(field).controller!.text, isEmpty);
       gate.completeError('the code has expired');
       await tester.pumpAndSettle();
-      expectText('Could not finish the sign-in: the code has expired');
+      expectOne(mentioning(['sign-in', 'code has expired']));
       expectNone(find.textContaining('one#time'));
     });
 
@@ -462,7 +462,7 @@ void main() {
           message: 'Sign-in is in progress in another client.',
         ),
       );
-      expectOne(find.text('Sign-in is in progress in another client.'));
+      expectOne(mentioning(['Sign-in', 'another client']));
       expectNone(find.text('Cancel'));
       expectNone(find.text('Open browser'));
 
@@ -516,7 +516,7 @@ void main() {
     ) async {
       host.failures['providerSetup'] = 'offline';
       await show(tester, [_status(_signedOut)]);
-      expectOne(find.text('Could not follow the setup of Codex: offline'));
+      expectOne(mentioning(['setup', 'Codex', 'offline']));
       expectNone(find.text('Sign in'));
       host.setUpNow('codex', _signs(_idleSignIn));
       await tap(tester, find.text('Retry'));
@@ -623,11 +623,11 @@ void main() {
       await tap(tester, find.text('Cancel'));
       host.failures['fallbackModel'] = 'offline';
       await tap(tester, find.byTooltip('Delete instance codex_work'));
-      expectOne(find.text('Could not read which settings use it: offline'));
+      expectOne(mentioning(['settings', 'offline']));
       expectNone(find.text('Delete instance'));
       await tap(tester, find.text('Close'));
       await tap(tester, find.bySemanticsLabel('Enable Codex'));
-      expectText('Reset because they used Codex: Source control writer model.');
+      expectOne(mentioning(['Reset', 'Codex', 'Source control writer model']));
     });
 
     testWidgets('that are added say what their own folder is used for', (

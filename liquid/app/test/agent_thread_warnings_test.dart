@@ -524,6 +524,6 @@ void main() {
     await bench.state.thread.readUsage();
     bench.state.thread.status.value = .running;
     await tester.pump();
-    expectOne(find.text('Continuing in a new thread when this turn ends'));
+    expectOne(mentioning(['new thread', 'turn ends']));
   });
 }

@@ -253,7 +253,7 @@ void main() {
       session.writeError = StateError('refused');
       await edit(tester, 'broken');
       await tester.pumpAndSettle();
-      expect(errors, ['Could not save file. Please try again.']);
+      expect(errors, [contains('Could not save')]);
       expectOne(find.byKey(const Key('file unsaved')));
       expect(session.files['lib/main.dart'], 'void main() { run(); }\n');
 

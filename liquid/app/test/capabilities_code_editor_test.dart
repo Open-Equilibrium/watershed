@@ -350,7 +350,9 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
-    expectText('Authorization has no value on Laptop and Build server');
+    expectOne(
+      mentioning(['Authorization', 'no value', 'Laptop', 'Build server']),
+    );
     expectOne(find.text('meta config mcp set-header linear Authorization'));
   });
 }

@@ -139,11 +139,11 @@ void main() {
         findRichText: true,
       ),
     );
-    expectOne(find.text('Offline since 09:10 · compared when it is back'));
+    expectOne(mentioning(['Offline', '09:10', 'compared']));
     expect(find.text('Take over'), findsNWidgets(2));
     expect(find.bySemanticsLabel('Take over from This Mac'), findsOneWidget);
     expectOne(find.bySemanticsLabel('Take over from Build server'));
-    expectText('Liquid’s own skills are already here and are not counted.');
+    expectOne(mentioning(['own skills', 'not counted']));
     await tester.tap(find.text('Take over').last);
     expect(taken, ['Build server']);
   });

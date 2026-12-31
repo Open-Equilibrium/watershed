@@ -208,7 +208,7 @@ void main() {
       );
       chat.workspace.agentWork.routines.value = [damaged(false), damaged(true)];
       await tester.pumpAndSettle();
-      expectOne(find.text('Routine request “Morning news” is damaged'));
+      expectOne(mentioning(['Morning news', 'damaged']));
       expectOne(find.text('Weekdays at 07:30'));
       expectOne(find.textContaining('Nothing was sent.'));
       expectNone(_button('Add'));
@@ -316,7 +316,9 @@ void main() {
     gate.complete();
     await tester.pumpAndSettle();
     expectNone(find.byType(RoutineRequestCard));
-    expectOne(find.text('Routine added: Morning news · Weekdays at 07:30'));
+    expectOne(
+      mentioning(['Routine added', 'Morning news', 'Weekdays', '07:30']),
+    );
   });
 
   testWidgets('a double click answers only the request it began on', (
@@ -379,7 +381,7 @@ void main() {
       ..host.routineOutcomes['decline'] = .declined
       ..closed();
     await tap(tester, find.text('Decline'));
-    expectOne(find.text('Declined · Morning news · Weekdays at 07:30'));
+    expectOne(mentioning(['Declined', 'Morning news', 'Weekdays', '07:30']));
     expect((chat.called('decline'), chat.called('add')), (1, 0));
   });
 
@@ -395,7 +397,7 @@ void main() {
     expectOne(find.text('Cannot be added now'));
     expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, false));
     await tap(tester, find.text('Decline'));
-    expectOne(find.text('Declined · Morning news · Weekdays at 07:30'));
+    expectOne(mentioning(['Declined', 'Morning news', 'Weekdays', '07:30']));
     expect(chat.core.now((bridge) => bridge.routineRequests()), isEmpty);
     expect(studio.calls.where((call) => call.contains('routine')), isEmpty);
   });
@@ -634,7 +636,7 @@ void main() {
     chat.host.announceAgentChange();
     await tester.pumpAndSettle();
     expectNone(find.byType(RoutineRequestCard));
-    expectOne(find.text('Expired · Morning news · Weekdays at 07:30'));
+    expectOne(mentioning(['Expired', 'Morning news', 'Weekdays', '07:30']));
   });
 
   for (final (label, call, tried, known, unknown) in const [

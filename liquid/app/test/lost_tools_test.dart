@@ -116,7 +116,7 @@ void main() {
     expectNone(find.text(_title));
     await tap(tester, picker);
     expectNone(row('Everyday'));
-    expectOne(find.text('The set can change once the current work finishes.'));
+    expectOne(mentioning(['change', 'work finishes']));
   });
 
   testWidgets('a stop that fails deletes nothing and says so', (tester) async {

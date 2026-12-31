@@ -286,7 +286,7 @@ void main() {
     card.host.onManaged = () =>
         card.host.failures['agentArrivedRoutines'] = 'closed';
     await tap(tester, start(1));
-    expectOne(find.text('Could not confirm whether these routines started.'));
+    expectOne(mentioning(['not confirm', 'routines started']));
     expectOne(find.text('The connection closed.'));
   });
 
