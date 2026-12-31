@@ -24,7 +24,9 @@ int main() {
     auto tie = spelling.check("Straßenbahn tomorrow adres", "");
     assert(tie.size() == 1 && tie[0].start == 21 && tie[0].language == "de_DE");
     spelling.learn("Liquidprobe", "de_DE");
-    spelling.learn("Liquidprobe", "nl_NL");
+    auto dutch = std::find_if(languages.begin(), languages.end(),
+                              [](const std::string& tag) { return tag.substr(0, tag.find('_')) == "nl"; });
+    spelling.learn("Liquidprobe", *dutch);
     auto four = "Liquidprobe Liquidprobe Liquidprobe adres";
     assert(spelling.check(four, "").empty());
     auto fifth = spelling.check(std::string(four) + " Liquidprobe", "");
