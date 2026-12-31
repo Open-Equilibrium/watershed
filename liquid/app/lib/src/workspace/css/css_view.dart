@@ -85,7 +85,43 @@ class const CssOpening(
 
 class CssViewState()
     extends State<CssOpening>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        AutomaticKeepAliveClientMixin,
+        WidgetsBindingObserver {
+  var _seen = false;
+
+  @override
+  bool get wantKeepAlive => widget.app.recent?.contains(_release) ?? false;
+
+  @override
+  void didHaveMemoryPressure() => _release();
+
+  void _release() {
+    if (widget.app.recent?.remove(_release) ?? false) updateKeepAlive();
+  }
+
+  void _remember() {
+    final recent = widget.app.recent;
+    if (recent == null || !widget.opening.current) return;
+    final visible = _shown && _visible;
+    if (visible == _seen) return;
+    _seen = visible;
+    if (!visible) {
+      var pixels = _assets.pixels + _draws.hiddenPixels;
+      for (final box in scene.canvases) {
+        pixels += box.bitmap?.pixels ?? 0;
+      }
+      if (pixels > 4 * 1024 * 1024) _release();
+      return;
+    }
+    recent
+      ..remove(_release)
+      ..add(_release);
+    if (recent.length > 2) recent.first();
+    updateKeepAlive();
+  }
+
   late final _assets = CssAssets(widget.app, _loaded);
   late final scene = Scene(
     AppInk(
@@ -177,6 +213,7 @@ class CssViewState()
   @override
   void initState() {
     super.initState();
+    if (widget.app.recent != null) WidgetsBinding.instance.addObserver(this);
     scene.full = widget.full;
     widget.app
       ..onFrame = _frame
@@ -242,6 +279,8 @@ class CssViewState()
 
   @override
   void dispose() {
+    widget.app.recent?.remove(_release);
+    WidgetsBinding.instance.removeObserver(this);
     WidgetsBinding.instance.removeSemanticsEnabledListener(_speech);
     widget.app.removeListener(_told);
     if (widget.app.onFrame == _frame) widget.app.onFrame = null;
@@ -353,6 +392,7 @@ class CssViewState()
     WidgetsBinding.instance.addPostFrameCallback(_follow);
     if (_asked > 0 && _visibleHeight() != _height) _restyle();
     if (_placed() != _place) _look();
+    _remember();
     _run();
   }
 
@@ -366,6 +406,7 @@ class CssViewState()
       box.getTransformTo(viewport),
       Offset.zero & box.size,
     );
+    if (!rect.isFinite) return (view: Rect.zero, seen: false);
     final window = Offset.zero & viewport.size;
     return (view: window.shift(-rect.topLeft), seen: rect.overlaps(window));
   }
@@ -583,36 +624,39 @@ class CssViewState()
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      _sized(constraints.maxWidth);
-      if (scene.root == null) return const SizedBox(height: 40);
-      var parts = const <Widget>[];
-      if (!_guarded(() => parts = _parts.build())) return const SizedBox();
-      return DefaultTextStyle(
-        style: const TextStyle(),
-        child: Zoomed(
-          by: 1 / scene.scale,
-          child: FocusTraversalGroup(
-            policy: OrderedTraversalPolicy(),
-            child: Focus(
-              focusNode: input.selection.focus,
-              includeSemantics: false,
-              skipTraversal: true,
-              onKeyEvent: input.selection.key,
-              onFocusChange: (on) {
-                if (!on) input.selection.clear();
-              },
-              child: SceneView(
-                scene: scene,
-                input: input,
-                guard: _guarded,
-                children: parts,
-              ),
+  Widget build(BuildContext context) {
+    super.build(context);
+    return LayoutBuilder(builder: _build);
+  }
+
+  Widget _build(BuildContext context, BoxConstraints constraints) {
+    _sized(constraints.maxWidth);
+    if (scene.root == null) return const SizedBox(height: 40);
+    var parts = const <Widget>[];
+    if (!_guarded(() => parts = _parts.build())) return const SizedBox();
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: Zoomed(
+        by: 1 / scene.scale,
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Focus(
+            focusNode: input.selection.focus,
+            includeSemantics: false,
+            skipTraversal: true,
+            onKeyEvent: input.selection.key,
+            onFocusChange: (on) {
+              if (!on) input.selection.clear();
+            },
+            child: SceneView(
+              scene: scene,
+              input: input,
+              guard: _guarded,
+              children: parts,
             ),
           ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
