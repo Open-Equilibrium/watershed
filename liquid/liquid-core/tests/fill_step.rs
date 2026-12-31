@@ -152,6 +152,20 @@ impl Desk {
         }
     }
 
+    fn with_unreadable_run(mut self) -> Self {
+        let mut store = self.w.into_store();
+        let (id, _) = store.kept_under(KeptKind::Run, "").unwrap().remove(0);
+        let unreadable = Write::Keep {
+            kind: KeptKind::Run,
+            id,
+            value: Some("{}".into()),
+        };
+        store.migrate(&[unreadable]).unwrap();
+        self.w = Workspace::open(store).unwrap();
+        self.w.set_computer(MAC);
+        self
+    }
+
     fn stored(&mut self, write: Write) {
         let mut store = std::mem::replace(&mut self.w, workspace()).into_store();
         store.migrate(&[write]).unwrap();
@@ -1381,16 +1395,7 @@ fn a_waiting_row_that_cannot_be_read_is_shown_and_kept_until_the_person_decides(
     for (again, declined) in [(true, false), (true, true), (false, true)] {
         let mut d = Desk::filling(|_| Vec::new());
         d.add("Slow list");
-        let mut store = d.w.into_store();
-        let (id, _) = store.kept_under(KeptKind::Run, "").unwrap().remove(0);
-        let unreadable = Write::Keep {
-            kind: KeptKind::Run,
-            id,
-            value: Some("{}".into()),
-        };
-        store.migrate(&[unreadable]).unwrap();
-        d.w = Workspace::open(store).unwrap();
-        d.w.set_computer(MAC);
+        let mut d = d.with_unreadable_run();
         let automation = d.automation.clone().unwrap();
         assert_eq!(d.w.next_work(true).unwrap(), Work::Idle);
         assert_eq!(d.w.rows_to_fill(&automation).unwrap(), 1);
@@ -1419,6 +1424,28 @@ fn a_waiting_row_that_cannot_be_read_is_shown_and_kept_until_the_person_decides(
         }
         assert!(d.w.asks().unwrap().is_empty());
     }
+}
+
+#[test]
+fn retrying_an_unreadable_fill_respects_a_broken_condition() {
+    let mut d = Desk::new();
+    let added = apply(&mut d.w, new_field(&d.table, "Extra", Kind::Text)).unwrap();
+    let extra = id_of!(Field, added.created.unwrap());
+    let mut setup = d.setup(vec![d.fill(&[&d.priority]).into()]);
+    setup.conditions.push(filter(&extra, Match::Empty));
+    let automation = automate(&mut d.w, Box::new(setup));
+    apply(&mut d.w, switch_on(&automation)).unwrap();
+    d.add("Slow list");
+    let mut d = d.with_unreadable_run();
+    d.w.revert(&owner(), &[added.action]).unwrap();
+    let refused = d.w.fill_empty_rows(&owner(), &automation).unwrap_err();
+    assert_eq!(
+        refusal(&refused),
+        "its condition uses a field that was deleted"
+    );
+    d.confirm();
+    assert!(d.w.asks().unwrap().is_empty());
+    assert_eq!((d.mark(), d.choice()), (None, Empty));
 }
 
 #[test]
