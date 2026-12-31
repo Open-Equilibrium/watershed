@@ -586,11 +586,20 @@ class CssViewState()
           by: 1 / scene.scale,
           child: FocusTraversalGroup(
             policy: OrderedTraversalPolicy(),
-            child: SceneView(
-              scene: scene,
-              input: input,
-              guard: _guarded,
-              children: parts,
+            child: Focus(
+              focusNode: input.selection.focus,
+              includeSemantics: false,
+              skipTraversal: true,
+              onKeyEvent: input.selection.key,
+              onFocusChange: (on) {
+                if (!on) input.selection.clear();
+              },
+              child: SceneView(
+                scene: scene,
+                input: input,
+                guard: _guarded,
+                children: parts,
+              ),
             ),
           ),
         ),

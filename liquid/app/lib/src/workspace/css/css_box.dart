@@ -116,6 +116,7 @@ final class Box(
   int sensitive = 0;
   int touch = 0;
   bool picked = false;
+  Map<int, TextRange>? selection;
   Size? pulled;
   CrossedRoom? room;
   Window? window;
