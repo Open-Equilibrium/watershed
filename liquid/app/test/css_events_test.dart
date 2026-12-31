@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
 import 'package:liquid/src/workspace/css/css_value.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
@@ -268,6 +269,64 @@ void main() {
     kit.tell({'timers': <Object?>[]});
     await tester.pump(const Duration(seconds: 1));
     expect(fired(), hasLength(before));
+  });
+
+  testWidgets('the two last Apps survive recycling and sleep while away', (
+    tester,
+  ) async {
+    final recent = <VoidCallback>{};
+    final kits = List.generate(3, (_) => CssKit(tester, recent: recent));
+    final scroll = ScrollController();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: ListView.builder(
+          controller: scroll,
+          itemExtent: 1400,
+          itemCount: kits.length * 2,
+          itemBuilder: (_, i) => i.isOdd
+              ? const SizedBox()
+              : Align(
+                  alignment: .topLeft,
+                  child: CssView(app: kits[i ~/ 2].app),
+                ),
+        ),
+      ),
+    );
+    Future<void> visit(int i) async {
+      scroll.jumpTo(2800.0 * i);
+      await tester.pump();
+      await tester.pump();
+      if (kits[i].app.tree == null) {
+        kits[i].answer(
+          el('main', 0, 0),
+          const [
+            {..._block, 'height': 100},
+          ],
+          timers: [
+            [7, 100],
+          ],
+        );
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+
+    await visit(0);
+    final first = kits.first.state;
+    await visit(1);
+    final sent = kits.first.workspace.sent;
+    final before = sent.length;
+    await tester.pump(const Duration(seconds: 1));
+    expect(sent, hasLength(before));
+    await visit(0);
+    expect(kits.first.state, first);
+    expect(sent.length, greaterThan(before));
+    await visit(2);
+    expect(first.mounted, isTrue);
+    expect(find.byType(CssOpening, skipOffstage: false), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox());
+    expect(recent, isEmpty);
   });
 
   testWidgets('an App behind another area stands still until it is back', (
