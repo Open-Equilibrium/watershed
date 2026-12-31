@@ -90,19 +90,7 @@ final class LinuxSurface(final int id, final VoidCallback forget)
   Widget view() => LinuxWebView(id, key: ValueKey(id));
 
   @override
-  Future<ui.Image?> picture() async {
-    final frame = await _channel.invokeMapMethod<String, Object?>('appPicture', {'id': id});
-    if (frame == null) return null;
-    final done = Completer<ui.Image>();
-    ui.decodeImageFromPixels(
-      frame['bytes']! as Uint8List,
-      frame['width']! as int,
-      frame['height']! as int,
-      ui.PixelFormat.bgra8888,
-      done.complete,
-    );
-    return done.future;
-  }
+  Future<ui.Image?> picture() async => null;
 
   @override
   Future<void> focus({required bool on}) => call(on ? 'focus' : 'appBlur');
