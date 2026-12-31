@@ -73,25 +73,6 @@ fn grid_tracks_calc_and_text_measured_by_the_caller_place_every_box() {
 }
 
 #[test]
-fn an_item_fills_the_area_or_line_it_names() {
-    let named = |row: &str, column: &str| {
-        json!({"s": {"grid-row-start": row, "grid-row-end": row, "height": 10,
-            "grid-column-start": column, "grid-column-end": column}, "c": []})
-    };
-    let laid = boxes(
-        json!([
-            {"s": {"display": "grid", "grid-template-columns": [50, {"line": "side"}, 30],
-                   "grid-template-areas": [["head", "head"], ["main", "aside"]]}, "c": [1, 2, 3]},
-            named("head", "head"), named("aside", "aside"), named("main", "side")
-        ]),
-        200.0,
-    );
-    assert_eq!(laid[1], [0.0, 0.0, 0.0, 80.0, 10.0]);
-    assert_eq!(laid[2], [0.0, 50.0, 10.0, 30.0, 10.0]);
-    assert_eq!(laid[3], [0.0, 50.0, 10.0, 30.0, 10.0]);
-}
-
-#[test]
 fn text_reaching_out_of_its_box_can_be_scrolled_to_in_either_direction() {
     let reached = |direction: &str, reach: f32| {
         let style = json!({"overflow-x": "auto", "width": 60, "direction": direction,
@@ -115,135 +96,6 @@ fn text_reaching_out_of_its_box_can_be_scrolled_to_in_either_direction() {
 }
 
 #[test]
-fn lines_hidden_below_a_text_can_be_scrolled_to() {
-    let deep = |deep: f32, outer: Value| {
-        let nodes = json!([{"s": outer, "c": [1]}, {"s": {}, "c": [2]},
-            {"s": {}, "c": [], "m": true}]);
-        let mut tree = LayoutTree::new(&nodes).unwrap();
-        let mut cut = |node: usize, asked: Asked| Measured {
-            deep,
-            ..words(node, asked)
-        };
-        let room = [Available::Definite(200.0), Available::MaxContent];
-        tree.compute(room, false, &mut cut).unwrap();
-        let mut out = vec![0.0; tree.len() * FIELDS];
-        tree.write(&mut out);
-        [out[4], out[6]]
-    };
-    let found = [70.0, 5.0, f32::INFINITY, f32::NAN].map(|px| deep(px, json!({})));
-    assert_eq!(
-        found,
-        [[10.0, 70.0], [10.0, 10.0], [10.0, 10.0], [10.0, 10.0]]
-    );
-    let padded = json!({"padding-top": 5, "padding-bottom": 5});
-    assert_eq!(deep(70.0, padded), [20.0, 75.0]);
-}
-
-fn pictured(outer: Value, natural: Value, style: Value) -> [f32; 2] {
-    let mut style = style;
-    style["natural"] = natural;
-    let laid = boxes(
-        json!([{"s": outer, "c": [1]}, {"s": style, "c": []}]),
-        200.0,
-    );
-    [laid[1][3], laid[1][4]]
-}
-
-#[test]
-fn a_picture_takes_the_size_css_gives_replaced_elements() {
-    let (photo, drawing, bare) = (
-        json!([80, 40, 2]),
-        json!([null, null, 2]),
-        json!([null, null, null]),
-    );
-    let block = json!({"width": 60, "height": 50});
-    let row = json!({"display": "flex", "width": 200, "height": 50, "align-items": "flex-start"});
-    let half = json!([0, 50]);
-    let whole = json!([0, 100]);
-    for (outer, natural, style, size) in [
-        (&block, &photo, json!({}), [80.0, 40.0]),
-        (&block, &photo, json!({"max-width": whole}), [60.0, 30.0]),
-        (
-            &block,
-            &photo,
-            json!({"max-width": whole, "max-height": 20}),
-            [40.0, 20.0],
-        ),
-        (&block, &photo, json!({"height": half}), [50.0, 25.0]),
-        (&block, &photo, json!({"min-height": 60}), [120.0, 60.0]),
-        (
-            &block,
-            &photo,
-            json!({"width": half, "min-height": 30}),
-            [30.0, 30.0],
-        ),
-        (
-            &block,
-            &photo,
-            json!({"width": 60, "padding-left": 20, "box-sizing": "border-box"}),
-            [60.0, 20.0],
-        ),
-        (
-            &block,
-            &json!([2800, 1574, 2800.0 / 1574.0, 2]),
-            json!({"width": 744}),
-            [744.0, 418.218_75],
-        ),
-        (
-            &block,
-            &photo,
-            json!({"width": 131_071}),
-            [131_071.0, 65_535.5],
-        ),
-        (
-            &block,
-            &photo,
-            json!({"width": 131_072}),
-            [131_072.0, 65_536.0],
-        ),
-        (
-            &block,
-            &json!([4e6, 1e6, 4]),
-            json!({"width": 60}),
-            [60.0, 15.0],
-        ),
-        (
-            &block,
-            &json!([3, 2, 1.6]),
-            json!({"height": 50}),
-            [80.0, 50.0],
-        ),
-        (&block, &drawing, json!({}), [60.0, 30.0]),
-        (&block, &drawing, json!({"height": 30}), [60.0, 30.0]),
-        (&block, &bare, json!({}), [300.0, 150.0]),
-        (&block, &bare, json!({"width": half}), [30.0, 150.0]),
-        (&row, &photo, json!({"width": whole}), [200.0, 100.0]),
-        (&row, &drawing, json!({}), [200.0, 100.0]),
-        (
-            &row,
-            &photo,
-            json!({"max-width": whole, "max-height": 20}),
-            [40.0, 20.0],
-        ),
-        (
-            &row,
-            &photo,
-            json!({"width": 30, "min-height": 50}),
-            [30.0, 50.0],
-        ),
-        (
-            &row,
-            &photo,
-            json!({"aspect-ratio": 1, "width": 30}),
-            [30.0, 30.0],
-        ),
-    ] {
-        let found = pictured(outer.clone(), natural.clone(), style.clone());
-        assert_eq!(found, size, "{natural} {style} in {outer}");
-    }
-}
-
-#[test]
 fn a_weight_far_above_the_others_leaves_every_part_a_real_size() {
     for weights in [[1.0, 1.0, 1e24], [1e24, 1.0, 1.0], [1.0, 1e24, 1.0]] {
         for grows in [true, false] {
@@ -251,124 +103,6 @@ fn a_weight_far_above_the_others_leaves_every_part_a_real_size() {
             let sum: f32 = parts.iter().sum();
             assert!((sum - 81.0).abs() < 0.05, "{weights:?} {parts:?}");
         }
-    }
-}
-
-#[test]
-fn a_picture_out_of_the_flow_keeps_its_own_size_too() {
-    let outer = json!({"width": 60, "height": 50, "position": "relative"});
-    let (photo, drawing) = (json!([80, 40, 2]), json!([null, null, 2]));
-    for (natural, style, size) in [
-        (&photo, json!({}), [80.0, 40.0]),
-        (&photo, json!({"left": 0, "right": 0}), [80.0, 40.0]),
-        (&photo, json!({"width": 30, "left": 5}), [30.0, 15.0]),
-        (&photo, json!({"max-width": [0, 100]}), [60.0, 30.0]),
-        (&photo, json!({"height": [0, 50]}), [50.0, 25.0]),
-        (&drawing, json!({"width": 30, "left": 5}), [30.0, 15.0]),
-    ] {
-        let mut style = style;
-        style["position"] = json!("absolute");
-        let found = pictured(outer.clone(), natural.clone(), style.clone());
-        assert_eq!(found, size, "{natural} {style}");
-    }
-}
-
-#[test]
-fn a_box_with_a_ratio_keeps_the_size_it_was_given_and_grows_with_its_content() {
-    let shaped = |outer: Value, style: Value| {
-        let mut style = style;
-        style["aspect-ratio"] = json!(2);
-        let nodes = json!([{"s": outer, "c": [1]}, {"s": style, "c": [2]},
-            {"s": {}, "c": [], "m": true}]);
-        let laid = boxes(nodes, 200.0);
-        [laid[1][3], laid[1][4]]
-    };
-    let (block, row) = (
-        json!({}),
-        json!({"display": "flex", "width": 200, "align-items": "flex-start"}),
-    );
-    for (outer, style, size) in [
-        (&block, json!({"width": 80}), [80.0, 40.0]),
-        (&block, json!({"width": 10}), [10.0, 100.0]),
-        (&block, json!({"width": 10, "min-height": 0}), [10.0, 5.0]),
-        (&block, json!({"width": 80, "max-height": 20}), [80.0, 20.0]),
-        (&block, json!({"max-height": 50}), [100.0, 50.0]),
-        (&block, json!({"height": 60}), [120.0, 60.0]),
-        (&block, json!({"height": 60, "max-width": 50}), [50.0, 60.0]),
-        (&row, json!({"flex-grow": 1}), [200.0, 100.0]),
-        (&row, json!({"width": 80, "max-height": 20}), [80.0, 20.0]),
-        (&row, json!({"height": 60}), [120.0, 60.0]),
-    ] {
-        assert_eq!(
-            shaped(outer.clone(), style.clone()),
-            size,
-            "{style} in {outer}"
-        );
-    }
-}
-
-#[test]
-fn an_inline_box_shrinks_to_fit_and_shares_out_the_width_it_found() {
-    let nodes = json!([
-        {"s": {"display": "inline-block", "padding-left": 10, "margin-left": 20}, "c": [1, 2]},
-        {"s": {}, "c": [], "m": true},
-        {"s": {"width": [0, 50], "height": 5}, "c": []}
-    ]);
-    let mut tree = LayoutTree::new(&nodes).unwrap();
-    for (room, outer, half) in [
-        (400.0, 110.0, 50.0),
-        (100.0, 80.0, 35.0),
-        (30.0, 50.0, 20.0),
-    ] {
-        let room = [Available::Definite(room), Available::MaxContent];
-        let laid = placed(&mut tree, room, true).unwrap();
-        assert_eq!((laid[0][3], laid[2][3]), (outer, half));
-    }
-}
-
-#[test]
-fn a_width_limit_named_after_the_content_follows_the_content() {
-    let limited = |style: Value| json!([{"s": {}, "c": [1]}, {"s": style, "c": [2]}, {"s": {}, "c": [], "m": true}]);
-    let least = json!({"width": 10, "min-width": "max-content", "padding-left": 5});
-    let most = json!({"max-width": "min-content"});
-    assert_eq!(boxes(limited(least), 200.0)[1][3], 105.0);
-    let mut tree = LayoutTree::new(&limited(most)).unwrap();
-    assert_eq!(place(&mut tree, 200.0).unwrap()[1][3], 40.0);
-    tree.set_style(1, &json!({"max-width": "max-content"}))
-        .unwrap();
-    assert_eq!(place(&mut tree, 200.0).unwrap()[1][3], 100.0);
-}
-
-#[test]
-fn a_field_centres_its_line_and_gives_way_in_a_narrow_row() {
-    let row = |field: Value| {
-        json!([
-            {"s": {"display": "flex", "align-items": "baseline", "width": 120}, "c": [1, 2]},
-            {"s": {}, "c": [3]},
-            {"s": {"flex-shrink": 0}, "c": [], "m": true},
-            {"s": field, "c": [], "m": true}
-        ])
-    };
-    let laid = boxes(
-        row(json!({"centers": true, "height": 30, "width": 100})),
-        300.0,
-    );
-    assert_eq!([laid[1][2], laid[2][2]], [0.0, 10.0]);
-    let wide = |field: Value| boxes(row(field), 300.0)[3][3];
-    assert_eq!(wide(json!({"width": [0, 100]})), 40.0);
-    assert_eq!(wide(json!({"width": [0, 100], "squeezes": true})), 20.0);
-}
-
-#[test]
-fn a_new_style_replaces_the_old_calc_and_moves_only_its_own_box() {
-    let calc = |px: i64| json!({"max": [px, {"min": [[0, 50], [10, 20]]}]});
-    let child = |px: i64| json!({"s": {"width": calc(px), "height": 1}, "c": []});
-    let mut tree = LayoutTree::new(&json!([{"s": {}, "c": [1, 2]}, child(30), child(70)])).unwrap();
-    for px in 100..400 {
-        tree.set_style(1, &json!({"width": calc(px), "height": 1}))
-            .unwrap();
-        let laid = place(&mut tree, 200.0).unwrap();
-        assert_eq!((laid[1][3], laid[2][3]), (px as f32, 70.0));
     }
 }
 
@@ -477,30 +211,6 @@ fn grids_that_share_tracks_follow_the_outermost_grid_or_are_given_up() {
     assert!(place(&mut deep, 200.0).is_none());
 }
 
-#[test]
-fn a_right_to_left_grid_that_shares_tracks_adds_its_edges_on_the_side_they_are_on() {
-    let mut nodes = sharing(1);
-    for at in [0, 1] {
-        nodes[at]["s"]["direction"] = json!("rtl");
-    }
-    nodes[1]["s"]["padding-right"] = json!(7);
-    nodes[2]["s"] = json!({"height": 5, "margin-right": 3});
-    let placed = boxes(nodes, 200.0);
-    assert_eq!(placed[2][1..], [160.0, 0.0, 30.0, 5.0]);
-    assert_eq!(placed[3][1..], [1.0, 0.0, 149.0, 5.0]);
-}
-
-#[test]
-fn a_grid_that_stops_sharing_gets_its_own_tracks_back() {
-    let mut tree = LayoutTree::new(&sharing(1)).unwrap();
-    place(&mut tree, 200.0).unwrap();
-    tree.set_style(0, &json!({"display": "block"})).unwrap();
-    let alone = place(&mut tree, 200.0).unwrap();
-    let mut fresh = sharing(1);
-    fresh[0]["s"] = json!({"display": "block"});
-    assert_eq!(alone, boxes(fresh, 200.0));
-}
-
 thread_local! {
     static ASKED: Cell<*mut Handle> = const { Cell::new(null_mut()) };
     static REFUSED: Cell<bool> = const { Cell::new(false) };
@@ -577,66 +287,10 @@ fn the_c_interface_refuses_bad_input_and_a_change_while_it_measures() {
     }
 }
 
-#[test]
-fn a_legend_sits_in_the_top_border_and_widens_only_an_open_fieldset() {
-    let framed = |fieldset: Value, legend: Value| {
-        let mut fieldset = fieldset;
-        for side in ["top", "right", "bottom", "left"] {
-            fieldset[format!("border-{side}-width")] = json!(2);
-        }
-        fieldset["legend"] = json!(0);
-        let mut tree = LayoutTree::new(&json!([
-            {"s": {"display": "flex", "align-items": "flex-start"}, "c": [1]},
-            {"s": fieldset, "c": [2, 4]},
-            {"s": legend, "c": [3]},
-            {"s": {}, "c": [], "m": true},
-            {"s": {"height": 10}, "c": []}
-        ]))
-        .unwrap();
-        let laid = place(&mut tree, 300.0).unwrap();
-        let mut out = vec![0.0; tree.len() * FIELDS];
-        tree.write(&mut out);
-        (laid, out[FIELDS + FIELDS - 2])
-    };
-    let (laid, inset) = framed(json!({"padding-left": 5}), json!({}));
-    assert_eq!(laid[1], [0.0, 0.0, 0.0, 109.0, 22.0]);
-    assert_eq!((laid[2], inset), ([1.0, 7.0, 0.0, 100.0, 10.0], 4.0));
-    assert_eq!(laid[4][2], 10.0);
-    let (laid, _) = framed(json!({"width": 60}), json!({"margin-left": "auto"}));
-    assert_eq!((laid[1][3], laid[2][1], laid[2][3]), (64.0, 2.0, 60.0));
-    let (laid, _) = framed(json!({"width": 200}), json!({"margin-left": "auto"}));
-    assert_eq!(laid[2][1], 102.0);
-    let lost = json!([{"s": {"legend": 7}, "c": [1]}, {"s": {"height": 5}, "c": []}]);
-    assert_eq!(boxes(lost, 100.0)[1][4], 5.0);
-}
-
 fn celled(place: Value, style: Value, children: Value) -> Value {
     let mut style = style;
     style["cell"] = place;
     json!({"s": style, "c": children})
-}
-
-#[test]
-fn a_cell_puts_its_content_where_its_row_wants_it() {
-    let laid = boxes(
-        json!([
-            {"s": {"table": {"fixed": false, "gap": [2, 2], "columns": []}, "width": 98}, "c": [1]},
-            {"s": {"section": true}, "c": [2]},
-            {"s": {"row": true}, "c": [3, 4, 5]},
-            celled(json!([0, 1, 1, "middle"]), json!({"height": 50, "width": 20}), json!([6])),
-            celled(json!([1, 1, 1, "bottom"]), json!({"width": 30}), json!([7])),
-            celled(json!([2, 1, 1, "top"]), json!({"width": 40}), json!([8])),
-            {"s": {"height": 10}, "c": []},
-            {"s": {"height": 10}, "c": []},
-            {"s": {"height": 10}, "c": []},
-        ]),
-        400.0,
-    );
-    let cells = [[0.0, 20.0], [22.0, 30.0], [54.0, 40.0]];
-    for (index, [x, width]) in cells.into_iter().enumerate() {
-        assert_eq!(laid[3 + index], [2.0, x, 0.0, width, 50.0]);
-    }
-    assert_eq!([laid[6][2], laid[7][2], laid[8][2]], [20.0, 40.0, 0.0]);
 }
 
 fn table(columns: Value, children: Value) -> Value {

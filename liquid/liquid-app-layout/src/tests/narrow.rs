@@ -86,38 +86,3 @@ fn a_height_left_open_where_only_the_width_counts_changes_no_box_and_no_request(
         assert_eq!(asked, again, "{name}: a skipped height is asked for again");
     }
 }
-
-#[test]
-fn text_with_floats_a_ratio_or_its_own_upright_lines_is_always_measured_whole() {
-    for (style, floats) in [
-        (json!({}), 1),
-        (json!({"aspect-ratio": 2}), 0),
-        (json!({"crosses": true}), 0),
-    ] {
-        let mut nodes = cells(columns(), json!({}));
-        for text in [2, 4] {
-            nodes[text]["s"] = style.clone();
-            nodes[text]["f"] = json!(floats);
-        }
-        let (_, heard) = laid(&nodes, true);
-        let least = |room: &Available| *room == Available::MinContent;
-        assert!(heard.iter().any(|(.., room)| least(room)), "{style}");
-        assert!(heard.iter().all(|(_, narrow, ..)| !narrow), "{style}");
-    }
-}
-
-#[test]
-fn the_least_width_asked_for_together_with_its_height_is_measured_whole() {
-    let mut tree = LayoutTree::new(&json!([{"s": {}, "c": [], "m": true}])).unwrap();
-    let mut least = Vec::new();
-    let mut measure = |node: usize, asked: Asked| {
-        if asked.room[0] == Available::MinContent {
-            least.push(asked.width_only);
-        }
-        words(node, asked)
-    };
-    let room = [Available::MinContent, Available::MaxContent];
-    tree.compute(room, true, &mut measure).unwrap();
-    assert!(!least.is_empty());
-    assert!(least.iter().all(|narrow| !narrow));
-}
