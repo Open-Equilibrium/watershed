@@ -386,7 +386,7 @@ impl<S: Store> Workspace<S> {
             let mut planned = known.unwrap_or_else(|| Column::of(0, field, new));
             let options = planned.options.len();
             let mut fitted = Vec::with_capacity(count);
-            for (row, given) in column.read_as(planned.field.kind).iter().enumerate() {
+            for (row, given) in column.cells.iter().enumerate() {
                 if row >= count || reading.fates[row] == Fate::Stays {
                     continue;
                 }
@@ -590,7 +590,7 @@ impl<S: Store> Workspace<S> {
             let starts = changes.flat_map(|it| &it.rows).any(|row| match trigger {
                 Trigger::RowAdded(_) => row.added,
                 Trigger::FieldChanged(_, field) => row.cells.iter().any(|(it, _)| it == field),
-                Trigger::Clicked(..) => false,
+                Trigger::Clicked(..) | Trigger::TimeComes(..) | Trigger::DateComes(..) => false,
             });
             if starts {
                 found.push(automation.setup.name);

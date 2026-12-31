@@ -508,7 +508,11 @@ fn a_time_of_day_does_not_hide_which_way_a_day_reads() {
     );
     desk.import();
     let days = desk.texts(&table, "Due");
-    assert_eq!(days[3..], ["2026-04-13", "2026-04-03"]);
+    assert_eq!(
+        days[3..],
+        ["2026-04-13", "2026-04-03"]
+            .map(|day| format!("{day}T10:00[{}]", liquid_core::device_zone()))
+    );
     desk.aim(&table, "No.;Due\nINV-9;03/04/2026 10:00\n");
     let due = desk.check().sheets.remove(0).columns.remove(1);
     assert!(due.kind.unsure);
@@ -736,4 +740,41 @@ fn a_page_takes_the_imported_tables_as_blocks_in_their_order() {
     let titles: Vec<&str> = views.iter().map(|view| view.title.as_str()).collect();
     assert_eq!(titles, ["Invoices", "Customers"]);
     assert_eq!(desk.w.pages(&desk.area.clone()).unwrap().len(), 1);
+}
+
+#[test]
+#[cfg(feature = "test-clock")]
+fn an_import_starts_no_date_automation() {
+    let (mut desk, table) = invoices();
+    let due = desk.field(&table, "Due");
+    let steps = vec![Step::Notify {
+        message: "Due".into(),
+    }];
+    let setup = rule("Remind", Trigger::DateComes(table.clone(), due, 540), steps);
+    let automation = automate(&mut desk.w, setup);
+    apply(&mut desk.w, switch_on(&automation)).unwrap();
+    assert!(desk.w.run_due().unwrap().is_empty());
+    let day = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(48);
+    let day = jiff::tz::TimeZone::UTC
+        .to_datetime(day)
+        .strftime("%Y-%m-%d")
+        .to_string();
+    let text = format!("No.;Due\nINV-8;{day}\nINV-9;{day}\n");
+    desk.aim(&table, &text);
+    desk.import();
+    let mut w = Workspace::open(desk.w.into_store()).unwrap();
+    assert!(w.due_after(5 * 1440).unwrap().is_empty());
+}
+
+#[test]
+fn imported_offsets_are_instants_in_the_device_zone() {
+    let text = "Name;At\nA;2026-04-20T10:30:00Z\nB;2026-04-20T12:30:00+02:00\n";
+    let mut d = desk(&[("Stripe.csv", text)]);
+    d.import();
+    let table = d.table("Stripe");
+    let day = liquid_core::local_minute("2026-04-20T10:30[UTC]").unwrap();
+    assert_eq!(
+        d.texts(&table, "At"),
+        vec![format!("{day}[{}]", liquid_core::device_zone()); 2]
+    );
 }

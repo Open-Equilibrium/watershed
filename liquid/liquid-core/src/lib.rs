@@ -67,6 +67,8 @@ mod database_query;
 mod distinct;
 mod drawing;
 mod dry_run;
+mod due;
+mod editors;
 mod embed;
 mod fill;
 mod fill_queue;
@@ -220,6 +222,7 @@ mod workspace_template;
 mod workspace_view;
 mod workspace_write;
 mod zone;
+pub use zone::{device_zone, local_minute, stored_date, time_zones};
 
 pub use ai_mark::{AiMark, Chance, Choice, MarkState};
 pub use app::{
@@ -238,7 +241,7 @@ pub use assign::{
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{
     Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,
-    MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, Step, Trigger,
+    MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, Repeat, Step, Trigger,
 };
 pub use broken_reference::{Broken, Part, Problem};
 pub use calculation::{

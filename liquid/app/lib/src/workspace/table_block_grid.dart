@@ -333,7 +333,13 @@ extension _TableBlockGrid on _TableBlockState {
       0,
       fields.indexWhere((field) => field.kind != .id),
     );
-    final widths = [for (final field in fields) _width(field.kind), _addWidth];
+    final widths = [
+      for (final field in fields)
+        field.kind == .date && _rows.timed.contains(field.id)
+            ? 232.0
+            : _width(field.kind),
+      _addWidth,
+    ];
     widths[titleAt] = 0;
     final others = widths.fold(0.0, (sum, width) => sum + width);
     widths[titleAt] = math.max(_firstWidth, width - others);

@@ -1846,9 +1846,39 @@ class WorkspaceState(
     return (await read(asked)).app;
   }
 
+  Timer? _due;
+  bool _checkingDue = false;
+
+  Future<void> _checkDue() async {
+    if (_checkingDue || _disposed) return;
+    _checkingDue = true;
+    try {
+      final results = await workspace.runDue();
+      if (!_disposed) ran(results);
+    } on Object catch (error) {
+      if (!_disposed) readFailed(error);
+    } finally {
+      _checkingDue = false;
+    }
+  }
+
   Future<void> _readAutomations() async {
     final answer = await read(query(.automations));
-    if (!_disposed) automations.value = answer.automations;
+    if (_disposed) return;
+    automations.value = answer.automations;
+    final scheduled = answer.automations.any(
+      (a) => a.on_ && a.setup.trigger?.minute != null,
+    );
+    if (!scheduled) {
+      _due?.cancel();
+      _due = null;
+    } else if (_due == null) {
+      _due = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => unawaited(_checkDue()),
+      );
+      unawaited(_checkDue());
+    }
   }
 
   Future<void> rename(String page, String title) {
@@ -2132,6 +2162,7 @@ class WorkspaceState(
     pendingPlacementsDropped.dispose();
     tables.dispose();
     templates.dispose();
+    _due?.cancel();
     webEmbeds.dispose();
     automations.dispose();
     starts.dispose();

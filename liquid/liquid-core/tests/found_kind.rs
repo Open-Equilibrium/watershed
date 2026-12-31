@@ -68,7 +68,7 @@ fn a_column_gets_the_kind_that_every_filled_cell_fits() {
         (&["12. März 2026", "1. Mai 2026"], &de, "Date"),
         (&["12. März 2026"], &en, "Text"),
         (&["2026-04-20 00:00:00"], &en, "Date"),
-        (&["2026-04-20 10:30"], &en, "Text"),
+        (&["2026-04-20 10:30"], &en, "Date"),
         (&["2026-02-30"], &en, "Text"),
         (&["1-2"], &en, "Text"),
         (&["MARCH1"], &en, "Text"),

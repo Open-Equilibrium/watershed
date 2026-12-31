@@ -113,6 +113,7 @@ pub struct BridgeTableExport {
     pub fields: i64,
     pub pages: i64,
     pub files: i64,
+    pub other_zones: i64,
 }
 
 #[frb(opaque)]

@@ -877,6 +877,7 @@ impl<S: Store> Workspace<S> {
 
         let mut cells = Vec::new();
         let mut left = Vec::new();
+        let mut dates = Vec::new();
         let mut origin = self.origin_of(from, row)?;
         for (field, by_ai) in source.fields.iter().zip(&by_ai) {
             if leaves_nothing(field.kind) {
@@ -916,6 +917,17 @@ impl<S: Store> Workspace<S> {
                 && self.link_shows_outside(&shown, &field.id)?
             {
                 origin = Some(crate::Outside::shown());
+            }
+            if matches!(cell, Cell::Date(_))
+                && crate::due::direct(
+                    self.doc(&Document::Table(from.clone()))?,
+                    from,
+                    row,
+                    &field.id,
+                )
+                .is_some()
+            {
+                dates.push(to.id.clone());
             }
             let carried = carried((field, &cell, &text), (to, options));
             let mark = shown.marks.iter().find(|(known, _)| *known == field.id);
@@ -963,6 +975,10 @@ impl<S: Store> Workspace<S> {
         };
         let (doc, index) = self.table_index(to)?;
         let made = take_in(doc, index, to, known.as_ref(), &keeping, had_text && !apart)?;
+        let entry = database::any_row(doc, to, &made).ok_or(Error::NotFound)?;
+        for date in dates {
+            crate::due::carry(doc, &entry, &date, true)?;
+        }
         database::clear_open_marks(doc, index, to, &made)?;
         if let Some(origin) = origin {
             self.mark_origin((to, &made), &origin)?;

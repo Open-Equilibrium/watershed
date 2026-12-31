@@ -93,7 +93,7 @@ impl Series {
             return Self::numbers(&numbers);
         }
         let days = cells.iter().map(|cell| match cell {
-            Cell::Date(day) => Some(civil(day)),
+            Cell::Date(day) if day.len() == 10 => Some(civil(day)),
             _ => None,
         });
         days.collect::<Option<Vec<_>>>()

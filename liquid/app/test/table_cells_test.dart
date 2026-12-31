@@ -110,6 +110,33 @@ void main() {
       await key(tester, .enter);
     }
 
+    testWidgets('only an explicit confirmation rewrites the same date', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'r1');
+      await tester.tapAt(const Offset(1300, 850));
+      await tester.pumpAndSettle();
+      expect(written(), isEmpty);
+      await open(tester, 'r1');
+      await key(tester, .enter);
+      expect(written(), [('r1', '2026-11-01')]);
+    });
+
+    testWidgets('a typed time follows the day through a keyboard move', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'r1');
+      await type(tester, '2:30pm');
+      await key(tester, .arrowDown);
+      await key(tester, .enter);
+      expect(
+        kit.applied(.setCell).single.cell!.text,
+        startsWith('2026-11-02T14:30['),
+      );
+    });
+
     testWidgets('typing and esc write nothing; Clear empties', (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
       await open(tester, 'r1');

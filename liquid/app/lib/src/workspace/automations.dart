@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../format.dart';
 import '../menu.dart' show narrowWindow;
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
@@ -38,6 +39,10 @@ String whenText(
   BridgeDatabase? database,
 ) => switch (trigger) {
   null => 'Not set yet',
+  BridgeTrigger(kind: .dateComes, :final field) =>
+    '${fieldName(database, field)} comes',
+  BridgeTrigger(kind: .timeComes, :final minute, :final repeat) =>
+    '${repeat?.$1.name} at ${formatClock(DateTime(2000, 1, 1, 0, minute ?? 0))}',
   BridgeTrigger(kind: .rowAdded) => 'a row is added',
   BridgeTrigger(kind: .fieldChanged, :final field) =>
     '“${fieldName(database, field)}” changes',

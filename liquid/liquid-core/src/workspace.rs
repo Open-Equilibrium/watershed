@@ -84,6 +84,7 @@ pub struct Workspace<S: Store> {
     pub(crate) stands_in: Option<Zone>,
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
+    pub(crate) next_date: Option<(u64, String, i64)>,
     pub(crate) commented: Option<comment::Commented>,
     pub(crate) damaged: HashSet<Document>,
     pub(crate) importing: Option<crate::ImportProgress>,
@@ -322,6 +323,7 @@ impl<S: Store> Workspace<S> {
             stands_in: None,
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
+            next_date: None,
             commented: None,
             damaged: HashSet::new(),
         })

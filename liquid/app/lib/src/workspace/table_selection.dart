@@ -438,13 +438,15 @@ class CellSelection({
     ).then((option) => write(row, field, textValue(.select, option))).ignore();
   }
 
-  void pickDay(DateTime? day, {bool stay = true}) {
+  void pickDay(DateTime? day, {bool stay = true, bool confirm = true}) {
     if (target case (final row, final field, final cell)) {
-      final stored = day == null ? null : storedDays.format(day);
+      final stored = day == null
+          ? null
+          : dateInput(pickText.text, days, held: cell?.text, move: day);
       final kept = stored == null
           ? cell == null || cell.kind == .empty
           : cell?.kind == .date && cell?.text == stored;
-      if (!kept) {
+      if (!kept || confirm && stored != null) {
         _write(
           row,
           field,
@@ -456,19 +458,17 @@ class CellSelection({
   }
 
   String _shownDay(BridgeCell? cell) =>
-      switch (DateTime.tryParse(cell?.text ?? '')) {
-        final day? => shownDays(days).format(day),
-        null => '',
-      };
+      dateText(cell?.text ?? '', shownDays(days), editing: true);
 
-  bool enterDay({bool stay = true}) {
+  bool enterDay({bool stay = true, bool confirm = false}) {
     final typed = pickText.text;
     if (target case (_, _, final cell)
-        when typed.isNotEmpty && typed == _shownDay(cell)) {
+        when !confirm && typed.isNotEmpty && typed == _shownDay(cell)) {
       closePick(stay: stay);
       return true;
     }
-    final day = parseDay(typed, days);
+    final stored = dateInput(typed, days, held: target?.$3?.text);
+    final day = DateTime.tryParse(stored?.split('T').first ?? '');
     if (target case (final row, final field, _)
         when field.found && day == null && typed.trim().isNotEmpty) {
       _type(row, field, typed);
@@ -480,7 +480,7 @@ class CellSelection({
       _changed();
       return false;
     }
-    pickDay(day, stay: stay);
+    pickDay(day, stay: stay, confirm: confirm);
     return true;
   }
 
@@ -983,9 +983,11 @@ class _PickedCellState() extends State<PickedCell> {
       menu: (context) => date
           ? DatePicker(
               text: cells.pickText,
+              held: cells.target?.$3?.text,
+              allowTime: true,
               locale: cells.days,
               onDay: cells.pickDay,
-              onEnter: cells.enterDay,
+              onEnter: () => cells.enterDay(confirm: true),
               onClear: () => cells.pickDay(null),
               onClose: cells.closePick,
               onTab: cells.tabFromPick,

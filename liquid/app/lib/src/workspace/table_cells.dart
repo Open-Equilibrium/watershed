@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../app_locale.dart';
 import '../controls.dart';
+import '../format.dart';
 import '../rust/api/database.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
@@ -95,10 +96,7 @@ String cellPlainText(
 ) => switch (cell.kind) {
   .text => cell.text ?? '',
   .number => fieldNumberText(field.format, numbers, cell.number),
-  .date => switch (DateTime.tryParse(cell.text ?? '')) {
-    final day? => days.format(day),
-    null => cell.text ?? '',
-  },
+  .date => dateText(cell.text ?? '', days),
   .select =>
     field.options.where((option) => option.id == cell.text).firstOrNull?.name ??
         '',
@@ -130,6 +128,19 @@ String intlLocale(Locale locale, bool Function(String) exists) {
         languageCode,
       ].where(exists).firstOrNull ??
       'en_US';
+}
+
+Widget _dateCell(String value, DateFormat days) {
+  final child = cellText(dateText(value, days));
+  if (!value.contains('[')) return child;
+  final here = localMinute(value: value);
+  if (here == null || value.startsWith(here)) return child;
+  final at = DateTime.parse(here);
+  return Tooltip(
+    message:
+        '${days.format(at)} ${formatClock(at)} in ${zonePlace(deviceZone())}',
+    child: child,
+  );
 }
 
 Widget cellText(String text, {TextStyle? style}) => OneLine(text, style);
@@ -209,10 +220,7 @@ class const CellView({
       .options => OptionTags([
         for (final id in heldValues(cell)) ?options[id],
       ], wrap: wrap),
-      .date => cellText(switch (DateTime.tryParse(cell!.text ?? '')) {
-        final day? => days.format(day),
-        null => cell.text ?? '',
-      }),
+      .date => _dateCell(cell!.text ?? '', days),
       .checkbox => CellCheckbox(checked: cell!.checked),
       .agent => cellText(cell!.worker?.agent?.name ?? 'Thread'),
       .files => FileChips(cell!.files, uploading: uploading),

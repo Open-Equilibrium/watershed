@@ -19,7 +19,7 @@ pub(crate) struct CellWriter {
 
 pub(crate) struct RowCells<'a> {
     row: &'a RowId,
-    entry: ObjId,
+    pub(crate) entry: ObjId,
     cells: ObjId,
     keyed: HashSet<String>,
     several: HashSet<String>,

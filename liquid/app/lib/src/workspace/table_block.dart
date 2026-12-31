@@ -250,6 +250,7 @@ class _TableBlockState()
   late final _summary = Reread(_summarize);
   bool _summed = false;
   Timer? _announcing;
+  Timer? _dateFormula;
 
   ValueChanged<Offset>? _dragged;
   Offset? _dragAt;
@@ -525,6 +526,7 @@ class _TableBlockState()
     _rows.dispose();
     _sideways.dispose();
     _down.dispose();
+    _dateFormula?.cancel();
     _searchSettle?.cancel();
     _searchText.dispose();
     _searchFocus.dispose();

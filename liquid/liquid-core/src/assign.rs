@@ -116,7 +116,9 @@ impl AutomationSetup {
     }
 
     pub(crate) fn asks_first(&self) -> bool {
-        self.fills() || self.assigns().is_some()
+        self.fills()
+            || self.assigns().is_some()
+            || self.trigger.as_ref().is_some_and(crate::Trigger::scheduled)
     }
 }
 
@@ -163,7 +165,18 @@ impl Assign {
 
 pub(crate) fn fingerprint(automation: &Automation) -> Result<String, Error> {
     let setup = encode(&automation.setup)?;
-    Ok(digest(&format!("{}{setup}", automation.role)))
+    let switch = automation
+        .switched
+        .as_deref()
+        .filter(|_| {
+            automation
+                .setup
+                .trigger
+                .as_ref()
+                .is_some_and(crate::Trigger::scheduled)
+        })
+        .unwrap_or_default();
+    Ok(digest(&format!("{}{setup}{switch}", automation.role)))
 }
 
 pub(crate) fn digest(text: &str) -> String {
@@ -307,6 +320,20 @@ impl<S: Store> Workspace<S> {
             true => Some(fingerprint(&stored)?),
             false => None,
         };
+        let scheduled = stored
+            .setup
+            .trigger
+            .as_ref()
+            .is_some_and(crate::Trigger::scheduled);
+        if scheduled || self.store.kept(KeptKind::Clock, &id)?.is_some() {
+            let value =
+                (scheduled && on).then(|| crate::due::Clock::start(crate::clock::now_ms() / 1000));
+            self.pending.push(Write::Keep {
+                kind: KeptKind::Clock,
+                id: id.clone(),
+                value,
+            });
+        }
         if print.is_none() && self.store.kept(kind, &id)?.is_none() {
             return Ok(());
         }

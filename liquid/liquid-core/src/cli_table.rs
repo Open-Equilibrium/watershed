@@ -5,7 +5,7 @@ use liquid_channel::{Failure, MAX_CHANGE_BYTES, MAX_ROWS_PER_CHANGE, ROWS_DEFAUL
 use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
-use crate::database::{Database, Field, valid_date};
+use crate::database::{Database, Field};
 use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::mutation::Cells;
 use crate::role::Scope;
@@ -56,8 +56,7 @@ pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     let wrong = || wrong_value(field, text);
     Ok(match field.kind {
         FieldKind::Text => Cell::Text(text.to_owned()),
-        FieldKind::Date if valid_date(text) => Cell::Date(text.to_owned()),
-        FieldKind::Date => return Err(wrong()),
+        FieldKind::Date => Cell::Date(crate::stored_date(text).ok_or_else(wrong)?),
         FieldKind::Number => match text.parse::<f64>() {
             Ok(number) if number.is_finite() => Cell::Number(number),
             _ => return Err(wrong()),

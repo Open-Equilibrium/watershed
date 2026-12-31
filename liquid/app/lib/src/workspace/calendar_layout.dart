@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../format.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
@@ -147,7 +148,19 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       final days = <String, List<BridgeRow>>{};
       for (final row in dated.rows) {
         final day = data.valueIn(row, date)?.text;
-        if (day != null) (days[day] ??= []).add(row);
+        if (day != null) (days[day.split('T').first] ??= []).add(row);
+      }
+      for (final rows in days.values) {
+        if (rows.any((r) => (data.valueIn(r, date)?.text?.length ?? 0) > 10)) {
+          final sorted = rows.indexed.toList()
+            ..sort((a, b) {
+              String key(BridgeRow r) =>
+                  data.valueIn(r, date)!.text!.split('[').first;
+              final order = key(a.$2).compareTo(key(b.$2));
+              return order == 0 ? a.$1.compareTo(b.$1) : order;
+            });
+          rows.setAll(0, sorted.map((r) => r.$2));
+        }
       }
       setState(() {
         _days = days;
@@ -173,7 +186,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
 
   void _moveTo(BridgeRow row, String day) {
     final date = widget.date!;
-    if (widget.data.valueIn(row, date)?.text == day) return;
+    final held = widget.data.valueIn(row, date)?.text ?? '';
+    if (held.split('T').first == day) return;
+    if (held.length > 10) day += held.substring(10);
     if (joined case final joined?) {
       joined.regroup(row, [
         (field: date, value: _dayValue(day), from: null),
@@ -191,6 +206,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   String _chipText(BridgeRow row) {
     final data = widget.data;
     return [
+      if (data.valueIn(row, widget.date!)?.text case final value?
+          when value.length > 10)
+        formatClock(DateTime.parse("${value.split('[').first}Z")),
       rowTitle(row, data.of(row).database),
       if (widget.tab.cards != null)
         for (final column in cardFields)

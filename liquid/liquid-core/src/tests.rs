@@ -2761,3 +2761,109 @@ fn undoing_beside_another_device_takes_back_only_the_steps_made_here() {
         typed_on_two_devices(seed);
     }
 }
+
+#[test]
+fn written_minute_belongs_to_the_written_day() {
+    use crate::{Cell, Match, database::valid_date, database_query::matches};
+    let date = "2026-03-29T02:30[Europe/Vienna]";
+    assert!(valid_date(date));
+    assert!(!valid_date("2026-03-29T24:30[Europe/Vienna]"));
+    assert!(!valid_date("2026-03-29T02:30[Unknown/Place]"));
+    let held = Cell::Date(date.into());
+    let day = "2026-03-29";
+    assert!(matches(Some(&held), &Match::Is(Cell::Date(day.into()))));
+    assert!(matches(
+        Some(&held),
+        &Match::Between(day.into(), day.into())
+    ));
+    assert!(!matches(Some(&held), &Match::Above(Cell::Date(day.into()))));
+}
+
+#[test]
+fn written_minute_fires_once_after_sleep_and_not_before_switching_on() {
+    use crate::{AutomationSetup, Cell, Repeat, Step, Trigger, clock::fixed};
+    let due = crate::zone::instant("2026-03-29T02:30[Europe/Vienna]")
+        .unwrap()
+        .as_second();
+    assert_eq!(
+        due,
+        crate::zone::instant("2026-03-29T01:30[UTC]")
+            .unwrap()
+            .as_second()
+    );
+    assert_eq!(
+        crate::zone::instant("2026-10-25T02:30[Europe/Vienna]"),
+        crate::zone::instant("2026-10-25T00:30[UTC]")
+    );
+    fixed::set(due - 120);
+    let (mut w, area, _) = started::<MemoryStore>();
+    let table = new_table(&mut w, &area, "Invoices");
+    let Created::Field(field) = created(
+        &mut w,
+        Mutation::AddField {
+            block: table.clone(),
+            name: "Due".into(),
+            kind: FieldKind::Date,
+            place: Place::Last,
+        },
+    ) else {
+        panic!()
+    };
+    for minute in ["01:27", "01:30"] {
+        created(
+            &mut w,
+            Mutation::AddRow {
+                block: table.clone(),
+                place: Place::Last,
+                cells: vec![(
+                    field.clone(),
+                    Cell::Date(format!("2026-03-29T{minute}[UTC]")),
+                )],
+            },
+        );
+    }
+    for trigger in [
+        Trigger::DateComes(table.clone(), field, 540),
+        Trigger::TimeComes(table, 540, Repeat::Daily),
+    ] {
+        let setup = AutomationSetup {
+            name: "Remind".into(),
+            trigger: Some(trigger),
+            conditions: vec![],
+            steps: vec![
+                Step::Notify {
+                    message: "Due".into(),
+                }
+                .into(),
+            ],
+            outside: false,
+        };
+        let Created::Automation(automation) = created(
+            &mut w,
+            Mutation::CreateAutomation {
+                setup: Box::new(setup),
+            },
+        ) else {
+            panic!()
+        };
+        assert!(!w.automation(&automation).unwrap().on);
+        apply(
+            &mut w,
+            Mutation::SetAutomationOn {
+                automation,
+                on: true,
+            },
+        )
+        .unwrap();
+    }
+    assert!(w.run_due().unwrap().is_empty());
+    fixed::set(due + 3 * 86400);
+    let ran = w.run_due().unwrap();
+    assert_eq!(ran.len(), 2, "{ran:?}");
+    assert!(
+        ran.iter()
+            .all(|r| r.outcome.is_ok() && r.notices[0] == "Due"),
+        "{ran:?}"
+    );
+    assert!(w.run_due().unwrap().is_empty());
+}

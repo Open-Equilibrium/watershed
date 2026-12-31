@@ -15,7 +15,7 @@ const KEPT: usize = 4;
 pub(crate) enum Key {
     Missing,
     Number(f64),
-    Date(String),
+    Date([u8; 16]),
     Text(String),
     Checkbox(bool),
     Position(usize),
@@ -67,7 +67,12 @@ impl Key {
     pub(crate) fn of(cell: Option<&Cell>, positions: &HashMap<&str, usize>) -> Self {
         match cell {
             Some(Cell::Number(number)) => Self::Number(*number),
-            Some(Cell::Date(date)) => Self::Date(date.clone()),
+            Some(Cell::Date(date)) => {
+                let mut written = [0; 16];
+                let end = date.len().min(written.len());
+                written[..end].copy_from_slice(&date.as_bytes()[..end]);
+                Self::Date(written)
+            }
             Some(Cell::Text(text)) => Self::Text(text.to_lowercase()),
             Some(Cell::Checkbox(ticked)) => Self::Checkbox(*ticked),
             Some(Cell::Select(option)) => positions
@@ -101,7 +106,8 @@ impl Key {
     pub(crate) fn compare(&self, other: &Self) -> Ordering {
         match (self, other) {
             (Self::Number(a), Self::Number(b)) => a.total_cmp(b),
-            (Self::Date(a), Self::Date(b)) | (Self::Text(a), Self::Text(b)) => a.cmp(b),
+            (Self::Date(a), Self::Date(b)) => a.cmp(b),
+            (Self::Text(a), Self::Text(b)) => a.cmp(b),
             (Self::Checkbox(a), Self::Checkbox(b)) => a.cmp(b),
             (Self::Position(a), Self::Position(b)) => a.cmp(b),
             (Self::Id(a, m), Self::Id(b, n)) => (a, m).cmp(&(b, n)),
@@ -111,16 +117,17 @@ impl Key {
 }
 
 fn compare(a: &[Key], b: &[Key], descending: &[bool]) -> Ordering {
-    a.iter()
-        .zip(b)
-        .zip(descending)
-        .map(|((a, b), descending)| match (a, b) {
-            (Key::Missing, _) | (_, Key::Missing) => a.compare(b),
-            _ if *descending => b.compare(a),
-            _ => a.compare(b),
-        })
-        .find(|order| *order != Ordering::Equal)
-        .unwrap_or(Ordering::Equal)
+    for (i, reverse) in descending.iter().enumerate() {
+        let order = match (&a[i], &b[i]) {
+            (Key::Missing, _) | (_, Key::Missing) => a[i].compare(&b[i]),
+            (left, right) if *reverse => right.compare(left),
+            (left, right) => left.compare(right),
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+    Ordering::Equal
 }
 
 impl Keys {

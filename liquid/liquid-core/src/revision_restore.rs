@@ -677,6 +677,10 @@ impl<S: Store> Workspace<S> {
                 let (doc, index) = this.table_index(&block)?;
                 let writer = (&landing.by_ai[..], landing.mark.as_ref());
                 database::keep_writer(doc, index, (&block, &row, &landing.field), writer)?;
+                if matches!(landing.cell, Cell::Date(_)) {
+                    let entry = database::any_row(doc, &block, &row).ok_or(Error::NotFound)?;
+                    crate::due::carry(doc, &entry, &landing.field, false)?;
+                }
             }
             match origin.filter(|_| landings.iter().any(|it| it.cell != Cell::Empty)) {
                 Some(origin) => this.mark_origin((&block, &row), &origin),

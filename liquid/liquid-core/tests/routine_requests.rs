@@ -323,11 +323,12 @@ fn a_one_time_request_whose_time_passed_can_only_be_declined() {
     let id = asked(&mut w, args);
     let request = w.open_routine(&id).unwrap();
     assert_eq!(w.routine_bar(&request), Ok(None));
-    liquid_core::passed::set(3_600_001);
+    liquid_core::passed::on_this_thread(3_600_001);
     assert_eq!(w.routine_bar(&request), Ok(Some(RoutineBar::TimePassed)));
     assert!(w.begin_routine(&id).is_err());
     assert_eq!(pending(&mut w), [request]);
     w.decline_routine(&id).unwrap();
+    liquid_core::passed::on_this_thread(0);
 }
 
 fn titled(title: &str) -> Value {

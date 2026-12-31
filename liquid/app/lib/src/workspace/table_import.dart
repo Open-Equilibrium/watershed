@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/api/cells.dart';
+import '../rust/api/database.dart' show deviceZone;
 import '../rust/api/table_files.dart';
 import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
@@ -283,7 +284,7 @@ List<String> _columnNotes(BridgeColumnCheck column, int rows, String table) {
     if (errors > 0)
       '$name: ${counted(errors, 'error value')} such as #N/A stayed out.',
     if (times > 0 && column.kind == .date)
-      '$name: the time of day stayed out in ${counted(times, 'row')}.',
+      '$name: times in ${counted(times, 'row')} use ${deviceZone()}.',
     if (column.unsure && column.kind == .date)
       '$name reads two ways. It was read as '
           '${column.dayFirst ? 'day, month, year' : 'month, day, year'}.',

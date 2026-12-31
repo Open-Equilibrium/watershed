@@ -436,6 +436,10 @@ void main() {
     kit.change(mutation(.deleteTable, block: bills));
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text('Deleted the Table “Bills”')).first);
+    await tap(tester, find.text('Delete for good…'));
+    await key(tester, .enter);
+    expectNone(find.text('Delete for good'));
+    expect(kit.purged, isEmpty);
     await tapTexts(tester, ['Delete for good…', 'Cancel']);
     expect(kit.purged, isEmpty);
     await tapTexts(tester, ['Delete for good…', 'Delete for good']);
@@ -445,6 +449,9 @@ void main() {
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
     await askToPurge(tester, find.byKey(const Key('table actions')));
+    expectOne(
+      find.textContaining('Existing dates will no longer start Automations.'),
+    );
     await tap(tester, find.text('Cancel'));
     expect(kit.purged, hasLength(1));
     await askToPurge(tester, find.byKey(const Key('table actions')));

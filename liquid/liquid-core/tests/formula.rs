@@ -250,3 +250,10 @@ fn a_reduction_of_settled_columns_runs_once_for_the_same_values() {
         }
     }
 }
+
+#[test]
+fn written_dates_in_formulas() {
+    assert_eq!(shown("DATE(2024,2,28)+1"), "2024-02-29");
+    assert_eq!(shown("DAYS(DATE(2024,3,1),DATE(2024,2,28))"), "2");
+    assert_eq!(shown("DAYS(NOW(),TODAY())"), "0");
+}

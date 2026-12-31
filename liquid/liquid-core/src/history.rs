@@ -172,7 +172,35 @@ impl Action {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum DateWriter {
+    Person,
+    Carried,
+}
+
+impl Action {
+    pub(crate) fn date_writer(&self) -> Option<DateWriter> {
+        let Operation::Mutation(mutation) = &self.operation else {
+            return None;
+        };
+        match mutation {
+            Mutation::MoveRows { .. } => Some(DateWriter::Carried),
+            Mutation::ImportTables { .. } | Mutation::ImportMarkdown { .. } => None,
+            _ if !matches!(self.actor, Actor::Person(_)) => None,
+            Mutation::DuplicateTable { .. }
+            | Mutation::DuplicatePage { .. }
+            | Mutation::CopyBlock { .. }
+            | Mutation::InsertTemplate { .. }
+            | Mutation::CreatePageFrom { .. }
+            | Mutation::EditTemplate { .. } => Some(DateWriter::Carried),
+            _ => Some(DateWriter::Person),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Header {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_writer: Option<DateWriter>,
     pub action: ActionId,
     pub actor: Actor,
     pub origin: Origin,
@@ -182,6 +210,7 @@ pub(crate) struct Header {
 impl Header {
     pub(crate) fn of(action: &Action) -> Self {
         Self {
+            date_writer: action.date_writer(),
             action: action.id.clone(),
             actor: action.actor.clone(),
             origin: action.origin.clone(),

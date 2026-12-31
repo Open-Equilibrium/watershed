@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use crate::csv_file::MAX_IMPORTED_ROWS;
@@ -7,7 +6,7 @@ use crate::store::Store;
 use crate::table_import::{ColumnTo, SameRows, Sheet, SheetCheck, SheetChoices};
 use crate::table_paste::{numbered_name, short_name};
 use crate::table_range::writable;
-use crate::typed_text::without_time;
+use crate::typed_text::split_time;
 use crate::{
     BlockId, Cell, Database, Error, Field, FieldId, FieldKind, Given, Permission, Region, Row,
     RowId, Workspace, database_query, found_kind, told_name,
@@ -52,19 +51,6 @@ pub(crate) struct Reading<'a> {
     pub(crate) columns: Vec<Taken>,
     pub(crate) fates: Vec<Fate>,
     pub(crate) check: SheetCheck,
-}
-
-impl Taken {
-    pub(crate) fn read_as(&self, kind: FieldKind) -> Cow<'_, [Given]> {
-        if kind != FieldKind::Date || self.times == 0 {
-            return Cow::Borrowed(&self.cells);
-        }
-        let days = self.cells.iter().map(|given| {
-            let day = without_time(given.text.trim());
-            day.map_or_else(|| given.clone(), Given::text)
-        });
-        Cow::Owned(days.collect())
-    }
 }
 
 impl Reading<'_> {
@@ -205,7 +191,9 @@ fn read_cell(text: &str, taken: &mut Taken, region: &Region) -> Given {
         taken.errors += 1;
         return Given::default();
     }
-    if let Some(day) = without_time(trimmed) {
+    if trimmed.contains(':') && trimmed.parse::<jiff::Timestamp>().is_ok() {
+        taken.times += 1;
+    } else if let Some((day, _)) = split_time(trimmed) {
         let day = Given::text(day);
         let mut orders = region.day_orders().into_iter();
         let read = orders.any(|order| region.day(&day, order, true).is_some());
@@ -220,7 +208,9 @@ fn key(field: &Field, given: &Given, orders: &Orders, region: &Region) -> Option
         FieldKind::Number => region
             .number(given, orders.number)
             .map(|it| (it.number + 0.0).to_string()),
-        FieldKind::Date => region.day(given, orders.day, true),
+        FieldKind::Date => region
+            .day(given, orders.day, true)
+            .map(|d| crate::zone::written(&d).to_owned()),
         _ => Some(text.to_owned()),
     }
 }
@@ -228,6 +218,7 @@ fn key(field: &Field, given: &Given, orders: &Orders, region: &Region) -> Option
 fn key_there(field: &Field, row: &Row) -> Option<String> {
     let text = match row.cell(&field.id)? {
         Cell::Number(number) => (number + 0.0).to_string(),
+        Cell::Date(d) => crate::zone::written(d).to_owned(),
         cell => cell.text(field).trim().to_owned(),
     };
     (!text.is_empty()).then_some(text)
@@ -341,13 +332,13 @@ pub(crate) fn orders(
     region: &Region,
     agrees: impl Fn(&[Given], &Orders) -> usize,
 ) -> (Orders, bool) {
-    let cells = column.read_as(kind);
+    let cells = column.cells.as_slice();
     let read = || Orders::of(&cells.iter().collect::<Vec<_>>(), region);
-    let two_ways = found_kind::two_ways(&cells, kind, region);
+    let two_ways = found_kind::two_ways(cells, kind, region);
     let (mut orders, mut unsure) = (read(), two_ways);
     if two_ways {
         let other = read().turned(region);
-        let (now, turned) = (agrees(&cells, &orders), agrees(&cells, &other));
+        let (now, turned) = (agrees(cells, &orders), agrees(cells, &other));
         unsure = now == turned;
         if turned > now {
             orders = other;
@@ -375,7 +366,7 @@ fn keys(
         })
     };
     let (orders, _) = orders(column, field.kind, region, known);
-    read(&column.read_as(field.kind), &orders)
+    read(&column.cells, &orders)
 }
 
 fn column_into<'a>(reading: &'a Reading, field: &Field) -> Option<&'a Taken> {

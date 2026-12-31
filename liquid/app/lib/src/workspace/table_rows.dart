@@ -168,6 +168,19 @@ class TableRows({
     ];
   }
 
+  final timed = <String>{};
+
+  List<BridgeRow> _rememberTimes(List<BridgeRow> rows) {
+    for (final row in rows) {
+      for (final cell in row.cells) {
+        if (cell.value.kind == .date && (cell.value.text?.length ?? 0) > 10) {
+          timed.add(cell.field);
+        }
+      }
+    }
+    return rows;
+  }
+
   Future<(int, void, List<BridgeRow>)> _read(int start, int limit) async {
     final current = setup();
     if (current.grouped case final grouped?) {
@@ -186,7 +199,7 @@ class TableRows({
               query(.rows, block: block, page: page, view: view, limit: 0),
             )).count;
     }
-    return (answer.count, null, answer.rows);
+    return (answer.count, null, _rememberTimes(answer.rows));
   }
 
   Future<(int, void, List<BridgeRow>)> _grouped(
@@ -265,7 +278,7 @@ class TableRows({
       _reads++;
       _followed.sync(follows);
     }
-    return (lines.rowCount, null, rows);
+    return (lines.rowCount, null, _rememberTimes(rows));
   }
 
   @override

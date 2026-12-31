@@ -148,6 +148,22 @@ extension _TableBlockData on _TableBlockState {
         _read1 = true;
         _revision++;
       });
+      _dateFormula?.cancel();
+      if (database != null) {
+        final calls = database.fields
+            .where((f) => f.kind == .formula)
+            .map((f) => f.formula.toUpperCase());
+        final minutes = calls.any((f) => RegExp(r'\bNOW\s*\(').hasMatch(f));
+        if (minutes || calls.any((f) => RegExp(r'\bTODAY\s*\(').hasMatch(f))) {
+          final now = DateTime.now();
+          final next = minutes
+              ? DateTime.fromMillisecondsSinceEpoch(
+                  (now.millisecondsSinceEpoch ~/ 60000 + 1) * 60000,
+                )
+              : DateTime(now.year, now.month, now.day + 1);
+          _dateFormula = Timer(next.difference(now), () => unawaited(_read()));
+        }
+      }
       _fieldMenus.read();
       if (_fieldAdded == null && database?.fields.byId(_naming) == null) {
         _naming = null;

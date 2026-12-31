@@ -47,7 +47,17 @@ pub const MAX_STEPS: usize = 20;
 pub const MAX_AUTOMATION_TEXT: usize = 1_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Repeat {
+    Daily,
+    Weekdays,
+    Weekly(u8),
+    Monthly(u8),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Trigger {
+    DateComes(BlockId, FieldId, u16),
+    TimeComes(BlockId, u16, Repeat),
     RowAdded(BlockId),
     FieldChanged(BlockId, FieldId),
     Clicked(BlockId, FieldId),
@@ -56,7 +66,11 @@ pub enum Trigger {
 impl Trigger {
     pub fn table(&self) -> &BlockId {
         match self {
-            Self::RowAdded(table) | Self::FieldChanged(table, _) | Self::Clicked(table, _) => table,
+            Self::DateComes(table, ..)
+            | Self::TimeComes(table, ..)
+            | Self::RowAdded(table)
+            | Self::FieldChanged(table, _)
+            | Self::Clicked(table, _) => table,
         }
     }
 }
@@ -318,6 +332,7 @@ pub struct Automation {
     pub role: crate::RoleId,
     pub template: Option<PageId>,
     pub came_with: Option<PageId>,
+    pub(crate) switched: Option<String>,
     pub pairing: ChosenPairing,
 }
 
@@ -371,7 +386,7 @@ impl AutomationSetup {
         let mut used = removing_field
             && matches!(
                 &self.trigger,
-                Some(Trigger::FieldChanged(_, f) | Trigger::Clicked(_, f)) if f == field
+                Some(Trigger::DateComes(_,f,_) | Trigger::FieldChanged(_, f) | Trigger::Clicked(_, f)) if f == field
             );
         if own {
             used |= drop_asked(&mut self.conditions, field, option);
@@ -592,6 +607,7 @@ fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
             .get(ROLE)
             .map_or_else(|| crate::Template::CanEdit.id(), crate::RoleId::stored),
         came_with: listed.get(CAME_WITH).map(PageId::stored),
+        switched: listed.get(SWITCHED).map(str::to_owned),
         pairing: ChosenPairing::Same,
         template,
         setup,
@@ -699,6 +715,46 @@ impl<S: Store> Workspace<S> {
             }
         }
         match trigger {
+            Trigger::DateComes(table, field, minute) => {
+                if *minute >= 1440 || self.kind_of(table, field)? != FieldKind::Date {
+                    return Err(Error::WrongKind);
+                }
+            }
+            Trigger::TimeComes(table, minute, repeat) => {
+                self.table_doc(table)?;
+                if *minute >= 1440
+                    || !matches!(
+                        repeat,
+                        Repeat::Daily
+                            | Repeat::Weekdays
+                            | Repeat::Weekly(1..=7)
+                            | Repeat::Monthly(1..=31)
+                    )
+                {
+                    return Err(Error::OutOfRange);
+                }
+                if !setup.conditions.is_empty()
+                    || setup.steps.iter().any(|step| {
+                        !step.only_if.is_empty()
+                            || match &step.act {
+                                Step::AddRow { cells, .. } => {
+                                    cells.iter().any(|(_, v)| !matches!(v, CellInput::Value(_)))
+                                }
+                                Step::Notify { message } => tokens(message).next().is_some(),
+                                Step::CreatePage {
+                                    row: false,
+                                    title: None,
+                                    ..
+                                } => false,
+                                _ => true,
+                            }
+                    })
+                {
+                    return Err(Error::Refused(
+                        "A repeating time has no row to read or change.".into(),
+                    ));
+                }
+            }
             Trigger::RowAdded(table) => {
                 self.table_doc(table)?;
             }
@@ -1276,7 +1332,7 @@ impl<S: Store> Workspace<S> {
         ran
     }
 
-    fn run_triggered(
+    pub(crate) fn run_triggered(
         &mut self,
         automations: &[Automation],
         row: &RowId,
@@ -1298,7 +1354,7 @@ impl<S: Store> Workspace<S> {
         ran
     }
 
-    fn stopped(
+    pub(crate) fn stopped(
         &mut self,
         automation: &Automation,
         cause: Option<&ActionId>,
@@ -1373,6 +1429,9 @@ impl<S: Store> Workspace<S> {
         let Some(trigger) = &setup.trigger else {
             return Ok(false);
         };
+        if matches!(trigger, Trigger::TimeComes(..)) {
+            return Ok(setup.conditions.is_empty());
+        }
         let (_, index) = self.database_index(trigger.table())?;
         if index.cells(row).is_none() || index.outside(row).is_some_and(OutsideState::withheld) {
             return Ok(false);
@@ -1511,7 +1570,7 @@ impl<S: Store> Workspace<S> {
         Ok((table, row))
     }
 
-    fn run(
+    pub(crate) fn run(
         &mut self,
         automation: &Automation,
         row: &RowId,
@@ -1675,9 +1734,15 @@ impl<S: Store> Workspace<S> {
         let role = Permission::Role(automation.role.clone());
         for at in part {
             let step = &automation.setup.steps[at];
-            let triggering = self.database_index(&table)?.1.cells(row).cloned();
-            let triggering =
-                triggering.ok_or_else(|| Error::Refused("its row was deleted".into()))?;
+            let triggering = if matches!(automation.setup.trigger, Some(Trigger::TimeComes(..))) {
+                HashMap::new()
+            } else {
+                self.database_index(&table)?
+                    .1
+                    .cells(row)
+                    .cloned()
+                    .ok_or_else(|| Error::Refused("its row was deleted".into()))?
+            };
             let started = matches!(step.act, Step::Assign(_)) && matches!(given, Given::Worker(_));
             if let Step::Fill(fill) = &step.act
                 && self.clear_waits(&automation.id, (&table, row), Some(&fill.fill))?

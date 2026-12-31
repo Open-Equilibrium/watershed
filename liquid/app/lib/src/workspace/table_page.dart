@@ -158,7 +158,8 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
           'The Table stays as it is now. Its earlier versions, and the '
           'rows, their Pages and the values only they still hold, leave '
           'this device for good. History keeps its entries without their content, and none '
-          'of them can be reverted afterwards.$stays',
+          'of them can be reverted afterwards. '
+          'Existing dates will no longer start Automations.$stays',
     );
     if (!confirmed || !mounted) return;
     await widget.state.purge('the earlier versions', table: widget.table);

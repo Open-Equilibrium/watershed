@@ -65,6 +65,7 @@ pub enum KeptKind {
     Run,
     Assigned,
     Armed,
+    Clock,
     Replica,
     Chosen,
     Link,
@@ -83,6 +84,7 @@ impl KeptKind {
             Self::Run => "run",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Clock => "clock",
             Self::Replica => "replica",
             Self::Chosen => "chosen",
             Self::Link => "link",
@@ -101,6 +103,11 @@ impl KeptKind {
                 kinds: &[Self::Start, Self::Run, Self::Assigned],
                 most: MAX_KEPT_ROWS,
                 of: "waiting or assigned rows",
+            },
+            Self::Clock => Room {
+                kinds: &[Self::Clock],
+                most: MAX_ARMED,
+                of: "Automation clocks",
             },
             Self::Armed => Room {
                 kinds: &[Self::Armed],

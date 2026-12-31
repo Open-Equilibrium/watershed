@@ -54,7 +54,9 @@ pub enum GroupUnit {
 }
 
 pub(crate) fn civil(date: &str) -> (i64, i64, i64) {
-    let mut parts = date.split('-').map(|part| part.parse::<i64>().unwrap_or(0));
+    let mut parts = crate::zone::written(date)
+        .split('-')
+        .map(|part| part.parse::<i64>().unwrap_or(0));
     (
         parts.next().unwrap_or(0),
         parts.next().unwrap_or(0),
@@ -719,6 +721,7 @@ fn given(cell: Option<&Cell>) -> Option<&Cell> {
 }
 
 pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
+    use crate::zone::written;
     if let Some(Cell::Id(id)) = given(cell) {
         let value = match (matches, id.number) {
             (_, Some(_)) if id.brought => Some(Cell::Text(id.to_string())),
@@ -745,14 +748,19 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
                 (Cell::Files(files), _) if files.is_empty() => cell.is_none(),
                 (Cell::Checkbox(false), None) => true,
                 (Cell::Number(a), Some(Cell::Number(b))) => a == b,
+                (Cell::Date(a), Some(Cell::Date(b))) => written(a) == written(b),
                 _ => cell == Some(value),
             };
             equal == matches!(matches, Match::Is(_))
         }
         (Match::Above(Cell::Number(value)), Some(Cell::Number(stored))) => stored > value,
         (Match::Below(Cell::Number(value)), Some(Cell::Number(stored))) => stored < value,
-        (Match::Above(Cell::Date(value)), Some(Cell::Date(stored))) => stored > value,
-        (Match::Below(Cell::Date(value)), Some(Cell::Date(stored))) => stored < value,
+        (Match::Above(Cell::Date(value)), Some(Cell::Date(stored))) => {
+            written(stored) > written(value)
+        }
+        (Match::Below(Cell::Date(value)), Some(Cell::Date(stored))) => {
+            written(stored) < written(value)
+        }
         (Match::Above(_) | Match::Below(_), _) => false,
         (Match::Empty, cell) => cell.is_none(),
         (Match::NotEmpty, cell) => cell.is_some(),
@@ -761,7 +769,7 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
         }
         (Match::Contains(_), _) => false,
         (Match::Between(from, to), Some(Cell::Date(date))) => {
-            from.min(to) <= date && date <= from.max(to)
+            written(from.min(to)) <= written(date) && written(date) <= written(from.max(to))
         }
         (Match::Between(..), _) => false,
     }

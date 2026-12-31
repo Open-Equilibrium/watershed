@@ -11,10 +11,84 @@ use crate::moving_date::Today;
 use crate::store::Store;
 use crate::{Workspace, clock};
 
+pub fn time_zones() -> Vec<String> {
+    jiff::tz::db()
+        .available()
+        .map(|name| name.to_string())
+        .collect()
+}
+
+pub fn device_zone() -> String {
+    Zone::here().name().to_owned()
+}
+
+pub(crate) fn written(day: &str) -> &str {
+    day.get(..10).unwrap_or(day)
+}
+
+pub(crate) fn plain(day: &str) -> String {
+    day.split('[').next().unwrap_or_default().replace('T', " ")
+}
+
+pub fn stored_date(text: &str) -> Option<String> {
+    let value = if text.len() == 16 && matches!(text.as_bytes()[10], b'T' | b' ') {
+        format!("{}[{}]", text.replace(' ', "T"), device_zone())
+    } else {
+        text.to_owned()
+    };
+    crate::database::valid_date(&value).then_some(value)
+}
+
+pub(crate) fn instant(text: &str) -> Option<Timestamp> {
+    let (time, zone) = text.strip_suffix(']')?.split_once('[')?;
+    if time.len() != 16 || time.as_bytes()[10] != b'T' || zone.len() > 100 || !time.is_ascii() {
+        return None;
+    }
+    let at = jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M", time).ok()?;
+    if !crate::database::valid_date(&time[..10])
+        || time.as_bytes()[13] != b':'
+        || !time[11..13]
+            .bytes()
+            .chain(time[14..].bytes())
+            .all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let there = TimeZone::get(zone).ok()?;
+    Some(at.to_zoned_datetime(there).ok()?.timestamp())
+}
+
+pub(crate) fn local_date(at: Timestamp) -> Option<String> {
+    let zone = Zone::here().0;
+    Some(format!(
+        "{}[{}]",
+        zone.to_datetime(at).strftime("%Y-%m-%dT%H:%M"),
+        zone.iana_name()?
+    ))
+}
+
+pub fn local_minute(text: &str) -> Option<String> {
+    let at = Zone::here().0.to_datetime(instant(text)?);
+    Some(at.strftime("%Y-%m-%dT%H:%M").to_string())
+}
+
+pub(crate) fn now() -> String {
+    local_time(clock::now_ms() / 1000)
+}
+
+pub(crate) fn local_time(seconds: i64) -> String {
+    let at = Timestamp::from_second(seconds).expect("system clock in range");
+    Zone::here()
+        .0
+        .to_datetime(at)
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
+}
+
 const DAY: i64 = 86_400;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Zone(TimeZone);
+pub(crate) struct Zone(pub(crate) TimeZone);
 
 #[cfg(test)]
 impl Zone {
@@ -24,6 +98,10 @@ impl Zone {
 impl Zone {
     pub(crate) fn here() -> Self {
         Self::set_on_this_device(std::env::var_os("TZ").as_deref())
+    }
+
+    fn name(&self) -> &str {
+        self.0.iana_name().unwrap_or_default()
     }
 
     fn set_on_this_device(named: Option<&OsStr>) -> Self {
@@ -104,7 +182,7 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn zone(&self) -> Zone {
+    pub(crate) fn zone(&self) -> Zone {
         #[cfg(any(test, feature = "test-clock"))]
         if let Some(zone) = &self.stands_in {
             return zone.clone();
@@ -135,6 +213,13 @@ mod tests {
 
     fn named(name: &str) -> Zone {
         Zone(TimeZone::get(name).unwrap())
+    }
+
+    #[test]
+    fn a_clock_without_a_zone_name_cannot_supply_a_zone_for_storage() {
+        let local = Zone::set_on_this_device(Some(OsStr::new("CET-1")));
+        assert!(local.name().is_empty());
+        assert!(stored_date(&format!("2026-04-20T10:30[{}]", local.name())).is_none());
     }
 
     #[test]

@@ -119,6 +119,15 @@ impl<S: Store> Workspace<S> {
         let table =
             self.table_told(trigger.table(), WHOLE)? + &self.place(reader, trigger.table())?;
         let mut when = match trigger {
+            Trigger::DateComes(_, it, minute) => format!(
+                "{} in {table} comes, at {:02}:{:02} if no time is set",
+                field_name(&own, it, WHOLE),
+                minute / 60,
+                minute % 60
+            ),
+            Trigger::TimeComes(_, minute, repeat) => {
+                format!("{repeat:?} at {:02}:{:02}", minute / 60, minute % 60)
+            }
             Trigger::RowAdded(_) => format!("a row is added to {table}"),
             Trigger::FieldChanged(_, it) => {
                 format!("{} in {table} changes", field_name(&own, it, WHOLE))

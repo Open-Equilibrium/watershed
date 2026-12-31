@@ -2295,6 +2295,9 @@ pub(crate) fn date_shape(date: &str) -> bool {
 }
 
 pub(crate) fn valid_date(date: &str) -> bool {
+    if date.len() > 10 {
+        return crate::zone::instant(date).is_some();
+    }
     if !date_shape(date) {
         return false;
     }
@@ -2487,7 +2490,9 @@ pub(crate) fn write_one(
     let key = field.as_str();
     let was = index.cell(row, field);
     let same = was == *stored;
-    if same && !by_person && *stored != Cell::Empty {
+    if same && by_person && matches!(stored, Cell::Date(_)) {
+        drop_key(doc, cells, key)?;
+    } else if same && !by_person && *stored != Cell::Empty {
         return Ok(());
     }
     let confirms = same && by_person && !index.chosen_by_person(row, field);
@@ -2567,7 +2572,7 @@ fn note_writer(
     index.rows[at].note(doc, entry, field_id, (&stays, &new))
 }
 
-fn drop_key(doc: &mut AutoCommit, entry: &ObjId, key: &str) -> Result<(), Error> {
+pub(crate) fn drop_key(doc: &mut AutoCommit, entry: &ObjId, key: &str) -> Result<(), Error> {
     if doc.get(entry, key)?.is_some() {
         doc.delete(entry, key)?;
     }
@@ -2853,6 +2858,12 @@ pub(crate) fn copy(
                 }
             }
             put_cell(to, &cells_map, &field, &cell)?;
+            if matches!(cell, Cell::Date(_)) {
+                let (row, field) = (RowId::stored(&row.id), FieldId::stored(&field));
+                if crate::due::direct(from, from_block, &row, &field).is_some() {
+                    crate::due::carry(to, &entry, &field, true)?;
+                }
+            }
         }
         for (field, mark) in marks.iter().filter(|(_, mark)| !mark.open()) {
             put_mark(to, &entry, &FieldId::stored(field), mark)?;

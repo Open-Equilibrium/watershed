@@ -185,6 +185,11 @@ class _TableExportDialogState() extends State<TableExportDialog> {
           ),
         ),
         Text('As a .csv file in Downloads.', style: muted),
+        if (_export.otherZones > 0)
+          Text(
+            "${counted(_export.otherZones, 'time')} ${_export.otherZones == 1 ? 'is' : 'are'} in another time zone. The zone is left out.",
+            style: muted,
+          ),
         if (_stays case final told?) Text(told, style: muted),
       ],
     );

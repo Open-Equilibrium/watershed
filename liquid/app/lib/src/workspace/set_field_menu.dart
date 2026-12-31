@@ -296,14 +296,18 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
   }
 
   Widget _dated(BridgeField field) => DatePicker(
+    allowTime: true,
     text: _text,
     locale: _data.days,
-    onDay: (day) => _set(field, textValue(.date, storedDays.format(day))),
+    onDay: (day) => _set(
+      field,
+      textValue(.date, dateInput(_text.text, _data.days, move: day)!),
+    ),
     onEnter: () {
       final typed = _text.text.trim();
       if (typed.isEmpty) return _set(field, emptyValue);
-      final day = parseDay(typed, _data.days);
-      if (day != null) _set(field, textValue(.date, storedDays.format(day)));
+      final day = dateInput(typed, _data.days);
+      if (day != null) _set(field, textValue(.date, day));
     },
     onClear: () => _set(field, emptyValue),
     onClose: widget.onClose,

@@ -10,10 +10,10 @@ use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
     BridgeFill, BridgeLastRun, BridgeLeftRow, BridgeNamedAgent, BridgeNewThread, BridgeOrder,
-    BridgeOrderRow, BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeSharedThreads,
-    BridgeStart, BridgeStartComment, BridgeStartRow, BridgeStartState, BridgeStep, BridgeStepCell,
-    BridgeStepKind, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeWorker,
-    BridgeWorkspaceAutomation,
+    BridgeOrderRow, BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeRepeat,
+    BridgeSharedThreads, BridgeStart, BridgeStartComment, BridgeStartRow, BridgeStartState,
+    BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind,
+    BridgeWorker, BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, each_given, given, needed};
@@ -214,7 +214,25 @@ impl BridgeNewThread {
 
 impl Mirror<BridgeTrigger> for Trigger {
     fn mirror(self) -> BridgeTrigger {
+        use liquid_core::Repeat;
+        let mut minute = None;
+        let mut repeat = None;
+
         let (kind, table, field) = match self {
+            Self::DateComes(table, id, at) => {
+                minute = Some(at);
+                (BridgeTriggerKind::DateComes, table, Some(id))
+            }
+            Self::TimeComes(table, at, cycle) => {
+                minute = Some(at);
+                repeat = Some(match cycle {
+                    Repeat::Daily => (BridgeRepeat::Daily, 1),
+                    Repeat::Weekdays => (BridgeRepeat::Weekdays, 1),
+                    Repeat::Weekly(day) => (BridgeRepeat::Weekly, day),
+                    Repeat::Monthly(day) => (BridgeRepeat::Monthly, day),
+                });
+                (BridgeTriggerKind::TimeComes, table, None)
+            }
             Self::RowAdded(table) => (BridgeTriggerKind::RowAdded, table, None),
             Self::FieldChanged(table, field) => {
                 (BridgeTriggerKind::FieldChanged, table, Some(field))
@@ -222,6 +240,8 @@ impl Mirror<BridgeTrigger> for Trigger {
             Self::Clicked(table, field) => (BridgeTriggerKind::Clicked, table, Some(field)),
         };
         BridgeTrigger {
+            minute,
+            repeat,
             kind,
             table: table.mirror(),
             field: field.mirror(),
@@ -234,6 +254,19 @@ impl BridgeTrigger {
         let table = given(&self.table, "table")?;
         let field = || given(&self.field, "field");
         Ok(match self.kind {
+            BridgeTriggerKind::DateComes => {
+                Trigger::DateComes(table, field()?, self.minute.ok_or("Choose a time")?)
+            }
+            BridgeTriggerKind::TimeComes => Trigger::TimeComes(
+                table,
+                self.minute.ok_or("Choose a time")?,
+                match self.repeat.ok_or("Choose when")? {
+                    (BridgeRepeat::Daily, _) => liquid_core::Repeat::Daily,
+                    (BridgeRepeat::Weekdays, _) => liquid_core::Repeat::Weekdays,
+                    (BridgeRepeat::Weekly, d) => liquid_core::Repeat::Weekly(d),
+                    (BridgeRepeat::Monthly, d) => liquid_core::Repeat::Monthly(d),
+                },
+            ),
             BridgeTriggerKind::RowAdded => Trigger::RowAdded(table),
             BridgeTriggerKind::FieldChanged => Trigger::FieldChanged(table, field()?),
             BridgeTriggerKind::Clicked => Trigger::Clicked(table, field()?),

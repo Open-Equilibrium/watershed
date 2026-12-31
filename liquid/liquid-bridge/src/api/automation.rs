@@ -15,10 +15,22 @@ pub enum BridgeTriggerKind {
     RowAdded,
     FieldChanged,
     Clicked,
+    DateComes,
+    TimeComes,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeRepeat {
+    Daily,
+    Weekdays,
+    Weekly,
+    Monthly,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTrigger {
+    pub minute: Option<u16>,
+    pub repeat: Option<(BridgeRepeat, u8)>,
     pub kind: BridgeTriggerKind,
     pub table: String,
     pub field: Option<String>,
@@ -327,6 +339,12 @@ pub struct BridgeTestPlan {
 }
 
 impl LiquidWorkspace {
+    pub fn run_due(&self) -> Result<Vec<BridgeRan>, String> {
+        let mut inner = self.writable().map_err(message)?;
+        let runs = inner.workspace.run_due();
+        inner.settle(runs).map(Mirror::mirror).map_err(message)
+    }
+
     pub fn test_plan(&self, automation: String) -> Result<BridgeTestPlan, String> {
         let automation = given(&automation, "automation")?;
         self.ask(|workspace| workspace.test_plan(&automation))

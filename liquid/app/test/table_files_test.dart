@@ -322,7 +322,7 @@ void main() {
         'ID,Amount,Date,Category,Sum\nEX-1,#N/A,2026-12-01 08:30,Travel,5\n',
         [
           '“Amount”: 1 error value such as #N/A stayed out.',
-          '“Date”: the time of day stayed out in 1 row.',
+          '“Date”: times in 1 row use ${deviceZone()}.',
           '“Category” has 1 new option: “Travel”.',
           '“Sum” stayed out with 1 value, because this field takes none from '
               'a file.',
