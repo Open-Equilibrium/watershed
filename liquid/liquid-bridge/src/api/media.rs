@@ -6,7 +6,6 @@ use liquid_core::{AttachmentId, PART, Upload};
 use super::replica::LiquidWorkspace;
 use crate::frb_generated::StreamSink;
 use crate::given::stored;
-use crate::keys::random_hex;
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::state::Door;
@@ -170,23 +169,13 @@ impl LiquidWorkspace {
     pub fn save_attachment(&self, attachment: String, path: String) -> Result<(), String> {
         let id = stored(&attachment)?;
         self.size(&id)?;
-        let failed = |error: std::io::Error| format!("{path}: {error}");
-        let target = std::path::Path::new(&path);
-        let partial = target.with_file_name(format!(".liquid-saving-{}", random_hex()?));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&partial)
-            .map_err(failed)?;
-        let written = self
-            .each_part(&id, |part| file.write_all(&part).map_err(failed))
-            .and_then(|()| file.sync_all().map_err(failed));
-        drop(file);
-        let renamed = written.and_then(|()| std::fs::rename(&partial, target).map_err(failed));
-        if renamed.is_err() {
-            let _ = std::fs::remove_file(&partial);
-        }
-        renamed
+        plain_files::replace(std::path::Path::new(&path), false, |_, file| {
+            self.each_part(&id, |part| {
+                file.write_all(&part).map_err(|error| error.to_string())
+            })
+            .map_err(std::io::Error::other)
+        })
+        .map_err(|error| format!("{path}: {error}"))
     }
 
     fn begin(&self, size: u64) -> Result<Upload, String> {

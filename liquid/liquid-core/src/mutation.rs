@@ -44,23 +44,25 @@ pub enum TextStyle {
     Toggle { open: bool },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FieldKind {
-    Text,
-    Number,
-    Select,
-    Date,
-    Checkbox,
-    File,
-    Formula,
-    Button,
-    Link,
-    Agent,
-    Id,
-    CreatedTime,
-    CreatedBy,
-    EditedTime,
-    EditedBy,
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+    pub enum FieldKind {
+        Text = "text",
+        Number = "number",
+        Select = "select",
+        Date = "date",
+        Checkbox = "checkbox",
+        File = "file",
+        Formula = "formula",
+        Button = "button",
+        Link = "link",
+        Agent = "agent",
+        Id = "id",
+        CreatedTime = "createdTime",
+        CreatedBy = "createdBy",
+        EditedTime = "editedTime",
+        EditedBy = "editedBy",
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

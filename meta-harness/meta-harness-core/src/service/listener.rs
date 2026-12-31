@@ -1,5 +1,4 @@
 use std::net::{IpAddr, SocketAddr};
-use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,6 +13,7 @@ use crate::hosts;
 use crate::util::lock;
 
 const RETRY: Duration = Duration::from_secs(30);
+const OUTPUT: u64 = 64 * 1024;
 
 #[derive(Default)]
 pub(super) struct Remote {
@@ -214,23 +214,11 @@ const TAILSCALE: [&str; 1] = ["tailscale"];
 async fn tailscale_output(args: &[&str]) -> Option<String> {
     for program in TAILSCALE {
         let mut command = tokio::process::Command::new(program);
-        command
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        let Ok(child) = crate::spawn(&mut command) else {
-            continue;
-        };
-        let Ok(Ok(output)) =
-            tokio::time::timeout(std::time::Duration::from_secs(30), child.wait_with_output())
-                .await
-        else {
-            continue;
-        };
-        if output.status.success() {
-            return Some(String::from_utf8_lossy(&output.stdout).into_owned());
+        command.args(args);
+        let what = "Tailscale could not name its addresses";
+        let answer = crate::asked(command, what, "", crate::util::TIMEOUT, OUTPUT).await;
+        if let Ok(addresses) = answer.and_then(crate::Answer::said) {
+            return Some(addresses);
         }
     }
     None

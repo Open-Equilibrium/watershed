@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 use liquid_app_runtime::Confinement;
 use liquid_core::{AppRuntime, Document, Error, MemoryStore, PersonId, Unopened, Workspace};
 use liquid_storage::Sqlite;
+use plain_files::Link;
 
 use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
 use crate::keys::{
     DATABASE_FILE, DELETING_FILE, KEY_NAME_FILE, KEY_STORE, Keys, end_creation, forget_key,
-    held_key, random_hex, read_key_name, read_name, replica_key, sync_folder, write_whole,
+    held_key, random_hex, read_key_name, read_name, replica_key, write_whole,
 };
 use crate::message::message;
 use crate::pieces::Pieces;
@@ -47,26 +48,11 @@ impl Drop for SessionLock {
 }
 
 fn open_lock(path: &Path) -> Result<File, String> {
-    let mut options = std::fs::OpenOptions::new();
+    let mut options = File::options();
     options.read(true).write(true).create(true).truncate(false);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(
-        &mut options,
-        rustix::fs::OFlags::NOFOLLOW.bits() as i32,
-    );
-    #[cfg(windows)]
-    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
-    let lock = options
-        .open(path)
-        .map_err(|error| format!("the lock {}: {error}", path.display()))?;
-    let plain = lock
-        .metadata()
-        .map_err(|error| error.to_string())?
-        .is_file();
-    if !plain {
-        return Err(format!("the lock {} is no plain file", path.display()));
-    }
-    Ok(lock)
+    plain_files::open(&mut options, path, Link::Refuse)
+        .map_err(|error| format!("the lock {}: {error}", path.display()))?
+        .ok_or_else(|| format!("the lock {} is no plain file", path.display()))
 }
 
 fn has_data(path: &Path) -> bool {
@@ -237,7 +223,7 @@ fn empty_folder(dir: &Path, own: impl Fn() -> Result<(), String>) -> Result<(), 
             std::fs::remove_file(entry.path()).map_err(failed)?;
         }
     }
-    sync_folder(dir).map_err(failed)
+    plain_files::sync_folder(dir).map_err(failed)
 }
 
 impl From<String> for BridgeUnopened {
@@ -322,7 +308,7 @@ impl LiquidWorkspace {
             own()?;
             check_same(&file, &path)?;
             std::fs::remove_file(&path)
-                .and_then(|()| sync_folder(dir))
+                .and_then(|()| plain_files::sync_folder(dir))
                 .map_err(|error| format!("{}: {error}", path.display()))?;
         }
         own()?;

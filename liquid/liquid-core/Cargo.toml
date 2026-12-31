@@ -27,10 +27,12 @@ getrandom.workspace = true
 icu_normalizer.workspace = true
 ignore.workspace = true
 jiff.workspace = true
+plain-files.workspace = true
 pulldown-cmark.workspace = true
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+stored-words.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
 visible-text.workspace = true
@@ -45,6 +47,3 @@ path = "tests/all.rs"
 
 [dev-dependencies]
 liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }
-
-[target.'cfg(unix)'.dependencies]
-rustix.workspace = true

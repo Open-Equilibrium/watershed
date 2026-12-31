@@ -441,7 +441,7 @@ impl<S: Store> Workspace<S> {
                     let view = github_view(&repository, tab.list, &tab.setup.filters);
                     json!({
                         "id": tab.id.to_string(),
-                        "list": tab.list.key(),
+                        "list": tab.list.word(),
                         "name": tab.name,
                         "link": source_link(&source.id, tab.list, &tab.id),
                         "url": view.url,

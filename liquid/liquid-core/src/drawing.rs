@@ -49,10 +49,12 @@ const MAX_COORDINATE: f64 = 1e7;
 const MAX_ANCHOR: f64 = 2.0;
 const POINT: usize = 12;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DrawingStyle {
-    HandDrawn,
-    Clean,
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+    pub enum DrawingStyle {
+        HandDrawn = "hand-drawn",
+        Clean = "clean",
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,12 +106,14 @@ pub enum InkColor {
     Rgb { red: u8, green: u8, blue: u8 },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Pen {
-    Ball,
-    Fountain,
-    Brush,
-    Highlighter,
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+    pub enum Pen {
+        Ball = "ball",
+        Fountain = "fountain",
+        Brush = "brush",
+        Highlighter = "highlighter",
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -223,13 +227,6 @@ fn unhex<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error
         .collect()
 }
 
-fn style_name(style: DrawingStyle) -> &'static str {
-    match style {
-        DrawingStyle::HandDrawn => "hand-drawn",
-        DrawingStyle::Clean => "clean",
-    }
-}
-
 impl InkColor {
     pub fn name(self) -> String {
         let named = match self {
@@ -279,15 +276,6 @@ fn largest_width(text: bool) -> u8 {
     if text { 3 } else { 2 }
 }
 
-fn pen_name(pen: Pen) -> &'static str {
-    match pen {
-        Pen::Ball => "ball",
-        Pen::Fountain => "fountain",
-        Pen::Brush => "brush",
-        Pen::Highlighter => "highlighter",
-    }
-}
-
 fn shape_name(shape: &Shape) -> &'static str {
     match shape {
         Shape::Line { .. } => "line",
@@ -304,7 +292,7 @@ pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error>
         block.as_str(),
         &[
             (KIND, "whiteboard"),
-            (STYLE, style_name(DrawingStyle::HandDrawn)),
+            (STYLE, DrawingStyle::HandDrawn.word()),
         ],
     )?;
     doc.put_object(&entry, ELEMENTS, ObjType::Map)?;
@@ -338,7 +326,7 @@ pub(crate) fn set_style(
     style: DrawingStyle,
 ) -> Result<(), Error> {
     let (entry, _) = holder(doc, block)?;
-    doc.put(&entry, STYLE, style_name(style))?;
+    doc.put(&entry, STYLE, style.word())?;
     Ok(())
 }
 
@@ -350,10 +338,9 @@ pub(crate) fn read(
     let Ok((entry, _)) = holder(doc, block) else {
         return Ok(None);
     };
-    let style = match model::string(doc, &entry, STYLE).as_deref() {
-        Some("clean") => DrawingStyle::Clean,
-        _ => DrawingStyle::HandDrawn,
-    };
+    let style = model::string(doc, &entry, STYLE)
+        .and_then(|style| DrawingStyle::of(&style))
+        .unwrap_or(DrawingStyle::HandDrawn);
     let Some(elements) = model::child(doc, &entry, ELEMENTS) else {
         return Ok(Some(Drawing {
             style,
@@ -691,7 +678,7 @@ fn write(
     match &element.content {
         Content::Stroke { pen, points } => {
             doc.put(&obj, KIND, "stroke")?;
-            doc.put(&obj, PEN, pen_name(*pen))?;
+            doc.put(&obj, PEN, pen.word())?;
             doc.put(&obj, POINTS, ScalarValue::Bytes(points.clone()))?;
             doc.put(&obj, COUNT, (points.len() / POINT) as u64)?;
         }
@@ -835,13 +822,7 @@ impl Stored {
             .filter(|width| *width <= f64::from(largest_width(text)))? as u8;
         let content = match self.text(KIND)? {
             "stroke" => Content::Stroke {
-                pen: match self.text(PEN)? {
-                    "ball" => Pen::Ball,
-                    "fountain" => Pen::Fountain,
-                    "brush" => Pen::Brush,
-                    "highlighter" => Pen::Highlighter,
-                    _ => return None,
-                },
+                pen: Pen::of(self.text(PEN)?)?,
                 points: Vec::new(),
             },
             "shape" => Content::Shape {

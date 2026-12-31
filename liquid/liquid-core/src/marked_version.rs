@@ -4,8 +4,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::comparison::{Comparison, Moved, lines, restyled};
 use crate::model::{self, BLOCKS, TEXT, VIEWS};
+use crate::page_edit::width;
 use crate::revision_changes::Target;
-use crate::section::{self, Run, width};
+use crate::section::{self, Run};
 use crate::text_diff::{Op, paired};
 use crate::{Document, Error, Paragraph, TextMark};
 

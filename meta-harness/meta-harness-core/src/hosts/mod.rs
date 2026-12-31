@@ -36,64 +36,29 @@ CREATE TABLE host_label (
 CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ClientKind {
-    Device,
-    Host,
-}
-
-impl ClientKind {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Device => "device",
-            Self::Host => "host",
-        }
-    }
-
-    fn parse(text: &str) -> Option<Self> {
-        match text {
-            "device" => Some(Self::Device),
-            "host" => Some(Self::Host),
-            _ => None,
-        }
+stored_words::stored_words! {
+    #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ClientKind {
+        Device = "device",
+        Host = "host",
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
-#[serde(rename_all = "kebab-case")]
-pub enum Access {
-    ReadOnly,
-    ApprovalRequired,
-    AutoAcceptEdits,
-    #[default]
-    Auto,
-    FullAccess,
+stored_words::stored_words! {
+    #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+    #[serde(rename_all = "kebab-case")]
+    pub enum Access {
+        ReadOnly = "read-only",
+        ApprovalRequired = "approval-required",
+        AutoAcceptEdits = "auto-accept-edits",
+        #[default]
+        Auto = "auto",
+        FullAccess = "full-access",
+    }
 }
 
 impl Access {
-    pub const ALL: [Self; 5] = [
-        Self::ReadOnly,
-        Self::ApprovalRequired,
-        Self::AutoAcceptEdits,
-        Self::Auto,
-        Self::FullAccess,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::ReadOnly => "read-only",
-            Self::ApprovalRequired => "approval-required",
-            Self::AutoAcceptEdits => "auto-accept-edits",
-            Self::Auto => "auto",
-            Self::FullAccess => "full-access",
-        }
-    }
-
-    pub fn parse(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|level| level.as_str() == text)
-    }
-
     pub(crate) fn permissions(self) -> crate::Permissions {
         match self {
             Self::ReadOnly | Self::ApprovalRequired => crate::Permissions::Supervised,

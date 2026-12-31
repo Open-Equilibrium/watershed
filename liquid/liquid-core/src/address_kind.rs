@@ -106,7 +106,7 @@ impl NumberFormat {
 
 fn kind_name(kind: FieldKind, format: &NumberFormat) -> &'static str {
     let address = format.address();
-    address.map_or_else(|| database::kind_name(kind), AddressKind::name)
+    address.map_or_else(|| kind.word(), AddressKind::name)
 }
 
 impl FoundKind {

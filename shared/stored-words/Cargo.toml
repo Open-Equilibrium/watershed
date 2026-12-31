@@ -1,0 +1,12 @@
+[package]
+name = "stored-words"
+description = "One table for the words an enum is stored under, read and written by the same line, shared by Meta-Harness and Liquid."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

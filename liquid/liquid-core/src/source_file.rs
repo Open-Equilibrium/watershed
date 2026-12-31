@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use plain_files::Link;
 use sha2::{Digest, Sha256};
 
 use crate::csv_file::{Records, decode};
@@ -265,28 +265,10 @@ fn missing(_: std::io::Error) -> Error {
 }
 
 pub(crate) fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(
-        &mut options,
-        rustix::fs::OFlags::NONBLOCK.bits() as i32,
-    );
-    let file = options.open(path).map_err(missing)?;
-    let metadata = file.metadata().map_err(missing)?;
-    if !metadata.is_file() {
-        return Err(Error::WrongKind);
-    }
-    let mut bytes = Vec::new();
-    if metadata.len() <= MAX_SOURCE_FILE {
-        file.take(MAX_SOURCE_FILE + 1)
-            .read_to_end(&mut bytes)
-            .map_err(missing)?;
-    }
-    if metadata.len().max(bytes.len() as u64) > MAX_SOURCE_FILE {
-        return Err(Error::TooLarge);
-    }
-    Ok(bytes)
+    let file = plain_files::read(path, Link::Follow).map_err(missing)?;
+    plain_files::capped(file.ok_or(Error::WrongKind)?, MAX_SOURCE_FILE)
+        .map_err(missing)?
+        .ok_or(Error::TooLarge)
 }
 
 fn extension(path: &Path) -> String {

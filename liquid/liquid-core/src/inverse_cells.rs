@@ -268,7 +268,7 @@ impl Changes<'_> {
                 own.any(|(own, _)| self.saw(by, self.all[*own].hash()))
             });
         let kinds = |heads: Heads| match held(doc, &spot.entry, model::KIND, heads)? {
-            Held::Scalar(kind) => database::kind(kind.as_str()),
+            Held::Scalar(kind) => kind.as_str().and_then(FieldKind::of),
             Held::Object(..) => None,
         };
         let kind = kinds(self.turns);

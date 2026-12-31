@@ -439,10 +439,8 @@ impl Registry {
                 &package.name
             }
         };
-        let ran = self
-            .checker
-            .finish(command, program, requirement, OUTPUT)
-            .await?;
+        let what = format!("{program} did not answer");
+        let ran = crate::asked(command, &what, requirement, self.checker.timeout, OUTPUT).await?;
         if !ran.success {
             return Err(format!("{program} reported an error."));
         }

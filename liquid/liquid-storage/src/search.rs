@@ -60,7 +60,7 @@ pub(super) fn every_match(
     let sql = "SELECT id, page, held_by FROM search WHERE search MATCH ?1 AND found = ?2";
     let mut matched: Option<BTreeMap<String, IndexMatch>> = None;
     for word in words {
-        let hits: Vec<IndexMatch> = collect(db, sql, params![prefix(word), found.key()], |r| {
+        let hits: Vec<IndexMatch> = collect(db, sql, params![prefix(word), found.word()], |r| {
             let (page, table): (Option<String>, Option<String>) = (r.get(1)?, r.get(2)?);
             Ok(IndexMatch {
                 id: block_of(&r.get::<_, String>(0)?).to_owned(),
@@ -104,7 +104,7 @@ pub(super) fn matched_text(
     let excerpts = excerpts.transaction().map_err(failed)?;
     for (row, text) in indexed(db, found, id)? {
         let add = "INSERT INTO search (found, id, text) VALUES (?1, ?2, ?3)";
-        execute(&excerpts, add, params![found.key(), row, text])?;
+        execute(&excerpts, add, params![found.word(), row, text])?;
     }
     let sql = "SELECT CASE WHEN found IN ('text', 'row', 'comment')
                      THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search
@@ -122,7 +122,7 @@ pub(super) fn indexed(
     let sql = "SELECT search_rows.id, search.text FROM search_rows
                JOIN search ON search.rowid = search_rows.row
                WHERE search_rows.found = ?1 AND search_rows.id >= ?2 AND search_rows.id < ?3";
-    let keys = [found.key(), id, &format!("{id}$")];
+    let keys = [found.word(), id, &format!("{id}$")];
     let mut rows: Vec<(String, String)> = collect(db, sql, keys, |r| Ok((r.get(0)?, r.get(1)?)))?;
     rows.retain(|(row, _)| is_chunk_of(row, id));
     Ok(rows)
@@ -138,7 +138,7 @@ fn sections_with(
                THEN substr(id, 1, instr(id, '#') - 1) ELSE id END AS block, rank, page, held_by
                FROM search WHERE search MATCH ?1 AND instr(?2, ' ' || found || ' '))
                GROUP BY found, block";
-    let keys: Vec<&str> = kinds.iter().map(|kind| kind.key()).collect();
+    let keys: Vec<&str> = kinds.iter().map(|kind| kind.word()).collect();
     let asked = format!(" {} ", keys.join(" "));
     collect(connection, sql, [prefix(word), asked], |r| {
         let found = r.get_ref(0)?.as_str()?;
@@ -161,7 +161,7 @@ pub(super) fn write_index(db: &Connection, writes: &[IndexWrite]) -> Result<(), 
     let add = "INSERT INTO search (found, id, page, text, held_by) VALUES (?1, ?2, ?3, ?4, ?5)";
     let link = "INSERT INTO search_rows (found, id, row) VALUES (?1, ?2, last_insert_rowid())";
     for write in writes {
-        let key = [write.found.key(), write.id.as_str()];
+        let key = [write.found.word(), write.id.as_str()];
         if let Some(row) = lookup::<i64>(db, select, key)? {
             execute(db, "DELETE FROM search WHERE rowid = ?1", [row])?;
             execute(

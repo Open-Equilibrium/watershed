@@ -4,6 +4,8 @@ mod answer;
 mod apply;
 mod archive;
 mod arrival;
+#[cfg(unix)]
+mod asked;
 mod attachments;
 mod capabilities;
 mod check;
@@ -135,6 +137,15 @@ pub(super) fn put(path: impl AsRef<Path>, text: impl AsRef<[u8]>) {
 
 pub(super) fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[cfg(unix)]
+pub(super) fn ended(pid: &str) -> bool {
+    let shown = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output();
+    let state = String::from_utf8(shown.unwrap().stdout).unwrap();
+    state.trim().is_empty() || state.starts_with('Z')
 }
 
 #[cfg(unix)]

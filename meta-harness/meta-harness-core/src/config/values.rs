@@ -13,26 +13,12 @@ CREATE TABLE mcp_value (
     target TEXT NOT NULL, PRIMARY KEY (server, kind, key));
 ";
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(rename_all = "snake_case")]
-pub enum ValueKind {
-    Env,
-    Header,
-}
-
-impl ValueKind {
-    fn column(self) -> &'static str {
-        match self {
-            Self::Env => "env",
-            Self::Header => "header",
-        }
-    }
-
-    fn of(column: &str) -> Self {
-        match column {
-            "env" => Self::Env,
-            _ => Self::Header,
-        }
+stored_words::stored_words! {
+    #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ValueKind {
+        Env = "env",
+        Header = "header",
     }
 }
 
@@ -147,7 +133,12 @@ pub(crate) fn load(db: &Connection) -> Result<HostValues, String> {
     })?;
     let mut values = HostValues::default();
     for (server, kind, key, value) in rows {
-        values.insert(&server, ValueKind::of(&kind), &key, &value);
+        values.insert(
+            &server,
+            ValueKind::of(&kind).unwrap_or(ValueKind::Header),
+            &key,
+            &value,
+        );
     }
     Ok(values)
 }
@@ -175,7 +166,7 @@ pub(crate) fn set(
          VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             server,
-            kind.column(),
+            kind.word(),
             key,
             value,
             target(&blocks.mcp_servers[server])
@@ -189,7 +180,11 @@ fn dropped(db: &Connection, [from, to]: [&Blocks; 2]) -> Result<Vec<Row>, String
     let sql = "SELECT server, kind, key, target FROM mcp_value";
     let rows: Vec<(Row, String)> = db.all(sql, [], |row| {
         let kind: String = row.get(1)?;
-        let key: Row = (row.get(0)?, ValueKind::of(&kind), row.get(2)?);
+        let key: Row = (
+            row.get(0)?,
+            ValueKind::of(&kind).unwrap_or(ValueKind::Header),
+            row.get(2)?,
+        );
         Ok((key, row.get(3)?))
     })?;
     let mut dropped = Vec::new();
@@ -226,7 +221,7 @@ pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
     for (server, kind, key) in dropped(db, [&before, blocks])? {
         db.run(
             "DELETE FROM mcp_value WHERE server = ?1 AND kind = ?2 AND key = ?3",
-            params![server, kind.column(), key],
+            params![server, kind.word(), key],
         )?;
     }
     for (server, to) in &blocks.mcp_servers {

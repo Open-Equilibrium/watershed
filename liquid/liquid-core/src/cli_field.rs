@@ -27,7 +27,7 @@ fn kind_given(name: &str) -> Result<FieldKind, Failure> {
         let more = matches!(kind, FieldKind::Link | FieldKind::Formula | FieldKind::Id);
         more || database::convertible(*kind)
     };
-    let known = database::kind(Some(name)).filter(made);
+    let known = FieldKind::of(name).filter(made);
     known.ok_or_else(|| {
         Failure::new(
             "unsupported",

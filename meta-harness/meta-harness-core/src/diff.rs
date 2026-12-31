@@ -138,7 +138,7 @@ pub(crate) fn known_files(diff: &str) -> Vec<(DiffFile, FilePatch)> {
     files
 }
 
-fn split(diff: &str) -> Vec<(DiffFile, String)> {
+pub(crate) fn split(diff: &str) -> Vec<(DiffFile, String)> {
     let starts: Vec<usize> = diff
         .match_indices("diff --git ")
         .map(|(at, _)| at)

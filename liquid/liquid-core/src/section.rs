@@ -11,6 +11,7 @@ use serde_json::json;
 use crate::callout::{self, CALLOUT, Callout};
 use crate::marks;
 use crate::model::{self, STYLE, TEXT};
+use crate::page_edit::width;
 use crate::template::Names;
 use crate::{Error, ParagraphId, TextStyle, section_value, value_link};
 
@@ -257,10 +258,6 @@ pub(crate) fn show_values(paragraphs: &mut [Paragraph], instead: impl Fn(&str) -
             *shown = other;
         }
     }
-}
-
-pub(crate) fn width(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 pub(crate) fn content(doc: &AutoCommit, entry: &ObjId) -> Result<ObjId, Error> {

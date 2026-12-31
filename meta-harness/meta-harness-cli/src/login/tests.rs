@@ -213,8 +213,8 @@ fn each_login_service_starts_the_installed_program_with_its_data_folder() {
 }
 
 #[cfg(unix)]
-#[test]
-fn a_launch_agent_is_bootstrapped_only_once_launchd_has_released_the_old_job() {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_agent_is_bootstrapped_only_once_launchd_has_released_the_old_job() {
     let dir = Dir::new();
     let manager = Manager::launchd(&dir, 501);
     let mut checks = 0;
@@ -230,6 +230,20 @@ fn a_launch_agent_is_bootstrapped_only_once_launchd_has_released_the_old_job() {
     });
     result.unwrap();
     assert_eq!(ran.iter().filter(|c| c.contains("print")).count(), 4);
+    let limit = Duration::from_millis(200);
+    let never = step("sh", &["-c", "sleep 30"], true);
+    let (unknown, ran) = attempt(&manager, &plan(&dir, "data"), |step| {
+        match step.args[0].as_str() {
+            "print" => crate::install::run_within(&never, limit),
+            _ => Ok(()),
+        }
+    });
+    let unknown = unknown.unwrap_err();
+    assert!(
+        unknown.contains("sh -c sleep 30 failed: it took longer"),
+        "{unknown}"
+    );
+    assert_eq!(ran.iter().filter(|c| c.contains("print")).count(), 1);
     let fresh = Manager::launchd(&dir.join("fresh"), 501);
     let (stuck, ran) = attempt(&fresh, &plan(&dir, "data"), |_| Ok(()));
     assert!(stuck.unwrap_err().contains("has not stopped"));
@@ -487,13 +501,13 @@ fn an_interrupted_task_replacement_is_carried_on_from_either_definition() {
 
 #[test]
 fn only_an_explicit_successful_absence_allows_a_fresh_task() {
-    assert_eq!(task_reply(true, b"null"), Ok(None));
-    assert!(task_reply(false, b"null").is_err());
-    for reply in [b"".as_slice(), &[0xff], b"unexpected", b"false"] {
+    assert_eq!(task_reply(true, "null"), Ok(None));
+    assert!(task_reply(false, "null").is_err());
+    for reply in ["", "\u{fffd}", "unexpected", "false"] {
         assert!(task_reply(true, reply).is_err());
     }
     let args = task_arguments(&plan(&Dir::new(), "data"));
-    let reply = serde_json::to_vec(&args).unwrap();
+    let reply = serde_json::to_string(&args).unwrap();
     assert_eq!(task_reply(true, &reply), Ok(Some(args)));
 }
 

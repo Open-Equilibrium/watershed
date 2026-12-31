@@ -1,6 +1,6 @@
-use std::io::Read;
 use std::path::Path;
 
+use plain_files::Link;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -60,20 +60,8 @@ pub(crate) fn find(blocks: &Blocks, folder: &Path, agent: Option<&Agent>) -> Vec
 }
 
 fn plain_text(path: &Path) -> Option<String> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(
-        &mut options,
-        rustix::fs::OFlags::NONBLOCK.bits() as i32,
-    );
-    let file = options.open(path).ok()?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    let mut text = String::new();
-    file.take(MAX_BYTES + 1).read_to_string(&mut text).ok()?;
-    (text.len() as u64 <= MAX_BYTES).then_some(text)
+    let file = plain_files::read(path, Link::Follow).ok()??;
+    String::from_utf8(plain_files::capped(file, MAX_BYTES).ok()??).ok()
 }
 
 pub(crate) fn record(

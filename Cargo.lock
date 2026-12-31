@@ -1889,11 +1889,12 @@ dependencies = [
  "jiff",
  "liquid-app-runtime",
  "liquid-channel",
+ "plain-files",
  "pulldown-cmark",
- "rustix",
  "serde",
  "serde_json",
  "sha2",
+ "stored-words",
  "unicode-segmentation",
  "url",
  "visible-text",
@@ -1925,6 +1926,7 @@ dependencies = [
  "liquid-core",
  "liquid-storage",
  "meta-harness-core",
+ "plain-files",
  "rustix",
  "serde_json",
  "tokio",
@@ -2003,6 +2005,7 @@ dependencies = [
  "getrandom 0.4.4",
  "jiff",
  "libc",
+ "plain-files",
  "reqwest",
  "rusqlite",
  "rustix",
@@ -2010,6 +2013,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "stored-words",
  "tokio",
  "tokio-tungstenite",
  "visible-text",
@@ -2670,6 +2674,14 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "plain-files"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "rustix",
+]
 
 [[package]]
 name = "polling"
@@ -3381,6 +3393,10 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "stored-words"
+version = "0.0.0"
 
 [[package]]
 name = "subtle"

@@ -1094,7 +1094,7 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
                     None => out.push_str(&format!("{gap}{prefix}{text}")),
                     Some(callout) => {
                         if previous.is_none() {
-                            let kind = callout.kind.name().to_uppercase();
+                            let kind = callout.kind.word().to_uppercase();
                             out.push_str(&format!("\n\n> [!{kind}]"));
                         }
                         let gap = if previous.is_none() { "" } else { &gap[1..] };

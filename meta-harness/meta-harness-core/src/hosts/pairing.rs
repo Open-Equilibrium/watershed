@@ -81,8 +81,8 @@ pub(crate) fn invite(
         "INSERT INTO pairing (code_hash, kind, access, expires_ms) VALUES (?1, ?2, ?3, ?4)",
         params![
             digest(&normal(&code)),
-            kind.as_str(),
-            access.as_str(),
+            kind.word(),
+            access.word(),
             sql(now + CODE_TTL_MS)
         ],
     )?;
@@ -105,7 +105,7 @@ pub(crate) fn pair(
     let mut found = None;
     for (hash, kind, access) in codes {
         if same(hash.as_bytes(), wanted.as_bytes()) {
-            found = ClientKind::parse(&kind).zip(Access::parse(&access));
+            found = ClientKind::of(&kind).zip(Access::of(&access));
         }
     }
     let (kind, access) = found.ok_or(REFUSED_CODE)?;
@@ -125,13 +125,7 @@ pub(crate) fn pair(
     tx.run(
         "INSERT INTO client (token_hash, kind, access, name, created_ms) \
          VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![
-            digest(&token),
-            kind.as_str(),
-            access.as_str(),
-            name,
-            sql(now)
-        ],
+        params![digest(&token), kind.word(), access.word(), name, sql(now)],
     )?;
     tx.commit().map_err(failed)?;
     Ok((token, access))
@@ -156,8 +150,8 @@ pub(crate) fn client(
     let mut found = None;
     for (hash, kind, access, pairing) in clients {
         if same(hash.as_bytes(), wanted.as_bytes()) {
-            found = ClientKind::parse(&kind)
-                .zip(Access::parse(&access))
+            found = ClientKind::of(&kind)
+                .zip(Access::of(&access))
                 .map(|(kind, access)| (kind, access, pairing));
         }
     }
@@ -199,9 +193,9 @@ pub(crate) fn clients(db: &Connection) -> Result<Vec<ClientInfo>, String> {
         .map(|(name, kind, access, since)| {
             Ok(ClientInfo {
                 name,
-                kind: ClientKind::parse(&kind)
+                kind: ClientKind::of(&kind)
                     .ok_or("The Meta-Harness store holds an unknown client kind.")?,
-                access: Access::parse(&access)
+                access: Access::of(&access)
                     .ok_or("The Meta-Harness store holds an unknown access level.")?,
                 since_ms: count(since),
             })

@@ -75,7 +75,7 @@ fn ranks(db: &Connection, word: &str, found: Found) -> HashMap<String, (f64, Ind
                THEN substr(id, 1, instr(id, '#') - 1) ELSE id END AS block, rank, page, held_by
                FROM search WHERE search MATCH ?1 AND found = ?2) GROUP BY block";
     let mut asked = db.prepare(sql).unwrap();
-    let ranks = asked.query_map([prefix(word).as_str(), found.key()], |row| {
+    let ranks = asked.query_map([prefix(word).as_str(), found.word()], |row| {
         let id: String = row.get(0)?;
         let (page, table): (Option<String>, Option<String>) = (row.get(2)?, row.get(3)?);
         let hit = IndexMatch {
@@ -96,7 +96,7 @@ fn best_text(db: &Connection, words: &[String], found: Found, id: &str) -> Optio
                    SELECT row FROM search_rows WHERE found = ?2 AND id >= ?3 AND id < ?4)
                  ORDER BY length(highlight(search, 3, char(1), '')) - length(text) DESC,
                    length(id), id LIMIT 1";
-    let asked = params![any.join(" OR "), found.key(), id, format!("{id}$")];
+    let asked = params![any.join(" OR "), found.word(), id, format!("{id}$")];
     db.query_row(sql, asked, |row| row.get(0))
         .optional()
         .unwrap()

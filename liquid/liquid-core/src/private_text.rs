@@ -1,8 +1,8 @@
-use std::fs::{File, OpenOptions};
-use std::io::{Error, ErrorKind, Read, Write};
+use std::io::{Error, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use aws_lc_rs::aead::{AES_256_GCM, Aad, NONCE_LEN, Nonce, RandomizedNonceKey};
+use plain_files::Link;
 
 pub const MAX_PRIVATE_TEXT: usize = 128 * 1024 * 1024;
 
@@ -48,29 +48,19 @@ impl PrivateTextStore {
     }
 
     pub fn read(&self, name: &str) -> Result<PrivateText, Error> {
-        let mut options = OpenOptions::new();
-        options.read(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::custom_flags(
-            &mut options,
-            (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
-        );
-        #[cfg(windows)]
-        std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
         let path = self.path(name, SEALED)?;
-        let file = match options.open(&path) {
+        let file = match plain_files::read(&path, Link::Refuse) {
             Ok(file) => file,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(PrivateText::Missing),
             Err(_) if path.is_symlink() => return self.set_aside(name).map(PrivateText::SetAside),
             Err(error) => return Err(error),
         };
         let most = (FORMAT.len() + NONCE_LEN + MAX_PRIVATE_TEXT + TAG) as u64;
-        let metadata = file.metadata()?;
-        let mut sealed = Vec::new();
-        if metadata.is_file() && metadata.len() <= most {
-            file.take(most).read_to_end(&mut sealed)?;
-        }
-        match self.unseal(name, &sealed) {
+        let sealed = match file {
+            Some(file) => plain_files::capped(file, most)?,
+            None => None,
+        };
+        match sealed.and_then(|sealed| self.unseal(name, &sealed)) {
             Some(text) => Ok(PrivateText::Kept(text)),
             None => self.set_aside(name).map(PrivateText::SetAside),
         }
@@ -86,29 +76,18 @@ impl PrivateTextStore {
             .seal_in_place_append_tag(Aad::from(purpose(name)), &mut text)
             .map_err(|_| Error::other("the text could not be encrypted"))?;
         let pending = self.path(name, PENDING)?;
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&pending)?;
-        let written = file
-            .write_all(FORMAT)
-            .and_then(|()| file.write_all(nonce.as_ref()))
-            .and_then(|()| file.write_all(&text))
-            .and_then(|()| file.sync_all());
-        drop(file);
-        let written = written.and_then(|()| std::fs::rename(&pending, path));
-        if written.is_err() {
-            let _ = std::fs::remove_file(&pending);
-        }
-        written.and_then(|()| self.sync())
+        plain_files::replace_through(&pending, &path, true, |_, file| {
+            file.write_all(FORMAT)?;
+            file.write_all(nonce.as_ref())?;
+            file.write_all(&text)
+        })
     }
 
     pub fn remove(&self, name: &str) -> Result<(), Error> {
         match std::fs::remove_file(self.path(name, SEALED)?) {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
             Err(error) => Err(error),
-            Ok(()) => self.sync(),
+            Ok(()) => plain_files::sync_folder(&self.folder),
         }
     }
 
@@ -124,7 +103,7 @@ impl PrivateTextStore {
             }
         };
         std::fs::rename(path, &aside)?;
-        self.sync()?;
+        plain_files::sync_folder(&self.folder)?;
         Ok(aside)
     }
 
@@ -148,13 +127,6 @@ impl PrivateTextStore {
             return Err(Error::other("this is no name for a private text"));
         }
         Ok(self.folder.join(format!("{name}.{kind}")))
-    }
-
-    fn sync(&self) -> Result<(), Error> {
-        if cfg!(unix) {
-            File::open(&self.folder)?.sync_all()?;
-        }
-        Ok(())
     }
 }
 

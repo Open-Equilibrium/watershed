@@ -3,14 +3,16 @@ use serde::{Deserialize, Serialize};
 use crate::chart_axis::{Stride, date_of};
 use crate::{Database, Filter, GroupUnit, Match};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MovingDate {
-    Today,
-    Tomorrow,
-    ThisWeek,
-    NextSevenDays,
-    ThisMonth,
-    PastSevenDays,
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+    pub enum MovingDate {
+        Today = "today",
+        Tomorrow = "tomorrow",
+        ThisWeek = "this week",
+        NextSevenDays = "next 7 days",
+        ThisMonth = "this month",
+        PastSevenDays = "past 7 days",
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,38 +30,17 @@ pub struct MeantDays {
 }
 
 impl MovingDate {
-    pub const ALL: [Self; 6] = [
-        Self::Today,
-        Self::Tomorrow,
-        Self::ThisWeek,
-        Self::NextSevenDays,
-        Self::ThisMonth,
-        Self::PastSevenDays,
-    ];
-
-    pub fn words(self) -> &'static str {
-        match self {
-            Self::Today => "today",
-            Self::Tomorrow => "tomorrow",
-            Self::ThisWeek => "this week",
-            Self::NextSevenDays => "next 7 days",
-            Self::ThisMonth => "this month",
-            Self::PastSevenDays => "past 7 days",
-        }
-    }
-
     pub(crate) fn said(self) -> (&'static str, &'static str) {
         let test = match self {
             Self::Today | Self::Tomorrow => "is",
             Self::ThisWeek | Self::ThisMonth => "is in",
             Self::NextSevenDays | Self::PastSevenDays => "is in the",
         };
-        (test, self.words())
+        (test, self.word())
     }
 
     pub(crate) fn named(text: &str) -> Option<Self> {
-        let text = text.trim().to_lowercase();
-        Self::ALL.into_iter().find(|moving| moving.words() == text)
+        Self::of(&text.trim().to_lowercase())
     }
 
     fn days(self, now: Today) -> (String, String) {

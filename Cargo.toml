@@ -12,6 +12,8 @@ members = [
     "meta-harness/meta-harness-cli",
     "meta-harness/meta-harness-core",
     "meta-harness/meta-harness-launcher",
+    "shared/plain-files",
+    "shared/stored-words",
     "shared/visible-text",
 ]
 resolver = "3"
@@ -51,6 +53,8 @@ liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
 meta-harness-launcher = { path = "meta-harness/meta-harness-launcher", version = "0.0.0" }
+plain-files = { path = "shared/plain-files", version = "0.0.0" }
+stored-words = { path = "shared/stored-words", version = "0.0.0" }
 unicode-segmentation = "=1.14.0"
 url = { version = "=2.5.9", default-features = false, features = ["std"] }
 visible-text = { path = "shared/visible-text", version = "0.0.0" }

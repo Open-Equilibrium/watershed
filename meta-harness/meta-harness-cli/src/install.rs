@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use meta_harness_core::{check_databases, default_home, settle, t3_version};
+use meta_harness_core::{
+    Answer, Unanswered, asked, check_databases, default_home, settle, t3_version,
+};
 use meta_harness_launcher::{
     Installation, bundle_info, check_home, is_program, open_home, real_place, release_home,
     this_program,
@@ -13,6 +15,7 @@ use crate::login;
 const TASK_UNCHANGED: u8 = 4;
 const NOTICES: [&str; 3] = ["LICENSE", "LICENSE-t3code", "THIRD_PARTY_NOTICES.md"];
 const SERVICE_STOPS: Duration = Duration::from_secs(30);
+const STEP: Duration = Duration::from_secs(300);
 const RUNS_BY_HAND: &str = "Meta-Harness still runs, but not as the login service, so its files \
     stay. End `meta serve` with Ctrl-C where it runs, then uninstall again.";
 const PROGRAMS: [&str; 3] = ["liq", "meta", "meta-launcher"];
@@ -204,7 +207,11 @@ pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
             let mut command = std::process::Command::new(program);
             command.args(args);
             if quiet {
-                command.output().map(|output| output.status.success())
+                let what = format!("{} {}", program.display(), args.join(" "));
+                let answer = ask(command, &what, STEP);
+                answer
+                    .map(|answer| answer.success)
+                    .map_err(|why| std::io::Error::other(String::from(why)))
             } else {
                 let mut child = command.spawn()?;
                 match child.wait() {
@@ -425,10 +432,19 @@ fn install_service_at(
 
 fn lingering() -> bool {
     let user = std::env::var("USER").unwrap_or_default();
-    std::process::Command::new("loginctl")
-        .args(["show-user", &user, "--property=Linger"])
-        .output()
-        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).trim() == "Linger=yes")
+    let mut command = std::process::Command::new("loginctl");
+    command.args(["show-user", &user, "--property=Linger"]);
+    ask(command, "loginctl", Duration::from_secs(10))
+        .is_ok_and(|answer| answer.stdout.trim() == "Linger=yes")
+}
+
+pub(crate) fn ask(
+    command: std::process::Command,
+    what: &str,
+    limit: Duration,
+) -> Result<Answer, Unanswered> {
+    let asked = asked(command, what, "", limit, 1024 * 1024);
+    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(asked))
 }
 
 pub(crate) fn remove_login_service() -> Result<(), String> {
@@ -536,20 +552,14 @@ async fn uninstall_at(
 }
 
 fn run_step(step: &login::Step) -> Result<(), String> {
-    let output = std::process::Command::new(step.program)
-        .args(&step.args)
-        .output()
-        .map_err(|e| format!("Could not run {}: {e}", step.program))?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} {} failed: {}",
-            step.program,
-            step.args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
-    }
+    run_within(step, STEP)
+}
+
+pub(crate) fn run_within(step: &login::Step, limit: Duration) -> Result<(), String> {
+    let mut command = std::process::Command::new(step.program);
+    command.args(&step.args);
+    let what = format!("{} {} failed", step.program, step.args.join(" "));
+    Ok(ask(command, &what, limit)?.said().map(drop)?)
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use meta_harness_core::TOO_SLOW;
 use meta_harness_launcher::{LAUNCH, real_place, rename_durably, write_record};
 
 use crate::ignore_missing;
@@ -595,8 +596,10 @@ fn wait_until_failure(
     run: &mut impl FnMut(&Step) -> Result<(), String>,
 ) -> Result<(), String> {
     for _ in 0..SETTLE_TRIES {
-        if run(step).is_err() {
-            return Ok(());
+        match run(step) {
+            Err(error) if error.contains(TOO_SLOW) => return Err(error),
+            Err(_) => return Ok(()),
+            Ok(()) => {}
         }
         std::thread::sleep(SETTLE_WAIT);
     }
@@ -699,18 +702,18 @@ if ($actions.Count -ne 1 -or $actions.Item(1).Path -ne 'conhost.exe') { exit 1 }
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 [Console]::Write((ConvertTo-Json -Compress -InputObject ([string]$actions.Item(1).Arguments)))
 "#;
-    let output = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", query])
-        .output()
-        .map_err(|e| format!("Could not query the login task: {e}"))?;
-    task_reply(output.status.success(), &output.stdout)
+    let mut command = std::process::Command::new("powershell.exe");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", query]);
+    let limit = Duration::from_secs(60);
+    let answer = crate::install::ask(command, "Could not query the login task", limit)?;
+    task_reply(answer.success, &answer.stdout)
 }
 
-fn task_reply(success: bool, stdout: &[u8]) -> Result<Option<String>, String> {
+fn task_reply(success: bool, stdout: &str) -> Result<Option<String>, String> {
     if !success {
         return Err("Could not verify the registered login task.".to_owned());
     }
-    serde_json::from_slice(stdout).map_err(|_| "Could not read the login task.".to_owned())
+    serde_json::from_str(stdout).map_err(|_| "Could not read the login task.".to_owned())
 }
 
 fn task_user() -> String {

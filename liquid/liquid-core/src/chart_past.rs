@@ -523,7 +523,7 @@ impl<'a> Reader<'a> {
         let options =
             entry.and_then(|entry| past.object(past.entries(entry, past.key_of(OPTIONS)), STILL));
         let kind_at = |end: &i64| match Past::shown(kinds, *end).map(|entry| entry.held) {
-            Some(Held::Text(kind)) => database::kind(Some(past.text(kind))).unwrap_or(field.kind),
+            Some(Held::Text(kind)) => FieldKind::of(past.text(kind)).unwrap_or(field.kind),
             _ => field.kind,
         };
         let kinds_at: Vec<FieldKind> = self.ends.iter().map(kind_at).collect();
