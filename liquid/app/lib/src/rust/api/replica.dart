@@ -448,7 +448,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> locateSource({required String sourceId, required String path});
 
-  Future<String> markdownOfViews({
+  Future<(String, String)> markdownOfViews({
     required String page,
     required String first,
     required String last,
@@ -458,7 +458,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String page,
     required String text,
     String? answers,
+    (String, String, List<(String, bool)>)? quote,
   });
+
+  Future<String?> mentionDenial({required String page, required String agent});
 
   Future<BridgeMoveOffer> moveOffer({
     required String from,

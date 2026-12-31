@@ -13,7 +13,7 @@ import 'workspace.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
-String markdownOf({required List<BridgeParagraph> paragraphs}) =>
+(String, String) markdownOf({required List<BridgeParagraph> paragraphs}) =>
     RustLib.instance.api.crateApiMarkdownMarkdownOf(paragraphs: paragraphs);
 
 List<BridgePasted> pastedMarkdown({required String text, required bool ours}) =>

@@ -4,12 +4,13 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'automation.dart';
 import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 List<String> mentionedNames({required String text}) =>
     RustLib.instance.api.crateApiCommentMentionedNames(text: text);
@@ -21,6 +22,7 @@ class BridgeComment {
   final String? thread;
   final int at;
   final String text;
+  final (String, String, List<(String, bool)>)? quote;
   final bool edited;
   final String? answers;
   final bool resolved;
@@ -33,6 +35,7 @@ class BridgeComment {
     this.thread,
     required this.at,
     required this.text,
+    this.quote,
     required this.edited,
     this.answers,
     required this.resolved,
@@ -47,6 +50,7 @@ class BridgeComment {
       thread.hashCode ^
       at.hashCode ^
       text.hashCode ^
+      quote.hashCode ^
       edited.hashCode ^
       answers.hashCode ^
       resolved.hashCode ^
@@ -63,6 +67,7 @@ class BridgeComment {
           thread == other.thread &&
           at == other.at &&
           text == other.text &&
+          quote == other.quote &&
           edited == other.edited &&
           answers == other.answers &&
           resolved == other.resolved &&
@@ -115,4 +120,71 @@ class BridgeKnownAgents {
           host == other.host &&
           hostName == other.hostName &&
           agents == other.agents;
+}
+
+class BridgeLinkSource {
+  final String id;
+  final String title;
+  final LinkKind kind;
+  final String context;
+  final String icon;
+  final String sentence;
+  final int start;
+  final int end;
+  final String block;
+  final int offset;
+  final BridgeActor? author;
+  final int count;
+  final List<String> rows;
+
+  const BridgeLinkSource({
+    required this.id,
+    required this.title,
+    required this.kind,
+    required this.context,
+    required this.icon,
+    required this.sentence,
+    required this.start,
+    required this.end,
+    required this.block,
+    required this.offset,
+    this.author,
+    required this.count,
+    required this.rows,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      kind.hashCode ^
+      context.hashCode ^
+      icon.hashCode ^
+      sentence.hashCode ^
+      start.hashCode ^
+      end.hashCode ^
+      block.hashCode ^
+      offset.hashCode ^
+      author.hashCode ^
+      count.hashCode ^
+      rows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeLinkSource &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          kind == other.kind &&
+          context == other.context &&
+          icon == other.icon &&
+          sentence == other.sentence &&
+          start == other.start &&
+          end == other.end &&
+          block == other.block &&
+          offset == other.offset &&
+          author == other.author &&
+          count == other.count &&
+          rows == other.rows;
 }

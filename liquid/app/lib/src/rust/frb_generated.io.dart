@@ -635,6 +635,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeCallout dco_decode_box_autoadd_bridge_callout(dynamic raw);
+
+  @protected
   BridgeCapabilities dco_decode_box_autoadd_bridge_capabilities(dynamic raw);
 
   @protected
@@ -1135,6 +1138,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem dco_decode_box_autoadd_read_problem(dynamic raw);
 
   @protected
+  (String, String, List<(String, bool)>)
+  dco_decode_box_autoadd_record_string_string_list_record_string_bool(
+    dynamic raw,
+  );
+
+  @protected
   ResetCredits dco_decode_box_autoadd_reset_credits(dynamic raw);
 
   @protected
@@ -1363,6 +1372,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeBrowserViewportKind dco_decode_bridge_browser_viewport_kind(
     dynamic raw,
   );
+
+  @protected
+  BridgeCallout dco_decode_bridge_callout(dynamic raw);
 
   @protected
   BridgeCapabilities dco_decode_bridge_capabilities(dynamic raw);
@@ -1674,6 +1686,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeHandoffState dco_decode_bridge_handoff_state(dynamic raw);
 
   @protected
+  BridgeHeading dco_decode_bridge_heading(dynamic raw);
+
+  @protected
   BridgeHeldInField dco_decode_bridge_held_in_field(dynamic raw);
 
   @protected
@@ -1819,6 +1834,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLineSide dco_decode_bridge_line_side(dynamic raw);
+
+  @protected
+  BridgeLinkSource dco_decode_bridge_link_source(dynamic raw);
 
   @protected
   BridgeLinkedCount dco_decode_bridge_linked_count(dynamic raw);
@@ -2655,6 +2673,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BrokenAccount dco_decode_broken_account(dynamic raw);
 
   @protected
+  CalloutKind dco_decode_callout_kind(dynamic raw);
+
+  @protected
   CapabilityFolder dco_decode_capability_folder(dynamic raw);
 
   @protected
@@ -2872,6 +2893,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LineageRow dco_decode_lineage_row(dynamic raw);
+
+  @protected
+  LinkKind dco_decode_link_kind(dynamic raw);
 
   @protected
   LinkedAgentHost dco_decode_linked_agent_host(dynamic raw);
@@ -3121,6 +3145,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeGuideStop> dco_decode_list_bridge_guide_stop(dynamic raw);
 
   @protected
+  List<BridgeHeading> dco_decode_list_bridge_heading(dynamic raw);
+
+  @protected
   List<BridgeHeldInField> dco_decode_list_bridge_held_in_field(dynamic raw);
 
   @protected
@@ -3183,6 +3210,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeLineComment> dco_decode_list_bridge_line_comment(dynamic raw);
+
+  @protected
+  List<BridgeLinkSource> dco_decode_list_bridge_link_source(dynamic raw);
 
   @protected
   List<BridgeLinkedCount> dco_decode_list_bridge_linked_count(dynamic raw);
@@ -3730,9 +3760,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Reaction> dco_decode_list_reaction(dynamic raw);
 
   @protected
+  List<(String, bool)> dco_decode_list_record_string_bool(dynamic raw);
+
+  @protected
   List<(String, int)> dco_decode_list_record_string_casted_primitive_u_64(
     dynamic raw,
   );
+
+  @protected
+  List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
 
   @protected
   List<RemoteOpenTarget> dco_decode_list_remote_open_target(dynamic raw);
@@ -3975,6 +4011,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeBrowserViewport? dco_decode_opt_box_autoadd_bridge_browser_viewport(
     dynamic raw,
   );
+
+  @protected
+  BridgeCallout? dco_decode_opt_box_autoadd_bridge_callout(dynamic raw);
 
   @protected
   BridgeCapabilityEdit? dco_decode_opt_box_autoadd_bridge_capability_edit(
@@ -4405,6 +4444,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem? dco_decode_opt_box_autoadd_read_problem(dynamic raw);
 
   @protected
+  (String, String, List<(String, bool)>)?
+  dco_decode_opt_box_autoadd_record_string_string_list_record_string_bool(
+    dynamic raw,
+  );
+
+  @protected
   ResetCredits? dco_decode_opt_box_autoadd_reset_credits(dynamic raw);
 
   @protected
@@ -4631,7 +4676,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem dco_decode_read_problem(dynamic raw);
 
   @protected
+  (String, bool) dco_decode_record_string_bool(dynamic raw);
+
+  @protected
   (String, int) dco_decode_record_string_casted_primitive_u_64(dynamic raw);
+
+  @protected
+  (String, String) dco_decode_record_string_string(dynamic raw);
+
+  @protected
+  (String, String, List<(String, bool)>)
+  dco_decode_record_string_string_list_record_string_bool(dynamic raw);
 
   @protected
   RemoteOpenTarget dco_decode_remote_open_target(dynamic raw);
@@ -5402,6 +5457,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeCallout sse_decode_box_autoadd_bridge_callout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeCapabilities sse_decode_box_autoadd_bridge_capabilities(
     SseDeserializer deserializer,
   );
@@ -6136,6 +6196,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem sse_decode_box_autoadd_read_problem(SseDeserializer deserializer);
 
   @protected
+  (String, String, List<(String, bool)>)
+  sse_decode_box_autoadd_record_string_string_list_record_string_bool(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ResetCredits sse_decode_box_autoadd_reset_credits(
     SseDeserializer deserializer,
   );
@@ -6416,6 +6482,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeBrowserViewportKind sse_decode_bridge_browser_viewport_kind(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeCallout sse_decode_bridge_callout(SseDeserializer deserializer);
 
   @protected
   BridgeCapabilities sse_decode_bridge_capabilities(
@@ -6787,6 +6856,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeHeading sse_decode_bridge_heading(SseDeserializer deserializer);
+
+  @protected
   BridgeHeldInField sse_decode_bridge_held_in_field(
     SseDeserializer deserializer,
   );
@@ -6980,6 +7052,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLineSide sse_decode_bridge_line_side(SseDeserializer deserializer);
+
+  @protected
+  BridgeLinkSource sse_decode_bridge_link_source(SseDeserializer deserializer);
 
   @protected
   BridgeLinkedCount sse_decode_bridge_linked_count(
@@ -8056,6 +8131,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BrokenAccount sse_decode_broken_account(SseDeserializer deserializer);
 
   @protected
+  CalloutKind sse_decode_callout_kind(SseDeserializer deserializer);
+
+  @protected
   CapabilityFolder sse_decode_capability_folder(SseDeserializer deserializer);
 
   @protected
@@ -8283,6 +8361,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LineageRow sse_decode_lineage_row(SseDeserializer deserializer);
+
+  @protected
+  LinkKind sse_decode_link_kind(SseDeserializer deserializer);
 
   @protected
   LinkedAgentHost sse_decode_linked_agent_host(SseDeserializer deserializer);
@@ -8638,6 +8719,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeHeading> sse_decode_list_bridge_heading(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeHeldInField> sse_decode_list_bridge_held_in_field(
     SseDeserializer deserializer,
   );
@@ -8730,6 +8816,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeLineComment> sse_decode_list_bridge_line_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeLinkSource> sse_decode_list_bridge_link_source(
     SseDeserializer deserializer,
   );
 
@@ -9507,7 +9598,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Reaction> sse_decode_list_reaction(SseDeserializer deserializer);
 
   @protected
+  List<(String, bool)> sse_decode_list_record_string_bool(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<(String, int)> sse_decode_list_record_string_casted_primitive_u_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<(String, String)> sse_decode_list_record_string_string(
     SseDeserializer deserializer,
   );
 
@@ -9810,6 +9911,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeBrowserViewport? sse_decode_opt_box_autoadd_bridge_browser_viewport(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeCallout? sse_decode_opt_box_autoadd_bridge_callout(
     SseDeserializer deserializer,
   );
 
@@ -10418,6 +10524,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (String, String, List<(String, bool)>)?
+  sse_decode_opt_box_autoadd_record_string_string_list_record_string_bool(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ResetCredits? sse_decode_opt_box_autoadd_reset_credits(
     SseDeserializer deserializer,
   );
@@ -10710,7 +10822,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadProblem sse_decode_read_problem(SseDeserializer deserializer);
 
   @protected
+  (String, bool) sse_decode_record_string_bool(SseDeserializer deserializer);
+
+  @protected
   (String, int) sse_decode_record_string_casted_primitive_u_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (String, String, List<(String, bool)>)
+  sse_decode_record_string_string_list_record_string_bool(
     SseDeserializer deserializer,
   );
 
@@ -11619,6 +11745,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_browser_viewport(
     BridgeBrowserViewport self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_callout(
+    BridgeCallout self,
     SseSerializer serializer,
   );
 
@@ -12562,6 +12694,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_record_string_string_list_record_string_bool(
+    (String, String, List<(String, bool)>) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_reset_credits(
     ResetCredits self,
     SseSerializer serializer,
@@ -12950,6 +13088,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeBrowserViewportKind self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_callout(BridgeCallout self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_capabilities(
@@ -13498,6 +13639,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_heading(BridgeHeading self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_held_in_field(
     BridgeHeldInField self,
     SseSerializer serializer,
@@ -13749,6 +13893,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_line_side(
     BridgeLineSide self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_link_source(
+    BridgeLinkSource self,
     SseSerializer serializer,
   );
 
@@ -15235,6 +15385,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_broken_account(BrokenAccount self, SseSerializer serializer);
 
   @protected
+  void sse_encode_callout_kind(CalloutKind self, SseSerializer serializer);
+
+  @protected
   void sse_encode_capability_folder(
     CapabilityFolder self,
     SseSerializer serializer,
@@ -15497,6 +15650,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_lineage_row(LineageRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_link_kind(LinkKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_linked_agent_host(
@@ -15949,6 +16105,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_heading(
+    List<BridgeHeading> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_held_in_field(
     List<BridgeHeldInField> self,
     SseSerializer serializer,
@@ -16065,6 +16227,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_line_comment(
     List<BridgeLineComment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_link_source(
+    List<BridgeLinkSource> self,
     SseSerializer serializer,
   );
 
@@ -17083,8 +17251,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_reaction(List<Reaction> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_record_string_bool(
+    List<(String, bool)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_record_string_casted_primitive_u_64(
     List<(String, int)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_string_string(
+    List<(String, String)> self,
     SseSerializer serializer,
   );
 
@@ -17461,6 +17641,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_browser_viewport(
     BridgeBrowserViewport? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_callout(
+    BridgeCallout? self,
     SseSerializer serializer,
   );
 
@@ -18194,6 +18380,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_record_string_string_list_record_string_bool(
+    (String, String, List<(String, bool)>)? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_reset_credits(
     ResetCredits? self,
     SseSerializer serializer,
@@ -18570,8 +18762,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_read_problem(ReadProblem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_record_string_bool(
+    (String, bool) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_record_string_casted_primitive_u_64(
     (String, int) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_string(
+    (String, String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_string_list_record_string_bool(
+    (String, String, List<(String, bool)>) self,
     SseSerializer serializer,
   );
 
