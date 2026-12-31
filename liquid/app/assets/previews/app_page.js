@@ -111,7 +111,7 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
     const [old, next] = [before.style ?? {}, props.style ?? {}];
     for (const name in old) if (!(name in next)) node.dom.style.removeProperty(name);
     for (const name in next) if (old[name] !== next[name]) node.dom.style.setProperty(name, high_(linked(`${next[name]}`)));
-    if (node.tag === 'input' && (props.type ?? 'text') !== node.dom.type) node.dom.type = props.type ?? 'text';
+    if (node.tag === 'input' && !('isoWeek' in node.dom.dataset && props.type === 'week') && (props.type ?? 'text') !== node.dom.type) node.dom.type = props.type ?? 'text';
     if (node.tag === 'select') node.dom.multiple = props.multiple === true;
     if (node.tag === 'form') node.dom.noValidate = true;
     if (node.tag === 'option') node.dom.value = props.value ?? node.dom.text;

@@ -2,7 +2,19 @@ const filled = (style, one, two, ...margins) => CSS.supports("width", "stretch")
 function dressControls(root) {
   mendSheets();
   for (const field of root.querySelectorAll('input[type="week"]')) {
-    if (field.offsetWidth < 90) field.style.minWidth = "12ch";
+    const value = field.value;
+    field.type = "text";
+    field.dataset.isoWeek = "";
+    field.placeholder ||= "YYYY-Www";
+    field.style.minWidth = "12ch";
+    field.value = value;
+    let last = value;
+    field.addEventListener("focus", () => { last = field.value; });
+    field.addEventListener("input", event => {
+      if (!field.value || /^[0-9]{4,}-W[0-9]{2}$/.test(field.value)) last = field.value;
+      else event.stopPropagation();
+    });
+    field.addEventListener("blur", () => { field.value = last; });
   }
   for (const field of root.querySelectorAll('input[type="range"]')) {
     const style = getComputedStyle(field);
