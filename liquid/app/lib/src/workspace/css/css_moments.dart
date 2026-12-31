@@ -35,6 +35,7 @@ typedef MomentWords = Map<String, String?>;
 final class Moment() {
   int at = 0;
   String typed = '';
+  bool advanced = false;
   MomentWords? held;
   int sent = 0;
 }
@@ -81,9 +82,19 @@ final class CssMoments(final CssInput input) {
 
   void _go(Box box, int at) {
     _of(box)
+      ..advanced = false
       ..at = at
       ..typed = '';
     input.marked();
+  }
+
+  bool tab(Box box, {required bool back}) {
+    final moment = _of(box);
+    if (!back && moment.advanced) {
+      moment.advanced = false;
+      return true;
+    }
+    return move(box, back ? -1 : 1);
   }
 
   bool move(Box box, int by) {
@@ -94,6 +105,12 @@ final class CssMoments(final CssInput input) {
   }
 
   bool key(Box box, String name) {
+    if (name.length == 1 ||
+        name.startsWith('Arrow') ||
+        name == 'Backspace' ||
+        name == 'Delete') {
+      _of(box).advanced = false;
+    }
     switch (name) {
       case 'ArrowLeft':
         move(box, -1);
@@ -162,14 +179,28 @@ final class CssMoments(final CssInput input) {
       _set(box, '${at + 1}');
       return true;
     }
-    final (least, most) = (_least[field] ?? 0, _most[field]!);
+    final hour = field == 'hour';
+    final least = _least[field] ?? 0;
+    final most = hour ? 23 : _most[field]!;
     var typed = moment.typed + letter;
     if (int.parse(typed) > most) typed = letter;
     final value = int.parse(typed);
-    if (value >= least) _set(box, '$value');
+    if (hour && (value > 0 || typed == '00')) {
+      final words = _words(box);
+      write(box, {
+        ...words,
+        'hour': '${value % 12 == 0 ? 12 : value % 12}',
+        'ampm': value >= 12 ? 'PM' : 'AM',
+      });
+    } else if (value >= least) {
+      _set(box, '$value');
+    }
     moment.typed = typed;
     final full = typed.length >= '$most'.length || value * 10 > most;
-    if (full && !move(box, 1)) moment.typed = '';
+    if (full) {
+      moment.typed = '';
+      moment.advanced = move(box, 1);
+    }
     return true;
   }
 }
@@ -178,7 +209,7 @@ final class CssMoments(final CssInput input) {
   if (words.values.every((word) => word == null)) return (value: '', part: '');
   if (words.values.every((word) => word != null)) {
     final value = _written(kind, words);
-    if (value != null) return (value: value, part: '');
+    if (parseMoment(kind, value) != null) return (value: value, part: '');
   }
   return (
     value: '',
@@ -190,23 +221,17 @@ final class CssMoments(final CssInput input) {
 
 String _two(String? word) => (word ?? '').padLeft(2, '0');
 
-String? _written(String kind, MomentWords words) {
+String _written(String kind, MomentWords words) {
   final year = (words['year'] ?? '').padLeft(4, '0');
   final month = _two(words['month']);
   switch (kind) {
     case 'month':
       return '$year-$month';
     case 'week':
-      final first = DateTime.utc(int.parse(year)).weekday;
-      final last = DateTime.utc(int.parse(year), 12, 31).weekday;
-      if (words['week'] == '53' && first != 4 && last != 4) return null;
       return '$year-W${_two(words['week'])}';
     case 'time':
       return _clock(words);
   }
-  final day = int.parse(words['day']!);
-  final last = DateTime.utc(int.parse(year), int.parse(month) + 1, 0).day;
-  if (day > last) return null;
   final date = '$year-$month-${_two(words['day'])}';
   return kind == 'date' ? date : '${date}T${_clock(words)}';
 }
@@ -226,9 +251,8 @@ String _clock(MomentWords words) {
 
 List<String> timesOf(Box box) {
   int? minutes(Object? text) {
-    final found = RegExp(r'^(\d\d):(\d\d)').firstMatch('$text');
-    if (found == null) return null;
-    return int.parse(found[1]!) * 60 + int.parse(found[2]!);
+    final time = parseMoment('time', '$text');
+    return time == null ? null : time.hour * 60 + time.minute;
   }
 
   final least = minutes(box.props['min']) ?? 0;
@@ -243,16 +267,59 @@ List<String> timesOf(Box box) {
   ];
 }
 
-DateTime? dayOf(String kind, String value) {
-  final found = RegExp(r'^(\d{4,6})-(?:W(\d\d)|(\d\d)(?:-(\d\d))?)')
-      .firstMatch(value);
-  if (found == null) return null;
-  final year = int.parse(found[1]!);
-  if (found[2] case final week?) {
-    final first = DateTime(year, 1, 4);
-    return DateTime(year, 1, 5 - first.weekday + (int.parse(week) - 1) * 7);
+const _date = r'(\d{4,6})-(\d\d)-(\d\d)';
+const _time = r'(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,3}))?)?';
+final _formats = {
+  'time': RegExp('^$_time\$'),
+  'date': RegExp('^$_date\$'),
+  'datetime-local': RegExp('^${_date}T$_time\$'),
+  'week': RegExp(r'^(\d{4,6})-W(\d\d)$'),
+  'month': RegExp(r'^(\d{4,6})-(\d\d)$'),
+};
+
+DateTime? parseMoment(String kind, String value) {
+  final match = _formats[kind]?.firstMatch(value);
+  if (match == null) return null;
+  int read(int i, [int fallback = 0]) =>
+      i <= match.groupCount && match[i] != null
+      ? int.parse(match[i]!)
+      : fallback;
+  final clock = kind == 'time';
+  final year = clock ? 2000 : read(1);
+  if (year < 1 || year > _most['year']!) return null;
+  try {
+    if (kind == 'week') {
+      final first = DateTime.utc(year, 1, 4);
+      final monday = DateTime.utc(
+        year,
+        1,
+        5 - first.weekday + (read(2) - 1) * 7,
+      );
+      return dayIn(kind, monday, '') == value ? monday : null;
+    }
+    final month = clock ? 1 : read(2);
+    final day = clock ? 1 : read(3, 1);
+    final at = clock ? 1 : 4;
+    final hour = read(at);
+    final minute = read(at + 1);
+    final second = read(at + 2);
+    if (hour > 23 || minute > 59 || second > 59) return null;
+    final fraction = match.groupCount < at + 3 ? null : match[at + 3];
+    final date = DateTime.utc(
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      second,
+      int.parse((fraction ?? '').padRight(3, '0')),
+    );
+    return date.year == year && date.month == month && date.day == day
+        ? date
+        : null;
+  } on ArgumentError {
+    return null;
   }
-  return DateTime(year, int.parse(found[3]!), int.parse(found[4] ?? '1'));
 }
 
 String dayIn(String kind, DateTime day, String before) {
