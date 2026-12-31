@@ -371,6 +371,7 @@ class BridgeTableExport {
   final int fields;
   final int pages;
   final int files;
+  final int otherZones;
 
   const BridgeTableExport({
     required this.bytes,
@@ -378,6 +379,7 @@ class BridgeTableExport {
     required this.fields,
     required this.pages,
     required this.files,
+    required this.otherZones,
   });
 
   @override
@@ -386,7 +388,8 @@ class BridgeTableExport {
       rows.hashCode ^
       fields.hashCode ^
       pages.hashCode ^
-      files.hashCode;
+      files.hashCode ^
+      otherZones.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -397,5 +400,6 @@ class BridgeTableExport {
           rows == other.rows &&
           fields == other.fields &&
           pages == other.pages &&
-          files == other.files;
+          files == other.files &&
+          otherZones == other.otherZones;
 }

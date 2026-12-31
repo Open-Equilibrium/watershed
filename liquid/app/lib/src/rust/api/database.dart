@@ -21,6 +21,13 @@ List<BridgeNewValue> valuesThatStay({
   weekBegins: weekBegins,
 );
 
+String deviceZone() => RustLib.instance.api.crateApiDatabaseDeviceZone();
+
+String? localMinute({required String value}) =>
+    RustLib.instance.api.crateApiDatabaseLocalMinute(value: value);
+
+List<String> timeZones() => RustLib.instance.api.crateApiDatabaseTimeZones();
+
 class BridgeAiMark {
   final String id;
   final String field;
@@ -614,6 +621,8 @@ class BridgeRegroup {
 }
 
 class BridgeRow {
+  final String? createdVia;
+  final String? editedVia;
   final String id;
   final List<BridgeFieldCell> cells;
   final List<BridgeComputed> computed;
@@ -624,6 +633,8 @@ class BridgeRow {
   final String? table;
 
   const BridgeRow({
+    this.createdVia,
+    this.editedVia,
     required this.id,
     required this.cells,
     required this.computed,
@@ -636,6 +647,8 @@ class BridgeRow {
 
   @override
   int get hashCode =>
+      createdVia.hashCode ^
+      editedVia.hashCode ^
       id.hashCode ^
       cells.hashCode ^
       computed.hashCode ^
@@ -650,6 +663,8 @@ class BridgeRow {
       identical(this, other) ||
       other is BridgeRow &&
           runtimeType == other.runtimeType &&
+          createdVia == other.createdVia &&
+          editedVia == other.editedVia &&
           id == other.id &&
           cells == other.cells &&
           computed == other.computed &&
