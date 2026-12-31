@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -11,7 +12,6 @@ import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../found_text.dart';
 import '../owns.dart';
-import '../rust/api/events.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/glass.dart';
@@ -19,6 +19,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cards.dart';
+import 'approval_ask.dart';
 import 'background_work.dart';
 import 'chat_find.dart';
 import 'chat_settings.dart';
@@ -34,10 +35,12 @@ import 'input_lane.dart';
 import 'limit_notice.dart';
 import 'linked_thread_pane.dart';
 import 'new_agent_page.dart';
-import 'secret_card.dart';
 import 'shown_chat.dart';
 import 'start_page.dart';
+import 'secret_ask.dart';
+import 'thread_asks.dart';
 import 'thread_problems.dart';
+import 'waiting_asks.dart';
 import 'worktree_setup.dart';
 
 class const ChatView({
@@ -67,7 +70,9 @@ class _ChatViewState() extends State<ChatView> with Owns {
   ShownChat? _shown;
   var _known = 0;
 
-  final _secrets = <BridgeRequest>[];
+  final _askKeys = <String, GlobalKey>{};
+  late final _asksAway = own(ValueNotifier(const <String>{}));
+  var _placingAsks = false;
 
   final _unfolded = <int>{};
 
@@ -308,8 +313,6 @@ class _ChatViewState() extends State<ChatView> with Owns {
     listen(widget.state.thread.items, _messageAsked);
     listen(widget.state.messageAsked, _messageAsked);
     listen(widget.state.thread.earlier, _earlierChanged);
-    listen(widget.state.thread.secretRequest, _secretAsked);
-    _secretAsked();
     _findAsked();
     _messageAsked();
     _scroll.addListener(_scrolled);
@@ -322,14 +325,38 @@ class _ChatViewState() extends State<ChatView> with Owns {
     super.dispose();
   }
 
-  void _secretAsked() {
-    final request = widget.state.thread.secretRequest.value;
-    if (request != null && _secrets.every((known) => known.id != request.id)) {
-      _secrets.add(request);
-    }
+  void _placeAsks() {
+    if (_placingAsks) return;
+    _placingAsks = true;
+    afterBuild(() {
+      _placingAsks = false;
+      final view = context.findRenderObject()! as RenderBox;
+      final end =
+          view.size.height -
+          (widget.input == null ? 0 : inputClearance) -
+          WsMetrics.space6;
+      bool away(GlobalKey? key) {
+        final row = key?.currentContext?.findRenderObject();
+        if (row is! RenderBox || !row.attached) return true;
+        double at(double dy) =>
+            row.localToGlobal(Offset(0, dy), ancestor: view).dy;
+        return !(at(row.size.height) > WsMetrics.space6 && at(0) < end);
+      }
+
+      final SessionState(:thread) = widget.state;
+      final now = {
+        for (final MapEntry(:key, :value) in _askKeys.entries)
+          if (away(value)) key,
+        for (final item in thread.items.value)
+          if (eventAsk(widget.state, thread, item) case final ask?)
+            if (away(_itemKeys[item.id])) ask.head.id,
+      };
+      if (!setEquals(now, _asksAway.value)) _asksAway.value = now;
+    });
   }
 
   void _scrolled() {
+    _placeAsks();
     _away.value = _scroll.hasClients && _scroll.offset > 1;
     if (_scroll.hasClients && _scroll.position.userScrollDirection != .idle) {
       _moved = true;
@@ -519,7 +546,15 @@ class _ChatViewState() extends State<ChatView> with Owns {
           : const SizedBox.shrink(),
     );
     return InputLane(
-      input: widget.input,
+      input: switch (widget.input) {
+        final input? => WaitingAsks(
+          state: state,
+          cards: widget.cards,
+          away: _asksAway,
+          child: input,
+        ),
+        null => null,
+      },
       above: widget.input == null ? null : pill,
       child: Column(
         children: [
@@ -531,8 +566,7 @@ class _ChatViewState() extends State<ChatView> with Owns {
                 thread.items,
                 thread.readingChat,
                 thread.starting,
-                thread.request,
-                thread.secretRequest,
+                threadAsksOf(state, thread),
                 state.agents.mentions,
                 state.agents.changes,
                 state.agents.composing,
@@ -568,7 +602,35 @@ class _ChatViewState() extends State<ChatView> with Owns {
                 if (state.agents.composing.value) {
                   return NewAgentPage(state: state);
                 }
+                final key = thread.session == null ? null : thread.key;
+                final asks = [
+                  ...threadAsks(state, thread).whereType<ApprovalAsk>(),
+                  if (key != null) ...?widget.cards?.asksOf(key),
+                  ...threadAsks(state, thread).whereType<SecretAsk>(),
+                ];
+                final asked = {for (final ask in asks) ask.head.id};
+                _askKeys.removeWhere((id, _) => !asked.contains(id));
+                _placeAsks();
+                Widget askColumn(Widget? then) => Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  spacing: WsMetrics.space4,
+                  children: [
+                    for (final ask in asks)
+                      KeyedSubtree(
+                        key: _askKeys.putIfAbsent(ask.head.id, GlobalKey.new),
+                        child: ask,
+                      ),
+                    ?then,
+                  ],
+                );
                 if (items.isEmpty) {
+                  if (asks.isNotEmpty) {
+                    return SingleChildScrollView(
+                      padding: const .all(WsMetrics.space4),
+                      child: askColumn(null),
+                    );
+                  }
                   if (linked != null || !thread.isWhole) {
                     return Align(
                       alignment: .topCenter,
@@ -659,19 +721,34 @@ class _ChatViewState() extends State<ChatView> with Owns {
                       : () => unawaited(thread.cancelSetup()),
                   onOpenTerminal: widget.onOpenTerminal,
                 );
+                final workingRow = showsWorking
+                    ? WorkingRow(
+                        trailing: background == null
+                            ? null
+                            : BackgroundSetupChip(
+                                setup: background,
+                                onOpenTerminal: widget.onOpenTerminal,
+                              ),
+                        startedMs: working?.startedMs?.toInt(),
+                        phase: phase,
+                        agents: agents,
+                        open: !agentsFolded,
+                        onToggle: () => setState(
+                          () => agentsFolded
+                              ? _agentsFolded.remove(workingTurn)
+                              : _agentsFolded.add(workingTurn!),
+                        ),
+                        awaiting: switch (thread.request.value ??
+                            thread.secretRequest.value) {
+                          null => null,
+                          final request when request.approval != null =>
+                            'Waiting for approval',
+                          _ => 'Waiting for input',
+                        },
+                      )
+                    : null;
                 final above = [
-                  if (_secrets.isNotEmpty && linked == null)
-                    Column(
-                      spacing: WsMetrics.space4,
-                      children: [
-                        for (final request in _secrets)
-                          SecretCard(
-                            key: ValueKey(request.id),
-                            state: state,
-                            request: request,
-                          ),
-                      ],
-                    ),
+                  if (asks.isNotEmpty) askColumn(workingRow),
                   if (limit != null)
                     LimitNotice(state: state, limit: limit, asking: waiting),
                   if (activity.background.isNotEmpty && linked == null)
@@ -683,31 +760,7 @@ class _ChatViewState() extends State<ChatView> with Owns {
                       setupAfter == null &&
                       !(background != null && showsWorking))
                     setupCard(setup),
-                  if (showsWorking)
-                    WorkingRow(
-                      trailing: background == null
-                          ? null
-                          : BackgroundSetupChip(
-                              setup: background,
-                              onOpenTerminal: widget.onOpenTerminal,
-                            ),
-                      startedMs: working?.startedMs?.toInt(),
-                      phase: phase,
-                      agents: agents,
-                      open: !agentsFolded,
-                      onToggle: () => setState(
-                        () => agentsFolded
-                            ? _agentsFolded.remove(workingTurn)
-                            : _agentsFolded.add(workingTurn!),
-                      ),
-                      awaiting: switch (thread.request.value ??
-                          thread.secretRequest.value) {
-                        null => null,
-                        final request when request.approval != null =>
-                          'Waiting for approval',
-                        _ => 'Waiting for input',
-                      },
-                    ),
+                  if (asks.isEmpty) ?workingRow,
                   if (thinking)
                     ThinkingRow(
                       label: switch (subagentsAtTail(items)) {
@@ -717,9 +770,11 @@ class _ChatViewState() extends State<ChatView> with Owns {
                           'Waiting on ${plural(count, 'subagent')}',
                       },
                     ),
-                  ...?widget.cards?.of(
-                    thread.session == null ? null : thread.key,
-                  ),
+                  if (key != null) ...[
+                    ...?widget.cards?.linesOf(key),
+                    if (linked == null)
+                      ...endedAsks(state, (_, ended) => ended.thread == key),
+                  ],
                 ];
                 final offset = above.length;
                 final older = linked != null || !thread.isWhole ? 1 : 0;
@@ -975,30 +1030,14 @@ class const _ScrollToEnd({
 }) extends StatelessWidget {
   static const height = 28.0;
 
-  String? _waiting() {
-    final thread = state.thread;
-    final request = thread.request.value ?? thread.secretRequest.value;
-    final queued = thread.queued.value.length;
-    final parts = [
-      if (request != null)
-        request.approval != null ? 'Waiting for approval' : 'Waiting for input',
-      if (queued > 0) '$queued queued',
-    ];
-    return parts.isEmpty ? null : parts.join(' · ');
-  }
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final style = compactStyle(ws.text);
     return ListenableBuilder(
-      listenable: .merge([
-        state.thread.request,
-        state.thread.secretRequest,
-        state.thread.queued,
-      ]),
+      listenable: state.thread.queued,
       builder: (context, _) {
-        final waiting = _waiting();
+        final queued = state.thread.queued.value.length;
         return Glass(
           child: Material(
             type: .transparency,
@@ -1018,9 +1057,9 @@ class const _ScrollToEnd({
                       color: ws.textMuted,
                     ),
                     Text('Scroll to end', style: style),
-                    if (waiting != null)
+                    if (queued > 0)
                       Text(
-                        '· $waiting',
+                        '· $queued queued',
                         style: style.copyWith(color: ws.textMuted),
                       ),
                   ],

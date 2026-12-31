@@ -44,7 +44,11 @@ class _LaneLayout(final double widest) extends MultiChildLayoutDelegate {
     );
     final input = layoutChild(
       _Part.input,
-      BoxConstraints(minWidth: width, maxWidth: width, maxHeight: size.height),
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: math.max(0, size.height - WsMetrics.space4),
+      ),
     );
     positionChild(
       _Part.input,

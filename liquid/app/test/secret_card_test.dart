@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/secret_card.dart';
+import 'package:liquid/src/agent/agent_ask.dart';
+import 'package:liquid/src/agent/thread_asks.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/system_open.dart';
@@ -15,7 +16,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 const _delivered =
-    'Kept out of chat, in private files this agent’s commands can read for 24 hours';
+    'Kept out of chat, in private files this agent’s commands can read for 24 hours.';
 
 const _database = [
   BridgeSecretField(
@@ -75,7 +76,15 @@ Future<SessionState> _show(
       child: Align(
         child: SizedBox(
           width: 640,
-          child: SecretCard(state: state, request: request),
+          child: ListenableBuilder(
+            listenable: threadAsksOf(state, state.thread),
+            builder: (context, _) => Column(
+              children: [
+                ...threadAsks(state, state.thread),
+                ...endedAsks(state, (_, _) => true),
+              ],
+            ),
+          ),
         ),
       ),
     ),
@@ -121,7 +130,7 @@ void main() {
     await _type(tester, find.byType(TextField), 'ghp_secret');
     expect(_field(tester).obscureText, isTrue);
     expect(
-      semanticsText(tester.getSemantics(find.byType(SecretCard))),
+      semanticsText(tester.getSemantics(find.byType(AgentAskCard))),
       isNot(contains('ghp_secret')),
     );
     await tap(tester, show);
@@ -148,7 +157,9 @@ void main() {
       expectOne(find.text('Could not answer the request. Try again.'));
       expect(typed.text, 'ghp_secret');
       expect(state.notices.value, isEmpty);
-      final read = semanticsText(tester.getSemantics(find.byType(SecretCard)));
+      final read = semanticsText(
+        tester.getSemantics(find.byType(AgentAskCard)),
+      );
       expect(read, isNot(contains('ghp_secret')));
       expect(read, isNot(contains('refused')));
     }
@@ -193,10 +204,9 @@ void main() {
     session.emit(event(.requestResolved, 2, requestId: 's1'));
     await tester.pump();
     expect(typed.text, isEmpty);
-    await tester.enterText(find.byType(TextField), 'ghp_again');
+    expectNone(find.byType(TextField));
     await letArrive(tester, saving);
-    expect(typed.text, isEmpty);
-    expectOne(find.text('GITHUB_TOKEN · Request ended'));
+    expectOne(find.text('Request ended · GITHUB_TOKEN'));
   });
 
   for (final (url, opens) in [
@@ -254,7 +264,7 @@ void main() {
         session.calls,
         contains('answerSecret s2 DB_USER=dbuser DB_PASSWORD=hunter2'),
       );
-      expectOne(mentioning(['Staging database', 'Saved securely', 'private']));
+      expectOne(mentioning(['Saved securely', 'private', 'Staging database']));
       expect(find.byType(TextField), findsNothing);
     },
   );
@@ -269,7 +279,7 @@ void main() {
     await tap(tester, find.text('Decline'));
     await chat.emit(.requestResolved, requestId: 's1');
     await tester.pumpAndSettle();
-    expectOne(find.text('GITHUB_TOKEN · Declined'));
+    expectOne(find.text('Declined · GITHUB_TOKEN'));
   });
 
   testWidgets('an answer with every optional field empty is not saved', (

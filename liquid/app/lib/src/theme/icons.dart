@@ -11,7 +11,6 @@ abstract final class LucideIcons() {
   static const star = IconData(0xe176, fontFamily: _family);
   static const terminal = IconData(0xe181, fontFamily: _family);
   static const x = IconData(0xe1b2, fontFamily: _family);
-  static const ban = IconData(0xe051, fontFamily: _family);
   static const clock = IconData(0xe087, fontFamily: _family);
   static const loader = IconData(0xe109, fontFamily: _family);
   static const listTodo = IconData(0xe4c3, fontFamily: _family);
@@ -32,7 +31,6 @@ abstract final class LucideIcons() {
   static const gripVertical = IconData(0xe0eb, fontFamily: _family);
   static const chevronRight = IconData(0xe06f, fontFamily: _family);
   static const shield = IconData(0xe158, fontFamily: _family);
-  static const shieldCheck = IconData(0xe1ff, fontFamily: _family);
   static const keyRound = IconData(0xe4a3, fontFamily: _family);
   static const eye = IconData(0xe0ba, fontFamily: _family);
   static const eyeOff = IconData(0xe0bb, fontFamily: _family);
@@ -175,6 +173,10 @@ abstract final class LucideIcons() {
   static const refreshCw = IconData(0xe145, fontFamily: _family);
   static const rotateCcw = IconData(0xe148, fontFamily: _family);
   static const rotateCw = IconData(0xe149, fontFamily: _family);
+  static const library = IconData(0xe100, fontFamily: _family);
+  static const monitorUp = IconData(0xe422, fontFamily: _family);
+  static const filePen = IconData(0xe320, fontFamily: _family);
+  static const messageCircleQuestion = IconData(0xe568, fontFamily: _family);
   static const link = IconData(0xe102, fontFamily: _family);
   static const link2 = IconData(0xe103, fontFamily: _family);
   static const unlink2 = IconData(0xe19d, fontFamily: _family);

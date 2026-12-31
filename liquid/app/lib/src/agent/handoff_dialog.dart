@@ -14,43 +14,61 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-Future<void> handoffOpenThread(
-  BuildContext context,
-  SessionState state, {
-  HandoffRequest? request,
-}) async {
+Future<void> handoffOpenThread(BuildContext context, SessionState state) async {
   final listed = state.thread.listed;
-  if (listed == null) return;
-  await handoffSession(
-    context,
-    state,
-    listed,
-    nameOf: (address) => state.hostLabel?.call(address) ?? 'Agent host',
-    request: request,
-  );
+  if (listed != null) await handoffSession(context, state, listed);
 }
+
+HandoffModel handoffModelOf(
+  SessionState state,
+  HostThread listed, {
+  HandoffRequest? request,
+}) => HandoffModel(
+  source: listed.host,
+  root: listed.root,
+  threadId: listed.thread.id,
+  sourceName: state.hostLabel?.call(listed.address) ?? 'Agent host',
+  targetHost: state.targetHost,
+  request: request,
+  ready: () async {
+    if ((await state.reread([listed]))[listed] case final error?) {
+      throw error;
+    }
+  },
+);
+
+String moveFailure(String label, Object error) =>
+    'Could not move the thread to $label: ${messageOf(error)}';
+
+const moveTakesAlong =
+    'The thread moves with its conversation and its code, including commits '
+    'you have not pushed and uncommitted changes. This copy becomes read-only.';
+
+String movesWith(String agent, HandoffModel model) =>
+    '$agent’s scheduled tasks managed by Liquid move with it, as do those that '
+    'came with an earlier move and still wait. They are paused until you start '
+    'them ${switch (model.selected) {
+      final there? => 'on ${there.label}',
+      null => 'there',
+    }}. Tasks created directly in T3 Code stay on ${model.sourceName} and may '
+    'continue there.';
+
+String? configurationNote(HandoffModel model, String target) =>
+    switch ((model.configurationProblem, model.differences)) {
+      (final problem?, _) => 'Could not read $target’s configuration: $problem',
+      (_, final differences) when differences.isNotEmpty =>
+        '$target’s configuration differs: ${describeDifferences(differences)}',
+      _ => null,
+    };
 
 Future<void> handoffSession(
   BuildContext context,
   SessionState state,
   HostThread listed, {
-  required String Function(String? address) nameOf,
-  HandoffRequest? request,
+  HandoffModel? asked,
 }) async {
-  final model = HandoffModel(
-    source: listed.host,
-    root: listed.root,
-    threadId: listed.thread.id,
-    sourceName: nameOf(listed.address),
-    targetHost: state.targetHost,
-    request: request,
-    ready: () async {
-      if ((await state.reread([listed]))[listed] case final error?) {
-        throw error;
-      }
-    },
-  );
-  unawaited(model.load());
+  final model = asked ?? handoffModelOf(state, listed);
+  if (asked == null) unawaited(model.load());
   await showOwnedDialog<void>(
     context: context,
     builder: (dialogContext) => HandoffDialog(
@@ -61,9 +79,9 @@ Future<void> handoffSession(
         if (dialogContext.mounted) Navigator.of(dialogContext).pop();
         state.notify(.info, 'Moving the thread to $label.');
       },
-      onFailed: (label, message) {
+      onFailed: (label, error) {
         if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-        state.notify(.error, 'Could not move the thread to $label: $message');
+        state.notify(.error, moveFailure(label, error));
       },
     ),
   );
@@ -75,7 +93,7 @@ class const HandoffDialog({
   final Listenable? agents,
   final String? Function()? agent,
   required final void Function(String label) onStarted,
-  required final void Function(String label, String message) onFailed,
+  required final void Function(String label, Object error) onFailed,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -88,30 +106,15 @@ class const HandoffDialog({
         actions: [
           PrimaryButton(
             label: label == null ? 'Move thread' : 'Move to $label',
-            onPressed: model.canMove ? () => _start(label!) : null,
-            disabledReason: selected == null
-                ? 'Choose an agent host first'
-                : model.needsProject && model.projectId == null
-                ? 'Choose a project first'
-                : null,
+            onPressed: model.blocked == null ? () => _start(label!) : null,
+            disabledReason: model.blocked,
           ),
         ],
         children: [
-          Text(
-            'The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.',
-            style: compactStyle(context.ws.textMuted),
-          ),
+          Text(moveTakesAlong, style: compactStyle(context.ws.textMuted)),
           if (agent?.call() case final agent?)
             Text(
-              '$agent’s scheduled tasks managed by Liquid move with '
-              'it, as do those that came with an earlier move and still wait. '
-              'They are paused until you start them '
-              '${switch (model.selected) {
-                final there? => 'on ${there.label}',
-                null => 'there',
-              }}. '
-              'Tasks created directly in T3 Code stay on ${model.sourceName} '
-              'and may continue there.',
+              movesWith(agent, model),
               style: compactStyle(context.ws.textMuted),
             ),
           _Machines(model: model),
@@ -126,7 +129,7 @@ class const HandoffDialog({
     final model = this.model;
     model.start().then(
       (_) => onStarted(label),
-      onError: (Object error) => onFailed(label, messageOf(error)),
+      onError: (Object error) => onFailed(label, error),
     );
   }
 }
@@ -275,11 +278,9 @@ class _ConfigCheckState() extends State<_ConfigCheck> {
     final differences = model.differences;
     final target = widget.target;
     final ws = context.ws;
-    if (model.configurationProblem case final problem?) {
-      return WarningNotice(
-        'Could not read $target’s configuration: $problem',
-        danger: true,
-      );
+    final note = configurationNote(model, target);
+    if (model.configurationProblem != null) {
+      return WarningNotice(note!, danger: true);
     }
     if (differences.isEmpty) {
       return Text(
@@ -291,10 +292,7 @@ class _ConfigCheckState() extends State<_ConfigCheck> {
       crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
-        Text(
-          '$target’s configuration differs: ${describeDifferences(differences)}',
-          style: compactStyle(ws.text),
-        ),
+        Text(note!, style: compactStyle(ws.text)),
         Row(
           children: [
             const Spacer(),

@@ -146,6 +146,16 @@ class const HostThread({
   required final String root,
   required final BridgeThreadSummary thread,
   final String? machine,
+}) {
+  ThreadKey get key => (environment: environment, thread: thread.id);
+}
+
+typedef AskOutcome = ({
+  ThreadKey? thread,
+  String text,
+  String? code,
+  bool done,
+  int atMs,
 });
 
 class SessionState {
@@ -388,8 +398,6 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
-  late final ValueNotifier<Set<String>> dismissedLinks =
-      main?.dismissedLinks ?? ValueNotifier(const {});
 
   final PromptStash stash;
 
@@ -424,8 +432,22 @@ class SessionState {
   late final ValueNotifier<int> sourceControlSaved =
       main?.sourceControlSaved ?? ValueNotifier(0);
 
-  late final ValueNotifier<Map<(ThreadKey, String), int>> mcpSignedIn =
-      main?.mcpSignedIn ?? ValueNotifier(const {});
+  late final Set<(ThreadKey, String)> _answering = main?._answering ?? {};
+
+  late final ValueNotifier<Map<Object, AskOutcome>> outcomes =
+      main?.outcomes ?? ValueNotifier(const {});
+
+  void ended(
+    Object ask,
+    String text, {
+    ThreadKey? thread,
+    String? code,
+    bool done = true,
+    int atMs = 0,
+  }) => outcomes.value = {
+    ...outcomes.value,
+    ask: (thread: thread, text: text, code: code, done: done, atMs: atMs),
+  };
 
   late final _threadLists = HostAnswers<List<HostThread>>(
     (address) => _agents[address],

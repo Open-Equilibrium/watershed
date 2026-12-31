@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -69,9 +72,11 @@ void main() {
       _asked(to: 'Desk', note: 'Run the tests', request: suggested),
     );
     expectOne(find.text(_question));
-    expectOne(find.textContaining('The agent suggests Desk.'));
-    expectOne(find.textContaining('continues with: Run the tests'));
-    expect(chat.host.calls.where((call) => call.contains('handoff')), isEmpty);
+    expectOne(find.text('Desk, suggested by the agent'));
+    expectOne(find.text('“Run the tests”'));
+    expect(chat.host.calls.where((call) => call.contains('handoff')), [
+      'handoff options thread-1',
+    ]);
 
     await tap(tester, find.text('Move…'));
     expect(
@@ -115,14 +120,64 @@ void main() {
         request: const HandoffRequest(id: 'ask-1', environment: 'gone'),
       ),
     );
+    expectOne(find.text('Choose'));
+    await tap(tester, find.text('Move'));
+    expectOne(find.text('Choose'));
+  });
+
+  testWidgets('Move waits once the hosts are known and once another is chosen, '
+      'and the dialog keeps the chosen host', (tester) async {
+    final hosts = Completer<void>();
+    final chat = await showChat(
+      tester,
+      transcript: [
+        for (var turn = 1; turn <= 40; turn++) userMessage(turn, 'Go $turn'),
+        chatItem(
+          _asked(
+            to: 'Studio',
+            request: const HandoffRequest(id: 'ask-1', environment: 'studio'),
+          ),
+          40,
+          '',
+        ),
+      ],
+      threads: [threadOf('thread-1', title: 'Fix login')],
+      prepare: (host) => host
+        ..gates['handoffOptions'] = hosts
+        ..handoffOptionList = [
+          _option('studio', 'Studio'),
+          _option('attic', 'Attic'),
+          _option('desk', 'Desk', projects: [_project('docs')]),
+        ],
+    );
+    Iterable<String> started() =>
+        chat.host.calls.where((call) => call.contains('handoff start'));
+    Future<void> clickAtOnce() async {
+      await tester.tap(find.text('Move'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(started(), isEmpty);
+    }
+
+    await tester.pump(answerStands);
+    hosts.complete();
+    await tester.pumpAndSettle(const Duration(milliseconds: 1));
+    await clickAtOnce();
+    await tester.pump(answerStands);
+    await tap(tester, find.text('Studio, suggested by the agent'));
+    await tap(tester, find.text('Attic'));
+    await clickAtOnce();
+
+    await tap(tester, find.text('Attic'));
+    await tap(tester, find.text('Desk'));
     await tap(tester, find.text('Move…'));
-    expectTexts(['Move thread'], none: ['Move to Studio']);
+    expectOne(find.text('Move to Desk'));
   });
 
   testWidgets('Not now declines the request and moves nothing', (tester) async {
     final chat = await show(tester, _asked(request: suggested));
     await tap(tester, find.text('Not now'));
     expect(chat.host.calls.where((call) => call.contains('handoff')), [
+      'handoff options thread-1',
       'handoff decline thread-1 ask-1',
     ]);
   });

@@ -49,8 +49,17 @@ class HandoffModel({
 
   String? get projectId => _project?.id ?? _selected?.projectId;
 
-  bool get canMove =>
-      _selected != null && !_starting && (!needsProject || projectId != null);
+  String? get blocked => _starting
+      ? 'Moving…'
+      : !_loaded
+      ? 'Asking linked agent hosts…'
+      : _options.isEmpty
+      ? 'No linked agent host. Link one in Settings.'
+      : _selected == null
+      ? 'Choose an agent host first'
+      : needsProject && projectId == null
+      ? 'Choose a project first'
+      : null;
 
   Future<void> load() async {
     try {
@@ -116,7 +125,7 @@ class HandoffModel({
 
   Future<void> start() async {
     final option = _selected;
-    if (option == null || !canMove) return;
+    if (option == null || blocked != null) return;
     _starting = true;
     notifyListeners();
     try {

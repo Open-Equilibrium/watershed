@@ -6,22 +6,18 @@ import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
+import '../text.dart';
 import '../workspace/app_draft.dart';
 import '../workspace/moved_rows.dart' show workOn;
 import '../workspace/row_agents.dart' show RowAgents, RowWork;
 import '../workspace/workspace_state.dart';
-import 'agent_card_frame.dart';
+import 'agent_ask.dart';
 import 'draft_card.dart';
-import 'grant_card.dart';
-import 'proposal_card.dart';
+import 'grant_ask.dart';
+import 'proposal_ask.dart';
 import 'routine_request_card.dart';
 import 'routine_requests.dart';
-
-typedef ProposalDecision = ({
-  ThreadKey thread,
-  String description,
-  bool allowed,
-});
+import 'thread_asks.dart';
 
 class AgentCards({
   required final SessionState state,
@@ -30,11 +26,9 @@ class AgentCards({
   required final VoidCallback openScheduledTasks,
 }) {
   this {
-    _seen = _pending().keys.toSet();
+    _seen = _news().keys.toSet();
     _work.addListener(_announce);
   }
-
-  final decided = ValueNotifier<Map<String, ProposalDecision>>(const {});
 
   late final routines = RoutineRequests(state, workspace);
 
@@ -52,7 +46,7 @@ class AgentCards({
   late final changes = Listenable.merge([
     _work,
     workspace.apps,
-    decided,
+    state.outcomes,
     routines.changes,
     state.recent,
   ]);
@@ -60,77 +54,92 @@ class AgentCards({
   void dispose() {
     _work.removeListener(_announce);
     routines.dispose();
-    decided.dispose();
   }
 
-  static ThreadKey? _keyOf(String? host, String? thread) =>
+  ThreadKey? keyOf(String? host, String? thread) =>
       host == null || host.isEmpty || thread == null
       ? null
       : (environment: host, thread: thread);
 
-  List<Widget> of(ThreadKey? thread) => [
-    if (thread != null) ...[
-      for (final grant in workspace.agentWork.grants.value)
-        if (_keyOf(grant.host, grant.thread) == thread &&
-            grant.state != .revoked)
-          GrantCard(
-            key: ValueKey('grant ${grant.thread}'),
-            cards: this,
-            grant: grant,
-            name: nameOf(thread),
-          ),
-      for (final proposal in workspace.agentWork.proposals.value)
-        if (_keyOf(proposal.host, proposal.thread) == thread)
-          ProposalCard(
-            key: ValueKey('proposal ${proposal.id}'),
-            cards: this,
-            thread: thread,
-            proposal: proposal,
-            name: nameOf(thread),
-          ),
-      ..._requests((asked) => asked == thread && _listed(asked) != null),
-      for (final draft in _drafts(thread)) draft,
-      for (final MapEntry(:key, :value) in decided.value.entries)
-        if (value.thread == thread)
-          CardLine(
-            key: ValueKey('decided $key'),
-            '${value.allowed ? 'Allowed' : 'Denied'} · ${value.description}',
-          ),
-    ],
-  ];
+  AskHead headOf(
+    String id,
+    IconData icon,
+    String title,
+    String? host,
+    String? at, [
+    int? askedMs,
+  ]) {
+    final thread = (environment: host ?? '', thread: at ?? '');
+    return AskHead(
+      state: state,
+      id: id,
+      icon: icon,
+      title: title,
+      asker: nameOf(thread),
+      thread: thread,
+      askedMs: askedMs,
+    );
+  }
 
-  List<Widget> get withoutChat => _requests((asked) => _listed(asked) == null);
-
-  List<Widget> _requests(bool Function(ThreadKey asked) here) => [
+  List<AskCard> get asks => [
+    for (final grant in workspace.agentWork.grants.value)
+      if (grant.state == .requested && keyOf(grant.host, grant.thread) != null)
+        GrantAsk(this, grant),
+    for (final proposal in workspace.agentWork.proposals.value)
+      if (keyOf(proposal.host, proposal.thread) != null)
+        ProposalAsk(this, proposal),
     for (final request in routines.open)
-      if (here(request.key) && !routines.settled.value.containsKey(request.id))
-        RoutineRequestCard(
-          key: ValueKey('routine ${request.id}'),
-          requests: routines,
-          request: request,
-          agent: nameOf(request.key),
-        ),
-    for (final MapEntry(:key, :value) in routines.settled.value.entries)
-      if (here(value.thread))
-        SettledRoutineLine(key: ValueKey('settled routine $key'), value),
+      if (!state.outcomes.value.containsKey('routine ${request.id}'))
+        RoutineAsk(this, request),
   ];
 
-  Iterable<Widget> _drafts(ThreadKey thread) sync* {
+  List<AskCard> asksOf(ThreadKey thread) => [
+    for (final ask in asks)
+      if (ask.head.thread == thread &&
+          (ask is! RoutineAsk || listed(thread) != null))
+        ask,
+  ];
+
+  List<Widget> linesOf(ThreadKey thread) => [
+    for (final grant in workspace.agentWork.grants.value)
+      if (keyOf(grant.host, grant.thread) == thread &&
+          grant.state != .revoked &&
+          grant.state != .requested)
+        GrantLine(
+          key: ValueKey('grant ${grant.host} ${grant.thread}'),
+          cards: this,
+          grant: grant,
+        ),
+    for (final card in _drafts)
+      if (_threadOf(card) == thread) card,
+  ];
+
+  List<Widget> get withoutChat => [
+    for (final ask in asks)
+      if (ask is RoutineAsk && listed(ask.head.thread!) == null) ask,
+    ...endedAsks(
+      state,
+      (id, ended) =>
+          id is String && id.startsWith('routine ') && ended.thread == null,
+    ),
+  ];
+
+  ThreadKey? _threadOf(DraftCard card) =>
+      keyOf(card.draft.host, card.draft.thread);
+
+  Iterable<DraftCard> get _drafts sync* {
     for (final MapEntry(key: id, value: summary)
         in workspace.agentWork.drafts.value.entries) {
-      if (summary.draft case final draft?
-          when _keyOf(draft.host, draft.thread) == thread &&
-              draft.check != null) {
-        if (_appNamed(id) case final app?) {
-          yield DraftCard(
-            key: ValueKey('draft $id'),
-            workspace: workspace,
-            app: app,
-            draft: draft,
-            next: nextAppVersion(summary.versions),
-            agents: state.agents.list.value,
-          );
-        }
+      if ((summary.draft, _appNamed(id)) case (final draft?, final app?)
+          when draft.check != null) {
+        yield DraftCard(
+          key: ValueKey('draft $id'),
+          workspace: workspace,
+          app: app,
+          draft: draft,
+          next: nextAppVersion(summary.versions),
+          agents: state.agents.list.value,
+        );
       }
     }
   }
@@ -158,52 +167,23 @@ class AgentCards({
 
   bool _builtInThread(ThreadKey thread) => workspace.agentWork.grants.value.any(
     (grant) =>
-        _keyOf(grant.host, grant.thread) == thread &&
+        keyOf(grant.host, grant.thread) == thread &&
         grant.profile == workspace.builtInAgent,
   );
 
-  Map<String, (ThreadKey, String)> _pending() => {
-    for (final grant in workspace.agentWork.grants.value)
-      if (grant.state == .requested)
-        if (_keyOf(grant.host, grant.thread) case final thread?)
-          'grant ${grant.host} ${grant.thread}': (
-            thread,
-            '${nameOf(thread)} wants to work in your Workspace',
-          ),
-    for (final proposal in workspace.agentWork.proposals.value)
-      if (_keyOf(proposal.host, proposal.thread) case final thread?)
-        'proposal ${proposal.id}': (
+  Map<String, (ThreadKey, String)> _news() => {
+    for (final ask in asks)
+      ask.head.id: (ask.head.thread!, '${ask.head.asker} ${ask.news}'),
+    for (final card in _drafts)
+      if (_threadOf(card) case final thread?)
+        'draft ${card.app.id}': (
           thread,
-          '${nameOf(thread)} proposes a change',
+          '${nameOf(thread)} has a checked draft of ${card.app.name}',
         ),
-    for (final request in workspace.agentWork.routines.value)
-      'routine ${request.id}': (
-        request.key,
-        request.damaged
-            ? _listed(request.key) == null
-                  ? 'A routine request is damaged'
-                  : 'A routine request of ${nameOf(request.key)} is damaged'
-            : '${nameOf(request.key)} wants to add a routine',
-      ),
-    for (final MapEntry(key: id, value: summary)
-        in workspace.agentWork.drafts.value.entries)
-      if (summary.draft case BridgeAppDraft(
-        :final host,
-        :final thread,
-        check: final _?,
-      ))
-        if ((_keyOf(host, thread), _appNamed(id)) case (
-          final thread?,
-          final app?,
-        ))
-          'draft $id': (
-            thread,
-            '${nameOf(thread)} has a checked draft of ${app.name}',
-          ),
   };
 
   void _announce() {
-    final now = _pending();
+    final now = _news();
     final fresh = [
       for (final entry in now.entries)
         if (!_seen.contains(entry.key)) entry,
@@ -211,7 +191,8 @@ class AgentCards({
     _seen = now.keys.toSet();
     for (final MapEntry(:key, value: (thread, text)) in fresh) {
       if (_visible(thread)) continue;
-      _notify(thread, text, request: key.startsWith('routine '));
+      final request = key.startsWith('routine ');
+      state.notify(.info, text, open: () => open(thread, request: request));
     }
   }
 
@@ -220,42 +201,33 @@ class AgentCards({
       state.thread.key == thread &&
       showsThread();
 
-  HostThread? _listed(ThreadKey key) =>
+  HostThread? listed(ThreadKey key) =>
       key.environment == '' || key.thread.isEmpty
       ? null
       : state.listedThread(key.thread, state.hostIn(key.environment!)?.host);
 
-  void _notify(ThreadKey thread, String text, {required bool request}) {
+  void open(ThreadKey thread, {required bool request}) {
     final hosted = _hostedOf(thread);
-    state.notify(
-      .info,
-      text,
-      open: () {
-        final listed = _listed(thread);
-        if (request && listed == null) return openScheduledTasks();
-        state.revealThread?.call();
-        unawaited(switch ((hosted, listed)) {
-          (final hosted?, _) => state.agents.show(hosted, thread.thread),
-          (_, final listed?) => state.openListed(listed),
-          _ => state.openSource(
-            thread.thread,
-            environment: thread.environment!,
-          ),
-        });
-      },
-    );
+    final listed = this.listed(thread);
+    if (request && listed == null) return openScheduledTasks();
+    state.revealThread?.call();
+    unawaited(switch ((hosted, listed)) {
+      (final hosted?, _) => state.agents.show(hosted, thread.thread),
+      (_, final listed?) => state.openListed(listed),
+      _ => state.openSource(thread.thread, environment: thread.environment!),
+    });
   }
 
   String _nameOfGrant(BridgeAgentGrant grant) =>
       nameOf((environment: grant.host, thread: grant.thread));
 
-  Future<void> allow(
+  Future<String?> allow(
     BridgeAgentGrant grant, {
     required String role,
     String? area,
     int? expires,
-  }) => _decide(
-    'allow ${_nameOfGrant(grant)}’s access',
+  }) => _try(
+    'allow the access',
     () => workspace.workspace.allowAgentGrant(
       host: grant.host,
       thread: grant.thread,
@@ -266,21 +238,24 @@ class AgentCards({
     ),
   );
 
-  Future<void> deny(BridgeAgentGrant grant) => _decide(
-    'deny ${_nameOfGrant(grant)}’s access',
+  Future<String?> deny(BridgeAgentGrant grant) => _try(
+    'decline the access',
     () => workspace.workspace.denyAgentGrant(
       host: grant.host,
       thread: grant.thread,
     ),
   );
 
-  Future<void> revoke(BridgeAgentGrant grant) => _decide(
-    'revoke ${_nameOfGrant(grant)}’s access',
-    () => workspace.workspace.revokeAgentGrant(
-      host: grant.host,
-      thread: grant.thread,
-    ),
-  );
+  Future<void> revoke(BridgeAgentGrant grant) async {
+    final failure = await _try(
+      'revoke ${_nameOfGrant(grant)}’s access',
+      () => workspace.workspace.revokeAgentGrant(
+        host: grant.host,
+        thread: grant.thread,
+      ),
+    );
+    if (failure != null) state.notify(.error, failure);
+  }
 
   Future<BridgeProposal?> proposalNow(String id) async {
     await workspace.agentWork.readProposals();
@@ -289,8 +264,7 @@ class AgentCards({
         .firstOrNull;
   }
 
-  Future<bool> approve(
-    ThreadKey thread,
+  Future<({bool settled, String? failure})> approve(
     BridgeProposal proposal, {
     required void Function(RowAgents agents, RowWork work) busy,
   }) async {
@@ -303,66 +277,50 @@ class AgentCards({
         );
         work = workOn(agents, workers: workers);
       } on Object catch (error) {
-        _failed(what, error);
-        return true;
+        return (settled: true, failure: _failure(what, error));
       }
       if (work != null) {
         busy(agents, work);
-        return true;
+        return (settled: true, failure: null);
       }
     }
-    return _settle(
-      what,
-      thread,
-      proposal,
-      true,
-      () => workspace.workspace.approve(
-        proposal: proposal.id,
-        told: proposal.loss?.mark,
-      ),
-    );
+    var settled = true;
+    final failure = await _try(what, () async {
+      settled =
+          await workspace.workspace.approve(
+            proposal: proposal.id,
+            told: proposal.loss?.mark,
+          ) !=
+          null;
+      if (settled) _decided(proposal, allowed: true);
+    });
+    return (settled: settled, failure: failure);
   }
 
-  Future<void> denyProposal(ThreadKey thread, BridgeProposal proposal) =>
-      _settle(
-        'deny the change',
-        thread,
-        proposal,
-        false,
-        () => workspace.workspace.deny(proposal: proposal.id),
+  Future<String?> denyProposal(BridgeProposal proposal) =>
+      _try('decline the change', () async {
+        await workspace.workspace.deny(proposal: proposal.id);
+        _decided(proposal, allowed: false);
+      });
+
+  void _decided(BridgeProposal proposal, {required bool allowed}) =>
+      state.ended(
+        'proposal ${proposal.id}',
+        'Proposed change · ${allowed ? 'Allowed' : 'Declined'} · '
+            '${proposal.description}',
+        thread: keyOf(proposal.host, proposal.thread),
+        done: allowed,
       );
 
-  void _failed(String what, Object error) =>
-      state.notify(.error, 'Could not $what, and nothing changed: $error');
+  static String _failure(String what, Object error) =>
+      'Could not $what, and nothing changed: ${messageOf(error)}';
 
-  Future<bool> _settle(
-    String what,
-    ThreadKey thread,
-    BridgeProposal proposal,
-    bool allowed,
-    Future<String?> Function() change,
-  ) async {
-    try {
-      if (await change() == null) return false;
-      decided.value = {
-        ...decided.value,
-        proposal.id: (
-          thread: thread,
-          description: proposal.description,
-          allowed: allowed,
-        ),
-      };
-    } on Object catch (error) {
-      _failed(what, error);
-    }
-    return true;
-  }
-
-  Future<void> _decide(String what, Future<String> Function() change) async {
+  Future<String?> _try(String what, Future<void> Function() change) async {
     try {
       await change();
+      return null;
     } on Object catch (error) {
-      _failed(what, error);
+      return _failure(what, error);
     }
   }
 }

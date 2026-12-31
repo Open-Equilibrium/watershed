@@ -37,9 +37,9 @@ const _bulkEarlier =
     'News bot. Liquid does not move or recreate them.';
 const _moves =
     'News bot’s scheduled tasks managed by Liquid move with it, as do those '
-    'that came with an earlier move and still wait. They are '
-    'paused until you start them on Studio. Tasks created directly in T3 Code '
-    'stay on Mac Mini and may continue there.';
+    'that came with an earlier move and still wait. They are paused until you '
+    'start them on Studio. Tasks created directly in T3 Code stay on This Mac '
+    'and may continue there.';
 const _readOnly = 'This copy is read-only.';
 const _mayRun =
     '$_readOnly Its routines managed by Liquid are paused here; start them on '
@@ -407,7 +407,6 @@ void main() {
         tester.element(find.byType(ActionArea).first),
         bench.state,
         listed(bench, id),
-        nameOf: (_) => 'Mac Mini',
       ).ignore();
       await tester.pumpAndSettle();
       (warned ? expectOne : expectNone)(find.text(_moves));
@@ -498,7 +497,6 @@ void main() {
       tester.element(find.byType(ActionArea).first),
       bench.state,
       listed(bench, 'current'),
-      nameOf: (_) => 'Mac Mini',
     ).ignore();
     final gate = bench.host.gates['threads'] = Completer<void>();
     move();

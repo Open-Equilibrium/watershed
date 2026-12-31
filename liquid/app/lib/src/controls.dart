@@ -73,6 +73,16 @@ class const KeyBadge(final String text, {super.key}) extends StatelessWidget {
 
 const answerStands = Duration(milliseconds: 500);
 
+bool shownWhole(BuildContext context) {
+  final place = context.findRenderObject()! as RenderBox;
+  final view = RenderAbstractViewport.maybeOf(place) as RenderBox?;
+  if (view == null) return true;
+  final at = place.localToGlobal(.zero, ancestor: view) & place.size;
+  if (at.top > -1 && at.bottom < view.size.height + 1) return true;
+  unawaited(Scrollable.ensureVisible(context));
+  return false;
+}
+
 class const FocusableButtons({super.key, required final Widget child})
     extends StatelessWidget {
   static final _presses = _Presses();
@@ -104,7 +114,9 @@ class _Presses() extends ActionDispatcher {
     Action<Intent> action,
     Intent intent, [
     BuildContext? context,
-  ]) => held && (intent is ActivateIntent || intent is ButtonActivateIntent)
+  ]) =>
+      (intent is ActivateIntent || intent is ButtonActivateIntent) &&
+          (held || context != null && !shownWhole(context))
       ? (true, null)
       : super.invokeActionIfEnabled(action, intent, context);
 }
@@ -1073,6 +1085,12 @@ class const LiquidIconButton({
     );
     return Tooltip(message: enabled ? tooltip : disabledReason!, child: button);
   }
+}
+
+class const SpinningIcon(final IconData icon, {super.key, final Color? color})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => _Spin(child: SmallIcon(icon, color));
 }
 
 class const _Spin({required final Widget child}) extends StatefulWidget {

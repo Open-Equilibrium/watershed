@@ -59,14 +59,12 @@ extension ThreadHandoff on ThreadSession {
     'keep the thread here',
   );
 
-  Future<void> declineHandoff(String request) => _state.act(
+  Future<String?> declineHandoff(String request) => _reply(
     () => _onHost((host, root, id) => host.handoffDecline(root, id, request)),
-    'decline the move',
   );
 
-  Future<void> declineLink(String request) => _state.act(
+  Future<String?> declineLink(String request) => _reply(
     () => _onHost((host, root, id) => host.linkDecline(root, id, request)),
-    'decline the link',
   );
 
   void _restoreHandoff(BridgeHandoff? move) {

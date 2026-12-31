@@ -78,8 +78,7 @@ void main() {
   }
 
   Future<void> begin(WidgetTester tester) async {
-    await tester.tap(find.text('Sign in'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Sign in'));
   }
 
   Future<void> paste(WidgetTester tester, String address) async {
@@ -92,8 +91,8 @@ void main() {
       'the address passed once', (tester) async {
     await show(tester);
     expectText(
-      'The agent needs this sign-in to use the server. You’ll finish it in '
-      'your browser.',
+      'You finish it in your browser. The agent can then use the server '
+      'with your account.',
     );
     expect(session.calls, isNot(contains('startMcpSignIn linear')));
     await begin(tester);
@@ -156,7 +155,7 @@ void main() {
   testWidgets('a page that arrives after Cancel opens nothing', (tester) async {
     await show(tester);
     final gate = session.gates['startMcpSignIn linear'] = Completer<void>();
-    await tester.tap(find.text('Sign in'));
+    await press(tester, find.text('Sign in'));
     await tester.pump(const Duration(milliseconds: 300));
     expectOne(find.text('Starting the sign-in…'));
     await key(tester, .escape);

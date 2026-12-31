@@ -26,7 +26,6 @@ import '../text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agents_section.dart';
-import 'approval_card.dart';
 import 'attachment_strip.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
@@ -761,7 +760,7 @@ class _ComposerState() extends State<Composer> with Owns {
             _thread.items,
             _thread.queued,
             _thread.turns,
-            _thread.request,
+            _thread.requests,
             state.agents.open,
             _thread.intent.threads,
             _thread.diff.comments,
@@ -810,9 +809,7 @@ class _ComposerState() extends State<Composer> with Owns {
                 : submitting
                 ? 'Submitting message'
                 : 'Type a message first';
-            final pending = _thread.request.value;
-            final approval = pending?.approval;
-            final approving = approval != null;
+            final approving = _waitingApprovals.isNotEmpty;
             final queued = _thread.queued.value;
             final suggestion = controller.text.isEmpty ? _suggestion : null;
             final cold = editing == null ? _next.coldTokens : null;
@@ -828,17 +825,6 @@ class _ComposerState() extends State<Composer> with Owns {
                       editing: editing,
                       onEdit: _edit,
                       onCancelEdit: () => setState(() => _edited = null),
-                    ),
-                  ),
-                if (pending != null && approval != null)
-                  Padding(
-                    padding: const .only(bottom: WsMetrics.space2),
-                    child: ApprovalRow(
-                      key: ValueKey(pending.id),
-                      state: widget.state,
-                      thread: _thread,
-                      request: pending,
-                      approval: approval,
                     ),
                   ),
                 Flexible(

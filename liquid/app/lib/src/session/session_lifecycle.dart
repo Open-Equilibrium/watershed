@@ -258,6 +258,25 @@ extension SessionLifecycle on SessionState {
     }
   }
 
+  ThreadSession watch(HostThread listed) {
+    final HostThread(:host, :address, :root, :key) = listed;
+    final session = ThreadSession._(
+      this,
+      key,
+      address,
+      root,
+      host: host,
+      quiet: true,
+    );
+    unawaited(
+      host
+          .open(root, key.thread)
+          .then<void>(session.attach)
+          .onError((error, _) => session._failOpen(error!)),
+    );
+    return session;
+  }
+
   void _adopt(ThreadSession next) {
     if (!identical(thread, next) && (!thread.draft || thread.starting.value)) {
       thread.leave();
@@ -295,11 +314,7 @@ extension SessionLifecycle on SessionState {
   ThreadKey keyOf(HostThread listed) => _keyOn(listed.host, listed.thread.id);
 
   void findInThread(HostThread listed, String text, FoundNear? near) =>
-      findAsked.value = (
-        thread: (environment: listed.environment, thread: listed.thread.id),
-        text: text,
-        near: near,
-      );
+      findAsked.value = (thread: listed.key, text: text, near: near);
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
 

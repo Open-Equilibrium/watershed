@@ -28,11 +28,11 @@ mixin ReadDelay<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
-    _front = AppLifecycleListener(onStateChange: (_) => _arm());
-    afterBuild(_arm);
+    _front = AppLifecycleListener(onStateChange: (_) => arm());
+    afterBuild(arm);
   }
 
-  void _arm() {
+  void arm() {
     _armed = false;
     _arming?.cancel();
     if (WidgetsBinding.instance.lifecycleState

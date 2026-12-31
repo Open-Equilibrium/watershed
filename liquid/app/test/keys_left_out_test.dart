@@ -8,7 +8,7 @@ import 'package:liquid/src/agent/image_drawing.dart';
 import 'package:liquid/src/agent/pull_request_edit.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/side_chat.dart';
-import 'package:liquid/src/agent/workflow_question.dart';
+import 'package:liquid/src/agent/workflow_ask.dart';
 import 'package:liquid/src/dialog_form.dart';
 import 'package:liquid/src/pasted_keys/key_pastes.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
@@ -143,7 +143,8 @@ final _leavesKeysOut = <String, _Open>{
   ),
   'workflow answer': _shown(
     find.byType(TextField),
-    (_) => WorkflowQuestionCard(
+    (_) => WorkflowAsk(
+      state: SessionState(null),
       question: const BridgeWorkflowQuestion(
         runId: 'run-1',
         name: 'approve',
@@ -152,7 +153,6 @@ final _leavesKeysOut = <String, _Open>{
         asked: '2026-12-06T09:00:00.000Z',
       ),
       runTitle: null,
-      answered: null,
       onAnswer: (_, _) async => null,
     ),
   ),

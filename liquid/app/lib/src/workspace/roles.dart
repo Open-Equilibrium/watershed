@@ -499,6 +499,14 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
 String canEditRole(WorkspaceState state) =>
     state.roles.value.firstWhere((role) => role.template == .canEdit).id;
 
+bool roleManages(WorkspaceState state, String id) => state.roles.value.any(
+  (role) =>
+      role.id == id &&
+      role.setup.grants.any(
+        (grant) => grant.kind == .workspace && grant.allows.manage,
+      ),
+);
+
 String? roleSays(WorkspaceState state, String role) {
   final known = state.roles.value.where((known) => known.id == role);
   return switch (known.firstOrNull?.setup.grants) {

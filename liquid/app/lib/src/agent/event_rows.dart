@@ -8,8 +8,6 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'chat_settings.dart';
-import 'handoff_request_card.dart';
-import 'link_request_card.dart';
 import 'side_thread_trigger.dart';
 import 'ticking.dart';
 import 'work_rows.dart';
@@ -80,7 +78,7 @@ String eventLabel(BridgeChatEvent event) => switch (event.kind) {
   .subagent => event.title ?? 'Subagent',
   .questions => 'Answered questions',
   .handoffRequest => 'Move this thread · ${_moveAnswer(event)}',
-  .linkRequest => 'Link an agent host · ${_linkAnswer(event)}',
+  .linkRequest => 'Link another agent host · ${_linkAnswer(event)}',
   .notification || .other => event.title ?? 'Update',
 };
 
@@ -150,24 +148,11 @@ class _EventRowState() extends State<EventRow> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([
-      widget.item.facts,
-      widget.item.outcome,
-      widget.state.dismissedLinks,
-    ]),
+    listenable: .merge([widget.item.facts, widget.item.outcome]),
     builder: (context, _) {
       final event = widget.item.facts.value.event;
       if (event == null) return const SizedBox.shrink();
-      final state = widget.state;
-      return switch (event) {
-        BridgeChatEvent(:final request?) when !state.thread.readOnly =>
-          HandoffRequestCard(state: state, event: event, request: request),
-        BridgeChatEvent(:final link?)
-            when !state.thread.readOnly &&
-                !state.dismissedLinks.value.contains(link) =>
-          LinkRequestCard(state: state, event: event, request: link),
-        _ => _row(context, event),
-      };
+      return _row(context, event);
     },
   );
 

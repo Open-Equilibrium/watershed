@@ -9,9 +9,51 @@ import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../sign_in_page.dart';
 import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import '../waits.dart';
+import 'agent_ask.dart';
+import 'thread_asks.dart';
+
+class SignInAsk(
+  final SessionState state,
+  final ThreadSession thread,
+  final McpSignIn asked,
+  final String id,
+) extends StatelessWidget with AskCard, PlainAsk {
+  this : super(key: ValueKey('sign-in $id'));
+
+  @override
+  AskHead get head => thread.headed(
+    state,
+    'sign-in $id',
+    LucideIcons.plug,
+    'Sign in to ${asked.server}',
+  );
+
+  @override
+  AgentAsk ask(BuildContext context) => AgentAsk(
+    box: const [Text('The agent needs this sign-in to use the server.')],
+    then:
+        'You finish it in your browser. The agent can then use the server '
+        'with your account.',
+    main: AskAnswer('Sign in', spoken: head.title, (context) {
+      _begin(context, state, thread, asked);
+      return null;
+    }),
+  );
+}
+
+void _begin(
+  BuildContext context,
+  SessionState state,
+  ThreadSession thread,
+  McpSignIn asked,
+) => unawaited(
+  showDialog<void>(
+    context: context,
+    builder: (_) =>
+        _McpSignInDialog(state: state, thread: thread, asked: asked),
+  ),
+);
 
 class const McpSignInNotice({
   super.key,
@@ -22,11 +64,9 @@ class const McpSignInNotice({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: state.mcpSignedIn,
+    listenable: state.outcomes,
     builder: (context, _) => state.thread.mcpSignedIn(asked)
-        ? _signedIn(context)
-        : asked.requested
-        ? _card(context)
+        ? AskLine('Signed in to ${asked.server}', done: true)
         : WarningNotice(
             text,
             info: !warning,
@@ -35,74 +75,11 @@ class const McpSignInNotice({
                 label: 'Sign in',
                 focusable: true,
                 semanticsLabel: 'Sign in to ${asked.server}',
-                onPressed: () => _begin(context),
+                onPressed: () => _begin(context, state, state.thread, asked),
               ),
             ],
           ),
   );
-
-  void _begin(BuildContext context) => unawaited(
-    showDialog<void>(
-      context: context,
-      builder: (_) =>
-          _McpSignInDialog(state: state, thread: state.thread, asked: asked),
-    ),
-  );
-
-  Widget _card(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      padding: const .all(WsMetrics.space4),
-      decoration: roundedBox(ws.card, border: ws.border),
-      child: Row(
-        spacing: WsMetrics.space3,
-        children: [
-          SmallIcon(LucideIcons.plug, ws.textMuted),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Text(
-                  'Sign in to ${asked.server}',
-                  style: uiStyle(ws.text, WsMetrics.fwMedium),
-                ),
-                Text(
-                  'The agent needs this sign-in to use the server. You’ll '
-                  'finish it in your browser.',
-                  style: smallStyle(ws.textMuted),
-                ),
-              ],
-            ),
-          ),
-          PrimaryButton(
-            label: 'Sign in',
-            focusable: true,
-            semanticsLabel: 'Sign in to ${asked.server}',
-            onPressed: () => _begin(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _signedIn(BuildContext context) {
-    final ws = context.ws;
-    return Semantics(
-      liveRegion: true,
-      child: Row(
-        spacing: WsMetrics.space3,
-        children: [
-          SmallIcon(LucideIcons.check, ws.success),
-          Expanded(
-            child: Text(
-              'Signed in to ${asked.server}',
-              style: compactStyle(ws.textMuted),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class const _McpSignInDialog({

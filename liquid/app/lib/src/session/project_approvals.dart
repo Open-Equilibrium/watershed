@@ -1,7 +1,6 @@
 import 'session_state.dart';
 
-bool offersProjectApproval(SessionState state) {
-  final thread = state.thread;
+bool offersProjectApproval(SessionState state, ThreadSession thread) {
   final ThreadSession(:host, :root) = thread;
   if (thread.draft || host == null || root == null) return false;
   if (state.main?.thread case final shown?) {

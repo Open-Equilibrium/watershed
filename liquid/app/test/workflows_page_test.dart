@@ -138,8 +138,8 @@ void main() {
   );
 
   testWidgets(
-    'Needs you answers a question with a click, asks for a required reason '
-    'first, re-reads the runs, and ends with the queue clear',
+    'Needs you takes a choice and then its answer, asks for a required '
+    'reason first, re-reads the runs, and ends with the queue clear',
     (tester) async {
       final host = await pumpPage(
         tester,
@@ -147,9 +147,11 @@ void main() {
         questions: [questionOf('run-1')],
       );
       await tap(tester, find.text('Needs you'));
-      expectTexts(['Ship it?', 'Ship now']);
+      expectOne(find.text('Ship it?'));
+      expectOne(find.text('Ship now'));
       await tap(tester, find.text('no'));
-      expectOne(mentioning(['no needs a reason', '⌘ Enter']));
+      expectOne(find.byTooltip('no needs a reason'));
+      await tap(tester, find.text('Submit answer'));
       expect(host.calls.where((call) => call.startsWith('answer')), isEmpty);
       host.workflowError = StateError('refused');
       await tester.enterText(
@@ -161,9 +163,7 @@ void main() {
       await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
       expect(host.calls.last, 'answer run-1 approve no Not ready');
-      expectText(
-        'Not answered: Bad state: refused. Nothing changed; try again.',
-      );
+      expectOne(find.text('Could not answer: Bad state: refused.'));
       host
         ..workflowError = null
         ..workflowInbox = BridgeWorkflowInbox(
@@ -171,11 +171,13 @@ void main() {
           questions: const [],
         );
       await tap(tester, find.text('yes'));
+      expect(host.calls.last, 'answer run-1 approve no Not ready');
+      await tap(tester, find.text('Submit answer'));
       expect(host.calls.sublist(host.calls.length - 2), [
         'answer run-1 approve yes Not ready',
         'workflows',
       ]);
-      expectOne(mentioning(['Answered yes', 'run goes on']));
+      expectOne(find.text('Ship it? · yes'));
       expectOne(find.text('Queue clear.'));
     },
   );
@@ -202,8 +204,9 @@ void main() {
       ],
     );
     await tap(tester, find.text('yes'));
-    expectOne(mentioning(['Answered yes', 'run goes on']));
-    expectTexts(['Click a choice.'], none: ['Queue clear.']);
+    await tap(tester, find.text('Submit answer'));
+    expectOne(find.text('Ship it? · yes'));
+    expectTexts(['Submit answer'], none: ['Queue clear.']);
   });
 
   testWidgets(

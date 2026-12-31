@@ -196,7 +196,7 @@ class PartContents(
   this
     : items = [
         for (final item in shownItems(span, visibility))
-          if (item.kind != .approvalRequest &&
+          if ((item.kind != .approvalRequest || item.outcome.value != null) &&
               !limited.contains(item.id) &&
               !isWithdrawn(item) &&
               (!linked || item.turnEnd == null))

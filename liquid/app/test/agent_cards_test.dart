@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/agent_ask.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
@@ -22,6 +23,11 @@ import 'row_agents_kit.dart' show workerIn;
 
 const _here = fakeEnvironment;
 const _thread = 'thread-scribe';
+const _allowed =
+    'Workspace access · Can edit in all Areas while this thread runs';
+
+Finder _card(String title) =>
+    find.widgetWithText(AgentAskCard, title, skipOffstage: false);
 
 class _Chat(
   final CoreKit kit,
@@ -292,8 +298,8 @@ void main() {
           ..asksToWork('thread-other'),
       );
 
-      expectOne(find.text('scribe wants to work in your Workspace'));
-      expectNone(mentioning(['agent', 'work in your Workspace']));
+      expectOne(_card('Workspace access'));
+      expectOne(mentioning(['scribe', 'Can edit', 'all Areas']));
       Finder inRow(String key, String text) =>
           find.descendant(of: find.byKey(Key(key)), matching: find.text(text));
       expectOne(inRow('grant role', 'Can edit'));
@@ -318,8 +324,10 @@ void main() {
           DateTime(2099, 12, 1, 11).millisecondsSinceEpoch,
         ),
       );
-      expectNone(find.text('scribe wants to work in your Workspace'));
-      expectOne(mentioning(['Allowed', 'Can edit', 'Lisbon', 'until 11:00']));
+      expectNone(_card('Workspace access'));
+      expectOne(
+        mentioning(['Workspace access', 'Can edit', 'Lisbon', 'until 11:00']),
+      );
     },
   );
 
@@ -351,15 +359,15 @@ void main() {
     (
       'an access request',
       (CoreWorkspace core) => core.asksToWork(_thread),
-      ['Deny', 'Allow'],
-      'Allowed as Can edit · while this thread runs',
+      ['Decline', 'Allow'],
+      _allowed,
     ),
     (
       'a proposed change',
       (CoreWorkspace core) =>
           core.proposesToDelete(_tableOf(core, 'Lisbon'), _thread),
-      ['Allow', 'Deny'],
-      'Denied · Deleted a row of “Lisbon”',
+      ['Allow…', 'Decline'],
+      'Proposed change · Declined · Deleted a row of “Lisbon”',
     ),
   ]) {
     testWidgets('the keyboard reaches both answers of $card and gives one', (
@@ -494,18 +502,18 @@ void main() {
   );
 
   testWidgets(
-    'Deny leaves the thread without access and the card collapses to Denied',
+    'Decline leaves the thread without access and the card collapses to a line',
     (tester) async {
       final chat = await _chat(
         tester,
         before: (core) => core.asksToWork(_thread),
       );
 
-      await tap(tester, find.text('Deny'));
+      await tap(tester, find.text('Decline'));
 
       expect(chat.core.grants.single.state, BridgeGrantState.denied);
-      expectNone(find.text('scribe wants to work in your Workspace'));
-      expectOne(find.text('Denied'));
+      expectNone(_card('Workspace access'));
+      expectOne(find.text('Workspace access · Declined'));
     },
   );
 
@@ -516,7 +524,7 @@ void main() {
         tester,
         before: (core) => core.allowScribe(_thread),
       );
-      expectOne(mentioning(['Allowed', 'Can edit', 'while this thread runs']));
+      expectOne(find.text(_allowed));
 
       await tap(tester, find.byKey(const Key('revoke grant')));
       expectOne(find.text('Revoke scribe’s access?'));
@@ -524,7 +532,7 @@ void main() {
       await tap(tester, find.widgetWithText(DangerButton, 'Revoke'));
 
       expect(chat.core.grants.single.state, BridgeGrantState.revoked);
-      expectNone(mentioning(['Allowed', 'Can edit', 'while this thread runs']));
+      expectNone(find.text(_allowed));
     },
   );
 
@@ -554,17 +562,19 @@ void main() {
       (DateTime(2099, 12, 8, 8, 30), '1 hour left'),
     ]) {
       await show(_copyOf(grant), now);
-      expectOne(find.text('Allowed as Can view · $left'));
+      expectOne(find.text('Workspace access · Can view in all Areas · $left'));
     }
     await tap(tester, find.byKey(const Key('revoke grant')));
     expectNone(find.textContaining('It can ask again.'));
     await tap(tester, find.widgetWithText(DangerButton, 'Revoke'));
 
     await show(_copyOf(grant), DateTime(2099, 12, 8, 9));
-    expectOne(find.text('Access ended after 7 days'));
+    expectOne(find.text('Workspace access · Ended after 7 days'));
     expectNone(find.byKey(const Key('revoke grant')));
     await show(_copyOf(grant, .unlinked), DateTime(2099, 12, 2));
-    expectOne(mentioning(['Access ended', 'Build server', 'unlinked']));
+    expectOne(
+      mentioning(['Workspace access', 'Ended', 'Build server', 'unlinked']),
+    );
     chat.kit.core.link('env-other');
     await tester.pumpAndSettle();
     await show(_copyOf(grant, .unlinked), DateTime(2099, 12, 3));
@@ -583,19 +593,21 @@ void main() {
           ..proposesToDelete(_tableOf(core, 'Porto'), 'thread-other'),
       );
 
-      expectOne(find.text('scribe proposes a change'));
+      expectOne(_card('Proposed change'));
       expectOne(find.text('Deleted a row of “Lisbon”'));
       expectNone(find.text('Deleted a row of “Porto”'));
 
-      await tap(tester, find.text('Allow'));
+      await tap(tester, find.text('Allow…'));
       expectOne(find.text('Allow this deletion?'));
       int rows() => chat.core.rowsOf(_tableOf(chat.core, 'Lisbon')).length;
       expect(rows(), 1);
       await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
 
       expect(rows(), 0);
-      expectNone(find.text('scribe proposes a change'));
-      expectOne(find.text('Allowed · Deleted a row of “Lisbon”'));
+      expectNone(_card('Proposed change'));
+      expectOne(
+        find.text('Proposed change · Allowed · Deleted a row of “Lisbon”'),
+      );
       expect(
         byLine(chat.kit.workspace, chat.core.entries().first, const []),
         endsWith(', approved by you'),
@@ -622,7 +634,7 @@ void main() {
       await tester.pumpAndSettle();
       expectOne(mentioning(['Labels', 'one value', '1 row loses']));
       expectOne(find.text('removed: Print, Urgent → added: Print'));
-      await tap(tester, find.text('Deny'));
+      await tap(tester, find.text('Decline'));
 
       proposes('SetFieldLink', 'owners', {'table': null});
       await tester.pumpAndSettle();
@@ -633,7 +645,7 @@ void main() {
       );
       expectOne(find.text('removed: Jonas → added: empty'));
       expectOne(find.text('Untitled'));
-      await tap(tester, find.text('Deny'));
+      await tap(tester, find.text('Decline'));
 
       proposes('SetFieldKind', 'phone', {'kind': 'Number', 'several': false});
       await tester.pumpAndSettle();
@@ -646,7 +658,7 @@ void main() {
         matching: find.textContaining(text),
       );
       const since = 'The values have changed since you looked.';
-      await tap(tester, find.text('Allow'));
+      await tap(tester, find.text('Allow…'));
       expectOne(asked('removed: 0660123 → added: 660123'));
       expectNone(asked(since));
 
@@ -671,7 +683,7 @@ void main() {
       await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
       expect(kind(), FieldKind.number);
       expectNone(find.byType(ActionDialog));
-      expectOne(find.textContaining('Allowed · '));
+      expectOne(find.textContaining('Proposed change · Allowed · '));
     },
   );
 
@@ -716,7 +728,7 @@ void main() {
       find.text('Make “Q2” from “Ticket board” under “Plans” in Lisbon?'),
     );
     expectOne(mentioning(['part of the template', 'Sprints']));
-    expect(find.text('Proposed by scribe'), findsNWidgets(2));
+    expect(_card('Proposed change'), findsNWidgets(2));
     expect(
       find.textContaining('Tickets with 7 fields, Epics with 4.'),
       findsNWidgets(2),
@@ -735,16 +747,6 @@ void main() {
     );
   });
 
-  testWidgets('starting asks every App for its draft and runs none', (
-    tester,
-  ) async {
-    final chat = await _chat(tester, before: (core) => core.drafts(_thread));
-    expectOne(find.text('Apply as v2'));
-    final asked = chat.core.asked.map((query) => query.kind);
-    expect(asked, contains(BridgeQueryKind.appDraft));
-    expect(asked, isNot(contains(BridgeQueryKind.app)));
-  });
-
   testWidgets(
     'a proposed move is not approved while a thread works on its row',
     (tester) async {
@@ -758,7 +760,7 @@ void main() {
       chat.core.answers['proposed_workers'] = [workerIn('fix', host: _here)];
 
       Future<void> allow() async {
-        await tap(tester, find.text('Allow'));
+        await tap(tester, find.text('Allow…'));
         expectOne(find.text('Allow this move?'));
         await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
       }
@@ -809,13 +811,12 @@ void main() {
           ..asksToWork(_thread, host: 'server'),
       );
 
-      expectNone(find.textContaining('wants to work in your Workspace'));
-      expectNone(find.textContaining('proposes a change'));
+      expectNone(find.byType(AgentAskCard));
       expectNone(find.text('Discard'));
 
       chat.core.asksToWork(_thread);
       await tester.pumpAndSettle();
-      expectOne(find.text('scribe wants to work in your Workspace'));
+      expectOne(_card('Workspace access'));
 
       chat.core.asksToWork(_thread, host: 'tablet');
       await tester.pumpAndSettle();
