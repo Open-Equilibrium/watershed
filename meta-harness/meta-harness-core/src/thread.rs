@@ -261,12 +261,10 @@ fn opened(state: &mut State, mut snapshot: Snapshot) -> (Snapshot, backlog::Rece
 async fn subscribe(client: &Client, asked: Value) -> Result<(Subscription, Value), String> {
     let asked = client.stream("orchestration.subscribeThread", asked);
     let mut stream = asked.await?;
-    loop {
-        let message = stream.recv().await.ok_or("T3 ended the thread's stream")?;
-        if message["kind"] == "snapshot" {
-            return Ok((stream, message));
-        }
-    }
+    let snapshot = stream
+        .initial(|item| (item["kind"] == "snapshot").then_some(item))
+        .await?;
+    Ok((stream, snapshot))
 }
 
 fn window(thread: &str, deltas: bool) -> Value {
@@ -535,7 +533,7 @@ impl Thread {
         )
         .await
         .map_err(|error| {
-            if compacting {
+            if compacting && !crate::remote::answer_lost(&error) {
                 format!("The history is being compacted, but the message was not sent. {error}")
             } else {
                 error
@@ -632,7 +630,33 @@ impl Thread {
             Dispatch::Compaction => command["idleCompaction"] = json!("onReturn"),
             Dispatch::Auto { .. } | Dispatch::Queued => {}
         }
-        using.dispatch(self.own(command)).await
+        let result = using.dispatch(self.own(command)).await;
+        drop(using);
+        if let Err(error) = &result
+            && crate::remote::answer_lost(error)
+            && self.received(id).await
+        {
+            return Ok(());
+        }
+        result
+    }
+
+    async fn received(&self, id: &str) -> bool {
+        if self.told(id).is_some() {
+            return true;
+        }
+        let read = async {
+            self.client.reconnected().await?;
+            self.on_thread(
+                "orchestration.getThreadProjection",
+                json!({"fields":["runs","messages"]}),
+            )
+            .await
+        };
+        let records = crate::in_time(read).await.unwrap_or_default();
+        crate::t3::answer::each(&records["runs"]).any(|run| run["userMessageId"] == id)
+            || crate::t3::answer::each(&records["messages"]).any(|message| message["id"] == id)
+            || self.told(id).is_some()
     }
 
     pub(crate) async fn post_with_context(

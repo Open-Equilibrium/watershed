@@ -89,3 +89,27 @@ async fn a_dropped_request_is_forgotten_and_a_gone_t3_ends_every_stream() {
     assert!(within("the stream ends", items.recv()).await.is_none());
     assert!(client.call("x", json!({})).await.is_err());
 }
+
+#[tokio::test]
+async fn a_long_call_can_finish_after_an_ordinary_call_times_out() {
+    let fake = Fake::start(|_, _, _| Vec::new()).await;
+    let client = fake.client().await;
+    let publish = "sourceControl.publishRepository";
+    let call = tokio::spawn({
+        let client = client.clone();
+        async move { client.call(publish, json!({})).await }
+    });
+    fake.received(publish, 1).await;
+    tokio::time::pause();
+    let read = client.call("server.getConfig", json!({}));
+    let error = tokio::time::timeout(std::time::Duration::from_secs(121), read)
+        .await
+        .expect("ordinary request timed out")
+        .unwrap_err();
+    assert!(crate::remote::answer_lost(&error));
+    tokio::time::advance(std::time::Duration::from_secs(60)).await;
+    tokio::time::resume();
+    fake.answer(ok(&fake.request_id(publish), json!(7)));
+    assert_eq!(within("published", call).await.unwrap(), Ok(json!(7)));
+    assert_eq!(fake.payloads(publish).len(), 1);
+}

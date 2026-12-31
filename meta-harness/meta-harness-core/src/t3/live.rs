@@ -16,14 +16,9 @@ impl<T: Send + Sync + 'static> Watch<T> {
 
     pub(crate) async fn follow(
         mut stream: Subscription,
-        map: impl Fn(&Value) -> Option<T> + Send + 'static,
+        map: impl Fn(&Value) -> Option<T> + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        let first = loop {
-            let item = stream.recv().await.ok_or("T3 ended the stream")?;
-            if let Some(value) = map(&item) {
-                break value;
-            }
-        };
+        let first = stream.initial(|item| map(&item)).await?;
         let (sender, latest) = watch::channel(first);
         let task = tokio::spawn(async move {
             while let Some(item) = stream.recv().await {

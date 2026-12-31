@@ -77,6 +77,7 @@ class ComposerAttachments({
   final ValueGetter<bool>? resizeImages,
 }) extends ChangeNotifier {
   final List<ComposerAttachment> _items = [];
+  List<ComposerAttachment> _reserved = const [];
   final Map<int, Uint8List> _bytes = {};
   final _paths = <int, String>{};
   final _sending = <String, String?>{};
@@ -182,6 +183,45 @@ class ComposerAttachments({
     }
     final dot = name.lastIndexOf('.');
     return ('${dot > 0 ? name.substring(0, dot) : name}.jpg', fitted.bytes);
+  }
+
+  ValueChanged<List<Uint8List>?> reserve(
+    List<BridgeAttachment> files,
+    String? environment,
+  ) {
+    if (uploading) throw StateError('Wait for attachments before rewinding.');
+    final prepared = <ComposerAttachment>[];
+    for (final file in files) {
+      final reason = _refusal(
+        [..._items, ...prepared],
+        file.name,
+        file.sizeBytes,
+        kind: file.kind,
+      );
+      if (reason != null) throw StateError(reason);
+      prepared.add(
+        ComposerAttachment(
+          key: _keys++,
+          name: file.name,
+          mimeType: file.mimeType,
+          size: file.sizeBytes,
+          kind: file.kind,
+          environment: environment,
+          state: .uploading,
+        ),
+      );
+    }
+    _reserved = prepared;
+    _countAdding(1);
+    return (bytes) {
+      _reserved = const [];
+      if (bytes != null && !_closed) {
+        for (final (index, item) in prepared.indexed) {
+          _take(item, bytes[index]);
+        }
+      }
+      _countAdding(-1);
+    };
   }
 
   List<String> addAllOrNone(
@@ -357,12 +397,14 @@ class ComposerAttachments({
   static String _tooLarge(String name, int limit) =>
       "'$name' exceeds the ${limit ~/ (1024 * 1024)} MB attachment limit.";
 
-  static String? _refusal(
-    List<ComposerAttachment> held,
+  String? _refusal(
+    List<ComposerAttachment> current,
     String name,
-    int size,
-  ) {
-    final kind = _kindOf(name);
+    int size, {
+    AttachmentKind? kind,
+  }) {
+    final held = _reserved.isEmpty ? current : [...current, ..._reserved];
+    kind ??= _kindOf(name);
     if (held.length >= _maxFiles) {
       return 'You can attach up to $_maxFiles files per message.';
     }

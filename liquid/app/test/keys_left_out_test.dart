@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_dialogs.dart';
 import 'package:liquid/src/agent/citation_comment.dart';
+import 'package:liquid/src/agent/file_picker.dart';
 import 'package:liquid/src/agent/image_drawing.dart';
+import 'package:liquid/src/agent/publish_dialog.dart';
+import 'package:liquid/src/agent/pull_request_lookup.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/workflow_ask.dart';
@@ -179,11 +182,38 @@ final _leavesKeysOut = <String, _Open>{
     await tap(tester, _key('drawing surface'));
     return _key('drawing label');
   },
-  'project action command': (tester) async {
-    final host = FakeAgentHost()..projectList = const [acmeGitProject];
-    await pumpApp(tester, Scaffold(body: ProjectsPane(host: host)));
-    await tap(tester, find.text('Add action'));
-    return _key('action-command');
+  for (final part in ['name', 'command'])
+    'project action $part': (tester) async {
+      final host = FakeAgentHost()..projectList = const [acmeGitProject];
+      await pumpApp(tester, Scaffold(body: ProjectsPane(host: host)));
+      await tap(tester, find.text('Add action'));
+      return _key('action-$part');
+    },
+  'file picker': _shown(
+    _key('file picker'),
+    (_) => FilePicker(git: FakeGit(), onOpen: (_) {}, onClose: () {}),
+    width: 600,
+  ),
+  'publish repository': (tester) async {
+    final state = SessionState(FakeAgentHost());
+    addTearDown(state.dispose);
+    return _asked(
+      find.byType(TextField),
+      (context) => showPublishDialog(context, state, FakeGit()),
+    )(tester);
+  },
+  'pull request checkout': (tester) async {
+    final lookup = PullRequestLookup(FakeGit(), singular: 'pull request');
+    addTearDown(lookup.dispose);
+    return _shown(
+      find.byType(TextField),
+      (_) => PullRequestLookupField(
+        lookup: lookup,
+        hint: 'PR',
+        enabled: true,
+        onSubmitted: () {},
+      ),
+    )(tester);
   },
   'instructions in Settings': _shown(
     find.byType(TextField),

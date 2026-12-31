@@ -49,7 +49,7 @@ void main() {
                   line: null,
                   opens: 0,
                   write: (text, baseline) async => .saved,
-                  unsaved: unsaved,
+                  unsaved: (value) => unsaved.value = value,
                   register: (editor) => open = editor,
                   unregister: (_) {},
                   find: find,

@@ -17,14 +17,8 @@ enum Order {
 }
 
 pub(crate) async fn serve(home: PathBuf) -> Result<(), String> {
-    let may_serve = {
-        let home = home.clone();
-        move || crate::install::may_serve(&home)
-    };
-    let config = crate::service_config(home.clone())?;
-    let started = Service::start_if(config, may_serve);
     let (orders, refusals) = orders();
-    until_stopped(started, home, orders, refusals).await
+    until_stopped(crate::start_service(&home), &home, orders, refusals).await
 }
 
 pub(crate) async fn try_out(home: PathBuf) -> Result<(), String> {
@@ -44,7 +38,7 @@ pub(crate) async fn try_out(home: PathBuf) -> Result<(), String> {
     };
     let config = crate::service_config(home.clone())?;
     let tried = Service::start_on_trial(config, trial);
-    let ended = until_stopped(tried, home, orders, refusals).await;
+    let ended = until_stopped(tried, &home, orders, refusals).await;
     if let Err(reason) = &ended {
         say(&FromVersion::Failed {
             reason: reason.clone(),
@@ -63,7 +57,7 @@ pub(crate) async fn undone(home: PathBuf) -> Result<(), String> {
 
 async fn until_stopped(
     start: impl Future<Output = Result<Service, String>>,
-    home: PathBuf,
+    home: &Path,
     orders: watch::Receiver<Order>,
     refusals: Refusals,
 ) -> Result<(), String> {
@@ -78,11 +72,8 @@ async fn until_stopped(
         started = start => started?,
         () = &mut stopped => return Ok(()),
     };
-    if let Ok(updates) = crate::update::updates(home, refusals) {
-        service.allow_updates(updates);
-    }
-    crate::serve_until(service, stopped).await;
-    Ok(())
+    let updates = crate::update::updates(home.to_owned(), refusals).ok();
+    crate::serve_until(service, home, updates, stopped).await
 }
 
 async fn opened(mut orders: watch::Receiver<Order>) -> Result<(), String> {

@@ -223,6 +223,7 @@ pub(crate) enum Halt {
 pub(crate) struct Course {
     pub(crate) id: Option<String>,
     pub(crate) run: Option<ActionId>,
+    pub(crate) scheduled: Option<ActionId>,
     pub(crate) from: usize,
     pub(crate) until: Option<usize>,
     pub(crate) cause: Option<ActionId>,
@@ -1351,9 +1352,13 @@ impl<S: Store> Workspace<S> {
         }
         let mut known = Triggered::default();
         let mut stopped = HashSet::new();
+        let course = Course {
+            cause: Some(cause.clone()),
+            ..Course::default()
+        };
         for (trigger, row) in fired {
             let automations = known.by(self, trigger);
-            let here = self.run_triggered(&automations, row, Some(cause), &mut stopped);
+            let here = self.run_triggered(&automations, row, &course, &mut stopped);
             if !here.is_empty() {
                 known = Triggered::default();
             }
@@ -1366,7 +1371,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         automations: &[Automation],
         row: &RowId,
-        cause: Option<&ActionId>,
+        course: &Course,
         stopped: &mut HashSet<AutomationId>,
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
@@ -1390,15 +1395,11 @@ impl<S: Store> Workspace<S> {
                 if matches!(broken, Ok(Some(_))) {
                     stopped.insert(automation.id.clone());
                 }
-                if let Some(stop) = w.stopped(automation, cause, broken) {
+                if let Some(stop) = w.stopped(automation, course.cause.as_ref(), broken) {
                     ran.push(stop);
                     return;
                 }
-                let course = Course {
-                    cause: cause.cloned(),
-                    ..Course::default()
-                };
-                ran.extend(w.begin_run(automation, row, &course));
+                ran.extend(w.begin_run(automation, row, course));
             });
         }
         ran
@@ -1654,7 +1655,12 @@ impl<S: Store> Workspace<S> {
             Given::Worker(assigned) => assigned.id.clone(),
             _ => ActionId::new()?,
         };
-        let first = course.run.clone().unwrap_or_else(|| id.clone());
+        let first = course
+            .run
+            .as_ref()
+            .or(course.scheduled.as_ref())
+            .unwrap_or(&id)
+            .clone();
         let mut refused = None;
         let mut idle = false;
         let mut course = course.clone();

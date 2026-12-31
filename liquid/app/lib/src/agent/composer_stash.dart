@@ -215,7 +215,6 @@ class ComposerStash(
         );
       }
       close();
-      if (same()) write(.empty);
       return true;
     } on Object catch (error) {
       _refuse('Could not stash this prompt: $error');

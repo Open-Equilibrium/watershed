@@ -177,3 +177,25 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
     assert!(unheld.unwrap_err().contains("message.dispatch"));
     assert!(client.call(RUN_NOW, json!({"id": "task"})).await.is_err());
 }
+
+#[tokio::test]
+async fn a_silent_t3_leaves_one_unknown_call_and_releases_the_instance() {
+    let (fake, client) = showing(json!([])).await;
+    tokio::time::pause();
+    let using = client.using("provider").await.unwrap();
+    let call = using.dispatch(json!({"type": "message.dispatch"}));
+    let error = tokio::time::timeout(std::time::Duration::from_secs(600), call)
+        .await
+        .expect("the call gives up")
+        .unwrap_err();
+    assert!(
+        crate::remote::answer_lost(&error) && crate::remote::may_pass(&error),
+        "{error}"
+    );
+    drop(using);
+    tokio::time::resume();
+    fake.received(COMMAND, 1).await;
+    assert_eq!(client.waiting(), 0);
+    assert!(client.moving("provider").await.unwrap().is_some());
+    assert_eq!(fake.payloads(COMMAND).len(), 1);
+}

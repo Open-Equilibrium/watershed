@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../agent/chat_settings.dart';
+import '../agent/composer_attachments.dart' show attachmentOnlyPrompt;
 import '../agent_hosts/agent_hosts.dart';
 import '../finishing.dart';
 import '../format.dart';
@@ -281,6 +282,8 @@ class SessionState {
   late final repositoryPages = GitPages(this);
   late final Map<String?, int> _gitProjectReads = main?._gitProjectReads ?? {};
 
+  late final Map<(ThreadKey, String), int> _unconfirmed =
+      main?._unconfirmed ?? {};
   final _drafts = <ThreadSession>[];
 
   ValueNotifier<String?> get startRoot => _startDraft.startRoot;

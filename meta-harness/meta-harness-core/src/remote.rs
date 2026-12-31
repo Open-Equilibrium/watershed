@@ -61,7 +61,10 @@ const CONNECTION_ERRORS: [&str; 3] = [
 ];
 
 pub fn answer_lost(error: &str) -> bool {
-    error == LOST_CALL || error == crate::t3::LOST_CALL
+    matches!(
+        error,
+        LOST_CALL | crate::t3::LOST_CALL | crate::t3::LATE_CALL
+    )
 }
 
 pub fn connection_lost(error: &str) -> bool {
@@ -78,6 +81,7 @@ const T3_CONNECTION_ERRORS: [&str; 3] = [
 
 pub fn may_pass(error: &str) -> bool {
     connection_lost(error)
+        || error == crate::t3::LATE_CALL
         || error == BEHIND
         || T3_CONNECTION_ERRORS
             .iter()

@@ -78,6 +78,10 @@ extension ThreadEvents on ThreadSession {
       for (final turn in read)
         if (turn.status == .queued && turn.queued?.source != .completion) turn,
     ];
+    _state.composerDrafts.queuedTurns(
+      draftOfThread(key),
+      queued.value.map((turn) => turn.number),
+    );
     _log.showTurns(read);
     items.value = _log.items;
   }
@@ -93,6 +97,7 @@ extension ThreadEvents on ThreadSession {
   }
 
   void _status() {
+    _state.composerDrafts.retainAnswers(draftOfThread(key), _requestsById);
     final pending = _asked;
     request.value = pending.firstOrNull;
     final secret = secretRequest.value;

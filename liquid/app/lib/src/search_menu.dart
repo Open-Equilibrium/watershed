@@ -299,7 +299,7 @@ class _SearchMenuState() extends State<SearchMenu> {
 
   Widget _field(WsPalette ws) => widget.roomy
       ? Container(
-          height: 48,
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const .symmetric(horizontal: WsMetrics.space3),
           decoration: ruledBox(ws),
           child: Row(

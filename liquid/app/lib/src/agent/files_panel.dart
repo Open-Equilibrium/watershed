@@ -133,7 +133,6 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
   Future<FileAsset>? _asset;
   Widget? _own;
   late final _unsaved = own(ValueNotifier(false));
-  late SessionBackend _readFrom = widget.session;
   late VoidCallback _release;
   OpenEditor? _editor;
   bool _comparing = false;
@@ -182,7 +181,6 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
       _releaseOnceWritten();
       _release = widget.session.hold();
       _folders.follow(widget.session);
-      widget.files._written.clear();
       _reading = null;
       _asset = null;
       _own = null;
@@ -258,7 +256,6 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
     _unsaved.value = false;
     final files = widget.files;
     files._writes = files._writes.then((_) => files._written.remove(path));
-    _readFrom = widget.session;
     if (_ownPreview(path) case final own?) return _show(own: own);
     final from = widget.session;
     if (_isImage(path) ||
@@ -493,7 +490,7 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
             return .changed;
           }
         }
-        if (identical(session, _readFrom)) files._written[path] = text;
+        files._written[path] = text;
         return .saved;
       } on Object {
         tell(
@@ -777,6 +774,7 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
     final line = file.path == widget.files.path ? widget.files.line : null;
     final disk = files._conflicts[path];
     final comparing = _comparing && disk != null;
+    final reading = _reading;
     final editor = FileEditor(
       key: ValueKey((from, file)),
       conflict: conflict,
@@ -788,7 +786,9 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
       line: line,
       opens: widget.files.opens,
       write: (text, baseline) => _saveEdit(files, from, path, text, baseline),
-      unsaved: _unsaved,
+      unsaved: (value) {
+        if (_reading == reading) _unsaved.value = value;
+      },
       register: (editor) => _editor = editor,
       unregister: (editor) {
         if (_editor == editor) _editor = null;

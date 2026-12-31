@@ -78,6 +78,61 @@ impl Due {
 }
 
 #[test]
+fn one_history_entry_per_scheduled_run_keeps_row_authors_and_reverts_together() {
+    let mut it = Due::dated();
+    let by = field(&mut it.w, &it.log, "By", FieldKind::CreatedBy);
+    it.add(at(HOUR));
+    it.add(at(HOUR));
+    it.add(at(2 * HOUR));
+    assert_eq!(it.runs(HOUR + 1), 2);
+    assert_eq!(it.runs(2 * HOUR + 1), 3);
+    it.w = Workspace::open(it.w.into_store()).unwrap();
+    let history = entries(&mut it.w);
+    assert_eq!(history[0].actions.len(), 1);
+    assert_eq!(history[1].actions.len(), 2);
+    assert_eq!(history[1].actor, Actor::Automation(it.automation.clone()));
+    assert_eq!(history[2].actor, owner());
+    let rows = it.w.rows(&it.log, &all()).unwrap().rows;
+    assert!(
+        rows.iter()
+            .all(|r| r.cell(&by) == Some(&Cell::Text("Remind".into())))
+    );
+    it.w.undo(&owner()).unwrap().unwrap();
+    assert!(entries(&mut it.w)[3].undone);
+    it.w.revert(&owner(), &history[1].actions).unwrap();
+    assert_eq!(it.runs(3 * HOUR), 1);
+    it.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(it.runs(3 * HOUR), 3);
+}
+
+#[test]
+fn grouping_scheduled_rows_does_not_confirm_their_questions() {
+    let mut it = Due::dated();
+    it.switch(false);
+    let flag = field(&mut it.w, &it.table, "Flag", FieldKind::Checkbox);
+    let fill = Step::Fill(Box::new(liquid_core::Fill {
+        read: vec![it.due.clone()],
+        fill: vec![flag],
+        instruction: "Flag overdue invoices".into(),
+        like: 0,
+        unsure: Default::default(),
+    }));
+    let trigger = Trigger::DateComes(it.table.clone(), it.due.clone(), 540);
+    let id = automate(&mut it.w, rule("Flag", trigger, vec![fill]));
+    switch(&mut it.w, &id, true);
+    it.add(at(HOUR));
+    it.add(at(HOUR));
+    it.w.due_after(HOUR + 1).unwrap();
+    let asks = it.w.asks().unwrap();
+    assert_eq!(asks.len(), 2);
+    assert!(
+        asks.iter()
+            .all(|ask| ask.state == liquid_core::AskState::Unconfirmed)
+    );
+    assert_eq!(entries(&mut it.w)[0].actions.len(), 2);
+}
+
+#[test]
 fn past_dates_and_equal_minutes_do_not_run_retroactively() {
     let mut it = Due::dated();
     for minute in [HOUR, HOUR, -1, -1] {

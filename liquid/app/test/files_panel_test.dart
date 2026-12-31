@@ -25,6 +25,11 @@ import 'file_clipboard.dart';
 import 'focus_kit.dart';
 import 'steps_kit.dart';
 
+class _Reconnected(final FakeSession previous) extends FakeSession {
+  @override
+  Map<String, String> get files => previous.files;
+}
+
 Future<void> _pump(
   WidgetTester tester,
   FakeSession session,
@@ -302,6 +307,36 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('task 0')));
     expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n- [ ] later\n');
     expectOne(find.text('later'));
+  });
+
+  testWidgets('reconnecting drains queued edits against the last save', (
+    tester,
+  ) async {
+    final session = FakeSession()..files['a.dart'] = 'base';
+    final files = await _open(tester, session, 'a.dart');
+    final first = session.gates['write'] = Completer<void>();
+    await edit(tester, 'one');
+    await edit(tester, 'two');
+    tester.binding.addPostFrameCallback((_) => first.complete());
+    await _pump(tester, _Reconnected(session), files);
+    expect(session.files['a.dart'], 'two');
+    expect(files.changed('a.dart'), isFalse);
+  });
+
+  testWidgets('an outgoing conflict leaves the next file clean', (
+    tester,
+  ) async {
+    final session = FakeSession()..files.addAll({'a.dart': 'a', 'b.dart': 'b'});
+    final files = await _open(tester, session, 'a.dart');
+    session.files['a.dart'] = 'outside';
+    await edit(tester, 'mine');
+    await tester.pumpAndSettle();
+    await enterCode(tester, keyed('file editor'), 'more');
+    files.open('b.dart');
+    await tester.pumpAndSettle();
+    expect(files.changed('a.dart'), isTrue);
+    expect(shownIn(tester), 'b');
+    expectNone(keyed('file unsaved'));
   });
 
   testWidgets('every switch between edited files saves the edit first', (

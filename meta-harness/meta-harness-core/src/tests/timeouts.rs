@@ -73,3 +73,34 @@ async fn a_later_probe_ends_a_dead_connection_as_soon_as_the_first() {
     let error = error.unwrap_err();
     assert!(connection_lost(&error), "{error}");
 }
+
+#[tokio::test]
+async fn a_silent_thread_open_cannot_block_other_work() {
+    let fake = super::fake_t3::Fake::start(|_, _, _| vec![]).await;
+    let client = fake.client().await;
+    tokio::time::pause();
+    let open = crate::Thread::follow(client, "thread".into(), "/repo".into());
+    assert!(
+        tokio::time::timeout(GUARD, open)
+            .await
+            .expect("opening ends")
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn a_silent_t3_cannot_hold_up_the_first_watch_value() {
+    let fake = super::fake_t3::Fake::start(|_, _, _| vec![]).await;
+    let host = fake.host().await;
+    tokio::time::pause();
+    let setup = crate::host::provider_setup::SetupClient {
+        name: "test".into(),
+        same_machine: true,
+    };
+    let (tasks, providers) = tokio::join!(
+        tokio::time::timeout(GUARD, host.watch_scheduled_tasks()),
+        tokio::time::timeout(GUARD, host.provider_setup("work", &setup)),
+    );
+    assert!(tasks.expect("the first watch value").is_err());
+    assert!(providers.expect("the provider status").is_err());
+}

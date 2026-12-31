@@ -510,10 +510,11 @@ async fn opened(t3: &Client, tag: &str, instance: &str) -> Result<(Value, Subscr
         .stream(tag, json!({"instanceId": instance}))
         .await
         .map_err(|_| Failure::ConnectionLost)?;
-    match stream.recv().await {
-        Some(first) => Ok((first, stream)),
-        None => Err(stream.failure().unwrap_or(Failure::ConnectionLost)),
-    }
+    let first = stream
+        .initial(Some)
+        .await
+        .map_err(|_| stream.failure().unwrap_or(Failure::ConnectionLost))?;
+    Ok((first, stream))
 }
 
 fn why(failure: Failure) -> String {

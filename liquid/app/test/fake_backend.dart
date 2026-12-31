@@ -1834,6 +1834,7 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<String> revert(int turn, {required bool restoreFiles}) async {
     calls.add('revert $turn files=$restoreFiles');
+    await hook('revert');
     return revertedPrompt;
   }
 

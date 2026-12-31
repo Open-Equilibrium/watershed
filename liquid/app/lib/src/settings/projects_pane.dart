@@ -284,11 +284,18 @@ Future<_ActionEdit?> _askAction(
           ],
         );
         return [
-          TextField(
-            key: const Key('action-name'),
-            controller: name,
-            autofocus: true,
-            decoration: const InputDecoration(hintText: 'Name', isDense: true),
+          WithoutKeys(
+            builder: (keys) => TextField(
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+              key: const Key('action-name'),
+              controller: name,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Name',
+                isDense: true,
+              ),
+            ),
           ),
           Segments<String>(
             dense: true,

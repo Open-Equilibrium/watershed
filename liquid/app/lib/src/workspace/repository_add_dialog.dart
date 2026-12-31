@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
@@ -344,12 +345,16 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> with Owns {
           ],
         ),
         if (_changingFolder)
-          TextField(
-            key: const Key('clone folder field'),
-            controller: _folder,
-            onChanged: _model.setFolder,
-            style: const TextStyle(fontSize: WsMetrics.fsCompact),
-            decoration: const InputDecoration(isDense: true),
+          WithoutKeys(
+            builder: (keys) => TextField(
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+              key: const Key('clone folder field'),
+              controller: _folder,
+              onChanged: _model.setFolder,
+              style: const TextStyle(fontSize: WsMetrics.fsCompact),
+              decoration: const InputDecoration(isDense: true),
+            ),
           ),
       ],
     );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
@@ -100,13 +101,17 @@ class const PullRequestLookupField({
     crossAxisAlignment: .stretch,
     spacing: WsMetrics.space3,
     children: [
-      TextField(
-        controller: lookup.input,
-        autofocus: true,
-        readOnly: !enabled,
-        onChanged: lookup.changed,
-        onSubmitted: (_) => onSubmitted(),
-        decoration: InputDecoration(isDense: true, hintText: hint),
+      WithoutKeys(
+        builder: (keys) => TextField(
+          inputFormatters: [keys],
+          contextMenuBuilder: keys.menu,
+          controller: lookup.input,
+          autofocus: true,
+          readOnly: !enabled,
+          onChanged: lookup.changed,
+          onSubmitted: (_) => onSubmitted(),
+          decoration: InputDecoration(isDense: true, hintText: hint),
+        ),
       ),
       if (lookup.found case final pr?) _Found(pr: pr),
       if (lookup.resolving)

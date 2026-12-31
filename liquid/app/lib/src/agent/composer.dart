@@ -74,15 +74,12 @@ class const Composer({
 
 class _ComposerState() extends State<Composer> with Owns {
   late final ThreadSession _thread;
-  ({ThreadSession thread, int turn})? _edited;
 
   BridgeTurn? get _editing {
-    final edited = _edited;
-    return edited == null || !identical(edited.thread, _thread)
-        ? null
-        : _thread.queued.value
-              .where((turn) => turn.number == edited.turn)
-              .firstOrNull;
+    final number = widget.state.composerDrafts.editing;
+    return _thread.queued.value
+        .where((turn) => turn.number == number)
+        .firstOrNull;
   }
 
   final _primary = GlobalKey<PrimaryActionState>();
@@ -439,6 +436,7 @@ class _ComposerState() extends State<Composer> with Owns {
     if (!identical(widget.controller, drafts.composer) || !_keysCanSend()) {
       return false;
     }
+    if (drafts.editing != null && _editing == null) return false;
     final typed = drafts.composer.text.trim();
     if (_plainDraft && isUsageLimitsCommand(typed)) {
       final opened = await _usage.open();
@@ -487,18 +485,17 @@ class _ComposerState() extends State<Composer> with Owns {
     final editing = _editing;
     final said = aside ?? typed;
     final prompt = said.isEmpty && !issued ? attachmentOnlyPrompt : said;
-    final text = editing == null ? drafts.withReply(prompt) : prompt;
+    if (editing != null) {
+      await drafts.saveEdit(() => _thread.editQueued(editing, prompt));
+      return false;
+    }
+    final text = drafts.withReply(prompt);
     final from = _attachments;
     final mention = widget.state.agents.isMention(_thread, text);
     final here = aside == null && !mention;
     final fresh = here && _next.startsFresh;
-    final compact = here && editing == null && _next.compacts(typed);
-    final taken = drafts.takeSent(withReply: editing == null);
-    if (_edited != null) setState(() => _edited = null);
-    if (editing != null) {
-      unawaited(_thread.editQueued(editing, text));
-      return false;
-    }
+    final compact = here && _next.compacts(typed);
+    final taken = drafts.takeSent();
     if (aside == null && (steer || _thread.status.value == RunStatus.idle)) {
       widget.state.scrollChatToEnd.value++;
     }
@@ -603,16 +600,8 @@ class _ComposerState() extends State<Composer> with Owns {
     if (first != null) unawaited(_thread.sendQueuedNow(first));
   }
 
-  Future<void> _stashEdited(BridgeTurn turn) async {
-    final stashed = await _stash.stashQueued(turn);
-    if (stashed && mounted && _edited?.turn == turn.number) {
-      setState(() => _edited = null);
-    }
-  }
-
   void _edit(BridgeTurn turn) {
-    setState(() => _edited = (thread: _thread, turn: turn.number));
-    writeText(widget.controller, textAtEnd(queuedPrompt(turn)));
+    widget.state.composerDrafts.editQueued(turn.number, queuedPrompt(turn));
     widget.focusNode?.requestFocus();
   }
 
@@ -756,6 +745,7 @@ class _ComposerState() extends State<Composer> with Owns {
         ),
         child: ListenableBuilder(
           listenable: .merge([
+            state.composerDrafts,
             _thread.status,
             _thread.items,
             _thread.queued,
@@ -824,7 +814,7 @@ class _ComposerState() extends State<Composer> with Owns {
                       turns: queued,
                       editing: editing,
                       onEdit: _edit,
-                      onCancelEdit: () => setState(() => _edited = null),
+                      onCancelEdit: state.composerDrafts.cancelEdit,
                     ),
                   ),
                 Flexible(
@@ -875,7 +865,9 @@ class _ComposerState() extends State<Composer> with Owns {
                             .stash: () => unawaited(
                               editing == null
                                   ? _stash.stash()
-                                  : _stashEdited(editing),
+                                  : state.composerDrafts.saveEdit(
+                                      () => _stash.stashQueued(editing),
+                                    ),
                             ),
                             .steerQueued: _sendQueuedNow,
                             .sendInNewThread: () =>
@@ -1000,7 +992,10 @@ class _ComposerState() extends State<Composer> with Owns {
                           ?.number,
                       sendable: sendable,
                       editing: editing != null,
-                      sending: _thread.starting.value || submitting,
+                      sending:
+                          _thread.starting.value ||
+                          submitting ||
+                          state.composerDrafts.savingEdit,
                       steerFirst: steerFirst,
                       blocked: blocked,
                       compacts: cold != null && _next.compacts(controller.text)

@@ -541,6 +541,13 @@ extension ThreadActions on ThreadSession {
             _state._agentRefuses(attachments, reviewComments, threads)) {
           return false;
         }
+        final attempt = (key, text);
+        final pending = _state._unconfirmed;
+        if (pending[attempt] case final before?) {
+          await _checkSend(session, text, before, retry: true);
+          pending.remove(attempt);
+          return false;
+        }
         for (final request in decline) {
           if (await respond(request, 'decline') case final failure?) {
             _state.notify(.error, failure);
@@ -554,15 +561,26 @@ extension ThreadActions on ThreadSession {
           if (!await change || _left) return false;
         }
         if (!await tools.settled() || _left) return false;
-        await session.send(
-          text,
-          steer: steer,
-          attachments: attachments,
-          reviewComments: reviewComments,
-          threads: threads,
-          fresh: fresh,
-          compact: compact,
+        final before = turns.value.fold<int>(
+          0,
+          (n, turn) => max(n, turn.number),
         );
+        try {
+          await session.send(
+            text,
+            steer: steer,
+            attachments: attachments,
+            reviewComments: reviewComments,
+            threads: threads,
+            fresh: fresh,
+            compact: compact,
+          );
+        } on Object catch (error) {
+          if (!session.outcomeUnknown(error)) rethrow;
+          pending[attempt] = before;
+          await _checkSend(session, text, before, retry: false);
+          return false;
+        }
         return true;
       }
       if (starting.value) return false;
@@ -676,6 +694,28 @@ extension ThreadActions on ThreadSession {
       );
       return false;
     }
+  }
+
+  Future<void> _checkSend(
+    SessionBackend session,
+    String text,
+    int before, {
+    required bool retry,
+  }) async {
+    var matched = false;
+    try {
+      final latest = await session.turns().timeout(const Duration(seconds: 10));
+      matched = latest.any(
+        (turn) => turn.number > before && turn.prompt == text,
+      );
+    } on Object catch (_) {}
+    final result = matched
+        ? 'A new turn has the same text.'
+        : 'We could not confirm whether the message arrived.';
+    final next = retry
+        ? 'Nothing was resent. Choosing Send again may start a second turn.'
+        : 'Check the thread before sending again.';
+    _state.notify(.warning, '$result $next');
   }
 
   bool get _picking => draft && !starting.value;
@@ -816,14 +856,10 @@ extension ThreadActions on ThreadSession {
     'send the queued message',
   );
 
-  Future<void> editQueued(BridgeTurn turn, String text) async {
-    savingQueued.value = {...savingQueued.value, turn.number};
-    await _state.act(
-      () => _open.editQueued(turn.number, text),
-      'update the queued message',
-    );
-    savingQueued.value = {...savingQueued.value}..remove(turn.number);
-  }
+  Future<bool> editQueued(BridgeTurn turn, String text) => _state.act(
+    () => _open.editQueued(turn.number, text),
+    'update the queued message',
+  );
 
   Future<void> cancelQueued(BridgeTurn turn) => _state.act(
     () => _open.cancelQueued(turn.number),
@@ -945,11 +981,63 @@ extension ThreadActions on ThreadSession {
     atMs: max(atMs, asked.atMs ?? 0),
   );
 
-  Future<bool> revert(int turn, {required bool restoreFiles}) =>
-      _state.act(() async {
-        final text = await _open.revert(turn, restoreFiles: restoreFiles);
-        if (!_left) _state.composerDrafts.merge(draftOfThread(key), text);
-      }, 'revert');
+  Future<bool> revert(int turn, {required bool restoreFiles}) async =>
+      await _state.attempt(() async {
+        final session = _open;
+        final target = draftOfThread(key);
+        final drafts = _state.composerDrafts;
+        ItemView? message() => _byId.values
+            .where((item) => item.turn == turn && item.kind == .userMessage)
+            .firstOrNull;
+        var original = message();
+        while (original == null && canLoadEarlier) {
+          if (!await loadEarlier()) {
+            throw StateError('Could not read the original message.');
+          }
+          if (!identical(_session, session)) return false;
+          original = message();
+        }
+        final files = original?.facts.value.files ?? const <BridgeAttachment>[];
+        final finish = files.isEmpty
+            ? null
+            : drafts.reserveFiles(target, files);
+        final bytes = <Uint8List>[];
+        var keep = false;
+        try {
+          for (final file in files) {
+            final asset = await session.attachmentMedia(file);
+            if (asset.bytes.length != file.sizeBytes) {
+              throw StateError('Could not recover the complete attachment.');
+            }
+            bytes.add(asset.bytes);
+          }
+          if (!identical(_session, session)) return false;
+          final shown = turns.value
+              .where((entry) => entry.number == turn)
+              .firstOrNull;
+          final prompt = original?.text.value ?? shown?.prompt ?? '';
+          var text = prompt;
+          var confirmed = true;
+          try {
+            text = await session.revert(turn, restoreFiles: restoreFiles);
+          } on Object catch (error) {
+            if (!session.outcomeUnknown(error)) rethrow;
+            confirmed = false;
+            _state.notify(
+              .warning,
+              'The host did not confirm the rewind. Check the chat before sending again.',
+            );
+          }
+          keep = true;
+          if (text.isNotEmpty && text != attachmentOnlyPrompt) {
+            drafts.merge(target, text);
+          }
+          return confirmed;
+        } finally {
+          finish?.call(keep ? bytes : null);
+        }
+      }, 'revert') ??
+      false;
 
   Future<void> fork(int turn) async {
     final source = _session;

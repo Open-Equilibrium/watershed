@@ -195,6 +195,7 @@ impl WaitingRun {
         Course {
             id: Some(self.id.clone()),
             run: Some(self.first.clone()),
+            scheduled: None,
             from: self.next,
             until: self.until,
             cause: self.cause.clone(),
