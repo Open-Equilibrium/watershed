@@ -9,12 +9,13 @@ use crate::model::{
 use crate::source::SOURCES;
 use crate::{
     ActionId, Actor, Applied, Area, BlockId, Document, Error, Mutation, Operation, PageId, Purge,
-    SourceId, Store, Workspace,
+    SourceId, Store, ViewId, Workspace,
 };
 
 pub struct Trashed {
     pub action: ActionId,
     pub(crate) reverts: Vec<ActionId>,
+    pub(crate) by_version: bool,
     pub original: ActionId,
     pub actor: Actor,
     pub at: i64,
@@ -178,6 +179,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut found = Vec::new();
+        let mut joined = Vec::new();
         let ids = groups.keys().cloned().collect::<Vec<_>>();
         let actions = self.store.actions(&ids)?;
         let mut ordered: Vec<_> = actions
@@ -197,6 +199,8 @@ impl<S: Store> Workspace<S> {
             let mut pending_actions: Vec<_> = current.into_iter().collect();
             let mut reverts = Vec::new();
             let mut seen = HashSet::new();
+            let mut elsewhere = None;
+            let mut purged = false;
             let root = loop {
                 let Some(original) = pending_actions.pop() else {
                     break None;
@@ -221,7 +225,8 @@ impl<S: Store> Workspace<S> {
                     Operation::Mutation(Mutation::RemoveSource { source }) => {
                         Purge::Source(source.clone())
                     }
-                    Operation::Restore { .. } => {
+                    Operation::Restore { .. }
+                    | Operation::Mutation(Mutation::AddAppView { .. }) => {
                         let on = |(on, _): &&(Document, _)| *on == Document::Workspace;
                         let app = items.iter().find_map(|(_, item)| match &item.target {
                             Purge::App(app) => Some(app.clone()),
@@ -244,6 +249,7 @@ impl<S: Store> Workspace<S> {
                             let earlier: Vec<_> =
                                 before.and_then(|at| by(&at)).into_iter().collect();
                             pending_actions.extend(self.store.actions(&earlier)?);
+                            reverts.push(original.id);
                             continue;
                         }
                         Purge::App(app)
@@ -259,25 +265,39 @@ impl<S: Store> Workspace<S> {
                         };
                         app.target.clone()
                     }
+                    Operation::Purged { .. } => {
+                        purged = true;
+                        continue;
+                    }
                     _ => continue,
                 };
                 if let Some(index) = items.iter().position(|(_, item)| item.target == root) {
                     break Some((original, index));
                 }
+                elsewhere = Some(root);
             };
+            elsewhere = elsewhere.filter(|_| root.is_none());
+            let mut by_version = false;
             let (original, index) = match root {
                 Some((original, index)) => {
                     actor = original.actor;
+                    by_version = matches!(original.operation, Operation::Restore { .. });
                     (original.id, index)
                 }
-                None if missing => (action.clone(), 0),
+                None if missing || purged || elsewhere.is_some() => {
+                    let is_app = |(_, item): &(_, TrashItem)| matches!(item.target, Purge::App(_));
+                    let index = items.iter().position(is_app).unwrap_or(0);
+                    (action.clone(), index)
+                }
                 None => continue,
             };
             let (area, mut item) = items.remove(index);
             item.unreadable |= missing;
+            joined.extend(elsewhere.map(|root| (root, action.clone())));
             found.push(Trashed {
                 action,
                 reverts,
+                by_version,
                 review: false,
                 original,
                 actor,
@@ -289,8 +309,40 @@ impl<S: Store> Workspace<S> {
                 below: items.into_iter().map(|(_, item)| item).collect(),
             });
         }
+        for (root, action) in joined {
+            let Some(index) = found.iter().position(|entry| entry.action == action) else {
+                continue;
+            };
+            let part = found.remove(index);
+            match found.iter_mut().find(|entry| entry.item.target == root) {
+                Some(entry) => entry
+                    .below
+                    .extend(std::iter::once(part.item).chain(part.below)),
+                None => found.push(part),
+            }
+        }
         found.sort_by_key(|entry| std::cmp::Reverse(entry.at));
         Ok(found)
+    }
+
+    pub(crate) fn views_taken(
+        &mut self,
+        page: &PageId,
+        app: &BlockId,
+        by: &ActionId,
+    ) -> Result<Vec<(ViewId, ObjId)>, Error> {
+        let doc = self.doc(&Document::Page(page.clone()))?;
+        let mut views = model::children(doc, model::VIEWS);
+        views.retain(|(_, view)| {
+            model::string(doc, view, model::APP).as_deref() == Some(app.as_str())
+                && (doc.get(view, DELETED).ok().flatten())
+                    .and_then(|made| deleted_by(doc, made))
+                    .is_some_and(|(action, ..)| action == *by)
+        });
+        let views = views.into_iter();
+        Ok(views
+            .map(|(id, view)| (ViewId::stored(&id), view))
+            .collect())
     }
 
     pub fn trash(&mut self) -> Result<Vec<Trashed>, Error> {
@@ -381,6 +433,13 @@ impl<S: Store> Workspace<S> {
             break;
         }
         entry.path.reverse();
+        if entry.by_version
+            && !entry.fallback
+            && let (Purge::App(app), Some(page)) = (&entry.item.target, &entry.item.parent)
+            && self.views_taken(page, app, &entry.action)?.is_empty()
+        {
+            (entry.path, entry.fallback, entry.item.parent) = (Vec::new(), true, None);
+        }
         Ok(())
     }
 

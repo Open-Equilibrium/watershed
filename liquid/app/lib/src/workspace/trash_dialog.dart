@@ -211,10 +211,10 @@ class _TrashDialogState() extends State<TrashDialog> {
     final item = entry.item;
     final state = _state!;
     final from = state.open.value;
-    final action = await state.edited(
+    final returned = await state.edited(
       state.workspace.restoreTrash(action: entry.action),
     );
-    state.restored(item.title, action);
+    state.restored(item.title, returned);
     final OpenPage open = switch (item.kind) {
       .page || .template => OpenPage(entry.area, item.id),
       .table => .table(item.id),

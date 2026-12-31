@@ -1534,8 +1534,13 @@ class WorkspaceState(
     return true;
   }
 
-  void restored(String name, String action) =>
-      inform('Restored “$name”.', undo: _undoOf([action]));
+  void restored(String name, BridgeReturned returned) => inform(
+    [
+      'Restored “$name”.',
+      ?undoNotice(returned.left, went: returned.went, done: null),
+    ].join(' '),
+    undo: _undoOf([returned.action]),
+  );
 
   void deletedRow(BridgeRowPage place, BridgeApplied deleted) {
     final title = place.title.isEmpty ? 'Untitled' : place.title;

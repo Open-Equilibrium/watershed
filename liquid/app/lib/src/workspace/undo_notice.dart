@@ -3,7 +3,11 @@ import '../rust/api/history.dart';
 
 const _mostNamed = 20;
 
-String? undoNotice(BridgeLeft left, {List<BridgeWent>? went}) {
+String? undoNotice(
+  BridgeLeft left, {
+  List<BridgeWent>? went,
+  String? done = 'Reverted.',
+}) {
   final BridgeLeft(
     :notices,
     :cells,
@@ -17,7 +21,7 @@ String? undoNotice(BridgeLeft left, {List<BridgeWent>? went}) {
   ) = left;
   final gone = went ?? const [];
   final told = [
-    if (went != null) 'Reverted.',
+    if (went != null) ?done,
     ...notices,
     if (cells == 1)
       '1 value was changed since and stays.'

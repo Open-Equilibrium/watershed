@@ -75,6 +75,11 @@ void main() {
         ),
     ];
     expect(undoNotice(left(), went: const []), 'Reverted.');
+    expect(undoNotice(left(), went: const [], done: null), isNull);
+    expect(
+      undoNotice(left(), went: [went.first], done: null),
+      'Gone with it: 0: a.',
+    );
     expect(
       undoNotice(left(cells: 1, unnamed: true), went: went),
       'Reverted. 1 value was changed since and stays. '

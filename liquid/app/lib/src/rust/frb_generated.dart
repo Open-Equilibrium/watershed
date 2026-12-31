@@ -2775,7 +2775,7 @@ abstract class RustLibApi extends BaseApi {
     String? told,
   });
 
-  Future<String> crateApiReplicaLiquidWorkspaceRestoreTrash({
+  Future<BridgeReturned> crateApiReplicaLiquidWorkspaceRestoreTrash({
     required LiquidWorkspace that,
     required String action,
   });
@@ -22278,7 +22278,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<String> crateApiReplicaLiquidWorkspaceRestoreTrash({
+  Future<BridgeReturned> crateApiReplicaLiquidWorkspaceRestoreTrash({
     required LiquidWorkspace that,
     required String action,
   }) {
@@ -22299,7 +22299,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
+          decodeSuccessData: sse_decode_bridge_returned,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceRestoreTrashConstMeta,
@@ -32813,6 +32813,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeRetention(
       enabled: dco_decode_bool(arr[0]),
       days: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
+  BridgeReturned dco_decode_bridge_returned(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeReturned(
+      action: dco_decode_String(arr[0]),
+      left: dco_decode_bridge_left(arr[1]),
+      went: dco_decode_list_bridge_went(arr[2]),
     );
   }
 
@@ -49553,6 +49566,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_enabled = sse_decode_bool(deserializer);
     var var_days = sse_decode_u_32(deserializer);
     return BridgeRetention(enabled: var_enabled, days: var_days);
+  }
+
+  @protected
+  BridgeReturned sse_decode_bridge_returned(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_action = sse_decode_String(deserializer);
+    var var_left = sse_decode_bridge_left(deserializer);
+    var var_went = sse_decode_list_bridge_went(deserializer);
+    return BridgeReturned(action: var_action, left: var_left, went: var_went);
   }
 
   @protected
@@ -69210,6 +69232,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_returned(
+    BridgeReturned self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.action, serializer);
+    sse_encode_bridge_left(self.left, serializer);
+    sse_encode_list_bridge_went(self.went, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_reverted(
     BridgeReverted self,
     SseSerializer serializer,
@@ -83367,7 +83400,9 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     told: told,
   );
 
-  Future<String> restoreTrash({required String action}) => RustLib.instance.api
+  Future<BridgeReturned> restoreTrash({required String action}) => RustLib
+      .instance
+      .api
       .crateApiReplicaLiquidWorkspaceRestoreTrash(that: this, action: action);
 
   Future<bool> retryStart({required String start}) => RustLib.instance.api

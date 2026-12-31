@@ -168,8 +168,15 @@ struct Act {
     deletes: Option<Key>,
 }
 
+impl Act {
+    fn adds_app(&self) -> bool {
+        self.operation.starts_with("{\"Mutation\":{\"AddAppView\"")
+    }
+}
+
 struct Trash {
     last: usize,
+    by: usize,
     names: BTreeSet<usize>,
     root: Key,
     below: BTreeSet<Key>,
@@ -596,6 +603,9 @@ impl Model {
         }
         for app in self.w.apps().unwrap() {
             seen.insert(Key::App(app.id.to_string()), String::new());
+            self.known
+                .homes
+                .insert(app.id.to_string(), app.page.to_string());
         }
         self.known.placed.clear();
         for page in pages {
@@ -889,7 +899,9 @@ impl Model {
         let mut state = self.state.clone();
         let mut gone = vec![target.clone()];
         if let Key::View(..) = target
-            && let Some(Key::App(app)) = shown_block(&self.state[target].value)
+            && let Some(shown @ Key::App(_)) = shown_block(&self.state[target].value)
+            && !self.is_shown_beside(&state, &shown, target)
+            && let Key::App(app) = shown
         {
             gone.extend(self.known.owned[&app].iter().cloned().map(Key::Table));
             gone.push(Key::App(app));
@@ -1257,6 +1269,15 @@ impl Model {
         staying
     }
 
+    fn is_shown_beside(&self, state: &State, app: &Key, but: &Key) -> bool {
+        state.iter().any(|(key, held)| {
+            key != but
+                && !held.gone
+                && matches!(key, Key::View(page, _) if self.visible(state, &self.known.page(page)))
+                && shown_block(&held.value).as_ref() == Some(app)
+        })
+    }
+
     fn leave(&self, state: &mut State, removed: Option<&Key>) {
         let start = state.clone();
         loop {
@@ -1285,9 +1306,13 @@ impl Model {
                         let page = left.contains(&Key::Page(page.clone()));
                         match shown {
                             Some(Key::App(app)) if page => {
-                                let tables = self.known.owned[&app].iter().cloned();
-                                under.extend(tables.map(Key::Table));
-                                under.extend([Key::App(app), key.clone()]);
+                                under.push(key.clone());
+                                let shown = Key::App(app.clone());
+                                if !self.is_shown_beside(state, &shown, key) {
+                                    let tables = self.known.owned[&app].iter().cloned();
+                                    under.extend(tables.map(Key::Table));
+                                    under.push(shown);
+                                }
                             }
                             Some(shown) if shows && left.contains(&shown) => {
                                 under.push(key.clone());
@@ -2218,7 +2243,26 @@ impl Model {
             self.absorb("run app", ("", None, BTreeSet::new()), &applied);
             return;
         }
-        let pages = self.pages();
+        let mut pages = self.pages();
+        if self.dice.below(2) == 0
+            && let Some((_, _, app)) = self.dice.pick(&views)
+        {
+            pages.retain(|page| {
+                !views
+                    .iter()
+                    .any(|(on, _, shown)| on == page && *shown == app)
+            });
+            if let Some(page) = self.dice.pick(&pages) {
+                let add = Mutation::AddAppView {
+                    page,
+                    after: None,
+                    app: BlockId::parse(app.trim_start_matches("App ")).unwrap(),
+                    title: String::new(),
+                };
+                self.act("add app view", &owner(), add);
+            }
+            return;
+        }
         if self.known.apps.len() > 3 {
             return;
         }
@@ -2440,6 +2484,7 @@ impl Model {
         let apps = views.filter(|(key, _)| !lives(state, key));
         let apps = apps.filter_map(|(_, held)| shown_block(&held.value));
         apps.filter(|shown| matches!(shown, Key::App(_)) && lives(state, shown))
+            .filter(|shown| !self.is_shown_beside(state, shown, shown))
             .collect()
     }
 
@@ -2499,7 +2544,80 @@ impl Model {
         })
     }
 
+    fn restore_alone(&mut self) -> bool {
+        let took = |act: &Act, view: &Key| {
+            let gone = |after: &Option<Held>| after.as_ref().is_some_and(|after| after.gone);
+            (act.delta.iter()).any(|(on, _, after)| on == view && gone(after))
+        };
+        for entry in self.trashed() {
+            let Key::App(app) = &entry.root else { continue };
+            let home = &self.known.homes[app];
+            let views: Vec<Key> = (self.state.iter())
+                .filter(|(key, held)| {
+                    matches!(key, Key::View(page, _) if page == home)
+                        && held.value == format!("App {app}")
+                        && took(&self.acts[entry.last], key)
+                })
+                .map(|(key, _)| key.clone())
+                .collect();
+            if self.acts[entry.by].kind != Kind::Restore
+                || views.is_empty()
+                || !self.visible(&self.state, &self.known.page(home))
+            {
+                continue;
+            }
+            self.say("restore alone", format!("{app} by {}", entry.by));
+            let whole = self.taken_back(&[self.carrier(entry.by)]).unwrap().state;
+            let mut state = self.state.clone();
+            for app in entry.below.iter().chain([&entry.root]) {
+                let Key::App(app) = app else { continue };
+                state.get_mut(&Key::App(app.clone())).unwrap().gone = false;
+                for table in &self.known.owned[app] {
+                    let own = |key: &Key| {
+                        matches!(key, Key::Table(on) | Key::Name(on) if on == table)
+                            || self.known.document(key) == format!("table/{table}")
+                    };
+                    state.retain(|key, _| !own(key));
+                    let back = whole.iter().filter(|(key, _)| own(key));
+                    state.extend(back.map(|(key, held)| (key.clone(), held.clone())));
+                }
+                for (key, held) in &mut state {
+                    if matches!(key, Key::View(..))
+                        && held.value == format!("App {app}")
+                        && took(&self.acts[entry.last], key)
+                    {
+                        (held.gone, held.lost) = (false, false);
+                    }
+                }
+            }
+            self.settle_lost(&mut state);
+            let action = self.acts[entry.last].id.clone();
+            self.w.restore_trash(&owner(), &action).unwrap();
+            self.settle(Kind::Made, state);
+            return true;
+        }
+        false
+    }
+
     fn restore(&mut self) {
+        if self.dice.below(2) == 0 && self.restore_alone() {
+            return;
+        }
+        let apps = self.views(|kind| kind.starts_with("App "));
+        if self.dice.below(2) == 0
+            && let Some((page, _, app)) = self.dice.pick(&apps)
+        {
+            let mut older = versions(&mut self.w, &page);
+            older.retain(|at| {
+                !self.acts[self.position(at)]
+                    .state
+                    .contains_key(&shown_block(&app).unwrap())
+            });
+            if let Some(version) = self.dice.pick(&older) {
+                self.restore_to(&page, &version);
+                return;
+            }
+        }
         let pages = self.any_pages();
         let Some(page) = self.dice.pick(&pages) else {
             return;
@@ -2582,13 +2700,14 @@ impl Model {
                         let root = root.clone();
                         found.push(Trash {
                             last,
+                            by: at,
                             names,
                             root,
                             below,
                         });
                         break;
                     }
-                    _ if self.acts[at].kind == Kind::Restore => {
+                    _ if self.acts[at].kind == Kind::Restore || self.acts[at].adds_app() => {
                         let earlier = |key: &Key| {
                             let took = |act: &Act| took(act, key);
                             self.acts[..at].iter().rposition(took)
@@ -3317,8 +3436,8 @@ impl Model {
             26 => self.write_area(),
             27..=40 => self.write_table(),
             41..=50 => self.write_block(),
-            51..=53 => self.write_source(),
-            54..=55 => self.write_app(),
+            51..=52 => self.write_source(),
+            53..=55 => self.write_app(),
             56..=57 => self.keep(),
             58..=70 => self.undo(),
             71..=78 => self.redo(),

@@ -233,6 +233,13 @@ pub struct BridgeReverted {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReturned {
+    pub action: String,
+    pub left: BridgeLeft,
+    pub went: Vec<BridgeWent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWent {
     pub title: String,
     pub words: Option<String>,
@@ -550,10 +557,14 @@ impl LiquidWorkspace {
             .collect())
     }
 
-    pub fn restore_trash(&self, action: String) -> Result<String, String> {
+    pub fn restore_trash(&self, action: String) -> Result<BridgeReturned, String> {
         let id = given(&action, "action")?;
         self.change(|workspace, owner| workspace.restore_trash(owner, &id))
-            .map(|done| done.action.mirror())
+            .map(|done| BridgeReturned {
+                action: done.action.mirror(),
+                left: done.left.mirror(),
+                went: done.went.mirror(),
+            })
             .map_err(message)
     }
 

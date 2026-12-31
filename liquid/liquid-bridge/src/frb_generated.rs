@@ -38808,6 +38808,20 @@ impl SseDecode for crate::api::host_settings::BridgeRetention {
     }
 }
 
+impl SseDecode for crate::api::history::BridgeReturned {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_action = <String>::sse_decode(deserializer);
+        let mut var_left = <crate::api::history::BridgeLeft>::sse_decode(deserializer);
+        let mut var_went = <Vec<crate::api::history::BridgeWent>>::sse_decode(deserializer);
+        return crate::api::history::BridgeReturned {
+            action: var_action,
+            left: var_left,
+            went: var_went,
+        };
+    }
+}
+
 impl SseDecode for crate::api::history::BridgeReverted {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -63745,6 +63759,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::host_settings::BridgeRetentio
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeReturned {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.action.into_into_dart().into_dart(),
+            self.left.into_into_dart().into_dart(),
+            self.went.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::history::BridgeReturned
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::history::BridgeReturned>
+    for crate::api::history::BridgeReturned
+{
+    fn into_into_dart(self) -> crate::api::history::BridgeReturned {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeReverted {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -77412,6 +77448,15 @@ impl SseEncode for crate::api::host_settings::BridgeRetention {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.enabled, serializer);
         <u32>::sse_encode(self.days, serializer);
+    }
+}
+
+impl SseEncode for crate::api::history::BridgeReturned {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.action, serializer);
+        <crate::api::history::BridgeLeft>::sse_encode(self.left, serializer);
+        <Vec<crate::api::history::BridgeWent>>::sse_encode(self.went, serializer);
     }
 }
 

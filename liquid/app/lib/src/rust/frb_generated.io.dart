@@ -2266,6 +2266,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRetention dco_decode_bridge_retention(dynamic raw);
 
   @protected
+  BridgeReturned dco_decode_bridge_returned(dynamic raw);
+
+  @protected
   BridgeReverted dco_decode_bridge_reverted(dynamic raw);
 
   @protected
@@ -7769,6 +7772,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRetention sse_decode_bridge_retention(SseDeserializer deserializer);
+
+  @protected
+  BridgeReturned sse_decode_bridge_returned(SseDeserializer deserializer);
 
   @protected
   BridgeReverted sse_decode_bridge_reverted(SseDeserializer deserializer);
@@ -15033,6 +15039,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_retention(
     BridgeRetention self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_returned(
+    BridgeReturned self,
     SseSerializer serializer,
   );
 

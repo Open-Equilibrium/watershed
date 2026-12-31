@@ -5,10 +5,10 @@ use std::slice::from_ref;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup, BlockId,
-    Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Found, Grant, Mutation,
-    NamedAgent, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive, Step, Store,
-    Target, Template, Trigger,
+    ActionId, Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup,
+    BlockId, Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Found, Grant,
+    Mutation, NamedAgent, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive,
+    Step, Store, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -1844,4 +1844,186 @@ fn trash_refuses_to_guess_whether_an_unreadable_app_uses_a_file() {
         "{error:?}"
     );
     w.restore_trash(&owner(), &deleted).unwrap();
+}
+
+#[test]
+fn an_app_deleted_with_its_page_stays_in_trash_after_a_version_that_showed_it_is_undone() {
+    for purge_first in [false, true] {
+        let (mut w, area, home) = app_workspace();
+        let (app, _) = create_app(&mut w, &home, HABITS);
+        let other = page(&mut w, &area, "Also here");
+        let shown = apply(
+            &mut w,
+            Mutation::AddAppView {
+                page: other.clone(),
+                after: None,
+                app: app.clone(),
+                title: "Daily".into(),
+            },
+        )
+        .unwrap();
+        let Some(Created::Block { view, .. }) = &shown.created else {
+            panic!("a View")
+        };
+        apply(&mut w, remove_view(&other, view)).unwrap();
+        let deleted = delete_page(&mut w, &home);
+        assert_eq!(
+            w.trash().unwrap()[0].below[0].target,
+            Purge::App(app.clone())
+        );
+        w.restore(&owner(), &other, &shown.action).unwrap();
+        if purge_first {
+            w.purge_trash(&owner(), &deleted).unwrap();
+        }
+        w.undo(&owner()).unwrap().unwrap();
+        assert!(w.apps().unwrap().is_empty());
+        let trash = w.trash().unwrap();
+        let entry = trash.iter().find(|entry| {
+            std::iter::once(&entry.item)
+                .chain(&entry.below)
+                .any(|item| item.target == Purge::App(app.clone()))
+        });
+        let entry = entry.unwrap_or_else(|| panic!("in Trash, Page purged {purge_first}"));
+        let action = entry.action.clone();
+        let [mut back, mut gone] = devices(w);
+        back.restore_trash(&owner(), &action).unwrap();
+        assert_eq!(back.apps().unwrap().len(), 1);
+        gone.purge_trash(&owner(), &action).unwrap();
+        let mut store = gone.into_store();
+        assert!(store.chunks(&Document::App(app)).unwrap().is_empty());
+    }
+}
+
+fn app_sent_to_trash_by_a_version() -> (Workspace, PageId, BlockId, [ActionId; 2]) {
+    let (mut w, _, home) = app_workspace();
+    let (plan, above) = block(&mut w, new_section(&home, "Plan"));
+    let then = latest(&mut w);
+    let (app, view) = create_app(&mut w, &home, HABITS);
+    let down = Mutation::MoveViews {
+        page: home.clone(),
+        first: view.clone(),
+        last: view.clone(),
+        after: Some(above),
+    };
+    apply(&mut w, down).unwrap();
+    let rename = Mutation::RenameView {
+        page: home.clone(),
+        view,
+        title: "Fitness".into(),
+    };
+    apply(&mut w, rename).unwrap();
+    let habits = table_id(&mut w, "Habits");
+    row(&mut w, &habits);
+    apply(&mut w, splice(&home, &plan, 5, 0, " B")).unwrap();
+    let restored = w.restore(&owner(), &home, &then).unwrap().action;
+    apply(&mut w, splice(&home, &plan, 5, 0, " C")).unwrap();
+    let deleted = w.trash().unwrap().remove(0).action;
+    (w, home, app, [restored, deleted])
+}
+
+#[test]
+fn trash_restores_only_the_app_a_version_sent_there() {
+    let (mut w, home, app, [restored, deleted]) = app_sent_to_trash_by_a_version();
+    let shown = |w: &mut Workspace| {
+        let titles = w
+            .views(&home, 0, 9)
+            .unwrap()
+            .into_iter()
+            .map(|view| view.title);
+        (
+            texts(w, &home).concat(),
+            titles.collect::<Vec<_>>(),
+            w.apps().unwrap().len(),
+        )
+    };
+    let with_app = |text: &str| {
+        let titles = vec![String::new(), "Fitness".into()];
+        (vec![text.to_owned(), "App".into()], titles, 1)
+    };
+    let without = |text: &str| (vec![text.to_owned()], vec![String::new()], 0);
+    let is_in_trash = |w: &mut Workspace| {
+        let trash = w.trash().unwrap();
+        assert_eq!(trash.len(), 1);
+        assert!(!trash[0].fallback);
+        assert_eq!(trash[0].original, restored);
+        assert_eq!(trash[0].item.target, Purge::App(app.clone()));
+        trash[0].action.clone()
+    };
+    assert_eq!(shown(&mut w), without("Plan C"));
+    assert_eq!(is_in_trash(&mut w), deleted);
+    let done = w.restore_trash(&owner(), &deleted).unwrap();
+    assert_eq!((done.left, done.went), (Default::default(), Vec::new()));
+    assert_eq!(shown(&mut w), with_app("Plan C"));
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+    let habits = table_id(&mut w, "Habits");
+    assert_eq!(w.rows(&habits, &all()).unwrap().rows.len(), 1);
+    assert!(w.trash().unwrap().is_empty());
+
+    let [mut w, mut whole] = devices(w);
+    whole.revert(&owner(), from_ref(&restored)).unwrap();
+    let both = shown(&mut whole);
+    assert!(both.0[0].contains(" B") && both.0[0].contains(" C"));
+    assert_eq!((both.1, both.2), (with_app("").1, 1));
+    whole.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut whole), with_app("Plan C"));
+    whole.undo(&owner()).unwrap().unwrap();
+    is_in_trash(&mut whole);
+
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut w), without("Plan C"));
+    let again = is_in_trash(&mut w);
+    let [w, whole] = devices(w);
+    let [mut w, mut purged] = devices(w);
+    let [mut whole, mut once_more] = devices(whole);
+    whole.revert(&owner(), from_ref(&restored)).unwrap();
+    assert_eq!(
+        (shown(&mut whole).1, shown(&mut whole).2),
+        (with_app("").1, 1)
+    );
+    assert!(whole.trash().unwrap().is_empty());
+    once_more.redo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut once_more), with_app("Plan C"));
+    w.restore_trash(&owner(), &again).unwrap();
+    assert_eq!(shown(&mut w), with_app("Plan C"));
+    purged.purge_trash(&owner(), &again).unwrap();
+    purged.revert(&owner(), from_ref(&restored)).unwrap();
+    assert_eq!(
+        (shown(&mut purged).1, shown(&mut purged).2),
+        (without("").1, 0)
+    );
+    assert!(purged.trash().unwrap().is_empty());
+}
+
+#[test]
+fn an_app_a_version_sent_to_trash_gets_a_new_page_once_its_place_is_gone() {
+    for page_too in [false, true] {
+        let (mut w, home, app, [_, deleted]) = app_sent_to_trash_by_a_version();
+        let area = w.areas().unwrap()[0].id.clone();
+        if page_too {
+            let page = delete_page(&mut w, &home);
+            assert!(matches!(
+                w.restore_trash(&owner(), &deleted),
+                Err(Error::Refused(_))
+            ));
+            w.purge_trash(&owner(), &page).unwrap();
+        } else {
+            w.purge(&owner(), &Purge::Page(home.clone())).unwrap();
+        }
+        let before = w.pages(&area).unwrap();
+        let entry = w.trash().unwrap().remove(0);
+        assert!(entry.fallback && entry.item.parent.is_none());
+        w.restore_trash(&owner(), &entry.action).unwrap();
+        let pages = w.pages(&area).unwrap();
+        assert_eq!(
+            (pages.len(), &pages[0].title[..]),
+            (before.len() + 1, "Fitness")
+        );
+        w.check_app_read(&owner_call(), &pages[0].id, &app).unwrap();
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(w.pages(&area).unwrap(), before);
+        let entry = w.trash().unwrap().remove(0);
+        assert_eq!(entry.item.target, Purge::App(app.clone()));
+        w.purge_trash(&owner(), &entry.action).unwrap();
+        assert!(w.trash().unwrap().is_empty());
+    }
 }

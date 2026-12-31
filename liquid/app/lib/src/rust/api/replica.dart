@@ -638,7 +638,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? told,
   });
 
-  Future<String> restoreTrash({required String action});
+  Future<BridgeReturned> restoreTrash({required String action});
 
   static Future<void> restoreWorkspace({
     required String from,
