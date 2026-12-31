@@ -251,11 +251,13 @@ final class WebArea: NSView {
       (window.firstResponder as? NSView)?.isDescendant(of: embed) == true
     else { return super.performKeyEquivalent(with: event) }
     let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
-    if flags.contains(.command), NSApp.mainMenu?.performKeyEquivalent(with: event) == true {
-      return true
-    }
+    let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+    let ours =
+      flags == .command && ["q", "w", "t"].contains(key)
+      || flags == [.command, .shift] && key == "t"
+    if ours, NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return true }
     let tabs = event.keyCode == 48 && flags.subtracting(.shift) == .control
-    if tabs || (flags == .command && event.charactersIgnoringModifiers == "k") {
+    if tabs || (flags == .command && key == "k") {
       embed.handBack()
       window.firstResponder?.keyDown(with: event)
       return true
