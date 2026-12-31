@@ -171,6 +171,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a Linux website takes input in Full screen', (tester) async {
+    WebEngine.view = (id) => LinuxWebView(id, key: ValueKey(id));
+    await kit.show(tester, const [TextPart('Read ')], app: true);
+    await add(tester, 'https://docs.example/');
+    final id = await load(tester);
+    expect(calls('place', 'covered').last, false);
+    await press(tester, find.byTooltip('Full screen'));
+    expect(calls('place', 'covered').last, false);
+    expect(calls('place', 'hole').last, calls('place', 'page').last);
+    await say(tester, 'at', id, {
+      'url': 'https://docs.example/b',
+      'back': true,
+    });
+    await press(tester, find.byTooltip('Back'));
+    expect(find.text('Done'), findsOneWidget);
+    await press(tester, find.byTooltip('More actions').last);
+    await press(tester, find.text('Reload'));
+    expect(calls('reload'), [id]);
+    expect(calls('place', 'covered').last, false);
+    await press(tester, find.text('Done'));
+    expect(find.byTooltip('Full screen'), findsOneWidget);
+  });
+
   testWidgets('a clipped Linux website leaves menus and dialogs clickable', (
     tester,
   ) async {
@@ -192,7 +215,10 @@ void main() {
               ),
             ),
           ),
-          if (covered) const WebCover(child: SizedBox(width: 80, height: 20)),
+          IndexedStack(
+            index: covered ? 0 : null,
+            children: const [WebCover(child: SizedBox(width: 80, height: 20))],
+          ),
         ],
       ),
     );
