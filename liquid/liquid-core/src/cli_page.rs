@@ -394,9 +394,18 @@ impl<S: Store> Workspace<S> {
         &mut self,
         call: &mut Call,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
-        if let Some(given) = call.text("under")? {
-            let page = self.page_id(call, given)?;
-            return Ok((self.area_of(&page)?, Some(page)));
+        match (call.text("under")?, call.text("area")?) {
+            (Some(_), Some(_)) => return Err(usage("--under and --area do not go together.")),
+            (Some(given), None) => {
+                let page = self.page_id(call, given)?;
+                return Ok((self.area_of(&page)?, Some(page)));
+            }
+            (None, Some(given)) => {
+                let areas = self.readable_areas(call)?.into_iter();
+                let named = areas.map(|area| (area.id, area.name)).collect();
+                return Ok((pick(given, "area", named)?, None));
+            }
+            (None, None) => {}
         }
         if let Some(area) = self.areas()?.into_iter().next() {
             return Ok((area.id, None));

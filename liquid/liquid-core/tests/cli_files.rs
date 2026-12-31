@@ -53,8 +53,11 @@ impl Desk {
 
     fn narrow(&mut self, grants: &[&BlockId], allows: liquid_core::Allows) {
         let tables = grants.iter().map(|table| Target::Table((*table).clone()));
-        let grants = tables.map(|table| grant(table, allows));
-        let role = role(&mut self.w, grants.collect(), Vec::new());
+        self.allow(tables.map(|table| grant(table, allows)).collect());
+    }
+
+    fn allow(&mut self, grants: Vec<liquid_core::Grant>) {
+        let role = role(&mut self.w, grants, Vec::new());
         allow_role(&mut self.w, role);
         let profile = AgentProfileId::new("scribe");
         let agent = self
@@ -134,6 +137,51 @@ fn an_agent_imports_files_as_new_tables_that_link_each_other() {
     assert_eq!(told["tables"][1]["name"], "Invoices");
     assert_eq!(told["files"][1]["columns"][1]["links_to"], "Customers");
     assert_eq!(desk.rows("Invoices")[0]["Customer"][0]["name"], "North Ltd");
+}
+
+#[test]
+fn an_agent_imports_into_the_area_it_names() {
+    let mut desk = desk();
+    let office = desk.w.areas().unwrap()[0].id.clone();
+    let shop = area(&mut desk.w, "Shop");
+    let target = |area: &liquid_core::AreaId| Target::Area(area.clone());
+    let files = [("Orders.csv", "No.\nA-1\n")];
+    let areas = |desk: &mut Desk| {
+        let listed = desk.w.cli(desk.agent.clone(), "areas", json!({}));
+        listed.unwrap().0
+    };
+
+    desk.allow(vec![
+        grant(target(&office), READ),
+        grant(target(&shop), EDIT),
+    ]);
+    let both = json!([
+        {"id": office.to_string(), "name": "Private"},
+        {"id": shop.to_string(), "name": "Shop"},
+    ]);
+    assert_eq!(areas(&mut desk), both);
+    let there = json!({"area": shop.to_string()});
+    desk.import(&files, there.clone()).unwrap();
+    let tables = desk.w.tables().unwrap();
+    let made = tables.iter().find(|table| table.name == "Orders").unwrap();
+    assert_eq!(made.area, shop);
+    let before = desk.actions();
+    let page = json!({"area": shop.to_string(), "under": "Office"});
+    let table = json!({"area": shop.to_string(), "into": "Costs"});
+    for (args, code) in [
+        (json!({"area": office.to_string()}), "denied"),
+        (json!({"area": "Nope"}), "not_found"),
+        (page, "usage"),
+        (table, "usage"),
+    ] {
+        let refused = desk.import(&files, args.clone()).unwrap_err();
+        assert_eq!(refused.code, code, "{args}");
+    }
+    assert_eq!(desk.actions(), before);
+
+    desk.allow(vec![grant(target(&office), EDIT)]);
+    assert_eq!(areas(&mut desk), json!([both[0]]));
+    assert_eq!(desk.import(&files, there).unwrap_err().code, "not_found");
 }
 
 #[test]

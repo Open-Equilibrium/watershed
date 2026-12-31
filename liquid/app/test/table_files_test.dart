@@ -500,6 +500,7 @@ void main() {
     await tap(tester, find.byKey(const Key('import ask')));
     expectNone(find.byType(Dialog));
     expect(asked.single, contains('/Budget.xlsx'));
+    expect(asked.single, contains(kit.core.areas.first.id));
     expect(kit.core.tables, isEmpty);
   });
 

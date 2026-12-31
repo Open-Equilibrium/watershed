@@ -255,7 +255,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "table rows": ["T --field x --field y --where x=1 --search z --sort y:desc --total x:sum --limit 3 --cursor c",
             {"table":"T","field":["x","y"],"where":["x=1"],"search":"z","sort":["y:desc"],"total":["x:sum"],"limit":3,"cursor":"c"}],
         "table import": ["trip/a.csv --into T --same x --map x=y --leave-out z --add-all --day-first",
-            {"files":[{"name":"a.csv","bytes":7}],"paths":null,"into":"T","same":"x","under":null,
+            {"files":[{"name":"a.csv","bytes":7}],"paths":null,"into":"T","same":"x","under":null,"area":null,
              "map":["x=y"],"leave-out":["z"],"add-all":true,"day-first":true,"decimal-comma":false,"dry-run":false}],
         "table export": ["T out.csv", {"table":"T","file":null}],
         "table new": ["P Tasks", {"page":"P","name":"Tasks","text":"stdin"}],

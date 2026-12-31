@@ -120,8 +120,8 @@ impl<S: Store> Workspace<S> {
             None => None,
         };
         let place = match &into {
-            Some(_) if call.text("under")?.is_some() => {
-                return Err(usage("--into and --under do not go together."));
+            Some(_) if call.text("under")?.is_some() || call.text("area")?.is_some() => {
+                return Err(usage("--into takes neither --under nor --area."));
             }
             Some(_) => None,
             None if dry && self.areas()?.is_empty() => Some((AreaId::new()?, None)),

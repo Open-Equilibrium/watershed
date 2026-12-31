@@ -95,7 +95,8 @@ String _importRequest(String goal, {required bool tables}) =>
 
 String _placeOf(WorkspaceState state, String area, String? page) {
   if (page == null) {
-    return 'my Area “${state.areas.value.byId(area)?.name ?? ''}”';
+    final name = state.areas.value.byId(area)?.name ?? '';
+    return 'my Area “$name” (ID $area)';
   }
   final title = titled(state.titleOf(page)).replaceAll(RegExp(r'[\[\]]'), '');
   return 'my Page [$title]($pageLink$page)';
