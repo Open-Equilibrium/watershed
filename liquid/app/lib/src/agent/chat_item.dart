@@ -16,6 +16,8 @@ import '../workspace/markdown_view.dart';
 import '../workspace/section/section_links.dart';
 import '../workspace/workspace_state.dart';
 import 'app_embed.dart';
+import 'approval_ask.dart';
+import 'thread_asks.dart';
 import 'work_rows.dart';
 import 'citation_text.dart';
 import 'event_rows.dart';
@@ -267,10 +269,13 @@ class const ItemTile({
         item.sent,
         item.steer,
         item.facts,
+        state.outcomes,
+        state.agents.list,
         if (_stops) thread.turns,
       ]),
       builder: (context, _) {
         final text = item.text.value;
+        if (eventAsk(state, thread, item) case final ask?) return ask;
         if (item.sent.value case final sent?) {
           return Column(
             crossAxisAlignment: .start,
@@ -404,6 +409,7 @@ class const ItemTile({
             ),
           },
           .reasoning => ReasoningRow(item: item),
+          .approvalRequest => ApprovalLine(state: state, item: item),
           .systemNotice => switch (item.mcpSignIn) {
             final asked? => McpSignInNotice(
               state: state,

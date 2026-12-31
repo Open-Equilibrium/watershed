@@ -15,6 +15,7 @@ class ThreadSession._(
   var String? root, {
   var HostBackend? host,
   var bool draft = false,
+  final bool quiet = false,
 }) {
   LinkedThread? linked;
   bool startAttempted = false;
@@ -177,7 +178,7 @@ class ThreadSession._(
   void _failOpen(Object error) {
     if (_left) return;
     openFailed.value = true;
-    _state.notify(.error, '$openFailure: $error');
+    if (!quiet) _state.notify(.error, '$openFailure: $error');
   }
 
   void _end(Object error) {
@@ -249,6 +250,7 @@ class ThreadSession._(
       _end(error);
       return false;
     }
+    if (quiet) return true;
     unawaited(readUsage());
     _refreshChanges();
     unawaited(_follow(next));
@@ -405,7 +407,7 @@ class ThreadSession._(
   });
 
   void _warn(String text) {
-    if (!_left) _state.notify(.warning, text);
+    if (!_left && !quiet) _state.notify(.warning, text);
   }
 
   Future<bool> _fill<T>(

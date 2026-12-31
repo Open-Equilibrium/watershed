@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/agent_ask.dart';
+import 'package:liquid/src/agent/agent_cards.dart';
 import 'package:liquid/src/agent/routine_request_card.dart';
 import 'package:liquid/src/agent/routine_requests.dart';
 import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/routine_requests.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -23,8 +26,8 @@ const _unconfirmed =
     'Mac Mini did not confirm the routine. It may already exist and run as '
     'scheduled.';
 const _only =
-    'Check again only checks the status. It never sends another request to '
-    'create the routine. Declining deletes nothing.';
+    'Check again never creates the routine a second time. Declining deletes '
+    'nothing.';
 const _studio = 'studio';
 const _answers = [
   'Decline',
@@ -34,6 +37,7 @@ const _answers = [
   'Keep as is',
   'Close request',
 ];
+const _added = 'Added on Mac Mini, Weekdays at 07:30 · Routine “Morning news”';
 
 class _Chat(
   final WidgetTester tester,
@@ -127,6 +131,9 @@ Future<_Chat> _chat(
   BridgeRoutineOutcome? found,
   BridgeRoutineStanding standing = .ready,
 }) async {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   final host = _host()..routineStandingNow = standing;
   if (found != null) host.routineOutcomes['check'] = found;
   final state = SessionState(host)..clock = () => DateTime(2099, 12, 1, 10);
@@ -179,10 +186,14 @@ Future<void> _scheduledTasks(WidgetTester tester, SessionState state) async {
   await tester.pumpAndSettle();
 }
 
-void _claims(_Chat chat, String? text) => expect(
-  [for (final notice in chat.state.notices.value) notice.text],
-  [?text],
-);
+void _claims(_Chat chat, String? text) {
+  expect(chat.state.notices.value, isEmpty);
+  if (text == null) {
+    expectNone(find.textContaining('Could not'));
+  } else {
+    expectOne(find.text(text));
+  }
+}
 
 void main() {
   setUp(() {
@@ -244,30 +255,38 @@ void main() {
       'Morning<U+200B>news',
       'Prompt · 19,998 characters, 2 hidden characters spelled out',
       'Weekdays at 07:30',
-      'scribe',
       'Mac Mini',
-      'Full access, unattended. Each run can change files and run commands '
-          'without asking you.',
-      'Requested for this thread. Liquid cannot verify who sent the request.',
-      'Waiting for you',
+      'Full access, unattended: each run can change files and run commands '
+          'without asking you. Liquid cannot verify who sent the request.',
     ]) {
       expectOne(
-        find.descendant(
-          of: find.byType(RoutineRequestCard),
-          matching: _says(text),
-        ),
+        find.descendant(of: find.byType(AgentAskCard), matching: _says(text)),
       );
     }
+    final prompt = find.byKey(const Key('ask prompt'));
+    final scroll = tester.state<ScrollableState>(
+      inside(prompt, find.byType(Scrollable)).first,
+    );
+    for (var steps = 0; steps < 12; steps++) {
+      scroll.position.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pump();
+    }
     expectOne(find.textContaining('news<U+2800>today<U+202E>.md'));
+    expectOne(
+      find.descendant(
+        of: find.byType(AgentAskCard),
+        matching: find.byIcon(LucideIcons.triangleAlert),
+      ),
+    );
     expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, true));
     expect(chat.called('add'), 0);
   });
 
   testWidgets('the keyboard scrolls the prompt and adds, and a screen reader '
-      'hears the prompt, the state and the result', (tester) async {
+      'hears the prompt and the result', (tester) async {
     final semantics = tester.ensureSemantics();
     final chat = await _chat(tester, text: 'Read the feeds.\n' * 100);
-    final prompt = find.byKey(const Key('routine prompt'));
+    final prompt = find.byKey(const Key('ask prompt'));
     await tabTo(tester, prompt);
     await tester.sendKeyEvent(.pageDown);
     await tester.pumpAndSettle();
@@ -275,11 +294,7 @@ void main() {
       find.descendant(of: prompt, matching: find.byType(Scrollable)).first,
     );
     expect(scroll.position.pixels, greaterThan(0));
-    expectOne(find.bySemanticsLabel(RegExp('^Prompt')));
-    expect(
-      tester.getSemantics(find.text('Waiting for you')),
-      isSemantics(isLiveRegion: true),
-    );
+    expectOne(find.bySemanticsLabel('Prompt'));
 
     chat
       ..host.routineOutcomes['add'] = .added
@@ -290,12 +305,7 @@ void main() {
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(chat.called('add'), 1);
-    expect(
-      tester.getSemantics(
-        find.text('Routine added: Morning news · Weekdays at 07:30'),
-      ),
-      isSemantics(isLiveRegion: true),
-    );
+    expect(tester.getSemantics(_says(_added)), isSemantics(isLiveRegion: true));
     semantics.dispose();
   });
 
@@ -315,10 +325,8 @@ void main() {
     chat.closed();
     gate.complete();
     await tester.pumpAndSettle();
-    expectNone(find.byType(RoutineRequestCard));
-    expectOne(
-      mentioning(['Routine added', 'Morning news', 'Weekdays', '07:30']),
-    );
+    expectNone(find.byType(AgentAskCard));
+    expectOne(_says(_added));
   });
 
   testWidgets('a double click answers only the request it began on', (
@@ -330,14 +338,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(answerStands);
     final [first, second] = chat.core.now((core) => core.routineRequests());
-    final at = tester.getCenter(find.bySemanticsLabel('Add: ${first.title}'));
+    final at = tester.getCenter(find.bySemanticsLabel('Add: ${second.title}'));
     chat
       ..host.routineOutcomes['add'] = .added
-      ..core.answers['routine_requests'] = [second];
+      ..core.answers['routine_requests'] = [first];
     await tapAt(tester, at);
-    expectOne(find.byType(RoutineRequestCard));
-    expect(tester.getCenter(_button('Add')), at);
-    expectOne(find.bySemanticsLabel('Add: ${second.title}'));
+    expectOne(find.byType(AgentAskCard));
+    final moved = tester.getCenter(
+      find.bySemanticsLabel('Add: ${first.title}'),
+    );
+    expect((moved - at).distance, lessThan(40));
     await tapAt(tester, at);
     expect(chat.called('add'), 1);
 
@@ -381,7 +391,7 @@ void main() {
       ..host.routineOutcomes['decline'] = .declined
       ..closed();
     await tap(tester, find.text('Decline'));
-    expectOne(mentioning(['Declined', 'Morning news', 'Weekdays', '07:30']));
+    expectOne(mentioning(['Declined', 'Weekdays', '07:30', 'Morning news']));
     expect((chat.called('decline'), chat.called('add')), (1, 0));
   });
 
@@ -391,13 +401,13 @@ void main() {
     final studio = FakeAgentHost()..environment = _studio;
     await chat.state.addHost(_studio, studio);
     await _cutOff(tester, chat);
-    expectNone(find.byType(RoutineRequestCard));
+    expectNone(find.byType(AgentAskCard));
     await _scheduledTasks(tester, chat.state);
     expectOne(_says('Liquid is not connected to Mac Mini. Nothing was sent.'));
     expectOne(find.text('Cannot be added now'));
     expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, false));
     await tap(tester, find.text('Decline'));
-    expectOne(mentioning(['Declined', 'Morning news', 'Weekdays', '07:30']));
+    expectOne(mentioning(['Declined', 'Weekdays', '07:30', 'Morning news']));
     expect(chat.core.now((bridge) => bridge.routineRequests()), isEmpty);
     expect(studio.calls.where((call) => call.contains('routine')), isEmpty);
   });
@@ -432,7 +442,7 @@ void main() {
       ..host.routineOutcomes['check'] = .unconfirmed
       ..recorded();
     await tap(tester, find.text('Add'));
-    _claims(chat, 'Could not confirm whether the routine was added.');
+    _claims(chat, null);
     expectOne(_says(_unconfirmed));
     expectOne(
       _says('Liquid checks while it is open and connected to Mac Mini. $_only'),
@@ -483,7 +493,9 @@ void main() {
       ..closed();
     await chat.later();
     expectOne(
-      _says('Declined · Morning news · Weekdays at 07:30 · not on Mac Mini'),
+      _says(
+        'Declined · Weekdays at 07:30 · not on Mac Mini · Routine “Morning news”',
+      ),
     );
     expect((chat.called('decline'), chat.called('add')), (1, 1));
   });
@@ -589,8 +601,8 @@ void main() {
       expectOne(
         find.text(
           declines
-              ? 'Declined · Morning news · Weekdays at 07:30'
-              : '${once ? 'Request closed' : 'Kept as is'} · Morning news',
+              ? 'Declined · Weekdays at 07:30 · Routine “Morning news”'
+              : '${once ? 'Request closed' : 'Kept as is'} · Routine “Morning news”',
         ),
       );
       expect(chat.called('add'), 0);
@@ -600,7 +612,7 @@ void main() {
   testWidgets('an Add that was never sent waits like a new request only while '
       'its host calls it ready', (tester) async {
     final chat = await _chat(tester, tried: true, found: .notThere);
-    expectOne(find.text('Waiting for you'));
+    expectOne(_button('Add'));
     expect(_on(tester, 'Add'), true);
     chat.host.routineStandingNow = .unresolved;
     await chat.later();
@@ -623,7 +635,7 @@ void main() {
     chat.closed();
     await chat.workspace.agentWork.readRoutines();
     await tester.pumpAndSettle();
-    expectNone(find.byType(RoutineRequestCard));
+    expectNone(find.byType(AgentAskCard));
   });
 
   testWidgets('a request expires when its agent goes on in a new thread', (
@@ -635,8 +647,8 @@ void main() {
       ..closed();
     chat.host.announceAgentChange();
     await tester.pumpAndSettle();
-    expectNone(find.byType(RoutineRequestCard));
-    expectOne(mentioning(['Expired', 'Morning news', 'Weekdays', '07:30']));
+    expectNone(find.byType(AgentAskCard));
+    expectOne(mentioning(['Expired', 'Weekdays', '07:30', 'Morning news']));
   });
 
   for (final (label, call, tried, known, unknown) in const [
@@ -760,7 +772,7 @@ void main() {
       )
       ..asks(thread: 'thread-other', title: 'Other news');
     await tester.pumpAndSettle();
-    expectNone(find.byType(RoutineRequestCard));
+    expectNone(find.byType(AgentAskCard));
     expect(
       chat.state.notices.value.single.text,
       endsWith(' wants to add a routine'),
@@ -779,15 +791,15 @@ void main() {
       ..threadList = [];
     await chat.state.loadThreads();
     await chat.later();
-    expectNone(find.byType(RoutineRequestCard));
+    expectNone(find.byType(AgentAskCard));
     await _scheduledTasks(tester, chat.state);
     chat
       ..host.routineOutcomes['leave'] = .left
       ..closed();
     await tap(tester, find.text('Keep as is'));
     expect((chat.called('add'), chat.called('leave')), (0, 1));
-    expectNone(find.byType(RoutineRequestCard));
-    expectOne(find.byType(SettledRoutineLine));
+    expectNone(find.byType(AgentAskCard));
+    expectOne(find.byType(AskLine));
   });
 
   testWidgets('the notice of a request without a listed thread opens Scheduled '
@@ -797,7 +809,7 @@ void main() {
     await chat.state.loadThreads();
     chat.core.asks();
     await tester.pumpAndSettle();
-    expectNone(find.byType(RoutineRequestCard));
+    expectNone(find.byType(AgentAskCard));
     chat.state.notices.value.single.open!();
     await tester.pumpAndSettle();
     expectOne(find.text('Cannot be added'));
@@ -805,8 +817,8 @@ void main() {
       ..host.routineOutcomes['decline'] = .declined
       ..closed();
     await tap(tester, find.text('Decline'));
-    expectNone(find.byType(RoutineRequestCard));
-    expectOne(find.byType(SettledRoutineLine));
+    expectNone(find.byType(AgentAskCard));
+    expectOne(find.byType(AskLine));
   });
 
   testWidgets('a name of hidden characters leaves the warning and every answer '
@@ -816,35 +828,32 @@ void main() {
       text: 'https://example.com/${'long' * 80}',
       title: '${'\u200B' * 199}a',
     );
-    tester.view
-      ..physicalSize = const Size(320, 640) * tester.view.devicePixelRatio
-      ..padding = .zero;
-    addTearDown(tester.view.reset);
-    final requests = RoutineRequests(chat.state, chat.workspace);
+    await tester.pumpWidget(const SizedBox());
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    final cards = AgentCards(
+      state: chat.state,
+      workspace: chat.workspace,
+      showsThread: () => true,
+      openScheduledTasks: () {},
+    );
     final request = chat.request;
-    for (final (shown, answers) in [
-      (request, ['Decline', 'Add']),
-      (_tried(request), ['Decline…', 'Check again']),
+    for (final (shown, warning, answers) in [
+      (request, 'Liquid cannot verify', ['Decline', 'Add']),
+      (_tried(request), 'Declining deletes', ['Decline…', 'Check again']),
     ]) {
       await tester.pumpWidget(
         MaterialApp(
           theme: liquidTheme(.dark),
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: RoutineRequestCard(
-                requests: requests,
-                request: shown,
-                agent: 'scribe',
-              ),
-            ),
+            body: SingleChildScrollView(child: RoutineAsk(cards, shown)),
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_button(answers.last));
+      await tester.pumpAndSettle();
       await tester.pump(answerStands);
-      expect(
-        tester.getSize(find.byType(RoutineRequestCard)).height,
-        lessThan(640),
-      );
+      expect(find.textContaining(warning).hitTestable(), findsOne);
       for (final answer in answers) {
         expect(_button(answer).hitTestable(), findsOne);
       }
@@ -863,7 +872,7 @@ void main() {
           .hitTestable(),
       findsOne,
     );
-    requests.dispose();
+    cards.dispose();
   });
 
   testWidgets('a focused Check again never becomes another answer', (
@@ -915,7 +924,7 @@ void main() {
     final gate = next.gates['routine standing'] = Completer<void>();
     await chat.state.addHost(null, next);
     await tester.pumpAndSettle();
-    expectOne(find.text('Waiting for you'));
+    expectOne(_button('Add'));
     expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, false));
     gate.complete();
     await tester.pumpAndSettle();

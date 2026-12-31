@@ -36,9 +36,16 @@ extension ThreadEvents on ThreadSession {
     for (final read in snapshot.transcript) {
       _byId[read.item.id] = _viewOf(read);
     }
+    final requestsById = {
+      for (final request in snapshot.requests)
+        request.id: _currentRequest(request),
+    };
     _requestsById
       ..clear()
-      ..addEntries(snapshot.requests.map((r) => MapEntry(r.id, r)));
+      ..addAll(requestsById);
+    _state._answering.removeWhere(
+      (ask) => ask.$1 == key && !_requestsById.containsKey(ask.$2),
+    );
     requests.value = _asked;
     _log = ChatLog(_byId.values, snapshot.turns);
     _setTurns(snapshot.turns);
@@ -80,16 +87,24 @@ extension ThreadEvents on ThreadSession {
       if (r.secret == null) r,
   ];
 
+  BridgeRequest _currentRequest(BridgeRequest request) {
+    final current = _requestsById[request.id];
+    return current != null && current == request ? current : request;
+  }
+
   void _status() {
     final pending = _asked;
     request.value = pending.firstOrNull;
+    final secret = secretRequest.value;
+    if (secret != null &&
+        !_requestsById.containsKey(secret.id) &&
+        !_state.outcomes.value.containsKey((key, 'secret', secret.id))) {
+      _secretEnded(secret, 'Request ended', done: false);
+    }
     secretRequest.value = _requestsById.values
         .where((r) => r.secret != null)
         .firstOrNull;
-    if (!listEquals(
-      [for (final r in pending) r.id],
-      [for (final r in requests.value) r.id],
-    )) {
+    if (!listEquals(pending, requests.value)) {
       requests.value = pending;
     }
     final running = turns.value.any((t) => t.status == .running);
@@ -198,9 +213,10 @@ extension ThreadEvents on ThreadSession {
         unawaited(readHandoff());
         unawaited(_readTitle());
       case .requestOpened:
-        _requestsById[event.request!.id] = event.request!;
+        _requestsById[event.request!.id] = _currentRequest(event.request!);
       case .requestResolved:
         _requestsById.remove(event.requestId);
+        _state._answering.remove((key, event.requestId));
       case .fellBehind || .rolledBack:
         break;
     }

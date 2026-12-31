@@ -3576,7 +3576,15 @@ BridgeTurn turnOf(
 BridgeRequest approvalOf(
   String id, {
   String prompt = 'rm -rf build',
-  List<BridgeApprovalOption> options = const [],
+  List<BridgeApprovalOption> options = const [
+    BridgeApprovalOption(decision: 'cancel', label: 'Cancel'),
+    BridgeApprovalOption(decision: 'decline', label: 'Decline'),
+    BridgeApprovalOption(
+      decision: 'acceptForSession',
+      label: 'Always allow this session',
+    ),
+    BridgeApprovalOption(decision: 'accept', label: 'Approve'),
+  ],
 }) => BridgeRequest(
   id: id,
   turn: 1,

@@ -1646,9 +1646,8 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   ProjectPlace? _settingsAt;
   String? _shownProvider;
 
-  void _continueElsewhere(HostThread listed) => unawaited(
-    handoffSession(context, widget.state!, listed, nameOf: _hostName),
-  );
+  void _continueElsewhere(HostThread listed) =>
+      unawaited(handoffSession(context, widget.state!, listed));
 
   void _showProjectSettings(ProjectPlace project) {
     _settingsAt = project;

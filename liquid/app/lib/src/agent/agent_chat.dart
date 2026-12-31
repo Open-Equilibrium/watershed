@@ -13,7 +13,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_dialogs.dart';
 import 'agents_section.dart';
-import 'agent_card_frame.dart';
 import 'apply_routine.dart';
 import 'arrived_routines.dart';
 import 'card_automations.dart';
@@ -120,7 +119,7 @@ class const _EarlierThread({required final SessionState state})
           ? null
           : state.agents.before(hosted, state.thread.key.thread);
       if (hosted == null || earlier == null) return const SizedBox.shrink();
-      return TaskLine(
+      return _TaskLine(
         'Any tasks created directly in T3 Code stay with the earlier thread',
         actions: [
           ActionLink(
@@ -229,7 +228,7 @@ class _OutsideNoticeState() extends State<_OutsideNotice> with Owns {
     return Semantics(
       container: true,
       liveRegion: true,
-      child: TaskLine(
+      child: _TaskLine(
         'Change detected for a scheduled task managed outside Liquid',
         actions: [
           if (widget.hosted case final hosted?
@@ -465,4 +464,26 @@ class const MentionBlock({
       ),
     );
   }
+}
+
+class const _TaskLine(
+  final String text, {
+  final List<Widget> actions = const [],
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const .symmetric(
+      horizontal: WsMetrics.space4,
+      vertical: WsMetrics.space2,
+    ),
+    decoration: roundedBox(context.ws.subtle),
+    child: Row(
+      spacing: WsMetrics.space3,
+      children: [
+        SmallIcon(LucideIcons.calendarClock, context.ws.textFaint),
+        Expanded(child: Text(text, style: compactStyle(context.ws.text))),
+        ...actions,
+      ],
+    ),
+  );
 }

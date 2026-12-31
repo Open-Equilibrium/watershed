@@ -831,6 +831,7 @@ class const MenuButton<T>({
   final String? tooltip,
   final String? semanticsLabel,
   final bool enabled = true,
+  final String? disabledReason,
   final double width = WsMetrics.widthMenu,
   final bool end = false,
   final Listenable? listenable,
@@ -886,7 +887,9 @@ class MenuButtonState<T>() extends State<MenuButton<T>> with Owns {
 
   @override
   Widget build(BuildContext context) {
-    final onTap = widget.enabled ? toggle : null;
+    final onTap = widget.enabled && widget.disabledReason == null
+        ? toggle
+        : null;
     final Widget trigger;
     if (widget.trigger case final build?) {
       trigger = build(onTap);
@@ -896,6 +899,7 @@ class MenuButtonState<T>() extends State<MenuButton<T>> with Owns {
         tooltip: widget.tooltip ?? '',
         semanticsLabel: widget.semanticsLabel,
         onPressed: onTap,
+        disabledReason: widget.disabledReason,
         focusNode: _trigger,
       );
     } else {

@@ -417,7 +417,7 @@ extension ThreadActions on ThreadSession {
       _session ?? (throw StateError('This thread is no longer open.'));
 
   SessionBackend _asking(BridgeRequest request) =>
-      _requestsById.containsKey(request.id)
+      !_left && identical(_requestsById[request.id], request)
       ? _open
       : throw StateError('The request is no longer open.');
 
@@ -542,7 +542,11 @@ extension ThreadActions on ThreadSession {
           return false;
         }
         for (final request in decline) {
-          if (!await respond(request, 'decline') || _left) return false;
+          if (await respond(request, 'decline') case final failure?) {
+            _state.notify(.error, failure);
+            return false;
+          }
+          if (_left) return false;
         }
         if (_left) return false;
         if (mention) return await _state.agents.mention(this, text);
@@ -831,38 +835,92 @@ extension ThreadActions on ThreadSession {
     'move the queued message',
   );
 
-  Future<bool> respond(BridgeRequest request, String decision) => _state.act(
+  Future<String?> _reply(
+    Future<void> Function() send, {
+    String Function(Object error)? failed,
+    BridgeRequest? request,
+  }) async {
+    final ask = request == null ? null : (key, request.id);
+    if (ask != null && !_state._answering.add(ask)) {
+      return 'This request is already being answered.';
+    }
+    try {
+      await send();
+      return null;
+    } on Object catch (error) {
+      if (ask != null) _state._answering.remove(ask);
+      if (_session?.outcomeUnknown(error) ?? false) {
+        return '${_state.hostNameOf(address)} did not answer. Try again.';
+      }
+      return failed?.call(error) ?? 'Could not answer: ${messageOf(error)}';
+    }
+  }
+
+  Future<String?> respond(BridgeRequest request, String decision) => _reply(
     () => _asking(request).respond(request.id, decision),
-    'answer',
+    request: request,
   );
 
-  Future<void> answer(
+  Future<String?> answer(
     BridgeRequest request,
     List<BridgeQuestionAnswer> answers,
-  ) => _state.act(() => _asking(request).answer(request.id, answers), 'answer');
-
-  Future<void> dismiss(BridgeRequest request) => _state.act(
-    () => _asking(request).dismiss(request.id),
-    'dismiss the question',
+  ) => _reply(
+    () => _asking(request).answer(request.id, answers),
+    request: request,
   );
 
-  Future<bool> answerSecret(
+  Future<String?> dismiss(BridgeRequest request) =>
+      _reply(() => _asking(request).dismiss(request.id), request: request);
+
+  Future<String?> answerSecret(
     BridgeRequest request,
     Map<String, String> values,
-  ) => _quietly(
+  ) => _endSecret(
+    request,
+    'Saved securely and kept private',
     () => _asking(request).answerSecret(request.id, [
       for (final MapEntry(:key, :value) in values.entries)
         BridgeSecretValue(field: key, value: value),
     ]),
   );
 
-  Future<bool> declineSecret(BridgeRequest request) =>
-      _quietly(() => _asking(request).declineSecret(request.id));
+  Future<String?> declineSecret(BridgeRequest request) => _endSecret(
+    request,
+    'Declined',
+    () => _asking(request).declineSecret(request.id),
+    done: false,
+  );
 
-  bool mcpSignedIn(McpSignIn asked) {
-    final signedIn = _state.mcpSignedIn.value[(key, asked.server)];
-    return signedIn != null && signedIn >= (asked.atMs ?? 0);
+  Future<String?> _endSecret(
+    BridgeRequest request,
+    String how,
+    Future<void> Function() send, {
+    bool done = true,
+  }) async {
+    final failure = await _reply(
+      send,
+      request: request,
+      failed: (_) => 'Could not answer the request. Try again.',
+    );
+    if (failure == null) _secretEnded(request, how, done: done);
+    return failure;
   }
+
+  void _secretEnded(BridgeRequest request, String how, {required bool done}) =>
+      _state.ended(
+        (key, 'secret', request.id),
+        '$how · ${request.secret!.label}',
+        thread: key,
+        done: done,
+      );
+
+  Object _signInOf(String server) => (key, 'sign-in', server);
+
+  bool mcpSignedIn(McpSignIn asked) =>
+      switch (_state.outcomes.value[_signInOf(asked.server)]) {
+        final signedIn? => signedIn.atMs >= (asked.atMs ?? 0),
+        null => false,
+      };
 
   Future<BridgeMcpSignInPage> startMcpSignIn(McpSignIn asked) async {
     final page = await _open.startMcpSignIn(asked.server);
@@ -881,19 +939,11 @@ extension ThreadActions on ThreadSession {
     await _open.finishMcpSignIn(asked.server, page.providerThread, address),
   );
 
-  void _signedInTo(McpSignIn asked, int atMs) => _state.mcpSignedIn.value = {
-    ..._state.mcpSignedIn.value,
-    (key, asked.server): max(atMs, asked.atMs ?? 0),
-  };
-
-  Future<bool> _quietly(Future<void> Function() action) async {
-    try {
-      await action();
-      return true;
-    } on Object {
-      return false;
-    }
-  }
+  void _signedInTo(McpSignIn asked, int atMs) => _state.ended(
+    _signInOf(asked.server),
+    'Signed in to ${asked.server}',
+    atMs: max(atMs, asked.atMs ?? 0),
+  );
 
   Future<bool> revert(int turn, {required bool restoreFiles}) =>
       _state.act(() async {

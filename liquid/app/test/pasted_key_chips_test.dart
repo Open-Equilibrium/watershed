@@ -491,7 +491,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
     await typeInto(tester, _answer, fakeKey('2'));
-    await tap(tester, find.byTooltip('Close'));
+    await tap(tester, find.byTooltip('Dismiss question without answering'));
     await chat.emit(.requestResolved, requestId: 'q2');
     expect(chat.keys.single.value, fakeKey('2'));
     expectOne(keyChip('GITHUB_TOKEN'));

@@ -258,7 +258,7 @@ void main() {
       'a dismissed question',
       question,
       'dismiss r1',
-      find.byTooltip('Close'),
+      find.byTooltip('Dismiss question without answering'),
     ),
     _Action('Stop', busy, 'stop', find.byType(StopButton)),
     _Action(

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../owns.dart';
-import '../rust/api/events.dart';
 import '../session/session_state.dart';
 import '../theme/tokens.g.dart';
 import 'agent_switch_notice.dart';
@@ -15,13 +14,11 @@ import 'handoff_dialog.dart';
 import 'handoff_notice.dart';
 import 'model_stand_in_notice.dart';
 import 'provider_subagent_bar.dart';
-import 'question_card.dart';
+import 'question_ask.dart';
 import 'reply_chip.dart';
 import 'restricted_notice.dart';
+import 'thread_asks.dart';
 import 'unfinished_move_notice.dart';
-
-bool asksQuestions(BridgeRequest? request) =>
-    request != null && request.approval == null;
 
 class const ActionArea({
   super.key,
@@ -42,12 +39,12 @@ class _ActionAreaState() extends State<ActionArea> with Owns {
   @override
   void initState() {
     super.initState();
-    _questioning = asksQuestions(widget.state.thread.request.value);
-    listen(widget.state.thread.request, _changed);
+    _questioning = questionOf(widget.state.thread) != null;
+    listen(widget.state.thread.requests, _changed);
   }
 
   void _changed() {
-    final questioning = asksQuestions(widget.state.thread.request.value);
+    final questioning = questionOf(widget.state.thread) != null;
     if (_questioning && !questioning && (widget.shown?.call() ?? true)) {
       afterBuild(() => widget.composerFocus?.requestFocus());
     }
@@ -74,7 +71,7 @@ class _ActionAreaState() extends State<ActionArea> with Owns {
           child: ListenableBuilder(
             listenable: .merge([
               state.thread.restricted,
-              state.thread.request,
+              state.thread.requests,
               state.thread.handoff,
               (state.main ?? state).recent,
               state.unfinishedMoves,
@@ -109,16 +106,9 @@ class _ActionAreaState() extends State<ActionArea> with Owns {
                   false) {
                 return ProviderSubagentBar(state: state);
               }
-              final request = state.thread.request.value;
-              if (request != null && request.approval == null) {
-                return SizedBox(
-                  height: actionAreaHeight,
-                  child: QuestionCard(
-                    key: ValueKey(request.id),
-                    request: request,
-                    thread: state.thread,
-                  ),
-                );
+              final question = questionOf(state.thread);
+              if (question != null) {
+                return QuestionAsk(state, state.thread, question);
               }
               if (state.thread.restricted.value) {
                 return RestrictedNotice(state: state);

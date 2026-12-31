@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/approval_card.dart';
+import 'package:liquid/src/agent/approval_ask.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/project_approvals.dart';
@@ -46,7 +46,7 @@ Lineage _childOf(String parent, LineageRelation relation) => lineageOf(
 void main() {
   setUp(readPlainMarkdown);
 
-  testWidgets('a project approval waits under More with its own name and is '
+  testWidgets('a project approval waits behind the other answers with its own name and is '
       'sent once chosen', (tester) async {
     final chat = await showChat(
       tester,
@@ -55,7 +55,8 @@ void main() {
       requests: [_request],
     );
     expectNone(find.text(_always));
-    await tapTexts(tester, ['More', _always]);
+    await tap(tester, find.byTooltip('More approval options'));
+    await tap(tester, find.text(_always));
     expect(chat.actions, ['respond a1 acceptAlways']);
   });
 
@@ -88,17 +89,17 @@ void main() {
     testWidgets('in the open thread, and beside it only within its project '
         'and host', (tester) async {
       await start(tester);
-      expect(offersProjectApproval(state), isFalse);
+      expect(offersProjectApproval(state, state.thread), isFalse);
       await state.openListed(listed('thread-1'));
       await tester.pump();
-      expect(offersProjectApproval(state), isTrue);
+      expect(offersProjectApproval(state, state.thread), isTrue);
 
       await beside.place(listed('thread-2'));
       await tester.pump();
-      expect(offersProjectApproval(beside), isTrue);
+      expect(offersProjectApproval(beside, beside.thread), isTrue);
       await beside.place(listed('thread-far'));
       await tester.pump();
-      expect(offersProjectApproval(beside), isFalse);
+      expect(offersProjectApproval(beside, beside.thread), isFalse);
 
       final far = FakeAgentHost()
         ..environment = 'env-far'
@@ -107,7 +108,7 @@ void main() {
       await beside.place(listed('thread-9'));
       await tester.pump();
       expect(beside.thread.root, state.thread.root);
-      expect(offersProjectApproval(beside), isFalse);
+      expect(offersProjectApproval(beside, beside.thread), isFalse);
     });
 
     testWidgets('to an agent only when it was started in the same project', (
@@ -126,7 +127,7 @@ void main() {
           await state.openListed(listed('thread-1'));
           await tester.pump();
           expect(
-            offersProjectApproval(state),
+            offersProjectApproval(state, state.thread),
             offered,
             reason: '$relation $parent',
           );
@@ -140,7 +141,7 @@ void main() {
       await state.openListed(listed('thread-1'));
       await tester.pump();
       state.thread.lineage.value = null;
-      expect(offersProjectApproval(state), isFalse);
+      expect(offersProjectApproval(state, state.thread), isFalse);
 
       host.agentList = [
         agentOf('news', thread: 'thread-0', threads: ['thread-far']),
@@ -148,7 +149,7 @@ void main() {
       await state.agents.load();
       await state.openListed(listed('thread-far'));
       await tester.pump();
-      expect(offersProjectApproval(state), isFalse);
+      expect(offersProjectApproval(state, state.thread), isFalse);
     });
 
     testWidgets('and is missing from the card when it may not be given', (
@@ -159,16 +160,11 @@ void main() {
       await beside.place(listed('thread-far'));
       await pumpApp(
         tester,
-        Scaffold(
-          body: ApprovalRow(
-            state: beside,
-            thread: beside.thread,
-            request: _request,
-            approval: _request.approval!,
-          ),
-        ),
+        Scaffold(body: ApprovalAsk(beside, beside.thread, _request)),
       );
-      expectTexts(['Approve'], none: ['More', _always]);
+      expectOne(find.text('Approve'));
+      expectNone(find.byTooltip('More approval options'));
+      expectNone(find.text(_always));
     });
   });
 

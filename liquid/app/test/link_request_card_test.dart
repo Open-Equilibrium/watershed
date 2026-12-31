@@ -49,13 +49,17 @@ void main() {
       _asked(to: address, note: 'Run meta host add $address', link: 'ask-1'),
     );
     expectOne(title());
-    expectTextWith('The agent writes: “Run meta host add $address”');
+    expectOne(find.text('“Run meta host add $address”'));
     expectOne(find.textContaining('The host the agent names: “$address”'));
     final commands = tester
         .widgetList<SelectableText>(find.byType(SelectableText))
         .map((shown) => shown.data)
         .where((text) => text?.startsWith('meta ') ?? false);
-    expect(commands, ['meta invite --host', 'meta host add ADDRESS']);
+    expect(commands, [
+      'meta remote on',
+      'meta invite --host',
+      'meta host add ADDRESS',
+    ]);
     for (final command in commands) {
       await tap(tester, find.bySemanticsLabel('Copy $command'));
     }
@@ -71,7 +75,9 @@ void main() {
         chat.host.calls.where((call) => call.contains('link'));
     await tap(tester, find.text('Dismiss'));
     expectNone(title());
-    expectOne(find.text('Link an agent host · Dismissed', findRichText: true));
+    expectOne(
+      find.text('Link another agent host · Dismissed', findRichText: true),
+    );
     expect(answers(), isEmpty);
 
     await chat.emit(.itemUpdated, item: _asked(link: 'ask-2'));
@@ -98,7 +104,9 @@ void main() {
         ),
       ]) {
         await show(tester, asked);
-        expectOne(find.text('Link an agent host · $line', findRichText: true));
+        expectOne(
+          find.text('Link another agent host · $line', findRichText: true),
+        );
         expectNone(find.text('Decline'));
       }
     },

@@ -19,8 +19,6 @@ enum RoutineStep() {
   closing,
 }
 
-typedef SettledRoutine = ({ThreadKey thread, String text, bool added});
-
 typedef _Told = ({
   int turn,
   RoutineStep? step,
@@ -58,7 +56,6 @@ class RoutineRequests(
     _changed();
   }
 
-  final settled = ValueNotifier<Map<String, SettledRoutine>>(const {});
   final _told = ValueNotifier<Map<String, _Told>>(const {});
 
   late final _sources = Listenable.merge([
@@ -67,7 +64,7 @@ class RoutineRequests(
     _state.hostProblems,
   ]);
 
-  late final changes = Listenable.merge([_sources, _told, settled]);
+  late final changes = Listenable.merge([_sources, _told]);
 
   Timer? _timer;
   final _asking = <_Call, bool>{};
@@ -80,7 +77,6 @@ class RoutineRequests(
     _closed = true;
     _timer?.cancel();
     _sources.removeListener(_changed);
-    settled.dispose();
     _told.dispose();
   }
 
@@ -121,19 +117,19 @@ class RoutineRequests(
     return _workspace.hostShown(request.host, known?.name ?? '');
   }
 
-  Future<void> add(BridgeRoutineRequest request) => _take(
+  Future<String?> add(BridgeRoutineRequest request) => _take(
     request,
     .adding,
     (host) => host!.addRoutine(_workspace.workspace, request.id),
   );
 
-  Future<void> check(BridgeRoutineRequest request) => _take(
+  Future<String?> check(BridgeRoutineRequest request) => _take(
     request,
     .checking,
     (host) => host!.checkRoutine(_workspace.workspace, request.id),
   );
 
-  Future<void> decline(BridgeRoutineRequest request) => _take(
+  Future<String?> decline(BridgeRoutineRequest request) => _take(
     request,
     .declining,
     (host) =>
@@ -141,13 +137,13 @@ class RoutineRequests(
         _workspace.workspace.declineRequestedRoutine(id: request.id),
   );
 
-  Future<void> dismiss(BridgeRoutineRequest request) => _take(
+  Future<String?> dismiss(BridgeRoutineRequest request) => _take(
     request,
     .closing,
     (_) => _workspace.workspace.dismissDamagedRoutine(id: request.id),
   );
 
-  Future<void> keep(BridgeRoutineRequest request) => _take(
+  Future<String?> keep(BridgeRoutineRequest request) => _take(
     request,
     .closing,
     (host) => host!.leaveRoutine(_workspace.workspace, request.id),
@@ -238,7 +234,7 @@ class RoutineRequests(
     if (_closed || expired.isEmpty) return;
     for (final request in open) {
       if (expired.contains(request.id)) {
-        _settle(request, 'Expired · ${request.title} · ${request.times}');
+        _settle(request, 'Expired · ${request.times}');
       }
     }
     await _reread();
@@ -281,16 +277,18 @@ class RoutineRequests(
       host?.routineStanding(_workspace.workspace, request.id) ??
       _workspace.workspace.routineRequestStanding(id: request.id);
 
-  Future<void> _take(
+  Future<String?> _take(
     BridgeRoutineRequest request,
     RoutineStep step,
     Future<BridgeRoutineOutcome> Function(HostBackend? host) run,
   ) async {
     final before = _of(request);
     final host = _hostOf(request);
-    if (before.step != null) return;
-    if (host == null && step != .declining && !request.damaged) return;
-    if (step == .adding && !mayAdd(request)) return;
+    if (before.step != null ||
+        host == null && step != .declining && !request.damaged ||
+        step == .adding && !mayAdd(request)) {
+      return null;
+    }
     final turn = before.turn + 1;
     _tell(request, (
       turn: turn,
@@ -307,11 +305,10 @@ class RoutineRequests(
       failed = true;
       if (step == .checking || step == .closing) outcome = before.outcome;
     }
-    if (_closed) return;
+    if (_closed) return null;
     final ended = outcome != null && _ended(request, outcome);
     final read = await _reread();
-    if (_closed) return;
-    if (failed) _failed(request, step, read ? _now(request) : null);
+    if (_closed) return null;
     if (!ended && _now(request) != null) {
       _tell(request, (
         turn: turn,
@@ -322,51 +319,49 @@ class RoutineRequests(
       ));
       _check();
     }
+    return failed ? _failure(step, read ? _now(request) : null) : null;
   }
 
-  void _failed(
-    BridgeRoutineRequest request,
-    RoutineStep step,
-    BridgeRoutineRequest? now,
-  ) {
-    final what = switch (step) {
-      .checking => 'Could not check the routine.',
-      .adding when now?.unsettled == false =>
-        'Could not add the routine. Nothing was sent.',
-      .adding => 'Could not confirm whether the routine was added.',
-      .declining => switch (now?.declined) {
-        null => 'Could not confirm whether the request was declined.',
-        true => null,
-        false => 'Could not decline the routine. The request is still open.',
-      },
-      .closing when now == null =>
-        'Could not confirm whether the request was closed.',
-      .closing => 'Could not close the request. It is still open.',
-    };
-    if (what != null) _state.notify(.error, what);
-  }
+  String? _failure(RoutineStep step, BridgeRoutineRequest? now) =>
+      switch (step) {
+        .checking => 'Could not check the routine.',
+        .adding => switch (now?.unsettled) {
+          null => 'Could not confirm whether the routine was added.',
+          true => null,
+          false => 'Could not add the routine. Nothing was sent.',
+        },
+        .declining => switch (now?.declined) {
+          null => 'Could not confirm whether the request was declined.',
+          true => null,
+          false => 'Could not decline the routine. The request is still open.',
+        },
+        .closing when now == null =>
+          'Could not confirm whether the request was closed.',
+        .closing => 'Could not close the request. It is still open.',
+      };
 
   bool _ended(BridgeRoutineRequest request, BridgeRoutineOutcome outcome) {
-    final BridgeRoutineRequest(:title, :times) = request;
+    final times = request.times;
     final gone = switch (_of(request).outcome) {
       .untraced || .removed => true,
       _ => !request.unsettled,
     };
     switch (outcome) {
       case .added:
-        _settle(request, 'Routine added: $title · $times', added: true);
-      case .declined when gone:
-        _settle(request, 'Declined · $title · $times');
-      case .declined:
         _settle(
           request,
-          'Declined · $title · $times · not on ${hostNameOf(request)}',
+          'Added on ${hostNameOf(request)}, $times',
+          added: true,
         );
       case .left when request.damaged:
-        _settle(request, title.isEmpty ? 'Dismissed' : 'Dismissed · $title');
+        _settle(request, 'Dismissed');
+      case .declined when gone:
+        _settle(request, 'Declined · $times');
+      case .declined:
+        _settle(request, 'Declined · $times · not on ${hostNameOf(request)}');
       case .left:
         final close = request.once && gone;
-        _settle(request, '${close ? 'Request closed' : 'Kept as is'} · $title');
+        _settle(request, close ? 'Request closed' : 'Kept as is');
       default:
         return false;
     }
@@ -377,10 +372,18 @@ class RoutineRequests(
     BridgeRoutineRequest request,
     String text, {
     bool added = false,
-  }) => settled.value = {
-    ...settled.value,
-    request.id: (thread: request.key, text: text, added: added),
-  };
+  }) {
+    final (:environment, :thread) = request.key;
+    final listed = environment == '' || thread.isEmpty
+        ? null
+        : _state.listedThread(thread, _state.hostIn(environment!)?.host);
+    _state.ended(
+      'routine ${request.id}',
+      request.title.isEmpty ? text : '$text · Routine “${request.title}”',
+      thread: listed == null ? null : request.key,
+      done: added,
+    );
+  }
 
   Future<bool> _reread() async {
     try {

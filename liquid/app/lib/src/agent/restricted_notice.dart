@@ -6,7 +6,6 @@ import '../controls.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'approval_card.dart';
 
 class const RestrictedNotice({super.key, required final SessionState state})
     extends StatefulWidget {
@@ -41,22 +40,13 @@ class _RestrictedNoticeState() extends State<RestrictedNotice> {
   @override
   Widget build(BuildContext context) {
     final thread = widget.state.thread;
-    return ListenableBuilder(
-      listenable: .merge([thread.request, thread.status]),
-      builder: (context, _) => SingleChildScrollView(
+    return ValueListenableBuilder(
+      valueListenable: thread.status,
+      builder: (context, status, _) => SingleChildScrollView(
         child: Column(
           crossAxisAlignment: .start,
           spacing: WsMetrics.space2,
           children: [
-            if (thread.request.value case final request?)
-              if (request.approval case final approval?)
-                ApprovalRow(
-                  key: ValueKey(request.id),
-                  state: widget.state,
-                  thread: thread,
-                  request: request,
-                  approval: approval,
-                ),
             Row(
               children: [
                 Expanded(
@@ -68,7 +58,7 @@ class _RestrictedNoticeState() extends State<RestrictedNotice> {
                     ),
                   ),
                 ),
-                if (thread.status.value != .idle)
+                if (status != .idle)
                   StopButton(
                     onPressed: _stopping ? null : () => unawaited(_stop()),
                   ),

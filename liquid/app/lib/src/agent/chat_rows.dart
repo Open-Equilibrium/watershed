@@ -65,6 +65,7 @@ typedef Fold = ({String label, bool open});
         breaks.before != item.id &&
         !breaks.after.contains(last.id) &&
         (isWork(item) ||
+            item.kind == .approvalRequest ||
             folds(item) ||
             (item.kind == .assistantMessage &&
                 lastReply[item.turn] != item.id));
@@ -126,7 +127,8 @@ List<ItemView> shownItems(
   ],
   .zen => [
     for (final item in items)
-      if (!isWork(item) && !_isSubagent(item)) item,
+      if (!isWork(item) && !_isSubagent(item) && item.kind != .approvalRequest)
+        item,
   ],
 };
 
@@ -146,6 +148,7 @@ bool isToolCall(ItemView item) =>
       .systemNotice ||
       .taskList ||
       .event ||
+      .approvalRequest ||
       .proposedPlan => false,
       _ => true,
     };

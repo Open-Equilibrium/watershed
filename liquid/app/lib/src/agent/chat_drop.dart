@@ -6,7 +6,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'action_area.dart';
+import 'thread_asks.dart';
 
 class const ThreadDrop({
   super.key,
@@ -17,11 +17,11 @@ class const ThreadDrop({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([thread.request, thread.handoff, state.agents.open]),
+    listenable: .merge([thread.requests, thread.handoff, state.agents.open]),
     builder: (context, child) => ChatDrop(
       enabled:
           enabled &&
-          !asksQuestions(thread.request.value) &&
+          questionOf(thread) == null &&
           thread.handoff.value == null &&
           !state.agents.earlier,
       onPaths: (paths) =>

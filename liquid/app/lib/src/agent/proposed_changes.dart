@@ -16,13 +16,14 @@ class const ProposedChanges({
   super.key,
   required final WorkspaceState workspace,
   required final BridgeProposal proposal,
+  final ValueChanged<int>? onCount,
 }) extends StatefulWidget {
   @override
   State<ProposedChanges> createState() => _ProposedChangesState();
 }
 
 class _ProposedChangesState() extends State<ProposedChanges> with Owns {
-  static const _shown = 8;
+  static const _shown = 3;
 
   List<BridgeObjectChange> _changes = const [];
   String? _failed;
@@ -77,6 +78,7 @@ class _ProposedChangesState() extends State<ProposedChanges> with Owns {
       _changes = changes;
       _failed = failed;
     });
+    widget.onCount?.call(changes.length);
   }
 
   @override

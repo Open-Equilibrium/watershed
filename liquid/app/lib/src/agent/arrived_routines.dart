@@ -18,7 +18,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'card_automations.dart';
 import 'notice_box.dart';
-import 'routine_prompt.dart';
+import 'ask_text.dart';
 import 'session_card_rows.dart';
 import '../owns.dart';
 
@@ -660,7 +660,7 @@ class const _ArrivedRoutine({
                             'you keep it here, Apply creates it.'}',
                   style: detail,
                 ),
-              RoutinePrompt(
+              AskText(
                 _spelledOut(arrived.prompt),
                 label: 'Instructions of $title',
                 height: 120,

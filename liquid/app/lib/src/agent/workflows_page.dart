@@ -11,15 +11,17 @@ import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_ask.dart';
 import 'failures.dart';
 import 'git_list.dart';
 import 'page_notice.dart';
 import 'workflow_definitions.dart';
-import 'workflow_question.dart';
+import 'workflow_ask.dart';
 
 const _active = {'running', 'waiting', 'paused'};
 const _stopped = {'failed', 'paused'};
@@ -173,7 +175,7 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
     try {
       await host.answerWorkflow(question.runId, question.name, choice, reason);
     } on Object catch (error) {
-      return '$error';
+      return 'Could not answer: ${messageOf(error)}';
     }
     if (!mounted) return null;
     setState(
@@ -342,22 +344,25 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Owns {
   String? _runTitle(BridgeWorkflowInbox inbox, String runId) =>
       inbox.runs.where((run) => run.runId == runId).firstOrNull?.title;
 
-  Widget _question(BridgeWorkflowQuestion question, String? runTitle) =>
-      WorkflowQuestionCard(
-        key: ValueKey(questionKey(question)),
-        question: question,
-        runTitle: runTitle,
-        answered: switch (_answered[questionKey(question)]) {
-          final answered? =>
-            question.choices
-                    .where((choice) => choice.value == answered.choice)
-                    .firstOrNull
-                    ?.shown ??
-                answered.choice,
-          null => null,
-        },
-        onAnswer: (choice, reason) => _answer(question, choice, reason),
-      );
+  Widget _question(BridgeWorkflowQuestion question, String? runTitle) {
+    final key = questionKey(question);
+    final answered = _answered[key]?.choice;
+    return Padding(
+      key: ValueKey(key),
+      padding: const .only(bottom: WsMetrics.space3),
+      child: answered == null
+          ? WorkflowAsk(
+              state: widget.state,
+              question: question,
+              runTitle: runTitle,
+              onAnswer: (choice, reason) => _answer(question, choice, reason),
+            )
+          : AskLine(
+              '${question.title} · ${question.choices.where((choice) => choice.value == answered).firstOrNull?.shown ?? answered}',
+              done: true,
+            ),
+    );
+  }
 
   Widget _queue(BridgeWorkflowInbox inbox) {
     final open = inbox.questions;
