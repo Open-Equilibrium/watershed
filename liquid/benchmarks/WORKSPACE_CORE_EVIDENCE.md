@@ -73,9 +73,7 @@ Typing in the app, on 2026-12-23, runs of 300 keystrokes in one session, profile
 
 After the merge of its base `0c744b659`, one run each that day, load average 8 to 10: median, p95 and max 16.8, 17.6 and 18.1 ms at `290379adc`; 16.9, 17.6 and 18.8 ms at `0c744b659`.
 
-The median of 2.1 ms below was measured with the display off, so compare it with neither. That the display explains the difference is likely but not tested; p99 and maximum agree.
-
-Typing in the app, on 2026-12-22 at `1f8b5f172`, **display off**, one run of 300 keystrokes, profile build, load average about 15: a keystroke's frame was built after a median 2.1 ms, p99 18.2 ms and max 19.6 ms; frames waited a median 0.21 ms after their vsync, p95 0.65 ms; rasterizing took a median 0.41 ms, p99 0.62 ms and max 1.3 ms over 849 frames.
+A run on 2026-12-22 at `1f8b5f172` with the display off gave a median of 2.1 ms, but p99 18.2 and max 19.6 ms, so compare it with neither. That the display explains the difference is likely but not tested.
 
 Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profile build (Flutter 3.47.9): a keystroke's frame was built after a median 17.1 ms, p99 33.5 ms and max 33.8 ms, which includes waiting for the next 60 Hz vsync, so the text showed in the next or the second frame; rasterizing a frame took a median 0.27 ms, p99 0.81 ms and max 4.6 ms over 1,076 frames.
 
@@ -177,93 +175,4 @@ Reopening is mostly Automerge loading the Page's snapshot; with Sections each of
 
 Each of the 1,000 Sections is placed after the previous one and before the typing Block's View, so fractional indexing lengthens their sort keys by about one character per five placements: the longest has 204 characters, and all keys together take 104 KB.
 
-### Raw output
-
-Pipeline at `6aa3f03`, the Database part, per round:
-
-```text
-Database of 5000 rows, per row added at the end: median 55.7 µs, p99 90.2 µs, max 12991.1 µs
-the same, per cell set: median 36.9 µs, p99 60.5 µs, max 319.7 µs
-a window of 100 of its 1667 paid rows, sorted by amount: 0.81 ms
-           100991624  peak memory footprint
-
-Database of 5000 rows, per row added at the end: median 53.7 µs, p99 82.5 µs, max 12705.5 µs
-the same, per cell set: median 34.8 µs, p99 50.5 µs, max 188.9 µs
-a window of 100 of its 1667 paid rows, sorted by amount: 0.82 ms
-           101204592  peak memory footprint
-
-Database of 5000 rows, per row added at the end: median 52.7 µs, p99 85.6 µs, max 12604.3 µs
-the same, per cell set: median 34.7 µs, p99 52.7 µs, max 185.5 µs
-a window of 100 of its 1667 paid rows, sorted by amount: 0.88 ms
-           100532848  peak memory footprint
-```
-
-Pipeline at `f5395bb4`, reading the long Page and the arranged Sections, per round:
-
-```text
-reading that Page's 1000 Views in order: 0.07 ms
-the same Page arranged, per Block added at the end up to 2000: median 205.6 µs, p99 761.1 µs, max 14523.2 µs
-           115016328  peak memory footprint
-
-reading that Page's 1000 Views in order: 0.02 ms
-the same Page arranged, per Block added at the end up to 2000: median 172.8 µs, p99 248.8 µs, max 4409.8 µs
-           110854792  peak memory footprint
-
-reading that Page's 1000 Views in order: 0.03 ms
-the same Page arranged, per Block added at the end up to 2000: median 207.8 µs, p99 354.3 µs, max 6728.8 µs
-           113197704  peak memory footprint
-```
-
-Replica at `f5395bb4`, writing, per round (reopening: 50.0, 45.1 and 48.8 ms; 20.0, 21.1 and 19.9 MB):
-
-```text
-typing, 2000 keystrokes, one durable commit each, per keystroke: median 3033.5 µs, p99 8915.1 µs, max 16640.9 µs
-database with its log after both: 3.4 MiB
-            11780624  peak memory footprint
-
-typing, 2000 keystrokes, one durable commit each, per keystroke: median 3978.0 µs, p99 15948.0 µs, max 65376.6 µs
-database with its log after both: 3.4 MiB
-            11682296  peak memory footprint
-
-typing, 2000 keystrokes, one durable commit each, per keystroke: median 3944.9 µs, p99 25984.0 µs, max 53192.3 µs
-database with its log after both: 3.4 MiB
-            11878904  peak memory footprint
-```
-
-Replica at `aa72dab6`, the Whiteboard workload, per round:
-
-```text
-drawing 2000 strokes of 150 points, per stroke: median 6139.1 µs, p99 10034.9 µs, max 55972.6 µs
-loading the Page and reading its 2000 strokes: 22.3 ms
-loading the Page and reading a board at its cap, 100 strokes of 10000 points: 33.9 ms
-           130908712  peak memory footprint
-
-drawing 2000 strokes of 150 points, per stroke: median 6093.6 µs, p99 9719.0 µs, max 48088.3 µs
-loading the Page and reading its 2000 strokes: 22.3 ms
-loading the Page and reading a board at its cap, 100 strokes of 10000 points: 33.7 ms
-           130859560  peak memory footprint
-
-drawing 2000 strokes of 150 points, per stroke: median 6944.9 µs, p99 10063.8 µs, max 49816.1 µs
-loading the Page and reading its 2000 strokes: 22.2 ms
-loading the Page and reading a board at its cap, 100 strokes of 10000 points: 34.0 ms
-           131662376  peak memory footprint
-```
-
-Pipeline at `3d8ee53c`, Typing and Markdown import, per round:
-
-```text
-typing, 10000 keystrokes into one Section, per keystroke: median 147.3 µs, p99 275.8 µs, max 4131.8 µs
-importing 200 Markdown files (527 KiB) as one Action: 1560.3 ms
-exporting them again as 201 files: 116.7 ms
-           146326104  peak memory footprint
-
-typing, 10000 keystrokes into one Section, per keystroke: median 144.2 µs, p99 264.3 µs, max 4041.0 µs
-importing 200 Markdown files (527 KiB) as one Action: 1891.5 ms
-exporting them again as 201 files: 128.6 ms
-           146309720  peak memory footprint
-
-typing, 10000 keystrokes into one Section, per keystroke: median 146.3 µs, p99 268.1 µs, max 4149.5 µs
-importing 200 Markdown files (527 KiB) as one Action: 1746.6 ms
-exporting them again as 201 files: 124.4 ms
-           147030616  peak memory footprint
-```
+Raw output: `git show 4493293e5:liquid/benchmarks/WORKSPACE_CORE_EVIDENCE.md`.
