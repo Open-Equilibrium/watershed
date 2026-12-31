@@ -41,6 +41,6 @@ SNAP=/snap/liquid check snap refused
 FLATPAK_ID=app.liquid check flatpak refused
 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 check sandbox refused
 check old refused
-for test in storage limits sealed policy filter proxy book diagram office render; do
+for test in storage limits sealed policy filter proxy book diagram office pdf render; do
   check "$test"
 done

@@ -49,3 +49,4 @@ app.*.map.json
 
 # Installed by scripts/install-viewers.mjs
 /assets/previews/pele.js
+/assets/previews/pdf.pack

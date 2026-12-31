@@ -100,10 +100,10 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### After M3a
 
-- Complete [Linux](liquid/README.md#linux) font list. PDFs need a renderer: PDFium proposed, as Poppler's GPL would bind Liquid. When keyring 5 is released, move to its zbus 6, as parts of zbus 5 are unmaintained, and drop our own reconnect to the keyring. Mock up Liquid's own title bar.
+- Complete [Linux](liquid/README.md#linux) font list. Add PDFs over 50 MB, saving copies with notes and printing. When keyring 5 is released, move to its zbus 6, as parts of zbus 5 are unmaintained, and drop our own reconnect to the keyring. Mock up Liquid's own title bar.
 - Before Windows Liquid ships, keep shortcuts with Ctrl+Alt from taking characters typed with AltGr, such as `{` and `€`.
 - Bring Windows and Android clients with native keystores, Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and PDFs with pdf.js.
-- Under [ADR-0471](docs/adr/ADR-LOG.md): once PDFs run with pdf.js on Linux, compare it with PDFKit on macOS in speed, memory, search and notes. Then try whether the App engine can draw documents, diagrams first, so that they need no system web engine.
+- Under [ADR-0471](docs/adr/ADR-LOG.md): compare pdf.js with PDFKit on macOS in speed, memory, search and notes. Then try whether the App engine can draw documents, diagrams first, so that they need no system web engine.
 - Name the serif face that draws Chinese in slides and sheets on Linux, Windows and Android; macOS uses its own Songti.
 - Remove `overlay_semantics.dart` once the pinned Flutter keeps every open overlay in the screen reader's tree ([flutter#197102](https://github.com/flutter/flutter/issues/197102)); its test then passes without it.
 - On macOS a screen reader hears no text field's name, in Liquid and in its Apps, until the pinned Flutter passes it on ([flutter#197101](https://github.com/flutter/flutter/issues/197101)).

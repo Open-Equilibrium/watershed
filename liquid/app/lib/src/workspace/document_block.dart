@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
@@ -8,7 +9,6 @@ import '../controls.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
-import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -19,6 +19,7 @@ import 'media_block.dart';
 import 'page_views.dart';
 import 'pdf_notes.dart';
 import 'pdf_pages.dart';
+import 'sealed_pdf.dart';
 import 'whiteboard_block.dart';
 import 'workspace_state.dart';
 import '../owns.dart';
@@ -36,7 +37,12 @@ class const DocumentBlock({
 
 class _DocumentBlockState() extends State<DocumentBlock> with Owns {
   late final BoardController _board = widget.views.boardFor(widget.view);
+  final _opening = PdfOpening();
   PdfPages? _pdf;
+  String? _failure;
+  var _retry = false;
+  var _incomplete = false;
+  var _searchId = 0;
   var _placed = false;
   var _width = 0.0;
   var _finding = false;
@@ -48,6 +54,13 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
   @override
   void initState() {
     super.initState();
+    if (_board.pages case final pages?) {
+      if (pages.attachment == widget.media.attachment) {
+        _placed = true;
+      } else {
+        _board.pages = null;
+      }
+    }
     unawaited(_open());
   }
 
@@ -55,11 +68,14 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
     final state = widget.views.state;
     final media = widget.media;
     try {
+      if (defaultTargetPlatform == TargetPlatform.linux &&
+          media.size > pdfLimit) {
+        throw largePdf;
+      }
       final pdf = media.size <= maxShown
-          ? await PdfPages.open(
-              await state.workspace.readAttachment(
-                attachment: media.attachment,
-              ),
+          ? await _opening.open(
+              () =>
+                  state.workspace.readAttachment(attachment: media.attachment),
             )
           : await PdfPages.openRanged(
               media.size,
@@ -74,16 +90,23 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
         return;
       }
       _pdf = pdf;
-      _board
-        ..title = widget.media.name
-        ..pages = .pdf(pdf, onDrawn: _board.notifyListeners);
+      pdf.onFailure = _failed;
+      _board.title = media.name;
+      final sheets = DocumentPages.layout(pdf.sizes);
+      if (!listEquals(_board.pages?.sheets, sheets)) {
+        _placed = false;
+        _board.pages = .pdf(
+          media.attachment,
+          sheets,
+          onDrawn: _board.notifyListeners,
+        );
+      }
+      _board.pages!.attach(pdf, () {
+        if (mounted) setState(() => _retry = true);
+      });
       setState(() {});
     } on PdfUnreadable catch (error) {
-      if (!mounted) return;
-      if (error is PdfUnsupported) {
-        state.report('$noPdfOnLinux Save a copy to open it in another app.');
-      }
-      widget.onUnreadable();
+      _failed(error);
     } on Object catch (error) {
       if (mounted) {
         state.report('Liquid could not show “${widget.media.name}”: $error');
@@ -92,10 +115,22 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
     }
   }
 
+  void _failed(PdfUnreadable error) {
+    if (!mounted) return;
+    if (defaultTargetPlatform == TargetPlatform.linux &&
+        error != largePdf &&
+        error is! PdfUnsupported) {
+      setState(() => _failure = error.message);
+    } else {
+      widget.views.state.report(error.message);
+      widget.onUnreadable();
+    }
+  }
+
   Future<void> _save() async {
     final state = widget.views.state;
     final pdf = _pdf;
-    if (pdf == null) {
+    if (pdf == null || pdf.inSealedPage) {
       await saveCopy(state, widget.media);
       return;
     }
@@ -131,6 +166,13 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
     }
   }
 
+  @override
+  void dispose() {
+    _opening.cancel();
+    widget.views.releaseBoard(widget.view);
+    super.dispose();
+  }
+
   void _openFind() {
     if (!(_board.pages?.hasText ?? false)) return;
     setState(() => _finding = true);
@@ -138,6 +180,8 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
   }
 
   void _closeFind() {
+    _searchId++;
+    _pdf?.cancelFind?.call();
     _query = '';
     _current = 0;
     _marks = [];
@@ -155,12 +199,21 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
   }
 
   Future<void> _search(String query) async {
+    final id = ++_searchId;
     _query = query;
     final pdf = _pdf;
-    final found = pdf == null || query.isEmpty
-        ? const <PdfMatch>[]
-        : await pdf.search(query);
-    if (!mounted || query != _query) return;
+    var incomplete = false;
+    List<PdfMatch> found;
+    if (query.isEmpty) pdf?.cancelFind?.call();
+    try {
+      found = pdf == null || query.isEmpty ? const [] : await pdf.search(query);
+      incomplete = query.isNotEmpty && pdf?.incomplete == true;
+    } on PdfUnreadable {
+      incomplete = true;
+      found = const [];
+    }
+    if (!mounted || id != _searchId) return;
+    _incomplete = incomplete;
     final sheets = _board.sheets;
     final boxes = pdf?.boxes ?? const <PdfBox>[];
     _current = 0;
@@ -178,7 +231,10 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
   }
 
   void _step(int delta) {
-    if (_marks.isEmpty) return;
+    if (_marks.isEmpty) {
+      if (_incomplete) unawaited(_search(_query));
+      return;
+    }
     _current = (_current + delta + _marks.length) % _marks.length;
     _publishMarks();
     _reveal(_marks[_current]);
@@ -193,8 +249,8 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
   String get _label => _query.isEmpty
       ? ''
       : _marks.isEmpty
-      ? 'No results'
-      : '${_current + 1} of ${_marks.length}';
+      ? (_incomplete ? 'Incomplete · Enter to retry' : 'No results')
+      : '${_current + 1} of ${_marks.length}${_incomplete ? ' · Incomplete' : ''}';
 
   void _place(double width) {
     _width = width;
@@ -212,6 +268,32 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
 
   @override
   Widget build(BuildContext context) {
+    if (_failure case final message?) {
+      return SizedBox(
+        height: documentHeight,
+        child: Column(
+          mainAxisAlignment: .center,
+          children: [
+            Text(message),
+            SecondaryButton(
+              label: 'Retry',
+              onPressed: () {
+                setState(() {
+                  _failure = null;
+                  _retry = false;
+                  _finding = false;
+                });
+                unawaited(_open());
+              },
+            ),
+            SecondaryButton(
+              label: 'Save original…',
+              onPressed: () => unawaited(_save()),
+            ),
+          ],
+        ),
+      );
+    }
     if (_board.pages == null) {
       return Container(
         key: const Key('document loading'),
@@ -233,6 +315,15 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
                 name: 'document',
                 height: documentHeight,
                 buttons: [
+                  if (_retry)
+                    LiquidIconButton(
+                      icon: LucideIcons.refreshCw,
+                      tooltip: 'Retry failed pages',
+                      onPressed: () {
+                        setState(() => _retry = false);
+                        _board.pages?.retry();
+                      },
+                    ),
                   if (_board.pages?.hasText ?? false)
                     LiquidIconButton(
                       key: const Key('document find'),
@@ -243,7 +334,9 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
                   LiquidIconButton(
                     key: const Key('document save'),
                     icon: LucideIcons.download,
-                    tooltip: 'Save as…',
+                    tooltip: _pdf?.inSealedPage == true
+                        ? 'Save original… Printing and saving a copy with notes are not available on Linux yet.'
+                        : 'Save as…',
                     onPressed: () => unawaited(_save()),
                   ),
                 ],
