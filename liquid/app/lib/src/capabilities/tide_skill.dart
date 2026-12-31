@@ -29,11 +29,16 @@ Future<void> makeSkillWithTide(
     for (final skill in tree.skills) skill.name,
     for (final skill in tree.liquidSkills) skill.name,
   ]);
-  final skill = await caps.newSkill(
-    name,
-    cli.description.isEmpty ? 'Runs ${cli.name}.' : cli.description,
-  );
-  if (skill == null) return;
+  final String skill;
+  try {
+    skill = await caps.newSkill(
+      name,
+      cli.description.isEmpty ? 'Runs ${cli.name}.' : cli.description,
+    );
+  } on Object catch (error) {
+    caps.workspace.report('Liquid did not create this skill: $error');
+    return;
+  }
   await ask(
     'Write the skill [$name]($pageLink$skill) for the CLI “${cli.name}”. '
     'Agents run it as `${cli.command}`. Find out what it does before you '

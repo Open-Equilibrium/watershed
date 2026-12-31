@@ -169,20 +169,15 @@ class CapabilitiesState(
         : {...held.value, id};
   }
 
-  Future<String?> create(Future<String> Function() make, String what) async {
-    try {
-      final id = await workspace.track(make());
-      await load();
-      return id;
-    } on Object catch (error) {
-      workspace.report('Liquid did not create this $what: $error');
-      return null;
-    }
+  Future<String> create(Future<String> make) async {
+    final id = await workspace.track(make);
+    await load();
+    return id;
   }
 
-  Future<String?> made(Future<String> Function() make, String what) async {
-    final id = await create(make, what);
-    if (id != null) select(id);
+  Future<String> made(Future<String> make) async {
+    final id = await create(make);
+    if (!_disposed) select(id);
     return id;
   }
 
@@ -198,23 +193,25 @@ class CapabilitiesState(
   }
 
   Future<void> newInstruction() async {
-    final id = await create(api.capabilitiesNewInstruction, 'instruction');
-    if (id == null) return;
-    fresh = id;
-    select(id);
+    try {
+      final id = await create(api.capabilitiesNewInstruction());
+      fresh = id;
+      select(id);
+    } on Object catch (error) {
+      workspace.report('Liquid did not create this instruction: $error');
+    }
   }
 
-  Future<String?> newSkill(
+  Future<String> newSkill(
     String name,
     String description, {
     bool byName = false,
   }) => made(
-    () => api.capabilitiesNewSkill(
+    api.capabilitiesNewSkill(
       name: name,
       description: description,
       byName: byName,
     ),
-    'skill',
   );
 
   Future<bool> setByName(String skill, bool byName) => change(
@@ -222,15 +219,11 @@ class CapabilitiesState(
     'change how this skill is used',
   );
 
-  Future<String?> addFile(String skill, String path) => made(
-    () => api.capabilitiesAddSkillFile(skill: skill, path: path),
-    'file',
-  );
+  Future<void> addFile(String skill, String path) =>
+      made(api.capabilitiesAddSkillFile(skill: skill, path: path));
 
-  Future<String?> newMcpServer(String name, {required bool url}) => made(
-    () => api.capabilitiesNewMcpServer(name: name, url: url),
-    'MCP server',
-  );
+  Future<void> newMcpServer(String name, {required bool url}) =>
+      made(api.capabilitiesNewMcpServer(name: name, url: url));
 
   Future<void> rename(String id, String name) async {
     await workspace.track(api.capabilitiesRename(item: id, name: name));
@@ -265,15 +258,11 @@ class CapabilitiesState(
     }, 'delete this');
   }
 
-  Future<void> setDescription(String skill, String description) async {
-    try {
-      await workspace.track(
+  Future<bool> setDescription(String skill, String description) => change(
+    () =>
         api.capabilitiesSetDescription(skill: skill, description: description),
-      );
-    } on Object catch (error) {
-      workspace.report('Liquid did not save the description: $error');
-    }
-  }
+    'save the description',
+  );
 
   void dispose() {
     _disposed = true;

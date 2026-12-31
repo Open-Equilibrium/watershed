@@ -92,13 +92,23 @@ void main() {
   testWidgets('a skill keeps the description typed', (tester) async {
     await kit.show(tester);
     await tap(tester, inSidebar('budget-check'));
-    await tester.enterText(
-      find.byKey(const Key('skill description')),
-      'Checks budgets.',
-    );
-    await tester.pump(const Duration(seconds: 1));
+    final field = find.byKey(const Key('skill description'));
+    final skill = kit.core.skillNamed('budget-check');
+    await kit.caps.setDescription(skill.id, 'Changed outside');
     await tester.pumpAndSettle();
+    expectOne(find.text('Changed outside'));
+    kit.core.failures['capabilities_set_description'] = 'disk full';
+    await tester.enterText(field, 'Checks\nbudgets.');
+    await key(tester, .tab);
+    expectOne(find.text('Checks\nbudgets.'));
+    expectOne(find.textContaining('disk full'));
+    kit.core.failures.clear();
+    await tap(tester, field);
+    await key(tester, .tab);
     expect(kit.core.skillNamed('budget-check').description, 'Checks budgets.');
+    await tester.enterText(field, '');
+    await key(tester, .tab);
+    expect(kit.core.skillNamed('budget-check').description, isEmpty);
   });
 
   testWidgets('no + adds anything before the take-over', (tester) async {

@@ -44,6 +44,12 @@ void main() {
     expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
 
     await tester.enterText(field('Name'), 'cost-check');
+    final long = 'a' * 1025;
+    await tester.enterText(field('Description'), long);
+    await tester.pumpAndSettle();
+    await tap(tester, create);
+    expectOne(find.text(long));
+    await tester.enterText(field('Description'), 'Checks budgets.');
     await tester.pumpAndSettle();
     await tester.tap(create);
     await tester.pumpAndSettle();
