@@ -277,7 +277,7 @@ class const _FamilyField({
   required final String value,
   required final String hint,
   required final bool monospace,
-  required final ValueChanged<String> onChanged,
+  required final Future<bool> Function(String) onChanged,
 }) extends StatefulWidget {
   @override
   State<_FamilyField> createState() => _FamilyFieldState();

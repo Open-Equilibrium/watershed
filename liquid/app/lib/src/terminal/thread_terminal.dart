@@ -22,6 +22,7 @@ class ThreadTerminal(
   final SessionBackend _session, {
   required final ValueChanged<String> onError,
   required final VoidCallback onExit,
+  final void Function(String text, Future<void> back)? onLost,
   final Future<bool>? Function()? running,
 }) {
   this {
@@ -66,6 +67,9 @@ class ThreadTerminal(
 
   StreamSubscription<BridgeTerminalEvent>? _events;
   final _pending = <Uint8List>[];
+  Future<void> _writes = Future.value();
+  Completer<void>? _back;
+  String? _lostTo;
   bool _shown = false;
   bool _opened = false;
   bool _attached = false;
@@ -100,14 +104,30 @@ class ThreadTerminal(
         .listen(
           _show,
           onError: (Object error) => _lost('$label failed: $error'),
-          onDone: () => _lost(
-            '$label stopped receiving output. Reopen the panel to reconnect.',
-          ),
-          cancelOnError: true,
+          onDone: _ended,
         );
   }
 
   void _lost(String reason) {
+    _lostTo = reason;
+    _shown = false;
+    _pending.clear();
+    if (_back != null) return;
+    final back = _back = Completer<void>();
+    onLost?.call(reason, back.future);
+  }
+
+  void _returned() {
+    _back?.complete();
+    _back = null;
+    _lostTo = null;
+  }
+
+  void _ended() {
+    final reason =
+        _lostTo ??
+        '$label stopped receiving output. Reopen the panel to reconnect.';
+    _returned();
     _events = null;
     _attached = false;
     _shown = false;
@@ -131,6 +151,7 @@ class ThreadTerminal(
     _attached = false;
     unawaited(_events?.cancel());
     _events = null;
+    _returned();
   }
 
   Future<void> close() async {
@@ -162,6 +183,10 @@ class ThreadTerminal(
   void _clearScreen() => controller.write(_bytes('\x1b[2J\x1b[3J\x1b[H'));
 
   void _show(BridgeTerminalEvent event) {
+    if (_back != null) {
+      _returned();
+      unawaited(resize(_cols, _rows));
+    }
     switch (event.kind) {
       case .snapshot:
         _clearScreen();
@@ -183,8 +208,8 @@ class ThreadTerminal(
         (event.kind == .snapshot && event.text.isNotEmpty);
     if (!_shown && printed) {
       _shown = true;
-      for (final bytes in _pending) {
-        unawaited(_send(bytes));
+      if (_pending.isNotEmpty) {
+        _write(.fromList([for (final bytes in _pending) ...bytes]));
       }
       _pending.clear();
     }
@@ -193,13 +218,15 @@ class ThreadTerminal(
   void type(String text) => _typed(_bytes(text));
 
   void _typed(Uint8List bytes) {
-    if (_opened && !_attached) return;
+    if (_opened && !_attached || _back != null) return;
     if (_shown) {
-      unawaited(_send(bytes));
+      _write(bytes);
     } else {
       _pending.add(bytes);
     }
   }
+
+  void _write(Uint8List bytes) => _writes = _writes.then((_) => _send(bytes));
 
   Future<void> _send(Uint8List bytes) async {
     try {

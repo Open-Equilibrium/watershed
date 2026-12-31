@@ -26,6 +26,8 @@ const _attention = {
 class const PullRequestGuide({
   super.key,
   required final BridgeReviewGuide? guide,
+  final bool unread = false,
+  required final VoidCallback onRead,
   required final List<BridgePullRequestFile>? files,
   required final VoidCallback onWrite,
   required final ValueChanged<String?> onOpenCode,
@@ -106,6 +108,14 @@ class _PullRequestGuideState() extends State<PullRequestGuide> {
           detail: run.detail,
         );
       }
+      if (widget.unread) {
+        return _empty(
+          'Could not load the review guide',
+          '',
+          action: ('Try again', widget.onRead),
+        );
+      }
+      if (state == null) return _empty('Loading…', '');
       return _empty(
         'No review guide yet',
         'A guide is a tour of the change: stops through the code in reading '

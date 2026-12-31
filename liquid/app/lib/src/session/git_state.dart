@@ -152,6 +152,7 @@ class GitState(
 }) {
   this {
     _watch = _git.watch().listen((next) {
+      problem.value = null;
       status.value = next;
       _follow(next.pullRequest);
     }, onError: (Object error) => problem.value = 'Git status is unavailable.');
@@ -174,6 +175,7 @@ class GitState(
   Timer? _resultTimer;
   Timer? _pullTimer;
   int _pullAttempt = 0;
+  bool _pullProblemTold = false;
   BranchPullRequest? _followed;
 
   void _follow(BranchPullRequest? pr) {
@@ -184,6 +186,7 @@ class GitState(
       return;
     }
     _followed = pr;
+    _pullProblemTold = false;
     _pullAttempt++;
     _pullTimer?.cancel();
     pullRequest.value = null;
@@ -192,11 +195,17 @@ class GitState(
     }
   }
 
-  Future<void> readPullRequest() => _readPullRequest((_) {});
+  Future<void> readPullRequest() => _readPullRequest((error) {
+    if (pullRequest.value != null || _pullProblemTold) return;
+    _pullUnread(error);
+  });
 
-  Future<void> refreshPullRequest() => _readPullRequest(
-    (error) => onError('Could not read this pull request', '$error'),
-  );
+  Future<void> refreshPullRequest() => _readPullRequest(_pullUnread);
+
+  void _pullUnread(Object error) {
+    _pullProblemTold = true;
+    onError('Could not read this pull request', '$error');
+  }
 
   Future<void> _readPullRequest(void Function(Object error) failed) async {
     final number = _followed?.number;

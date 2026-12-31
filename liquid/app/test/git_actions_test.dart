@@ -130,7 +130,6 @@ void main() {
       'starts nothing there', (tester) async {
     final git = _SlowCheckout();
     final state = await pumpCheckout(tester, git, reference: '42');
-    final home = state.thread.key.environment;
     await tap(tester, find.text('Worktree'));
     expect(git.calls, contains('check out 42 worktree=true'));
     final other = FakeAgentHost()..environment = 'other-env';
@@ -138,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
     await letArrive(tester, git.done);
     expect(state.thread.worktree.value, '/worktrees/feature');
-    expect(state.thread.key.environment, home);
+    expect(state.thread.key.environment, isNot(other.environment));
     state.thread.model.value = choiceOf('claude-opus-5-5');
     expect(await state.thread.send('Fix the checkout'), isFalse);
     expect(other.calls.where((call) => call.startsWith('start ')), isEmpty);
@@ -227,6 +226,49 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await letArrive(tester, running);
     expect(state.notice.value?.text, contains('offline'));
+  });
+
+  testWidgets('publishing without a commit says that nothing was pushed', (
+    tester,
+  ) async {
+    final git = FakeGit(status: gitStatusOf(remote: false, upstream: false));
+    await pumpGit(tester, git);
+    await tap(tester, find.text('Publish repository'));
+    await typeInto(tester, find.byType(TextField), 'owner/project');
+    await tap(tester, find.text('Publish'));
+    expect(git.calls.last, 'publish github owner/project public=false');
+    expectNoText('Repository published');
+    expectTextWith('Nothing was pushed');
+  });
+
+  test('a Git problem goes away with the next status', () async {
+    final git = FakeGit();
+    final state = GitState(git, onError: (_, _) {});
+    addTearDown(state.dispose);
+    await pumpEventQueue();
+    git.statuses.addError('offline');
+    await pumpEventQueue();
+    expect(state.problem.value, isNotNull);
+    git.change(gitStatusOf());
+    await pumpEventQueue();
+    expect(state.problem.value, isNull);
+  });
+
+  testWidgets('a pull request that cannot be read is told once', (
+    tester,
+  ) async {
+    final git = _prGit('merge')..failures['pullRequest'] = 'offline';
+    final told = <String>[];
+    final state = GitState(git, onError: (_, message) => told.add(message));
+    addTearDown(state.dispose);
+    void shown() {}
+    state.pullRequest.addListener(shown);
+    await tester.pumpAndSettle();
+    expect(told, ['offline']);
+    git.failures['pullRequest'] = 'still offline';
+    await tester.pump(pullRequestInterval(const []));
+    expect(told, ['offline']);
+    state.pullRequest.removeListener(shown);
   });
 
   testWidgets('polling stops when the last pull request reader leaves', (

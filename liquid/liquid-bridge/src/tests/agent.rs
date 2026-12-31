@@ -400,12 +400,19 @@ fn follows_resume_after_meta_harness_restarts() {
     session
         .lineage_with(move |result| lineage.send(result).is_ok())
         .expect("the lineage follows");
+    let git = project.git();
+    let (statuses, statuses_seen) = mpsc::channel();
+    git.watch_with(move |status| statuses.send(status).is_ok())
+        .expect("the Git status follows");
+    let status = statuses_seen.recv_timeout(STREAM_DEADLINE);
+    assert!(status.expect("a Git status").is_ok());
 
     stop(service);
     std::thread::sleep(Duration::from_secs(1));
     while servers_seen.try_recv().is_ok() {}
     while tasks_seen.try_recv().is_ok() {}
     while lineage_seen.try_recv().is_ok() {}
+    while statuses_seen.try_recv().is_ok() {}
     let (first, first_seen) = mpsc::channel();
     session.automations_with(2, move |list| first.send(list).is_ok());
     let lost = first_seen.recv_timeout(Duration::from_secs(10));
@@ -428,6 +435,11 @@ fn follows_resume_after_meta_harness_restarts() {
     assert!(
         std::iter::from_fn(|| next_before(&lineage_seen, deadline)).any(|read| read.is_ok()),
         "the lineage resumes before its deadline"
+    );
+    let deadline = Instant::now() + STREAM_DEADLINE;
+    assert!(
+        std::iter::from_fn(|| next_before(&statuses_seen, deadline)).any(|read| read.is_ok()),
+        "the Git status resumes before its deadline"
     );
     stop(service);
 }

@@ -16,12 +16,16 @@ import 'steps_kit.dart';
 
 class FakeDocuments(var String text) implements CodeDocuments {
   final writes = <String>[];
+  final bases = <String?>[];
+  String? failure;
 
   @override
   Future<String> codeText(String code) async => text;
 
   @override
-  Future<void> setCodeText(String code, String text) async {
+  Future<void> setCodeText(String code, String text, {String? basedOn}) async {
+    bases.add(basedOn);
+    if (failure case final failure?) throw StateError(failure);
     writes.add(text);
     this.text = text;
   }
@@ -71,6 +75,7 @@ void main() {
     bool mcpServer = false,
     List<HostValueKeys> hosts = const [],
     BridgeCheck? result,
+    ValueNotifier<int>? revision,
   }) async {
     documents = FakeDocuments(text);
     checked = [];
@@ -84,14 +89,18 @@ void main() {
           children: [
             CheckSlot(checks: checks, item: 'f1'),
             Expanded(
-              child: CodeEditor(
-                documents: documents,
-                checks: checks,
-                code: 'f1',
-                fileName: fileName,
-                mcpServer: mcpServer,
-                values: ValueNotifier(hosts),
-                statusNotice: notices.add,
+              child: ValueListenableBuilder(
+                valueListenable: revision ?? ValueNotifier(0),
+                builder: (context, revision, _) => CodeEditor(
+                  documents: documents,
+                  checks: checks,
+                  code: 'f1',
+                  fileName: fileName,
+                  mcpServer: mcpServer,
+                  values: ValueNotifier(hosts),
+                  statusNotice: notices.add,
+                  revision: revision,
+                ),
               ),
             ),
           ],
@@ -134,6 +143,29 @@ void main() {
     await type(tester, at('$script:', script.length + 1));
     expect(checks.isHeldBack('f1'), isTrue);
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('code that could not be saved stays typed and still names the '
+      'text it was based on', (tester) async {
+    final revision = ValueNotifier(0);
+    addTearDown(revision.dispose);
+    await show(tester, text: 'a = 1', revision: revision);
+    await tester.tap(code);
+    documents.failure = 'refused';
+    await type(tester, at('a = 12', 6));
+    expect(notices, hasLength(1));
+
+    documents
+      ..failure = null
+      ..text = 'b = 1';
+    revision.value++;
+    await tester.pumpAndSettle();
+    expect(controller(tester).text, 'a = 12');
+
+    await type(tester, at('a = 123', 7));
+    await type(tester, at('a = 1234', 8));
+    await tester.pump(const Duration(seconds: 1));
+    expect(documents.bases, ['a = 1', 'a = 1', 'a = 123']);
   });
 
   test('a key quote typed at the end of a line is kept', () {

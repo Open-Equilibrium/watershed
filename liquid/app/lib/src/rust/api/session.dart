@@ -39,6 +39,7 @@ import 'workflows.dart';
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `issue_link`, `new`, `of`, `open_again`, `open_stream`, `open`, `pump`, `repeat`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `summary`, `turn_range`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `try_from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `agent_announcements_with`, `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`, `thread_changes_with`
+// These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `next`
 
 bool callUnanswered({required String error}) =>
     RustLib.instance.api.crateApiSessionCallUnanswered(error: error);
@@ -117,6 +118,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> agentSetInstructions({
     required String name,
+    required String before,
     required String text,
   });
 
@@ -451,7 +453,9 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeWorkflowDetail> workflowRun({required String runId});
 
-  Future<BridgeWorkflowInbox> workflowRuns();
+  Stream<BridgeWorkflowInbox> workflows({required int reading});
+
+  Future<void> workflowsStop({required int reading});
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentProject>>
@@ -1173,12 +1177,14 @@ class BridgeOutgoing {
   final List<BridgeAttachment> attachments;
   final List<BridgeReviewComment> reviewComments;
   final List<BridgeThreadReference> threads;
+  final String? sendId;
 
   const BridgeOutgoing({
     this.model,
     required this.attachments,
     required this.reviewComments,
     required this.threads,
+    this.sendId,
   });
 
   static Future<BridgeOutgoing> default_() =>
@@ -1189,7 +1195,8 @@ class BridgeOutgoing {
       model.hashCode ^
       attachments.hashCode ^
       reviewComments.hashCode ^
-      threads.hashCode;
+      threads.hashCode ^
+      sendId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1199,7 +1206,8 @@ class BridgeOutgoing {
           model == other.model &&
           attachments == other.attachments &&
           reviewComments == other.reviewComments &&
-          threads == other.threads;
+          threads == other.threads &&
+          sendId == other.sendId;
 }
 
 enum BridgePermissions { supervised, autoAcceptEdits, auto, fullAccess }

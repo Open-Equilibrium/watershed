@@ -12,6 +12,7 @@ import 'panel_memory.dart';
 import 'prompt_stash.dart';
 import 'recent_searches.dart';
 import 'review_drafts.dart';
+import 'unsent_drafts.dart';
 
 typedef _Json = Map<String, Object?>;
 
@@ -27,6 +28,7 @@ class PrivateText(
   final comments = ReviewDrafts();
   final searches = RecentSearches();
   final panels = PanelMemory();
+  final drafts = UnsentDrafts();
 
   late final _savedComments = SavedSettings<_Json>(
     const {},
@@ -43,17 +45,24 @@ class PrivateText(
     _keepPanels,
     'the open panel tabs',
   );
+  late final _savedDrafts = SavedSettings<_Json>(
+    const {},
+    (json) => _keep(_drafts, json, most: mostBytes),
+    'the unsent messages',
+  );
 
   List<SavedSettings<Object?>> get settings => [
     _savedComments,
     _savedSearches,
     _savedPanels,
+    _savedDrafts,
   ];
 
   static const mostBytes = 4 * 1024 * 1024;
   static const _comments = 'pull-request-comments';
   static const _searches = 'recent-searches';
   static const _panels = 'panel-tabs';
+  static const _drafts = 'composer-drafts';
 
   final _aside = <String, List<String>>{};
   Future<LiquidPrivateText>? _opening;
@@ -122,6 +131,12 @@ class PrivateText(
         ..saveTo = _savedPanels.change
         ..prune();
       if (written) panels.save();
+    });
+    await _part('the unsent messages', () async {
+      drafts.open(
+        await _read(store, _drafts, 'the unsent messages', _object),
+        _savedDrafts.change,
+      );
     });
     final stashed = <StashedPrompt, String>{};
     for (final name in names) {

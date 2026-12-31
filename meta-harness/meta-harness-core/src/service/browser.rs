@@ -199,10 +199,11 @@ fn item(item: BrowserViewItem) -> Result<Value, String> {
 }
 
 fn from_t3(text: &str) -> Option<Value> {
-    if text.len() > MESSAGE_MAX {
-        return None;
-    }
     let message: Value = serde_json::from_str(text).ok()?;
+    if text.len() > MESSAGE_MAX {
+        return (message["type"] == "clipboard")
+            .then(|| serde_json::json!({"type": "clipboardTooLarge"}));
+    }
     FROM_T3
         .contains(&message["type"].as_str()?)
         .then_some(message)
@@ -223,6 +224,7 @@ mod tests {
     async fn a_view_relays_frames_and_t3_messages_acks_each_frame_and_forwards_only_page_input() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}", listener.local_addr().unwrap());
+        let large = json!({"type": "clipboard", "text": "x".repeat(MESSAGE_MAX)});
         let host = tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
@@ -232,6 +234,7 @@ mod tests {
                 Message::Text(r#"{"type":"pointer","x":4,"y":5,"phase":"move"}"#.into()),
                 Message::Text(r#"{"type":"evaluate"}"#.into()),
                 Message::Text("not json".into()),
+                Message::Text(large.to_string().into()),
                 Message::Text(r#"{"type":"unavailable","message":"Installing"}"#.into()),
             ] {
                 socket.send(message).await.unwrap();
@@ -276,6 +279,7 @@ mod tests {
             vec![
                 BrowserViewItem::Frame("AQID".to_owned()),
                 BrowserViewItem::Message(json!({"type":"pointer","x":4,"y":5,"phase":"move"})),
+                BrowserViewItem::Message(json!({"type":"clipboardTooLarge"})),
                 BrowserViewItem::Message(json!({"type":"unavailable","message":"Installing"})),
                 BrowserViewItem::Closed {
                     code: 4503,

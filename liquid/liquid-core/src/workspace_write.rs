@@ -184,8 +184,17 @@ impl<S: Store> Workspace<S> {
                 parent,
                 repositories,
             } => self.write_add_repositories(area, parent.as_ref(), repositories),
-            Mutation::ChangeRepository { source, repository }
-            | Mutation::FollowRepositoryRename { source, repository } => {
+            Mutation::ChangeRepository { source, repository } => {
+                self.write_change_repository(source, repository)
+            }
+            Mutation::FollowRepositoryRename {
+                source,
+                from,
+                repository,
+            } => {
+                if self.repository_of(source)? != *from {
+                    return Err(Error::NoChange);
+                }
                 self.write_change_repository(source, repository)
             }
             Mutation::AddSourceTab {
@@ -936,7 +945,11 @@ impl<S: Store> Workspace<S> {
             }
             Mutation::RenameCapability { item, name } => self.write_rename_capability(item, name),
             Mutation::DeleteCapability { item } => self.write_delete_capability(item),
-            Mutation::SetCodeText { code, text } => self.write_code_text(code, text),
+            Mutation::SetCodeText {
+                code,
+                text,
+                based_on,
+            } => self.write_code_text(code, text, based_on.as_deref()),
             Mutation::SetSkillDescription { skill, description } => {
                 self.write_skill_description(skill, description)
             }

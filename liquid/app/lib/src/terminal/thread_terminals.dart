@@ -7,6 +7,7 @@ class ThreadTerminals(
   final SessionBackend _session, {
   required final ValueChanged<String> onError,
   required final ValueChanged<String> onExit,
+  final void Function(String text, Future<void> back)? onLost,
   final Future<bool>? Function(String id)? running,
 }) {
   final _live = <String, ThreadTerminal>{};
@@ -16,6 +17,7 @@ class ThreadTerminals(
     _session,
     onError: onError,
     onExit: () => onExit(id),
+    onLost: onLost,
     running: () => running?.call(id),
   );
 

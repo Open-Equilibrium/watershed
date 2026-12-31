@@ -28,6 +28,7 @@ import 'failures.dart';
 import 'pull_request_thread.dart';
 
 const pendingReviewNote = 'Pending. Sent when you submit the review';
+const _unplacedNote = 'Not sent. Its line changed or is not on this diff';
 
 var _treeShown = false;
 
@@ -63,6 +64,49 @@ BridgeLineComment? lineCommentOf(
     start: range && picked.length > 1 ? _positionOf(picked.first) : null,
     body: shown.text,
   );
+}
+
+PendingLineComment? _placedOn(PendingLineComment entry, DiffLines lines) {
+  final (:path, :shown, :sent) = entry;
+  final more = shown.endIndex - shown.startIndex;
+  PendingLineComment? from(int start) {
+    if (more < 0 || start < 0 || start + more >= lines.length) return null;
+    final found = reviewCommentOf(
+      section: (id: shown.sectionId, title: shown.sectionTitle),
+      filePath: shown.filePath,
+      lines: lines,
+      start: start,
+      end: start + more,
+      text: shown.text,
+    );
+    if (found.diff != shown.diff) return null;
+    final placed = lineCommentOf(found, lines, range: sent.start != null);
+    return placed == null ? null : (path: path, shown: found, sent: placed);
+  }
+
+  final position = sent.position;
+  final at = position.newLine == null
+      ? lines.before.indexOf(position.oldLine ?? -1)
+      : lines.after.indexOf(position.newLine!);
+  if (at >= 0 && _positionOf(lines[at]) == position) {
+    if (from(at - more) case final same?) return same;
+  }
+  final moved = [
+    for (var start = 0; start < lines.length; start++) ?from(start),
+  ];
+  return moved.length == 1 ? moved.single : null;
+}
+
+PendingLineComment? placedIn(
+  PendingLineComment entry,
+  List<BridgePullRequestFile> files,
+) {
+  for (final file in files) {
+    if (file.file.path != entry.sent.key) continue;
+    return _placedOn(entry, DiffLines(file.lines)) ??
+        _placedOn(entry, DiffLines(file.withoutSpaces));
+  }
+  return null;
 }
 
 const _commitPage = 10;
@@ -115,31 +159,19 @@ class _PullRequestCodeState()
 
   DiffLines _linesOf(String key) => _lines[key] ?? .empty;
 
-  int _at(String key, BridgeReviewPosition position) {
-    final lines = _linesOf(key);
-    final at = position.newLine == null
-        ? lines.before.indexOf(position.oldLine ?? -1)
-        : lines.after.indexOf(position.newLine!);
-    return at >= 0 && _positionOf(lines[at]) == position ? at : -1;
-  }
+  var _places =
+      const <
+        ({PendingLineComment entry, BridgeReviewComment? shown, bool sent})
+      >[];
 
-  BridgeReviewComment? _placed(PendingLineComment entry) {
-    final end = _at(entry.sent.key, entry.sent.position);
-    final start = _at(entry.sent.key, entry.sent.start ?? entry.sent.position);
-    if (start < 0 || end < start) return null;
-    final shown = entry.shown;
-    return BridgeReviewComment(
-      sectionId: shown.sectionId,
-      sectionTitle: shown.sectionTitle,
-      filePath: shown.filePath,
-      startIndex: start,
-      endIndex: end,
-      rangeLabel: shown.rangeLabel,
-      text: shown.text,
-      diff: shown.diff,
-      fenceLanguage: shown.fenceLanguage,
-    );
-  }
+  void _place() => _places = [
+    for (final entry in _pending)
+      (
+        entry: entry,
+        shown: _placedOn(entry, _linesOf(entry.sent.key))?.shown,
+        sent: widget.commit != null || placedIn(entry, widget.files) != null,
+      ),
+  ];
 
   void _discard(PendingLineComment removed) =>
       widget.state.reviewDrafts.set(widget.place, [
@@ -150,7 +182,7 @@ class _PullRequestCodeState()
   @override
   void initState() {
     super.initState();
-    listen(_drafts, () => setState(() {}));
+    listen(_drafts, () => setState(_place));
     listen(widget.settings, _settingsChanged);
     if (widget.settings.value.filesCollapsed) {
       collapsed.addAll(widget.files.map((file) => file.file.path));
@@ -207,6 +239,7 @@ class _PullRequestCodeState()
           _hideWhitespace ? file.withoutSpaces : file.lines,
         ),
     };
+    _place();
   }
 
   bool get _shift => HardwareKeyboard.instance.logicalKeysPressed.any(
@@ -288,8 +321,8 @@ class _PullRequestCodeState()
       return null;
     }
     final placed = [
-      for (final entry in _pending)
-        if (_placed(entry) case final shown?) (entry: entry, shown: shown),
+      for (final (:entry, :shown, sent: _) in _places)
+        if (shown != null) (entry: entry, shown: shown),
     ];
     return commentsOn(
       comments: [for (final (entry: _, :shown) in placed) shown],
@@ -421,8 +454,8 @@ class _PullRequestCodeState()
   Widget? _footer() {
     final threads = _offDiff;
     final pending = [
-      for (final entry in _pending)
-        if (_placed(entry) == null) entry,
+      for (final place in _places)
+        if (place.shown == null) place,
     ];
     if (threads.isEmpty && pending.isEmpty) return null;
     final ws = context.ws;
@@ -450,7 +483,7 @@ class _PullRequestCodeState()
         children: [
           if (pending.isNotEmpty)
             heading('Pending comments not on the current diff'),
-          for (final entry in pending) ...[
+          for (final (:entry, shown: _, :sent) in pending) ...[
             place(
               entry.path,
               entry.sent.position.newLine ?? entry.sent.position.oldLine,
@@ -459,7 +492,7 @@ class _PullRequestCodeState()
               padding: const .all(WsMetrics.space3),
               child: ReviewCommentBlock(
                 comment: entry.shown,
-                note: pendingReviewNote,
+                note: sent ? pendingReviewNote : _unplacedNote,
                 onDelete: () => _discard(entry),
               ),
             ),

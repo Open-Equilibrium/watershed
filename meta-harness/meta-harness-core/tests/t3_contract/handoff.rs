@@ -60,8 +60,9 @@ async fn a_second_same_named_host_carries_its_own_memory_and_routines_and_announ
     let instructions = format!("# {}\nKeep the news page current.", "A".repeat(41));
     let project_b = link.b.1.project(&repo_b).await.unwrap();
     let (created, thread) = employed(&source, &repo_a).await;
+    let written = source.agent_instructions("news-bot").await.unwrap();
     source
-        .agent_set_instructions("news-bot", &instructions)
+        .agent_set_instructions("news-bot", &written, &instructions)
         .await
         .unwrap();
     std::fs::create_dir_all(created.memory.join("days")).unwrap();
@@ -833,7 +834,8 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
     let before = a.agent_instructions("news-bot").await.unwrap();
 
     assert_refused(
-        a.agent_set_instructions("news-bot", "Keep it brief.").await,
+        a.agent_set_instructions("news-bot", &before, "Keep it brief.")
+            .await,
         MOVING,
     );
     assert_refused(a.agent_apply("news-bot", held).await, MOVING);
@@ -865,7 +867,8 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
     stopped.stop().await;
     let (_a_service, a) = start_service(&dir.path().join("a")).await;
     assert_refused(
-        a.agent_set_instructions("news-bot", "Keep it brief.").await,
+        a.agent_set_instructions("news-bot", &before, "Keep it brief.")
+            .await,
         MOVING,
     );
 
@@ -873,7 +876,8 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
         .execute_batch("DROP TRIGGER keep_agent")
         .unwrap();
     moved_once(&a, &b.1, &id).await;
-    b.1.agent_set_instructions("news-bot", "# news-bot\nKeep it brief.")
+    let arrived = b.1.agent_instructions("news-bot").await.unwrap();
+    b.1.agent_set_instructions("news-bot", &arrived, "# news-bot\nKeep it brief.")
         .await
         .unwrap();
     assert_eq!(
@@ -886,10 +890,11 @@ pub(super) async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) 
     let (link, thread) = departing_bot(dir).await;
     refuse(&store(dir, "b"), ARRIVAL, "refused");
     depart(&link, &thread).await;
+    let written = link.a.1.agent_instructions("news-bot").await.unwrap();
     settle("the agent is changeable again", async || {
         link.a
             .1
-            .agent_set_instructions("news-bot", "# news-bot\nKeep it brief.")
+            .agent_set_instructions("news-bot", &written, "# news-bot\nKeep it brief.")
             .await
             .ok()
     })

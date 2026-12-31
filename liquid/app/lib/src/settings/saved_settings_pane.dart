@@ -16,11 +16,7 @@ class const SavedSettingsPane<T>({
     listenable: settings,
     builder: (context, _) => SettingsPane(
       title: title,
-      children: [
-        groups.column(settings.value, standard, (next) {
-          settings.change(next);
-        }),
-      ],
+      children: [groups.column(settings.value, standard, settings.change)],
     ),
   );
 }

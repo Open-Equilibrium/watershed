@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_pages.dart';
+import 'package:liquid/src/settings/snooze_options.dart';
+import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/settings/licenses_section.dart';
 import 'package:liquid/src/settings/source_control_pane.dart';
 import 'package:liquid/src/settings/worktrees_pane.dart';
@@ -89,7 +91,7 @@ void main() {
     await tap(tester, find.text('Claude Sonnet 5.5').last);
     gate.complete();
     await tester.pumpAndSettle();
-    expectNone(find.textContaining('Could not save the fallback model'));
+    expectOne(find.textContaining('disk full'));
     expect(host.fallback?.model, 'claude-sonnet-5-5');
 
     await show(tester, LabsPane(host: host));
@@ -156,6 +158,63 @@ void main() {
     );
   }
 
+  testWidgets('a snooze remove press follows the preset across sorting', (
+    tester,
+  ) async {
+    BridgeSnoozePreset after(int minutes) => BridgeSnoozePreset(
+      kind: .after,
+      minutes: minutes,
+      day: .today,
+      time: '',
+    );
+    var presets = [after(10), after(20)];
+    var saves = false;
+    await show(
+      tester,
+      SnoozeOptionsEditor(
+        presets: presets,
+        onSave: (next) async {
+          if (saves) presets = next;
+          return saves;
+        },
+      ),
+    );
+    await tester.enterText(keyed('snooze-amount').first, '30');
+    tester.binding.focusManager.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expectOne(find.text('30'));
+    expectOne(find.byTooltip('Remove snooze option 2'));
+    saves = true;
+    await tap(tester, keyed('snooze-amount').first);
+    final press = await tester.startGesture(
+      tester.getCenter(keyed('snooze-remove-1')),
+      kind: .mouse,
+    );
+    await tester.pump();
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(presets.map((it) => it.minutes), [30]);
+    await edit(tester, 'snooze-amount', '120');
+    expectNone(find.text('120'));
+    await tester.enterText(keyed('snooze-amount'), '40');
+    await show(tester, const SizedBox());
+    expect(presets.map((it) => it.minutes), [40 * 60]);
+  });
+
+  testWidgets('leaving a number saves it and a failed write keeps the edit', (
+    tester,
+  ) async {
+    final host = twoModels();
+    await show(tester, ThreadsPane(host: host));
+    host.failures['updateHostSettings'] = StateError('offline');
+    await edit(tester, 'auto-settle-days', '23');
+    expectOne(find.textContaining('offline'));
+    expectOne(find.text('23'));
+    await tap(tester, keyed('auto-settle-days'));
+    await key(tester, .tab);
+    expect(host.hostSettingsValue.settleAfterDays, 23);
+  });
+
   testWidgets('inactive cleanup refuses zero days and can be turned off', (
     tester,
   ) async {
@@ -179,23 +238,24 @@ void main() {
     expect(host.hostSettingsValue.branchNameInstructions, isEmpty);
   });
 
-  testWidgets('the fetch interval changes only on submission and only once', (
-    tester,
-  ) async {
-    final host = FakeAgentHost();
-    await show(tester, SourceControlPane(host: host));
-    const key = 'git-fetch-seconds';
-    await edit(tester, key, '0');
-    expect(host.hostSettingsValue.gitFetchSeconds, 30);
-    for (final value in ['-5', '0']) {
-      await tester.enterText(find.byKey(const Key(key)), value);
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
-      if (value == '-5') expectOne(find.text('Enter a number from 0 to 86400'));
-    }
-    expect(host.hostSettingsValue.gitFetchSeconds, 0);
-    expect(host.calls.where((call) => call == 'host settings'), hasLength(1));
-  });
+  testWidgets(
+    'the fetch interval saves once and refuses numbers out of range',
+    (tester) async {
+      final host = FakeAgentHost();
+      await show(tester, SourceControlPane(host: host));
+      const key = 'git-fetch-seconds';
+      for (final value in ['-5', '0']) {
+        await tester.enterText(find.byKey(const Key(key)), value);
+        await tester.testTextInput.receiveAction(.done);
+        await tester.pumpAndSettle();
+        if (value == '-5') {
+          expectOne(find.text('Enter a number from 0 to 86400'));
+        }
+      }
+      expect(host.hostSettingsValue.gitFetchSeconds, 0);
+      expect(host.calls.where((call) => call == 'host settings'), hasLength(1));
+    },
+  );
 
   testWidgets('a switched on review guide is told once it is saved', (
     tester,

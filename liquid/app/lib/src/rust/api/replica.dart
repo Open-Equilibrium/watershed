@@ -242,6 +242,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> capabilitiesSetCodeText({
     required String code,
     required String text,
+    String? basedOn,
   });
 
   Future<void> capabilitiesSetDefaultSet({String? setId});
@@ -409,6 +410,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> followRepositoryRename({
     required String sourceId,
+    required BridgeSourceRepository repositoryFrom,
     required BridgeSourceRepository repositoryTo,
   });
 

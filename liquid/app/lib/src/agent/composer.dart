@@ -382,7 +382,7 @@ class _ComposerState() extends State<Composer> with Owns {
         },
       );
       if (!sent.starting.value) return;
-      state.newSession();
+      state.newSession(fresh: true);
       if (!await delivered) return;
       state.notify(
         .info,
@@ -436,7 +436,9 @@ class _ComposerState() extends State<Composer> with Owns {
     if (!identical(widget.controller, drafts.composer) || !_keysCanSend()) {
       return false;
     }
-    if (drafts.editing != null && _editing == null) return false;
+    if (_thread.preparing.value || drafts.editing != null && _editing == null) {
+      return false;
+    }
     final typed = drafts.composer.text.trim();
     if (_plainDraft && isUsageLimitsCommand(typed)) {
       final opened = await _usage.open();
@@ -470,7 +472,7 @@ class _ComposerState() extends State<Composer> with Owns {
             (_editing == null
                 ? files.isEmpty && reviews.isEmpty && threads.isEmpty && !issued
                 : !_holdsFiles(_editing))) ||
-        !_attachmentsCanSend()) {
+        _editing == null && !_attachmentsCanSend()) {
       return false;
     }
     if (_editing == null &&
@@ -755,6 +757,7 @@ class _ComposerState() extends State<Composer> with Owns {
             _thread.intent.threads,
             _thread.diff.comments,
             _thread.starting,
+            _thread.preparing,
             _thread.openFailed,
             _thread.issue,
             state.startRoot,
@@ -780,16 +783,21 @@ class _ComposerState() extends State<Composer> with Owns {
                               _thread.intent.threads.value.isNotEmpty ||
                               _thread.issue.value != null
                         : _holdsFiles(editing))) &&
-                _attachments.canSend &&
+                (editing != null || _attachments.canSend) &&
                 _keys.isEmpty &&
+                !_thread.preparing.value &&
                 !attaching;
             final submitting = !sendable && _submitting > 0;
             final blocked = _keys.isNotEmpty
                 ? _keys.sendRefusal(controller.text)!
-                : _attachments.uploading
+                : editing == null && _attachments.uploading
                 ? 'Wait for the uploads to finish'
-                : _attachments.failed
+                : editing == null && _attachments.lost
+                ? 'Attach the files again or remove them to send'
+                : editing == null && _attachments.failed
                 ? 'Retry or remove the failed uploads to send'
+                : _thread.preparing.value
+                ? 'Checking out the pull request…'
                 : _thread.starting.value
                 ? 'Sending when ready'
                 : _thread.openFailed.value

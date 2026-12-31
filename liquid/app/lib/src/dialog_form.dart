@@ -6,6 +6,7 @@ import 'controls.dart';
 import 'owned_subtree.dart';
 import 'owns.dart';
 import 'pasted_keys/key_pastes.dart';
+import 'text.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 import 'waits.dart';
@@ -164,6 +165,7 @@ Future<String?> askText(
   String before = '',
   String? hint,
   String? Function(String typed)? problem,
+  Future<void> Function(String typed)? send,
 }) => showOwnedDialog<String>(
   context: context,
   builder: (_) => TextDialog(
@@ -173,6 +175,7 @@ Future<String?> askText(
     before: before,
     hint: hint,
     problem: problem,
+    send: send,
   ),
 );
 
@@ -184,6 +187,7 @@ class const TextDialog({
   final String before = '',
   final String? hint,
   final String? Function(String typed)? problem,
+  final Future<void> Function(String typed)? send,
   final int lines = 1,
 }) extends StatefulWidget {
   bool get _name => lines == 1;
@@ -215,7 +219,13 @@ class _TextDialogState() extends State<TextDialog> {
     action: widget.action,
     fields: [_text],
     missing: () => _empty ? 'Give it a name' : _wrong,
-    send: () async => _typed == widget.before ? null : _typed,
+    failed: messageOf,
+    send: () async {
+      final text = _typed;
+      if (text == widget.before) return null;
+      await widget.send?.call(text);
+      return text;
+    },
     children: (_, form) => [
       DialogField(
         submit: widget._name ? form.submit : null,

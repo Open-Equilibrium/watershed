@@ -195,13 +195,18 @@ fn a_repository_keeps_its_name_its_view_tabs_and_the_host_it_reads_through() {
     assert_eq!(named(), first);
     let renamed = repository("open-equilibrium");
     space
-        .follow_repository_rename(source.clone(), renamed.clone())
+        .follow_repository_rename(source.clone(), first.clone(), renamed.clone())
         .unwrap();
     assert_eq!(named(), renamed);
     let other = repository("fork");
     space
         .change_repository(source.clone(), other.clone())
         .unwrap();
+    assert!(
+        space
+            .follow_repository_rename(source.clone(), first, renamed)
+            .is_err()
+    );
     assert_eq!(named(), other);
 
     let list = BridgeSourceList::PullRequests;

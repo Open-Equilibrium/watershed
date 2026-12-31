@@ -64,21 +64,8 @@ class Workspaces._(
     SettingsFile? file,
   }) async {
     final json = await file?.load();
-    final entries = <WorkspaceEntry>[];
-    final known = <String>{};
-    if (json?['list'] case final List<Object?> list) {
-      for (final item in list) {
-        if (item
-            case {
-              'dir': final String dir,
-              'name': final String name,
-              'icon': final String icon,
-            }
-            when _folder.hasMatch(dir) && known.add(dir)) {
-          entries.add((dir: dir, name: name, icon: icon));
-        }
-      }
-    }
+    final entries = _listIn(json);
+    final known = {for (final entry in entries) entry.dir};
     if (file != null) {
       final found = <String>[];
       try {
@@ -104,8 +91,25 @@ class Workspaces._(
     final opened = json?['open'];
     final at = entries.indexWhere((entry) => entry.dir == opened);
     final workspaces = Workspaces._(root, file, open, entries);
+    workspaces._listed = known;
     await workspaces._openAt(at < 0 ? 0 : at, save: json == null);
     return workspaces;
+  }
+
+  static List<WorkspaceEntry> _listIn(Map<String, Object?>? json) {
+    final dirs = <String>{};
+    return [
+      if (json?['list'] case final List<Object?> list)
+        for (final item in list)
+          if (item
+              case {
+                'dir': final String dir,
+                'name': final String name,
+                'icon': final String icon,
+              }
+              when _folder.hasMatch(dir) && dirs.add(dir))
+            (dir: dir, name: name, icon: icon),
+    ];
   }
 
   static Future<bool> _recoverable(String path, bool unread) async {
@@ -258,6 +262,8 @@ class Workspaces._(
     _save();
   }
 
+  Set<String> _listed = const {};
+
   Future<bool> _saving = Future.value(true);
 
   @visibleForTesting
@@ -266,15 +272,25 @@ class Workspaces._(
   void _save() {
     final file = _file;
     if (file == null) return;
-    final json = {
-      'open': _entries[_at].dir,
-      'list': [
-        for (final entry in _entries)
-          {'dir': entry.dir, 'name': entry.name, 'icon': entry.icon},
-      ],
-    };
+    final (entries, open) = (_entries, _entries[_at].dir);
     _saving = _saving
-        .then((_) => file.save(json))
+        .then((_) async {
+          final kept = await file.kept();
+          final list = mergedList(
+            entries,
+            kept == null ? null : _listIn(kept),
+            _listed,
+            (entry) => entry.dir,
+          );
+          await file.save({
+            'open': open,
+            'list': [
+              for (final (:dir, :name, :icon) in list)
+                {'dir': dir, 'name': name, 'icon': icon},
+            ],
+          });
+          _listed = {for (final entry in entries) entry.dir};
+        })
         .then(
           (_) => true,
           onError: (Object error) {

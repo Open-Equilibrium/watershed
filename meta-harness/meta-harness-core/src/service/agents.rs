@@ -679,9 +679,9 @@ pub(super) async fn call(
             .await
         }
         AgentsCall::Instructions(name) => to(agents::instructions(&named(shared, &name)?)?),
-        AgentsCall::SetInstructions { name, text } => {
+        AgentsCall::SetInstructions { name, before, text } => {
             let agent = staying(shared, &name).await?;
-            set_instructions(shared, &agent, &text).await?;
+            set_instructions(shared, &agent, &before, &text).await?;
             to(())
         }
         AgentsCall::Changes(name) => {
@@ -1249,14 +1249,26 @@ async fn rename_to(shared: &Shared, agent: &Agent, name: &str) -> Result<(), Str
     Ok(())
 }
 
-async fn set_instructions(shared: &Shared, agent: &Agent, text: &str) -> Result<(), String> {
-    if let Some(name) = agents::heading(text)
-        && name != agent.title
+async fn set_instructions(
+    shared: &Shared,
+    agent: &Agent,
+    before: &str,
+    text: &str,
+) -> Result<(), String> {
+    let unchanged = || match agents::instructions(agent)? == before {
+        true => Ok(()),
+        false => Err(CHANGED_INSTRUCTIONS.to_owned()),
+    };
+    unchanged()?;
+    let name = agents::heading(text).filter(|name| *name != agent.title);
+    if let Some(name) = name
+        && let Some(thread) = existing(shared, &agent.root, &agent.thread).await?
     {
+        thread.set_title(name).await?;
+        unchanged()?;
+    }
+    if let Some(name) = name {
         agents::rename(&shared.store.db(), &agent.id, name)?;
-        if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-            thread.set_title(name).await?;
-        }
     }
     agents::write_instructions(agent, text)?;
     absorb(shared, agent, |seen| seen.instructions = text.to_owned())?;
@@ -1444,6 +1456,8 @@ pub(super) fn routine_mode(task: &Value) -> Result<Permissions, String> {
 const ELSEWHERE: &str = "This task belongs to an earlier thread and is not made again in another.";
 const BEYOND: &str = "Restoring this Automation would exceed its current access.";
 const STALE_ROUTINE: &str = "The Automation changed since this change was recorded.";
+const CHANGED_INSTRUCTIONS: &str =
+    "The agent's instructions changed meanwhile. Nothing was written; open them again.";
 const DELETED: &str = "The thread was deleted before this change was taken back.";
 
 async fn restore_routine(
@@ -1611,7 +1625,19 @@ pub(super) async fn restore(
             }
         }
         AgentChangeKind::Instructions => {
-            set_instructions(shared, agent, to.as_deref().unwrap_or_default()).await?;
+            let current = agents::instructions(agent)?;
+            let mut text = to.clone().unwrap_or_default();
+            if reviewed.is_none() {
+                let from = from.as_deref().unwrap_or_default();
+                if agents::with_heading(&current, "") != agents::with_heading(from, "") {
+                    return Err(CHANGED_INSTRUCTIONS.into());
+                }
+                let name = agents::heading(&current);
+                if let Some(name) = name.filter(|name| agents::heading(from) != Some(name)) {
+                    text = agents::with_heading(&text, name);
+                }
+            }
+            set_instructions(shared, agent, &current, &text).await?;
         }
         AgentChangeKind::RoutineAdded
         | AgentChangeKind::RoutineRemoved

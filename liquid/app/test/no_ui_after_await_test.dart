@@ -43,7 +43,6 @@ const _draftControllers = {
   '_message',
   '_name',
   '_once',
-  '_optionName',
   '_pickText',
   '_prompt',
   '_query',

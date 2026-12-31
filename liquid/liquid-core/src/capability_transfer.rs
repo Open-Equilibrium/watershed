@@ -244,7 +244,7 @@ impl<S: Store> Workspace<S> {
     fn write_text(&mut self, item: &CapabilityRef, text: &str) -> Result<Written, Error> {
         match item {
             CapabilityRef::Page(page) => self.write_markdown_body(page, text),
-            CapabilityRef::Code(code) => self.write_code_text(code, text),
+            CapabilityRef::Code(code) => self.write_code_text(code, text, None),
         }
     }
 }

@@ -203,9 +203,14 @@ async fn an_agent_names_itself_and_its_own_changes_can_be_undone_or_wait() {
         host.agent_instructions(&key).await.unwrap(),
         "# news-bot\n\nRead the feeds twice.\n"
     );
-    host.agent_set_instructions(&key, "# news-bot\n\nRead.\n")
-        .await
-        .unwrap();
+    let twice = "# news-bot\n\nRead the feeds twice.\n";
+    let write = async |before, text| host.agent_set_instructions(&key, before, text).await;
+    write(twice, "# news-bot\n\nRead.\n").await.unwrap();
+    assert!(write(twice, "# news-bot\n\nRead on.\n").await.is_err());
+    assert!(
+        host.agent_undo(&key, held.id).await.is_err(),
+        "Undo does not overwrite what was written since"
+    );
     assert!(
         host.agent_apply(&key, aborted.id).await.is_err(),
         "a held change does not overwrite what changed since"

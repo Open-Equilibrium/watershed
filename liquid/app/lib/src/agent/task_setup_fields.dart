@@ -53,7 +53,7 @@ class const TaskProjectFields(final TaskSetupDraft draft, {super.key})
     return Column(
       spacing: WsMetrics.space4,
       children: [
-        if (draft.hosts.length > 1)
+        if (draft.hosts.length > 1 || !draft.hosts.any(draft.on.sameHost))
           DialogField(
             'Runs on',
             child: SettingMenu(
@@ -66,7 +66,7 @@ class const TaskProjectFields(final TaskSetupDraft draft, {super.key})
                 for (final host in draft.hosts)
                   MenuRow(
                     label: draft.hostName(host),
-                    checked: identical(host, draft.on),
+                    checked: host.sameHost(draft.on),
                     onTap: () => choose(() => draft.chooseHost(host)),
                   ),
               ],

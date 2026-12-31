@@ -60,6 +60,8 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
   String _shown = '';
   bool? _url;
   bool _finding = false;
+  String? _base;
+  Future<void> _writing = Future.value();
 
   CapabilitiesState get _caps => widget.caps;
 
@@ -90,6 +92,7 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
   }
 
   Future<void> _read() async {
+    await _writing;
     final String text;
     try {
       text = await _caps.api.capabilitiesCodeText(code: _id);
@@ -99,6 +102,7 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
       }
       return;
     }
+    _base = text;
     if (!mounted || text == _text) return;
     setState(() {
       _text = text;
@@ -133,10 +137,22 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
     unawaited(_save(next, shown: typed, fix: first));
   }
 
-  Future<bool> _write(String text) => _caps.change(
-    () => _caps.api.capabilitiesSetCodeText(code: _id, text: text),
-    'save this MCP server',
-  );
+  Future<bool> _write(String text) {
+    final written = _writing.then(
+      (_) => _caps.change(
+        () => _caps.api.capabilitiesSetCodeText(
+          code: _id,
+          text: text,
+          basedOn: _base,
+        ),
+        'save this MCP server',
+      ),
+    );
+    _writing = written.then((saved) {
+      if (saved) _base = text;
+    });
+    return written;
+  }
 
   Future<void> _save(String text, {String? shown, bool fix = false}) async {
     final before = (text: _text, shown: _shown, url: _url);
@@ -173,7 +189,11 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
       return;
     }
     if (!mounted) {
-      await _caps.api.capabilitiesSetCodeText(code: _id, text: fixed);
+      await _caps.api.capabilitiesSetCodeText(
+        code: _id,
+        text: fixed,
+        basedOn: text,
+      );
     } else if (await _write(fixed)) {
       await _read();
     }

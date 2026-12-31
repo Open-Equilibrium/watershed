@@ -129,9 +129,9 @@ ChatSettings _browser(
 
 class const _ViewportSize({
   required final DeviceViewport viewport,
-  required final ValueChanged<DeviceViewport?> onChanged,
+  required final Future<bool> Function(DeviceViewport?) onChanged,
 }) extends StatelessWidget {
-  void _resize(int width, int height) =>
+  Future<bool> _resize(int width, int height) =>
       onChanged(withSize(viewport, width, height));
 
   int _most(int other) =>

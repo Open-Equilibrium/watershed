@@ -239,6 +239,7 @@ fn a_repository_is_in_the_workspace_once_in_any_case_and_area() {
     assert!(w.sources(&client).unwrap().is_empty());
     let follow = |to| Mutation::FollowRepositoryRename {
         source: source.clone(),
+        from: repository(WATERSHED),
         repository: repository(to),
     };
     add(&mut w, &area, &[BRAND]).unwrap();

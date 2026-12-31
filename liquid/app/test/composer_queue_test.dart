@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -94,6 +96,20 @@ void main() {
     chat.session.failures.clear();
     await chat.enter('Retry');
     expect(chat.actions.last, 'edit 2 Retry');
+  });
+
+  testWidgets('a queue edit is saved while a file of the draft beside it '
+      'failed to upload', (tester) async {
+    final pickFiles = MediaPlatform.pickFiles;
+    addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+    MediaPlatform.pickFiles = () async => [.bytes('notes.txt', Uint8List(3))];
+    final chat = await show(tester, [_queued(2, 'Original')]);
+    chat.host.failures['upload notes.txt'] = 'the host is busy';
+    await chat.attachFiles();
+    await tap(tester, edit);
+    await chat.enter('Revision');
+    expect(chat.actions.last, 'edit 2 Revision');
+    expect(chat.state.composerDrafts.attachments.failed, isTrue);
   });
 
   testWidgets('a pending save cannot clear newer typing or send it twice', (

@@ -180,8 +180,13 @@ impl AgentHost {
         run(self.host.agent_instructions(&name))
     }
 
-    pub fn agent_set_instructions(&self, name: String, text: String) -> Result<(), String> {
-        run(self.host.agent_set_instructions(&name, &text))
+    pub fn agent_set_instructions(
+        &self,
+        name: String,
+        before: String,
+        text: String,
+    ) -> Result<(), String> {
+        run(self.host.agent_set_instructions(&name, &before, &text))
     }
 
     pub fn agent_changes(&self, name: String) -> Result<Vec<BridgeAgentChange>, String> {

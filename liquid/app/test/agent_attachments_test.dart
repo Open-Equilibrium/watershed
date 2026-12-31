@@ -79,6 +79,22 @@ void main() {
       expect(uploads, isEmpty);
     });
 
+    test('a file that cannot be read is named while the others are '
+        'attached', () async {
+      final dir = Directory.systemTemp.createTempSync('composer-gone');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final model = attachments();
+      final refused = await model.add(
+        Future.value([
+          .file('gone.txt', '${dir.path}/gone.txt', 3),
+          file('notes.txt', 3),
+        ]),
+        null,
+      );
+      expect(refused.single, contains('gone.txt'));
+      expect(model.items.map((item) => item.name), ['notes.txt']);
+    });
+
     test('removing a ready file discards its upload', () async {
       final model = attachments();
       await model.add(Future.value([file('notes.txt', 3)]), 'host-a');

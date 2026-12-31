@@ -160,7 +160,9 @@ impl Drop for Subscription {
 }
 
 pub(super) fn with_id(mut command: Value) -> Value {
-    command["commandId"] = json!(super::fresh_id("cmd"));
+    if command["commandId"].is_null() {
+        command["commandId"] = json!(super::fresh_id("cmd"));
+    }
     command
 }
 

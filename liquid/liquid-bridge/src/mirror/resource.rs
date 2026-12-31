@@ -64,6 +64,7 @@ impl BridgeResource {
             | Kind::Roles
             | Kind::Proposals
             | Kind::Templates
+            | Kind::History
             | Kind::Reviews
             | Kind::Capabilities
             | Kind::Minute

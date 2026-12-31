@@ -27,8 +27,17 @@ async fn runs_and_questions_are_read_and_answered_on_t3() {
     })
     .await;
     let host = fake.host().await;
-    let listed = host.workflow_runs().await.unwrap();
+    let mut watch = host.watch_workflows().await.unwrap();
+    let listed = watch.current();
     assert_eq!(listed.runs[0].status, "waiting");
+    fake.received("workflows.subscribe", 1).await;
+    fake.push(
+        "workflows.subscribe",
+        vec![json!({"runs": [run_of("completed")], "questions": []})],
+    );
+    let done = watch.changed().await.unwrap();
+    assert_eq!(done.runs[0].status, "completed");
+    assert!(done.questions.is_empty());
     let asked = &listed.questions[0];
     assert_eq!((asked.title.as_str(), asked.choices.len()), ("Ship it?", 2));
     assert!(asked.choices[1].require_reason);
@@ -40,7 +49,7 @@ async fn runs_and_questions_are_read_and_answered_on_t3() {
         [json!({"runId": "run-1", "name": "approve", "choice": "no", "reason": "Not ready"})]
     );
     let empty = Fake::start(|_, _, id| vec![ok(id, Value::Null)]).await;
-    assert!(empty.host().await.workflow_runs().await.is_err());
+    assert!(empty.host().await.watch_workflows().await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]

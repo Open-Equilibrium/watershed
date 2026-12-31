@@ -3,8 +3,7 @@ import '../rust/third_party/liquid_core.dart';
 import 'area_state.dart';
 
 extension CatalogChanges on CapabilitiesState {
-  Future<void> newSet(String name) =>
-      made(() => api.capabilitiesNewSet(name: name), 'capability set');
+  Future<void> newSet(String name) => made(api.capabilitiesNewSet(name: name));
 
   Future<void> renameSet(BridgeCapabilitySet set, String name) => change(
     () => api.capabilitiesRenameSet(setId: set.id, name: name),
@@ -27,12 +26,11 @@ extension CatalogChanges on CapabilitiesState {
   );
 
   Future<void> newCli(String name, String command, String description) => made(
-    () => api.capabilitiesNewCli(
+    api.capabilitiesNewCli(
       name: name,
       command: command,
       description: description,
     ),
-    'CLI',
   );
 
   Future<void> editCli(
@@ -40,21 +38,23 @@ extension CatalogChanges on CapabilitiesState {
     String name,
     String command,
     String description,
-  ) => change(
-    () => api.capabilitiesEditCli(
-      cli: cli.id,
-      name: name,
-      command: command,
-      description: description,
-    ),
-    'save this CLI',
-  );
+  ) async {
+    await workspace.track(
+      api.capabilitiesEditCli(
+        cli: cli.id,
+        name: name,
+        command: command,
+        description: description,
+      ),
+    );
+    await load();
+  }
 
   Future<void> deleteCli(BridgeCliEntry cli) =>
       remove(cli.id, () => api.capabilitiesDeleteCli(cli: cli.id));
 
-  Future<String?> newFolder(FolderKind kind, String name) =>
-      create(() => api.capabilitiesNewFolder(kind: kind, name: name), 'folder');
+  Future<String> newFolder(FolderKind kind, String name) =>
+      create(api.capabilitiesNewFolder(kind: kind, name: name));
 
   Future<void> renameFolder(CapabilityFolder folder, String name) => change(
     () => api.capabilitiesRenameFolder(folder: folder.id, name: name),

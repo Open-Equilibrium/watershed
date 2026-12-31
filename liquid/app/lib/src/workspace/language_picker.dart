@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../search_menu.dart';
 import '../session/thread_search.dart' show holdsWords, searchWords;
@@ -47,21 +48,14 @@ class const LanguagePicker({
     return MenuButton<void>(
       width: 240,
       returnTo: returnTo,
-      trigger: (open) => Semantics(
-        button: true,
+      trigger: (open) => InkButton(
+        key: const Key('code language'),
         label: 'Code language: $label',
         onTap: open,
         child: ExcludeSemantics(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              key: const Key('code language'),
-              onTap: open,
-              child: Text(
-                label,
-                style: compactStyle(context.ws.text, WsMetrics.fwSemibold),
-              ),
-            ),
+          child: Text(
+            label,
+            style: compactStyle(context.ws.text, WsMetrics.fwSemibold),
           ),
         ),
       ),

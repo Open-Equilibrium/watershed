@@ -535,45 +535,54 @@ extension ThreadActions on ThreadSession {
     required bool compact,
     required void Function()? openFailed,
   }) async {
+    SessionBackend? session;
+    void Function()? release;
     try {
       if (!draft) {
-        final session = _session;
+        session = _session;
         if (session == null) return false;
         _mustAnswer();
-        if (!await _canContinue(session)) return false;
+        final unconfirmed = _state.composerDrafts.unconfirmed;
+        final before = unconfirmed[draftOfThread(key)];
+        release = session.hold();
         final mention = _state.agents.isMention(this, text);
+        if (!await _canContinue(session, away: true)) return _unsent();
         if (mention &&
             _state._agentRefuses(attachments, reviewComments, threads)) {
           return false;
         }
-        final attempt = (key, text);
-        final pending = _state._unconfirmed;
-        if (pending[attempt] case final before?) {
-          await _checkSend(session, text, before, retry: true);
-          pending.remove(attempt);
-          return false;
-        }
         for (final request in decline) {
           if (await respond(request, 'decline') case final failure?) {
-            _state.notify(.error, failure);
+            _state.notify(
+              .error,
+              failure,
+              open: _left ? _reopen : null,
+              openLabel: 'Open thread',
+            );
             return false;
           }
-          if (_left) return false;
+          if (_left) return _unsent();
         }
-        if (_left) return false;
-        if (mention) return await _state.agents.mention(this, text);
-        if (_modelChange case final change?) {
-          if (!await change || _left) return false;
+        if (mention) {
+          return _left ? _unsent() : await _state.agents.mention(this, text);
         }
-        if (!await tools.settled() || _left) return false;
+        if (_modelChange case final change? when !await change) {
+          return _unsent();
+        }
+        if (!await tools.settled() || !_left && !identical(session, _session)) {
+          return _unsent();
+        }
         _mustAnswer();
-        final before = turns.value.fold<int>(
-          0,
-          (n, turn) => max(n, turn.number),
-        );
+        final content = [text, ...attachments, ...reviewComments, ...threads];
+        final hash = Object.hashAll(content);
+        final id = before?.content == hash
+            ? before!.id
+            : 'msg-${randomHex(12)}';
+        unconfirmed.remove(draftOfThread(key));
         try {
           await session.send(
             text,
+            id: id,
             steer: steer,
             attachments: attachments,
             reviewComments: reviewComments,
@@ -583,13 +592,19 @@ extension ThreadActions on ThreadSession {
           );
         } on Object catch (error) {
           if (!session.outcomeUnknown(error)) rethrow;
-          pending[attempt] = before;
-          await _checkSend(session, text, before, retry: false);
+          unconfirmed[draftOfThread(key)] = (content: hash, id: id);
+          _state.notify(
+            .warning,
+            'Liquid could not confirm whether the message arrived. Sending it '
+            'again unchanged does not repeat it.',
+            open: _left ? _reopen : null,
+            openLabel: 'Open thread',
+          );
           return false;
         }
         return true;
       }
-      if (starting.value) return false;
+      if (starting.value || preparing.value) return false;
       if (newAgent ||
           _state.agents.composing.value && identical(this, _state.thread)) {
         if (_state._agentRefuses(attachments, reviewComments, threads)) {
@@ -695,33 +710,30 @@ extension ThreadActions on ThreadSession {
         openFailed == null
             ? 'Could not send the message: $error'
             : 'Background task failed: $error',
-        open: openFailed,
-        openLabel: 'Open draft',
+        open: openFailed ?? (session != null && _left ? _reopen : null),
+        openLabel: openFailed == null ? 'Open thread' : 'Open draft',
       );
       return false;
+    } finally {
+      release?.call();
     }
   }
 
-  Future<void> _checkSend(
-    SessionBackend session,
-    String text,
-    int before, {
-    required bool retry,
-  }) async {
-    var matched = false;
-    try {
-      final latest = await session.turns().timeout(const Duration(seconds: 10));
-      matched = latest.any(
-        (turn) => turn.number > before && turn.prompt == text,
+  void _reopen() {
+    (_state.main ?? _state).revealThread?.call();
+    unawaited(_state.openThread(key.thread, address: address, root: root!));
+  }
+
+  bool _unsent() {
+    if (_left) {
+      _state.notify(
+        .warning,
+        'The message was not sent. It is back in the draft of its thread.',
+        open: _reopen,
+        openLabel: 'Open thread',
       );
-    } on Object catch (_) {}
-    final result = matched
-        ? 'A new turn has the same text.'
-        : 'We could not confirm whether the message arrived.';
-    final next = retry
-        ? 'Nothing was resent. Choosing Send again may start a second turn.'
-        : 'Check the thread before sending again.';
-    _state.notify(.warning, '$result $next');
+    }
+    return false;
   }
 
   bool get _picking => draft && !starting.value;

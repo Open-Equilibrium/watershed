@@ -61,6 +61,7 @@ void main() {
   late FakeSession session;
   late ServerView view;
   late List<int> decoded;
+  late List<String> told;
   var image = (800, 600);
 
   ServerView viewOf() => ServerView(
@@ -72,11 +73,13 @@ void main() {
       Canvas(recorder);
       return recorder.endRecording().toImage(image.$1, image.$2);
     },
+    onError: told.add,
   );
 
   setUp(() {
     session = FakeSession();
     decoded = [];
+    told = [];
     image = (800, 600);
     view = viewOf();
   });
@@ -168,4 +171,26 @@ void main() {
       view = viewOf();
     },
   );
+
+  testWidgets('input the page refused and a copy that is too large are told', (
+    tester,
+  ) async {
+    final copied = recordClipboard(tester);
+    view.dispose();
+    view = viewOf()..show(box, 1);
+    await tester.pump();
+    final views = session.browserViews[connection()]!;
+    views.add(message(control('you')));
+    await tester.pump();
+    session.failures['browserInput'] = 'the page is gone';
+    expect(view.send({'type': 'reload'}), isTrue);
+    await tester.pump();
+    expect(told.single, contains('the page is gone'));
+    views.add(message({'type': 'clipboardTooLarge'}));
+    await tester.pump();
+    expect(told, hasLength(2));
+    expect(copied, isEmpty);
+    view.dispose();
+    view = viewOf();
+  });
 }

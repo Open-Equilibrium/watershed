@@ -43,6 +43,25 @@ void main() {
     expectNone(find.text('Another repository'));
   });
 
+  testWidgets('a Source opened before its host connects reads once it does', (
+    tester,
+  ) async {
+    final session = SessionState(FakeAgentHost());
+    addTearDown(session.dispose);
+    final core = CoreRepository(readThrough: 'env-build');
+    final workspace = WorkspaceState(core.bridge);
+    addTearDown(workspace.dispose);
+    await mountRepositoryList(tester, workspace, core.page(), session: session);
+    await session.addHost(
+      'ws://build.local:3774',
+      FakeAgentHost(git: FakeGit()..listed = [prOf(218, 'Build pull request')])
+        ..environment = 'env-build'
+        ..gitProjectList = [_watershedProject],
+    );
+    await tester.pumpAndSettle();
+    expectTexts(['Build pull request']);
+  });
+
   testWidgets('a Read through host without a checkout offers one that has '
       'it', (tester) async {
     final session = SessionState(

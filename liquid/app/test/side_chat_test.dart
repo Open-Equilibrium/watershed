@@ -299,6 +299,22 @@ void main() {
     expect(chat.host.calls, contains('delete unused ${chat.side}'));
   });
 
+  testWidgets('a side chat left before it starts does not ask for access', (
+    tester,
+  ) async {
+    final chat = await chatIn(tester);
+    final reading = chat.session.gates['permissions'] = Completer();
+    await chat.openPanel('Side chat');
+    await tester.pump(const Duration(milliseconds: 500));
+    await chat.state.openThread('thread-2', root: acmeRoot);
+    await letArrive(tester, reading);
+    expect(chat.session.sideChats, isEmpty);
+    expect(
+      chat.state.notice.value?.text,
+      allOf(contains('side chat'), isNot(contains('Full Access'))),
+    );
+  });
+
   for (final hidden in [false, true]) {
     testWidgets('closing a side chat keeps it with the text in its composer'
         '${hidden ? ', also behind another tab' : ''}', (tester) async {

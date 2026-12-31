@@ -6,6 +6,8 @@ import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/lookup.dart';
 import 'package:liquid/src/workspace/table_data.dart';
 
+import 'package:liquid/src/workspace/language_picker.dart';
+
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -33,6 +35,38 @@ void main() {
     for (final rename in kit.applied(.renameField))
       (kit.nameOf(rename.field), rename.text),
   ];
+
+  testWidgets('Tab and Enter open code languages', (tester) async {
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: LanguagePicker(
+          language: 'dart',
+          onChosen: (_) {},
+          returnTo: () => null,
+        ),
+      ),
+    );
+    await key(tester, .tab);
+    await key(tester, .enter);
+    expectOne(find.byKey(const Key('language search')));
+  });
+
+  testWidgets('arrows open options and clicking out saves the rename', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    await key(tester, .arrowDown);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    await tap(tester, inMenu(find.text('Home')));
+    await tester.enterText(find.byKey(const Key('option name')), 'House');
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expectNone(menu);
+    expect(kit.applied(.setOption).single.text, 'House');
+  });
 
   testWidgets(
     'Remove option clears the option from the column once confirmed',

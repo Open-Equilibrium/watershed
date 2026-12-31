@@ -769,6 +769,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     runs: [],
     questions: [],
   );
+  final workflowChanges = StreamController<BridgeWorkflowInbox>.broadcast();
   BridgeWorkflowDetail? workflowDetail;
   BridgeWorkflowDefinitions workflowFiles = const BridgeWorkflowDefinitions(
     directory: '/home/.t3/workflows',
@@ -783,10 +784,11 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Object? workflowError;
 
   @override
-  Future<BridgeWorkflowInbox> workflowRuns() async {
+  Stream<BridgeWorkflowInbox> workflows() async* {
     calls.add('workflows');
     await hook('workflows');
-    return workflowInbox;
+    yield workflowInbox;
+    yield* workflowChanges.stream;
   }
 
   @override
@@ -806,6 +808,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     calls.add(['answer $runId $name $choice', ?reason].join(' '));
     await hook('answer');
     if (workflowError case final error?) throw error;
+    workflowChanges.add(workflowInbox);
   }
 
   @override
@@ -1482,7 +1485,12 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
       instructionsError == null ? instructionsText : throw instructionsError!;
 
   @override
-  Future<void> agentSetInstructions(String name, String text) async {
+  Future<void> agentSetInstructions(
+    String name,
+    String before,
+    String text,
+  ) async {
+    await hook('agentSetInstructions');
     calls.add('agent instructions $name');
     instructionsText = text;
   }
@@ -1756,6 +1764,7 @@ class FakeSession({@override var String id = 'thread-1'})
   void dropEarlier() => calls.add('drop earlier');
 
   final sentModels = <BridgeModelChoice?>[];
+  final sendIds = <String?>[];
   final reviewComments = <BridgeReviewComment>[];
   final threads = <BridgeThreadReference>[];
 
@@ -1769,7 +1778,9 @@ class FakeSession({@override var String id = 'thread-1'})
     bool fresh = false,
     bool compact = false,
     BridgeModelChoice? model,
+    String? id,
   }) async {
+    sendIds.add(id);
     calls.add(
       '${steer ? 'steer' : 'send'}${fresh ? ' fresh' : ''}'
       '${compact ? ' compact' : ''} $text${_attached(attachments)}',
@@ -2156,7 +2167,10 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<void> browserInput(
     String connection,
     Map<String, Object?> message,
-  ) async => browserInputs.add(message);
+  ) async {
+    if (failures.remove('browserInput') case final error?) throw error;
+    browserInputs.add(message);
+  }
 
   @override
   Future<String> browserDownloadSave(String tab, String id, String name) async {

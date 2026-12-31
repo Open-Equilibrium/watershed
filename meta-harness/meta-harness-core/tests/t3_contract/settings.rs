@@ -182,7 +182,7 @@ async fn notices(host: &remote::Host, resting: &str) {
 }
 
 async fn workflows(host: &remote::Host) {
-    let inbox = host.workflow_runs().await.unwrap();
+    let inbox = host.watch_workflows().await.unwrap().current();
     assert!(inbox.runs.is_empty());
     assert!(inbox.questions.is_empty());
     assert!(host.host_settings().await.unwrap().suggest_prompts);

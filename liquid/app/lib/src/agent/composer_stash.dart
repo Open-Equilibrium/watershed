@@ -256,7 +256,7 @@ class ComposerStash(
     }
     final hosts = _keyHosts(prompt);
     if (hosts == null) return;
-    if (attachments.failed) {
+    if (attachments.failed || attachments.lost) {
       return _refuse(
         'Retry or remove failed file uploads before stashing this prompt',
       );

@@ -24,6 +24,7 @@ enum ComposerAttachmentState() {
   uploading,
   ready,
   failed,
+  lost,
 }
 
 class const ComposerAttachment({
@@ -108,12 +109,32 @@ class ComposerAttachments({
 
   bool get failed => _items.any((item) => item.state == .failed);
 
-  bool get canSend => !uploading && !failed;
+  bool get lost => _items.any((item) => item.state == .lost);
+
+  bool get canSend => !uploading && !failed && !lost;
 
   bool get idle => _items.isEmpty && _adding == 0;
 
-  bool elsewhere(String? environment) =>
-      _items.any((item) => item.environment != environment);
+  bool elsewhere(String? environment) => _items.any(
+    (item) => item.state != .lost && item.environment != environment,
+  );
+
+  void addLost(List<String> names, String? environment) {
+    for (final name in names) {
+      _items.add(
+        ComposerAttachment(
+          key: _keys++,
+          name: name,
+          mimeType: _mimeTypeOf(name),
+          size: 0,
+          kind: _kindOf(name),
+          environment: environment,
+          state: .lost,
+        ),
+      );
+    }
+    notifyListeners();
+  }
 
   Future<List<String>> add(
     Future<List<MediaSource>> sources,
@@ -141,7 +162,13 @@ class ComposerAttachments({
         continue;
       }
       var name = source.name;
-      var bytes = source.bytes ?? await File(source.path!).readAsBytes();
+      Uint8List bytes;
+      try {
+        bytes = source.bytes ?? await File(source.path!).readAsBytes();
+      } on FileSystemException {
+        refused.add(_unreadable(name));
+        continue;
+      }
       if (fits) {
         try {
           (name, bytes) = await _fitted(name, bytes);

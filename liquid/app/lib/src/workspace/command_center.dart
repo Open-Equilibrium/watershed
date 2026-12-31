@@ -41,6 +41,7 @@ import '../owns.dart';
 const _width = 560.0;
 const _top = 64.0;
 const _shown = 8;
+const _pause = Duration(milliseconds: 120);
 const _prefixes = {'/', '>', '@'};
 const _query = TextStyle(
   fontSize: WsMetrics.fsProse,
@@ -68,6 +69,8 @@ class const CommandItem({
   final bool always = false,
   final String also = '',
 }) {
+  (String, String, String?) get identity => (group, label, id ?? detail);
+
   bool finds(String typed) => '${label.toLowerCase()}\n$also'.contains(typed);
 }
 
@@ -120,8 +123,11 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
   var _taken = false;
   (String, List<BridgeHit>) _hits = ('', const []);
   (String, List<RepositoryFind>) _found = ('', const []);
-  int _chosen = 0;
+  (String, String, String?)? _chosen;
+  String? _problem;
+  String _asked = '';
   Timer? _settle;
+  Timer? _replaced;
   int _searches = 0;
   MessageSearch? _messages;
 
@@ -147,6 +153,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
   @override
   void dispose() {
     _settle?.cancel();
+    _replaced?.cancel();
     super.dispose();
     if (_before case final before?
         when !_taken && (before.context?.mounted ?? false)) {
@@ -157,12 +164,20 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
   void _redraw() => setState(() {});
 
   void _typed() {
-    setState(() => _chosen = 0);
     final typed = _text.text;
+    if (typed == _asked) return;
+    _asked = typed;
+    _searches++;
+    setState(() {
+      _chosen = null;
+      _problem = null;
+      _hits = ('', const []);
+      _found = ('', const []);
+    });
     _messages?.search(_searchable(typed) ? typed : '');
     _settle?.cancel();
     if (!_searchable(typed)) return;
-    _settle = Timer(const Duration(milliseconds: 120), () => _search(typed));
+    _settle = Timer(_pause, () => _search(typed));
   }
 
   Future<void> _search(String typed) async {
@@ -186,30 +201,34 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
           ),
         );
       }
-    } on Object {
+    } on Object catch (error) {
       if (mounted && search == _searches) {
-        setState(() => _hits = (typed, const []));
+        setState(() {
+          _hits = (typed, const []);
+          _problem = 'Could not search the Workspace: $error';
+        });
       }
     }
     bool current() => mounted && search == _searches;
-    final sources = [
-      for (final area in _state.areas.value)
-        for (final source in await _state.workspace.sources(area: area.id))
-          if (source.repository != null) (area.id, source),
-    ];
-    final number = typedNumber(typed);
-    final reads = _reads;
-    final List<RepositoryFind> found;
-    if (number == null) {
-      found = findLoadedRows(
-        cache: _state.repositoryLists,
-        sources: sources,
-        text: typed,
-      );
-    } else if (reads == null) {
-      return;
-    } else {
-      try {
+    if (!current()) return;
+    try {
+      final sources = [
+        for (final area in _state.areas.value)
+          for (final source in await _state.workspace.sources(area: area.id))
+            if (source.repository != null) (area.id, source),
+      ];
+      final number = typedNumber(typed);
+      final reads = _reads;
+      final List<RepositoryFind> found;
+      if (number == null) {
+        found = findLoadedRows(
+          cache: _state.repositoryLists,
+          sources: sources,
+          text: typed,
+        );
+      } else if (reads == null) {
+        return;
+      } else {
         found = await findNumberedRows(
           reads: reads,
           sources: [
@@ -223,11 +242,13 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
           number: number,
           current: current,
         );
-      } on Object {
-        return;
+      }
+      if (current()) setState(() => _found = (typed, found));
+    } on Object catch (error) {
+      if (current()) {
+        setState(() => _problem ??= 'Could not search repositories: $error');
       }
     }
-    if (current()) setState(() => _found = (typed, found));
   }
 
   late final RepositoryReads? _reads =
@@ -546,6 +567,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
     for (final thread in widget.threads())
       if (thread.title.toLowerCase().contains(needle))
         CommandItem(
+          id: thread.listed.key.toString(),
           group: 'Threads',
           icon: LucideIcons.messagesSquare,
           label: thread.title,
@@ -563,6 +585,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
       for (final found
           in _messages?.among(threads.keys) ?? const <MessageMatch>[])
         CommandItem(
+          id: found.listed.key.toString(),
           group: 'In messages',
           icon: LucideIcons.messagesSquare,
           label: found.listed.thread.title,
@@ -647,6 +670,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
             CommandItem(
               group: 'This Page',
               icon: LucideIcons.listOrdered,
+              id: '${h.view}:${h.line}',
               label: h.title,
               detail: 'Heading',
               run: () async => views.outline.jump(h),
@@ -657,6 +681,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
         for (final found
             in _found.$1 == typed ? _found.$2 : const <RepositoryFind>[])
           CommandItem(
+            id: '${found.source.id}:${found.row.target}',
             group: found.source.name,
             icon: found.row is PullRequestRow
                 ? LucideIcons.gitPullRequest
@@ -680,6 +705,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
           if (!(hit.found == .page && opened.contains(hit.id)))
             switch (hit.found) {
               .page => CommandItem(
+                id: hit.id,
                 group: 'Pages',
                 icon: _state.iconOf(hit.id),
                 label: titled(hit.text),
@@ -687,6 +713,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                 run: () => _openPage(hit.id),
               ),
               .table => CommandItem(
+                id: hit.id,
                 group: 'Tables',
                 icon: switch (tables[hit.id]?.icon) {
                   final icon? when icon.isNotEmpty => icon,
@@ -701,6 +728,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                 },
               ),
               .source => CommandItem(
+                id: hit.id,
                 group: 'Sources',
                 icon: sourceIcon(
                   hit.text,
@@ -719,6 +747,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                 },
               ),
               .text when hit.rowPage != null => CommandItem(
+                id: hit.id,
                 group: 'Text',
                 icon: LucideIcons.fileText,
                 label: titled(hit.rowPage!.title),
@@ -726,6 +755,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                 run: () => _openHit(hit),
               ),
               .text => CommandItem(
+                id: hit.id,
                 group: 'Text',
                 icon: LucideIcons.text,
                 label: hit.text,
@@ -736,6 +766,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                   when hit.shownId != null && hit.rowPage != null ||
                       (hit.rowPage?.written ?? false) =>
                 CommandItem(
+                  id: hit.id,
                   group: 'Rows',
                   icon: LucideIcons.fileText,
                   lead: hit.shownId,
@@ -744,6 +775,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                   run: () async => _state.openRowPage(hit.rowPage!),
                 ),
               .row => CommandItem(
+                id: hit.id,
                 group: 'Rows',
                 icon: LucideIcons.table,
                 label: hit.text,
@@ -756,6 +788,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                 },
               ),
               .comment => CommandItem(
+                id: hit.id,
                 group: 'Text',
                 icon: LucideIcons.messageCircle,
                 label:
@@ -764,6 +797,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                 run: () => _openHit(hit),
               ),
               .media => CommandItem(
+                id: hit.id,
                 group: 'Media',
                 icon: LucideIcons.image,
                 label: hit.text,
@@ -782,6 +816,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
               .where((page) => _state.areaOfPage(page) != null)
               .take(3))
         CommandItem(
+          id: page,
           group: 'Recent',
           icon: _state.rowPages[page] == null
               ? _state.iconOf(page)
@@ -858,10 +893,20 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
     final items = _items();
     final typed = _text.text;
     final loading = _searchable(typed) && _hits.$1 != typed;
+    final problem =
+        _problem ??
+        ((_messages?.failed ?? false) ? 'Could not search messages' : null);
+    final at = items.indexWhere((item) => item.identity == _chosen);
+    if (at < 0 && _chosen != null) {
+      _replaced?.cancel();
+      _replaced = Timer(_pause, () {});
+    }
+    final chosen = at < 0 ? 0 : at;
+    _chosen = items.elementAtOrNull(chosen)?.identity;
     final choices = mentionPicker(
       items,
-      _chosen,
-      (index) => setState(() => _chosen = index),
+      chosen,
+      (index) => setState(() => _chosen = items[index].identity),
       (item) => unawaited(_run(item)),
       (item) => item.group,
       field: _text,
@@ -878,7 +923,14 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
             child: Padding(
               padding: const .only(top: _top),
               child: Focus(
-                onKeyEvent: (_, event) => choices.key(event),
+                onKeyEvent: (_, event) {
+                  if ((_replaced?.isActive ?? false) &&
+                      (event.logicalKey == .enter ||
+                          event.logicalKey == .numpadEnter)) {
+                    return .handled;
+                  }
+                  return choices.key(event);
+                },
                 child: FloatingPanel(
                   key: const Key('command center'),
                   width: _width,
@@ -913,7 +965,9 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                             ),
                           ),
                         ),
-                        if (items.isEmpty && !loading)
+                        if (problem != null)
+                          WarningNotice(problem, danger: true),
+                        if (items.isEmpty && !loading && problem == null)
                           Padding(
                             padding: const .all(WsMetrics.space3),
                             child: Text(
@@ -923,23 +977,28 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                           )
                         else
                           Flexible(
-                            child: choices.menu((index, take) {
-                              final item = items[index];
-                              return MenuRow(
-                                leading: _icon(item.icon, ws.textMuted),
-                                lead: item.lead,
-                                label: item.label,
-                                detail: item.detail,
-                                trailing: item.keys == null
-                                    ? null
-                                    : Text(
-                                        item.keys!,
-                                        style: compactStyle(ws.textFaint),
-                                      ),
-                                onTap: item.disabled == null ? take : null,
-                                disabledReason: item.disabled,
-                              );
-                            }),
+                            child: choices.menu(
+                              (index, take) {
+                                final item = items[index];
+                                return MenuRow(
+                                  leading: _icon(item.icon, ws.textMuted),
+                                  lead: item.lead,
+                                  label: item.label,
+                                  detail: item.detail,
+                                  trailing: item.keys == null
+                                      ? null
+                                      : Text(
+                                          item.keys!,
+                                          style: compactStyle(ws.textFaint),
+                                        ),
+                                  onTap: item.disabled == null ? take : null,
+                                  disabledReason: item.disabled,
+                                );
+                              },
+                              resetOn: Object.hashAll(
+                                items.map((item) => item.identity),
+                              ),
+                            ),
                           ),
                       ],
                     ),

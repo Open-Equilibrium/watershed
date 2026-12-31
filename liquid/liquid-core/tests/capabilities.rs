@@ -84,6 +84,7 @@ fn set_text(code: &BlockId, text: &str) -> Mutation {
     Mutation::SetCodeText {
         code: code.clone(),
         text: text.into(),
+        based_on: None,
     }
 }
 
@@ -287,6 +288,38 @@ fn files_of_one_name_are_told_apart_in_the_order_they_were_made() {
     let failure = code_cli(&mut w, &reader, "same.py", None).unwrap_err();
     assert_eq!(failure.code, "ambiguous");
     assert!(failure.error.contains(&ids.join(", ")), "{}", failure.error);
+}
+
+#[test]
+fn an_edit_of_an_older_text_keeps_what_was_saved_since() {
+    let (mut w, _, script) = script();
+    let mut edit = |code: &BlockId, text: &str, base: &str| {
+        let edit = Mutation::SetCodeText {
+            code: code.clone(),
+            text: text.into(),
+            based_on: Some(base.into()),
+        };
+        let done = apply(&mut w, edit);
+        (done, w.code_text(code).unwrap())
+    };
+    edit(&script, FIXED, ORIGINAL).0.unwrap();
+    let typed = ORIGINAL.replace("return 0", "return 1");
+    let (done, kept) = edit(&script, &typed, ORIGINAL);
+    done.unwrap();
+    assert_eq!(kept, FIXED.replace("return 0", "return 1"));
+
+    let server = made(&mut w, new_server("github", McpConnects::Command)).unwrap();
+    let server = code_of(&server);
+    let base = "{\"x\": {\"A\": null}}";
+    let guarded = "{\"env\": {\"A\": null}}";
+    apply(&mut w, set_text(&server, guarded)).unwrap();
+    let edit = Mutation::SetCodeText {
+        code: server.clone(),
+        text: "{\"x\": {\"A\": 1}}".into(),
+        based_on: Some(base.into()),
+    };
+    assert!(matches!(apply(&mut w, edit), Err(Error::Refused(_))));
+    assert_eq!(w.code_text(&server).unwrap(), guarded);
 }
 
 #[test]

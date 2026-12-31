@@ -15,6 +15,8 @@ pub struct Outgoing {
     pub model: Option<Box<crate::ModelChoice>>,
     pub fresh: bool,
     pub compact: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send_id: Option<String>,
 }
 
 pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option<Value>), String> {

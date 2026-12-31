@@ -264,8 +264,8 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   );
   Future<String> agentInstructions(String name) =>
       _host.agentInstructions(name: name);
-  Future<void> agentSetInstructions(String name, String text) =>
-      _host.agentSetInstructions(name: name, text: text);
+  Future<void> agentSetInstructions(String name, String before, String text) =>
+      _host.agentSetInstructions(name: name, before: before, text: text);
   Future<List<BridgeAgentChange>> agentChanges(String name) =>
       _host.agentChanges(name: name);
   Future<void> agentUndo(String name, int change) =>
@@ -325,19 +325,25 @@ class HostBackend(AgentHost host) implements HostCapabilities {
 
   bool routineChanged(Object error) => taskChanged(error: '$error');
 
-  Stream<BridgeScheduledTasks> scheduledTasks() {
+  Stream<T> _reading<T>(
+    Stream<T> Function(AgentHost host, int reading) read,
+    Future<void> Function(AgentHost host, int reading) stop,
+  ) {
     try {
       final (host, reading) = (_host, ++_lastReading);
       return stopOnCancel(
-        host.scheduledTasks(reading: reading),
-        () => host.isDisposed
-            ? Future.value()
-            : host.scheduledTasksStop(reading: reading),
+        read(host, reading),
+        () => host.isDisposed ? Future.value() : stop(host, reading),
       );
     } on Object catch (error) {
       return Stream.error(error);
     }
   }
+
+  Stream<BridgeScheduledTasks> scheduledTasks() => _reading(
+    (host, reading) => host.scheduledTasks(reading: reading),
+    (host, reading) => host.scheduledTasksStop(reading: reading),
+  );
 
   Future<void> runScheduledTask(BridgeAutomation task) =>
       _host.runScheduledTask(id: task.id, createdAt: task.createdAt);
@@ -654,7 +660,10 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     required String key,
   }) => _host.addLimitSource(kind: kind, label: label, url: url, key: key);
   Future<void> removeLimitSource(String id) => _host.removeLimitSource(id: id);
-  Future<BridgeWorkflowInbox> workflowRuns() => _host.workflowRuns();
+  Stream<BridgeWorkflowInbox> workflows() => _reading(
+    (host, reading) => host.workflows(reading: reading),
+    (host, reading) => host.workflowsStop(reading: reading),
+  );
   Future<BridgeWorkflowDetail> workflowRun(String runId) =>
       _host.workflowRun(runId: runId);
   Future<void> answerWorkflow(
@@ -774,10 +783,12 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     bool fresh = false,
     bool compact = false,
     BridgeModelChoice? model,
+    String? id,
   }) => _session.send(
     text: text,
     steer: steer,
     outgoing: BridgeOutgoing(
+      sendId: id,
       model: model,
       attachments: attachments,
       reviewComments: reviewComments,

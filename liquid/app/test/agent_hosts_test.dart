@@ -16,6 +16,7 @@ import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
@@ -524,6 +525,54 @@ void main() {
     expect(hosts.value.hosts, isEmpty);
     expect(saved.last.hosts, isEmpty);
     expect(bridge.calls.last, 'forget $remote');
+  });
+
+  test(
+    'the same agent host under another address is refused by its name',
+    () async {
+      const lab = 'ws://10.0.0.7:3774';
+      final hosts = AgentHostsController(
+        settings: const AgentHostsSettings([mini]),
+        bridge: bridge,
+        save: (next) async => saved.add(next),
+        links: FakeLinks(switched)
+          ..environments.addAll({remote: 'env-1', lab: 'env-1'}),
+        workspaces: () => (all: const [hiring], current: hiring),
+      );
+
+      await expectLater(
+        hosts.pair(lab, 'AAAA-AAAA'),
+        throwsA(
+          isA<AgentHostsError>().having(
+            (error) => error.message,
+            'message',
+            contains(mini.name),
+          ),
+        ),
+      );
+      expect(saved.last.hosts.map((host) => host.address), [remote]);
+      expect(bridge.calls.last, 'forget $lab');
+    },
+  );
+
+  test('saving keeps an agent host another Liquid added', () async {
+    final folder = await Directory.systemTemp.createTemp('liquid-hosts');
+    addTearDown(() => folder.delete(recursive: true));
+    final file = SettingsFile(File('${folder.path}/agent-hosts.json'), fail);
+    const lab = SavedAgentHost(
+      name: 'Lab',
+      address: 'ws://10.0.0.7:3774',
+      client: client,
+    );
+    Future<Iterable<String>> kept() async =>
+        (await AgentHostsSettings.load(file)).hosts.map((host) => host.address);
+    const loaded = AgentHostsSettings([mini]);
+    final save = AgentHostsSettings.savedIn(file, loaded);
+    await file.save(const AgentHostsSettings([mini, lab]).toJson());
+    await save(loaded);
+    expect(await kept(), [remote, lab.address]);
+    await save(const AgentHostsSettings());
+    expect(await kept(), [lab.address]);
   });
 
   Finder inMenu(String text) =>

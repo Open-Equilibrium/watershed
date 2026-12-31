@@ -490,10 +490,7 @@ extension _AssignEditing on _AutomationEditorState {
           fields: _watched.toList(),
           hint:
               'What should the agent do with the ${together ? 'rows' : 'row'}?',
-          onFocus: (focused) {
-            focused ? _focused.add(key) : _focused.remove(key);
-            if (!focused) save();
-          },
+          onFocus: _saveOnBlur(key, save),
         ),
         Row(
           children: [

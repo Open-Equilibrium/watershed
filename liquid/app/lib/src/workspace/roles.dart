@@ -329,6 +329,31 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
         : _targets(_state);
     String title(BridgeWorkspaceAutomation automation) =>
         titled(automation.setup.name);
+    void remove() {
+      final users = [
+        for (final automation in automations)
+          if (automation.role == role.id ||
+              automation.setup.steps.any(
+                (step) => step.assign?.thread?.role == role.id,
+              ))
+            '“${title(automation)}”',
+        for (final assignment in _state.agentRoles.value)
+          if (assignment.role == role.id)
+            assignment.agent == _state.builtInAgent
+                ? 'Tide'
+                : assignment.agent == otherAgents
+                ? 'Other agents'
+                : assignment.agent,
+      ];
+      if (users.isNotEmpty) {
+        _state.report(
+          'Cannot delete “${latest.name}”. Used by ${users.join(', ')}.',
+        );
+        return;
+      }
+      _state.apply(mutation(.removeRole, role: role.id)).ignore();
+    }
+
     void setGrants(List<BridgeGrant> grants) =>
         _write(role, latest, grants: grants);
     void setSensitive(BridgeSensitive kind, bool on) => _write(
@@ -363,15 +388,7 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
             if (role.template == null)
               MoreMenu(
                 key: const Key('role actions'),
-                items: [
-                  (
-                    LucideIcons.trash,
-                    'Delete Role',
-                    () => _state
-                        .apply(mutation(.removeRole, role: role.id))
-                        .ignore(),
-                  ),
-                ],
+                items: [(LucideIcons.trash, 'Delete Role', remove)],
               ),
           ],
         ),

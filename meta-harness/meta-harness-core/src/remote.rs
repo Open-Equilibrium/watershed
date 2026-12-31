@@ -262,6 +262,7 @@ struct Inner {
     endpoint: Endpoint,
     client: String,
     link: tokio::sync::Mutex<Option<Arc<Link>>>,
+    failed: Mutex<(u64, String)>,
     threads: tokio::sync::Mutex<crate::thread_list::ThreadList>,
     heads: branch_heads::BranchHeads,
 }
@@ -304,6 +305,7 @@ impl Host {
                 endpoint,
                 client: client.to_owned(),
                 link: tokio::sync::Mutex::default(),
+                failed: Mutex::default(),
                 threads: tokio::sync::Mutex::default(),
                 heads: Default::default(),
             }),
@@ -324,6 +326,7 @@ impl Host {
                 endpoint: Endpoint::Fixed { url, token },
                 client: "test".to_owned(),
                 link: tokio::sync::Mutex::new(Some(link)),
+                failed: Mutex::default(),
                 threads: tokio::sync::Mutex::default(),
                 heads: Default::default(),
             }),
@@ -331,13 +334,32 @@ impl Host {
     }
 
     async fn link(&self) -> Result<Arc<Link>, String> {
+        let failures = || lock(&self.inner.failed).0;
+        let before = failures();
         let mut slot = self.inner.link.lock().await;
         if let Some(link) = slot.as_ref()
             && lock(&link.waiters).is_some()
         {
             return Ok(link.clone());
         }
-        let (url, token) = self.inner.endpoint.resolve(slot.is_some()).await?;
+        if failures() != before {
+            return Err(lock(&self.inner.failed).1.clone());
+        }
+        match self.dialed(slot.is_some()).await {
+            Ok(link) => {
+                *slot = Some(link.clone());
+                Ok(link)
+            }
+            Err(error) => {
+                let mut failed = lock(&self.inner.failed);
+                *failed = (failed.0 + 1, error.clone());
+                Err(error)
+            }
+        }
+    }
+
+    async fn dialed(&self, reconnecting: bool) -> Result<Arc<Link>, String> {
+        let (url, token) = self.inner.endpoint.resolve(reconnecting).await?;
         let bearer = format!("Bearer {token}");
         let request = handshake(
             &url,
@@ -349,7 +371,7 @@ impl Host {
         let socket = dial(&url, request).await?.map_err(|e| match e {
             tokio_tungstenite::tungstenite::Error::Io(io)
                 if io.kind() == std::io::ErrorKind::ConnectionRefused
-                    && slot.is_none()
+                    && !reconnecting
                     && matches!(self.inner.endpoint, Endpoint::File(_)) =>
             {
                 format!(
@@ -377,9 +399,7 @@ impl Host {
             }
             e => format!("Could not reach Meta-Harness at {url}: {e}"),
         })?;
-        let link = attend(socket);
-        *slot = Some(link.clone());
-        Ok(link)
+        Ok(attend(socket))
     }
 
     pub async fn identified(&self) -> Result<(String, Self), String> {
@@ -389,6 +409,7 @@ impl Host {
                 endpoint: Endpoint::Held,
                 client: self.inner.client.clone(),
                 link: tokio::sync::Mutex::new(Some(self.link().await?)),
+                failed: Mutex::default(),
                 threads: tokio::sync::Mutex::default(),
                 heads: Default::default(),
             }),
@@ -588,6 +609,11 @@ pub async fn pair(address: &str, code: &str, client: &str) -> Result<api::Pairin
         &[(api::PAIRING_HEADER, code), (api::CLIENT_HEADER, client)],
     )?;
     let mut socket = dial(address, request).await?.map_err(|e| match e {
+        tokio_tungstenite::tungstenite::Error::Http(response)
+            if response.status() == StatusCode::UPGRADE_REQUIRED =>
+        {
+            refused_version(&response)
+        }
         tokio_tungstenite::tungstenite::Error::Http(response) => refusal(&response),
         e => format!("Could not reach Meta-Harness at {address}: {e}"),
     })?;

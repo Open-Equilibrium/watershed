@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../rust/api/host_settings.dart';
@@ -32,7 +30,7 @@ class _HostSettingListState() extends HostPaneState<HostSettingList> {
     quiet: true,
   );
 
-  Future<void> _save(
+  Future<bool> _save(
     BridgeHostSettings current,
     BridgeHostSettingsPatch patch,
   ) async {
@@ -40,7 +38,8 @@ class _HostSettingListState() extends HostPaneState<HostSettingList> {
       patchedHostSettings(settings: current, patch: patch),
       () => queue((host) => host.updateHostSettings(patch)),
     );
-    if (saved) widget.onSaved?.call();
+    if (mounted && saved) widget.onSaved?.call();
+    return saved;
   }
 
   @override
@@ -51,7 +50,7 @@ class _HostSettingListState() extends HostPaneState<HostSettingList> {
         widget.groups.column(
           current,
           hostSettingDefaults,
-          (patch) => unawaited(_save(current, patch)),
+          (patch) => _save(current, patch),
         ),
       ],
     ),

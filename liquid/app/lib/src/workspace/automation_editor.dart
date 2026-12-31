@@ -300,7 +300,29 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     ];
   }
 
-  final _focused = <String>{};
+  final _focused = <String, VoidCallback>{};
+  final _onBlur = <String, VoidCallback>{};
+
+  ValueChanged<bool> _saveOnBlur(String key, VoidCallback save) {
+    _onBlur[key] = save;
+    return (focused) {
+      _focused.remove(key)?.call();
+      if (focused) {
+        _focused[key] = _state.finishing.add(() => _onBlur[key]!());
+      } else {
+        save();
+      }
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final remove in _focused.values) {
+      remove();
+    }
+    super.dispose();
+  }
+
   final _asked = <ConditionsState>{};
 
   void _whenAsked(Future<void> Function() act) => unawaited(() async {
@@ -320,8 +342,8 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
         automation;
     final stays = _editing
         ? automation.on_
-              ? 'Finish this edit to save it. The saved Automation still runs.'
-              : 'Finish this edit to save it. Closing discards unfinished edits.'
+              ? '$_finishEdit The saved Automation still runs.'
+              : '$_finishEdit Closing discards unfinished edits.'
         : _lostConditions
         ? 'Changing the Table removed conditions and switched this Automation '
               'off. Check the conditions before switching it on.'

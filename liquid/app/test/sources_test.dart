@@ -78,6 +78,20 @@ void main() {
     SystemOpener.run = Process.run;
   });
 
+  testWidgets('a long text file builds only the lines in view', (tester) async {
+    await kit.show(tester, const []);
+    write(
+      'long.txt',
+      [for (var at = 0; at < 9000; at++) 'number $at'].join('\n'),
+    );
+    await addFrom(tester, 'add file source');
+    await tester.tap(inSidebar('long.txt'));
+    await settle(tester);
+    expectOne(inSource(find.text('number 1')));
+    final built = inSource(find.textContaining('number '));
+    expect(built.evaluate().length, lessThan(300));
+  });
+
   testWidgets('a CSV Source added from the area’s + opens as a table, '
       'follows its file and feeds a Chart on a Page', (tester) async {
     await kit.show(tester, const [TextPart('October')]);

@@ -86,6 +86,10 @@ class _KeptDrafts() {
   final keys = <DraftKey, PastedKeys>{};
   final keyHosts = <String, String?>{};
   final live = <ComposerDrafts>{};
+  final unconfirmed = <DraftKey, ({int content, String id})>{};
+  VoidCallback? changed;
+
+  void tell() => changed?.call();
 }
 
 class ComposerDrafts({
@@ -110,6 +114,8 @@ class ComposerDrafts({
       _kept.reviews;
   Map<DraftKey, AssistantCitation> get _replies => _kept.replies;
   Set<DraftKey> get _dropped => _kept.dropped;
+  Map<DraftKey, ({int content, String id})> get unconfirmed =>
+      _kept.unconfirmed;
   DraftKey _key;
   DraftPreview? _arrived;
   late var _files = _newFiles();
@@ -138,7 +144,44 @@ class ComposerDrafts({
       .where((other) => !identical(other, this) && other._key == key)
       .firstOrNull;
 
+  set onChanged(VoidCallback changed) => _kept.changed = changed;
+
+  Map<DraftKey, ({String text, List<String> files})> get unsent => {
+    for (final key in {
+      for (final drafts in _kept.live) drafts._key,
+      ..._stored.keys,
+      ..._storedFiles.keys,
+    })
+      if (_unsentAt(key) case final unsent
+          when unsent.text.trim().isNotEmpty || unsent.files.isNotEmpty)
+        key: unsent,
+  };
+
+  ({String text, List<String> files}) _unsentAt(DraftKey key) {
+    final edit = _kept.edits[key];
+    final files = _liveAt(key)?._files ?? _storedFiles[key];
+    return (
+      text: edit == null ? _textOf(key) : _recovered(edit, key).text,
+      files: [
+        if (files != null)
+          for (final file in files.unsent) file.name,
+      ],
+    );
+  }
+
+  void restoreUnsent(DraftKey key, String text, List<String> files) {
+    if (text.isNotEmpty) merge(key, text);
+    if (files.isNotEmpty) {
+      final held =
+          _liveAt(key)?._files ?? _storedFiles.putIfAbsent(key, _newFiles);
+      held.addLost(files, key.environment);
+    }
+    _changed();
+  }
+
   void _mirror() {
+    _kept.tell();
+    if (_preview(_key) == null) unconfirmed.remove(_key);
     final value = _composer.value;
     for (final other in [..._kept.live]) {
       if (identical(other, this) ||
@@ -150,9 +193,14 @@ class ComposerDrafts({
     }
   }
 
-  void close() {
+  void release() {
+    if (!_kept.live.contains(this)) return;
     _leave();
     _kept.live.remove(this);
+  }
+
+  void close() {
+    release();
     _composer.removeListener(_mirror);
     for (final history in _histories.values) {
       history.dispose();
@@ -304,6 +352,7 @@ class ComposerDrafts({
     }
     reviews.value = const [];
     keys.clear();
+    _kept.tell();
     notifyListeners();
     return taken;
   }
@@ -348,9 +397,10 @@ class ComposerDrafts({
     upload: upload,
     discard: discard,
     resizeImages: resizeImages,
-  );
+  )..addListener(_kept.tell);
 
   void _keepFiles(DraftKey target, ComposerAttachments files) {
+    _kept.tell();
     if (files.idle || _dropped.contains(target)) {
       _storedFiles.remove(target);
     } else {
@@ -359,6 +409,7 @@ class ComposerDrafts({
   }
 
   void drop(DraftKey key) {
+    _kept.tell();
     _dropped.add(key);
     _kept.edits.remove(key);
     _kept.answers.remove(key);
@@ -372,6 +423,7 @@ class ComposerDrafts({
 
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
+    _kept.tell();
     if (_histories.remove(from) case final history?) {
       _histories.remove(to)?.dispose();
       _histories[to] = history;
@@ -464,13 +516,17 @@ class ComposerDrafts({
   void _finishEdit(DraftKey target, {bool recover = false}) {
     final edit = _kept.edits.remove(target);
     if (edit == null) return;
-    final text = _textOf(target);
-    final next = recover && text.isNotEmpty && text != edit.original
-        ? _merged(edit.aside, text)
-        : edit.aside;
+    final next = recover ? _recovered(edit, target) : edit.aside;
     final live = _liveAt(target);
     live == null ? _keep(target, next) : live._write(next);
     _changed();
+  }
+
+  TextEditingValue _recovered(_QueueEdit edit, DraftKey target) {
+    final text = _textOf(target);
+    return text.isNotEmpty && text != edit.original
+        ? _merged(edit.aside, text)
+        : edit.aside;
   }
 
   ValueChanged<List<Uint8List>?> reserveFiles(
@@ -503,7 +559,9 @@ class ComposerDrafts({
   TakenDraft takeSent() {
     final taken = (key: _key, text: _composer.text, reply: reply);
     if (taken.reply != null) replyTo(null);
+    final before = unconfirmed[_key];
     _write(.empty);
+    if (before != null) unconfirmed[_key] = before;
     return taken;
   }
 
@@ -515,6 +573,7 @@ class ComposerDrafts({
   }
 
   void _keep(DraftKey target, TextEditingValue value) {
+    _kept.tell();
     if (value.text.isEmpty || _dropped.contains(target)) {
       _stored.remove(target);
     } else {

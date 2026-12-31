@@ -100,6 +100,37 @@ class const AgentHostsSettings([
   static Future<AgentHostsSettings> load(SettingsFile file) async =>
       .fromJson(await file.load() ?? const {});
 
+  static Future<void> Function(AgentHostsSettings next) savedIn(
+    SettingsFile file,
+    AgentHostsSettings loaded,
+  ) {
+    Set<String> listed(AgentHostsSettings settings) => {
+      for (final host in settings.hosts) host.address,
+    };
+    var known = listed(loaded);
+    return (next) async {
+      final kept = await file.kept();
+      final hosts = mergedList(
+        next.hosts,
+        kept == null
+            ? null
+            : AgentHostsSettings.fromJson(kept).hosts
+                  .map((host) => host.copyWith(active: false)),
+        known,
+        (host) => host.address,
+      );
+      await file.save(
+        AgentHostsSettings(
+          hosts,
+          next.areas,
+          next.pinned,
+          next.isolationShown,
+        ).toJson(),
+      );
+      known = listed(next);
+    };
+  }
+
   String? get activeAddress =>
       hosts.where((host) => host.active).firstOrNull?.address;
 
@@ -315,12 +346,16 @@ class AgentHostsController({
       await _write((current) => current.added(host));
       registered = true;
       await links.connect(address);
+      if (_sameHostAs(address) case final listed?) {
+        throw AgentHostsError('It is the same agent host as $listed.');
+      }
     } on Object catch (error) {
       final kept =
           '${paired.host} keeps this device paired as ${paired.client}; run meta host revoke ${paired.client} there to remove it.';
       if (registered) {
         try {
           await _write((current) => current.without(address));
+          links.disconnect(address);
         } on Object catch (removing) {
           throw AgentHostsError(
             'Could not add the agent host. $kept ${messageOf(error)} It stays in the list, because ${messageOf(removing)}',
@@ -342,6 +377,17 @@ class AgentHostsController({
       await refreshFollows(address);
     } on Object catch (_) {}
     return value.hosts.firstWhere((saved) => saved.address == address);
+  }
+
+  String? _sameHostAs(String address) {
+    final environment = links.environmentOf(address);
+    if (environment == null) return null;
+    for (final other in addresses) {
+      if (other != address && links.environmentOf(other) == environment) {
+        return _nameOf(other, value);
+      }
+    }
+    return null;
   }
 
   List<String?> get addresses => [

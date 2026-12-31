@@ -243,6 +243,7 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
         );
 
   Future<void> _save() async {
+    if (_saving) return;
     final prompt = _prompt.text.trim();
     setState(() => _problem = null);
     if (prompt.isEmpty) {
@@ -329,14 +330,17 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
         children: [WebhookAddress(webhook)],
       );
     }
+    const wait = 'Wait until it is saved';
     return ActionDialog(
       title: widget.title,
+      dismissible: !_saving,
+      dismissReason: wait,
       actions: [
         PrimaryButton(
           key: const Key('routine-add'),
           label: widget.action,
           onPressed: _saving ? null : () => unawaited(_save()),
-          disabledReason: 'Wait until it is saved',
+          disabledReason: wait,
         ),
       ],
       children: [

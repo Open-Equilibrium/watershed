@@ -715,6 +715,24 @@ void main() {
     expect(kit.workspace.open.value?.page, kit.page);
   });
 
+  testWidgets('unsent text of a new conversation stays with its Block when '
+      'the window is rebuilt', (tester) async {
+    final kit = _Kit(tester);
+    await kit.show([null, null]);
+    await writeIn(tester, composerIn(tiles.first), 'Half a thought');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await showAlone(
+      tester,
+      AgentShell(state: kit.session, workspace: kit.workspace),
+    );
+    await tester.pumpAndSettle();
+    String textOf(Finder tile) =>
+        textIn(tester, composerIn(tile)).controller.text;
+    expect(textOf(tiles.first), 'Half a thought');
+    expect(textOf(tiles.last), isEmpty);
+  });
+
   testWidgets('a conversation called unlinked opens once its host is added', (
     tester,
   ) async {

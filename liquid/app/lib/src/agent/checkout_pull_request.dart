@@ -31,11 +31,16 @@ StartPlace startOf(ThreadSession thread) => thread.draft
         root: thread.root,
       );
 
-void startSession(SessionState state, StartPlace start) {
+ThreadSession startSession(
+  SessionState state,
+  StartPlace start, {
+  bool fresh = false,
+}) {
   state.revealThread?.call();
-  state.newSession(
+  return state.newSession(
     start: (address: start.address, root: start.root),
     environment: start.environment,
+    fresh: fresh,
   );
 }
 
@@ -157,8 +162,7 @@ class _CheckoutPullRequestState()
           worktree: worktree,
         );
         if (mounted) Navigator.of(context).pop();
-        startSession(state, widget.start);
-        state.draftFor(state.thread, checked);
+        state.draftFor(startSession(state, widget.start, fresh: true), checked);
       },
       failed: (error) => '$failure. $error',
       unseen: (error) => state.failed(failure, error),

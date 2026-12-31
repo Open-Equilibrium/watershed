@@ -98,6 +98,8 @@ class const DiffComments({
       draft.rangeOn(lines),
     _ => null,
   };
+
+  bool draftChangedOn(DiffLines lines) => draft?.changedOn(lines) ?? false;
 }
 
 class const StackedDiff({
@@ -429,6 +431,7 @@ class const _Row({
           text: '',
         ).rangeLabel,
         submitLabel: shared.submitLabel,
+        changed: shared.draftChangedOn(lines),
         text: shared.text,
         onCancel: shared.onCancel,
         onComment: (text) => shared.onSubmit(

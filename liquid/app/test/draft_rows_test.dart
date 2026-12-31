@@ -1,10 +1,16 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/draft_rows.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
+import 'fake_private_text.dart';
 import 'focus_kit.dart';
 
 Finder _row(String text) => inside(find.byType(DraftRows), find.text(text));
@@ -48,6 +54,41 @@ void main() {
     await bench.press(.digit3);
     expect(bench.host.calls.last, 'open one');
     expectOne(_row('Plan it all'));
+  });
+
+  testWidgets('unsent text of drafts and threads comes back after a restart, '
+      'without its files', (tester) async {
+    final pickFiles = MediaPlatform.pickFiles;
+    addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+    MediaPlatform.pickFiles = () async => [.bytes('notes.txt', Uint8List(3))];
+    final store = FakePrivateText();
+    Future<ChatBench> start() async {
+      final texts = PrivateText(() async => store);
+      final bench = await showChat(
+        tester,
+        open: null,
+        threads: [threadOf('one', title: 'Fix login')],
+        privateText: texts,
+      );
+      unawaited(texts.load());
+      await tester.pumpAndSettle();
+      return bench;
+    }
+
+    final before = await start();
+    await before.type('Plan the release');
+    await before.attachFiles();
+    await before.open('one');
+    await before.type('Then test it');
+
+    final after = await start();
+    await after.open('one');
+    expect(after.draft.text, 'Then test it');
+    await tap(tester, _row('Plan the release'));
+    expect(after.draft.text, 'Plan the release');
+    expectOne(find.text('notes.txt'));
+    expect(after.state.composerDrafts.attachments.lost, isTrue);
+    expect(after.submitButton.disabledReason, isNotNull);
   });
 
   testWidgets('a stashed prompt leaves the open draft without a row', (

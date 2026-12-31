@@ -31,7 +31,7 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
     let script = space.capabilities_add_skill_file(budget.clone(), "check.py".into(), None);
     let script = script.unwrap();
     space
-        .capabilities_set_code_text(script.clone(), "print(1)\n".into())
+        .capabilities_set_code_text(script.clone(), "print(1)\n".into(), None)
         .unwrap();
     space
         .capabilities_set_description(budget.clone(), "Checks budgets.".into())
@@ -52,7 +52,7 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
         ("{ broken", None),
     ] {
         space
-            .capabilities_set_code_text(server.clone(), text.into())
+            .capabilities_set_code_text(server.clone(), text.into(), None)
             .unwrap();
         assert_eq!(fixed().as_deref(), version);
     }

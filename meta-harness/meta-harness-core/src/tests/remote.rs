@@ -1,4 +1,6 @@
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures_util::{FutureExt, SinkExt, StreamExt};
@@ -9,7 +11,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::{Dir, put, within};
 use crate::api;
-use crate::remote::{Host, connection_lost};
+use crate::remote::{Host, OlderSide, connection_lost, older_side, pair};
 
 #[tokio::test]
 async fn refused_remote_is_a_lost_connection_not_a_local_installation_problem() {
@@ -158,6 +160,45 @@ async fn refusing_peer(reply: &'static [u8]) -> String {
         writer.write_all(reply).await.unwrap();
     });
     url
+}
+
+#[tokio::test]
+async fn a_pairing_refused_for_its_version_names_the_older_side() {
+    let url = refusing_peer(
+        b"HTTP/1.1 426 Upgrade Required\r\nmeta-harness-api: 1\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+    )
+    .await;
+    let error = pair(&url, "AAAA-AAAA", "test").await.err().unwrap();
+    assert_eq!(older_side(&error), Some(OlderSide::Host), "{error}");
+}
+
+#[tokio::test]
+async fn callers_that_waited_share_one_failed_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let dials = Arc::new(AtomicUsize::new(0));
+    let counted = dials.clone();
+    tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        drop(tokio_tungstenite::accept_async(socket).await.unwrap());
+        loop {
+            let refused = listener.accept().await.unwrap();
+            counted.fetch_add(1, Ordering::SeqCst);
+            drop(refused);
+        }
+    });
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    within("a dial that fails", async {
+        while dials.load(Ordering::SeqCst) == 0 {
+            let _ = host.status().await;
+        }
+    })
+    .await;
+    let before = dials.load(Ordering::SeqCst);
+    let (first, second) = tokio::join!(host.status(), host.status());
+    assert!(first.is_err());
+    assert_eq!(first.err(), second.err());
+    assert_eq!(dials.load(Ordering::SeqCst), before + 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

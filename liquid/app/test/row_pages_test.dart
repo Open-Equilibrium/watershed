@@ -256,7 +256,10 @@ void _onThePage() {
       } else {
         await tap(tester, inside(keyed('unsaved value'), find.text(how)));
       }
-      expect((stored(), kit.titleShown(tester)), ('Their title', 'Their title'));
+      expect(
+        (stored(), kit.titleShown(tester)),
+        ('Their title', 'Their title'),
+      );
       await tester.enterText(keyed('page-title'), 'Next');
       await key(tester, .tab);
       expect(stored(), 'Next');

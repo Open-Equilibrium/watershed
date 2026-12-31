@@ -11,6 +11,7 @@ import '../sign_in_page.dart';
 import '../theme/icons.dart';
 import '../waits.dart';
 import 'agent_ask.dart';
+import 'failures.dart';
 import 'thread_asks.dart';
 
 class SignInAsk(
@@ -130,10 +131,16 @@ class _McpSignInDialogState()
     final page = _page;
     if (waiting || address.isEmpty || page == null) return;
     _address.clear();
-    await waitFor(() async {
-      await widget.thread.finishMcpSignIn(widget.asked, page, address);
-      _signedIn();
-    });
+    final _McpSignInDialog(:state, :asked) = widget;
+    final finished = await waitFor(
+      () async {
+        await widget.thread.finishMcpSignIn(asked, page, address);
+        _signedIn();
+      },
+      unseen: (error) =>
+          state.failed('Could not sign in to ${asked.server}', error),
+    );
+    if (!finished && mounted) setState(() => _page = null);
   }
 
   void _signedIn() {

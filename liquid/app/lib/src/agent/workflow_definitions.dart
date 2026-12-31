@@ -200,6 +200,8 @@ class _WorkflowDefinitionsViewState()
     }
     final ws = context.ws;
     final muted = smallStyle(ws.textMuted);
+    final listed = {for (final file in files.files) file.name: file};
+    final names = {...listed.keys, ...widget.drafts.keys};
     return ListView(
       padding: const .all(WsMetrics.space4),
       children: [
@@ -256,7 +258,7 @@ class _WorkflowDefinitionsViewState()
           ],
         ),
         const SizedBox(height: WsMetrics.space3),
-        if (files.files.isEmpty)
+        if (names.isEmpty)
           const PageNotice(
             'No workflows yet. Make the first file here, or ask an agent to write one in that folder.',
             align: .center,
@@ -266,8 +268,13 @@ class _WorkflowDefinitionsViewState()
             decoration: roundedBox(null, border: ws.border),
             child: Column(
               children: [
-                for (final file in files.files)
-                  _FileRow(file: file, onTap: () => _open(file.name)),
+                for (final name in names)
+                  _FileRow(
+                    name: name,
+                    file: listed[name],
+                    unsaved: widget.drafts.containsKey(name),
+                    onTap: () => _open(name),
+                  ),
               ],
             ),
           ),
@@ -277,7 +284,9 @@ class _WorkflowDefinitionsViewState()
 }
 
 class const _FileRow({
-  required final BridgeWorkflowFile file,
+  required final String name,
+  required final BridgeWorkflowFile? file,
+  required final bool unsaved,
   required final VoidCallback onTap,
 }) extends StatelessWidget {
   @override
@@ -302,23 +311,25 @@ class const _FileRow({
                   crossAxisAlignment: .start,
                   children: [
                     Text(
-                      file.shownName,
+                      file?.shownName ?? name,
                       overflow: .ellipsis,
                       style: compactStyle(ws.text).mono,
                     ),
-                    Text(
-                      file.workflows.isEmpty
-                          ? 'Defines no workflows'
-                          : file.workflows
-                                .map((tag) => tag.replaceFirst(_version, ''))
-                                .join(', '),
-                      overflow: .ellipsis,
-                      style: smallStyle(ws.textMuted),
-                    ),
+                    if (file case final file?)
+                      Text(
+                        file.workflows.isEmpty
+                            ? 'Defines no workflows'
+                            : file.workflows
+                                  .map((tag) => tag.replaceFirst(_version, ''))
+                                  .join(', '),
+                        overflow: .ellipsis,
+                        style: smallStyle(ws.textMuted),
+                      ),
                   ],
                 ),
               ),
-              if (file.problems.isNotEmpty)
+              if (unsaved) Text('Unsaved', style: smallStyle(ws.textMuted)),
+              if (file?.problems.isNotEmpty ?? false)
                 Text(
                   'Does not load',
                   style: smallStyle(ws.danger, WsMetrics.fwMedium),

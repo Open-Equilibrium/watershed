@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, AttachmentKind, ContentSearch, ContextWindow, Delivery, FileAsset, FileContents,
     FileListing, FileShell, HostResources, Lineage, LineageChanges, LocalServer, ModelFavorite,
     Outgoing, Placement, ProjectScript, ProviderStatus, Reach, Repository, Resumed, ReviewComment,
-    Signals, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadPullRequest,
+    Signals, StartThread, StreamPoint, TerminalEvent, ThreadChange, ThreadEvent, ThreadPullRequest,
     ThreadReference, ThreadState, ThreadSummary, TurnStatus, UsageLimits, Workspace, default_home,
     from_visible, visible, visible_name,
 };
@@ -34,7 +34,7 @@ use crate::linked::Linked;
 use crate::mirror::Mirror;
 use crate::state::locked;
 use crate::stream::{
-    self, Missed, Opened, Subscribed, attach, attach_results, next_item, until_ended,
+    self, Items, Missed, Opened, Subscribed, attach, attach_results, follow_items, until_ended,
 };
 use crate::threads;
 use liquid_core::LIQUID_AI;
@@ -295,6 +295,7 @@ pub struct AgentHost {
     announcements: stream::Generation,
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
+    pub(crate) workflows: stream::Readings,
     pub(crate) scheduled_tasks: stream::Readings,
     pub(crate) provider_setups: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<()>>>>,
 }
@@ -317,6 +318,7 @@ impl AgentHost {
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
+            workflows: stream::Readings::default(),
             scheduled_tasks: stream::Readings::default(),
             provider_setups: Arc::default(),
         }
@@ -621,6 +623,7 @@ pub struct BridgeOutgoing {
     pub attachments: Vec<BridgeAttachment>,
     pub review_comments: Vec<BridgeReviewComment>,
     pub threads: Vec<BridgeThreadReference>,
+    pub send_id: Option<String>,
 }
 
 impl TryFrom<BridgeOutgoing> for Outgoing {
@@ -652,6 +655,7 @@ impl TryFrom<BridgeOutgoing> for Outgoing {
                     title: thread.title,
                 })
                 .collect(),
+            send_id: outgoing.send_id,
             ..Self::default()
         })
     }
@@ -962,6 +966,12 @@ pub struct AgentSession {
 impl Drop for AgentSession {
     fn drop(&mut self) {
         self.credit.close();
+    }
+}
+
+impl Items<TerminalEvent> for Stream<TerminalEvent> {
+    async fn next(&mut self) -> Result<Option<TerminalEvent>, String> {
+        self.recv().await
     }
 }
 
@@ -1543,18 +1553,12 @@ impl AgentSession {
         let thread = self.thread.clone();
         attach_results(sink, move |mut deliver| {
             RUNTIME.spawn(async move {
-                let mut events = match thread.terminal_events(&terminal, cols, rows).await {
-                    Ok(events) => events,
-                    Err(error) => {
-                        deliver(Err(error));
-                        return;
-                    }
-                };
-                while let Some(event) = next_item(&mut ended, events.recv()).await {
-                    if !deliver(event.map(BridgeTerminalEvent::from)) {
-                        return;
-                    }
-                }
+                follow_items(
+                    &mut ended,
+                    || thread.terminal_events(&terminal, cols, rows),
+                    |event| deliver(event.map(BridgeTerminalEvent::from)),
+                )
+                .await;
             });
             Ok(())
         })

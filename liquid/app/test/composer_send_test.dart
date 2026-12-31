@@ -231,6 +231,59 @@ void main() {
     expectOne(find.text('notes.txt'));
   });
 
+  testWidgets('a message goes to its own thread after another was opened, or '
+      'stays in its draft with a way back', (tester) async {
+    final chat = await showChat(tester);
+    final origin = chat.session;
+    for (final (text, access) in [
+      ('Ship it', BridgePermissions.fullAccess),
+      ('Then test it', BridgePermissions.supervised),
+    ]) {
+      await chat.open('thread-1', origin);
+      await chat.type(text);
+      final asked = origin.gates['permissions'] = Completer<void>();
+      await keyAndPump(tester, .enter);
+      final other = FakeSession(id: 'thread-2');
+      await chat.open('thread-2', other);
+      origin.mode = access;
+      await letArrive(tester, asked);
+      expect(ChatBench.actionsOf(other), isEmpty);
+    }
+    expect(ChatBench.actionsOf(origin), ['send Ship it']);
+
+    chat.host.session = origin;
+    chat.state.notice.value!.open!();
+    await tester.pumpAndSettle();
+    expect(chat.state.open.value.thread, 'thread-1');
+    expect(chat.state.composerDrafts.composer.text, 'Then test it');
+  });
+
+  testWidgets('a message is sent anew after its unconfirmed draft was cleared '
+      'or changed', (tester) async {
+    final chat = await showChat(tester);
+    final session = chat.session;
+    Future<void> lose() async {
+      session.sendError = 'The host closed before it answered.';
+      await chat.submit('Continue');
+      expect(chat.draft.text, 'Continue');
+      session.sendError = null;
+    }
+
+    await lose();
+    await chat.type('');
+    await chat.submit('Continue');
+    await lose();
+    await chat.submit('Continue, please');
+    await chat.submit('Continue');
+    await lose();
+    await chat.submit();
+
+    final ids = session.sendIds;
+    expect(ids, hasLength(7));
+    expect(ids.toSet(), hasLength(6));
+    expect(ids.last, ids[5]);
+  });
+
   testWidgets('a review comment is sent once, also when Send is clicked twice, '
       'and a refused message brings it back', (tester) async {
     final chat = await showChat(tester);

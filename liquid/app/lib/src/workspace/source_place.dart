@@ -26,6 +26,7 @@ class SourcePlace({
 }) extends ListPlace {
   this {
     state.sources(open.area).addListener(_sourcesChanged);
+    _hosts.addListener(_hostsChanged);
     _rereads = state.rereads.listen((source) {
       if (source == _id) notifyListeners();
     });
@@ -34,6 +35,9 @@ class SourcePlace({
   final RepositoryReads _reads = reads ?? SessionRepositoryReads(session);
   late final StreamSubscription<String> _rereads;
   BridgeSource? _source;
+  late final Listenable _hosts = .merge([session.hostProblems, session.recent]);
+  String? _environment;
+  var _connected = true;
   var _gone = false;
   Future<void> _writes = .value();
 
@@ -55,6 +59,7 @@ class SourcePlace({
   void dispose() {
     _gone = true;
     state.sources(open.area).removeListener(_sourcesChanged);
+    _hosts.removeListener(_hostsChanged);
     unawaited(_rereads.cancel());
     super.dispose();
   }
@@ -68,6 +73,12 @@ class SourcePlace({
     if (after != null && after != before) notifyListeners();
   }
 
+  void _hostsChanged() {
+    final before = _connected;
+    _connected = _reads.connected(_environment ?? _reads.threadsEnvironment);
+    if (_connected && !before) notifyListeners();
+  }
+
   @override
   Future<ListScope?> scope() async {
     _source = _sourceIn(await state.workspace.sources(area: open.area));
@@ -75,6 +86,8 @@ class SourcePlace({
     final repository = _source?.repository;
     if (repository == null) return null;
     final environment = readThrough ?? _reads.threadsEnvironment;
+    _environment = environment;
+    _connected = _reads.connected(environment);
     unawaited(_followRename(repository, environment));
     return RepositoryScope(_reads, repository, environment);
   }
@@ -89,9 +102,12 @@ class SourcePlace({
     try {
       await state.workspace.followRepositoryRename(
         sourceId: _id,
+        repositoryFrom: repository,
         repositoryTo: to,
       );
     } on Object catch (error) {
+      final sources = await state.workspace.sources(area: open.area);
+      if (_sourceIn(sources)?.repository != repository) return;
       state.report('Liquid did not follow GitHub’s rename: $error');
       return;
     }

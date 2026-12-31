@@ -1163,7 +1163,8 @@ async fn how_a_held_review_was_closed_is_kept_with_it() {
     );
     let by_operator = removed(&outside);
     let unrecorded = removed(&own);
-    let edited = hold(&home, AgentChangeKind::Instructions, "Before", None);
+    let now = direct.agent_instructions("news-bot").await.unwrap();
+    let edited = hold(&home, AgentChangeKind::Instructions, "Before", Some(&now));
     let store = handoff::store(&home, ".");
     let run = |sql: &str, id: i64| store.execute(sql, [id]).unwrap();
     run(

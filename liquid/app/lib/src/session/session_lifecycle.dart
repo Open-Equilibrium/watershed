@@ -1,5 +1,7 @@
 part of 'session_state.dart';
 
+typedef StartBranch = ({String? branch, String? worktree});
+
 extension SessionLifecycle on SessionState {
   ThreadSession _newDraft({
     required String? address,
@@ -7,10 +9,15 @@ extension SessionLifecycle on SessionState {
     required String? root,
     String? base,
     bool newWorktree = true,
+    ThreadKey? key,
   }) {
     final next = ThreadSession._(
       this,
-      (environment: root == null ? null : environment, thread: newThreadId()),
+      key ??
+          (
+            environment: root == null ? null : environment,
+            thread: newThreadId(),
+          ),
       null,
       null,
       draft: true,
@@ -18,7 +25,7 @@ extension SessionLifecycle on SessionState {
     next.startAddress = address;
     next.startEnvironment = environment;
     next.startRoot.value = root;
-    next.base.value = base;
+    next.base.value = next._usualBase = base;
     next.newWorktree.value = newWorktree;
     _drafts.add(next);
     return next;
@@ -73,6 +80,8 @@ extension SessionLifecycle on SessionState {
     ({String? address, String? root})? start,
     String? environment,
     ThreadSession? from,
+    StartBranch? on,
+    bool fresh = false,
   }) {
     if (main case final main?) {
       main.showThread?.call();
@@ -82,6 +91,8 @@ extension SessionLifecycle on SessionState {
         start: start,
         environment: environment,
         from: from ?? thread,
+        on: on,
+        fresh: fresh,
       );
     }
     agents.composing.value = false;
@@ -100,13 +111,16 @@ extension SessionLifecycle on SessionState {
               (start == null
                   ? source.startEnvironment
                   : environmentOf(address));
-    final unsent = _unsentDraft(
-      address,
-      home,
-      root,
-      agent: agent,
-      builtIn: builtIn,
-    );
+    final unsent = fresh
+        ? null
+        : _unsentDraft(
+            address,
+            home,
+            root,
+            agent: agent,
+            builtIn: builtIn,
+            on: on,
+          );
     if (unsent != null) {
       _adopt(unsent);
     } else {
@@ -116,9 +130,10 @@ extension SessionLifecycle on SessionState {
         address: address,
         environment: home,
         root: root,
-        base: start == null ? source.base.value : null,
-        newWorktree: source.newWorktree.value,
+        base: start == null && source._startsAsUsual ? source.base.value : null,
+        newWorktree: !source._startsAsUsual || source.newWorktree.value,
       );
+      if (on != null) _startOn(next, on);
       next.builtIn = builtIn;
       _adopt(next);
       final before = left ? previous.address : source.startHostAddress;
@@ -144,11 +159,23 @@ extension SessionLifecycle on SessionState {
   }
 
   void newThreadOnBranch(HostThread listed) {
-    newSession(start: (address: listed.address, root: listed.root))
-      ..worktree.value = listed.thread.worktree
-      ..newWorktree.value = false
-      ..base.value = listed.thread.branch;
+    newSession(
+      start: (address: listed.address, root: listed.root),
+      on: (branch: listed.thread.branch, worktree: listed.thread.worktree),
+    );
   }
+
+  void _startOn(ThreadSession draft, StartBranch at) {
+    draft.worktree.value = at.worktree;
+    draft.newWorktree.value = false;
+    draft.base.value = at.branch;
+  }
+
+  bool _matches(ThreadSession draft, StartBranch? on) => on == null
+      ? draft._startsAsUsual
+      : !draft.newWorktree.value &&
+            draft.worktree.value == on.worktree &&
+            draft.base.value == on.branch;
 
   ThreadSession? _unsentDraft(
     String? address,
@@ -156,16 +183,115 @@ extension SessionLifecycle on SessionState {
     String? root, {
     required bool agent,
     required bool builtIn,
+    StartBranch? on,
   }) {
-    for (final draft in _drafts) {
-      if (!draft.starting.value &&
-          (agent || !draft.newAgent) &&
-          draft.builtIn == builtIn &&
-          draft.hasStart(address, environment, root)) {
-        return draft;
+    final matching = [
+      for (final draft in _drafts)
+        if (!draft.starting.value &&
+            !draft.preparing.value &&
+            (agent || !draft.newAgent) &&
+            draft.builtIn == builtIn &&
+            draft.hasStart(address, environment, root) &&
+            _matches(draft, on))
+          draft,
+    ];
+    return matching
+            .where((draft) => composerDrafts.holds(draftOfThread(draft.key)))
+            .firstOrNull ??
+        matching.firstOrNull;
+  }
+
+  List<SavedDraft> _unsentEntries() {
+    final starts = {
+      for (final draft in _drafts)
+        if (!draft.newAgent) draftOfThread(draft.key): draft,
+    };
+    final blocks = {
+      for (final MapEntry(key: at, value: key) in blockDrafts.entries) key: at,
+      for (final beside in _beside)
+        if (beside.block case final at? when beside.thread.draft)
+          draftOfThread(beside.thread.key): at,
+    };
+    final unsent = composerDrafts.unsent;
+    return [
+      for (final key in {...starts.keys, ...unsent.keys})
+        if ((unsent[key], starts[key], blocks[key])
+            case (final content?, final start, final at)
+            when start != null ||
+                at != null ||
+                key.newAgent ||
+                key.environment != null)
+          {
+            'environment': key.environment,
+            'thread': key.thread,
+            'newAgent': key.newAgent,
+            'text': content.text,
+            'files': content.files,
+            if (at != null) 'block': {'page': at.page, 'id': at.block},
+            if (start != null)
+              'start': {
+                'address': start.startAddress,
+                'environment': start.startEnvironment,
+                'root': start.startRoot.value,
+                'worktree': start.worktree.value,
+                'base': start.base.value,
+                'usual': start._startsAsUsual,
+                'newWorktree': start.newWorktree.value,
+                'builtIn': start.builtIn,
+                'attempted': start.startAttempted,
+              },
+          },
+    ];
+  }
+
+  void _restoreUnsent(List<SavedDraft> saved) {
+    for (final entry in saved) {
+      var key = (
+        environment: entry['environment'] as String?,
+        thread: entry['thread'] as String?,
+        newAgent: entry['newAgent'] == true,
+      );
+      if ((key.thread, entry['start']) case (
+        final thread?,
+        final Map<String, Object?> start,
+      )) {
+        _restoreStart((environment: key.environment, thread: thread), start);
       }
+      if (entry['block'] case {
+        'page': final String page,
+        'id': final String block,
+      }) {
+        final at = (page: page, block: block);
+        final shown = _beside
+            .where((beside) => beside.block == at && beside.thread.draft)
+            .firstOrNull;
+        if (shown == null) {
+          blockDrafts[at] = key;
+        } else {
+          key = draftOfThread(shown.thread.key);
+        }
+      }
+      composerDrafts.restoreUnsent(key, entry['text'] as String? ?? '', [
+        ...?(entry['files'] as List<Object?>?)?.whereType<String>(),
+      ]);
     }
-    return null;
+  }
+
+  void _restoreStart(ThreadKey key, Map<String, Object?> start) {
+    final base = start['base'] as String?;
+    final draft = _newDraft(
+      address: start['address'] as String?,
+      environment: start['environment'] as String?,
+      root: start['root'] as String?,
+      base: base,
+      newWorktree: start['newWorktree'] == true,
+      key: key,
+    );
+    draft
+      ..worktree.value = start['worktree'] as String?
+      ..builtIn = start['builtIn'] == true
+      ..startAttempted = start['attempted'] == true;
+    if (start['usual'] != true) draft._usualBase = null;
   }
 
   bool showDraft(ThreadKey key) {
@@ -379,7 +505,6 @@ extension SessionLifecycle on SessionState {
   }
 
   void draftFor(ThreadSession draft, BridgeCheckedOut checked) {
-    draft.worktree.value = checked.worktree;
-    draft.newWorktree.value = false;
+    _startOn(draft, (branch: checked.branch, worktree: checked.worktree));
   }
 }

@@ -200,7 +200,7 @@ impl<S: Store> Workspace<S> {
         if !matches!(permission, Permission::Owner)
             && self.gate(&permission, &request.mutation)? == Gate::Propose
         {
-            if let Mutation::SetCodeText { code, text } = &request.mutation {
+            if let Mutation::SetCodeText { code, text, .. } = &request.mutation {
                 self.check_code_text(code, text)?;
             }
             return self.propose(request.actor, request.origin, permission, request.mutation);

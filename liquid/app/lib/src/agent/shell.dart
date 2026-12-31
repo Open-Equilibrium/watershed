@@ -1747,9 +1747,9 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     ]),
     builder: (context, _) {
       _followHost();
-      return Stack(
+      return _Windows(
         children: [
-          ExcludeFocus(excluding: _settings.value != null, child: child),
+          child,
           if (_settings.value case final section?)
             Positioned.fill(
               child: SettingsDialog(
@@ -1757,6 +1757,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                 child: SettingsPage(
                   shortcuts: _shortcuts,
                   section: section,
+                  finishing: widget.state?.finishing,
                   onAutomations: () {
                     _toggleSettings();
                     _showAutomations();
@@ -1890,7 +1891,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       return ValueListenableBuilder(
         valueListenable: _automations,
         builder: (context, shown, _) =>
-            Stack(children: [child, if (shown) _automationList()]),
+            _Windows(children: [child, if (shown) _automationList()]),
       );
     }
     return ListenableBuilder(
@@ -1900,7 +1901,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         workspace.history,
         ?widget.state?.agents.list,
       ]),
-      builder: (context, _) => Stack(
+      builder: (context, _) => _Windows(
         children: [
           child,
           if (workspace.history.value case final shown?)
@@ -2018,7 +2019,8 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         Expanded(
           child: Stack(
             children: [
-              Positioned.fill(
+              ListenableBuilder(
+                listenable: .merge([_filePicker, _projectSearch, _page]),
                 child: ListenableBuilder(
                   listenable: .merge([panels, thread.readingChat]),
                   builder: (context, _) {
@@ -2093,12 +2095,10 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                     );
                   },
                 ),
-              ),
-              Positioned.fill(
-                child: ListenableBuilder(
-                  listenable: .merge([_filePicker, _projectSearch, _page]),
-                  builder: (context, _) => Stack(
+                builder: (context, child) => Positioned.fill(
+                  child: _Windows(
                     children: [
+                      Positioned.fill(child: child!),
                       if (_page.value case final page?)
                         Positioned.fill(
                           child: SidePage(
@@ -2143,4 +2143,41 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       ],
     );
   }
+}
+
+class const _Windows({required final List<Widget> children})
+    extends StatefulWidget {
+  @override
+  State<_Windows> createState() => _WindowsState();
+}
+
+class _WindowsState() extends State<_Windows> {
+  final _left = <FocusNode?>[];
+
+  @override
+  void didUpdateWidget(_Windows old) {
+    super.didUpdateWidget(old);
+    final shown = widget.children.length - 1;
+    while (_left.length < shown) {
+      _left.add(primaryFocus);
+    }
+    if (_left.length == shown) return;
+    final back = _left[shown];
+    _left.length = shown;
+    final held = primaryFocus;
+    afterBuild(() {
+      if (held?.parent == null && back?.parent != null) back!.requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      for (final (index, child) in widget.children.indexed)
+        ExcludeFocus(
+          excluding: index != widget.children.length - 1,
+          child: child,
+        ),
+    ],
+  );
 }

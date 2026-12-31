@@ -6,8 +6,11 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
 
-class const AppErrorView({super.key, required final String message})
-    extends StatelessWidget {
+class const AppErrorView({
+  super.key,
+  required final String message,
+  final VoidCallback? onAgain,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -38,6 +41,8 @@ class const AppErrorView({super.key, required final String message})
             color: ws.textMuted,
           ),
         ),
+        if (onAgain case final again?)
+          SecondaryButton(label: 'Start again', onPressed: again),
       ],
     );
   }

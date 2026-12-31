@@ -17,6 +17,14 @@ import 'sets_kit.dart' show hiring, hostSetsOf;
 const _prompt = 'Plan the release.';
 final _haiku = choiceOf('claude-haiku');
 
+const _departed = BridgeHandoff(
+  state: .departed,
+  handoffId: 'handoff-1',
+  environmentId: 'studio-env',
+  label: 'Studio',
+  threadId: 'thread-9',
+);
+
 class _UnreadableEvents({super.id}) extends FakeSession {
   @override
   Stream<BridgeEvent> events(int subscription) =>
@@ -85,33 +93,19 @@ void main() {
   BridgeEvent requestResolved(int sequence, String id) =>
       event(.requestResolved, sequence, requestId: id);
 
-  test(
-    'an unanswered send is checked again before risking a second turn',
-    () async {
-      session.turnList = [turnOf(1, prompt: _prompt)];
-      await open();
-      session.sendError = 'The host closed before it answered.';
-      final lookup = session.gates['turns'] = Completer<void>();
-      final sent = state.thread.send(_prompt);
-      await pumpEventQueue();
-      expect(session.gates, isNot(contains('turns')));
-      expect(state.notice.value, isNull);
-      lookup.complete();
-      expect(await sent, isFalse);
-      expect(state.notice.value!.text, contains('could not confirm'));
-      await leave();
-      session.sendError = null;
-      session.turnList = [turnOf(2, prompt: _prompt)];
-      await open();
-      expect(await state.thread.send(_prompt), isFalse);
-      expect(state.notice.value!.text, contains('same text'));
-      expect(
-        session.calls.where((call) => call == 'send $_prompt'),
-        hasLength(1),
-      );
-      expect(await state.thread.send(_prompt), isTrue);
-    },
-  );
+  test('a message whose answer was lost keeps its ID until it is '
+      'sent', () async {
+    await open();
+    session.sendError = 'The host closed before it answered.';
+    expect(await state.thread.send(_prompt), isFalse);
+    expect(state.notice.value!.text, contains('could not confirm'));
+    session.sendError = null;
+    expect(await state.thread.send(_prompt), isTrue);
+    expect(await state.thread.send(_prompt), isTrue);
+    final [first, again, next] = session.sendIds;
+    expect(again, first);
+    expect(next, isNot(first));
+  });
 
   test('the provider catalog is asked with the tool switches of the open '
       'thread', () async {
@@ -183,6 +177,31 @@ void main() {
       expect(state.open.value.thread, id);
       expect(state.composerDrafts.composer.text, _prompt);
       expect(state.thread.model.value, _haiku);
+    });
+
+    test('on a branch stays there and only the same branch reopens '
+        'it', () async {
+      await openDraft();
+      project.threadList = [
+        threadOf('login', branch: 'fix/login', worktree: '/work/trees/login'),
+      ];
+      await state.loadThreads();
+      final listed = state.recent.value.single;
+      state.newThreadOnBranch(listed);
+      final onBranch = state.thread;
+      state.composerDrafts.replace(_prompt);
+
+      state.newSession(start: (address: null, root: listed.root));
+      expect(state.thread, isNot(same(onBranch)));
+      expect(state.thread.worktree.value, isNull);
+      expect(state.thread.newWorktree.value, isTrue);
+      expect(state.composerDrafts.composer.text, isEmpty);
+
+      state.newThreadOnBranch(listed);
+      expect(state.thread, same(onBranch));
+      expect(onBranch.worktree.value, '/work/trees/login');
+      expect(onBranch.base.value, 'fix/login');
+      expect(state.composerDrafts.composer.text, _prompt);
     });
 
     test('whose start was refused after the host listed it launches again in '
@@ -660,6 +679,18 @@ void main() {
     },
   );
 
+  test(
+    'a thread that could not open opens once its host answers again',
+    () async {
+      project.openError = StateError('the host is gone');
+      await open();
+      expect(state.thread.openFailed.value, isTrue);
+      await state.addHost(null, FakeAgentHost(session: session));
+      await pumpEventQueue();
+      expect(state.thread.session?.id, session.id);
+    },
+  );
+
   test('a handed-off thread opens on the click and fills when its host '
       'answers', () async {
     final studio = FakeAgentHost(session: FakeSession(id: 'thread-9'))
@@ -668,16 +699,14 @@ void main() {
     final bare = SessionState(null)..openHost = (_) async => studio;
     addTearDown(bare.dispose);
     await bare.addHost('ws://studio:3774', studio);
+    studio.openError = StateError('the host is busy');
+    Future<void> open() => bare.openHandoffTarget(_departed);
+    await open();
+    expect(bare.thread.openFailed.value, isTrue);
+    bare.newSession();
+    studio.openError = null;
     final listing = studio.gates['threads'] = Completer<void>();
-    final opening = bare.openHandoffTarget(
-      const BridgeHandoff(
-        state: .departed,
-        handoffId: 'handoff-1',
-        environmentId: 'studio-env',
-        label: 'Studio',
-        threadId: 'thread-9',
-      ),
-    );
+    final opening = open();
     await pumpEventQueue();
     expect(bare.open.value, (environment: 'studio-env', thread: 'thread-9'));
     listing.complete();

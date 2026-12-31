@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -163,30 +164,45 @@ int _weekdayDaysAhead(SnoozeDay day, DateTime now) {
 class const SnoozeOptionsEditor({
   super.key,
   required final List<BridgeSnoozePreset> presets,
-  required final ValueChanged<List<BridgeSnoozePreset>> onSave,
+  required final Future<bool> Function(List<BridgeSnoozePreset>) onSave,
 }) extends StatefulWidget {
   @override
   State<SnoozeOptionsEditor> createState() => _SnoozeOptionsEditorState();
 }
 
 class _SnoozeOptionsEditorState() extends State<SnoozeOptionsEditor> {
-  late List<BridgeSnoozePreset> _presets = widget.presets;
+  var _ids = 0;
+  late var _rows = _numbered(widget.presets);
+
+  List<BridgeSnoozePreset> get _presets => [for (final row in _rows) row.$2];
+
+  List<(int, BridgeSnoozePreset)> _numbered(List<BridgeSnoozePreset> presets) =>
+      [for (final preset in presets) (_ids++, preset)];
 
   @override
   void didUpdateWidget(SnoozeOptionsEditor old) {
     super.didUpdateWidget(old);
-    if (!identical(old.presets, widget.presets)) _presets = widget.presets;
+    if (!listEquals(old.presets, widget.presets) &&
+        !listEquals(_presets, widget.presets)) {
+      _rows = _numbered(widget.presets);
+    }
   }
 
-  void _save(List<BridgeSnoozePreset> presets) {
-    final sorted = sortSnoozePresets(presets, .now());
-    setState(() => _presets = sorted);
-    widget.onSave(sorted);
+  Future<bool> _save(List<(int, BridgeSnoozePreset)> rows) async {
+    final before = _rows;
+    final sorted = [
+      for (final preset in sortSnoozePresets([
+        for (final row in rows) row.$2,
+      ], .now()))
+        rows.firstWhere((row) => identical(row.$2, preset)),
+    ];
+    _rows = sorted;
+    if (mounted) setState(() {});
+    final saved = await widget.onSave(_presets);
+    if (!saved && identical(_rows, sorted)) _rows = before;
+    if (mounted) setState(() {});
+    return saved;
   }
-
-  void _replace(int index, BridgeSnoozePreset next) => _save([
-    for (final (at, preset) in _presets.indexed) at == index ? next : preset,
-  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -196,18 +212,21 @@ class _SnoozeOptionsEditorState() extends State<SnoozeOptionsEditor> {
     return Column(
       crossAxisAlignment: .start,
       children: [
-        for (final (index, preset) in _presets.indexed)
+        for (final (index, (id, preset)) in _rows.indexed)
           Padding(
+            key: ValueKey(id),
             padding: const .only(bottom: WsMetrics.space2),
             child: _SnoozeOptionRow(
-              key: ValueKey('snooze-option-$index'),
               index: index,
+              id: id,
               preset: preset,
               now: now,
-              onChanged: (next) => _replace(index, next),
+              onChanged: (next) => _save([
+                for (final row in _rows) row.$1 == id ? (id, next) : row,
+              ]),
               onRemove: () => _save([
-                for (final (at, other) in _presets.indexed)
-                  if (at != index) other,
+                for (final row in _rows)
+                  if (row.$1 != id) row,
               ]),
             ),
           ),
@@ -229,7 +248,10 @@ class _SnoozeOptionsEditorState() extends State<SnoozeOptionsEditor> {
                 key: const Key('snooze-add'),
                 label: 'Add option',
                 icon: LucideIcons.plus,
-                onPressed: () => _save([..._presets, _nextCandidate(_presets)]),
+                onPressed: () => _save([
+                  ..._rows,
+                  ..._numbered([_nextCandidate(_presets)]),
+                ]),
               ),
           ],
         ),
@@ -252,11 +274,11 @@ BridgeSnoozePreset _nextCandidate(List<BridgeSnoozePreset> presets) {
 }
 
 class const _SnoozeOptionRow({
-  super.key,
   required final int index,
+  required final int id,
   required final BridgeSnoozePreset preset,
   required final DateTime now,
-  required final ValueChanged<BridgeSnoozePreset> onChanged,
+  required final Future<bool> Function(BridgeSnoozePreset) onChanged,
   required final VoidCallback onRemove,
 }) extends StatelessWidget {
   @override
@@ -279,7 +301,7 @@ class const _SnoozeOptionRow({
           SizedBox(
             width: 72,
             child: CommitTextField(
-              key: Key('snooze-time-$index'),
+              key: Key('snooze-time-$id'),
               name: 'Snooze option ${index + 1}',
               value: preset.time,
               hint: 'HH:MM',
@@ -300,7 +322,7 @@ class const _SnoozeOptionRow({
           ),
         ),
         LiquidIconButton(
-          key: Key('snooze-remove-$index'),
+          key: Key('snooze-remove-$id'),
           icon: LucideIcons.x,
           tooltip: 'Remove snooze option ${index + 1}',
           onPressed: onRemove,
@@ -314,7 +336,7 @@ final _timePattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
 
 class const _WhenMenu({
   required final BridgeSnoozePreset preset,
-  required final ValueChanged<BridgeSnoozePreset> onChanged,
+  required final Future<bool> Function(BridgeSnoozePreset) onChanged,
 }) extends StatelessWidget {
   static final _choices = [
     (BridgeSnoozeKind.after, SnoozeDay.today, 'In'),
@@ -359,7 +381,7 @@ class const _WhenMenu({
 class const _DurationFields({
   required final String name,
   required final BridgeSnoozePreset preset,
-  required final ValueChanged<BridgeSnoozePreset> onChanged,
+  required final Future<bool> Function(BridgeSnoozePreset) onChanged,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -379,7 +401,7 @@ class const _DurationFields({
                 int.tryParse(text) == null ? 'Enter a number' : null,
             onCommit: (text) {
               final typed = int.parse(text).clamp(1, maxAmount).toInt();
-              onChanged(_after(typed * unit));
+              return onChanged(_after(typed * unit));
             },
           ),
         ),

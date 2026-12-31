@@ -312,7 +312,12 @@ void main() {
     );
     const changed = '# news-bot\n\nSummarize the feeds.\n';
     await tester.enterText(_instructions, changed);
+    chat.host.failures['agentSetInstructions'] = 'changed meanwhile';
     await tap(tester, find.text('Save'));
+    expectOne(find.textContaining('changed meanwhile'));
+    expect(tester.widget<TextField>(_instructions).controller!.text, changed);
+    await tap(tester, find.text('Save'));
+    expectNone(_instructions);
     expect(chat.host.instructionsText, changed);
 
     chat.host.instructionsError = 'unreadable';

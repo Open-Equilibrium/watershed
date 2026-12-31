@@ -10,7 +10,7 @@ use super::within;
 use crate::backlog::Receiver;
 use crate::event::{AgentEvent, ItemDetail, ItemKind, RequestId};
 use crate::thread::{Leaving, Resumed, StreamPoint, Thread, ThreadEvent};
-use crate::{ModelChoice, Permissions};
+use crate::{ModelChoice, Outgoing, Permissions};
 
 pub(super) const COMMAND: &str = "orchestration.dispatchCommand";
 
@@ -931,8 +931,12 @@ async fn a_lost_dispatch_reply_is_checked_by_message_id_after_reconnecting() {
     })
     .await;
     let thread = attach(&fake).await;
-    let plain = Default::default();
+    let named = |count| format!("{count:024}");
     for count in 1..=2 {
+        let plain = Outgoing {
+            send_id: Some(format!("msg-{}", named(count))),
+            ..Outgoing::default()
+        };
         let disconnect = async {
             fake.received(COMMAND, count).await;
             fake.drop_connection();
@@ -944,5 +948,7 @@ async fn a_lost_dispatch_reply_is_checked_by_message_id_after_reconnecting() {
             assert!(crate::remote::answer_lost(&result.unwrap_err()));
         }
     }
-    assert_eq!(fake.payloads(COMMAND).len(), 2);
+    let sent = fake.payloads(COMMAND);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["commandId"], format!("cmd-{}", named(2)));
 }

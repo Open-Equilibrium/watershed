@@ -107,19 +107,19 @@ async fn a_message_keeps_its_attachments_comments_and_threads() {
         diff: "+let a = 1;\n".repeat(4_000),
         ..comment
     };
-    thread
-        .send_with(
-            "Please fix that too",
-            false,
-            Outgoing {
-                review_comments: vec![long],
-                ..Outgoing::default()
-            },
-        )
-        .await
-        .unwrap();
+    let again = "Please fix that too";
+    let outgoing = Outgoing {
+        review_comments: vec![long],
+        send_id: Some(format!("msg-{}", "a1".repeat(12))),
+        ..Outgoing::default()
+    };
+    for _ in 1..=2 {
+        let outgoing = outgoing.clone();
+        thread.send_with(again, false, outgoing).await.unwrap();
+    }
     wait(&thread, completed(3)).await;
     let record = thread.record().await.unwrap();
+    assert_eq!(record["runs"].as_array().unwrap().len(), 3);
     let message = user_message(&record, "Please fix that too");
     assert_eq!(message["context"]["records"][0]["kind"], "review-comment");
     assert_eq!(message["context"]["records"].as_array().unwrap().len(), 1);
