@@ -347,6 +347,9 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String id,
   });
 
+  static Future<void> deleteOlder({required String dir}) =>
+      RustLib.instance.api.crateApiReplicaLiquidWorkspaceDeleteOlder(dir: dir);
+
   Future<String> deny({required String proposal});
 
   Future<String> denyAgentGrant({required String host, required String thread});
@@ -796,4 +799,13 @@ class BridgeUnopened implements FrbException {
           untouched == other.untouched;
 }
 
-enum BridgeUnopenedWhy { missing, newer, older, held, noKey, wrongKey, other }
+enum BridgeUnopenedWhy {
+  missing,
+  newer,
+  older,
+  deleting,
+  held,
+  noKey,
+  wrongKey,
+  other,
+}
