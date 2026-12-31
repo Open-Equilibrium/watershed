@@ -59,44 +59,27 @@ pub const MAX_ARMED: usize = 10_000;
 const MAX_HOST_LINKS: usize = 1_000;
 pub(crate) const MAX_KEPT_ROUTINES: usize = 1_000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum KeptKind {
-    Start,
-    Run,
-    Assigned,
-    Armed,
-    Clock,
-    Replica,
-    Chosen,
-    Link,
-    Known,
-    Value,
-    Typing,
-    Routine,
-    Refused,
-    Favorite,
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum KeptKind {
+        Start = "start",
+        Run = "run",
+        Assigned = "assigned",
+        Armed = "armed",
+        Clock = "clock",
+        Replica = "replica",
+        Chosen = "chosen",
+        Link = "link",
+        Known = "known",
+        Value = "value",
+        Typing = "typing",
+        Routine = "routine",
+        Refused = "refused",
+        Favorite = "favorite",
+    }
 }
 
 impl KeptKind {
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Start => "start",
-            Self::Run => "run",
-            Self::Assigned => "assigned",
-            Self::Armed => "armed",
-            Self::Clock => "clock",
-            Self::Replica => "replica",
-            Self::Chosen => "chosen",
-            Self::Link => "link",
-            Self::Known => "known",
-            Self::Value => "value",
-            Self::Typing => "typing",
-            Self::Routine => "routine",
-            Self::Refused => "refused",
-            Self::Favorite => "favorite",
-        }
-    }
-
     fn room(self) -> Room {
         match self {
             Self::Start | Self::Run | Self::Assigned => Room {
@@ -337,7 +320,7 @@ impl MemoryStore {
         let mut entries: Vec<String> = self
             .search
             .iter()
-            .map(|(found, id, entry)| format!("{} {id} {entry:?}", found.key()))
+            .map(|(found, id, entry)| format!("{} {id} {entry:?}", found.word()))
             .collect();
         entries.sort();
         entries

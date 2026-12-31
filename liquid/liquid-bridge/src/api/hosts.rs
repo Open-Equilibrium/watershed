@@ -72,11 +72,11 @@ pub(crate) fn tag() -> Result<String, String> {
 
 pub(crate) fn computer_name() -> String {
     let name = if cfg!(target_os = "macos") {
-        Command::new("scutil")
-            .args(["--get", "ComputerName"])
-            .output()
-            .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-            .unwrap_or_default()
+        let mut command = Command::new("scutil");
+        command.args(["--get", "ComputerName"]);
+        let limit = std::time::Duration::from_secs(10);
+        let answer = run(meta_harness_core::asked(command, "scutil", "", limit, 1024));
+        answer.map(|answer| answer.stdout).unwrap_or_default()
     } else if cfg!(windows) {
         std::env::var("COMPUTERNAME").unwrap_or_default()
     } else {

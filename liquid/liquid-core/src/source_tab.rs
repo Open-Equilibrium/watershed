@@ -16,28 +16,16 @@ const MAX_VALUE: usize = 64;
 const MAX_FILTERS: usize = 8;
 const MAX_COLUMNS: usize = 32;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SourceList {
-    PullRequests,
-    Issues,
-    Branches,
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+    pub enum SourceList {
+        PullRequests = "pulls",
+        Issues = "issues",
+        Branches = "branches",
+    }
 }
 
 impl SourceList {
-    const ALL: [Self; 3] = [Self::PullRequests, Self::Issues, Self::Branches];
-
-    pub(crate) fn key(self) -> &'static str {
-        match self {
-            Self::PullRequests => "pulls",
-            Self::Issues => "issues",
-            Self::Branches => "branches",
-        }
-    }
-
-    pub(crate) fn parse(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|list| list.key() == key)
-    }
-
     fn fields(self) -> &'static [&'static str] {
         match self {
             Self::PullRequests => &["state", "involvement", "draft", "review", "checks"],
@@ -104,7 +92,7 @@ fn defaults(list: SourceList) -> (&'static [&'static str], &'static [(&'static s
 
 pub(crate) fn seed(content: &mut AutoCommit) -> Result<(), Error> {
     let tabs = model::top(content, TABS)?;
-    for list in SourceList::ALL {
+    for &list in SourceList::ALL {
         let (hidden, named) = defaults(list);
         for (name, filters) in named {
             let filters = filters.iter().map(|&(field, value)| SourceFilter {
@@ -132,8 +120,8 @@ fn insert(
 ) -> Result<SourceTabId, Error> {
     let id = SourceTabId::new()?;
     let setup = encode(setup)?;
-    let fields = [(NAME, name), (LIST, list.key()), (SETUP, setup.as_str())];
-    let siblings = Siblings::read(content, tabs, |entry| entry.get(LIST) == Some(list.key()));
+    let fields = [(NAME, name), (LIST, list.word()), (SETUP, setup.as_str())];
+    let siblings = Siblings::read(content, tabs, |entry| entry.get(LIST) == Some(list.word()));
     model::insert_at(content, tabs, &siblings, place, id.as_str(), &fields)?;
     Ok(id)
 }
@@ -176,7 +164,7 @@ fn encode(setup: &SourceTabSetup) -> Result<String, Error> {
 }
 
 fn list_of(key: Option<&str>) -> Result<SourceList, Error> {
-    key.and_then(SourceList::parse)
+    key.and_then(SourceList::of)
         .ok_or_else(|| unreadable("a View tab without a list"))
 }
 
@@ -267,7 +255,7 @@ impl<S: Store> Workspace<S> {
         let tabs = self.repository_tabs(source)?;
         let (entry, list) = tabs.entry(tab)?;
         let siblings = Siblings::read(tabs.content, &tabs.map, |known| {
-            known.get(LIST) == Some(list.key()) && known.id != tab.as_str()
+            known.get(LIST) == Some(list.word()) && known.id != tab.as_str()
         });
         let sort = siblings.key(place.map(SourceTabId::as_str))?;
         tabs.content.put(&entry, SORT, sort)?;

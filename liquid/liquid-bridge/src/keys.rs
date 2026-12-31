@@ -1,5 +1,7 @@
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
+
+use plain_files::Link;
 
 use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy};
 
@@ -95,7 +97,7 @@ pub(crate) fn is_creating(dir: &Path) -> Result<bool, String> {
 pub(crate) fn end_creation(dir: &Path) -> Result<(), String> {
     let path = dir.join(CREATING_FILE);
     match std::fs::remove_file(&path) {
-        Ok(()) => sync_folder(dir),
+        Ok(()) => plain_files::sync_folder(dir),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
@@ -133,26 +135,19 @@ pub(crate) fn read_key_name(dir: &Path) -> Result<Option<String>, String> {
 pub(crate) fn read_name(path: &Path) -> Result<Option<String>, String> {
     let failed =
         |error: std::io::Error| format!("the replica's key name {}: {error}", path.display());
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(
-        &mut options,
-        rustix::fs::OFlags::NONBLOCK.bits() as i32,
-    );
-    let file = match options.open(path) {
+    let file = match plain_files::read(path, Link::Follow) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(failed(error)),
     };
-    if !file.metadata().map_err(failed)?.is_file() {
+    let Some(file) = file else {
         return Err(format!(
             "the replica's key name {} is no plain file",
             path.display()
         ));
-    }
-    let mut text = String::new();
-    file.take(64).read_to_string(&mut text).map_err(failed)?;
+    };
+    let bytes = plain_files::capped(file, 64).map_err(failed)?;
+    let text = String::from_utf8(bytes.unwrap_or_default()).unwrap_or_default();
     let name = text.trim();
     if name.len() != 32
         || !name
@@ -169,27 +164,11 @@ pub(crate) fn read_name(path: &Path) -> Result<Option<String>, String> {
 
 pub(crate) fn write_whole(dir: &Path, name: &str, text: &str) -> Result<(), String> {
     let path = dir.join(name);
-    let temporary = dir.join(format!("{name}.tmp"));
-    let _ = std::fs::remove_file(&temporary);
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .and_then(|mut file| {
-            file.write_all(text.as_bytes())
-                .and_then(|()| file.sync_all())
-        });
-    written
-        .and_then(|()| std::fs::rename(&temporary, &path))
-        .and_then(|()| sync_folder(dir))
+    let unfinished = dir.join(format!("{name}.tmp"));
+    let _ = std::fs::remove_file(&unfinished);
+    let fill = |_: &Path, file: &mut std::fs::File| file.write_all(text.as_bytes());
+    plain_files::replace_through(&unfinished, &path, false, fill)
         .map_err(|error| format!("{}: {error}", path.display()))
-}
-
-pub(crate) fn sync_folder(dir: &Path) -> std::io::Result<()> {
-    if cfg!(unix) {
-        std::fs::File::open(dir)?.sync_all()?;
-    }
-    Ok(())
 }
 
 pub(crate) fn random_hex() -> Result<String, String> {

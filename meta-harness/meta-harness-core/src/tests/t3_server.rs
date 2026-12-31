@@ -73,12 +73,7 @@ async fn told(path: &Path) -> Vec<i32> {
 
 #[cfg(unix)]
 fn runs(pid: i32) -> bool {
-    let listing = std::process::Command::new("ps")
-        .args(["-o", "stat=", "-p", &pid.to_string()])
-        .output()
-        .unwrap();
-    let state = String::from_utf8_lossy(&listing.stdout);
-    !state.trim().is_empty() && !state.trim().starts_with('Z')
+    !super::ended(&pid.to_string())
 }
 
 #[cfg(unix)]

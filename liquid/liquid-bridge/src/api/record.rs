@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use meta_harness_core::hides;
+
 use super::files::first_free;
 
 pub(crate) const README: &str = "Session record
@@ -73,29 +75,8 @@ fn unescape(text: &str) -> String {
     unescaped
 }
 
-fn is_format(character: char) -> bool {
-    matches!(
-        u32::from(character),
-        0xAD | 0x600..=0x605
-            | 0x61C
-            | 0x6DD
-            | 0x70F
-            | 0x890..=0x891
-            | 0x8E2
-            | 0x180E
-            | 0x200B..=0x200F
-            | 0x202A..=0x202E
-            | 0x2060..=0x206F
-            | 0xFEFF
-            | 0xFFF9..=0xFFFB
-            | 0x110BD
-            | 0x110CD
-            | 0x13430..=0x1343F
-            | 0x1BCA0..=0x1BCA3
-            | 0x1D173..=0x1D17A
-            | 0xE0001
-            | 0xE0020..=0xE007F
-    )
+fn joins(character: char) -> bool {
+    matches!(u32::from(character), 0x200C..=0x200D | 0xFE00..=0xFE0F)
 }
 
 pub(crate) fn record_name(title: &str, day: &str) -> String {
@@ -104,7 +85,7 @@ pub(crate) fn record_name(title: &str, day: &str) -> String {
         .chars()
         .filter(|c| {
             !c.is_control()
-                && !is_format(*c)
+                && (!hides(*c) || joins(*c))
                 && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
         })
         .map_while(|c| {

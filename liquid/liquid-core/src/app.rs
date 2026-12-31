@@ -232,7 +232,7 @@ impl Declaration {
 }
 
 pub(crate) fn kind_of(name: &str) -> Result<FieldKind, Error> {
-    match crate::database::kind(Some(name)) {
+    match crate::FieldKind::of(name) {
         Some(FieldKind::Id) => Err(Error::App("an App cannot declare an ID field".into())),
         Some(kind) => Ok(kind),
         None => Err(Error::App(format!("no field kind named {name}"))),

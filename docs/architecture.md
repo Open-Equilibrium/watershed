@@ -13,12 +13,17 @@ flowchart TD
   L[liquid_bridge] --> M
   LB[liquid-bridge-library] --> L
   M --> V[visible-text]
+  M --> PF[plain-files]
+  M --> SW[stored-words]
   L --> LS[liquid-storage]
   L --> LC[liquid-core]
   L --> LCH[liquid-channel]
   LC --> LCH
   LS --> LC
   LC --> V
+  LC --> PF
+  L --> PF
+  LC --> SW
   LC --> AR[liquid-app-runtime]
   LC --> HX[hexane]
   L --> AR
@@ -33,7 +38,7 @@ Liquid crates and their responsibilities: [liquid/README.md](../liquid/README.md
 
 Meta-Harness crates: `meta-harness-core` holds the service and its API, the client that `meta` and Liquid use, remote access and host links, the central configuration, the pinned T3 Code server and its client protocol, and the host, thread and Git model. `meta-harness-cli` is `meta`: the service, configuration, remote access, host links and the login service. `meta-harness-launcher` is the [service launcher](concept/V-Spec_MetaHarness.html#updates): the installed `meta` program, the versions beside it and the trial of an update. Only a new installation replaces it, so it stays small and knows no other Meta-Harness crate.
 
-Shared crate: `visible-text` holds the one rule for characters a person cannot see. It depends on nothing.
+Shared crates: `visible-text` holds the one rule for characters a person cannot see. `plain-files` opens a plain file without hanging on a pipe or following a link by accident, and replaces a file whole. `stored-words` gives an enum one table for the words it is stored under, for reading and writing. None uses another workspace crate.
 
 `hexane` is a stand-in package for Automerge's column library ([supply chain](../SECURITY.md#supply-chain)); `liquid-core` names it but never calls it.
 

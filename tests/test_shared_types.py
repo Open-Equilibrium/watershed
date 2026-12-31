@@ -128,7 +128,7 @@ def shared_fields(names: list[str], source: str) -> dict[str, set[str]]:
                 assert not open_at_end, f"{name}: a type goes on after {line!r}"
                 fields[f"{name}.{field[1]}"] = set(re.findall(r"[A-Za-z_]\w*", field[3]))
             else:
-                assert re.fullmatch(r"\s*(#\[.*|\w+,|[)}],?|)", line), f"{name}: unread line {line!r}"
+                assert re.fullmatch(r"\s*(#\[.*|\w+,?|[)}],?|)", line), f"{name}: unread line {line!r}"
     return fields
 
 

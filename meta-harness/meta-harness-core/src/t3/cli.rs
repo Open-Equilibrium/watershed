@@ -1,15 +1,17 @@
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::Value;
-use tokio::process::{Child, Command};
+use tokio::process::Command;
 
 use super::server::QUIET_ENV;
+use crate::asked::{answered, asked, start};
 use crate::hosts::Access;
 use crate::util::TIMEOUT;
 
+const FIRST_RUN: Duration = Duration::from_secs(60);
 const MIGRATION: Duration = Duration::from_secs(240);
+const OUTPUT: u64 = 16 * 1024 * 1024;
 
 fn scopes(access: Access) -> &'static [&'static str] {
     match access {
@@ -71,9 +73,7 @@ pub(crate) async fn verified(binary: &Path) -> Result<Verified, String> {
 async fn check_version(binary: &Path) -> Result<(), String> {
     let home = std::env::temp_dir().join(super::fresh_id("t3-version"));
     let probe = command(binary, &home, &["--version"]);
-    let ran = crate::config::Checker::from_env()
-        .finish(probe, "T3 --version", "", 256)
-        .await?;
+    let ran = asked(probe, "T3 could not name its version", "", FIRST_RUN, 256).await?;
     let version = super::t3_version();
     let expected = format!("t3 v{version}");
     if !ran.success || !ran.stdout.lines().eq([expected.as_str()]) {
@@ -90,46 +90,19 @@ pub(crate) async fn migrate(binary: &Verified, home: &Path) -> Result<(), String
     let args = ["auth", "session", "list", "--json"];
     let mut command = command(binary.path()?, home, &args);
     command.stdin(super::left_behind::starting(home)?);
-    let child = spawn(&mut command)?;
+    let what = "T3 could not open its database";
+    let child = start(command, what)?;
     if let Some(pid) = child.id() {
         super::left_behind::note_started(home, pid)?;
     }
-    tokio::time::timeout(MIGRATION, ended(child, "open its database"))
-        .await
-        .map_err(|_| "T3 could not open its database: it took longer than 4 minutes.".to_owned())?
-        .map(drop)
+    let answer = answered(child, what, "", MIGRATION, OUTPUT).await?;
+    Ok(answer.said().map(drop)?)
 }
 
 fn command(binary: &Path, home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(binary);
+    command.args(args).env("T3CODE_HOME", home).envs(QUIET_ENV);
     command
-        .args(args)
-        .env("T3CODE_HOME", home)
-        .envs(QUIET_ENV)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    command
-}
-
-fn spawn(command: &mut Command) -> Result<Child, String> {
-    crate::spawn(command).map_err(|e| format!("Could not run T3: {e}"))
-}
-
-async fn ended(child: Child, what: &str) -> Result<String, String> {
-    let output = child
-        .wait_with_output()
-        .await
-        .map_err(|e| format!("Could not run T3: {e}"))?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    } else {
-        Err(format!(
-            "T3 could not {what}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
-    }
 }
 
 pub(crate) const LINK_PAIRING_LABEL: &str = "meta-harness";
@@ -172,35 +145,21 @@ impl Cli {
     }
 
     async fn run(&self, what: &str, args: &[&str]) -> Result<String, String> {
-        self.run_with_input(what, args, None, &[]).await
+        self.run_with_input(what, args, "", &[]).await
     }
 
     async fn run_with_input(
         &self,
         what: &str,
         args: &[&str],
-        input: Option<&str>,
+        input: &str,
         env: &[(&str, &str)],
     ) -> Result<String, String> {
         let mut command = command(self.binary.path()?, &self.home, args);
         command.envs(env.iter().copied());
-        if input.is_some() {
-            command.stdin(Stdio::piped());
-        }
-        let mut child = spawn(&mut command)?;
-        let ran = async {
-            if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
-                use tokio::io::AsyncWriteExt;
-                stdin
-                    .write_all(text.as_bytes())
-                    .await
-                    .map_err(|e| format!("Could not give T3 its input: {e}"))?;
-            }
-            ended(child, what).await
-        };
-        tokio::time::timeout(TIMEOUT, ran)
-            .await
-            .map_err(|_| format!("T3 could not {what}: it took longer than 30 seconds."))?
+        let what = format!("T3 could not {what}");
+        let answer = asked(command, &what, input, TIMEOUT, OUTPUT).await?;
+        Ok(answer.said()?)
     }
 
     async fn list<T: serde::de::DeserializeOwned>(
@@ -277,7 +236,7 @@ impl Cli {
         self.run_with_input(
             "link the environment",
             &["environment", "link", "--from", "-", "--access", access],
-            Some(&format!("{url} {code}\n")),
+            &format!("{url} {code}\n"),
             &[("T3CODE_ENVIRONMENT_LABEL", label)],
         )
         .await

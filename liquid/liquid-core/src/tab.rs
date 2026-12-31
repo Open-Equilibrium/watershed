@@ -31,29 +31,13 @@ const SUB_FOLDED: &str = "sub-folded/";
 const EMPTY_GROUPS: &str = "empty-groups/";
 const MAX_LIMIT: u32 = 100_000;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Layout {
-    #[default]
-    Table,
-    Board,
-    Calendar,
-}
-
-impl Layout {
-    pub(crate) fn key(self) -> &'static str {
-        match self {
-            Self::Table => "table",
-            Self::Board => "board",
-            Self::Calendar => "calendar",
-        }
-    }
-
-    fn of(key: Option<&str>) -> Self {
-        match key {
-            Some("board") => Self::Board,
-            Some("calendar") => Self::Calendar,
-            _ => Self::Table,
-        }
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+    pub enum Layout {
+        #[default]
+        Table = "table",
+        Board = "board",
+        Calendar = "calendar",
     }
 }
 
@@ -343,7 +327,7 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                 id: TabId::stored(&entry.id),
                 setup: TabSetup {
                     name: entry.get(NAME).unwrap_or_default().to_string(),
-                    layout: Layout::of(entry.get(LAYOUT)),
+                    layout: entry.get(LAYOUT).and_then(Layout::of).unwrap_or_default(),
                     group: entry.get(GROUP).map(FieldId::stored),
                     group_unit: stored(entry.get(GROUP_UNIT)).unwrap_or_default(),
                     cards: stored(entry.get(CARDS)),
@@ -701,7 +685,7 @@ fn entries(setup: &TabSetup, other: &TabSetup) -> Result<BTreeMap<String, String
     let unit = (setup.group_unit != GroupUnit::default()).then_some(&setup.group_unit);
     let single = [
         (NAME, Some(setup.name.clone())),
-        (LAYOUT, Some(setup.layout.key().to_string())),
+        (LAYOUT, Some(setup.layout.word().to_string())),
         (GROUP, setup.group.as_ref().map(id)),
         (GROUP_UNIT, unit.map(encode).transpose()?),
         (DATE, setup.date.as_ref().map(id)),

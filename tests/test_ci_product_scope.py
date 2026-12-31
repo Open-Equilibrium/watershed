@@ -28,7 +28,7 @@ CASES = (
     ({"tooling", "rust", "macos_app", "meta_harness"}, "liquid/liquid-cli/src/main.rs"),
     ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs meta-harness/meta-harness-launcher/src/main.rs"),
     ({"tooling", "rust"}, "tests/fixtures/small.sqlite"),
-    (LIQUID | {"meta_harness"}, "liquid/liquid-cli/skills/liquid-apps/SKILL.md meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs "
+    (LIQUID | {"meta_harness"}, "liquid/liquid-cli/skills/liquid-apps/SKILL.md meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs shared/plain-files/src/lib.rs shared/stored-words/src/lib.rs "
                                "liquid/liquid-channel/src/lib.rs liquid/liquid-app-runtime/src/sdk/view.js"),
     (EVERY, "meta-harness/t3.lock Cargo.lock rust-toolchain.toml package.json .github/workflows/ci.yml "
             "scripts/run-python.mjs scripts/ci-product-scope.mjs scripts/gate.mjs scripts/new.py scripts/check-new.mjs "

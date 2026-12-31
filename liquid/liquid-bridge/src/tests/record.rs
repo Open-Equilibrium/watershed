@@ -185,12 +185,12 @@ fn a_record_is_named_by_its_title_without_hidden_characters_or_by_its_day() {
     for (title, expected) in [
         (" . ", "Untitled session – record 2026-11-15"),
         (
-            "Trip\u{200B}\u{202E}Plan\u{FEFF}\u{E0001}",
+            "Trip\u{200B}\u{202E}\u{2028}Plan\u{FEFF}\u{E0001}",
             "TripPlan – record 2026-11-15",
         ),
         (
-            "Trip\u{FE0F}\u{0301}",
-            "Trip\u{FE0F}\u{0301} – record 2026-11-15",
+            "Trip\u{FE0F}\u{0301}👩\u{200D}💻",
+            "Trip\u{FE0F}\u{0301}👩\u{200D}💻 – record 2026-11-15",
         ),
     ] {
         assert_eq!(name(title), expected);

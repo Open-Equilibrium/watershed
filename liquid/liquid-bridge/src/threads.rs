@@ -1,5 +1,4 @@
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -68,16 +67,8 @@ fn rewrite(folder: &Path, change: impl FnOnce(&mut Vec<(String, String)>)) -> Re
     let mut known = stored(folder)?;
     change(&mut known);
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-    let temp = folder.join(format!("{FILE}.{}.tmp", std::process::id()));
     let bytes = serde_json::to_vec(&known).map_err(|error| error.to_string())?;
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&temp)
-        .and_then(|mut file| file.write_all(&bytes).and_then(|()| file.sync_all()))
-        .and_then(|()| std::fs::rename(&temp, folder.join(FILE)))
+    plain_files::replace(&folder.join(FILE), true, |_, file| file.write_all(&bytes))
         .map_err(|error| error.to_string())
 }
 

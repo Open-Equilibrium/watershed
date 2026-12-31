@@ -75,7 +75,7 @@ pub async fn host(host: &remote::Host, args: &[&str]) -> Result<(), String> {
                 host.host_add(address, &code, access).await
             })
             .await?;
-            println!("Linked {name} at {} access.", access.as_str());
+            println!("Linked {name} at {} access.", access.word());
             Ok(())
         }
         ["list"] => print(&host.hosts().await?),
@@ -99,7 +99,7 @@ fn add_access(args: &[&str]) -> Result<Option<Access>, String> {
     match args {
         [] => Ok(None),
         ["--access"] => access("meta host add", args),
-        ["--access", level] => Access::parse(level)
+        ["--access", level] => Access::of(level)
             .map(Some)
             .ok_or_else(|| format!("That is not an access level: {ACCESS_LEVELS}.")),
         _ => Err(CODE_ARGUMENT.to_owned()),
@@ -124,7 +124,7 @@ pub(crate) fn port(args: &[&str]) -> Result<u16, String> {
 pub(crate) fn access(command: &str, args: &[&str]) -> Result<Option<Access>, String> {
     match args {
         [] => Ok(None),
-        ["--access", text] => Access::parse(text)
+        ["--access", text] => Access::of(text)
             .map(Some)
             .ok_or_else(|| format!("{text:?} is not an access level: {ACCESS_LEVELS}.")),
         _ => Err(format!("{command} takes --access LEVEL")),

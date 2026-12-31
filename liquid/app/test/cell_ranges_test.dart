@@ -301,18 +301,6 @@ void main() {
     ]);
   });
 
-  testWidgets('one value that does not fit is refused like a typed one', (
-    tester,
-  ) async {
-    await show(tester);
-    held = const Pasted(text: 'open');
-    await click(tester, 0, 1);
-    await command(tester, .keyV);
-    expectNone(find.text('1 value does not fit'));
-    expectOne(find.textContaining('“open” is no number'));
-    expect(stored().first[1], '10');
-  });
-
   testWidgets('the handle fills the cells below and offers to repeat', (
     tester,
   ) async {

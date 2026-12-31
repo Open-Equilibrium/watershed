@@ -43,7 +43,7 @@ const LINKED_HOST_COLUMNS: &str = "name, address, token, access, environment, cl
 
 fn linked_host(row: &rusqlite::Row) -> rusqlite::Result<Result<LinkedHost, String>> {
     let access: String = row.get(3)?;
-    let Some(access) = Access::parse(&access) else {
+    let Some(access) = Access::of(&access) else {
         return Ok(Err(
             "The Meta-Harness store holds an unknown access level.".to_owned()
         ));
@@ -82,7 +82,7 @@ fn insert_linked_host(db: &Connection, host: &LinkedHost) -> Result<(), String> 
             host.name,
             host.address,
             host.token,
-            host.access.as_str(),
+            host.access.word(),
             host.environment,
             host.client
         ],
@@ -140,7 +140,7 @@ impl Links {
                 return Err(format!(
                     "{name} invited this host at {}; ask for that or less. The pairing it made \
                      stays until \"meta host revoke {client}\" runs on {name}.",
-                    paired.access.as_str()
+                    paired.access.word()
                 ));
             }
             Some(asked) => asked,
@@ -300,7 +300,7 @@ impl Links {
         .map_err(|_| format!("{} did not answer in time.", host.name))??;
         check_link(&host.address, &other.url)?;
         self.t3
-            .link(&other.url, &other.code, host.access.as_str(), &other.label)
+            .link(&other.url, &other.code, host.access.word(), &other.label)
             .await?;
         host.environment = other.environment;
         Ok(())

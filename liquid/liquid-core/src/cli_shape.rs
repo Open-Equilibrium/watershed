@@ -40,9 +40,7 @@ impl Shown {
 }
 
 fn layout_named(name: &str) -> Result<Layout, Failure> {
-    let known = [Layout::Table, Layout::Board, Layout::Calendar];
-    let found = known.into_iter().find(|layout| layout.key() == name);
-    found.ok_or_else(|| usage("--layout takes table, board or calendar."))
+    Layout::of(name).ok_or_else(|| usage("--layout takes table, board or calendar."))
 }
 
 impl<S: Store> Workspace<S> {

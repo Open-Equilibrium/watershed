@@ -241,14 +241,7 @@ async fn a_failed_check_says_so_asks_nobody_else_and_keeps_the_version_found_bef
     host.registry.checker.timeout = Duration::from_secs(1);
     host.look().await;
     let pid = read(&pid).trim().to_owned();
-    super::until(format!("the end of process {pid}"), || {
-        let shown = std::process::Command::new("ps")
-            .args(["-o", "stat=", "-p", &pid])
-            .output();
-        let state = String::from_utf8(shown.unwrap().stdout).unwrap();
-        state.trim().is_empty() || state.starts_with('Z')
-    })
-    .await;
+    super::until(format!("the end of process {pid}"), || super::ended(&pid)).await;
 }
 
 #[tokio::test]

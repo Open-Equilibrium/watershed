@@ -1,8 +1,9 @@
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use plain_files::Link;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -359,39 +360,23 @@ fn root_of(folder: &Path) -> Result<PathBuf, String> {
 }
 
 pub(crate) fn read_within(root: &Path, path: &Path, carried: u64) -> Result<Vec<u8>, String> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(
-        &mut options,
-        (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
-    );
-    #[cfg(windows)]
-    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
-    let file = options
-        .open(path)
-        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
-    if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
+    let failed = |e: std::io::Error| format!("Could not read {}: {e}", path.display());
+    let Some(file) = plain_files::read(path, Link::Refuse).map_err(failed)? else {
         return Err(format!(
             "{} is no plain file, so a move cannot carry it.",
             path.display()
         ));
-    }
-    let opened =
-        opened_path(&file).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
-    if !opened.starts_with(root) {
+    };
+    if !opened_path(&file).map_err(failed)?.starts_with(root) {
         return Err(format!(
             "{} lies outside the agent's memory folder, so a move cannot carry it.",
             path.display()
         ));
     }
-    let mut bytes = Vec::new();
-    file.take(MAX_MEMORY_BYTES.saturating_sub(carried) + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
-    match too_large(carried + bytes.len() as u64) {
-        Some(reason) => Err(reason),
-        None => Ok(bytes),
+    let left = MAX_MEMORY_BYTES.saturating_sub(carried);
+    match plain_files::capped(file, left).map_err(failed)? {
+        Some(bytes) => Ok(bytes),
+        None => Err(too_large(MAX_MEMORY_BYTES + 1).unwrap_or_default()),
     }
 }
 
@@ -576,7 +561,7 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
         crate::platform::owner_only(&target, false)?;
     }
     for folder in &folders {
-        crate::platform::sync_dir(folder)
+        plain_files::sync_folder(folder)
             .map_err(|e| format!("Could not write {}: {e}", folder.display()))?;
     }
     Ok(())
@@ -605,7 +590,7 @@ fn swap(
         }
         return Err(error);
     }
-    if let Err(error) = crate::platform::sync_folder(folder) {
+    if let Err(error) = plain_files::sync_entry(folder) {
         if moved
             && std::fs::rename(folder, staging).is_ok()
             && std::fs::rename(&previous, folder).is_err()

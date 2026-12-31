@@ -4,32 +4,18 @@ use crate::{BlockId, PageId};
 
 pub const INDEX_VERSION: u32 = 10;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Found {
-    Page,
-    Table,
-    Text,
-    Source,
-    Row,
-    Media,
-    View,
-    Comment,
-    Link,
-}
-
-impl Found {
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Page => "page",
-            Self::Table => "table",
-            Self::Text => "text",
-            Self::Source => "source",
-            Self::Row => "row",
-            Self::Media => "media",
-            Self::View => "view",
-            Self::Comment => "comment",
-            Self::Link => "link",
-        }
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    pub enum Found {
+        Page = "page",
+        Table = "table",
+        Text = "text",
+        Source = "source",
+        Row = "row",
+        Media = "media",
+        View = "view",
+        Comment = "comment",
+        Link = "link",
     }
 }
 

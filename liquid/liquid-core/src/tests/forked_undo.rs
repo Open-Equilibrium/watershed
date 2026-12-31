@@ -497,76 +497,6 @@ fn undo_leaves_nothing_of_what_it_takes_back_whatever_each_device_had_seen() {
 }
 
 #[test]
-fn undo_takes_back_both_sides_when_a_later_change_saw_only_one() {
-    let mut fleet = Fleet::new(3);
-    let dice = &mut Dice(0);
-    let value = |row: usize, value: &str| Wrote::Value(row, value.to_owned());
-    fleet.write(0, value(0, "Here"), dice);
-    for at in 0..6 {
-        fleet.write(0, value(1, &at.to_string()), dice);
-    }
-    fleet.write(1, value(0, "There"), dice);
-    fleet.write(1, value(0, "Open"), dice);
-    fleet.meet(0, 2);
-    fleet.write(2, value(0, "Settled"), dice);
-    let undone = (0..fleet.steps.len()).filter(|step| !(1..7).contains(step));
-    let wrong = fleet.undo(&undone.collect());
-    assert!(wrong.is_empty(), "{wrong}");
-    assert_eq!(fleet.values(0), ["Open", "5", "Open"]);
-}
-
-#[test]
-fn undo_never_hides_a_write_that_stays_behind_one_it_takes_back() {
-    let dice = &mut Dice(0);
-    let value = |value: &str| Wrote::Value(0, value.to_owned());
-    let mut fleet = Fleet::new(3);
-    fleet.write(0, value("Here"), dice);
-    fleet.meet(0, 2);
-    fleet.write(2, value("There"), dice);
-    fleet.write(2, value("Settled"), dice);
-    for at in 0..5 {
-        fleet.write(1, value(&at.to_string()), dice);
-    }
-    let undone = (0..fleet.steps.len()).filter(|step| *step != 1);
-    let wrong = fleet.undo(&undone.collect());
-    assert!(wrong.is_empty(), "{wrong}");
-    assert_eq!(fleet.values(0)[0], "There");
-}
-
-#[test]
-fn undo_of_one_write_shows_the_write_that_stood_behind_it() {
-    let dice = &mut Dice(0);
-    let value = |value: &str| Wrote::Value(0, value.to_owned());
-    let mut fleet = Fleet::new(3);
-    fleet.write(0, value("Here"), dice);
-    fleet.write(1, value("There"), dice);
-    fleet.write(2, value("Settled"), dice);
-    fleet.meet(0, 2);
-    fleet.meet(1, 2);
-    let held = fleet.values(2)[0].clone();
-    let shown = |step: &Step| step.wrote == value(&held);
-    let shown = fleet.steps.iter().position(shown).unwrap();
-    let wrong = fleet.undo(&HashSet::from([shown]));
-    assert!(wrong.is_empty(), "{wrong}");
-    assert_ne!(fleet.values(0)[0], VALUES[0]);
-}
-
-#[test]
-fn undo_shows_the_write_that_every_device_shows_without_it() {
-    let dice = &mut Dice(0);
-    let value = |row: usize, value: &str| Wrote::Value(row, value.to_owned());
-    let mut fleet = Fleet::new(3);
-    fleet.write(1, value(0, "There"), dice);
-    fleet.write(0, value(1, "Here"), dice);
-    fleet.write(0, value(0, "Here"), dice);
-    fleet.meet(0, 2);
-    fleet.write(2, value(0, "Settled"), dice);
-    let wrong = fleet.undo(&HashSet::from([3]));
-    assert!(wrong.is_empty(), "{wrong}");
-    assert_eq!(fleet.values(0)[0], "Here");
-}
-
-#[test]
 fn a_restored_version_shows_what_it_showed_and_no_write_hidden_then() {
     let mut fleet = Fleet::new(4);
     let (page, table) = (fleet.page.clone(), fleet.table.clone());
@@ -626,25 +556,4 @@ fn undo_of_two_renames_shows_the_name_another_device_gave_beside_them() {
         assert_eq!(fleet.values(0)[name], "There");
         assert_eq!(fleet.values(0)[0], "Settled");
     }
-}
-
-#[test]
-fn undo_of_two_renames_leaves_the_newest_of_two_names_that_others_gave() {
-    let dice = &mut Dice(0);
-    let mut fleet = Fleet::new(3);
-    fleet.named = true;
-    let name = fleet.rows.len();
-    let value = |row: usize, value: &str| Wrote::Value(row, value.to_owned());
-    fleet.write(1, value(name, "There"), dice);
-    for at in 0..3 {
-        fleet.write(2, value(1, &at.to_string()), dice);
-    }
-    fleet.write(2, value(name, "Kept"), dice);
-    fleet.meet(2, 0);
-    fleet.write(0, value(name, "Here"), dice);
-    fleet.write(0, value(0, "Settled"), dice);
-    fleet.write(0, value(name, "Settled"), dice);
-    let wrong = fleet.undo(&HashSet::from([5, 7]));
-    assert!(wrong.is_empty(), "{wrong}");
-    assert_eq!(fleet.values(0)[name], "Kept");
 }

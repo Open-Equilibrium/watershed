@@ -299,6 +299,9 @@ fn told(leaves: Result<bool, Error>) -> Result<Option<bool>, Error> {
     }
 }
 
+const UNREADABLE: &str = "Liquid cannot read the start it kept for this row, so an agent may \
+    already work on it. Look for its thread first. To start again, use a new row.";
+
 fn sent_elsewhere() -> Error {
     Error::Refused("the start is on its way over another pairing".into())
 }
@@ -509,6 +512,9 @@ impl<S: Store> Workspace<S> {
         let known = self.kept_starts()?;
         let of_row = |kept: &ForRow| kept.table == *table && kept.row == *row;
         let earlier = known.iter().find(|kept| kept.row().is_some_and(of_row));
+        if earlier.is_none() && (self.store.kept(KeptKind::Start, &place(table, row))?).is_some() {
+            return Err(Error::Refused(UNREADABLE.into()));
+        }
         let foreign = self.foreign(Some(automation), (table, row), course.from)?;
         let (sent, id, before) = match earlier.cloned() {
             Some(kept) if !matches!(kept.state, StartState::Refused(_)) => {

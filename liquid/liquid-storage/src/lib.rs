@@ -282,7 +282,7 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
     let remove = |document: &Document| execute(db, delete, [document.key()]);
     let count = |kind: KeptKind| {
         let sql = "SELECT COUNT(*) FROM kept WHERE kind = ?1";
-        let count: i64 = scalar(db, sql, [kind.key()]).map_err(failed)?;
+        let count: i64 = scalar(db, sql, [kind.word()]).map_err(failed)?;
         usize::try_from(count).map_err(failed)
     };
     check_kept(writes, count, |kind, id| Ok(kept(db, kind, id)?.is_some()))?;
@@ -345,17 +345,17 @@ fn held(db: &Connection, document: &Document, chunks: &[Vec<u8>]) -> Result<Opti
 
 fn kept(db: &Connection, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
     let sql = "SELECT value FROM kept WHERE kind = ?1 AND id = ?2";
-    lookup(db, sql, [kind.key(), id])
+    lookup(db, sql, [kind.word(), id])
 }
 
 fn keep(db: &Connection, kind: KeptKind, id: &str, value: Option<&str>) -> Result<(), Error> {
     let Some(value) = value else {
         let sql = "DELETE FROM kept WHERE kind = ?1 AND id = ?2";
-        return execute(db, sql, [kind.key(), id]).map(drop);
+        return execute(db, sql, [kind.word(), id]).map(drop);
     };
     let sql = "INSERT INTO kept (kind, id, value) VALUES (?1, ?2, ?3)
                ON CONFLICT (kind, id) DO UPDATE SET value = excluded.value";
-    execute(db, sql, [kind.key(), id, value]).map(drop)
+    execute(db, sql, [kind.word(), id, value]).map(drop)
 }
 
 fn remember(db: &Connection, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
@@ -837,7 +837,7 @@ impl Store for Sqlite {
     fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error> {
         let sql = "SELECT id, value FROM kept
                    WHERE kind = ?1 AND id >= ?2 AND id < ?2 || char(0x10FFFF) ORDER BY rowid";
-        collect(&self.connection, sql, [kind.key(), prefix], |row| {
+        collect(&self.connection, sql, [kind.word(), prefix], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })
     }
@@ -845,7 +845,7 @@ impl Store for Sqlite {
     fn keeps_under(&mut self, kind: KeptKind, prefix: &str) -> Result<bool, Error> {
         let sql = "SELECT EXISTS (SELECT 1 FROM kept
                    WHERE kind = ?1 AND id >= ?2 AND id < ?2 || char(0x10FFFF))";
-        scalar(&self.connection, sql, [kind.key(), prefix]).map_err(failed)
+        scalar(&self.connection, sql, [kind.word(), prefix]).map_err(failed)
     }
 
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
@@ -907,7 +907,7 @@ impl Store for Sqlite {
     fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
         let sql = "SELECT search_rows.id, search.page FROM search_rows
                    JOIN search ON search.rowid = search_rows.row WHERE search_rows.found = ?1";
-        collect(&self.connection, sql, [found.key()], |row| {
+        collect(&self.connection, sql, [found.word()], |row| {
             let page: Option<String> = row.get(1)?;
             Ok((row.get(0)?, page.as_deref().and_then(PageId::parse)))
         })

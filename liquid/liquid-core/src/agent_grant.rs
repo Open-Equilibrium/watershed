@@ -26,35 +26,14 @@ pub const MAX_AGENT_GRANTS: usize = 1_000;
 
 const LINKED_GRANT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GrantState {
-    Requested,
-    Allowed,
-    Denied,
-    Revoked,
-    Unlinked,
-}
-
-impl GrantState {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Requested => "requested",
-            Self::Allowed => "allowed",
-            Self::Denied => "denied",
-            Self::Revoked => "revoked",
-            Self::Unlinked => "unlinked",
-        }
-    }
-
-    fn of(text: &str) -> Option<Self> {
-        Some(match text {
-            "requested" => Self::Requested,
-            "allowed" => Self::Allowed,
-            "denied" => Self::Denied,
-            "revoked" => Self::Revoked,
-            "unlinked" => Self::Unlinked,
-            _ => return None,
-        })
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum GrantState {
+        Requested = "requested",
+        Allowed = "allowed",
+        Denied = "denied",
+        Revoked = "revoked",
+        Unlinked = "unlinked",
     }
 }
 
@@ -263,7 +242,7 @@ impl<S: Store> Workspace<S> {
                 (EXPIRES, ""),
                 (LINK, ""),
                 (HOST_NAME, ""),
-                (STATE, GrantState::Requested.name()),
+                (STATE, GrantState::Requested.word()),
             ],
         )
     }
@@ -304,7 +283,7 @@ impl<S: Store> Workspace<S> {
                 (ALLOWED, allowed.as_str()),
                 (LINK, link),
                 (HOST_NAME, name),
-                (STATE, GrantState::Allowed.name()),
+                (STATE, GrantState::Allowed.word()),
             ],
         )
     }
@@ -315,6 +294,6 @@ impl<S: Store> Workspace<S> {
         thread: &str,
         state: GrantState,
     ) -> Result<Written, Error> {
-        self.write_agent_grant(host, thread, false, &[(STATE, state.name())])
+        self.write_agent_grant(host, thread, false, &[(STATE, state.word())])
     }
 }

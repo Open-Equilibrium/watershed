@@ -1,14 +1,9 @@
-use std::time::Duration;
-
 use serde_json::json;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 use super::Host;
 use crate::attachments::{Attachment, AttachmentKind, check_upload};
 use crate::t3::answer::text;
 
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const UPLOAD_ROUTE: &str = "/api/attachments/upload/";
 
 impl Host {
@@ -31,7 +26,11 @@ impl Host {
         if id.is_empty() {
             return Err("T3 did not give the attachment an id.".to_owned());
         }
-        post_upload(&self.origin, &text(&minted["relativeUrl"]), bytes).await?;
+        let address = text(&minted["relativeUrl"]);
+        self.client
+            .http
+            .upload(upload_route(&address)?, bytes)
+            .await?;
         Ok(Attachment {
             kind,
             id,
@@ -42,38 +41,11 @@ impl Host {
     }
 }
 
-async fn post_upload(origin: &str, relative: &str, bytes: &[u8]) -> Result<(), String> {
-    let address = origin
-        .strip_prefix("http://")
-        .ok_or_else(|| "T3 does not listen on loopback http.".to_owned())?;
-    let token = relative.strip_prefix(UPLOAD_ROUTE).unwrap_or_default();
-    if token.is_empty()
-        || !token
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-    {
+fn upload_route(relative: &str) -> Result<&str, String> {
+    let pass = relative.strip_prefix(UPLOAD_ROUTE).unwrap_or_default();
+    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.');
+    if pass.is_empty() || !pass.bytes().all(plain) {
         return Err("T3 gave an upload address Meta-Harness does not use.".to_owned());
     }
-    let exchange = async {
-        let mut stream = TcpStream::connect(address).await?;
-        stream.set_nodelay(true)?;
-        let head = format!(
-            "POST {relative} HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            bytes.len()
-        );
-        stream.write_all(head.as_bytes()).await?;
-        stream.write_all(bytes).await?;
-        let mut reply = Vec::new();
-        stream.read_to_end(&mut reply).await?;
-        std::io::Result::Ok(reply)
-    };
-    let reply = tokio::time::timeout(UPLOAD_TIMEOUT, exchange)
-        .await
-        .map_err(|_| "The attachment upload to T3 timed out.".to_owned())?
-        .map_err(|e| format!("The attachment upload to T3 failed: {e}"))?;
-    if reply.starts_with(b"HTTP/1.1 204") {
-        Ok(())
-    } else {
-        Err("T3 refused the attachment upload.".to_owned())
-    }
+    Ok(relative)
 }

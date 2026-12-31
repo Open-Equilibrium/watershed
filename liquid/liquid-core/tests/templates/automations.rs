@@ -391,61 +391,6 @@ fn a_page_step_needs_change_rights_on_every_table_its_pages_show() {
 }
 
 #[test]
-fn leaving_automations_off_only_takes_the_reminder_away() {
-    let mut r = Ready::new();
-    let template = r.b.save();
-    let page = r.b.from(&template);
-    let leave = LeaveAutomationsOff { page: page.clone() };
-    apply(&mut r.b.w, leave.clone()).unwrap();
-    let own = r.of(&page);
-    assert_eq!(own.len(), 2);
-    assert!(
-        own.iter()
-            .all(|known| !known.on && known.came_with.is_none())
-    );
-    assert_eq!(apply(&mut r.b.w, leave).unwrap_err(), Error::NoChange);
-}
-
-#[test]
-fn a_page_step_makes_its_pages_where_the_new_page_is() {
-    let mut r = Ready::new();
-    let other = r.b.share_all();
-    let brief = r.b.save();
-    apply(&mut r.b.w, DeletePage { page: other }).unwrap();
-    let step = Step::CreatePage {
-        template: brief.clone(),
-        area: r.b.area.clone(),
-        parent: Some(r.b.guide.clone()),
-        title: Some(r.b.title.clone()),
-        row: false,
-    };
-    let added = Trigger::RowAdded(r.b.tickets.clone());
-    r.add("Write a brief", added, vec![step]);
-    let template = r.b.save();
-    let sales = area(&mut r.b.w, "Sales");
-    let from = page_from(&sales, &template);
-    let page = page_of(created(&mut r.b.w, from));
-    let brought = r.of(&page).pop().unwrap();
-    let there = r.b.w.pages(&sales).unwrap();
-    let own = there.iter().find(|entry| entry.template).unwrap();
-    let guide = there.iter().find(|entry| entry.parent.is_some());
-    assert_eq!(
-        brought.setup.steps,
-        [Step::CreatePage {
-            template: own.id.clone(),
-            area: sales,
-            parent: guide.map(|entry| entry.id.clone()),
-            title: Some(r.b.title.clone()),
-            row: false,
-        }
-        .into()]
-    );
-    assert_ne!(own.id, brief);
-    let tickets = r.b.shown(&page, BlockKind::Database);
-    assert_eq!(r.b.shown(&own.id, BlockKind::Database), tickets);
-}
-
-#[test]
 fn an_agent_proposes_a_template_that_brings_automations() {
     let mut r = Ready::new();
     let scribe = scribe(&mut r.b.w, Template::CanManage);

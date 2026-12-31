@@ -149,7 +149,7 @@ fn shape_json(database: &Database, setup: &TabSetup) -> Value {
     });
     json!({
         "name": setup.name,
-        "layout": setup.layout.key(),
+        "layout": setup.layout.word(),
         "group": setup.group.as_ref().and_then(named),
         "date": setup.date.as_ref().and_then(named),
         "sort": sorts.collect::<Vec<_>>(),
@@ -243,7 +243,7 @@ impl<'a> Asked<'a> {
                     format!(
                         "{}!= takes a date such as 2026-12-31, not {}.",
                         self.name,
-                        moving.words()
+                        moving.word()
                     ),
                 ));
             }
@@ -274,7 +274,7 @@ pub(crate) fn tell_days(listed: &mut Value, meant: &[MeantDays]) {
     let told = meant.iter().map(|days| {
         json!({
             "field": days.field,
-            "is": days.moving.words(),
+            "is": days.moving.word(),
             "from": days.from,
             "until": days.until,
         })

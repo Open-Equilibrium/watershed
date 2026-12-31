@@ -56,20 +56,12 @@ impl Departed {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum State {
-    Waits,
-    Failed,
-    Done,
-}
-
-impl State {
-    fn stored(self) -> &'static str {
-        match self {
-            Self::Waits => "waits",
-            Self::Failed => "failed",
-            Self::Done => "done",
-        }
+stored_words::stored_words! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum State {
+        Waits = "waits",
+        Failed = "failed",
+        Done = "done",
     }
 }
 
@@ -82,8 +74,6 @@ pub(crate) struct Left {
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Left> {
     let state: String = row.get(5)?;
-    let states = [State::Waits, State::Failed];
-    let known = states.into_iter().find(|known| known.stored() == state);
     Ok(Left {
         departed: Departed {
             thread: row.get(0)?,
@@ -92,7 +82,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Left> {
             label: row.get(3)?,
             arrived_as: row.get(4)?,
         },
-        state: known.unwrap_or(State::Done),
+        state: State::of(&state).unwrap_or(State::Done),
         reason: row.get(6)?,
     })
 }
@@ -108,7 +98,7 @@ pub(crate) fn note(db: &Connection, departed: &Departed, state: State) -> Result
             departed.environment,
             departed.label,
             departed.arrived_as,
-            state.stored()
+            state.word()
         ],
     )
 }
@@ -121,7 +111,7 @@ pub(crate) fn tell(
 ) -> Result<(), String> {
     db.run(
         "UPDATE thread_move SET state = ?2, reason = ?3 WHERE thread = ?1",
-        params![thread, state.stored(), reason],
+        params![thread, state.word(), reason],
     )
 }
 

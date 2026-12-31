@@ -155,7 +155,7 @@ fn tick(done: bool) -> &'static str {
 
 pub(crate) fn restyled(was: &Paragraph, now: &Paragraph) -> Option<[Cow<'static, str>; 2]> {
     let framed = |line: &Paragraph| match &line.callout {
-        Some(callout) => format!("In a {} callout", callout.kind.name()).into(),
+        Some(callout) => format!("In a {} callout", callout.kind.word()).into(),
         None => "Outside a callout".into(),
     };
     let names = match (was.style, now.style) {

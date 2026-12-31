@@ -165,7 +165,7 @@ pub struct SourceLink {
 }
 
 pub fn source_link(source: &SourceId, list: SourceList, tab: &SourceTabId) -> String {
-    format!("{SOURCE_LINK}{source}/{}/{tab}", list.key())
+    format!("{SOURCE_LINK}{source}/{}/{tab}", list.word())
 }
 
 pub fn source_reference(url: &str) -> Option<SourceLink> {
@@ -175,7 +175,7 @@ pub fn source_reference(url: &str) -> Option<SourceLink> {
     };
     Some(SourceLink {
         source: SourceId::parse(source)?,
-        list: SourceList::parse(list)?,
+        list: SourceList::of(list)?,
         tab: SourceTabId::parse(tab)?,
     })
 }

@@ -1059,48 +1059,6 @@ impl Indexed {
     }
 }
 
-pub(crate) fn kind_name(kind: FieldKind) -> &'static str {
-    match kind {
-        FieldKind::Text => "text",
-        FieldKind::Number => "number",
-        FieldKind::Select => "select",
-        FieldKind::Date => "date",
-        FieldKind::Checkbox => "checkbox",
-        FieldKind::File => "file",
-        FieldKind::Formula => "formula",
-        FieldKind::Button => "button",
-        FieldKind::Link => "link",
-        FieldKind::Agent => "agent",
-        FieldKind::Id => "id",
-        FieldKind::CreatedTime => "createdTime",
-        FieldKind::CreatedBy => "createdBy",
-        FieldKind::EditedTime => "editedTime",
-        FieldKind::EditedBy => "editedBy",
-    }
-}
-
-pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
-    Some(match name? {
-        "text" => FieldKind::Text,
-        "number" => FieldKind::Number,
-        "select" => FieldKind::Select,
-        "date" => FieldKind::Date,
-        "checkbox" => FieldKind::Checkbox,
-        "file" => FieldKind::File,
-        "formula" => FieldKind::Formula,
-        "button" => FieldKind::Button,
-        "link" => FieldKind::Link,
-        "agent" => FieldKind::Agent,
-        "id" => FieldKind::Id,
-        "createdTime" => FieldKind::CreatedTime,
-        "createdBy" => FieldKind::CreatedBy,
-        "editedTime" => FieldKind::EditedTime,
-        "editedBy" => FieldKind::EditedBy,
-
-        _ => return None,
-    })
-}
-
 pub(crate) fn kind_label(kind: FieldKind) -> String {
     match kind {
         FieldKind::Id => return "ID".into(),
@@ -1110,7 +1068,7 @@ pub(crate) fn kind_label(kind: FieldKind) -> String {
         FieldKind::EditedBy => return "Last edited by".into(),
         _ => {}
     }
-    let (first, rest) = kind_name(kind).split_at(1);
+    let (first, rest) = kind.word().split_at(1);
     first.to_uppercase() + rest
 }
 
@@ -1155,7 +1113,7 @@ fn holds_several(doc: &AutoCommit, entry: &ObjId, kind: FieldKind) -> bool {
 }
 
 pub(crate) fn is_single(doc: &AutoCommit, entry: &ObjId) -> bool {
-    let kind = kind(model::string(doc, entry, KIND).as_deref());
+    let kind = model::string(doc, entry, KIND).and_then(|kind| FieldKind::of(&kind));
     kind.is_none_or(|kind| !holds_several(doc, entry, kind))
 }
 
@@ -1238,7 +1196,7 @@ fn add_field_to(
         && siblings
             .living
             .iter()
-            .any(|field| self::kind(field.get(KIND)) == Some(FieldKind::Agent))
+            .any(|field| field.get(KIND).and_then(FieldKind::of) == Some(FieldKind::Agent))
     {
         return Err(Error::TooMany);
     }
@@ -1247,7 +1205,7 @@ fn add_field_to(
         doc,
         fields,
         field.as_str(),
-        &[(NAME, name), (KIND, kind_name(kind)), (SORT, &sort)],
+        &[(NAME, name), (KIND, kind.word()), (SORT, &sort)],
     )?;
     doc.put_object(&entry, OPTIONS, ObjType::Map)?;
     Ok(())
@@ -1374,7 +1332,7 @@ fn replace_kind(
         row.set(id, Cell::Empty);
     }
     index.values = index.rows.iter().map(Indexed::values).sum();
-    Ok(doc.put(&field_entry, KIND, kind_name(to))?)
+    Ok(doc.put(&field_entry, KIND, to.word())?)
 }
 
 fn words(cell: &Cell) -> Option<&str> {
@@ -1417,7 +1375,9 @@ pub(crate) fn field(
 ) -> Result<(ObjId, FieldKind), Error> {
     let fields = map(doc, &entry(doc, block)?, FIELDS)?;
     let entry = model::live_in(doc, &fields, field.as_str()).ok_or(Error::NotFound)?;
-    let kind = kind(model::string(doc, &entry, KIND).as_deref()).ok_or(Error::NotFound)?;
+    let kind = model::string(doc, &entry, KIND)
+        .and_then(|kind| FieldKind::of(&kind))
+        .ok_or(Error::NotFound)?;
     Ok((entry, kind))
 }
 
@@ -1554,7 +1514,7 @@ pub(crate) fn set_kind(
     } else {
         Vec::new()
     };
-    doc.put(&field_entry, KIND, kind_name(to))?;
+    doc.put(&field_entry, KIND, to.word())?;
     if to == FieldKind::Select {
         doc.put(&field_entry, SEVERAL, several)?;
     }
@@ -2817,7 +2777,7 @@ pub(crate) fn copy(
     let mut linked = HashMap::new();
     let mut numbered = false;
     for field in model::sorted_in(from, &map(from, &source, FIELDS)?) {
-        if kind(field.get(KIND)).is_none() {
+        if field.get(KIND).and_then(FieldKind::of).is_none() {
             continue;
         }
         let text = |key| field.get(key).unwrap_or_default();
@@ -2857,7 +2817,7 @@ pub(crate) fn copy(
                 &[(NAME, text(NAME)), (COLOR, text(COLOR)), (SORT, text(SORT))],
             )?;
         }
-        numbered |= kind(field.get(KIND)) == Some(FieldKind::Id);
+        numbered |= field.get(KIND).and_then(FieldKind::of) == Some(FieldKind::Id);
         if let (Some(link), Some(tables)) = (link, rows_with)
             && let Some(kept) = template::Kept::of(tables, &BlockId::stored(link))
         {
@@ -2958,7 +2918,7 @@ fn options_in(doc: &AutoCommit, field: &ObjId) -> Vec<SelectOption> {
 }
 
 fn read_field(doc: &AutoCommit, fields: &ObjId, field: model::Entry) -> Option<Field> {
-    let kind = kind(field.get(KIND))?;
+    let kind = FieldKind::of(field.get(KIND)?)?;
     let options = match kind {
         FieldKind::Select => options_in(doc, &model::child(doc, fields, &field.id)?),
         _ => Vec::new(),

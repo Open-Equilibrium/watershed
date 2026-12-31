@@ -20,13 +20,15 @@ const FORMULA: &str = "formula";
 pub const MAX_LINES: usize = 500;
 pub const MAX_LABEL: usize = 1_000;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LineStyle {
-    #[default]
-    Plain,
-    Heading,
-    Subtotal,
-    Total,
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+    pub enum LineStyle {
+        #[default]
+        Plain = "plain",
+        Heading = "heading",
+        Subtotal = "subtotal",
+        Total = "total",
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,24 +60,6 @@ struct Stored {
     setup: LineSetup,
 }
 
-fn style_name(style: LineStyle) -> &'static str {
-    match style {
-        LineStyle::Plain => "plain",
-        LineStyle::Heading => "heading",
-        LineStyle::Subtotal => "subtotal",
-        LineStyle::Total => "total",
-    }
-}
-
-fn style(name: Option<&str>) -> LineStyle {
-    match name {
-        Some("heading") => LineStyle::Heading,
-        Some("subtotal") => LineStyle::Subtotal,
-        Some("total") => LineStyle::Total,
-        _ => LineStyle::Plain,
-    }
-}
-
 pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error> {
     let entry = model::insert(doc, BLOCKS, block.as_str(), &[(KIND, "calculation")])?;
     let lines = doc.put_object(&entry, LINES, ObjType::Map)?;
@@ -98,7 +82,7 @@ fn stored(doc: &AutoCommit, block: &BlockId) -> Option<Vec<Stored>> {
                 setup: LineSetup {
                     label: entry.get(LABEL).unwrap_or_default().to_string(),
                     formula: entry.get(FORMULA).unwrap_or_default().to_string(),
-                    style: style(entry.get(STYLE)),
+                    style: entry.get(STYLE).and_then(LineStyle::of).unwrap_or_default(),
                 },
                 id: entry.id,
             })
@@ -137,7 +121,7 @@ fn write(
 fn put(doc: &mut AutoCommit, entry: &ObjId, setup: &LineSetup) -> Result<(), Error> {
     doc.put(entry, LABEL, setup.label.as_str())?;
     doc.put(entry, FORMULA, setup.formula.as_str())?;
-    doc.put(entry, STYLE, style_name(setup.style))?;
+    doc.put(entry, STYLE, setup.style.word())?;
     Ok(())
 }
 

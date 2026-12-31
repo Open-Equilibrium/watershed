@@ -12,20 +12,23 @@ pub(crate) async fn person(home: &Path) -> Result<remote::Host, String> {
         return Err(REFUSED.to_owned());
     }
     let host = match crate::connect(home).await {
-        Err(_) if running_t3(home).map_or(Ok(false), started_by)? => {
-            return Err(REFUSED.to_owned());
+        Ok(host) => host,
+        Err(error) => {
+            return Err(match running_t3(home) {
+                Some(t3) if started_by(t3).await? => REFUSED.to_owned(),
+                _ => error,
+            });
         }
-        connected => connected?,
     };
-    if started_by(host.status().await?.pid)? {
+    if started_by(host.status().await?.pid).await? {
         return Err(REFUSED.to_owned());
     }
     Ok(host)
 }
 
 #[cfg(unix)]
-fn started_by(ancestor: u32) -> Result<bool, String> {
-    let parents = parents();
+async fn started_by(ancestor: u32) -> Result<bool, String> {
+    let parents = parents().await?;
     let mut process = std::process::id();
     let mut parent = *parents
         .get(&process)
@@ -43,14 +46,14 @@ fn started_by(ancestor: u32) -> Result<bool, String> {
 }
 
 #[cfg(windows)]
-fn started_by(_ancestor: u32) -> Result<bool, String> {
+async fn started_by(_ancestor: u32) -> Result<bool, String> {
     Ok(false)
 }
 
 #[cfg(target_os = "linux")]
-fn parents() -> std::collections::HashMap<u32, u32> {
+async fn parents() -> Result<std::collections::HashMap<u32, u32>, String> {
     let numbered = |name: std::ffi::OsString| name.to_str()?.parse::<u32>().ok();
-    std::fs::read_dir("/proc")
+    let parents = std::fs::read_dir("/proc")
         .into_iter()
         .flatten()
         .flatten()
@@ -60,31 +63,36 @@ fn parents() -> std::collections::HashMap<u32, u32> {
             let named = stat.iter().rposition(|byte| *byte == b')')?;
             let after = String::from_utf8_lossy(&stat[named + 1..]).into_owned();
             Some((pid, after.split_whitespace().nth(1)?.parse().ok()?))
-        })
-        .collect()
+        });
+    Ok(parents.collect())
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
-fn parents() -> std::collections::HashMap<u32, u32> {
-    let listed = std::process::Command::new("/bin/ps")
-        .args(["-axo", "pid=,ppid="])
-        .output();
-    String::from_utf8_lossy(&listed.map(|out| out.stdout).unwrap_or_default())
+async fn parents() -> Result<std::collections::HashMap<u32, u32>, String> {
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+    let mut list = std::process::Command::new("/bin/ps");
+    list.args(["-axo", "pid=,ppid="]);
+    let what = "Could not read which program started this command";
+    let listed = meta_harness_core::asked(list, what, "", LIMIT, 16 * 1024 * 1024).await?;
+    let parents = listed
+        .stdout
         .lines()
         .filter_map(|line| {
             let mut numbers = line.split_whitespace();
             Some((numbers.next()?.parse().ok()?, numbers.next()?.parse().ok()?))
         })
-        .collect()
+        .collect();
+    Ok(parents)
 }
 
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_process_knows_who_started_it() {
-        assert_eq!(started_by(std::os::unix::process::parent_id()), Ok(true));
-        assert_eq!(started_by(std::process::id()), Ok(false));
+    #[tokio::test]
+    async fn a_process_knows_who_started_it() {
+        let parent = std::os::unix::process::parent_id();
+        assert_eq!(started_by(parent).await, Ok(true));
+        assert_eq!(started_by(std::process::id()).await, Ok(false));
     }
 }

@@ -17,6 +17,8 @@ const bridgeInputs = [
   '../liquid-core/Cargo.toml',
   '../liquid-storage/Cargo.toml',
   '../../meta-harness/meta-harness-core/Cargo.toml',
+  '../../shared/plain-files/Cargo.toml',
+  '../../shared/stored-words/Cargo.toml',
   '../../shared/visible-text/Cargo.toml',
 ];
 

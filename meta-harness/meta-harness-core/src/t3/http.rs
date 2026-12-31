@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use reqwest::header::CONTENT_TYPE;
@@ -19,6 +20,7 @@ pub(crate) use crate::util::Socket;
 const ORCHESTRATION_PROTOCOL: u32 = 2;
 const PROTOCOL_HEADER: &str = "x-t3-orchestration-protocol";
 const MAX_BYTES: usize = 50 * 1024 * 1024;
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const MAX_REFUSAL_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +149,22 @@ impl Http {
             .send()
             .await
             .map_err(|e| format!("T3 did not answer: {}", e.without_url()))
+    }
+
+    pub async fn upload(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        let response = self
+            .client
+            .post(self.route(path)?)
+            .timeout(UPLOAD_TIMEOUT)
+            .body(bytes.to_vec())
+            .send()
+            .await
+            .map_err(|e| format!("The attachment upload to T3 failed: {}", e.without_url()))?;
+        if response.status() == StatusCode::NO_CONTENT {
+            Ok(())
+        } else {
+            Err("T3 refused the attachment upload.".to_owned())
+        }
     }
 
     fn route(&self, path: &str) -> Result<Url, String> {
@@ -386,6 +404,29 @@ mod tests {
             reply.unwrap_err(),
             "This file is too large to read here: the limit is 50 MB."
         );
+    }
+
+    #[tokio::test]
+    async fn an_upload_ends_with_the_answer_and_shows_no_sign_in() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let http = Http::new(&origin, numbered_sessions().1).unwrap();
+        for (status, taken) in [("204 No Content", true), ("200 OK", false)] {
+            let server = async {
+                let (mut client, request) = asked(&listener).await;
+                let reply = format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n");
+                client.write_all(reply.as_bytes()).await.unwrap();
+                (client, request)
+            };
+            let upload = http.upload("/api/attachments/upload/pass", b"");
+            let both = async { tokio::join!(upload, server) };
+            let ended = tokio::time::timeout(std::time::Duration::from_secs(10), both).await;
+            let (reply, (_open, request)) = ended.expect("the upload ends with the answer");
+            assert_eq!(reply.is_ok(), taken, "{status}");
+            let request = request.to_lowercase();
+            assert!(request.starts_with("post /api/attachments/upload/pass "));
+            assert!(!request.contains("authorization"), "{request}");
+        }
     }
 
     #[tokio::test]

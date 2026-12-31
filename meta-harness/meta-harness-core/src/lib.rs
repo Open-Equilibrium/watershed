@@ -1,6 +1,7 @@
 mod agents;
 pub mod api;
 mod arrival;
+mod asked;
 mod attachments;
 mod backlog;
 mod composer;
@@ -50,6 +51,7 @@ pub use agents::{
 };
 pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus, UpdateStep, UpdateTo};
 pub use arrival::AutomationTransferStatus;
+pub use asked::{Answer, TOO_SLOW, Unanswered, asked};
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{

@@ -1,13 +1,12 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 use super::{MAX_TEXT, McpServer, check_server};
+use crate::asked::{Answer, asked};
 
 const OUTPUT: u64 = 64 * 1024;
 const MAX_DIAGNOSTICS: usize = 100;
@@ -47,29 +46,21 @@ pub(crate) struct Checker {
     pub timeout: Duration,
 }
 
-pub(crate) struct Ran {
-    pub success: bool,
-    pub stdout: String,
-    stderr: String,
-}
-
-impl Ran {
-    fn or_failure(&self, program: &str, found: Vec<Diagnostic>) -> Vec<Diagnostic> {
-        if self.success || !found.is_empty() {
-            return found;
-        }
-        let message = self
-            .stderr
-            .lines()
-            .rev()
-            .find(|line| !line.trim().is_empty())
-            .map_or_else(|| format!("{program} reported an error."), str::to_owned);
-        vec![Diagnostic {
-            line: 1,
-            column: None,
-            message,
-        }]
+fn or_failure(ran: &Answer, program: &str, found: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    if ran.success || !found.is_empty() {
+        return found;
     }
+    let message = ran
+        .stderr
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .map_or_else(|| format!("{program} reported an error."), str::to_owned);
+    vec![Diagnostic {
+        line: 1,
+        column: None,
+        message,
+    }]
 }
 
 impl Checker {
@@ -120,7 +111,7 @@ impl Checker {
         let ran = self
             .run("python3", &["-I", "-S", "-B", "-c", PYTHON, &name], text)
             .await?;
-        Ok(ran.or_failure("python3", json_lines(&ran.stdout)))
+        Ok(or_failure(&ran, "python3", json_lines(&ran.stdout)))
     }
 
     async fn javascript(&self, text: &str, kinds: &[&str]) -> Result<Vec<Diagnostic>, String> {
@@ -128,7 +119,7 @@ impl Checker {
         for kind in kinds {
             let input = format!("--input-type={kind}");
             let ran = self.run("node", &["--check", &input], text).await?;
-            let found = ran.or_failure("node", node(&ran.stderr));
+            let found = or_failure(&ran, "node", node(&ran.stderr));
             if found.is_empty() {
                 return Ok(found);
             }
@@ -159,7 +150,7 @@ impl Checker {
                 })
             })
             .collect();
-        Ok(ran.or_failure("bash", found))
+        Ok(or_failure(&ran, "bash", found))
     }
 
     async fn powershell(&self, text: &str) -> Result<Vec<Diagnostic>, String> {
@@ -176,7 +167,7 @@ impl Checker {
                 text,
             )
             .await?;
-        Ok(ran.or_failure("pwsh", json_lines(&ran.stdout)))
+        Ok(or_failure(&ran, "pwsh", json_lines(&ran.stdout)))
     }
 
     fn find(&self, program: &str) -> Option<PathBuf> {
@@ -199,7 +190,7 @@ impl Checker {
         Ok(command)
     }
 
-    async fn run(&self, program: &str, args: &[&str], text: &str) -> Result<Ran, String> {
+    async fn run(&self, program: &str, args: &[&str], text: &str) -> Result<Answer, String> {
         let mut command = self.command(program)?;
         command
             .args(args)
@@ -211,60 +202,8 @@ impl Checker {
                 command.env(kept, value);
             }
         }
-        self.finish(command, program, text, OUTPUT).await
-    }
-
-    pub async fn finish(
-        &self,
-        mut command: Command,
-        program: &str,
-        text: &str,
-        limit: u64,
-    ) -> Result<Ran, String> {
-        #[cfg(unix)]
-        command.process_group(0);
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| format!("Could not start {program}: {e}"))?;
-        let mut running = crate::platform::Running::of(&child);
-        let (Some(mut stdin), Some(stdout), Some(stderr)) =
-            (child.stdin.take(), child.stdout.take(), child.stderr.take())
-        else {
-            return Err(format!("Could not talk to {program}."));
-        };
-        let text = text.as_bytes();
-        let finished = tokio::time::timeout(self.timeout, async move {
-            let feed = async move {
-                let _ = stdin.write_all(text).await;
-                drop(stdin);
-            };
-            async fn read(stream: impl tokio::io::AsyncRead + Unpin, limit: u64) -> String {
-                let mut bytes = Vec::new();
-                let _ = stream.take(limit).read_to_end(&mut bytes).await;
-                String::from_utf8_lossy(&bytes).into_owned()
-            }
-            let ((), stdout, stderr) = tokio::join!(feed, read(stdout, limit), read(stderr, limit));
-            let success = child.wait().await.is_ok_and(|status| status.success());
-            Ran {
-                success,
-                stdout,
-                stderr,
-            }
-        })
-        .await;
-        if finished.is_ok() {
-            running.pid = None;
-        }
-        finished.map_err(|_| {
-            format!(
-                "The check took longer than {} seconds and was stopped.",
-                self.timeout.as_secs_f32()
-            )
-        })
+        let what = format!("{program} could not check the text");
+        Ok(asked(command, &what, text, self.timeout, OUTPUT).await?)
     }
 }
 

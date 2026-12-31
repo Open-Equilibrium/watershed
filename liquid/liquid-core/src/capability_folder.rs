@@ -28,25 +28,12 @@ pub(crate) const FOLDERS: Named = Named {
     most: 256,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FolderKind {
-    Skill,
-    McpServer,
-    Cli,
-}
-
-impl FolderKind {
-    fn stored(self) -> &'static str {
-        match self {
-            Self::Skill => "skill",
-            Self::McpServer => "mcp-server",
-            Self::Cli => "cli",
-        }
-    }
-
-    fn read(text: Option<&str>) -> Option<Self> {
-        let kinds = [Self::Skill, Self::McpServer, Self::Cli];
-        kinds.into_iter().find(|kind| Some(kind.stored()) == text)
+stored_words::stored_words! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+    pub enum FolderKind {
+        Skill = "skill",
+        McpServer = "mcp-server",
+        Cli = "cli",
     }
 }
 
@@ -94,7 +81,7 @@ pub(crate) fn folders(doc: &AutoCommit) -> Vec<CapabilityFolder> {
         .filter_map(|entry| {
             Some(CapabilityFolder {
                 id: FolderId::stored(&entry.id),
-                kind: FolderKind::read(entry.get(KIND))?,
+                kind: FolderKind::of(entry.get(KIND)?)?,
                 name: entry.get(NAME).unwrap_or_default().to_owned(),
             })
         })
@@ -166,7 +153,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let id = FolderId::new()?;
         let (doc, mut written) = self.catalog_doc()?;
-        FOLDERS.add(doc, id.as_str(), name, &[(KIND, kind.stored())])?;
+        FOLDERS.add(doc, id.as_str(), name, &[(KIND, kind.word())])?;
         written.created = Some(Created::Folder(id));
         Ok(written)
     }
@@ -202,7 +189,7 @@ impl<S: Store> Workspace<S> {
         match folder {
             Some(folder) => {
                 let held = FOLDERS.find(doc, folder.as_str())?;
-                if model::string(doc, &held, KIND).as_deref() != Some(kind.stored()) {
+                if model::string(doc, &held, KIND).as_deref() != Some(kind.word()) {
                     return Err(Error::WrongKind);
                 }
                 doc.put(&entry, FOLDER, folder.as_str())?;
