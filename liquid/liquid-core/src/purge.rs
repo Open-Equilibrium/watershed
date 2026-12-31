@@ -549,6 +549,14 @@ impl<S: Store> Workspace<S> {
         Ok(rows)
     }
 
+    pub(crate) fn table_area(&mut self, table: &BlockId) -> Result<Option<AreaId>, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let entry = model::child(doc, &ROOT, TABLES)
+            .and_then(|tables| model::child(doc, &tables, table.as_str()));
+        let area = entry.and_then(|entry| model::string(doc, &entry, model::AREA));
+        Ok(area.map(|area| AreaId::stored(&area)))
+    }
+
     fn removed_under(
         &mut self,
         root: &Document,
@@ -568,7 +576,7 @@ impl<S: Store> Workspace<S> {
             },
             (Some(entry), _) => Some(entry.area.id.clone()),
             (_, Document::Page(page)) => self.area_with(page)?,
-            (_, Document::Table(table)) => self.area_holding(model::PLACES, table.as_str())?,
+            (_, Document::Table(table)) => self.table_area(table)?,
             (_, Document::App(app)) => Some(self.app_area(app)?),
             _ => None,
         };

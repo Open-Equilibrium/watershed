@@ -1732,6 +1732,29 @@ fn trash_restores_an_app_after_its_row_page_is_purged() {
 }
 
 #[test]
+fn earlier_versions_of_an_app_table_take_what_lies_under_removed_rows() {
+    use liquid_core::Store;
+    for damaged in [false, true] {
+        let (mut w, _, home) = app_workspace();
+        create_app(&mut w, &home, HABITS);
+        let habits = table_id(&mut w, "Habits");
+        let r = row(&mut w, &habits);
+        let p = w.row_page(&habits, &r).unwrap();
+        let (costs, _) = table(&mut w, &p, "Costs");
+        remove_row(&mut w, &habits, &r);
+        let other = area(&mut w, "Other");
+        if damaged {
+            w = unread(w, &other).0;
+        }
+        w.purge(&owner(), &Purge::Table(habits)).unwrap();
+        let mut store = w.into_store();
+        for doc in [Document::Page(p), Document::Table(costs)] {
+            assert!(store.chunks(&doc).unwrap().is_empty(), "{doc:?}");
+        }
+    }
+}
+
+#[test]
 fn trash_refuses_to_guess_whether_an_unreadable_app_uses_a_file() {
     let (mut w, area, home) = app_workspace();
     let (app, view) = create_app(&mut w, &home, NO_TABLES);

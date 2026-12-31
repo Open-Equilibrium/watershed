@@ -91,9 +91,7 @@ impl<S: Store> Workspace<S> {
                 Err(error @ Error::Storage(_)) => {
                     if let Some(Purge::Page(page)) = purging
                         && let Some((table, _)) = self.row_of(page)?
-                        && self
-                            .area_holding(PLACES, table.as_str())?
-                            .is_some_and(|home| home != area.id)
+                        && self.table_area(&table)?.is_some_and(|home| home != area.id)
                     {
                         continue;
                     }
