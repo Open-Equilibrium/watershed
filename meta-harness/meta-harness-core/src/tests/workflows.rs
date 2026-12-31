@@ -21,10 +21,7 @@ async fn runs_and_questions_are_read_and_answered_on_t3() {
     let fake = Fake::start(|tag, _, id| match tag {
         "workflows.subscribe" => vec![chunk(
             id,
-            vec![
-                json!({"runs": [run_of("waiting")], "questions": [question()]}),
-                json!({"runs": [run_of("completed")], "questions": []}),
-            ],
+            vec![json!({"runs": [run_of("waiting")], "questions": [question()]})],
         )],
         _ => vec![ok(id, Value::Null)],
     })
@@ -33,6 +30,11 @@ async fn runs_and_questions_are_read_and_answered_on_t3() {
     let mut watch = host.watch_workflows().await.unwrap();
     let listed = watch.current();
     assert_eq!(listed.runs[0].status, "waiting");
+    fake.received("workflows.subscribe", 1).await;
+    fake.push(
+        "workflows.subscribe",
+        vec![json!({"runs": [run_of("completed")], "questions": []})],
+    );
     let done = watch.changed().await.unwrap();
     assert_eq!(done.runs[0].status, "completed");
     assert!(done.questions.is_empty());
