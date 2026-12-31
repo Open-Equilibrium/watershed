@@ -437,4 +437,19 @@ void main() {
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Drawing'));
   });
+
+  testWidgets('the tools of a full-screen Whiteboard keep clear of the zoom in the smallest '
+      'window', (tester) async {
+    await kit.show(tester, [const TextPart('Intro'), const WhiteboardPart()]);
+    await hover(tester);
+    await tap(tester, find.byKey(const Key('whiteboard full screen')));
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('whiteboard done')));
+    final tools = tester.getRect(find.byKey(const Key('whiteboard tools')));
+    expect(
+      tools.overlaps(tester.getRect(find.byKey(const Key('whiteboard zoom')))),
+      isFalse,
+    );
+  });
 }

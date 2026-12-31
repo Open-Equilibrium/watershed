@@ -52,9 +52,10 @@ class _FolderDropState() extends State<FolderDrop> {
   @override
   Widget build(BuildContext context) {
     return DropTarget(
-      enable: ModalRoute.isCurrentOf(context) ?? true,
+      enable: DropScope.accepts(context),
       onDragEntered: (_) => setState(() => _over = true),
-      onDragExited: (_) => setState(() => _over = false),
+      onDragExited: (_) =>
+          DropScope.exit(context, () => setState(() => _over = false)),
       onDragDone: (details) {
         setState(() => _over = false);
         unawaited(_dropped(details));

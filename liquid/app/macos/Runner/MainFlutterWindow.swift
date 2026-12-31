@@ -21,7 +21,7 @@ class MainFlutterWindow: NSWindow {
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
-    self.contentMinSize = NSSize(width: 940, height: 640)
+    self.contentMinSize = NSSize(width: 400, height: 360)
     self.titlebarAppearsTransparent = true
     self.titleVisibility = .hidden
     self.styleMask.insert(.fullSizeContentView)

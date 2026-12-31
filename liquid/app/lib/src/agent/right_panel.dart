@@ -12,6 +12,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'narrow_window.dart';
 import 'panel_tabs.dart';
 import 'tabs/sliding_tabs.dart';
 
@@ -48,8 +49,23 @@ class const RightPanel({
 
   static const double chatMinWidth = 360;
 
-  static double maxWidthOf(double viewport, double container) =>
-      math.max(minWidth, math.min(viewport * 0.7, container - chatMinWidth));
+  static double widthOf(
+    double? chosen, {
+    required double viewport,
+    required double container,
+    required bool over,
+  }) => over
+      ? math.min(
+          math.max(minWidth, chosen ?? defaultWidth),
+          container - sheetGap,
+        )
+      : (chosen ?? defaultWidth).clamp(
+          minWidth,
+          math.max(
+            minWidth,
+            math.min(viewport * 0.7, container - chatMinWidth),
+          ),
+        );
 
   @override
   State<RightPanel> createState() => _RightPanelState();

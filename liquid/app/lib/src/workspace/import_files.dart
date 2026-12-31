@@ -133,9 +133,9 @@ class const ImportDrop({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DropTarget(
-    enable: enabled && (ModalRoute.isCurrentOf(context) ?? true),
+    enable: enabled && DropScope.accepts(context),
     onDragEntered: (_) => onOver(true),
-    onDragExited: (_) => onOver(false),
+    onDragExited: (_) => DropScope.exit(context, () => onOver(false)),
     onDragDone: (details) => unawaited(
       importFiles(
         context,
@@ -166,12 +166,12 @@ class _RowsDropState() extends State<RowsDrop> {
 
   @override
   Widget build(BuildContext context) {
-    final covered = !(ModalRoute.isCurrentOf(context) ?? true);
-    final table = covered ? null : widget.table;
+    final table = DropScope.accepts(context) ? widget.table : null;
     return DropTarget(
       enable: table != null,
       onDragEntered: (_) => setState(() => _over = true),
-      onDragExited: (_) => setState(() => _over = false),
+      onDragExited: (_) =>
+          DropScope.exit(context, () => setState(() => _over = false)),
       onDragDone: (details) => unawaited(
         importRows(
           context,

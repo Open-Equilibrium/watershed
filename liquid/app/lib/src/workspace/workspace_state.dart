@@ -394,6 +394,7 @@ class WorkspaceState(
   String get builtInAgent => workspace.builtInAgent();
 
   final folded = ValueNotifier<Set<String>>(const {});
+  final unfolded = <String, Set<String>>{};
 
   Future<void> _loadLayout() async {
     final json = await layout?.load();

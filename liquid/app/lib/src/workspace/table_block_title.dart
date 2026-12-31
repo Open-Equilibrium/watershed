@@ -194,7 +194,7 @@ extension _TableBlockTitle on _TableBlockState {
             if (database != null) ...[
               const SizedBox(width: WsMetrics.space3),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: width * 0.75),
+                constraints: BoxConstraints(maxWidth: width * 0.7),
                 child: Row(
                   mainAxisSize: .min,
                   spacing: WsMetrics.space3,

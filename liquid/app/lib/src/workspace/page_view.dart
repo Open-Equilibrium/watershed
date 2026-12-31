@@ -1084,10 +1084,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                             padding: const .only(left: _contentStart),
                             child: _Floor(
                               floor: view.kind == .embed
-                                  ? 0
-                                  : _views.floorOf(view.id) ?? 0,
-                              onHeight: (height) =>
-                                  _views.measured(view.id, height),
+                                  ? null
+                                  : _views.floorOf(view.id),
+                              onSize: (size) => _views.measured(view.id, size),
                               onAttach: (box) => _views.placed(view.id, box),
                               onDetach: (box) => _views.unplaced(view.id, box),
                               child: ValueListenableBuilder(
@@ -1174,29 +1173,29 @@ const pageTitleTop = _titleTop + WsMetrics.sizeButton;
 const double _titleBottom = 14;
 
 class const _Floor({
-  required final double floor,
-  required final ValueChanged<double> onHeight,
+  required final Size? floor,
+  required final ValueChanged<Size> onSize,
   required final ValueChanged<RenderBox> onAttach,
   required final ValueChanged<RenderBox> onDetach,
   required super.child,
 }) extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFloor(floor, onHeight, onAttach, onDetach);
+      _RenderFloor(floor, onSize, onAttach, onDetach);
 
   @override
   void updateRenderObject(BuildContext context, _RenderFloor renderObject) {
     renderObject
       ..floor = floor
-      ..onHeight = onHeight
+      ..onSize = onSize
       ..onAttach = onAttach
       ..onDetach = onDetach;
   }
 }
 
 class _RenderFloor(
-  var double _floor,
-  var ValueChanged<double> onHeight,
+  var Size? _floor,
+  var ValueChanged<Size> onSize,
   var ValueChanged<RenderBox> onAttach,
   var ValueChanged<RenderBox> onDetach,
 ) extends RenderProxyBox {
@@ -1212,7 +1211,7 @@ class _RenderFloor(
     super.detach();
   }
 
-  set floor(double value) {
+  set floor(Size? value) {
     if (value == _floor) return;
     _floor = value;
     markNeedsLayout();
@@ -1229,12 +1228,13 @@ class _RenderFloor(
       ),
       parentUsesSize: true,
     );
-    final natural = child!.size.height;
-    onHeight(natural);
-    if (natural >= _floor) _floor = 0;
-    size = constraints.constrain(
-      Size(width, math.max(natural, math.min(_floor, constraints.maxHeight))),
-    );
+    final natural = Size(width, child!.size.height);
+    onSize(natural);
+    if (_floor case final floor?
+        when floor.width != width || floor.height <= natural.height) {
+      _floor = null;
+    }
+    size = constraints.constrain(_floor ?? natural);
   }
 }
 

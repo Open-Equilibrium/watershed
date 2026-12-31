@@ -239,11 +239,7 @@ class const _PageLine({
             ],
           ),
           FocusableButtons(
-            child: Row(
-              mainAxisSize: .min,
-              spacing: WsMetrics.space2,
-              children: actions,
-            ),
+            child: Wrap(spacing: WsMetrics.space2, children: actions),
           ),
         ],
       ),

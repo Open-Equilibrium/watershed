@@ -247,6 +247,11 @@ void main() {
     await kit.workspace.openPageById(kit.page);
     await inPicker(tester, own, 'Edit template');
     expect(kit.workspace.open.value?.page, own);
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    expectOne(find.text('New Page from template'));
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await tester.pumpAndSettle();
     await inPicker(tester, own, 'Duplicate');
     final copy = kit.workspace.open.value!.page;
     expect(listed(), unorderedEquals([own, copy]));

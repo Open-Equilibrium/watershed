@@ -401,7 +401,8 @@ class const _Area({
 }
 
 class _AreaState() extends State<_Area> {
-  final _expanded = <String>{};
+  Set<String> get _expanded =>
+      widget.state.unfolded.putIfAbsent(widget.area.id, () => {});
   final _folders = <String, BridgeFolder>{};
   final _watches = <String, StreamSubscription<void>>{};
   final _settles = <String, Timer>{};
@@ -638,6 +639,10 @@ class _AreaState() extends State<_Area> {
   void initState() {
     super.initState();
     _listen();
+    for (final source in widget.state.sources(widget.area.id).value) {
+      _follow(source.id);
+      unawaited(_rereadOpen(source.id));
+    }
   }
 
   @override

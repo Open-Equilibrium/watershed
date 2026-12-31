@@ -182,7 +182,6 @@ class _PullRequestComposerState()
                       ? const SizedBox.shrink()
                       : Segments<ReviewVerdict>(
                           dense: true,
-                          wrap: true,
                           options: offered,
                           selected: verdict,
                           onSelect: (verdict) =>

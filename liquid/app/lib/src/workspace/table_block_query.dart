@@ -232,115 +232,133 @@ extension _TableBlockQuery on _TableBlockState {
       return '${field.name}, ${sortDirection(field, sort).toLowerCase()}';
     }
 
-    Widget room(bool set, Widget control) =>
-        Flexible(flex: set ? 2 : 1, child: control);
-
     final filterable = [
       for (final field in database.fields)
         if (field.kind != .button && field.kind != .agent) field,
     ];
     return Padding(
       padding: const .only(top: WsMetrics.space1, bottom: WsMetrics.space2),
-      child: SizedBox(
-        height: 28,
-        child: Row(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  room(
-                    _tab.layout == .calendar || _groupOf(database) != null,
-                    _groupControl(database),
-                  ),
-                  if (_tab.layout != .calendar)
-                    if (_groupOf(database) case final group?) ...[
-                      const SizedBox(width: WsMetrics.space2),
-                      room(
-                        _subGroupOf(database) != null,
-                        _groupControl(database, group),
-                      ),
-                    ],
-                  const SizedBox(width: WsMetrics.space2),
-                  if (_tab.layout != .calendar)
-                    room(
-                      sorts.isNotEmpty,
-                      QueryAnchor(
-                        anchor: (toggle, _) => SetupControl(
-                          key: const Key('table sort'),
-                          icon: LucideIcons.arrowDownUp,
-                          label: 'Sort',
-                          value: sorts.isEmpty
-                              ? null
-                              : sorts
-                                    .map(sortLabel)
-                                    .whereType<String>()
-                                    .join(', '),
-                          onTap: toggle,
+      child: LayoutBuilder(
+        builder: (context, line) {
+          final narrow = line.maxWidth < 440;
+          final gap = SizedBox(width: narrow ? 0 : WsMetrics.space2);
+          Widget room(bool set, Widget control) =>
+              Flexible(flex: set && !narrow ? 2 : 1, child: control);
+          final search =
+              _tab.layout != .calendar &&
+              (_searching ||
+                  _searchText.text.isNotEmpty ||
+                  widget.fullPage && !narrow);
+          final months = _tab.layout == .calendar ? _monthControls(days) : null;
+          final setup = SizedBox(
+            height: 28,
+            child: Row(
+              children: [
+                if (!narrow || !search)
+                  Expanded(
+                    child: Row(
+                      children: [
+                        room(
+                          _tab.layout == .calendar ||
+                              _groupOf(database) != null,
+                          _groupControl(database),
                         ),
-                        menu: (close) => SortMenu(
-                          fields: database.fields,
-                          sorts: sorts,
-                          onSet: _setSort,
-                        ),
-                      ),
-                    ),
-                  const SizedBox(width: WsMetrics.space2),
-                  room(
-                    filters.isNotEmpty,
-                    QueryAnchor(
-                      anchor: (toggle, _) => SetupControl(
-                        key: const Key('table filter'),
-                        icon: LucideIcons.filter,
-                        label: 'Filter',
-                        value: switch (filters) {
-                          [] => null,
-                          [final filter] => filterLabel(
-                            filter,
-                            database.fields,
-                            numbers,
-                            shownDays(days),
+                        if (_tab.layout != .calendar)
+                          if (_groupOf(database) case final group?) ...[
+                            gap,
+                            room(
+                              _subGroupOf(database) != null,
+                              _groupControl(database, group),
+                            ),
+                          ],
+                        gap,
+                        if (_tab.layout != .calendar)
+                          room(
+                            sorts.isNotEmpty,
+                            QueryAnchor(
+                              anchor: (toggle, _) => SetupControl(
+                                key: const Key('table sort'),
+                                icon: LucideIcons.arrowDownUp,
+                                label: 'Sort',
+                                value: sorts.isEmpty
+                                    ? null
+                                    : sorts
+                                          .map(sortLabel)
+                                          .whereType<String>()
+                                          .join(', '),
+                                onTap: toggle,
+                              ),
+                              menu: (close) => SortMenu(
+                                fields: database.fields,
+                                sorts: sorts,
+                                onSet: _setSort,
+                              ),
+                            ),
                           ),
-                          _ => '${filters.length} filters',
-                        },
-                        onTap: filterable.isEmpty ? null : toggle,
-                        disabledReason: 'No field can be filtered',
-                      ),
-                      menu: (close) => FilterMenu(
-                        fields: filterable,
-                        filters: filters,
-                        numbers: numbers,
-                        locale: days,
-                        offersThisRow: (field) =>
-                            _state.offersThisRow(_page, field.link),
-                        onSet: (at, filter) =>
-                            _setFilter(filters.length, at, filter),
-                        onClose: close,
-                      ),
+                        gap,
+                        room(
+                          filters.isNotEmpty,
+                          QueryAnchor(
+                            anchor: (toggle, _) => SetupControl(
+                              key: const Key('table filter'),
+                              icon: LucideIcons.filter,
+                              label: 'Filter',
+                              value: switch (filters) {
+                                [] => null,
+                                [final filter] => filterLabel(
+                                  filter,
+                                  database.fields,
+                                  numbers,
+                                  shownDays(days),
+                                ),
+                                _ => '${filters.length} filters',
+                              },
+                              onTap: filterable.isEmpty ? null : toggle,
+                              disabledReason: 'No field can be filtered',
+                            ),
+                            menu: (close) => FilterMenu(
+                              fields: filterable,
+                              filters: filters,
+                              numbers: numbers,
+                              locale: days,
+                              offersThisRow: (field) =>
+                                  _state.offersThisRow(_page, field.link),
+                              onSet: (at, filter) =>
+                                  _setFilter(filters.length, at, filter),
+                              onClose: close,
+                            ),
+                          ),
+                        ),
+                        if (_tab.layout != .table || _overTables) ...[
+                          gap,
+                          Flexible(child: _cardsControl(database)),
+                        ],
+                      ],
                     ),
                   ),
-                  if (_tab.layout != .table || _overTables) ...[
-                    const SizedBox(width: WsMetrics.space2),
-                    Flexible(child: _cardsControl(database)),
-                  ],
-                ],
-              ),
+                if (months != null)
+                  if (narrow) const SizedBox.shrink() else months
+                else if (search)
+                  narrow
+                      ? Expanded(child: _searchField(boxed: true))
+                      : SizedBox(width: 200, child: _searchField(boxed: true))
+                else
+                  LiquidIconButton(
+                    key: const Key('table search'),
+                    icon: LucideIcons.search,
+                    tooltip: 'Search',
+                    onPressed: () {
+                      _update(() => _searching = true);
+                      _searchFocus.requestFocus();
+                    },
+                  ),
+              ],
             ),
-            if (_tab.layout == .calendar)
-              _monthControls(days)
-            else if (_searching || widget.fullPage)
-              SizedBox(width: 200, child: _searchField(boxed: true))
-            else
-              LiquidIconButton(
-                key: const Key('table search'),
-                icon: LucideIcons.search,
-                tooltip: 'Search',
-                onPressed: () {
-                  _update(() => _searching = true);
-                  _searchFocus.requestFocus();
-                },
-              ),
-          ],
-        ),
+          );
+          return months == null || !narrow
+              ? setup
+              : Column(crossAxisAlignment: .end, children: [months, setup]);
+        },
       ),
     );
   }
@@ -358,7 +376,7 @@ extension _TableBlockQuery on _TableBlockState {
           return .ignored;
         }
         _clearSearch();
-        if (!widget.fullPage) _update(() => _searching = false);
+        _update(() => _searching = false);
         return .handled;
       },
       child: Container(
@@ -372,7 +390,7 @@ extension _TableBlockQuery on _TableBlockState {
             Expanded(
               child: TapRegion(
                 onTapOutside: (_) {
-                  if (_searchText.text.isEmpty && !widget.fullPage) {
+                  if (_searchText.text.isEmpty) {
                     _update(() => _searching = false);
                   }
                 },

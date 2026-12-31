@@ -42,7 +42,6 @@ class const HoldsChoice({
           Segments(
             key: const Key('field holds'),
             dense: true,
-            wrap: true,
             options: [
               (false, link ? 'One row' : 'One value'),
               (true, link ? 'Several rows' : 'Several values'),

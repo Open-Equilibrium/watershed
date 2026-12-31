@@ -217,13 +217,15 @@ class _WorkspaceGeneralPaneState()
           crossAxisAlignment: .start,
           children: [
             SizedBox(width: 160, child: Text('Workspace name', style: label)),
-            SizedBox(
-              width: 320,
-              child: TextField(
-                key: const Key('settings workspace name'),
-                controller: name.controller,
-                focusNode: nameFocus,
-                onSubmitted: (_) => name.write(),
+            Flexible(
+              child: SizedBox(
+                width: 320,
+                child: TextField(
+                  key: const Key('settings workspace name'),
+                  controller: name.controller,
+                  focusNode: nameFocus,
+                  onSubmitted: (_) => name.write(),
+                ),
               ),
             ),
           ],
@@ -233,15 +235,17 @@ class _WorkspaceGeneralPaneState()
           crossAxisAlignment: .start,
           children: [
             SizedBox(width: 160, child: Text('Icon', style: label)),
-            SizedBox(
-              width: 320,
-              child: ValueListenableBuilder(
-                valueListenable: _state.named,
-                builder: (context, named, _) => WorkspaceIconPicker(
-                  dir: widget.dir,
-                  name: named.name,
-                  icon: named.icon,
-                  onPick: (icon) => _state.setWorkspaceIcon(icon).ignore(),
+            Flexible(
+              child: SizedBox(
+                width: 320,
+                child: ValueListenableBuilder(
+                  valueListenable: _state.named,
+                  builder: (context, named, _) => WorkspaceIconPicker(
+                    dir: widget.dir,
+                    name: named.name,
+                    icon: named.icon,
+                    onPick: (icon) => _state.setWorkspaceIcon(icon).ignore(),
+                  ),
                 ),
               ),
             ),

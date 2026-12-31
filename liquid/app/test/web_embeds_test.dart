@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/web/web_embeds.dart';
 import 'package:liquid/src/workspace/web/web_engine.dart';
 import 'package:liquid/src/workspace/web/web_reach.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/section_block.dart' show readBackPause;
 import 'package:liquid/src/workspace/section/section_links.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
@@ -516,6 +517,35 @@ void main() {
     final below =
         tester.getBottomLeft(find.byType(WebEmbedView)) + const Offset(10, 50);
     expect(kit.workspace.currentPage.value!.blockAt(below), isNot(block.view));
+  });
+
+  testWidgets('a website keeps running in the smallest window and beside the '
+      'outline, and ends with its Page', (tester) async {
+    await kit.show(tester, const [TextPart('Plan\nDays\nFood\nRest')]);
+    for (var line = 0; line < 3; line++) {
+      editorOf(tester, 0).model.restyle(line, .heading1);
+    }
+    final page = kit.page;
+    final days = await open(tester, 'https://days.example/', 1);
+    final shown = embed(1);
+    await add(tester, 'https://crm.example/a');
+    final ids = [days, await load(tester)];
+    for (final size in const [Size(400, 360), Size(1400, 900)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      kit.workspace.webEmbeds.fill(shown, full: true);
+      await tester.pumpAndSettle();
+      expect(find.text('Done').hitTestable(), findsOneWidget);
+      await press(tester, find.text('Done'));
+      expect(calls('close'), isEmpty);
+    }
+    await tester.pump(readBackPause);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('outline dash 2')), findsOneWidget);
+    kit.change(mutation(.deletePage, page: page));
+    await tester.pumpAndSettle();
+    expect(calls('close').toSet(), ids.toSet());
   });
 
   testWidgets('an embed loads after a press and ends when its Block changes', (

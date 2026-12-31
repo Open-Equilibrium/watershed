@@ -79,28 +79,40 @@ class const TurnChanges({
     final ws = context.ws;
     final files = turn.files;
     final style = compactStyle(ws.textMuted);
-    return Row(
-      children: [
-        Text('$files changed file${files == 1 ? '' : 's'}', style: style),
-        const SizedBox(width: WsMetrics.space4),
-        Text('+${turn.added}', style: style.copyWith(color: ws.success)),
-        const SizedBox(width: WsMetrics.space2),
-        Text('−${turn.removed}', style: style.copyWith(color: ws.danger)),
-        if (onOpenDiff case final open?) ...[
-          const SizedBox(width: WsMetrics.space3),
-          GhostButton(label: 'Open diff', onPressed: open),
-        ],
-        if (onRevert case final revert?) ...[
-          const SizedBox(width: WsMetrics.space1),
-          Flexible(
-            child: GhostButton(
-              label: 'Revert files to before this turn…',
-              icon: LucideIcons.undo2,
-              onPressed: revert,
+    final changes = [
+      Text('$files changed file${files == 1 ? '' : 's'}', style: style),
+      Text('+${turn.added}', style: style.copyWith(color: ws.success)),
+      Text('−${turn.removed}', style: style.copyWith(color: ws.danger)),
+      if (onOpenDiff case final open?)
+        GhostButton(label: 'Open diff', onPressed: open),
+    ];
+    final revert = onRevert == null
+        ? null
+        : GhostButton(
+            label: 'Revert files to before this turn…',
+            icon: LucideIcons.undo2,
+            onPressed: onRevert!,
+          );
+    return LayoutBuilder(
+      builder: (context, room) {
+        final inline = revert != null && room.maxWidth >= 544;
+        final summary = Wrap(
+          crossAxisAlignment: .center,
+          spacing: WsMetrics.space2,
+          children: [...changes, if (!inline) ?revert],
+        );
+        if (!inline) return summary;
+        return Row(
+          spacing: WsMetrics.space1,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: room.maxWidth - 120),
+              child: summary,
             ),
-          ),
-        ],
-      ],
+            Flexible(child: revert),
+          ],
+        );
+      },
     );
   }
 }

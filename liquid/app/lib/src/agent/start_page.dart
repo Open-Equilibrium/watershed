@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -24,13 +25,21 @@ import 'set_picker.dart';
 
 class const StartPage({super.key, required final SessionState state})
     extends StatelessWidget {
+  static const _around = EdgeInsets.only(
+    top: WsMetrics.space8,
+    bottom: inputClearance,
+  );
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.startRoot,
-    builder: (context, root, _) => Column(
-      children: [
-        const SizedBox(height: WsMetrics.space8),
-        Expanded(
+    builder: (context, root, _) => LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: _around,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: math.max(0, box.maxHeight - _around.vertical),
+          ),
           child: Center(
             child: Column(
               mainAxisSize: .min,
@@ -49,8 +58,7 @@ class const StartPage({super.key, required final SessionState state})
             ),
           ),
         ),
-        const SizedBox(height: inputClearance),
-      ],
+      ),
     ),
   );
 }

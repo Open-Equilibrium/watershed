@@ -290,11 +290,18 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Listening {
               selected: _view,
               onSelect: _show,
             ),
-            SecondaryButton(
-              label: 'Definitions',
-              icon: LucideIcons.filePlus,
-              onPressed: () => _show(.definitions),
-            ),
+            if (MediaQuery.sizeOf(context).width < 480)
+              LiquidIconButton(
+                icon: LucideIcons.filePlus,
+                tooltip: 'Definitions',
+                onPressed: () => _show(.definitions),
+              )
+            else
+              SecondaryButton(
+                label: 'Definitions',
+                icon: LucideIcons.filePlus,
+                onPressed: () => _show(.definitions),
+              ),
           ],
           LiquidIconButton(
             icon: LucideIcons.x,

@@ -239,7 +239,6 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
             options: fixes,
             selected: _model.fix!,
             onSelect: _model.chooseFix,
-            wrap: true,
           ),
         ),
     ];

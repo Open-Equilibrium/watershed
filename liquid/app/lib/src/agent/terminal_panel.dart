@@ -14,6 +14,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/document_find.dart';
 import 'panel_tabs.dart';
+import 'session_card_area.dart';
 
 class const TerminalPanel({
   super.key,
@@ -240,6 +241,10 @@ class _PaneState() extends State<_Pane> {
   };
 
   bool _forLiquid(KeyEvent event) {
+    if (event.logicalKey == .escape) {
+      return context.findAncestorWidgetOfExactType<SessionCardArea>()?.over ==
+          true;
+    }
     final keys = HardwareKeyboard.instance;
     if (!controlLeads) return keys.isMetaPressed;
     return event.logicalKey == .f11 ||

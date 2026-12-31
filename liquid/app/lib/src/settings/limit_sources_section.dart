@@ -96,9 +96,9 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
     children: [
       SettingRow.text(
         limitSourcesText,
-        control: Row(
-          mainAxisSize: .min,
+        control: Wrap(
           spacing: WsMetrics.space2,
+          runSpacing: WsMetrics.space2,
           children: [
             SecondaryButton(
               label: 'Add hub',

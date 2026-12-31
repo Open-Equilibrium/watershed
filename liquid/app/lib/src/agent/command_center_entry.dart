@@ -2,17 +2,30 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../shortcuts/keymap.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 class const CommandCenterEntry({
   super.key,
   required final VoidCallback onPressed,
+  final bool compact = false,
 }) extends StatelessWidget {
   static const label = 'Search, run or ask';
 
+  static double widthOf({required bool compact}) =>
+      compact ? WsMetrics.sizeButton : WsMetrics.widthCommandEntry;
+
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return LiquidIconButton(
+        key: const Key('command center entry'),
+        icon: LucideIcons.search,
+        tooltip: label,
+        onPressed: onPressed,
+      );
+    }
     final ws = context.ws;
     final shortcut = Keymap.of(context).label(.commandCenter);
     final text = compactStyle(ws.textMuted);
@@ -27,7 +40,7 @@ class const CommandCenterEntry({
           borderRadius: .circular(WsMetrics.radius),
         ),
         child: Container(
-          width: WsMetrics.widthCommandEntry,
+          width: widthOf(compact: false),
           height: WsMetrics.heightCommandEntry,
           padding: const EdgeInsetsDirectional.only(start: 10, end: 9),
           decoration: roundedBox(hovered ? ws.hover : ws.field),

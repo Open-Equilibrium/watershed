@@ -286,7 +286,6 @@ class _HistoryDialogState() extends State<HistoryDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return LargeDialog(
       onClose: widget.onClose,
       child: Focus(
@@ -306,13 +305,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
                   onClose: widget.onClose,
                 ),
                 Expanded(
-                  child: Row(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      SizedBox(width: 430, child: _list(context)),
-                      VerticalDivider(width: 1, color: ws.border),
-                      Expanded(child: _detail(context)),
-                    ],
+                  child: ListWithDetail(
+                    width: 430,
+                    list: _list(context),
+                    detail: _detail(context),
                   ),
                 ),
               ],

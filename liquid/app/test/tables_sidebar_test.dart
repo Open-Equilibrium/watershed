@@ -144,6 +144,17 @@ void main() {
     expectOne(onTablePage(find.text('1 of 3 rows')));
     expect(kit.core.applied.length, written + 1);
     expect(kit.core.applied.last.kind, BridgeMutationKind.setTab);
+
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const Key('table search field'));
+    expect(tester.widget<TextField>(search).controller!.text, 'rent');
+    await tap(tester, search);
+    await key(tester, .escape);
+    expectNone(search);
+    expectOne(find.byKey(const Key('table filter')));
+    await tap(tester, find.byKey(const Key('table search')));
+    expectOne(search);
   });
 
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {

@@ -786,6 +786,42 @@ class const LargeDialog({
   );
 }
 
+class const ListWithDetail({
+  super.key,
+  required final double width,
+  required final Widget list,
+  required final Widget detail,
+  final bool listLast = false,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      final line = context.ws.border;
+      if (room.maxWidth < width + 280) {
+        return Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            SizedBox(height: room.maxHeight * 0.45, child: list),
+            Divider(height: 1, color: line),
+            Expanded(child: detail),
+          ],
+        );
+      }
+      final side = SizedBox(width: width, child: list);
+      return Row(
+        crossAxisAlignment: .stretch,
+        children: [
+          if (!listLast) side,
+          if (!listLast) VerticalDivider(width: 1, color: line),
+          Expanded(child: detail),
+          if (listLast) VerticalDivider(width: 1, color: line),
+          if (listLast) side,
+        ],
+      );
+    },
+  );
+}
+
 class const CloseArea({
   super.key,
   required final VoidCallback onClose,
@@ -1230,7 +1266,6 @@ class const Segments<T>({
   required final T selected,
   required final ValueChanged<T> onSelect,
   final bool dense = false,
-  final bool wrap = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -1253,9 +1288,7 @@ class const Segments<T>({
       ),
       child: Material(
         type: .transparency,
-        child: wrap
-            ? Wrap(children: segments)
-            : Row(mainAxisSize: .min, children: segments),
+        child: Wrap(children: segments),
       ),
     );
   }

@@ -188,7 +188,22 @@ void main() {
     );
     await tap(tester, find.text('Week'));
     await tap(tester, find.byKey(const Key('next month')));
-    expectOne(dayCell(day(0, 9 - DateTime(now.year, now.month).weekday)));
+    final shown = dayCell(day(0, 9 - DateTime(now.year, now.month).weekday));
+    expectOne(shown);
+
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(textIn(find.byKey(const Key('table date')), 'Date')).width,
+      greaterThan(20),
+    );
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: tester.getCenter(shown));
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+    expectOne(inside(shown, find.bySemanticsLabel(RegExp('Add a row on'))));
+    await tap(tester, find.byKey(const Key('previous month')));
+    expectNone(shown);
   });
 
   for (final board in [true, false]) {

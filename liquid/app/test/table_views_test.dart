@@ -455,6 +455,11 @@ void main() {
     expectNone(menuText('Category'));
     await tap(tester, menuText('Paid'));
     expect(view().tabs.single.subGroup, kit.id('paid'));
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    expectOne(sub);
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await tester.pumpAndSettle();
     await tap(tester, sub);
     await tap(tester, menuText('None'));
     expect(view().tabs.single.subGroup, isNull);

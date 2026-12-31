@@ -153,6 +153,14 @@ void main() {
     await settle(tester);
     expectOne(inSidebar('receipt.md'));
 
+    await tester.binding.setSurfaceSize(const Size(640, 480));
+    await settle(tester);
+    expectNone(inSidebar('docs'));
+    write('docs/ticket.md', '');
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await settle(tester);
+    expectOne(inSidebar('ticket.md'));
+
     await tester.tap(inSidebar('packing-list.md'));
     await settle(tester);
     expectNone(inSource(find.text('# Packing list')));

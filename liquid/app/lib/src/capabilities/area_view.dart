@@ -221,7 +221,6 @@ class const _Use({
         ),
         Flexible(
           child: Segments<bool>(
-            wrap: true,
             dense: true,
             options: [(false, whenNeeded), (true, calledWith(skill.name))],
             selected: skill.byName,

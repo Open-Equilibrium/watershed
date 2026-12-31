@@ -140,12 +140,7 @@ class _PasteQuestionsState() extends State<PasteQuestions> {
           style: compactStyle(ws.text),
         ),
         if (question.rows.isEmpty)
-          Segments(
-            options: answers,
-            selected: given,
-            onSelect: give,
-            wrap: true,
-          )
+          Segments(options: answers, selected: given, onSelect: give)
         else
           MenuButton<BridgePasteAnswer>(
             onSelected: give,

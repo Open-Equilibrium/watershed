@@ -529,15 +529,16 @@ class ModelMenuState() extends State<ModelMenu> {
     final ws = context.ws;
     final choice = widget.choice;
     final model = modelOf(widget.providers, choice);
+    final width = math.min(
+      _panelWidth,
+      MediaQuery.widthOf(context) - 2 * WsMetrics.space1,
+    );
     return CallbackShortcuts(
       bindings: {const Keys(.escape).activator: _close},
       child: FocusScope(
         child: FloatingPanel(
           key: const Key('model picker'),
-          width: math.min(
-            _panelWidth,
-            MediaQuery.widthOf(context) - 2 * WsMetrics.space1,
-          ),
+          width: width,
           child: Material(
             type: .transparency,
             child: Column(
@@ -561,7 +562,7 @@ class ModelMenuState() extends State<ModelMenu> {
                           ),
                         ),
                         Container(
-                          width: _optionsWidth,
+                          width: math.min(_optionsWidth, width * 0.4),
                           decoration: BoxDecoration(
                             color: ws.subtle,
                             border: Border(left: BorderSide(color: ws.border)),

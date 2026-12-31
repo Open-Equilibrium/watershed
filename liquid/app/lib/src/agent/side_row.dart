@@ -6,6 +6,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/open_aside.dart';
+import 'narrow_window.dart';
 
 const double sideInset = 10;
 
@@ -112,6 +113,12 @@ class const SoftStart({super.key, required final Widget child})
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    if (context.findAncestorWidgetOfExactType<SidebarOver>() != null) {
+      return DecoratedBox(
+        decoration: ShapeDecoration(color: ws.card, shape: sideRowShape),
+        child: child,
+      );
+    }
     return ListenableBuilder(
       listenable: increaseContrast,
       builder: (context, _) => CustomPaint(
