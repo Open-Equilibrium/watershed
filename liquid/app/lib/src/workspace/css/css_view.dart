@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../controls.dart' show LoadingRow;
 import '../../format.dart';
 import '../../theme/theme.dart';
 import '../app_address.dart';
@@ -62,7 +63,7 @@ class const CssView({
                   child: Semantics(
                     container: true,
                     explicitChildNodes: true,
-                    label: 'App',
+                    label: app.tree == null ? null : 'App',
                     child: CssOpening(opening, height: height, full: full),
                   ),
                 ),
@@ -495,7 +496,7 @@ class CssViewState()
   }
 
   void _restyle() {
-    if (_awaiting) {
+    if (_awaiting || widget.app.tree == null) {
       _restyleAgain = true;
       return;
     }
@@ -655,6 +656,7 @@ class CssViewState()
   Widget _build(BuildContext context, BoxConstraints constraints) {
     _sized(constraints.maxWidth);
     if (_shown && _format()) _guarded(() => _update(_tree!));
+    if (widget.app.tree == null) return const LoadingRow();
     if (scene.root == null) return const SizedBox(height: 40);
     var parts = const <Widget>[];
     if (!_guarded(() => parts = _parts.build())) return const SizedBox();
