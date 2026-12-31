@@ -171,6 +171,31 @@ void main() {
       expect(state.thread.model.value, _haiku);
     });
 
+    test('on a branch stays there and only the same branch reopens '
+        'it', () async {
+      await openDraft();
+      project.threadList = [
+        threadOf('login', branch: 'fix/login', worktree: '/work/trees/login'),
+      ];
+      await state.loadThreads();
+      final listed = state.recent.value.single;
+      state.newThreadOnBranch(listed);
+      final onBranch = state.thread;
+      state.composerDrafts.replace(_prompt);
+
+      state.newSession(start: (address: null, root: listed.root));
+      expect(state.thread, isNot(same(onBranch)));
+      expect(state.thread.worktree.value, isNull);
+      expect(state.thread.newWorktree.value, isTrue);
+      expect(state.composerDrafts.composer.text, isEmpty);
+
+      state.newThreadOnBranch(listed);
+      expect(state.thread, same(onBranch));
+      expect(onBranch.worktree.value, '/work/trees/login');
+      expect(onBranch.base.value, 'fix/login');
+      expect(state.composerDrafts.composer.text, _prompt);
+    });
+
     test('whose start was refused after the host listed it launches again in '
         'the chosen worktree, and under a new id in another project', () async {
       final id = await openDraft();

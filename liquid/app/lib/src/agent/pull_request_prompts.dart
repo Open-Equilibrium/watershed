@@ -341,8 +341,8 @@ Future<void> draftFromPullRequest(
   final preparing = worktree
       ? git.pullRequestWorktree(url)
       : git.checkOutPullRequest(url, worktree: false);
-  startSession(state, start);
-  final draft = state.thread;
+  final draft = startSession(state, start, fresh: true);
+  draft.preparing.value = true;
   final place = startOf(draft);
   await state.reported('Could not prepare the pull request checkout', () async {
     final checked = await preparing;
@@ -353,6 +353,7 @@ Future<void> draftFromPullRequest(
     state.draftFor(draft, checked);
     fill(draft);
   });
+  draft.preparing.value = false;
 }
 
 void askIn(SessionState state, ComposerFill fill, {ThreadSession? from}) =>

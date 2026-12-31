@@ -260,6 +260,35 @@ void main() {
     expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
   });
 
+  testWidgets('a checkout gets a draft of its own, which sends nothing until '
+      'the checkout is there', (tester) async {
+    final git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
+      ),
+    );
+    shown.newSession();
+    final written = shown.thread;
+    shown.composerDrafts.composer.text = 'Mine';
+    final gate = git.worktreeGate = Completer<void>();
+    await chooseMore(tester, 'Fix findings in a thread');
+    final fresh = shown.thread;
+    expect(fresh, isNot(same(written)));
+    expect(fresh.preparing.value, isTrue);
+    expect(await fresh.send('Go'), isFalse);
+    expect(fresh.draft, isTrue);
+
+    await letArrive(tester, gate);
+    expect(fresh.preparing.value, isFalse);
+    expect(fresh.worktree.value, '/worktrees/pr');
+    expect(written.worktree.value, isNull);
+    expect(
+      shown.composerDrafts.previewOf(draftOfThread(written.key))?.text,
+      'Mine',
+    );
+  });
+
   testWidgets('a checkout that finishes after its new thread moved to another '
       'project leaves that thread alone', (tester) async {
     final git = await pump(

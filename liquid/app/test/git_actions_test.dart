@@ -130,7 +130,6 @@ void main() {
       'starts nothing there', (tester) async {
     final git = _SlowCheckout();
     final state = await pumpCheckout(tester, git, reference: '42');
-    final home = state.thread.key.environment;
     await tap(tester, find.text('Worktree'));
     expect(git.calls, contains('check out 42 worktree=true'));
     final other = FakeAgentHost()..environment = 'other-env';
@@ -138,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
     await letArrive(tester, git.done);
     expect(state.thread.worktree.value, '/worktrees/feature');
-    expect(state.thread.key.environment, home);
+    expect(state.thread.key.environment, isNot(other.environment));
     state.thread.model.value = choiceOf('claude-opus-5-5');
     expect(await state.thread.send('Fix the checkout'), isFalse);
     expect(other.calls.where((call) => call.startsWith('start ')), isEmpty);

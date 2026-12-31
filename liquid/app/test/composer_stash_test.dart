@@ -387,7 +387,11 @@ void main() {
       expect(chat.draft.text, 'Plan the release', reason: change);
       expect(comments.value, [edited], reason: change);
       expect(chat.state.stash.value, isEmpty, reason: change);
-      expect(store.files, isEmpty, reason: change);
+      expect(
+        store.files.keys.where((name) => name.startsWith(PromptStash.prefix)),
+        isEmpty,
+        reason: change,
+      );
     }
   });
 

@@ -240,7 +240,7 @@ extension SessionHosts on SessionState {
           draft.base.value == null &&
           draft.startRoot.value != null &&
           await inGitRepository(git)) {
-        draft.base.value = await defaultRef(git.backend);
+        draft.base.value = draft._usualBase = await defaultRef(git.backend);
       }
     } on Object catch (error) {
       if (view != null) {

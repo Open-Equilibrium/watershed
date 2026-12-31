@@ -600,7 +600,7 @@ extension ThreadActions on ThreadSession {
         }
         return true;
       }
-      if (starting.value) return false;
+      if (starting.value || preparing.value) return false;
       if (newAgent ||
           _state.agents.composing.value && identical(this, _state.thread)) {
         if (_state._agentRefuses(attachments, reviewComments, threads)) {

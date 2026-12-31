@@ -102,7 +102,8 @@ class const _Chip({
                 ),
               ),
             )
-          else if (playableType(item.name, item.mimeType) case final type?)
+          else if (playableType(item.name, item.mimeType) case final type?
+              when item.state != .lost)
             LiquidIconButton(
               icon: LucideIcons.play,
               tooltip: 'Play ${item.name}',
@@ -126,7 +127,7 @@ class const _Chip({
             ),
           ),
           const SizedBox(width: WsMetrics.space2),
-          Text(formatBytes(item.size), style: muted),
+          if (item.state != .lost) Text(formatBytes(item.size), style: muted),
           switch (item.state) {
             .uploading => Text('  Uploading…', style: muted),
             .failed => Row(
@@ -141,6 +142,10 @@ class const _Chip({
                   onPressed: () => attachments.retry(item.key),
                 ),
               ],
+            ),
+            .lost => Text(
+              'Not kept, attach it again',
+              style: TextStyle(color: ws.danger),
             ),
             .ready => const SizedBox.shrink(),
           },

@@ -72,6 +72,8 @@ class ConversationBlockSession._(
   var _reads = 0;
   String? _followed;
 
+  BlockPlace get _at => (page: page, block: block);
+
   Conversation? get record => _record;
 
   @override
@@ -103,6 +105,7 @@ class ConversationBlockSession._(
       final unsent = drafts.composer.text.trim();
       if (unsent.isNotEmpty) main.composerDrafts.merge(chosen, unsent);
       main.composerDrafts.moveKeys(drafts.key, chosen);
+      drafts.replace('');
     }
     return _keep(
       ConversationThread(
@@ -146,7 +149,22 @@ class ConversationBlockSession._(
       return;
     }
     drop();
-    unawaited(open().loadStart());
+    final session = open()..block = _at;
+    if (main.blockDrafts.remove(_at) case final kept?) {
+      final drafts = session.composerDrafts;
+      drafts.restore(drafts.key, drafts.take(kept));
+    }
+    unawaited(session.loadStart());
+  }
+
+  @override
+  void drop() {
+    if (session case final session?
+        when session.thread.draft && !session.composerDrafts.idle) {
+      main.blockDrafts[_at] = session.composerDrafts.key;
+      session.composerDrafts.release();
+    }
+    super.drop();
   }
 
   @override

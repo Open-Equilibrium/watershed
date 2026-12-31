@@ -27,6 +27,7 @@ class ThreadSession._(
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
+  final preparing = ValueNotifier(false);
   final startingSideChat = ValueNotifier(false);
   final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
@@ -110,6 +111,11 @@ class ThreadSession._(
   final base = ValueNotifier<String?>(null);
   final worktree = ValueNotifier<String?>(null);
   final newWorktree = ValueNotifier(true);
+  String? _usualBase;
+
+  bool get _startsAsUsual =>
+      worktree.value == null &&
+      (base.value == null || base.value == _usualBase);
   final issue = ValueNotifier<StartIssue?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);

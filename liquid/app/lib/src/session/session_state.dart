@@ -60,6 +60,7 @@ import 'thread_folders.dart';
 import 'thread_undo.dart';
 import 'turn_scope.dart';
 import 'unfinished_moves.dart';
+import 'unsent_drafts.dart';
 
 export 'chat_items.dart';
 export 'git_state.dart';
@@ -107,6 +108,8 @@ typedef FindAsked = ({ThreadKey thread, String text, FoundNear? near});
 typedef UnsentDraft = ({ThreadSession draft, DraftPreview preview});
 
 typedef ThreadMove = ({ThreadKey from, ThreadKey? to});
+
+typedef BlockPlace = ({String page, String block});
 
 DraftKey draftOfThread(ThreadKey key) =>
     (environment: key.environment, thread: key.thread, newAgent: false);
@@ -178,11 +181,16 @@ class SessionState {
        stash = privateText?.stash ?? PromptStash(),
        recentSearches = privateText?.searches ?? RecentSearches(),
        panelMemory = privateText?.panels ?? PanelMemory(),
+       _unsent = privateText?.drafts,
        gitHosts = gitHosts ?? GitHosts(),
        sidebar = sidebar ?? SidebarSettingsController(),
        main = null {
     _current = _newDraft(address: startsOn, environment: null, root: null);
     _start();
+    if (_unsent case final unsent?) {
+      composerDrafts.onChanged = unsent.changed;
+      unsent.follow(_unsentEntries, _restoreUnsent);
+    }
     if (thisMac != null) {
       unawaited(addHost(null, thisMac).catchError((Object _) {}));
     }
@@ -196,6 +204,7 @@ class SessionState {
       stash = shown.stash,
       recentSearches = shown.recentSearches,
       panelMemory = shown.panelMemory,
+      _unsent = null,
       chatSettings = shown.chatSettings,
       gitHosts = shown.gitHosts,
       sidebar = shown.sidebar,
@@ -215,6 +224,11 @@ class SessionState {
   }
 
   final SessionState? main;
+
+  final UnsentDrafts? _unsent;
+
+  final blockDrafts = <BlockPlace, DraftKey>{};
+  BlockPlace? block;
 
   final _beside = <SessionState>{};
 
@@ -525,6 +539,7 @@ class SessionState {
     return Future.wait([
       _renamed,
       finishing.saved,
+      ?_unsent?.saved,
       for (final beside in _beside) beside.finish(),
     ]).timeout(quitWait, onTimeout: () => const []);
   }
