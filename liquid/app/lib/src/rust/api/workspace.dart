@@ -336,6 +336,7 @@ class BridgeApp {
 }
 
 class BridgeAppDraft {
+  final String content;
   final List<BridgeAppFile> files;
   final String? check;
   final BridgeActor? author;
@@ -345,6 +346,7 @@ class BridgeAppDraft {
   final List<BridgeDraftConnection> connections;
 
   const BridgeAppDraft({
+    required this.content,
     required this.files,
     this.check,
     this.author,
@@ -356,6 +358,7 @@ class BridgeAppDraft {
 
   @override
   int get hashCode =>
+      content.hashCode ^
       files.hashCode ^
       check.hashCode ^
       author.hashCode ^
@@ -369,6 +372,7 @@ class BridgeAppDraft {
       identical(this, other) ||
       other is BridgeAppDraft &&
           runtimeType == other.runtimeType &&
+          content == other.content &&
           files == other.files &&
           check == other.check &&
           author == other.author &&

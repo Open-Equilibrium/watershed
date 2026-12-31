@@ -148,9 +148,11 @@ impl Bench {
             summary: "Checked".into(),
         };
         Self::apply(&mut self.workspace, checked)?;
+        let summary = self.workspace.app_summary(&page, &block).map_err(shown)?;
         let applied = Mutation::ApplyAppDraft {
             page,
             block: block.clone(),
+            draft: summary.draft.ok_or("no draft")?.content,
             number: 2,
             confirm: false,
         };

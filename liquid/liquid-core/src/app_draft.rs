@@ -32,6 +32,7 @@ type VersionFiles = (ActionId, String, AppFiles, BTreeMap<String, BlockId>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppDraft {
+    pub content: String,
     pub files: AppFiles,
     pub summary: Option<String>,
     pub check: Option<String>,
@@ -206,12 +207,9 @@ fn content(doc: &AutoCommit, draft: &ObjId) -> Result<String, Error> {
     Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn check_of(doc: &AutoCommit, draft: &ObjId) -> Result<Option<String>, Error> {
-    let checked = model::string(doc, draft, CHECKED);
-    if checked.is_none() || checked != Some(content(doc, draft)?) {
-        return Ok(None);
-    }
-    Ok(model::string(doc, draft, CHECK))
+fn check_of(doc: &AutoCommit, draft: &ObjId, content: &str) -> Option<String> {
+    let checked = model::string(doc, draft, CHECKED)?;
+    (checked == content).then(|| model::string(doc, draft, CHECK))?
 }
 
 fn first_draft(doc: &AutoCommit) -> Option<(String, ObjId)> {
@@ -247,6 +245,14 @@ fn end_draft(doc: &mut AutoCommit) -> Result<(), Error> {
 
 fn existing_draft(doc: &AutoCommit, action: &str) -> Result<ObjId, Error> {
     draft(doc).ok_or_else(|| Error::App(format!("the App has no draft to {action}")))
+}
+
+fn shown_draft(doc: &AutoCommit, shown: &str, action: &str) -> Result<ObjId, Error> {
+    let draft = existing_draft(doc, action)?;
+    if content(doc, &draft)? != shown {
+        return Err(Error::DraftChanged);
+    }
+    Ok(draft)
 }
 
 fn draft_source(doc: &AutoCommit, draft: &ObjId) -> Result<(String, AppFiles), Error> {
@@ -310,11 +316,13 @@ impl<S: Store> Workspace<S> {
         let current = read_files(doc, &ROOT)?;
         let bindings = draft_bindings(doc, &draft);
         let connections = connection_changes(&read_connections(doc, &ROOT), &bindings);
+        let content = content(doc, &draft)?;
         let mut draft = AppDraft {
             changes: changes(&current, &files),
             files,
             summary: model::string(doc, &draft, SUMMARY),
-            check: check_of(doc, &draft)?,
+            check: check_of(doc, &draft, &content),
+            content,
             author: model::string(doc, &draft, AUTHOR)
                 .and_then(|text| serde_json::from_str(&text).ok()),
             thread: model::string(doc, &draft, THREAD).filter(|thread| !thread.is_empty()),
@@ -458,8 +466,10 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         block: &BlockId,
+        shown: &str,
     ) -> Result<Written, Error> {
         let doc = self.editing(page, block)?;
+        shown_draft(doc, shown, "discard")?;
         end_draft(doc)?;
         Ok(Written::app(block))
     }
@@ -518,6 +528,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         block: &BlockId,
+        shown: &str,
         number: u32,
         confirm: bool,
     ) -> Result<Written, Error> {
@@ -527,8 +538,8 @@ impl<S: Store> Workspace<S> {
         let next =
             u32::try_from(self.app_versions(block)?.len() + 1).map_err(|_| Error::TooMany)?;
         let doc = self.app_doc(block)?;
-        let draft = existing_draft(doc, "apply")?;
-        if check_of(doc, &draft)?.is_none() {
+        let draft = shown_draft(doc, shown, "apply")?;
+        if check_of(doc, &draft, shown).is_none() {
             return Err(Error::NoCheck);
         }
         let (entry, files) = draft_source(doc, &draft)?;

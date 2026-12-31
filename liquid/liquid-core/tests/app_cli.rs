@@ -527,9 +527,11 @@ fn what_a_draft_does_on_its_copy_reaches_no_real_row_automation_or_notification(
     assert_eq!(real(&mut s), before);
 
     s.run("app check", json!({"done": true})).unwrap();
+    let shown = s.w.app_summary(&s.page, &s.app).unwrap().draft.unwrap();
     let entry = Mutation::ApplyAppDraft {
         page: s.page.clone(),
         block: s.app.clone(),
+        draft: shown.content,
         number: 2,
         confirm: true,
     };

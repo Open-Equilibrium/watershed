@@ -76,13 +76,16 @@ impl<S: Store> Workspace<S> {
                 block,
                 summary,
             } => self.write_app_draft_summary(page, block, summary),
-            Mutation::DiscardAppDraft { page, block } => self.write_discard_app_draft(page, block),
+            Mutation::DiscardAppDraft { page, block, draft } => {
+                self.write_discard_app_draft(page, block, draft)
+            }
             Mutation::ApplyAppDraft {
                 page,
                 block,
+                draft,
                 number,
                 confirm,
-            } => self.write_apply_app_draft(page, block, *number, *confirm),
+            } => self.write_apply_app_draft(page, block, draft, *number, *confirm),
             Mutation::RestoreAppVersion {
                 page,
                 block,

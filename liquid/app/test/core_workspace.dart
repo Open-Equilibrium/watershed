@@ -211,6 +211,9 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   String? remembered(String key) =>
       now((bridge) => bridge.remembered(key: key));
 
+  String draftOf(String page, String block) =>
+      ask(.app, page: page, block: block).app!.draft!.content;
+
   BridgeAnswer ask(
     BridgeQueryKind kind, {
     String? area,

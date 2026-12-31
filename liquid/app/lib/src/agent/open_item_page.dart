@@ -41,7 +41,7 @@ class const OpenItemPage({
     }
     if (open.app case final app?) {
       return AppPage(
-        key: ValueKey((open.page, app, open.review)),
+        key: ValueKey((open.page, app, open.review ? open : null)),
         state: workspace,
         agents: agents,
         page: open.page,

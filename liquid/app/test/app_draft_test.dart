@@ -54,7 +54,11 @@ Future<_DraftKit> _openDraft(
     ..draft('notes.ts', _swims)
     ..write('SetAppDraftSummary', {'summary': 'Adds a swim filter'})
     ..check()
-    ..write('ApplyAppDraft', {'number': 2, 'confirm': false});
+    ..write('ApplyAppDraft', {
+      'draft': kit.core.draftOf(kit.page, kit.block),
+      'number': 2,
+      'confirm': false,
+    });
   final habits = kit.core.tables.firstWhere((table) => table.name == 'Habits');
   kit.core.person({
     'AddRow': {'block': habits.id, 'place': 'Last', 'cells': <Object>[]},
@@ -100,6 +104,65 @@ Future<void> _hover(WidgetTester tester, String text) async {
 }
 
 void main() {
+  for (final (action, confirm) in [
+    ('Apply as v3', 'Apply as v3'),
+    ('Discard', 'Discard draft'),
+  ]) {
+    testWidgets('$action settles only the draft it was pressed on', (
+      tester,
+    ) async {
+      final kit = await _openDraft(tester);
+      kit
+        ..draft('app.ts', _code(''))
+        ..check();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Review changes'));
+      await tap(tester, find.text(action));
+      kit
+        ..draft('later.ts', _swims)
+        ..check();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text(confirm).last);
+      await tester.pumpAndSettle();
+      expect(kit.core.tables.map((table) => table.name), contains('Habits'));
+      expectOne(find.byKey(const Key('app draft')));
+      expect(find.text('later.ts'), findsWidgets);
+      expect(kit.workspace.open.value?.review, isTrue);
+    });
+  }
+
+  testWidgets('Code follows a newer draft and lists what Apply made live', (
+    tester,
+  ) async {
+    final kit = await _openDraft(tester);
+    await tap(tester, find.text('Review changes'));
+    expectNone(find.text('later.ts'));
+    await tap(tester, find.text('Versions'));
+    kit
+      ..draft('later.ts', _swims)
+      ..check();
+    await tester.pumpAndSettle();
+    final open = kit.workspace.open.value!;
+    kit.workspace.open.value = .app(
+      open.page,
+      open.app,
+      open.title,
+      review: true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('later.ts'), findsWidgets);
+    kit
+      ..draft('latest.ts', _swims)
+      ..check();
+    await tester.pumpAndSettle();
+    expect(find.text('latest.ts'), findsWidgets);
+    await tap(tester, find.text('Apply as v3'));
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('app draft')));
+    await tap(tester, find.text('later.ts').last);
+    expectOne(find.text(_swims));
+  });
+
   testWidgets(
     'a Table added to a live App follows its Page and cannot leave alone',
     (tester) async {

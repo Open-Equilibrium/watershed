@@ -216,10 +216,14 @@ impl Walk {
                 summary: value,
             },
             20 | 21 => row_removal(&self.table, &self.rows[2]),
-            _ => Mutation::DiscardAppDraft {
-                page: first,
-                block: app,
-            },
+            _ => {
+                let shown = self.workspace.app_summary(&first, &app).unwrap().draft;
+                Mutation::DiscardAppDraft {
+                    page: first,
+                    block: app,
+                    draft: shown.map_or_else(String::new, |draft| draft.content),
+                }
+            }
         }
     }
 

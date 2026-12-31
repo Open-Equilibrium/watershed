@@ -512,6 +512,25 @@ fn history_skips_unknown_actions_but_destructive_operations_refuse() {
     );
 }
 
+#[test]
+fn a_draft_settled_before_its_content_was_named_stays_in_history() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let settled = apply(&mut db, edit(&p, &b, 1, 0, "text")).action;
+    drop(db);
+    for operation in [
+        r#"{"Mutation":{"DiscardAppDraft":{"page":"p","block":"b"}}}"#,
+        r#"{"Mutation":{"ApplyAppDraft":{"page":"p","block":"b","number":2,"confirm":false}}}"#,
+    ] {
+        let write = "UPDATE actions SET record = json_set(record, '$.operation', json(?1))
+                     WHERE seq = (SELECT max(seq) FROM actions)";
+        keyed().execute(write, [operation]).unwrap();
+        assert_eq!(store().history(None, 1).unwrap()[0].id, settled);
+    }
+    reopen().purge(&owner(), &Purge::Page(p)).unwrap();
+}
+
 fn scribe(db: &mut Replica) -> Actor {
     let thread = "thread-scribe";
     let profile = AgentProfileId::new("scribe");

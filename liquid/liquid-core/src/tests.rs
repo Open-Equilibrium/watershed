@@ -1217,6 +1217,7 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
     let apply_version = Mutation::ApplyAppDraft {
         page: page.clone(),
         block: app.clone(),
+        draft: String::new(),
         number: 2,
         confirm: true,
     };

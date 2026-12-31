@@ -32374,6 +32374,7 @@ impl SseDecode for crate::api::workspace::BridgeApp {
 impl SseDecode for crate::api::workspace::BridgeAppDraft {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_content = <String>::sse_decode(deserializer);
         let mut var_files = <Vec<crate::api::workspace::BridgeAppFile>>::sse_decode(deserializer);
         let mut var_check = <Option<String>>::sse_decode(deserializer);
         let mut var_author = <Option<crate::api::history::BridgeActor>>::sse_decode(deserializer);
@@ -32384,6 +32385,7 @@ impl SseDecode for crate::api::workspace::BridgeAppDraft {
         let mut var_connections =
             <Vec<crate::api::workspace::BridgeDraftConnection>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeAppDraft {
+            content: var_content,
             files: var_files,
             check: var_check,
             author: var_author,
@@ -55430,6 +55432,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeApp>
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppDraft {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.content.into_into_dart().into_dart(),
             self.files.into_into_dart().into_dart(),
             self.check.into_into_dart().into_dart(),
             self.author.into_into_dart().into_dart(),
@@ -72647,6 +72650,7 @@ impl SseEncode for crate::api::workspace::BridgeApp {
 impl SseEncode for crate::api::workspace::BridgeAppDraft {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.content, serializer);
         <Vec<crate::api::workspace::BridgeAppFile>>::sse_encode(self.files, serializer);
         <Option<String>>::sse_encode(self.check, serializer);
         <Option<crate::api::history::BridgeActor>>::sse_encode(self.author, serializer);

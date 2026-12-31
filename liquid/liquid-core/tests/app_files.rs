@@ -46,9 +46,11 @@ impl Shop {
             summary: "Checked".into(),
         })
         .unwrap();
+        let shown = self.w.app_summary(&page, &block).unwrap().draft.unwrap();
         self.change(Mutation::ApplyAppDraft {
             page,
             block,
+            draft: shown.content,
             number,
             confirm: false,
         })
