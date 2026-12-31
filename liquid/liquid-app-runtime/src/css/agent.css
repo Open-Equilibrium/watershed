@@ -37,6 +37,12 @@ em, i, cite, var, dfn { font-style: italic; }
 abbr[title] { text-decoration: underline dotted; }
 q::before { content: open-quote; }
 q::after { content: close-quote; }
+math { display: inline-flex; align-items: center; vertical-align: middle; }
+math[display="block"] { display: flex; justify-content: center; }
+math > mo { margin-inline: 0.28em; }
+mfrac { display: inline-grid; text-align: center; line-height: 1.15; }
+mfrac > mn { padding-inline: 0.12em; }
+mfrac > mn:first-child { border-bottom: 0.055em solid currentColor; }
 ruby { display: ruby; text-indent: 0; }
 rt { display: ruby-text; font-size: 50%; line-height: normal; text-align: start; text-indent: 0; }
 rp { display: none; }
