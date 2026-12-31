@@ -1,12 +1,19 @@
+use std::time::Duration;
+
+use futures_util::FutureExt;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 use super::fake_t3::chunk;
+use super::linked_model::Chance;
 use super::thread::{SUBSCRIBE, attach};
 use super::{assert_refused, until, within};
+use crate::backlog;
+use crate::event::{AgentEvent, PendingRequest};
 use crate::harness::run;
-use crate::harness::there::{Asked, SETUP, Staged, There, WINDOW, at, is_hidden};
-use crate::thread::{Reach, Snapshot, Thread};
+use crate::harness::there::{Asked, SETUP, Staged, TURN, There, WINDOW, act, at, is_hidden};
+use crate::thread::{EarlierItems, Reach, Snapshot, Thread, ThreadActivity, ThreadEvent, Turn};
 use crate::{ChatItem, ItemId};
 
 struct Host {
@@ -97,6 +104,301 @@ fn plain(items: &[ChatItem]) -> Vec<Value> {
     items.iter().map(bare).collect()
 }
 
+struct View {
+    item: ChatItem,
+    read_at: u64,
+}
+
+type Opening = JoinHandle<Result<(Snapshot, backlog::Receiver<ThreadEvent>), String>>;
+
+#[derive(Default)]
+struct Client {
+    views: Vec<View>,
+    turns: Vec<Turn>,
+    requests: Vec<PendingRequest>,
+    activity: ThreadActivity,
+    sequence: u64,
+    cursor: Option<String>,
+    start: Option<u64>,
+    reach: Reach,
+    events: Option<backlog::Receiver<ThreadEvent>>,
+    opening: Option<Opening>,
+    page: Option<JoinHandle<Result<EarlierItems, String>>>,
+    late: Vec<ThreadEvent>,
+    reload: Option<JoinHandle<Result<Snapshot, String>>>,
+    reloads_again: bool,
+    held: Vec<ThreadEvent>,
+}
+
+async fn finished<T>(task: &mut Option<JoinHandle<Result<T, String>>>, wait: bool) -> Option<T> {
+    if !wait && !task.as_ref()?.is_finished() {
+        return None;
+    }
+    let done = within("an answer", task.take()?).await;
+    Some(done.unwrap().unwrap())
+}
+
+impl Client {
+    fn open(&mut self, host: &Host) {
+        let (thread, reach) = (host.thread.clone(), self.reach.clone());
+        self.events = None;
+        self.opening = Some(tokio::spawn(async move {
+            thread.subscribe_through(&reach).await
+        }));
+    }
+
+    fn restore(&mut self, snapshot: Snapshot) {
+        let items = snapshot.transcript.into_iter();
+        self.views = items.map(|item| View { item, read_at: 0 }).collect();
+        (self.turns, self.requests) = (snapshot.turns, snapshot.requests);
+        (self.activity, self.sequence) = (snapshot.activity, snapshot.sequence);
+        (self.cursor, self.start) = (snapshot.earlier, snapshot.start);
+        (self.page, self.late) = (None, Vec::new());
+    }
+
+    fn read_page(&mut self, host: &Host) {
+        if self.page.is_none()
+            && self.opening.is_none()
+            && self.reload.is_none()
+            && let Some(cursor) = self.cursor.clone()
+        {
+            let thread = host.thread.clone();
+            self.page = Some(tokio::spawn(
+                async move { Ok(thread.earlier(&cursor).await?.0) },
+            ));
+        }
+    }
+
+    fn reload(&mut self, host: &Host) {
+        if self.reload.is_some() {
+            self.reloads_again = true;
+            return;
+        }
+        let (thread, reach) = (host.thread.clone(), self.reach.clone());
+        self.reload = Some(tokio::spawn(async move {
+            thread.snapshot_through(&reach).await
+        }));
+    }
+
+    fn drop_pages(&mut self, host: &Host) {
+        self.reach = Reach::Window;
+        self.page = None;
+        self.reload(host);
+    }
+
+    async fn take_answers(&mut self, host: &Host, wait: bool) {
+        if let Some((snapshot, events)) = finished(&mut self.opening, wait).await {
+            (self.reload, self.reloads_again) = (None, false);
+            self.held.clear();
+            self.restore(snapshot);
+            self.events = Some(events);
+        }
+        if let Some(snapshot) = finished(&mut self.reload, wait).await {
+            let sequence = snapshot.sequence;
+            self.restore(snapshot);
+            for event in std::mem::take(&mut self.held) {
+                if event.sequence > sequence {
+                    self.take_in(host, event);
+                }
+            }
+            if std::mem::take(&mut self.reloads_again) {
+                self.reload(host);
+            }
+        }
+        if let Some(page) = finished(&mut self.page, wait).await {
+            self.reach = page.from.unwrap_or(self.reach.clone());
+            let known = |item: &ChatItem| self.views.iter().any(|view| view.item.id == item.id);
+            let unknown = page.items.into_iter().filter(|item| !known(item));
+            let read_at = page.sequence;
+            let views: Vec<_> = unknown.map(|item| View { item, read_at }).collect();
+            self.views.splice(..0, views);
+            (self.cursor, self.start) = (page.cursor, page.start);
+            for event in std::mem::take(&mut self.late) {
+                if event.sequence > read_at {
+                    self.take_in(host, event);
+                }
+            }
+        }
+        if self.views.is_empty() {
+            self.read_page(host);
+        }
+    }
+
+    fn catch_up(&mut self, host: &Host, count: usize) {
+        for _ in 0..count {
+            match self
+                .events
+                .as_mut()
+                .map(|events| events.recv().now_or_never())
+            {
+                Some(Some(Some(told))) => self.receive(host, told),
+                Some(Some(None)) => self.open(host),
+                Some(None) | None => return,
+            }
+        }
+    }
+
+    fn receive(&mut self, host: &Host, told: ThreadEvent) {
+        if self.reload.is_some() && told.event != AgentEvent::RolledBack {
+            self.held.push(told);
+        } else {
+            self.take_in(host, told);
+        }
+    }
+
+    fn is_unread(&self, event: &AgentEvent) -> bool {
+        let (item, place) = match event {
+            AgentEvent::ItemStarted { item, place, .. } => (item, Some(place)),
+            AgentEvent::ItemUpdated { item, .. }
+            | AgentEvent::ContentDelta { item, .. }
+            | AgentEvent::ItemCompleted { item, .. } => (item, None),
+            _ => return false,
+        };
+        !self.views.iter().any(|view| view.item.id == *item)
+            && place.is_none_or(|place| Some(*place) < self.start)
+    }
+
+    fn take_in(&mut self, host: &Host, told: ThreadEvent) {
+        if told.event == AgentEvent::RolledBack {
+            return self.reload(host);
+        }
+        if told.sequence <= self.sequence {
+            return;
+        }
+        if self.is_unread(&told.event) {
+            if self.page.is_some() {
+                self.late.push(told);
+            }
+            return;
+        }
+        let sequence = told.sequence;
+        let mut views = self.views.iter_mut();
+        let mut view = move |id: ItemId| {
+            let view = views.find(|view| view.item.id == id && sequence > view.read_at);
+            view.map(|view| &mut view.item)
+        };
+        match told.event {
+            AgentEvent::ItemStarted {
+                turn,
+                item,
+                place,
+                kind,
+                detail,
+                at_ms,
+                attached,
+            } => {
+                let known = self.views.iter().find(|view| view.item.id == item);
+                if let Some(view) = known {
+                    assert!(sequence <= view.read_at, "{item:?} started twice");
+                    return;
+                }
+                let item = ChatItem {
+                    id: item,
+                    turn,
+                    kind,
+                    detail,
+                    text: String::new(),
+                    status: None,
+                    duration_ms: None,
+                    at_ms,
+                    attached,
+                    place: Some(place),
+                };
+                let is_later = |view: &View| view.item.place > Some(place);
+                let later = self.views.iter().position(is_later);
+                let at = later.unwrap_or(self.views.len());
+                self.views.insert(at, View { item, read_at: 0 });
+            }
+            AgentEvent::ItemUpdated {
+                item,
+                detail,
+                attached,
+            } => {
+                if let Some(item) = view(item) {
+                    (item.detail, item.attached) = (detail, attached);
+                }
+            }
+            AgentEvent::ContentDelta { item, delta } => {
+                if let Some(item) = view(item) {
+                    item.text += &delta;
+                }
+            }
+            AgentEvent::ItemCompleted {
+                item,
+                text,
+                status,
+                duration_ms,
+                at_ms,
+                attached,
+                ..
+            } => {
+                if let Some(item) = view(item) {
+                    (item.text, item.status) = (text, Some(status));
+                    (item.duration_ms, item.at_ms) = (duration_ms, at_ms);
+                    item.attached = attached;
+                }
+            }
+            AgentEvent::TurnsChanged { turns, order } => {
+                for turn in turns {
+                    match self.turns.iter_mut().find(|old| old.number == turn.number) {
+                        Some(old) => *old = turn,
+                        None => self.turns.push(turn),
+                    }
+                }
+                if let Some(order) = order {
+                    let mut old = std::mem::take(&mut self.turns);
+                    let turn =
+                        |number| Some(old.remove(old.iter().position(|t| t.number == number)?));
+                    self.turns = order.into_iter().filter_map(turn).collect();
+                }
+            }
+            AgentEvent::ActivityChanged { activity } => self.activity = *activity,
+            AgentEvent::RequestOpened { request } => {
+                self.requests.retain(|asked| asked.id != request.id);
+                self.requests.push(request);
+            }
+            AgentEvent::RequestResolved { request } => {
+                self.requests.retain(|asked| asked.id != request);
+            }
+            _ => {}
+        }
+    }
+
+    fn is_waiting(&self) -> bool {
+        self.opening.is_some() || self.page.is_some() || self.reload.is_some()
+    }
+
+    fn assert_true(&self, whole: &Snapshot, when: &str) {
+        let shown: Vec<_> = self.views.iter().map(|view| view.item.clone()).collect();
+        let now = in_order(Snapshot {
+            sequence: whole.sequence,
+            transcript: shown,
+            turns: self.turns.clone(),
+            requests: self.requests.clone(),
+            activity: self.activity.clone(),
+            ..whole.clone()
+        });
+        let start = self.cursor.as_ref().map(|cursor| cursor.parse::<u64>());
+        let start = start.map_or(0, Result::unwrap);
+        let mut all = whole.transcript.iter().zip(1..);
+        let from = all.position(|(item, at)| item.place.unwrap_or(at) >= start);
+        let all = &whole.transcript[from.unwrap_or(whole.transcript.len())..];
+        for (shown, item) in now.transcript.iter().zip(all) {
+            assert_eq!(shown, item, "{when}");
+        }
+        assert_eq!(now.transcript.len(), all.len(), "{when}");
+        assert_eq!(now.turns, whole.turns, "{when}");
+        let asked = |asked: &[PendingRequest]| -> Vec<_> {
+            asked
+                .iter()
+                .map(|asked| (asked.id.clone(), asked.turn))
+                .collect()
+        };
+        assert_eq!(asked(&now.requests), asked(&whole.requests), "{when}");
+        assert_eq!(now.activity, whole.activity, "{when}");
+    }
+}
+
 fn in_order(mut snapshot: Snapshot) -> Snapshot {
     let requests = &mut snapshot.requests;
     requests.sort_by(|one, other| one.id.0.cmp(&other.id.0));
@@ -105,7 +407,7 @@ fn in_order(mut snapshot: Snapshot) -> Snapshot {
     snapshot
 }
 
-async fn assert_same(host: &Host, when: &str) {
+async fn assert_same(host: &Host, when: &str) -> Snapshot {
     let there = host.unwindowed().await;
     let then = in_order(there.thread.snapshot());
     until(format!("what is open: {when}"), || {
@@ -125,6 +427,239 @@ async fn assert_same(host: &Host, when: &str) {
     let (statistics, record) = (host.thread.statistics(), host.thread.record());
     assert_eq!(statistics.await, there.thread.statistics().await, "{when}");
     assert_eq!(record.await, there.thread.record().await, "{when}");
+    now
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_shows_what_t3_holds_whatever_is_told_during_its_reads() {
+    for seed in (0..20).chain([181, 188, 238]) {
+        assert_shown(seed, false).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_shows_what_t3_holds_when_its_reads_end_before_the_news() {
+    let seeds = (1_000..1_004).map(|seed| tokio::spawn(assert_shown(seed, true)));
+    for seed in seeds.collect::<Vec<_>>() {
+        seed.await.unwrap();
+    }
+}
+
+fn write_in_the_oldest_turn(there: &mut There, some: usize) -> Vec<Value> {
+    let mut events = Vec::new();
+    while let Some(id) = there.writing().map(|item| item["id"].clone()) {
+        events.push(there.end(&id, 0));
+    }
+    let oldest = there.runs.iter().position(|run| !is_hidden(run));
+    if let Some(oldest) = oldest {
+        events.extend(there.answer(oldest));
+        events.extend(there.write(&format!("{some} ")));
+    }
+    events
+}
+
+async fn let_an_older_page_come_last(
+    host: &Host,
+    chance: &mut Chance,
+    client: &mut Client,
+    drops: &mut usize,
+) {
+    let connected = |drops| move || host.there.lock().unwrap().windows > drops;
+    until("the last connection".to_owned(), connected(*drops)).await;
+    let some = chance.below(1_000);
+    host.change(|there| write_in_the_oldest_turn(there, some));
+    host.send(usize::MAX);
+    let message = {
+        let mut there = host.there.lock().unwrap();
+        let Some(id) = there.writing().map(|item| item["id"].clone()) else {
+            return;
+        };
+        let rows = there.visible();
+        let at = rows.iter().position(|row| row["item"]["id"] == id);
+        if at >= rows.len().checked_sub(WINDOW) {
+            return;
+        }
+        id
+    };
+    let ended = async {
+        while client.is_waiting() {
+            client.take_answers(host, false).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    within("what the client asked before", ended).await;
+    host.settled().await;
+    let mut pages = host.hold_pages();
+    *drops += 1;
+    host.fake.drop_connection();
+    until("the next connection".to_owned(), connected(*drops)).await;
+    let recall = within("the recall", pages.recv()).await.unwrap();
+    client.reach = Reach::Start;
+    client.reload(host);
+    let old = loop {
+        let mut asked = within("the page of the message", pages.recv())
+            .await
+            .unwrap();
+        host.read(&mut asked);
+        let rows = asked.page.as_ref().unwrap()["items"].as_array().unwrap();
+        if rows.iter().any(|row| row["item"]["id"] == message) {
+            break asked;
+        }
+        host.answer(asked);
+    };
+    host.change(|there| there.write_last("the end"));
+    host.there.lock().unwrap().asked = None;
+    host.answer(recall);
+    let recalled = async {
+        while host.thread.send_once("new", "go on", true).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    within("the recall", recalled).await;
+    host.send(usize::MAX);
+    let sequence = host.there.lock().unwrap().sequence;
+    until("the end".to_owned(), || host.thread.applied() == sequence).await;
+    host.answer(old);
+}
+
+async fn let_a_read_end_before_the_news(host: &Host, chance: &mut Chance, client: &mut Client) {
+    let some = chance.below(1_000);
+    host.change(|there| write_in_the_oldest_turn(there, some));
+    if some.is_multiple_of(3) {
+        client.read_page(host);
+    } else {
+        client.reach = Reach::Start;
+        client.reload(host);
+    }
+    let ended = async {
+        while client.is_waiting() {
+            client.take_answers(host, false).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    within("a read without the news", ended).await;
+    host.change(|there| act(there, 8, some));
+}
+
+fn revert_past_the_reach(host: &Host, client: &mut Client) {
+    let named = match client.reach {
+        Reach::Place(place) => place / TURN,
+        _ => return,
+    };
+    loop {
+        let undone = |there: &mut There| there.undo().into_iter().collect();
+        let newest = {
+            let there = host.there.lock().unwrap();
+            there.runs.iter().rposition(|run| !is_hidden(run))
+        };
+        if newest.is_none_or(|run| (run as u64) + 1 < named) {
+            break;
+        }
+        host.change(undone);
+    }
+    host.send(usize::MAX);
+    client.reload(host);
+}
+
+async fn assert_shown(seed: u64, is_aimed: bool) {
+    let mut chance = Chance(seed);
+    let mut there = There::new();
+    for _ in 0..1 + chance.below(6) {
+        there.begin();
+        let run = there.runs.len() - 1;
+        for _ in 0..chance.below(5) {
+            match chance.below(4) {
+                0 => _ = there.command(run, "running"),
+                1 => _ = there.answer(run),
+                2 if chance.below(3) == 0 => _ = there.ask(run),
+                _ => _ = there.command(run, "completed"),
+            }
+        }
+    }
+    let host = Host::attach(there).await;
+    let mut pages = host.hold_pages();
+    let mut waiting: Vec<Asked> = Vec::new();
+    let mut drops = 0;
+    let mut clients = [Client::default(), Client::default()];
+    if is_aimed {
+        clients[1].reach = Reach::Start;
+    }
+    for client in &mut clients {
+        client.open(&host);
+    }
+    for round in 0..6 {
+        let when = format!("seed {seed}, round {round}");
+        for _ in 0..24 {
+            waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
+            let some = chance.below(1_000);
+            let client = &mut clients[some % 2];
+            match chance.below(24) {
+                0..=7 => host.change(|there| act(there, chance.below(12), some)),
+                8..=10 => host.send(1 + some % 3),
+                11 | 12 => client.read_page(&host),
+                13 | 14 if !waiting.is_empty() => {
+                    let at = some % waiting.len();
+                    host.read(&mut waiting[at]);
+                }
+                15 | 16 if !waiting.is_empty() => {
+                    host.answer(waiting.swap_remove(some % waiting.len()));
+                }
+                17 | 18 => client.catch_up(&host, some % 6),
+                19 | 20 => client.take_answers(&host, false).await,
+                21 if some.is_multiple_of(5) => client.drop_pages(&host),
+                22 if some.is_multiple_of(5) => client.reload(&host),
+                23 if some.is_multiple_of(7) && host.there.lock().unwrap().windows > drops => {
+                    drops += 1;
+                    host.fake.drop_connection();
+                }
+                _ => tokio::time::sleep(Duration::from_millis(1)).await,
+            }
+        }
+        if is_aimed {
+            host.there.lock().unwrap().asked = None;
+            waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
+            for asked in waiting.drain(..) {
+                host.answer(asked);
+            }
+            let client = &mut clients[0];
+            match chance.below(4) {
+                0 => revert_past_the_reach(&host, client),
+                1 => let_an_older_page_come_last(&host, &mut chance, client, &mut drops).await,
+                _ => let_a_read_end_before_the_news(&host, &mut chance, client).await,
+            }
+        }
+        let mut settled = async || {
+            loop {
+                host.send(usize::MAX);
+                waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
+                for asked in waiting.drain(..) {
+                    host.answer(asked);
+                }
+                let is_settled = {
+                    let there = host.there.lock().unwrap();
+                    there.windows > drops && host.thread.applied() == there.sequence
+                };
+                for client in &mut clients {
+                    client.catch_up(&host, usize::MAX);
+                    client.take_answers(&host, false).await;
+                }
+                if is_settled && !clients.iter().any(Client::is_waiting) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        within(&when, settled()).await;
+        host.there.lock().unwrap().asked = None;
+        within(&when, settled()).await;
+        let whole = assert_same(&host, &when).await;
+        within(&when, settled()).await;
+        for client in &clients {
+            client.assert_true(&whole, &when);
+        }
+        assert_eq!(host.there.lock().unwrap().windows, drops + 1, "{when}");
+        pages = host.hold_pages();
+    }
 }
 
 fn long(turns: usize, commands: usize) -> There {
@@ -136,6 +671,20 @@ fn long(turns: usize, commands: usize) -> There {
         }
     }
     there
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_is_gone_listens_no_more() {
+    let t3 = Staged::start(long(1, 1)).await;
+    let address = t3.fake.origin.replace("http://", "");
+    tokio::net::TcpStream::connect(&address).await.unwrap();
+    drop(t3);
+    let refused = async {
+        while tokio::net::TcpStream::connect(&address).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    within("a refused connection", refused).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

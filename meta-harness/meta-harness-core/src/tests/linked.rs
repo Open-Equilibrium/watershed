@@ -14,7 +14,7 @@ use crate::thread::linked::{LIMITS, Limits, LinkedThreadFrames};
 use crate::{EarlierTurns, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView};
 
 pub(super) const LINKED: &str = "peerLinks.subscribeThread";
-const HISTORY: &str = "peerLinks.threadHistoryPage";
+pub(super) const HISTORY: &str = "peerLinks.threadHistoryPage";
 
 fn said(id: &str, ordinal: u64, text: &str) -> Value {
     json!({"id": id, "threadId": "there", "runId": "r", "type": "assistant_message", "status": "completed",
@@ -35,7 +35,7 @@ fn window(sequence: u64, items: Vec<Value>, cursor: Option<&str>) -> Value {
         "hasMoreHistory": cursor.is_some(), "historyCursor": cursor, "latestLocalTurnOrdinal": 9})
 }
 
-fn row(visibility: &str, item: Value) -> Value {
+pub(super) fn row(visibility: &str, item: Value) -> Value {
     json!({"visibility": visibility, "position": 0, "sourceThreadId": "there",
         "sourceItemId": item["id"], "item": item})
 }
@@ -46,7 +46,7 @@ fn page(items: Vec<Value>, next: Option<&str>) -> Value {
 
 type Answer = Vec<tokio_tungstenite::tungstenite::Message>;
 
-async fn parent(
+pub(super) async fn parent(
     answer: impl Fn(&str, &Value, &str) -> Option<Answer> + Send + 'static,
 ) -> (Fake, Thread) {
     let here = projection(json!({"subagents": [{"id": "s", "status": "running",
@@ -61,14 +61,14 @@ async fn parent(
     (fake, thread)
 }
 
-pub(super) async fn hi() -> (Fake, Thread) {
+async fn hi() -> (Fake, Thread) {
     parent(|tag, _, id| {
         (tag == LINKED).then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
     })
     .await
 }
 
-pub(super) fn open(thread: &Thread, through: Option<&str>) -> LinkedThreadFrames {
+fn open(thread: &Thread, through: Option<&str>) -> LinkedThreadFrames {
     open_keeping(LIMITS.bytes, thread, through)
 }
 
@@ -87,7 +87,7 @@ fn open_keeping(bytes: usize, thread: &Thread, through: Option<&str>) -> LinkedT
         .unwrap()
 }
 
-pub(super) async fn next(frames: &mut LinkedThreadFrames) -> LinkedThreadFrame {
+async fn next(frames: &mut LinkedThreadFrames) -> LinkedThreadFrame {
     within("the next frame", frames.recv())
         .await
         .expect("the subagent is still read")
@@ -269,12 +269,7 @@ fn settled(id: &str, ordinal: u64, text: &str) -> Value {
     item
 }
 
-pub(super) async fn reaches(
-    fake: &Fake,
-    frames: &mut LinkedThreadFrames,
-    shown: &mut Shown,
-    sequence: u64,
-) {
+async fn reaches(fake: &Fake, frames: &mut LinkedThreadFrames, shown: &mut Shown, sequence: u64) {
     let title = format!("At {sequence}");
     let renamed = json!({"id": "there", "title": title});
     fake.push(LINKED, vec![event(sequence, "thread.updated", renamed)]);
