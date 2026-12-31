@@ -541,7 +541,7 @@ impl Model {
     }
 
     fn compare(&mut self, name: &str, refused: Option<String>) {
-        let mut told = usize::from(refused.is_some_and(|error| error.contains("disk")));
+        let mut told = refused.is_some_and(|error| error.contains("disk"));
         let direct = loop {
             let heard = std::mem::take(&mut *self.heard.lock().unwrap());
             let direct = self.read();
@@ -550,7 +550,7 @@ impl Model {
             }
             for at in heard {
                 if at == WORKSPACE {
-                    told += usize::from(self.failing.told().is_some());
+                    told |= self.failing.told().is_some();
                 } else {
                     self.shown[at].clone_from(&direct[at]);
                 }
@@ -569,7 +569,7 @@ impl Model {
         assert_eq!(table, self.now[TABLE], "the row's Table after {name}");
         let held = self.held();
         if held && !self.was_held {
-            assert_eq!(told, 1, "how often a failure is told after {name}");
+            assert!(told, "a failure was not reported after {name}");
         }
         self.seen.held += usize::from(held);
         self.seen.unread += usize::from(held && self.unread);

@@ -380,8 +380,6 @@ impl Plan {
     pub(crate) fn write(self, doc: &mut AutoCommit, copies: &mut Made) -> Result<(), Error> {
         for (row, writers) in self.texts {
             let is_marked = |by: Option<ChangeHash>| {
-                #[cfg(test)]
-                crate::tests::worked(1);
                 by.is_none_or(|by| doc.keys_at(&row, [by]).any(|key| database::is_origin(&key)))
             };
             if writers.into_iter().any(is_marked) {

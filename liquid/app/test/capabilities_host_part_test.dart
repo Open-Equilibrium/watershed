@@ -5,7 +5,6 @@ import 'package:liquid/src/capabilities/foot.dart';
 import 'package:liquid/src/capabilities/host_part.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_host_fake.dart';
 import 'focus_kit.dart';
@@ -95,15 +94,11 @@ void main() {
     final s = await show(tester, saved: [saved('Laptop', laptop)]);
 
     expectOne(find.text('Waiting for Laptop'));
+    final row = find.text('Not applied · would lose 1 set');
     expect(
       waitingTip(s.resultOf(codeReview).waiting),
-      'Laptop has capability sets this Workspace does not have. It gets this '
-      'Workspace once you add them or apply without them in Settings › Agent '
-      'hosts.',
+      allOf(contains('Laptop'), contains('sets'), contains('apply without')),
     );
-    final row = find.text('Not applied · would lose 1 set');
-    final color = tester.element(row).ws.warning;
-    expect(tester.widget<Text>(row).style!.color, color);
     await tester.tap(row);
     expect(opened, 1);
   });

@@ -3,28 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/side_row.dart';
 import 'package:liquid/src/theme/glass.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 
-import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart' show showAlone;
 
 void main() {
-  final kit = CoreKit();
-
-  testWidgets('a Page title is set in Liquid Serif and its body text is not', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Hello')]);
-    final title = tester.widget<EditableText>(
-      inside(find.byKey(const Key('page-title')), find.byType(EditableText)),
-    );
-    expect(title.style.fontFamily, 'Liquid Serif');
-    final body = tester.widget<RichText>(
-      find.text('Hello', findRichText: true),
-    );
-    expect(body.text.style?.fontFamily, isNot('Liquid Serif'));
-  });
-
   testWidgets('glass turns opaque under Increase Contrast', (tester) async {
     Future<Color> surface({required bool highContrast}) async {
       await showAlone(
@@ -43,8 +26,8 @@ void main() {
           .color;
     }
 
-    expect(await surface(highContrast: false), WsPalette.light.glass);
-    expect(await surface(highContrast: true), WsPalette.light.glassOpaque);
+    expect((await surface(highContrast: false)).a, lessThan(1));
+    expect((await surface(highContrast: true)).a, 1);
   });
 
   testWidgets(
@@ -71,7 +54,7 @@ void main() {
             inside(find.byType(Glass), find.byType(ColoredBox)).first,
           )
           .color;
-      expect(surface(), WsPalette.light.glassOpaque);
+      expect(surface().a, 1);
       await messenger.handlePlatformMessage(
         channel.name,
         const StandardMethodCodec().encodeMethodCall(
@@ -80,7 +63,7 @@ void main() {
         (_) {},
       );
       await tester.pump();
-      expect(surface(), WsPalette.light.glass);
+      expect(surface().a, lessThan(1));
     },
   );
 
@@ -130,7 +113,7 @@ void main() {
                       .painter!
                   as SoftStartPainter)
               .solid;
-      expect(glassSurface(), WsPalette.light.glassOpaque);
+      expect(glassSurface().a, 1);
       expect(softSolid(), isTrue);
 
       await messenger.handlePlatformMessage(
@@ -141,7 +124,7 @@ void main() {
         (_) {},
       );
       await tester.pump();
-      expect(glassSurface(), WsPalette.light.glass);
+      expect(glassSurface().a, lessThan(1));
       expect(softSolid(), isFalse);
     },
   );

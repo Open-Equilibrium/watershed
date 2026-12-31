@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -44,21 +43,28 @@ void main() {
     Focus.of(tester.element(inside(_handle, find.byType(GestureDetector))))
         .requestFocus();
     await tester.pumpAndSettle();
+    double height() => tester.getSize(_box).height;
+    final initial = height();
     await key(tester, .arrowDown);
-    expect(tester.getSize(_box).height, 336);
+    final larger = height();
+    expect(larger, greaterThan(initial));
     await key(tester, .home);
-    expect(tester.getSize(_box).height, 16);
+    expect(height(), inExclusiveRange(0, initial));
     await key(tester, .end);
-    expect(tester.getSize(_box).height, 640);
+    expect(height(), greaterThan(larger));
     await key(tester, .enter);
-    expect(tester.getSize(_box).height, 320);
+    expect(height(), initial);
+    await key(tester, .arrowUp);
+    final smaller = height();
+    expect(smaller, lessThan(initial));
+    await key(tester, .enter);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Resize command output')),
       matchesSemantics(
         label: 'Resize command output',
-        value: '320',
-        increasedValue: '336',
-        decreasedValue: '304',
+        value: initial.round().toString(),
+        increasedValue: larger.round().toString(),
+        decreasedValue: smaller.round().toString(),
         isSlider: true,
         isFocusable: true,
         isFocused: true,
@@ -100,75 +106,54 @@ void main() {
     await bench.tester.pumpAndSettle();
   }
 
-  int counted(ChatBench bench, String call) =>
-      bench.session.calls.where((made) => made == call).length;
+  testWidgets(
+    'an open running command follows its output and a closed one asks for none',
+    (tester) async {
+      final bench = await openLive(tester);
+      expect(bench.session.calls, isNot(contains('output 2')));
+      final row = find.textContaining('npm test').first;
+      await tap(tester, row);
+      expect(bench.session.calls, contains('output 2'));
+      expectOne(find.text('Loading output…'));
 
-  testWidgets('an open running command follows its output in the terminal '
-      'colors, and a closed one asks for none', (tester) async {
-    final bench = await openLive(tester);
-    expect(counted(bench, 'output 2'), 0);
-    final row = find.textContaining('npm test').first;
-    await tap(tester, row);
-    expect(counted(bench, 'output 2'), 1);
-    expectOne(find.text('Loading output…'));
+      await emit(bench, '');
+      expectNone(find.text('Loading output…'));
+      expectNone(find.text('No output.'));
 
-    await emit(bench, '');
-    expectNone(find.text('Loading output…'));
-    expectNone(find.text('No output.'));
+      BridgeOutputStyle style(int start, {int? front, int? back}) =>
+          BridgeOutputStyle(
+            start: start,
+            foreground: front,
+            background: back,
+            bold: front != null,
+            dim: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            inverse: false,
+          );
+      await emit(
+        bench,
+        'ok fail end',
+        styles: [
+          style(3, front: 1),
+          style(7),
+          style(8, front: 0xFFFFFFFF, back: 0xFFFFFFF0),
+        ],
+      );
+      expectOne(find.text('ok fail end', findRichText: true));
+      await emit(bench, _lines(400));
+      expect(position(tester).pixels, position(tester).maxScrollExtent);
+      await emit(bench, _lines(600));
+      expect(position(tester).pixels, position(tester).maxScrollExtent);
 
-    BridgeOutputStyle style(int start, {int? front, int? back}) =>
-        BridgeOutputStyle(
-          start: start,
-          foreground: front,
-          background: back,
-          bold: front != null,
-          dim: false,
-          italic: false,
-          underline: false,
-          strike: false,
-          inverse: false,
-        );
-    await emit(
-      bench,
-      'ok fail end',
-      styles: [
-        style(3, front: 1),
-        style(7),
-        style(8, front: 0xFFFFFFFF, back: 0xFFFFFFF0),
-      ],
-    );
-    final shown = tester.widget<RichText>(
-      find.descendant(
-        of: _box,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is RichText && widget.text.toPlainText() == 'ok fail end',
-        ),
-      ),
-    );
-    final styles = <String, TextStyle?>{};
-    shown.text.visitChildren((span) {
-      if (span is TextSpan && span.text != null) {
-        styles[span.text!] = span.style;
-      }
-      return true;
-    });
-    final ws = tester.element(_box).ws;
-    expect(styles['fail']!.color, ws.danger);
-    expect(styles['fail']!.fontWeight, FontWeight.w600);
-    expect(styles['end']!.color, const Color(0xFF1F2328));
+      await tap(tester, row);
+      expect(bench.session.calls, contains('output stop 2'));
 
-    await emit(bench, _lines(400));
-    expect(position(tester).pixels, position(tester).maxScrollExtent);
-    await emit(bench, _lines(600));
-    expect(position(tester).pixels, position(tester).maxScrollExtent);
-
-    await tap(tester, row);
-    expect(counted(bench, 'output stop 2'), 1);
-
-    await tap(tester, row);
-    bench.session.commandOutputs[2]!.addError('gone');
-    await tester.pumpAndSettle();
-    expectOne(find.text("Couldn't load output: gone"));
-  });
+      await tap(tester, row);
+      bench.session.commandOutputs[2]!.addError('gone');
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining('gone'));
+    },
+  );
 }

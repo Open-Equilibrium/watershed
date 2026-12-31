@@ -268,7 +268,9 @@ void main() {
     expect(session.calls.where((call) => call.contains('save')), isEmpty);
     await tap(tester, find.text('Download'));
     expect(session.calls, contains('browser save t1 d1 report.zip'));
-    expect(told, ['Saved to /Users/ana/Downloads/report.zip']);
+    expect(told, [
+      allOf(contains('Saved'), contains('/Users/ana/Downloads/report.zip')),
+    ]);
   });
 
   testWidgets('a download waits for Save, which a failed save keeps', (
@@ -287,10 +289,12 @@ void main() {
     expectOne(find.text('Downloaded a.csv'));
     session.browserError = 'the host is gone';
     await tap(tester, find.text('Save'));
-    expect(errors, ['Could not save a.csv: the host is gone']);
+    expect(errors, [allOf(contains('a.csv'), contains('host is gone'))]);
     session.browserError = null;
     await tap(tester, find.text('Save'));
-    expect(told, ['Saved to /Users/ana/Downloads/a.csv']);
+    expect(told, [
+      allOf(contains('Saved'), contains('/Users/ana/Downloads/a.csv')),
+    ]);
     expectNone(find.text('Downloaded a.csv'));
     await hear(tester, [offer]);
     expectOne(find.text('Downloaded a.csv'));
@@ -389,7 +393,7 @@ void main() {
     picked = ['/home/ana/a.txt'];
     session.browserError = 'too large';
     await tap(tester, find.text('Choose file'));
-    expect(errors, ['Could not send the files to the page: too large']);
+    expect(errors, [allOf(contains('files'), contains('too large'))]);
     expectOne(find.text('The page asks for a file.'));
     session.browserError = null;
     await tap(tester, find.text('Choose file'));

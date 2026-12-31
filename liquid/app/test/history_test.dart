@@ -151,7 +151,9 @@ void main() {
   ) async {
     await shownRun(tester);
     expectOne(inHistory(find.textContaining('skipped 1 step')));
-    expectText('Step 2, show a notification: only if “Name” is “Rent”');
+    expectOne(
+      mentioning(['Step 2', 'notification', 'only if', 'Name', 'Rent']),
+    );
   });
 
   testWidgets('an agent on a linked host is named with its host, also after '
@@ -700,6 +702,13 @@ void main() {
     await tap(tester, find.text('Restore version'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    expect(told, ['The View comes back when its Table is restored.']);
+    expect(told, [
+      allOf(
+        contains('View'),
+        contains('comes back'),
+        contains('Table'),
+        contains('restored'),
+      ),
+    ]);
   });
 }

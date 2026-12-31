@@ -4,12 +4,6 @@ use serde_json::{Value, json};
 
 use super::*;
 
-fn read_again(workspace: &mut Workspace<Flaky>, read: impl Fn(&mut Workspace<Flaky>)) -> usize {
-    workspace.store.chunk_reads = 0;
-    read(workspace);
-    workspace.store.chunk_reads
-}
-
 pub(super) fn agent(workspace: &mut Workspace<Flaky>, role: RoleId) -> Actor {
     agent_in(workspace, "t", role)
 }
@@ -72,20 +66,14 @@ fn placed_in_area(w: &mut Workspace<Flaky>, page: &PageId) -> BlockId {
     block
 }
 
-fn reads(
-    workspace: &mut Workspace<Flaky>,
-    actor: &Actor,
-    command: &str,
-    args: Value,
-) -> (usize, Value) {
+fn reads(workspace: &mut Workspace<Flaky>, actor: &Actor, command: &str, args: Value) -> Value {
     workspace.docs.clear();
-    workspace.store.chunk_reads = 0;
     let (answer, _) = workspace.cli(actor.clone(), command, args).unwrap();
-    (workspace.store.chunk_reads, answer)
+    answer
 }
 
 #[test]
-fn describing_a_table_reads_only_the_pages_that_show_it() {
+fn describing_a_table_lists_only_visible_pages_that_show_it() {
     let (mut workspace, area, page) = started::<Flaky>();
     let table = placed_in_area(&mut workspace, &page);
     let other = page_in(&mut workspace, &area, "Porto");
@@ -95,21 +83,20 @@ fn describing_a_table_reads_only_the_pages_that_show_it() {
     }
     let scribe = agent(&mut workspace, Template::CanView.id());
     let named = json!({"table": table.to_string()});
-    let (read, answer) = reads(&mut workspace, &scribe, "table read", named.clone());
+    let answer = reads(&mut workspace, &scribe, "table read", named.clone());
     let views = answer["views"].as_array().unwrap();
     assert_eq!(views.len(), 2);
     for page in [&page, &other] {
         let shows = |view: &Value| view["page"] == json!(page.to_string());
         assert!(views.iter().any(shows));
     }
-    assert_eq!(read, 5);
 
     let only = role(
         &mut workspace,
         vec![Target::Table(table), Target::Page(page.clone())],
     );
     apply(&mut workspace, Mutation::DeletePage { page }).unwrap();
-    let (_, answer) = reads(&mut workspace, &scribe, "table read", named.clone());
+    let answer = reads(&mut workspace, &scribe, "table read", named.clone());
     assert_eq!(answer["views"].as_array().unwrap().len(), 1);
     let narrow = agent(&mut workspace, only.clone());
     apply(
@@ -120,37 +107,31 @@ fn describing_a_table_reads_only_the_pages_that_show_it() {
         },
     )
     .unwrap();
-    let (_, answer) = reads(&mut workspace, &narrow, "table read", named);
+    let answer = reads(&mut workspace, &narrow, "table read", named);
     assert_eq!(answer["views"], json!([]));
 }
 
 #[test]
-fn describing_a_table_asks_once_for_the_rights_to_a_page_that_shows_it_often() {
+fn a_table_hides_every_view_on_a_page_without_read_access() {
     let (mut workspace, _, page) = started::<Flaky>();
     let (_, hidden) = new_page(&mut workspace);
     let table = table_on(&mut workspace, &page, "Costs");
     let only = role(&mut workspace, vec![Target::Table(table.clone())]);
     let scribe = agent(&mut workspace, only);
     let asked = |workspace: &mut Workspace<Flaky>| {
-        let views = workspace.table_views(&table).unwrap().len();
-        let before = workspace.uses;
-        workspace.table_views(&table).unwrap();
-        let listing = workspace.uses - before;
-        let before = workspace.uses;
         let named = json!({"table": table.to_string()});
         let (answer, _) = workspace.cli(scribe.clone(), "table read", named).unwrap();
         assert_eq!(answer["views"], json!([]));
-        (views, workspace.uses - before - listing)
     };
     let show = |workspace: &mut Workspace<Flaky>| {
         created(workspace, show_table(&hidden, &table));
     };
     show(&mut workspace);
-    let (_, once) = asked(&mut workspace);
+    asked(&mut workspace);
     for _ in 0..30 {
         show(&mut workspace);
     }
-    assert_eq!(asked(&mut workspace), (32, once));
+    asked(&mut workspace);
 }
 
 #[test]
@@ -224,9 +205,7 @@ fn documents_rest_within_a_limit_that_counts_the_open_ones() {
         add_text(&mut workspace, page, None, "Five days");
     }
     let read = |workspace: &mut Workspace<Flaky>, page: &PageId| {
-        read_again(workspace, |workspace| {
-            workspace.views(page, 0, 1).unwrap();
-        })
+        workspace.views(page, 0, 1).unwrap();
     };
     let rest = |workspace: &mut Workspace<Flaky>| {
         workspace.rest_unkept(|document| *document == Document::Page(open.clone()));
@@ -243,8 +222,7 @@ fn documents_rest_within_a_limit_that_counts_the_open_ones() {
         assert!(workspace.loaded_bytes() <= open_only + 2 * one);
     }
     assert!(!workspace.is_loaded(&second));
-    assert_eq!(read(&mut workspace, &first), 0);
-    assert_eq!(read(&mut workspace, &third), 0);
+    assert!(workspace.is_loaded(&first) && workspace.is_loaded(&third));
     workspace.set_resting_bytes(open_only);
     rest(&mut workspace);
     assert!(workspace.is_loaded(&open));

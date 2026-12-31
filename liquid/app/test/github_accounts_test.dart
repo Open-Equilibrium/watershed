@@ -166,7 +166,7 @@ void main() {
 
       host.failures['setGithubAccount'] = 'offline';
       await tapTexts(tester, ['home', 'Default (work)']);
-      expectOne(find.text('Could not save the GitHub account: offline'));
+      expectOne(mentioning(['GitHub account', 'offline']));
     });
   });
 }

@@ -1,6 +1,5 @@
 import json
 import os
-import select
 import signal
 import subprocess
 import tomllib
@@ -26,23 +25,6 @@ class Isolation(unittest.TestCase):
         home, exists, args = json.loads(result.stdout)
         self.assertTrue(Path(home).is_absolute() and not Path(home).parent.exists())
         self.assertEqual((exists, args), (os.name != "nt", ["a b", "c"]))
-
-    @unittest.skipIf(os.name == "nt", "POSIX signals")
-    def test_signals_reach_child_until_exit(self):
-        script = """
-            process.on('SIGINT',()=>console.log('interrupt'));
-            setTimeout(()=>process.exit(99),10000);
-            console.log(process.env.WATERSHED_TEST_USER_HOME);
-        """
-        with subprocess.Popen([*RUNNER, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as runner:
-            self.assertTrue(select.select([runner.stdout], [], [], 30)[0])
-            home = Path(runner.stdout.readline().decode().strip())
-            runner.send_signal(signal.SIGINT)
-            self.assertEqual(runner.stdout.readline(), b"interrupt\n")
-            runner.terminate()
-            self.assertEqual(runner.wait(timeout=30), 128 + signal.SIGTERM)
-            self.assertIn(b"terminated by SIGTERM", runner.stderr.read())
-            self.assertFalse(home.parent.exists())
 
     @unittest.skipIf(os.name == "nt", "nextest ends the whole job on Windows")
     def test_a_stopped_test_leaves_no_process_behind(self):

@@ -2,8 +2,10 @@ use liquid_core::FieldKind;
 
 use super::automation::{step, when};
 use super::several_rows::every;
-use super::space::{Space, cell, filter, mutation, query, written};
-use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
+use super::space::{Space, cell, filter, links_to, mutation, query, written};
+use crate::api::automation::{
+    BridgeCellChange, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTriggerKind,
+};
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFilter, BridgeMatch};
 use crate::api::several_rows::BridgeGroupsShown;
 
@@ -108,25 +110,7 @@ fn a_select_field_takes_several_values_and_gives_each_back() {
     );
     let conversion = sheet.space.find(asked).conversion.unwrap();
     assert_eq!((conversion.values, conversion.fitting), (2, 1));
-    let tags = sheet.space.field(&sheet.table, "Tags", FieldKind::Text);
-    sheet.space.make(mutation!(
-        SetFieldKind,
-        block = &sheet.table,
-        field = &tags,
-        field_kind = FieldKind::Select,
-        on = true
-    ));
-    let database = sheet.space.find(query!(Database, block = &sheet.table));
-    let fields = database.database.unwrap().fields;
-    assert!(fields.iter().any(|field| field.id == tags && field.several));
-}
-
-#[test]
-fn a_card_dragged_between_columns_changes_only_that_value() {
-    let sheet = labelled("several-drag");
-    let [export, customer, safari] = &sheet.options;
     let row = &sheet.rows[0];
-    sheet.change(row, &[safari], &[]);
     let drag = |onto: BridgeCell| {
         mutation!(
             MoveRow,
@@ -143,28 +127,18 @@ fn a_card_dragged_between_columns_changes_only_that_value() {
     let onto = written(BridgeCellKind::Select, customer);
     sheet.space.make(drag(onto));
     assert_eq!(sheet.held(row), Some(these(&[customer, safari])));
-}
 
-#[test]
-fn an_automation_adds_and_removes_values_as_it_was_set() {
-    let sheet = labelled("several-automation");
-    let [export, customer, _] = &sheet.options;
-    let change = BridgeStep {
-        field: Some(sheet.labels.clone()),
-        value: Some(these(&[customer])),
-        remove: Some(these(&[export])),
-        ..step(BridgeStepKind::Change)
-    };
-    let setup = when(
-        BridgeTriggerKind::RowAdded,
-        &sheet.table,
-        None,
-        vec![change],
-    );
-    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
-    sheet.space.make(create);
-    let read = sheet.space.find(query!(Automations)).automations.remove(0);
-    assert_eq!(read.setup.steps, setup.steps);
+    let tags = sheet.space.field(&sheet.table, "Tags", FieldKind::Text);
+    sheet.space.make(mutation!(
+        SetFieldKind,
+        block = &sheet.table,
+        field = &tags,
+        field_kind = FieldKind::Select,
+        on = true
+    ));
+    let database = sheet.space.find(query!(Database, block = &sheet.table));
+    let fields = database.database.unwrap().fields;
+    assert!(fields.iter().any(|field| field.id == tags && field.several));
 }
 
 #[test]
@@ -194,4 +168,64 @@ fn remove_picked_rechecks_group_visibility_without_picking_new_rows() {
     let left = space.rows_shown(every(&sheet.table)).unwrap();
     assert_eq!(left, [sheet.rows[1].clone(), new]);
     assert_eq!(sheet.held(&sheet.rows[1]), Some(these(&[customer])));
+}
+
+#[test]
+fn saving_again_keeps_links_changes_of_labels_and_row_templates() {
+    let sheet = labelled("saved-steps");
+    let (space, table) = (&sheet.space, &sheet.table);
+    let trips = space.table("Trips");
+    let trip = space.linked_field(table, "Trip", &trips);
+    let amount = space.field(table, "Amount", FieldKind::Number);
+    let lisbon = links_to(&space.row(&trips));
+    let set = BridgeStep {
+        field: Some(trip.clone()),
+        value: Some(lisbon.clone()),
+        ..step(BridgeStepKind::Set)
+    };
+    let add = BridgeStep {
+        table: Some(table.clone()),
+        cells: vec![BridgeStepCell {
+            field: trip,
+            value: Some(lisbon),
+            from: None,
+            from_row: false,
+            change: BridgeCellChange::Set,
+        }],
+        ..step(BridgeStepKind::AddRow)
+    };
+    let [export, customer, _] = &sheet.options;
+    let change = BridgeStep {
+        field: Some(sheet.labels.clone()),
+        value: Some(these(&[customer])),
+        remove: Some(these(&[export])),
+        ..step(BridgeStepKind::Change)
+    };
+    let saved = mutation!(DuplicatePage, page = &space.page, on = true);
+    let fill = BridgeStep {
+        template: space.make(saved).page,
+        area: Some(space.area.clone()),
+        row: true,
+        ..step(BridgeStepKind::CreatePage)
+    };
+    let changed = BridgeTriggerKind::FieldChanged;
+    let added = BridgeTriggerKind::RowAdded;
+    for setup in [
+        when(changed, table, Some(&amount), vec![set, add]),
+        when(added, table, None, vec![change, fill]),
+    ] {
+        let create = mutation!(CreateAutomation, automation_setup = setup.clone());
+        let id = space.make(create).automation.unwrap();
+        let read = || space.find(query!(Automations)).automations.remove(0).setup;
+        let mut renamed = read();
+        assert_eq!(renamed, setup);
+        renamed.name = "Renamed".into();
+        space.make(mutation!(
+            SetAutomation,
+            automation = &id,
+            automation_setup = renamed.clone()
+        ));
+        assert_eq!(read(), renamed);
+        space.make(mutation!(RemoveAutomation, automation = &id));
+    }
 }

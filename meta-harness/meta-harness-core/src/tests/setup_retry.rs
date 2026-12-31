@@ -65,7 +65,7 @@ async fn a_setup_that_failed_or_was_stopped_can_run_again_and_its_failure_then_l
     assert_eq!(retryable(), [1, 3]);
 
     let refused = thread.retry_setup(2).await.unwrap_err();
-    assert_eq!(refused, "Turn 2 has no setup to retry.");
+    assert!(refused.contains("Turn 2") && refused.contains("no setup"));
     thread.retry_setup(1).await.unwrap();
     let sent = fake.payloads(COMMAND);
     assert_eq!(sent.len(), 1);

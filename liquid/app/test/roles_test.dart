@@ -277,7 +277,7 @@ void main() {
     await tap(tester, find.byTooltip('Settings'));
     await tapTexts(tester, ['Roles', 'New Role']);
     expectOne(find.text('Sensitive changes'));
-    expectText('An agent’s sensitive change waits for your approval.');
+    expectOne(mentioning(['sensitive change', 'approval']));
     await tap(tester, find.byKey(const Key('sensitive deletion')));
     expect(lastRole(kit).sensitive, [
       BridgeSensitive.permission,
@@ -298,8 +298,8 @@ void main() {
       expectOne(find.text('Other agents'));
       await tap(tester, find.byKey(const Key('token agent role')).last);
       expectOne(find.text('Reads, changes nothing.'));
-      expectOne(find.text('Reads and comments, changes nothing else.'));
-      expectText('Every change to text and Tables waits for your Allow.');
+      expectOne(mentioning(['Reads', 'comments', 'nothing else']));
+      expectOne(mentioning(['text', 'Tables', 'waits for your Allow']));
       await tap(tester, find.text('Can view').last);
       final assigned = kit.applied(.setAgentRole).single;
       expect((assigned.agent, assigned.role), (otherAgents, canView));

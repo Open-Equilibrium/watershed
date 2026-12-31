@@ -1,6 +1,4 @@
-use liquid_channel::{
-    Failure, MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_TEXT,
-};
+use liquid_channel::{MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_TEXT};
 use liquid_core::Actor;
 use serde_json::{Value, json};
 
@@ -59,8 +57,7 @@ fn an_import_over_a_limit_or_refused_by_the_workspace_keeps_no_image() {
         path
     };
     let huge = import(&space, sized("Huge.md", 65 << 20)).unwrap_err();
-    let refusal = "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT).";
-    assert_eq!(huge, refusal);
+    assert!(huge.contains("MAX_IMPORT_TEXT"));
 
     space.file("small.png", "small image");
     let probe = Space::new("markdown-probe");
@@ -74,9 +71,12 @@ fn an_import_over_a_limit_or_refused_by_the_workspace_keeps_no_image() {
         sized(&format!("big{number}.png"), 256 << 20);
         text.push_str(&format!("\n![Big](big{number}.png)\n"));
     }
-    let refusal = "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES).";
     let trip = space.file("Trip.md", &text);
-    assert_eq!(import(&space, trip).unwrap_err(), refusal);
+    assert!(
+        import(&space, trip)
+            .unwrap_err()
+            .contains("MAX_IMPORT_IMAGES")
+    );
     assert!(space.read_attachment(small).is_err());
 }
 
@@ -125,43 +125,28 @@ fn records_sent_over_an_import_limit_are_refused_naming_it_and_keep_no_image() {
             vec![(markdown(0), ""); MAX_IMPORT_FILES + 1],
             MAX_IMPORT_IMAGES,
             files,
-            "Liquid imports at most 10000 Markdown files at once (MAX_IMPORT_FILES).",
+            "MAX_IMPORT_FILES",
         ),
         (
             vec![(markdown(MAX_IMPORT_TEXT + 1), "")],
             MAX_IMPORT_IMAGES,
             MAX_IMPORT_TEXT,
-            "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT).",
+            "MAX_IMPORT_TEXT",
         ),
-        (
-            deep(2_044),
-            MAX_IMPORT_IMAGES,
-            20_000,
-            "Liquid imports at most 20000 Pages at once, folders included (MAX_IMPORT_PAGES).",
-        ),
-        (
-            deep(2_050),
-            MAX_IMPORT_IMAGES,
-            4_096,
-            "A path in an import has at most 4096 bytes (MAX_IMPORT_PATH).",
-        ),
-        (
-            asking,
-            MAX_IMPORT_IMAGES,
-            8 << 20,
-            "These Markdown files name more images than Liquid can ask for at once (MAX_RESPONSE_BYTES).",
-        ),
+        (deep(2_044), MAX_IMPORT_IMAGES, 20_000, "MAX_IMPORT_PAGES"),
+        (deep(2_050), MAX_IMPORT_IMAGES, 4_096, "MAX_IMPORT_PATH"),
+        (asking, MAX_IMPORT_IMAGES, 8 << 20, "MAX_RESPONSE_BYTES"),
         (
             first(image("b.png", MAX_IMPORT_IMAGE + 1)),
             MAX_IMPORT_IMAGES,
             MAX_IMPORT_IMAGE,
-            "An image is at most 268435456 bytes (MAX_IMPORT_IMAGE).",
+            "MAX_IMPORT_IMAGE",
         ),
         (
             first(image("b.png", picture.len() as u64)),
             room,
             MAX_IMPORT_IMAGES,
-            "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES).",
+            "MAX_IMPORT_IMAGES",
         ),
     ] {
         let space = Space::new("markdown-limits");
@@ -178,14 +163,13 @@ fn records_sent_over_an_import_limit_are_refused_naming_it_and_keep_no_image() {
             &mut Vec::new(),
             room,
         );
-        let expected = Failure {
-            code: "limit".into(),
-            error: refusal.into(),
-            limit: Some(limit),
-            command: Some("page import".into()),
-            again: None,
-        };
-        assert_eq!(refused, Err(expected));
+        let failure = refused.unwrap_err();
+        assert_eq!(
+            (failure.code.as_str(), failure.limit),
+            ("limit", Some(limit))
+        );
+        assert_eq!(failure.command.as_deref(), Some("page import"));
+        assert!(failure.again.is_none() && failure.error.contains(refusal));
         assert_eq!(space.pages().len(), 1, "no Page is made");
         let kept = space.read_attachment(small.clone());
         assert!(kept.is_err(), "the copied image is forgotten");

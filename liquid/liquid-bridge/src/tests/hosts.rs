@@ -200,12 +200,9 @@ fn a_host_pairing_is_refused_as_a_device_and_its_token_is_not_a_device_token() {
     let url = remote.url.as_str();
     let tokens = Memory::default();
     let refused = pair_with(&tokens, url, &remote.code(ClientKind::Host), CLIENT);
-    assert_eq!(
-        refused.unwrap_err(),
-        format!(
-            "That code pairs a host, not a device: enter a code from meta invite --device instead. The host keeps this device paired as {CLIENT}; run meta host revoke {CLIENT} there to remove that pairing."
-        )
-    );
+    let reason = refused.unwrap_err();
+    assert!(reason.contains("pairs a host") && reason.contains("meta invite --device"));
+    assert!(reason.contains(&format!("meta host revoke {CLIENT}")));
     assert_eq!(tokens.read(url).unwrap(), None);
     let code = remote.code(ClientKind::Host);
     let pairing = RUNTIME.block_on(remote::pair(url, &code, "liquid-studio-s-token"));

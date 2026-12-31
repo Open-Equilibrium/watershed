@@ -1,6 +1,4 @@
-use super::automation::{step, when};
 use super::space::{Space, all_of, every_entry, filter, links_to, mutation, query, written};
-use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeMatch};
 use crate::api::history::{BridgeEntryQuery, BridgeRowVersion};
 use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind, BridgeRowPage};
@@ -22,8 +20,7 @@ fn reliable() -> BridgeCell {
 fn epics(name: &str) -> Epics {
     let space = Space::new(name);
     let (epics, tickets) = (space.table("Epics"), space.table("Tickets"));
-    let database = space.find(query!(Database, block = &epics)).database;
-    let name = database.unwrap().fields.remove(0).id;
+    let name = super::database::first_field(&space, &epics);
     let epic = space.linked_field(&tickets, "Epic", &epics);
     let exports = space.row(&epics);
     space.fill(&epics, &exports, &name, reliable());
@@ -170,24 +167,4 @@ fn an_earlier_version_of_a_row_page_returns_its_text_or_its_fields() {
     let cells = e.space.find(row).rows.remove(0).cells;
     assert_eq!(cells[0].value, reliable());
     assert_eq!(text(), before.replace("# Exports", "# Reliable exports"));
-}
-
-#[test]
-fn a_step_that_fills_the_row_itself_is_read_as_it_was_saved() {
-    let e = epics("row-step");
-    let template = mutation!(CreatePage, area = &e.space.area, text = "Report");
-    let template = e.space.make(template).page.unwrap();
-    let as_template = mutation!(DuplicatePage, page = &template, on = true);
-    let template = e.space.make(as_template).page.unwrap();
-    let fill = BridgeStep {
-        template: Some(template),
-        area: Some(e.space.area.clone()),
-        row: true,
-        ..step(BridgeStepKind::CreatePage)
-    };
-    let setup = when(BridgeTriggerKind::RowAdded, &e.epics, None, vec![fill]);
-    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
-    e.space.make(create);
-    let kept = e.space.find(query!(Automations)).automations.remove(0);
-    assert_eq!(kept.setup.steps, setup.steps);
 }

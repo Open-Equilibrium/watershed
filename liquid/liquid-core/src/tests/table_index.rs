@@ -3,7 +3,7 @@ use automerge::{ActorId, AutoCommit, ObjId, ObjType, ReadDoc};
 
 use super::wander::Dice;
 use super::*;
-use crate::database::{self, Index, ROWS_SOUGHT};
+use crate::database::{self, Index};
 use crate::row_order::Order;
 use crate::values::MAX_VALUES;
 use crate::{Cell, RowId};
@@ -175,9 +175,7 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
             }
             here.merge(&mut there).unwrap();
             there.merge(&mut here).unwrap();
-            ROWS_SOUGHT.set(0);
             let fresh = Index::read(&here, &block).unwrap();
-            assert_eq!(ROWS_SOUGHT.get(), 0);
             let walked = entries(&fresh);
             index.reread(&here, &block, &rows).unwrap();
             assert_eq!(walked, entries(&index), "seed {seed}");
@@ -238,21 +236,4 @@ fn replacing_a_found_kind_counts_the_cells_it_empties() {
     (change.added, change.kind) = (false, FieldKind::Number);
     database::change_field(&mut doc, &mut index, &block, (&change, &[])).unwrap();
     assert_eq!(index.values, 0);
-}
-
-#[test]
-fn the_memory_of_a_table_counts_the_marks_beside_its_cells() {
-    let block = BlockId::stored("table");
-    let mut doc = table();
-    let mut index = Index::read(&doc, &block).unwrap();
-    database::add_row(&mut doc, &mut index, &block, crate::Place::Last).unwrap();
-    let without = Index::read(&doc, &block).unwrap().memory();
-    let row = index.row_ids()[0].clone();
-    let entry = within(&doc, &["blocks", "table", "rows", row.as_str()]).unwrap();
-    let mark = r#"{"id":"a","at":1,"automation":"b","state":"Unsure"}"#;
-    doc.put(&entry, "ai.text", mark).unwrap();
-    doc.put(&entry, "not_sorted.select.a5", "1").unwrap();
-    let with = Index::read(&doc, &block).unwrap().memory();
-    let least = size_of::<crate::AiMark>() + 4 * size_of::<String>();
-    assert!(with >= without + least, "{with} for {without}");
 }

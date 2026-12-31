@@ -604,7 +604,7 @@ void main() {
     Iterable<String> taken() =>
         chat.host.calls.where((call) => call.startsWith('take over'));
     await tap(tester, review);
-    expectOne(find.text('Manage scheduled tasks from outside Liquid?'));
+    expectOne(mentioning(['scheduled tasks', 'outside Liquid']));
     expectOne(find.textContaining('Liquid has no record of creating them'));
     expectNone(find.textContaining('came with'));
     await tap(tester, find.text('Cancel'));

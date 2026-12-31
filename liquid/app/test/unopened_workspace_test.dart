@@ -269,7 +269,7 @@ void main() {
   ) async {
     final other = core.open(folder, rightKey);
     final workspaces = await show(tester);
-    expectText('It is open in another Liquid. Close it there, then try again.');
+    expectOne(mentioning(['open in another Liquid', 'Close']));
     expectNone(find.text(kept));
 
     await tester.tap(retry);

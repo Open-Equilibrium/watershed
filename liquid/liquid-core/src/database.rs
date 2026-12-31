@@ -782,11 +782,6 @@ impl Index {
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static ROWS_SOUGHT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 #[derive(Clone)]
 enum Part {
     Rows,
@@ -3260,8 +3255,6 @@ fn cells(
     row: &str,
     shapes: &HashMap<String, Shape>,
 ) -> HashMap<String, Cell> {
-    #[cfg(test)]
-    ROWS_SOUGHT.with(|count| count.set(count.get() + 1));
     let Some(cells) = model::child(doc, rows, row).and_then(|row| model::child(doc, &row, CELLS))
     else {
         return HashMap::new();

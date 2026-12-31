@@ -52,7 +52,7 @@ void main() {
       'finds it gone', (tester) async {
     final chat = await show(tester);
     expectOne(signedOut);
-    expectOne(find.text('Sign in via the CLI to authenticate again.'));
+    expectOne(mentioning(['Sign in', 'CLI']));
 
     final gate = chat.host.gates['refreshProvider'] = Completer<void>();
     await tapAndPump(tester, find.text('Refresh'));

@@ -12,20 +12,6 @@ use crate::{Error, FieldId, MAX_FIELDS};
 pub const MAX_SOURCE_FILE: u64 = 50 * 1024 * 1024;
 const MAX_SOURCE_CELLS: usize = 1_000_000;
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static READS: std::cell::Cell<[usize; 3]> = const { std::cell::Cell::new([0; 3]) };
-}
-
-#[cfg(test)]
-fn count(what: usize) {
-    READS.with(|reads| {
-        let mut counts = reads.get();
-        counts[what] += 1;
-        reads.set(counts);
-    });
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceFileEntry {
     pub name: String,
@@ -56,8 +42,6 @@ pub struct SourceTable {
 
 impl SourceTable {
     pub(crate) fn fingerprint(&self) -> String {
-        #[cfg(test)]
-        count(2);
         let mut digest = Sha256::new();
         let mut add = |text: &str| {
             digest.update(text.len().to_le_bytes());
@@ -207,8 +191,6 @@ pub(crate) fn number(text: &str, comma: bool) -> Option<f64> {
 }
 
 fn table(text: &str, tab: bool) -> Result<SourceTable, Error> {
-    #[cfg(test)]
-    count(1);
     let first = text.lines().next().unwrap_or_default();
     let header_width = |separator| {
         let header = Records::of(first, separator).next(MAX_FIELDS + 1);
@@ -283,8 +265,6 @@ fn missing(_: std::io::Error) -> Error {
 }
 
 pub(crate) fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
-    #[cfg(test)]
-    count(0);
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]

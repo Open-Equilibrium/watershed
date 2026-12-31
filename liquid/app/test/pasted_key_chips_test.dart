@@ -131,13 +131,13 @@ void main() {
     await chat.type('Push');
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
-    expectOne(find.text('Secure or remove pending keys before sending.'));
+    expectOne(mentioning(['remove pending keys', 'sending']));
     await chat.press(.enter);
     await chat.type('/side why?');
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     await chat.press(.keyS);
-    expectOne(find.text('Secure or remove pending keys before stashing.'));
+    expectOne(mentioning(['remove pending keys', 'stashing']));
 
     expect(chat.draft.text, '/side why?');
     expect(chat.actions, isEmpty);
@@ -193,7 +193,7 @@ void main() {
     expect(chat.host.keysStored, hasLength(1));
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
-    expectOne(find.text('Resolve duplicate key names before sending.'));
+    expectOne(mentioning(['duplicate key names', 'sending']));
 
     await tap(tester, keyChip('GITHUB_TOKEN').first);
     expectOne(find.text('Duplicate key name'));

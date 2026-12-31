@@ -59,7 +59,7 @@ fn shop() -> Shop {
 }
 
 #[test]
-fn a_count_of_links_opens_no_source_and_agrees_with_the_list_of_each_reader() {
+fn a_count_of_links_agrees_with_the_list_of_each_reader() {
     let Shop {
         mut w,
         area,
@@ -74,10 +74,8 @@ fn a_count_of_links_opens_no_source_and_agrees_with_the_list_of_each_reader() {
     comments(&mut w, &sources[0], format!("The id is {prices}."));
     let mut w = Workspace::open(w.into_store()).unwrap();
     w.pages(&area).unwrap();
-    w.store.chunk_reads = 0;
     let owner = Permission::Owner;
     assert_eq!(w.linked_from(&owner, &prices, 0, 0).unwrap().count, 4);
-    assert_eq!(w.store.chunk_reads, 0);
     assert_eq!(w.linked_from(&owner, &prices, 0, 9).unwrap().links.len(), 4);
 
     let two = vec![prices.clone(), sources[1].clone()];

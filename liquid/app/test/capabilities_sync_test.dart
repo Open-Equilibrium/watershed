@@ -210,7 +210,10 @@ void main() {
     expect((waiting.state as Waiting).since, DateTime(2026, 12, 19, 9, 10));
     expect(s.resultOf(github).states, isEmpty);
     expect(hosts.capabilitiesResults.value[laptop]?.text, 'Changes wait');
-    expect(s.foot.single.text, 'Offline · changes wait');
+    expect(
+      s.foot.single.text,
+      allOf(contains('Offline'), contains('changes wait')),
+    );
 
     links.reach(laptop);
     await settle(tester);
@@ -621,7 +624,10 @@ void main() {
         'without adding it, threads and agents that use it lose its tools '
         'until you give them a set again.',
       );
-      expect(s.foot.single.text, 'Not applied · would lose 1 set');
+      expect(
+        s.foot.single.text,
+        allOf(contains('Not applied'), contains('lose 1 set')),
+      );
       expect(s.foot.single.kind, FootKind.asks);
       expect(s.resultOf(codeReview).waiting.single.name, 'Laptop');
 

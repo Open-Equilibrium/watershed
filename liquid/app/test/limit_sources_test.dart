@@ -84,7 +84,7 @@ void main() {
     await tap(tester, button('Add source'));
     expectNone(find.byType(ActionDialog));
     expectOne(find.text('Quota page'));
-    expectOne(find.text('HTTP quota source · https://quota.example.com'));
+    expectOne(mentioning(['HTTP quota', 'https://quota.example.com']));
   });
 
   testWidgets('a source is removed only after a confirmation', (tester) async {
@@ -100,7 +100,7 @@ void main() {
         ),
       ],
     );
-    expectOne(find.text('CLI Proxy · Disabled · https://hub.example.com'));
+    expectOne(mentioning(['CLI Proxy', 'Disabled', 'https://hub.example.com']));
     await tap(tester, find.text('Remove'));
     expectOne(find.text('Remove Team hub?'));
     await tap(tester, find.text('Cancel'));

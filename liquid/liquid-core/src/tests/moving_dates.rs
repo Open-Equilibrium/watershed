@@ -314,9 +314,10 @@ fn a_tab_keeps_the_words_and_liq_names_the_days_they_meant() {
     for (command, asked) in apart {
         let refused = plans.liq(command, asked).unwrap_err();
         assert_eq!(refused.code, "bad_value");
-        assert_eq!(
-            refused.error,
-            "Due!= takes a date such as 2026-12-31, not today."
+        assert!(
+            refused.error.contains("Due!=")
+                && refused.error.contains("date")
+                && refused.error.contains("not today")
         );
     }
     let plain = plans.liq("table rows", json!({"table": table})).unwrap();

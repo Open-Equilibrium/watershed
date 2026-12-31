@@ -152,7 +152,7 @@ void main() {
     ];
     mac.taskNews.add(const []);
     await tester.pumpAndSettle();
-    expectOne(find.text('Routines of news-bot may be missing from this list.'));
+    expectOne(mentioning(['news-bot', 'may be missing']));
     mac.taskNews.addError('T3 is gone.');
     await tester.pumpAndSettle();
     expect(state.scheduledTasks.hosts.first.mayMiss, isEmpty);

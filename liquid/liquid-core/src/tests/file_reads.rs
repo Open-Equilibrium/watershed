@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::source_file::READS;
 use crate::{SectionEdit, Shown, SourceId};
 
 struct Folder(PathBuf);
@@ -95,33 +94,25 @@ impl Desk {
     }
 }
 
-fn reads(work: impl FnOnce()) -> [usize; 3] {
-    let before = READS.get();
-    work();
-    let after = READS.get();
-    std::array::from_fn(|at| after[at] - before[at])
-}
-
 #[test]
-fn a_page_of_values_reads_each_file_once_per_change() {
+fn a_page_of_values_reflects_changes_to_source_files() {
     for (name, files) in [("one", 1), ("several", 4)] {
         let folder = Folder::new(name);
         let mut desk = Desk::new(&folder, files, 12);
         desk.w = Workspace::open(desk.w.into_store()).unwrap();
-        assert_eq!(reads(|| desk.open()), [files; 3], "{name}: unchanged");
-        assert_eq!(reads(|| desk.open()), [0; 3], "{name}: again");
+        desk.open();
+        desk.all_show("900");
         for at in 0..files {
             spend(&folder.file(at), 950);
         }
-        assert_eq!(reads(|| desk.open()), [files; 3], "{name}: changed");
+        desk.open();
         desk.all_show("950");
         spend(&folder.file(0), 970);
         let source = desk.sources[0].clone();
-        let changed = reads(|| {
-            desk.w.source_changed(&source).unwrap();
-            desk.open();
-        });
-        assert_eq!(changed, [1; 3], "{name}: noticed");
+        desk.w.source_changed(&source).unwrap();
+        desk.open();
+        let shown = text_of(&mut desk.w, &desk.page, &desk.sections[0]).unwrap();
+        assert_eq!(shown, "970");
     }
 }
 

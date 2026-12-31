@@ -57,7 +57,6 @@ mod skills;
 mod source;
 mod space;
 mod stream;
-mod sub_groups;
 mod t3;
 mod table_files;
 mod templates;

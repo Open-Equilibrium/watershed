@@ -62,14 +62,7 @@ pub(crate) fn is_resolved(doc: &AutoCommit, entry: &ObjId) -> bool {
     flag(doc, entry, RESOLVED)
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEXTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 fn text(doc: &AutoCommit, entry: &ObjId) -> Option<String> {
-    #[cfg(test)]
-    TEXTS.set(TEXTS.get() + 1);
     model::string(doc, entry, TEXT)
 }
 

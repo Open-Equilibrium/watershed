@@ -82,7 +82,7 @@ void main() {
     await saved.change({
       'projects': ['x' * SettingsFile.most],
     });
-    expect(told, ['Could not save the projects: it is larger than 8 MB']);
+    expect(told, [allOf(contains('projects'), contains('larger than 8 MB'))]);
     expect(await settings().load(), many);
   });
 }

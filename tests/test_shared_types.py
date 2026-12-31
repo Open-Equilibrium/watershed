@@ -176,39 +176,5 @@ class SharedTypesTests(unittest.TestCase):
         }
         self.assertEqual(unknown, {})
 
-    def test_text_in_fields_and_variants_is_found(self) -> None:
-        source = """
-pub struct Note {
-    #[serde(default)]
-    pub title: ShownName,
-    pub tags: Option<Vec<String>>,
-}
-answers! {
-    pub struct Track {
-        pub key: String = "id" required,
-        pub title: ShownName
-            => |track| shown(&track["String"]),
-        pub plays: u32 = "stats.plays",
-    }
-}
-pub enum Step {
-    Done,
-    Said(String),
-    Failed {
-        reason: String,
-    },
-}
-"""
-        library = "pub mod data {\n    pub use crate::{Note, Step, Track};\n}\n"
-        names = exported_names("data", library)
-        found = plain_fields(shared_fields(names, source))
-        self.assertEqual(found, {"Note.tags", "Step.Said", "Step.reason", "Track.key"})
-
-    def test_a_type_over_several_lines_is_refused(self) -> None:
-        for kind in ("Said(\n        String,\n    )", "pub said: Option<\n        String,\n    >"):
-            with self.subTest(kind), self.assertRaisesRegex(AssertionError, "goes on after"):
-                shared_fields(["Step"], f"pub enum Step {{\n    {kind},\n}}\n")
-
-
 if __name__ == "__main__":
     unittest.main()

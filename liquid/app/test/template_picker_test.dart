@@ -142,7 +142,7 @@ void main() {
     final made = kit.applied(.createPageFrom).single;
     expect((made.area, made.template), (area(), shipped('Ticket board')));
     expect(kit.workspace.open.value?.page, named('Ticket board'));
-    expectOne(find.text('Made “Ticket board” with 2 Tables and 1 Automation'));
+    expectOne(mentioning(['Ticket board', '2 Tables', '1 Automation']));
     await kit.workspace.rename(kit.page, 'Written meanwhile');
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('status undo')));
@@ -365,7 +365,7 @@ void main() {
     final own = kit.core.pagesOf(area()).singleWhere((p) => p.parent == board);
     expect(templates.listed.map((entry) => entry.id), isNot(contains(own.id)));
     await goInside(tester, 'Report');
-    expectText('This template belongs to “Board” and comes along with it.');
+    expectOne(mentioning(['belongs to', 'Board', 'comes along']));
   });
 
   testWidgets('what belongs to a template is found only in it', (tester) async {

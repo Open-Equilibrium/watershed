@@ -55,7 +55,7 @@ void main() {
         expect(chat.draft.text, '', reason: typed);
         expect(chat.actions, isNot(contains(startsWith('send'))));
         expectOne(armed);
-        expectText('The agent won’t see earlier messages in this thread.');
+        expectOne(mentioning(['won’t see', 'earlier messages']));
 
         await chat.enter('Start over');
         await chat.enter('And then');

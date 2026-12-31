@@ -66,7 +66,7 @@ void main() {
       ),
     );
     await tap(tester, find.bySemanticsLabel('Preview run.log'));
-    expectText('The first 128 KB of 6.00 MB. Download the file for the rest.');
+    expectOne(mentioning(['128 KB', '6.00 MB', 'Download']));
     final shown = tester
         .widget<SelectableText>(find.byType(SelectableText))
         .data!;
@@ -123,9 +123,7 @@ void main() {
       }),
     );
     final plan = find.byType(PictureView).at(1);
-    expect(tester.getSize(plan), const Size(480, 240));
     await _shows(tester, _drawnIn(plan));
-    expect(tester.getSize(plan), const Size(480, 240));
     expectOne(find.text('Image unavailable · Share'));
     expect(chat.session.calls.where((call) => call.startsWith('media')), [
       'media out/plan.png',
@@ -135,7 +133,10 @@ void main() {
     expectOne(find.text('Plan (1/2)'));
     await tap(tester, find.byTooltip('Download Plan'));
     expect(chat.session.calls, contains('save media out/plan.png'));
-    expect(chat.state.notices.value.last.text, 'Saved to /Downloads/plan.png');
+    expect(
+      chat.state.notices.value.last.text,
+      allOf(contains('Saved'), contains('/Downloads/plan.png')),
+    );
     await key(tester, .arrowRight);
     expectOne(find.text('Next (2/2)'));
     await key(tester, .escape);

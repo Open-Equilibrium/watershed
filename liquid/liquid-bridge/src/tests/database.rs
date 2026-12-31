@@ -2,9 +2,9 @@ use super::space::{Space, cell, filter, links_to, mutation, number, query, writt
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldTotal, BridgeFilter,
-    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
-    BridgeMatch, BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle,
-    BridgeSort, BridgeTab, BridgeTotal, values_that_stay,
+    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeMatch,
+    BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab,
+    BridgeTotal, values_that_stay,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
@@ -139,42 +139,23 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
     let fields = fields.unwrap().fields;
     let field = |id: &str| fields.iter().find(|field| field.id == id).unwrap();
     assert_eq!(field(&amount).format, Some(format));
-    assert_eq!(field(&trip).link, Some(trips));
+    assert_eq!(field(&trip).link.as_ref(), Some(&trips));
+    let mut linked = links("Lisbon");
+    linked.links[0].table = Some(trips);
+    let given = vec![
+        filter(&trip, BridgeMatch::Is, Some(linked.clone())),
+        filter(&date, BridgeMatch::Is, None),
+        filter(&date, BridgeMatch::NotEmpty, None),
+    ];
+    let kept = BridgeNewValue {
+        field: trip,
+        values: vec![linked],
+    };
+    assert_eq!(values_that_stay(given, 0), [kept]);
     assert_eq!(field(&half).formula, formula);
     let options = &field(&category).options;
     assert_eq!(options.len(), 1);
     assert_eq!((options[0].name.as_str(), options[0].color), ("House", 2));
-}
-
-#[test]
-fn a_link_changes_only_itself_in_the_stored_cell() {
-    let space = Space::new("links");
-    let (table, trips) = (space.table("Expenses"), space.table("Trips"));
-    let trip = space.linked_field(&table, "Trip", &trips);
-    let (row, lisbon, porto) = (space.row(&table), space.row(&trips), space.row(&trips));
-    let link = |to: &str, on| {
-        space.make(mutation!(
-            LinkRow,
-            block = &table,
-            row = &row,
-            field = &trip,
-            link = to,
-            on = on
-        ));
-        let rows = space.find(query!(Rows, block = &table)).rows;
-        let cell = rows[0].cells.iter().find(|cell| cell.field == trip);
-        cell.map_or_else(Vec::new, |cell| {
-            cell.value
-                .links
-                .iter()
-                .map(|link| link.id.clone())
-                .collect()
-        })
-    };
-    assert_eq!(link(&lisbon, true), [&*lisbon]);
-    assert_eq!(link(&porto, true), [&*lisbon, &*porto]);
-    assert_eq!(link(&lisbon, false), [&*porto]);
-    assert_eq!(link(&porto, false), Vec::<String>::new());
 }
 
 #[test]
@@ -205,6 +186,15 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
             cell.value.links.into_iter().map(|link| link.id).collect()
         })
     };
+    for (to, on, expected) in [
+        (&lisbon, true, vec![lisbon.as_str()]),
+        (&porto, true, vec![lisbon.as_str(), porto.as_str()]),
+        (&lisbon, false, vec![porto.as_str()]),
+        (&porto, false, vec![]),
+    ] {
+        link(&changed, to, on);
+        assert_eq!(links(&changed), expected);
+    }
     for row in [&changed, &left] {
         link(row, &lisbon, true);
         link(row, &porto, true);
@@ -364,14 +354,9 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
     space.make(mutation!(RemoveRow, block = &table, row = &ids[2]));
     let left = names(query!(Rows, block = &table));
     assert_eq!(left, ["groceries", "Flat", "Train"]);
-}
 
-#[test]
-fn groups_asked_through_a_view_follow_the_tables_their_formulas_use() {
-    let space = Space::new("grouped");
     let rates = space.table("Rates");
     let rate = space.field(&rates, "Rate", FieldKind::Number);
-    let table = space.table("Expenses");
     let cost = space.field(&table, "Cost", FieldKind::Formula);
     let text = format!("SUM({{{rates}.{rate}}})");
     space.make(mutation!(
@@ -380,14 +365,7 @@ fn groups_asked_through_a_view_follow_the_tables_their_formulas_use() {
         field = &cost,
         text = &text
     ));
-    space.row(&table);
-    let view = mutation!(
-        AddTableView,
-        page = &space.page,
-        block = &table,
-        text = "All"
-    );
-    let view = space.make(view).view.unwrap();
+    let view = space.table_view(&space.page, &table);
     let asked = query!(
         Groups,
         page = &space.page,
@@ -450,10 +428,7 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         }]
     ));
     let tab = tab.tab.unwrap();
-    let day = BridgeCell {
-        text: Some("2026-12-01".into()),
-        ..cell(BridgeCellKind::Date)
-    };
+    let day = written(BridgeCellKind::Date, "2026-12-01");
     let limits = vec![BridgeGroupLimit {
         field: paid.clone(),
         value: folded[0].clone(),
@@ -589,31 +564,4 @@ fn deleting_a_table_leaves_its_view_on_another_page_until_removed() {
     assert_eq!(space.find(query!(Views, page = &review)).count, 2);
     space.make(mutation!(RemoveView, page = &space.page, view = &views[0]));
     assert!(space.views().iter().all(|view| view.block != table));
-}
-
-#[test]
-fn a_new_row_keeps_the_table_of_a_link_that_a_filter_names() {
-    let [trip, due, row, trips] = ["a", "b", "c", "d"].map(|digit| digit.repeat(32));
-    let link = BridgeLinkedRow {
-        id: row,
-        name: "Lisbon".into(),
-        shown_id: None,
-        page: false,
-        table: Some(trips),
-        moved: None,
-    };
-    let linked = BridgeCell {
-        links: vec![link],
-        ..cell(BridgeCellKind::Links)
-    };
-    let given = vec![
-        filter(&trip, BridgeMatch::Is, Some(linked.clone())),
-        filter(&due, BridgeMatch::Is, None),
-        filter(&due, BridgeMatch::NotEmpty, None),
-    ];
-    let kept = BridgeNewValue {
-        field: trip,
-        values: vec![linked],
-    };
-    assert_eq!(values_that_stay(given, 0), [kept]);
 }

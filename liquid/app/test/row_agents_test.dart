@@ -252,7 +252,10 @@ void main() {
     bench.press('r1');
     await settleStarts(tester);
     expect(bench.startCalls, ['drop r1']);
-    expect(bench.notice.text, 'An agent is already working on “Ticket r1”.');
+    expect(
+      bench.notice.text,
+      allOf(contains('already working'), contains('Ticket r1')),
+    );
 
     bench.host.threadList = [
       threadOf('earlier', state: .completed, updatedMs: 1),

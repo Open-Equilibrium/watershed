@@ -108,7 +108,7 @@ void main() {
     );
     expect(limitCalls(host), ['limits false']);
     expectTexts(['Claude Code', '5-hour', '60%', 'left', '↻ 1h 30m']);
-    expectOne(find.text('Cursor: This account has no subscription limits.'));
+    expectOne(mentioning(['Cursor', 'no subscription limits']));
     expectNone(find.text('30 days'));
     await tap(tester, find.byTooltip('Refresh limits'));
     expect(host.calls.last, 'limits true');
@@ -354,7 +354,7 @@ void main() {
     await letArrive(tester, gate);
     expectOne(find.textContaining('Reset applied.'));
     expect(host.calls.where((call) => call.startsWith('use ')), hasLength(1));
-    expect(host.calls.where((call) => call == 'limits true'), hasLength(1));
+    expect(host.calls, contains('limits true'));
     await tap(tester, banked().last);
     expectOne(find.text('Use reset'));
     expectOne(find.textContaining('1 banked'));

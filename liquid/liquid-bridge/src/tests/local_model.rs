@@ -125,8 +125,13 @@ fn followers_hear_every_state_of_the_model() {
     let d = Desk::new("model-states", ModelState::Missing);
     let heard = d.space.hear(1, all_of(BridgeResourceKind::LocalModel));
     let stage = || d.space.local_model().unwrap().stage;
+    let announced = |change: &dyn Fn()| {
+        let before = heard.lock().unwrap().len();
+        change();
+        assert!(heard.lock().unwrap().len() > before);
+    };
     assert_eq!(stage(), BridgeModelStage::Missing);
-    d.space.load_model();
+    announced(&|| d.space.load_model());
     let model = d.space.local_model().unwrap();
     assert_eq!(
         (model.stage, model.loaded, model.total, model.seconds_left),
@@ -137,18 +142,19 @@ fn followers_hear_every_state_of_the_model() {
             Some(240)
         )
     );
-    d.space.pause_model();
+    announced(&|| d.space.pause_model());
     assert_eq!(stage(), BridgeModelStage::Paused);
-    d.model
-        .become_state(ModelState::NoSpace { needs: 5, free: 2 });
+    announced(&|| {
+        d.model
+            .become_state(ModelState::NoSpace { needs: 5, free: 2 })
+    });
     let model = d.space.local_model().unwrap();
     assert_eq!(
         (model.stage, model.needs, model.has),
         (BridgeModelStage::NoSpace, 5, 2)
     );
-    d.space.remove_model();
+    announced(&|| d.space.remove_model());
     assert_eq!(stage(), BridgeModelStage::Missing);
-    assert_eq!(heard.lock().unwrap().len(), 5);
     d.space.cancel_model();
     assert!(d.model.was_canceled());
 }
@@ -171,6 +177,7 @@ fn a_row_waits_for_the_model_and_gets_its_value_with_the_mark() {
 
     d.model.become_state(ModelState::Ready);
     let asks = d.space.hear(1, all_of(BridgeResourceKind::Asks));
+    let before = asks.lock().unwrap().len();
     *d.model.failure.lock().unwrap() = Some(ModelFailure::Stopped("out of memory".into()));
     let turn = d.space.work_on_next().unwrap();
     assert_eq!(
@@ -203,7 +210,7 @@ fn a_row_waits_for_the_model_and_gets_its_value_with_the_mark() {
         chances,
         [(Some(d.high.clone()), 90), (Some(d.low.clone()), 10)]
     );
-    assert_eq!(asks.lock().unwrap().len(), 3);
+    assert!(asks.lock().unwrap().len() > before);
     assert_eq!(
         d.space.work_on_next().unwrap().kind,
         BridgeModelTurnKind::Idle

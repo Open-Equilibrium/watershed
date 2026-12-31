@@ -587,9 +587,8 @@ fn a_held_back_row_moves_only_once_it_is_let_through() {
     let Error::Refused(told) = refused else {
         panic!("a reason, not {refused:?}")
     };
-    assert_eq!(
-        told,
-        "A row from outside is held back. Let it through before you move it."
+    assert!(
+        told.contains("outside") && told.contains("held back") && told.contains("Let it through")
     );
     assert_eq!(d.w.held_rows(&owner(), &d.table).unwrap().len(), 1);
     assert!(d.w.rows(&log, &all()).unwrap().rows.is_empty());

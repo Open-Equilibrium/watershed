@@ -78,7 +78,12 @@ fn a_folder_opens_with_its_key_and_answers_the_person_and_the_agent() {
 
     let tidying = Arc::clone(&workspace.inner);
     drop(workspace);
-    assert_eq!(asked(port, pages)["error"], "the Workspace is closed");
+    assert!(
+        asked(port, pages)["error"]
+            .as_str()
+            .unwrap()
+            .contains("closed")
+    );
     drop(tidying);
     refused(BridgeUnopenedWhy::WrongKey, true, "wrong key");
 }

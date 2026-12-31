@@ -263,7 +263,7 @@ void main() {
       await openAutomations(tester);
       await tap(tester, find.text('Pay'));
       await tapAndPump(tester, find.text('Test'));
-      expectText('“Pay” did not run: its Role allows no Apply on “Expenses”');
+      expectOne(mentioning(['Pay', 'no Apply', 'Expenses']));
 
       await tap(tester, find.byKey(const Key('automation on')));
       expect(
@@ -639,7 +639,9 @@ void main() {
 
     await tap(tester, find.text('Test'));
     expectTexts(['Test with “$title”?', 'Step 1, set “Paid”']);
-    expectText('Step 2, show a notification: only if “Amount” is empty');
+    expectOne(
+      mentioning(['Step 2', 'notification', 'only if', 'Amount', 'empty']),
+    );
     expect(tested(), 0);
     await tap(tester, find.text('Run'));
     expect(tested(), 1);

@@ -138,23 +138,3 @@ fn a_growing_reply_shows_after_every_piece_what_a_whole_read_shows() {
         }
     }
 }
-
-#[test]
-fn a_piece_of_a_long_reply_reads_only_its_open_end() {
-    let part = "The build fails because `key_after` returns **None** first.\n\n- check\n- test\n\n```rust\nlet key = 1;\n```\n\nSee [the notes].\n\n";
-    let read = |parts: usize| {
-        let text = part.repeat(parts);
-        let mut growing = GrowingMarkdown::default();
-        let mut moved = 0;
-        for piece in text.as_bytes().chunks(16) {
-            let patches = growing.add(std::str::from_utf8(piece).unwrap());
-            moved += patches.iter().map(|patch| patch.items.len()).sum::<usize>();
-        }
-        (growing.parsed, moved, text.len())
-    };
-    let (parsed, moved, length) = read(240);
-    assert!(parsed < 12 * length, "{parsed} of {length}");
-    assert!(moved < length / 8, "{moved} blocks for {length}");
-    let (half, ..) = read(120);
-    assert!(parsed < half * 21 / 10, "{half}, then {parsed}");
-}

@@ -152,7 +152,9 @@ fn a_lost_answer_to_a_signing_secret_says_that_it_is_unknown_whether_it_was_save
         let lost =
             format!("{side} closed the connection before it answered; the call was not sent again");
         let told = told_if_lost(lost.clone(), true);
-        assert!(told.contains("unknown whether the signing secret was saved"));
+        assert!(
+            told.contains("unknown") && told.contains("signing secret") && told.contains("saved")
+        );
         assert_eq!(told_if_lost(lost.clone(), false), lost);
     }
     let refused = "Schedule task not found.".to_owned();

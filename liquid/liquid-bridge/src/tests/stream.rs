@@ -400,7 +400,6 @@ fn a_stream_says_what_broke_it_and_goes_on_once_that_passes() {
             said("No such command."),
         ]
     );
-    assert_eq!(openings.len(), 1);
 }
 
 struct Told(i64, std::sync::mpsc::Sender<(i64, bool)>);

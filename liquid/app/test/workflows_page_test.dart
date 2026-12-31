@@ -149,7 +149,7 @@ void main() {
       await tap(tester, find.text('Needs you'));
       expectTexts(['Ship it?', 'Ship now']);
       await tap(tester, find.text('no'));
-      expectOne(find.text('no needs a reason. Write it, then press ⌘ Enter'));
+      expectOne(mentioning(['no needs a reason', '⌘ Enter']));
       expect(host.calls.where((call) => call.startsWith('answer')), isEmpty);
       host.workflowError = StateError('refused');
       await tester.enterText(
@@ -175,7 +175,7 @@ void main() {
         'answer run-1 approve yes Not ready',
         'workflows',
       ]);
-      expectOne(find.text('Answered yes. The run goes on without you.'));
+      expectOne(mentioning(['Answered yes', 'run goes on']));
       expectOne(find.text('Queue clear.'));
     },
   );
@@ -202,7 +202,7 @@ void main() {
       ],
     );
     await tap(tester, find.text('yes'));
-    expectOne(find.text('Answered yes. The run goes on without you.'));
+    expectOne(mentioning(['Answered yes', 'run goes on']));
     expectTexts(['Click a choice.'], none: ['Queue clear.']);
   });
 
@@ -305,7 +305,7 @@ void main() {
         );
         await tap(tester, find.text('Save'));
         expect(host.calls.last, 'save workflow deploy.ts');
-        expectOne(find.text('Not saved. Nothing changed on the server.'));
+        expectOne(mentioning(['Not saved', 'Nothing changed']));
         expectTexts(['Line 1: Bad', 'Unsaved changes']);
         host.workflowWrite = const WorkflowWrite(changed: true, problems: []);
         await chord(tester, .metaLeft, .keyS);
@@ -338,7 +338,7 @@ void main() {
         await tapTexts(tester, ['Delete', 'Delete file']);
         expect(host.calls, contains('delete workflow ship.ts'));
         expectOne(find.text('New file'));
-        expectOne(find.text('Deleted, but what runs has not caught up yet.'));
+        expectOne(mentioning(['Deleted', 'not caught up']));
         expectOne(find.text('Still loading'));
       },
     );

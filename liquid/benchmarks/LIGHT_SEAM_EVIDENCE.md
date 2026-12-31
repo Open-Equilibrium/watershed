@@ -9,7 +9,7 @@ Observational evidence for scrolling past many [Light seams](../../docs/design/g
 
 ## Workload
 
-`flutter drive --driver=test_driver/integration_test.dart --target=integration_test/seam_scroll_test.dart -d macos --profile` in `liquid/app`: a Page of 500 text Blocks and a Page with one Table of 500 rows, each without marks and with every Block or every row's Name cell marked; 400 wheel events of 60 px, one every 16 ms after its frame, 200 down and 200 back. New seams run their light as they scroll into view. The Column holds 500 lines above 500 seams, 60 render objects under its scroller as a board's card is on a Page (50), and never scrolls to a seam: their lights have all run, or all wait to be seen. After frame is the work between painting and the end of the frame, where waiting places are checked; the build time ends before it. The Light seams ran on the Rust core, the former marks on a stand-in for it. Excludes sync.
+`flutter drive --driver=benchmarks/driver.dart --target=benchmarks/seam_scroll.dart -d macos --profile` in `liquid/app`: a Page of 500 text Blocks and a Page with one Table of 500 rows, each without marks and with every Block or every row's Name cell marked; 400 wheel events of 60 px, one every 16 ms after its frame, 200 down and 200 back. New seams run their light as they scroll into view. The Column holds 500 lines above 500 seams, 60 render objects under its scroller as a board's card is on a Page (50), and never scrolls to a seam: their lights have all run, or all wait to be seen. After frame is the work between painting and the end of the frame, where waiting places are checked; the build time ends before it. The Light seams ran on the Rust core, the former marks on a stand-in for it. Excludes sync.
 
 ## Observations
 
