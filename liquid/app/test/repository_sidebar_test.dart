@@ -92,6 +92,20 @@ void main() {
     await tapTexts(tester, ['Read through', 'Build box']);
     expect(kit.core.readThroughOf(source), 'env-build');
 
+    await session.addHost(
+      'ws://attic.local:3774',
+      FakeAgentHost()
+        ..environment = 'env-attic'
+        ..hostName = 'Attic box'
+        ..gitProjectList = [project],
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, inside(row, find.byTooltip('More actions')));
+    await tap(tester, find.text('Read through'));
+    expectOne(find.text('Attic box'));
+    await key(tester, .escape);
+    await key(tester, .escape);
+
     await tester.tap(inSidebar('watershed'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Remove Source…'));

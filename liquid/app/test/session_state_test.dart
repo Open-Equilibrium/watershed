@@ -17,6 +17,14 @@ import 'sets_kit.dart' show hiring, hostSetsOf;
 const _prompt = 'Plan the release.';
 final _haiku = choiceOf('claude-haiku');
 
+const _departed = BridgeHandoff(
+  state: .departed,
+  handoffId: 'handoff-1',
+  environmentId: 'studio-env',
+  label: 'Studio',
+  threadId: 'thread-9',
+);
+
 class _UnreadableEvents({super.id}) extends FakeSession {
   @override
   Stream<BridgeEvent> events(int subscription) =>
@@ -671,6 +679,18 @@ void main() {
     },
   );
 
+  test(
+    'a thread that could not open opens once its host answers again',
+    () async {
+      project.openError = StateError('the host is gone');
+      await open();
+      expect(state.thread.openFailed.value, isTrue);
+      await state.addHost(null, FakeAgentHost(session: session));
+      await pumpEventQueue();
+      expect(state.thread.session?.id, session.id);
+    },
+  );
+
   test('a handed-off thread opens on the click and fills when its host '
       'answers', () async {
     final studio = FakeAgentHost(session: FakeSession(id: 'thread-9'))
@@ -679,16 +699,14 @@ void main() {
     final bare = SessionState(null)..openHost = (_) async => studio;
     addTearDown(bare.dispose);
     await bare.addHost('ws://studio:3774', studio);
+    studio.openError = StateError('the host is busy');
+    Future<void> open() => bare.openHandoffTarget(_departed);
+    await open();
+    expect(bare.thread.openFailed.value, isTrue);
+    bare.newSession();
+    studio.openError = null;
     final listing = studio.gates['threads'] = Completer<void>();
-    final opening = bare.openHandoffTarget(
-      const BridgeHandoff(
-        state: .departed,
-        handoffId: 'handoff-1',
-        environmentId: 'studio-env',
-        label: 'Studio',
-        threadId: 'thread-9',
-      ),
-    );
+    final opening = open();
     await pumpEventQueue();
     expect(bare.open.value, (environment: 'studio-env', thread: 'thread-9'));
     listing.complete();

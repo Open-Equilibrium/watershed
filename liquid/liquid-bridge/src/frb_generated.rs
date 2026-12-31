@@ -22744,6 +22744,8 @@ fn wire__crate__api__replica__LiquidWorkspace_follow_repository_rename_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
             >>::sse_decode(&mut deserializer);
             let api_source_id = <String>::sse_decode(&mut deserializer);
+            let api_repository_from =
+                <crate::api::source::BridgeSourceRepository>::sse_decode(&mut deserializer);
             let api_repository_to =
                 <crate::api::source::BridgeSourceRepository>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -22766,6 +22768,7 @@ fn wire__crate__api__replica__LiquidWorkspace_follow_repository_rename_impl(
                     let output_ok = crate::api::replica::LiquidWorkspace::follow_repository_rename(
                         &*api_that_guard,
                         api_source_id,
+                        api_repository_from,
                         api_repository_to,
                     )?;
                     std::result::Result::Ok(output_ok)

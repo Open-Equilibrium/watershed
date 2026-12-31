@@ -121,24 +121,68 @@ class const _RepositorySourceRow({
 class _RepositorySourceRowState() extends State<_RepositorySourceRow> {
   List<CheckoutHost>? _hosts;
   String? _readThrough;
-  var _loading = false;
+  var _shown = false;
+  var _loads = 0;
+  late final Listenable? _recent = widget.sessions?.recent;
+  Set<String?> _answering = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _recent?.addListener(_hostsChanged);
+  }
+
+  @override
+  void dispose() {
+    _recent?.removeListener(_hostsChanged);
+    super.dispose();
+  }
+
+  void _hostsChanged() {
+    if (_shown && !setEquals(_answering, _answeringNow)) unawaited(_load());
+  }
+
+  Set<String?> get _answeringNow => {
+    for (final address in widget.sessions?.hostAddresses ?? const <String?>[])
+      if (widget.sessions!.answers(address)) address,
+  };
+
+  @override
+  void didUpdateWidget(_RepositorySourceRow old) {
+    super.didUpdateWidget(old);
+    if (old.source.repository != widget.source.repository) {
+      _hosts = null;
+      unawaited(_load());
+    }
+  }
+
+  void _show(bool shown) {
+    if (shown && !_shown) unawaited(_load());
+    _shown = shown;
+  }
 
   Future<void> _load() async {
     final sessions = widget.sessions;
     final repository = widget.source.repository;
-    if (_loading || sessions == null || repository == null) return;
-    _loading = true;
-    final (hosts, readThrough) = await (
-      checkoutHostsOf(sessions, githubKeyOf(repository)),
-      widget.state.workspace.readThrough(sourceId: widget.source.id),
-    ).wait;
-    if (!mounted) return;
-    setState(() {
-      _hosts = hosts;
-      _readThrough =
-          readThrough ?? sessions.environmentOf(sessions.viewAddress);
-      _loading = false;
-    });
+    if (sessions == null || repository == null) return;
+    final load = ++_loads;
+    _answering = _answeringNow;
+    try {
+      final hosts = await checkoutHostsOf(sessions, githubKeyOf(repository));
+      final readThrough = await widget.state.workspace.readThrough(
+        sourceId: widget.source.id,
+      );
+      if (!mounted || load != _loads) return;
+      setState(() {
+        _hosts = hosts;
+        _readThrough =
+            readThrough ?? sessions.environmentOf(sessions.viewAddress);
+      });
+    } on Object catch (error) {
+      if (mounted && load == _loads) {
+        widget.state.report('The agent hosts could not be read: $error');
+      }
+    }
   }
 
   void _readThroughOn(CheckoutHost host) {
@@ -210,7 +254,7 @@ class _RepositorySourceRowState() extends State<_RepositorySourceRow> {
   Widget build(BuildContext context) => RowMenu(
     actions: _actions(context),
     builder: (context, menu, shown) {
-      if (shown && _hosts == null) unawaited(_load());
+      _show(shown);
       return _SourceRow(
         name: widget.source.name,
         drag: widget.drag,

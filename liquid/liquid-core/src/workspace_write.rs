@@ -184,8 +184,17 @@ impl<S: Store> Workspace<S> {
                 parent,
                 repositories,
             } => self.write_add_repositories(area, parent.as_ref(), repositories),
-            Mutation::ChangeRepository { source, repository }
-            | Mutation::FollowRepositoryRename { source, repository } => {
+            Mutation::ChangeRepository { source, repository } => {
+                self.write_change_repository(source, repository)
+            }
+            Mutation::FollowRepositoryRename {
+                source,
+                from,
+                repository,
+            } => {
+                if self.repository_of(source)? != *from {
+                    return Err(Error::NoChange);
+                }
                 self.write_change_repository(source, repository)
             }
             Mutation::AddSourceTab {

@@ -86,32 +86,42 @@ class const SourceTable({
           ),
       ],
     ];
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const .fromLTRB(
-            WsMetrics.space7,
-            28,
-            WsMetrics.space7,
-            WsMetrics.space8,
-          ),
-          sliver: SliverCrossAxisConstrained(
-            maxCrossAxisExtent: WsMetrics.widthReading,
-            child: SliverList.list(
-              children: [
-                ...head,
-                line([
-                  for (final column in file.columns) column.name,
-                ], header: true),
-                for (final row in file.rows) line(row),
-                ...tail,
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
+    return SourceScroll([
+      SliverList.list(
+        children: [
+          ...head,
+          line([for (final column in file.columns) column.name], header: true),
+        ],
+      ),
+      SliverFixedExtentList.builder(
+        itemExtent: WsMetrics.rowTable,
+        itemCount: file.rows.length,
+        itemBuilder: (context, index) => line(file.rows[index]),
+      ),
+      SliverList.list(children: tail),
+    ]);
   }
+}
+
+class const SourceScroll(final List<Widget> slivers, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => CustomScrollView(
+    slivers: [
+      SliverPadding(
+        padding: const .fromLTRB(
+          WsMetrics.space7,
+          28,
+          WsMetrics.space7,
+          WsMetrics.space8,
+        ),
+        sliver: SliverCrossAxisConstrained(
+          maxCrossAxisExtent: WsMetrics.widthReading,
+          child: SliverMainAxisGroup(slivers: slivers),
+        ),
+      ),
+    ],
+  );
 }
 
 class const SliverCrossAxisConstrained({

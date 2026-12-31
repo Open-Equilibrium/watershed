@@ -235,11 +235,13 @@ impl LiquidWorkspace {
     pub fn follow_repository_rename(
         &self,
         source_id: String,
+        repository_from: BridgeSourceRepository,
         repository_to: BridgeSourceRepository,
     ) -> Result<(), String> {
         let source = given(&source_id, "source")?;
         self.edit(Mutation::FollowRepositoryRename {
             source,
+            from: repository_from.mirror(),
             repository: repository_to.mirror(),
         })
     }

@@ -22,11 +22,17 @@ import 'markdown_view.dart';
 import 'source_kind.dart';
 import 'source_listing.dart';
 import 'source_table.dart';
+import 'source_text.dart';
 import 'stored_name.dart';
 import 'roles.dart' show setProtection, sourceProtected;
 import 'workspace_state.dart';
 import '../format.dart';
 import '../owns.dart';
+
+const _longText = 64 * 1024;
+
+bool _long(BridgeSourceFile file) =>
+    kindOf(file.path) != 'Markdown' && (file.text?.length ?? 0) > _longText;
 
 class const SourcePage({
   super.key,
@@ -431,6 +437,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
       (.tooLarge, _) => card('Liquid reads at most 50 MiB of a file.'),
       (.unreadable, _) => card('Liquid can’t read this file as text.'),
       (_, .table) => null,
+      (_, .text) when _long(shown) => null,
       (_, .text) => Container(
         key: const Key('source text'),
         padding: const .all(WsMetrics.space4),
@@ -453,6 +460,9 @@ class _SourcePageState() extends State<SourcePage> with Owns {
       ),
       (_, .other) => card('Liquid shows no preview for this kind of file.'),
     };
+    if (body == null && shown.shown == .text) {
+      return SourceText(shown.text ?? '', head: children);
+    }
     if (body == null) {
       return SourceTable(
         state: _state,

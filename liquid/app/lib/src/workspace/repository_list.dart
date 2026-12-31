@@ -404,7 +404,9 @@ class _RepositoryListPageState() extends State<RepositoryListPage> with Owns {
   }
 
   void _askRefresh() {
-    if (_place.onDevice) return unawaited(_reread());
+    if (_place.onDevice || _scope?.connected != true) {
+      return unawaited(_reread());
+    }
     final list = _list;
     if (list == null) return;
     unawaited(_readAsked(list));

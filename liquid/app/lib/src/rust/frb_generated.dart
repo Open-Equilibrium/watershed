@@ -2437,6 +2437,7 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiReplicaLiquidWorkspaceFollowRepositoryRename({
     required LiquidWorkspace that,
     required String sourceId,
+    required BridgeSourceRepository repositoryFrom,
     required BridgeSourceRepository repositoryTo,
   });
 
@@ -19910,6 +19911,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<void> crateApiReplicaLiquidWorkspaceFollowRepositoryRename({
     required LiquidWorkspace that,
     required String sourceId,
+    required BridgeSourceRepository repositoryFrom,
     required BridgeSourceRepository repositoryTo,
   }) {
     return handler.executeNormal(
@@ -19921,6 +19923,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(sourceId, serializer);
+          sse_encode_box_autoadd_bridge_source_repository(
+            repositoryFrom,
+            serializer,
+          );
           sse_encode_box_autoadd_bridge_source_repository(
             repositoryTo,
             serializer,
@@ -19938,7 +19944,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         ),
         constMeta:
             kCrateApiReplicaLiquidWorkspaceFollowRepositoryRenameConstMeta,
-        argValues: [that, sourceId, repositoryTo],
+        argValues: [that, sourceId, repositoryFrom, repositoryTo],
         apiImpl: this,
       ),
     );
@@ -19948,7 +19954,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiReplicaLiquidWorkspaceFollowRepositoryRenameConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_follow_repository_rename",
-        argNames: ["that", "sourceId", "repositoryTo"],
+        argNames: ["that", "sourceId", "repositoryFrom", "repositoryTo"],
       );
 
   @override
@@ -82423,11 +82429,13 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
 
   Future<void> followRepositoryRename({
     required String sourceId,
+    required BridgeSourceRepository repositoryFrom,
     required BridgeSourceRepository repositoryTo,
   }) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceFollowRepositoryRename(
         that: this,
         sourceId: sourceId,
+        repositoryFrom: repositoryFrom,
         repositoryTo: repositoryTo,
       );
 

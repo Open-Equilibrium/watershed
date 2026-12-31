@@ -413,6 +413,7 @@ mutations! {
             repository: crate::SourceRepository,
         }
         FollowRepositoryRename {
+            from: crate::SourceRepository,
             repository: crate::SourceRepository,
         }
         AddSourceTab {
