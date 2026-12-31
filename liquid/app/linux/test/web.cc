@@ -139,6 +139,34 @@ int main(int argc, char** argv) {
   web.flutter = GTK_WIDGET(layout);
   gtk_widget_set_can_focus(web.flutter, TRUE);
   std::string test = argv[2];
+  if (test == "controls") {
+    g_autofree char* controls = nullptr;
+    g_assert(g_file_get_contents("../assets/previews/app_controls_linux.js", &controls, nullptr, nullptr));
+    std::string source = std::string(controls) + R"js(
+      function mendSheets() {}
+      function appSurface() {
+        document.body.innerHTML = '<input type="week"><input type="range" style="writing-mode:vertical-lr;direction:rtl;width:28px;height:130px">';
+        dressControls(document.body);
+        document.title = 'ready';
+      }
+    )js";
+    web.open_app(-1, source, [](const char* error) { g_assert_null(error); });
+    auto view = web.pages.at(-1);
+    gtk_widget_set_size_request(GTK_WIDGET(view), 480, 300);
+    gtk_widget_show(GTK_WIDGET(view));
+    WAIT(!g_strcmp0(webkit_web_view_get_title(view), "ready"));
+    g_assert(script(view, "document.querySelector('input').offsetWidth >= 90") == "true");
+    g_assert(script(view, R"js(
+      [0,50,100].every(n => {
+        const input = document.querySelector('[type=range]');
+        input.value = n;
+        input.dispatchEvent(new Event('input'));
+        const fill = getComputedStyle(input).backgroundImage;
+        return fill.includes('to top') && fill.includes(n + '%');
+      })
+    )js") == "true");
+    return 0;
+  }
   if (test == "apps") {
     auto site = open(web, 1, store, "home-page");
     std::string source = "function appSurface(tell){document.title='ready';return {}}";
