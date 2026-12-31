@@ -509,13 +509,18 @@ impl<S: Store> Workspace<S> {
         let marked = self.remark_row_pages(&written.touched, &rows, &mut parts)?;
         written.touched.extend(marked);
         let waiting = self.newly_waiting(&stepped, &earlier)?;
-        let left = Left {
+        let mut left = Left {
             hidden: self.hidden(&others)?,
             purged,
             views: waiting.views,
             app_views: waiting.app_views,
             ..taken.left
         };
+        if matches!(actor, Actor::Person(_)) {
+            for id in &taken.automations {
+                self.restore_switch(id, &mut left)?;
+            }
+        }
         let stopped = self.stop_reverted(&runs, &mut written.touched)?;
         let action = action(taken.copied.clone());
         let is_table = |on: &&Document| matches!(on, Document::Table(_));
@@ -1185,6 +1190,7 @@ impl<S: Store> Workspace<S> {
             if let Some((table, waiting)) = waiting {
                 waiting.drop_others(doc, table, only)?;
             }
+            all.automations.extend(taken.automations);
             all.edited.extend(taken.edited);
             all.copied.extend(taken.copied);
             all.changed |= taken.changed;

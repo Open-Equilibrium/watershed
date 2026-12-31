@@ -263,6 +263,7 @@ fn begins(run: &[Change]) -> bool {
 
 #[derive(Default)]
 pub(crate) struct Taken {
+    pub(crate) automations: BTreeSet<crate::AutomationId>,
     pub(crate) edited: Vec<(BlockId, RowId)>,
     pub(crate) copied: Vec<CopiedRun>,
     pub(crate) changed: bool,
@@ -359,6 +360,14 @@ pub(crate) fn take_back(
         );
         taken.changed =
             taken.changed || !alike(doc, (was.as_ref(), Some(&start)), (now.as_ref(), None))?;
+    }
+    for path in &entries {
+        if let [map, id, rest @ ..] = &path[..]
+            && map == automation::AUTOMATIONS
+            && rest.first().is_none_or(|key| key != automation::LAST)
+        {
+            taken.automations.insert(crate::AutomationId::stored(id));
+        }
     }
     let shown = left.cells.iter().filter(|(_, shown)| **shown);
     let cells: BTreeSet<_> = shown
