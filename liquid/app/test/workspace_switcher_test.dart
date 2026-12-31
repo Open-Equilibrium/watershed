@@ -54,14 +54,15 @@ void main() {
     final workspaces = await show(tester);
     expectOne(find.byTooltip('Capabilities'));
     await tap(tester, find.byKey(const Key('new workspace')));
-    expect(workspaces.at, 1);
-    expect(opened['Workspace']!.bridge.isDisposed, isTrue);
-    expectOne(find.byKey(const Key('workspace menu')));
-    expect(
-      tester.widget<TextField>(keyed('workspace name')).controller!.text,
-      newWorkspaceName,
-    );
+    await key(tester, .escape);
+    expect(opened, hasLength(1));
+    await tap(tester, find.byKey(const Key('new workspace')));
+    await tester.enterText(keyed('rename name'), 'Writing');
     await pressDone(tester);
+    await settle(tester);
+    expect(workspaces.at, 1);
+    expect(workspaces.entries.last.name, 'Writing');
+    expect(opened['Workspace']!.bridge.isDisposed, isTrue);
     expectNone(find.byKey(const Key('workspace menu')));
     await tap(tester, find.byKey(const Key('workspace 0')));
     expect(workspaces.at, 0);

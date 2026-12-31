@@ -907,6 +907,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeRevised dco_decode_box_autoadd_bridge_revised(dynamic raw);
+
+  @protected
   BridgeRoleSetup dco_decode_box_autoadd_bridge_role_setup(dynamic raw);
 
   @protected
@@ -2085,6 +2088,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions dco_decode_bridge_permissions(dynamic raw);
 
   @protected
+  BridgePlace dco_decode_bridge_place(dynamic raw);
+
+  @protected
   BridgePlacement dco_decode_bridge_placement(dynamic raw);
 
   @protected
@@ -2253,6 +2259,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReviewerCandidates dco_decode_bridge_reviewer_candidates(dynamic raw);
+
+  @protected
+  BridgeRevised dco_decode_bridge_revised(dynamic raw);
 
   @protected
   BridgeRole dco_decode_bridge_role(dynamic raw);
@@ -3336,6 +3345,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgePending> dco_decode_list_bridge_pending(dynamic raw);
 
   @protected
+  List<BridgePlace> dco_decode_list_bridge_place(dynamic raw);
+
+  @protected
   List<BridgePlacement> dco_decode_list_bridge_placement(dynamic raw);
 
   @protected
@@ -4271,6 +4283,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeReviewPosition? dco_decode_opt_box_autoadd_bridge_review_position(
     dynamic raw,
   );
+
+  @protected
+  BridgeRevised? dco_decode_opt_box_autoadd_bridge_revised(dynamic raw);
 
   @protected
   BridgeRoleSetup? dco_decode_opt_box_autoadd_bridge_role_setup(dynamic raw);
@@ -5910,6 +5925,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeRevised sse_decode_box_autoadd_bridge_revised(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeRoleSetup sse_decode_box_autoadd_bridge_role_setup(
     SseDeserializer deserializer,
   );
@@ -7410,6 +7430,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions sse_decode_bridge_permissions(SseDeserializer deserializer);
 
   @protected
+  BridgePlace sse_decode_bridge_place(SseDeserializer deserializer);
+
+  @protected
   BridgePlacement sse_decode_bridge_placement(SseDeserializer deserializer);
 
   @protected
@@ -7642,6 +7665,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeReviewerCandidates sse_decode_bridge_reviewer_candidates(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeRevised sse_decode_bridge_revised(SseDeserializer deserializer);
 
   @protected
   BridgeRole sse_decode_bridge_role(SseDeserializer deserializer);
@@ -9051,6 +9077,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgePlace> sse_decode_list_bridge_place(SseDeserializer deserializer);
+
+  @protected
   List<BridgePlacement> sse_decode_list_bridge_placement(
     SseDeserializer deserializer,
   );
@@ -10326,6 +10355,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReviewPosition? sse_decode_opt_box_autoadd_bridge_review_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeRevised? sse_decode_opt_box_autoadd_bridge_revised(
     SseDeserializer deserializer,
   );
 
@@ -12369,6 +12403,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_review_position(
     BridgeReviewPosition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_revised(
+    BridgeRevised self,
     SseSerializer serializer,
   );
 
@@ -14443,6 +14483,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_place(BridgePlace self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_placement(
     BridgePlacement self,
     SseSerializer serializer,
@@ -14747,6 +14790,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeReviewerCandidates self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_revised(BridgeRevised self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_role(BridgeRole self, SseSerializer serializer);
@@ -16579,6 +16625,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_place(
+    List<BridgePlace> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_placement(
     List<BridgePlacement> self,
     SseSerializer serializer,
@@ -18199,6 +18251,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_review_position(
     BridgeReviewPosition? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_revised(
+    BridgeRevised? self,
     SseSerializer serializer,
   );
 

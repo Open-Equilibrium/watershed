@@ -171,7 +171,7 @@ static void open_window(GApplication* application, gpointer) {
   gtk_window_set_default_size(GTK_WINDOW(window), 1280, 800);
 
   FlView* view = new_view(window, nullptr);
-  gtk_widget_set_size_request(GTK_WIDGET(view), 400, 360);
+  gtk_widget_set_size_request(window, 400, 360);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), web_areas(view));
   g_signal_connect(view, "first-frame", G_CALLBACK(show_first_frame), window);

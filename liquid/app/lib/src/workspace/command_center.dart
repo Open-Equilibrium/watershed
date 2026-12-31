@@ -363,6 +363,14 @@ class _CommandCenterState() extends State<CommandCenter> {
           detail: 'in ${_nameOf(area)}',
           run: () => _state.pickSource(area),
         ),
+        if (SourcePlatform.separateFolders)
+          CommandItem(
+            group: 'Workspace',
+            icon: LucideIcons.folderOpen,
+            label: 'Add folder Source…',
+            detail: 'in ${_nameOf(area)}',
+            run: () => _state.pickSource(area, folder: true),
+          ),
         if (widget.sessions case final sessions?)
           CommandItem(
             group: 'Workspace',
@@ -764,6 +772,7 @@ class _CommandCenterState() extends State<CommandCenter> {
             },
         ..._threads(needle),
         ..._inMessages(needle),
+        if (_hits.$1 == typed) ..._actions(needle),
       ];
     }
     return [
@@ -903,7 +912,15 @@ class _CommandCenterState() extends State<CommandCenter> {
                             ),
                           ),
                         ),
-                        if (items.isNotEmpty || loading)
+                        if (items.isEmpty && !loading)
+                          Padding(
+                            padding: const .all(WsMetrics.space3),
+                            child: Text(
+                              'No results',
+                              style: compactStyle(ws.textMuted),
+                            ),
+                          )
+                        else
                           Flexible(
                             child: choices.menu((index, take) {
                               final item = items[index];

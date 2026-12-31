@@ -65,6 +65,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   Map<String, List<BridgeRow>> _days = const {};
   List<BridgeRow> _undated = const [];
   int _undatedCount = 0;
+  bool _timed = false;
   ({int shown, int count}) _dated = (shown: 0, count: 0);
   int _reads = 0;
   String? _listed;
@@ -154,8 +155,10 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         final day = data.valueIn(row, date)?.text;
         if (day != null) (days[day.split('T').first] ??= []).add(row);
       }
+      _timed = false;
       for (final rows in days.values) {
         if (rows.any((r) => (data.valueIn(r, date)?.text?.length ?? 0) > 10)) {
+          _timed = true;
           final sorted = rows.indexed.toList()
             ..sort((a, b) {
               String key(BridgeRow r) =>
@@ -391,18 +394,22 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final today = key == isoDay(.now());
     final more = rows.length - _shownPerDay;
     final narrow = _narrow;
-    final number = Container(
-      padding: .symmetric(horizontal: narrow ? 2 : 5),
-      decoration: roundedBox(today ? ws.accent : null),
-      child: Text(
-        '${day.day}',
-        softWrap: false,
-        style: smallStyle(
-          today
-              ? ws.surface
-              : inMonth
-              ? ws.textMuted
-              : ws.textFaint,
+    final tight = width < 56;
+    final number = ExcludeSemantics(
+      excluding: narrow,
+      child: Container(
+        padding: .symmetric(horizontal: tight ? 2 : 5),
+        decoration: roundedBox(today ? ws.accent : null),
+        child: Text(
+          '${day.day}',
+          softWrap: false,
+          style: smallStyle(
+            today
+                ? ws.surface
+                : inMonth
+                ? ws.textMuted
+                : ws.textFaint,
+          ),
         ),
       ),
     );
@@ -489,14 +496,14 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                 children: [
                   SizedBox(
                     height: 20,
-                    child: narrow
+                    child: tight
                         ? ValueListenableBuilder(
                             valueListenable: _hovered,
                             builder: (context, hovered, number) => Align(
                               alignment: .centerLeft,
                               child: hovered == key ? add : number,
                             ),
-                            child: ExcludeSemantics(child: number),
+                            child: number,
                           )
                         : Row(
                             children: [
@@ -584,7 +591,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = (constraints.maxWidth - 1) / 7;
-        _narrow = width < 56;
+        _narrow = width < (_timed ? 132 : 72);
         final height = widget.height;
         final weeks = [
           for (var week = 0; week < _weeks; week++)

@@ -408,9 +408,9 @@ fn undo_redo_and_revert_tell_what_others_added() {
         blocks: 1,
         ..nothing
     };
-    assert_eq!(space.undo().unwrap(), Some(stays));
+    assert_eq!(space.undo().unwrap().map(|done| done.left), Some(stays));
     assert_eq!(space.text(&section), [" for Rome"]);
-    assert_eq!(space.redo().unwrap(), Some(nothing));
+    assert_eq!(space.redo().unwrap().map(|done| done.left), Some(nothing));
     assert_eq!(space.text(&section), ["Plans for Rome"]);
     let (section, action) = shared();
     let reverted = space.revert(vec![action]).unwrap();

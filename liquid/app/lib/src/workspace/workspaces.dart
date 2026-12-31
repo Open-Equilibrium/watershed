@@ -56,14 +56,6 @@ class Workspaces._(
 
   Future<void> _work = Future.value();
 
-  bool _fresh = false;
-
-  bool takeFresh() {
-    final fresh = _fresh;
-    _fresh = false;
-    return fresh;
-  }
-
   static Future<Workspaces> load(
     String root,
     WorkspaceOpener open, {
@@ -110,19 +102,19 @@ class Workspaces._(
 
   Future<void>? _creating;
 
-  Future<void> create() => _creating ??= _queued(() async {
-    final dir = 'Workspace-${newId()}';
-    _entries = [..._entries, (dir: dir, name: newWorkspaceName, icon: '')];
-    _fresh = true;
-    await _close();
-    await _openAt(_entries.length - 1);
-    final state = _current;
-    if (state != null) {
-      try {
-        await state.renameWorkspace(newWorkspaceName);
-      } on Object catch (_) {}
-    }
-  }).whenComplete(() => _creating = null);
+  Future<void> create([String name = newWorkspaceName]) =>
+      _creating ??= _queued(() async {
+        final dir = 'Workspace-${newId()}';
+        _entries = [..._entries, (dir: dir, name: name, icon: '')];
+        await _close();
+        await _openAt(_entries.length - 1);
+        final state = _current;
+        if (state != null) {
+          try {
+            await state.renameWorkspace(name);
+          } on Object catch (_) {}
+        }
+      }).whenComplete(() => _creating = null);
 
   Future<void> _queued(Future<void> Function() step) {
     final next = _work.then((_) => step());

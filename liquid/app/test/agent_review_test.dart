@@ -207,6 +207,22 @@ void main() {
     expect(find.textContaining('Tide created this Page'), findsNothing);
   });
 
+  testWidgets('review actions stay in reach on narrow Pages', (tester) async {
+    final kit = ReviewedKit();
+    await kit.show(tester, [TablePart(expenses)]);
+    kit
+      ..amount('r1', '90')
+      ..amount('r2', '91');
+    const actions = ['previous', 'next', 'revert', 'keep', 'keep all'];
+    await tester.binding.setSurfaceSize(const Size(387, 700));
+    await tester.pumpAndSettle();
+    for (final action in actions) {
+      expectOne(keyed('review $action').hitTestable());
+    }
+    await tap(tester, keyed('review keep'));
+    expect(kit.pending, hasLength(1));
+  });
+
   testWidgets('the review popup anchors in one View and follows when it is '
       'deleted', (tester) async {
     final kit = ReviewedKit();

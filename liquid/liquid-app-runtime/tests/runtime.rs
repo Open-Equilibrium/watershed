@@ -109,7 +109,7 @@ fn peer(name: &str, replies: &[&str]) -> Peer {
         format!("{}{reply}", length[4..].concat())
     });
     let body = format!(
-        "#!/bin/sh\nprintf '%b' '{}'\nexec /bin/cat >/dev/null\n",
+        "#!/bin/sh\nprintf '%b' '{}'\nexec /bin/cat 3>&1 >/dev/null\n",
         framed.collect::<String>()
     );
     std::fs::write(&script, body).expect("the script is written");

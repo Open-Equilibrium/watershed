@@ -53,9 +53,19 @@ class const AreaAdditions(
     MenuRow(
       key: const Key('add file source'),
       icon: LucideIcons.folder,
-      label: 'File or folder…',
+      label: SourcePlatform.separateFolders ? 'File…' : 'File or folder…',
       onTap: () => choose(file),
     ),
+    if (SourcePlatform.separateFolders)
+      MenuRow(
+        key: const Key('add folder source'),
+        icon: LucideIcons.folderOpen,
+        label: 'Folder…',
+        onTap: () => choose(
+          () =>
+              state.pickSource(area, parent: parent, here: here, folder: true),
+        ),
+      ),
     if (sessions case final sessions?)
       MenuRow(
         key: const Key('add repository'),

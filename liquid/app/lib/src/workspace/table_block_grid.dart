@@ -501,7 +501,7 @@ extension _TableBlockGrid on _TableBlockState {
       },
     );
 
-    return SingleChildScrollView(
+    final grid = SingleChildScrollView(
       key: const Key('table columns'),
       controller: _sideways,
       scrollDirection: .horizontal,
@@ -1057,6 +1057,31 @@ extension _TableBlockGrid on _TableBlockState {
               ),
           ],
         ),
+      ),
+    );
+    return ListenableBuilder(
+      listenable: _sideways,
+      child: grid,
+      builder: (_, child) => Stack(
+        children: [
+          child!,
+          if (starts.last > width && _along + width < starts.last)
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: WsMetrics.space5,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [ws.card.withValues(alpha: 0), ws.card],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

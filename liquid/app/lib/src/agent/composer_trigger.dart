@@ -37,7 +37,8 @@ ComposerTrigger? composerTriggerAt(
       if (ch != '@') continue;
       if (i > 0 &&
           text[i - 1].trim().isNotEmpty &&
-          !'([{"“‘«\''.contains(text[i - 1])) {
+          (!'([{"“‘«\'.,;:!?)]}”’»'.contains(text[i - 1]) ||
+              text.substring(_wordStart(text, i), i).contains('://'))) {
         return null;
       }
       if (i + 1 < caret &&

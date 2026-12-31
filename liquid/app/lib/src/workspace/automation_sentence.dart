@@ -556,6 +556,26 @@ extension _SentenceEditing on _AutomationEditorState {
     );
   }
 
+  Token _setField(int index, String? id) => _fieldToken(
+    'set field $index',
+    id,
+    _fieldOf(id),
+    _fieldChoices(_fields((known) => _settable.contains(known.kind)), id, (
+      field,
+    ) {
+      if (id == null) _update(() => _choosingField = false);
+      _editStep(index)(
+        (_) => BridgeStep(
+          kind: .set_,
+          field: field.id,
+          value: emptyValue,
+          cells: const [],
+        ),
+      );
+    }),
+    unset: 'Choose a field',
+  );
+
   Widget _step(int index, BridgeStep step) {
     final edit = _editStep(index);
     _Line line(List<Widget> children) => _Line(
@@ -569,27 +589,10 @@ extension _SentenceEditing on _AutomationEditorState {
     );
     switch (step.kind) {
       case .set_:
-        void set(String? field, BridgeCell value) => edit(
-          (_) => BridgeStep(
-            kind: .set_,
-            field: field,
-            value: value,
-            cells: const [],
-          ),
-        );
         final field = _fieldOf(step.field);
         return line([
           const Text('set'),
-          _fieldToken(
-            'set field $index',
-            step.field,
-            field,
-            _fieldChoices(
-              _fields((known) => _settable.contains(known.kind)),
-              step.field,
-              (known) => set(known.id, emptyValue),
-            ),
-          ),
+          _setField(index, step.field),
           const Text('to'),
           _value(
             'set value $index',

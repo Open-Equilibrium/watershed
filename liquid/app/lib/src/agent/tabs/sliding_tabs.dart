@@ -58,6 +58,7 @@ class _SlidingTabsState<T extends Object>() extends State<SlidingTabs<T>> {
   T? _revealed;
   var _dragLeft = 0.0;
   var _width = WsMetrics.widthTab;
+  double? _room;
   var _count = 0;
 
   FocusNode _nodeOf(T tab) => _nodes[tab] ??= FocusNode(debugLabel: 'tab');
@@ -110,7 +111,10 @@ class _SlidingTabsState<T extends Object>() extends State<SlidingTabs<T>> {
     final position = _scroll.position;
     final to = position.pixels
         .clamp(
-          math.max(0.0, left + _width - position.viewportDimension),
+          math.max(
+            0.0,
+            left - math.max(0.0, position.viewportDimension - _width),
+          ),
           math.max(0.0, left),
         )
         .clamp(0.0, position.maxScrollExtent)
@@ -190,6 +194,10 @@ class _SlidingTabsState<T extends Object>() extends State<SlidingTabs<T>> {
       const plus = WsMetrics.sizeButton + 2 * WsMetrics.space2;
       final room = constraints.maxWidth - plus;
       if (room <= 0) return const SizedBox.shrink();
+      if (_room != room) {
+        if (_room != null) afterBuild(_revealSelected);
+        _room = room;
+      }
       final all = widget.all;
       _width = (room / math.max(1, all.length)).clamp(
         widget.minWidth,

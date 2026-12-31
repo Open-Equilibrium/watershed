@@ -1,6 +1,6 @@
 use flutter_rust_bridge::frb;
 
-use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
+use liquid_core::{ActionId, Actor, Applied, Error, PageId, Purge, Workspace};
 
 use super::moving::BridgeMovedSince;
 use super::replica::LiquidWorkspace;
@@ -8,6 +8,7 @@ use super::workspace::BridgeResource;
 use crate::given::{each_given, given};
 use crate::message::message;
 use crate::mirror::Mirror;
+use crate::replica_store::Replica;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeActorKind {
@@ -194,6 +195,20 @@ pub struct BridgeLeft {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePlace {
+    pub at: BridgeResource,
+    pub area: Option<String>,
+    pub row: Option<String>,
+    pub pages: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRevised {
+    pub left: BridgeLeft,
+    pub places: Vec<BridgePlace>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeReverted {
     pub action: Option<String>,
     pub conflict: bool,
@@ -340,14 +355,26 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
-    pub fn undo(&self) -> Result<Option<BridgeLeft>, String> {
-        let applied = self.change_maybe(|workspace, owner| workspace.undo(owner))?;
-        Ok(applied.map(|applied| applied.left.mirror()))
+    pub fn undo(&self) -> Result<Option<BridgeRevised>, String> {
+        self.revised(|workspace, owner| workspace.undo(owner))
     }
 
-    pub fn redo(&self) -> Result<Option<BridgeLeft>, String> {
-        let applied = self.change_maybe(|workspace, owner| workspace.redo(owner))?;
-        Ok(applied.map(|applied| applied.left.mirror()))
+    pub fn redo(&self) -> Result<Option<BridgeRevised>, String> {
+        self.revised(|workspace, owner| workspace.redo(owner))
+    }
+
+    fn revised(
+        &self,
+        revise: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Option<Applied>, Error>,
+    ) -> Result<Option<BridgeRevised>, String> {
+        let Some(applied) = self.change_maybe(revise)? else {
+            return Ok(None);
+        };
+        let places = self.ask(|workspace| workspace.revised_places(&applied.action));
+        Ok(Some(BridgeRevised {
+            left: applied.left.mirror(),
+            places: places.unwrap_or_default().mirror(),
+        }))
     }
 
     pub fn version_marks(&self, page: String, to: String) -> Result<BridgeVersionMarks, String> {

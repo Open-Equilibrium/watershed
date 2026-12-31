@@ -80,6 +80,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   BridgeTriggerKind? _kind;
   String? _table;
   String? _field;
+  bool _choosingField = false;
   BridgeTrigger? _stored;
   int _minute = 540;
   BridgeRepeat _repeat = .daily;
@@ -281,17 +282,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
     return [
       if (_canFill)
         ('fill in fields with AI', false, () => unawaited(_addFill())),
-      step('set a field', () {
-        final field = _fields((field) => _settable.contains(field.kind))
-            .firstOrNull;
-        if (field == null) return null;
-        return BridgeStep(
-          kind: .set_,
-          field: field.id,
-          value: emptyValue,
-          cells: const [],
-        );
-      }),
+      ('set a field', false, () => setState(() => _choosingField = true)),
       if (_fields((field) => _holdsSeveral(field) && field.options.isNotEmpty)
               .firstOrNull
           case final field?)
@@ -343,7 +334,9 @@ class _AutomationEditorState() extends State<AutomationEditor> {
     final setup = _setup;
     final BridgeWorkspaceAutomation(:attention, :missing, :template) =
         automation;
-    final stays = template != null
+    final stays = _choosingField
+        ? 'Choose a field first.'
+        : template != null
         ? 'This Automation belongs to a template. Each Page made from it gets '
               'its own, which you can switch on there.'
         : missing.isEmpty
@@ -395,11 +388,12 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                 icon: LucideIcons.play,
                 onPressed:
                     template != null ||
+                        _choosingField ||
                         automation.setup.trigger == null ||
                         missing.isNotEmpty
                     ? null
                     : () => unawaited(_test()),
-                disabledReason: template != null
+                disabledReason: template != null || _choosingField
                     ? stays
                     : missing.isEmpty
                     ? 'Choose a trigger first'
@@ -501,13 +495,19 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                   ],
                   _Line(
                     keyword: setup.steps.isEmpty ? 'Then' : 'and',
+                    onRemove: _choosingField
+                        ? () => setState(() => _choosingField = false)
+                        : null,
                     children: [
-                      Token(
-                        name: 'add action',
-                        label: 'action',
-                        add: true,
-                        choices: _actions(setup),
-                      ),
+                      if (_choosingField)
+                        _setField(setup.steps.length, null)
+                      else
+                        Token(
+                          name: 'add action',
+                          label: 'action',
+                          add: true,
+                          choices: _actions(setup),
+                        ),
                     ],
                   ),
                   if (_offered case final fields?)

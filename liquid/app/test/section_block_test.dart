@@ -52,14 +52,34 @@ void main() {
 
   testWidgets('mention boundaries leave ordinary prose intact', (tester) async {
     await showAt(tester, 'meet ', 5);
-    for (final word in ['@ school', '@today.']) {
+    for (final word in ['@ school', '@today.', 'https://a.org/b,@today']) {
       await typeIn(tester, word);
       await key(tester, .enter);
     }
-    expect(sections().single, ['meet @ school', '@today.', '']);
+    expect(sections().single, [
+      'meet @ school',
+      '@today.',
+      'https://a.org/b,@today',
+      '',
+    ]);
     await typeIn(tester, '(@today');
     await key(tester, .enter);
     expect(sections().single.last, '(\uFFFC');
+  });
+
+  testWidgets('a typed day after punctuation becomes a date', (tester) async {
+    await showAt(tester, 'Plan.', 5);
+    await typeIn(tester, '@3.1.2027');
+    await key(tester, .enter);
+    expect(sections().single.single, 'Plan.\uFFFC');
+  });
+
+  testWidgets('a callout consumes one separator', (tester) async {
+    await showAt(tester, '', 0);
+    for (final part in ['> ', '[!tip]', ' ', ' text']) {
+      await typeIn(tester, part);
+    }
+    expect(sections().single.single, ' text');
   });
 
   Future<String> transfer(WidgetTester tester, {bool blocks = false}) async {
