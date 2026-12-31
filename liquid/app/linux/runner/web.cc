@@ -265,8 +265,14 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
                        if (!gtk_window_has_toplevel_focus(GTK_WINDOW(gtk_widget_get_toplevel(view))))
                          return FALSE;
                        gtk_widget_set_can_focus(view, FALSE);
-                       p->web.tell({p->id, "left"}, {});
+                       g_autoptr(GdkEvent) now = gtk_get_current_event();
+                       if (!now || now->type != GDK_BUTTON_PRESS) p->web.tell({p->id, "left"}, {});
                        return FALSE;
+                     }),
+                     this);
+    g_signal_connect(view, "hide", G_CALLBACK(+[](GtkWidget* view, Page* p) {
+                       if (!gtk_window_get_focus(GTK_WINDOW(gtk_widget_get_toplevel(view))))
+                         gtk_widget_grab_focus(p->web.flutter);
                      }),
                      this);
     g_signal_connect(view, "key-press-event",

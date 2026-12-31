@@ -316,4 +316,30 @@ int main(int argc, char** argv) {
   g_assert(gtk_widget_has_focus(GTK_WIDGET(page)));
   key(page, GDK_KEY_Escape);
   WAIT(saw("left ") && !gtk_widget_has_focus(GTK_WIDGET(page)));
+  auto enter = [&] {
+    gtk_widget_set_can_focus(GTK_WIDGET(page), TRUE);
+    gtk_widget_grab_focus(GTK_WIDGET(page));
+    g_assert(gtk_widget_has_focus(GTK_WIDGET(page)));
+    events.clear();
+  };
+  enter();
+  g_signal_connect(web.flutter, "button-press-event",
+                   G_CALLBACK(+[](GtkWidget* outside, GdkEvent*, gpointer) -> gboolean {
+                     gtk_widget_grab_focus(outside);
+                     return TRUE;
+                   }),
+                   nullptr);
+  auto press = gdk_event_new(GDK_BUTTON_PRESS);
+  press->button.window = GDK_WINDOW(g_object_ref(gtk_widget_get_window(web.flutter)));
+  auto seat = gdk_display_get_default_seat(gtk_widget_get_display(web.flutter));
+  gdk_event_set_device(press, gdk_seat_get_pointer(seat));
+  gtk_main_do_event(press);
+  gdk_event_free(press);
+  g_assert(gtk_widget_has_focus(web.flutter) && !gtk_widget_get_can_focus(GTK_WIDGET(page)));
+  g_print("a press outside: %s\n", saw("left ") ? "told left" : "quiet");
+  bool quiet = !saw("left ");
+  enter();
+  gtk_widget_hide(GTK_WIDGET(page));
+  g_print("a hidden page: %s\n", gtk_widget_has_focus(web.flutter) ? "keys go on" : "keys go nowhere");
+  g_assert(quiet && gtk_widget_has_focus(web.flutter));
 }
