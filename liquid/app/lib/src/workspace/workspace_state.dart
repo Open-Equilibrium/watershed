@@ -539,16 +539,18 @@ class WorkspaceState(
     final List<String> undone;
     try {
       undone = await workspace.undone(
-        actions: [..._reverts.keys, ..._undoButtons.keys],
+        actions: [
+          ...{..._reverts.keys, ..._undoButtons.values.expand((of) => of)},
+        ],
       );
     } on Object catch (error) {
       return report('Liquid could not check what is still reverted: $error');
     }
-    for (final action in undone) {
-      if (_undoButtons.remove(action) case final button?) {
-        withdrawUndo?.call(button);
-      }
-    }
+    _undoButtons.removeWhere((button, actions) {
+      final gone = actions.every(undone.contains);
+      if (gone) withdrawUndo?.call(button);
+      return gone;
+    });
     for (final MapEntry(key: action, value: revert) in _reverts.entries) {
       final told = revert.told;
       if (undone.contains(action)) {
@@ -643,7 +645,7 @@ class WorkspaceState(
   var revised = 0;
 
   Future<void> _revise(
-    Future<(BridgeLeft, List<BridgeResource>)?> Function() revise,
+    Future<BridgeRevised?> Function() revise,
     String what,
   ) async {
     if (revising) return;
@@ -660,70 +662,55 @@ class WorkspaceState(
 
   Future<void> undoInTurn() => _revised(workspace.undo);
 
-  Future<void> _revised(
-    Future<(BridgeLeft, List<BridgeResource>)?> Function() revise,
-  ) async {
+  Future<void> _revised(Future<BridgeRevised?> Function() revise) async {
+    final from = open.value;
     try {
-      final before = {
-        for (final area in areas.value) area.id: pages(area.id).value,
-      };
-      final result = await revise();
-      if (result == null) return;
-      final (left, changes) = result;
-      tellLeft(left);
+      final done = await revise();
+      if (done == null) return;
+      tellLeft(done.left);
       await _tellReverts();
-      if (!_disposed) await _showRevision(changes, before);
+      if (_disposed) return;
+      await underKey(
+        from,
+        now: () => open.value,
+        write: () => _openPlace(done.places, from),
+      );
     } finally {
       revised++;
     }
   }
 
-  Future<void> _showRevision(
-    List<BridgeResource> changes,
-    Map<String, List<BridgePage>> before,
-  ) async {
-    final block = changes.where((r) => r.kind == .block).firstOrNull;
-    final page =
-        block?.page ??
-        changes
-            .where((r) => r.kind == .views || r.kind == .comments)
-            .firstOrNull
-            ?.page;
-    if (page != null) {
-      if (open.value?.page == page) return;
-      if (block?.block case final id?) {
-        await openPassage(page, id, comment: false);
-      } else {
-        await openPageById(page);
-      }
+  Future<void> _openPlace(List<BridgePlace> places, OpenPage? from) async {
+    bool inView(BridgePlace place) =>
+        place.at.kind == .table && place.at.block == from?.table ||
+        place.pages.contains(from?.page);
+    if (places.any(inView)) return;
+    for (final place in places) {
+      if (!await _reachable(place)) continue;
+      if (_disposed) return;
+      underKey(from, now: () => open.value, write: () => _openAt(place));
       return;
     }
-    for (final change in changes) {
-      if (change.kind != .pages || change.area == null) continue;
-      final area = change.area!;
+  }
+
+  Future<bool> _reachable(BridgePlace place) async {
+    if (place.at.kind == .table) return true;
+    final page = place.pages.firstOrNull;
+    if (page == null) return false;
+    if (place.area case final area? when areaOfPage(page) == null) {
       await readPages(area);
-      if (_disposed) return;
-      final old = {
-        for (final p in before[area] ?? const <BridgePage>[]) p.id: p,
-      };
-      for (final p in pages(area).value) {
-        if (old[p.id] != p) {
-          if (open.value?.page != p.id) open.value = OpenPage(area, p.id);
-          return;
-        }
-      }
     }
-    if (changes.any((r) => r.kind == .tables)) return;
-    if (changes.where((r) => r.kind == .table).firstOrNull?.block
-        case final table?) {
-      final shown = currentPage.value;
-      for (var i = 0; i < (shown?.count ?? 0); i++) {
-        if (shown!.peek(i)?.block == table) return;
-      }
-      if (open.value?.table != table && tables.value.byId(table) != null) {
-        openTable(table);
-      }
-    }
+    return areaOfPage(page) != null || await rowPages.find(page) != null;
+  }
+
+  void _openAt(BridgePlace place) {
+    final BridgePlace(:at, :row, :pages) = place;
+    if (at.kind == .table) return openTable(at.block!, row: row);
+    unawaited(
+      at.kind == .block
+          ? openPassage(pages.first, at.block!, comment: false)
+          : openPageById(pages.first),
+    );
   }
 
   Future<T> _slowly<T>(
@@ -2002,17 +1989,20 @@ class WorkspaceState(
   String titleOf(String page) =>
       _listed(page)?.title ?? rowPages[page]?.title ?? '';
 
-  final _undoButtons = <String, VoidCallback>{};
+  final _undoButtons = <VoidCallback, List<String>>{};
   ValueChanged<VoidCallback>? withdrawUndo;
 
-  VoidCallback? undoFor(BridgeApplied? applied) {
-    if (applied == null) return null;
-    final action = applied.action;
+  VoidCallback? undoFor(BridgeApplied? applied) => _undoOf([?applied?.action]);
+
+  VoidCallback? _undoOf(List<String> made) {
+    final actions = [...made.where((action) => action.isNotEmpty)];
+    if (actions.isEmpty) return null;
     if (_undoButtons.length >= noticeLimit) {
       _undoButtons.remove(_undoButtons.keys.first);
     }
-    return _undoButtons[action] = () =>
-        unawaited(revertChanges([action], undoes: true));
+    void undo() => unawaited(revertChanges(actions, undoes: true));
+    _undoButtons[undo] = actions;
+    return undo;
   }
 
   void inform(
@@ -2036,9 +2026,7 @@ class WorkspaceState(
           '${counted(left, 'row')} left the View in the meantime and stayed as '
               '${left == 1 ? 'it was' : 'they were'}',
       ].join('. '),
-      undo: actions.isEmpty
-          ? null
-          : () => unawaited(revertChanges(actions, undoes: true)),
+      undo: _undoOf(actions),
     );
   }
 
