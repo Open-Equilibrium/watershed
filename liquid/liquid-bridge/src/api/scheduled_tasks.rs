@@ -28,6 +28,14 @@ pub struct BridgeScheduledTask {
 pub struct BridgeScheduledTasks {
     pub tasks: Vec<BridgeScheduledTask>,
     pub may_miss: Vec<MissingRoutines>,
+    pub waiting: Vec<BridgeWaitingRoutine>,
+    pub outside: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWaitingRoutine {
+    pub agent: String,
+    pub arrived: crate::api::agents::BridgeArrivedRoutine,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,15 +249,6 @@ impl AgentHost {
         enabled: bool,
     ) -> Result<(), String> {
         self.change_task(&id, &created_at, TaskChange::Enabled(enabled))
-    }
-
-    pub fn set_scheduled_task_delivery(
-        &self,
-        id: String,
-        created_at: String,
-        delivery: Delivery,
-    ) -> Result<(), String> {
-        self.change_task(&id, &created_at, TaskChange::Delivery(delivery))
     }
 
     pub fn delete_scheduled_task(&self, id: String, created_at: String) -> Result<(), String> {

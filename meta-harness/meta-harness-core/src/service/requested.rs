@@ -76,15 +76,15 @@ fn refusal(standing: RoutineStanding) -> String {
             "This agent host has no record of this request, so it sends nothing."
         }
         RoutineStanding::Withdrawn | RoutineStanding::Kept => {
-            "This request for a routine is closed."
+            "This request for an Automation is closed."
         }
         RoutineStanding::Removed | RoutineStanding::Moved => {
-            "This agent host created this routine already, and it is gone."
+            "This agent host created this Automation already, and it is gone."
         }
         RoutineStanding::Untraced => {
-            "T3 may have run or lost this routine already, so it is not sent again."
+            "T3 may have run or lost this Automation already, so it is not sent again."
         }
-        RoutineStanding::Unknown => "T3 did not answer whether it created this routine.",
+        RoutineStanding::Unknown => "T3 did not answer whether it created this Automation.",
         RoutineStanding::Unchanged | RoutineStanding::Changed | RoutineStanding::Unproven => {
             "Another scheduled task has this id."
         }

@@ -39,7 +39,7 @@ class const HandoffNotice({
         description = [
           'Sending a message keeps it here instead.',
           if (thread.arrived.value.any((arrived) => arrived.starts))
-            'Its routines stay paused until you start them.',
+            'Its Automations stay paused until you start them.',
         ].join(' ');
         actionLabel = 'Keep it here';
         action = () => unawaited(thread.cancelHandoff());
@@ -50,7 +50,7 @@ class const HandoffNotice({
         description = [
           'This copy is read-only.',
           if (state.agents.movedWith(thread))
-            'Its routines managed by Liquid are paused here; start them on '
+            'Its Automations managed by Liquid are paused here; start them on '
                 '$machine. Tasks created directly in T3 Code may still run '
                 'here.',
         ].join(' ');

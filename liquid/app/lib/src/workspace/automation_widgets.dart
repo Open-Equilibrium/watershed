@@ -1,8 +1,6 @@
 part of 'automation_editor.dart';
 
-String lastRun(BridgeLastRun? last) {
-  if (last == null) return 'Not run yet';
-  final at = DateTime.fromMillisecondsSinceEpoch(last.at.toInt() * 1000);
+String whatRan(BridgeLastRun last) {
   String rows(int count, String verb) =>
       '$verb $count ${count == 1 ? 'row' : 'rows'}';
   final did = [
@@ -30,49 +28,47 @@ String lastRun(BridgeLastRun? last) {
       '${last.notified} ${last.notified == 1 ? 'notification' : 'notifications'}',
     if (last.skipped > 0) skippedSteps(last.skipped.toInt()),
   ];
-  return [
-    dayAndClock(at),
-    if (last.stopped case final reason?)
-      'stopped: $reason'
-    else if (did.isEmpty)
-      'changed nothing'
-    else
-      did.join(' · '),
-  ].join(' · ');
+  return did.isEmpty ? 'changed nothing' : did.join(' · ');
 }
 
-class const _Attention({required final BridgeAttention attention})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final reason = switch (attention) {
-      BridgeAttention(kind: .tableDeleted, :final table) =>
-        'Turned off: its Table “$table” was deleted. Choose another Table, '
-            'then turn it on.',
-      BridgeAttention(kind: .templateDeleted, :final page) =>
-        'Turned off: its template “$page” was deleted. Choose another '
-            'template, then turn it on.',
-      BridgeAttention(
-        kind: .optionRemoved,
-        :final table,
-        :final field,
-        :final option,
-      ) =>
-        'Turned off: the option “$option” of “$field” in “$table” was removed, '
-            'with the conditions and actions that used it. Choose another '
-            'option where one is missing, then turn it on.',
-      BridgeAttention(kind: .fieldChanged, :final table, :final field) =>
-        'Turned off: its field “$field” of “$table” was changed, so conditions '
-            'or changes that use it no longer fit. Choose them again or remove '
-            'them, then turn it on.',
-      BridgeAttention(:final table, :final field) =>
-        'Turned off: its field “$field” of “$table” was removed, with the '
-            'conditions and actions that used it. Choose another field where '
-            'one is missing, then turn it on.',
-    };
-    return WarningNotice(reason);
-  }
-}
+String ranAt(String word, int ms) =>
+    '$word ${dayAndClock(.fromMillisecondsSinceEpoch(ms))}';
+
+List<String> runResult(BridgeLastRun? last) => last == null
+    ? const ['Never run']
+    : [
+        ranAt(
+          last.stopped == null ? 'Succeeded' : 'Failed',
+          last.at.toInt() * 1000,
+        ),
+        last.stopped ?? capitalized(whatRan(last)),
+      ];
+
+String attentionText(BridgeAttention attention) => switch (attention) {
+  BridgeAttention(kind: .tableDeleted, :final table) =>
+    'Turned off: its Table “$table” was deleted. Choose another Table, '
+        'then turn it on.',
+  BridgeAttention(kind: .templateDeleted, :final page) =>
+    'Turned off: its template “$page” was deleted. Choose another '
+        'template, then turn it on.',
+  BridgeAttention(
+    kind: .optionRemoved,
+    :final table,
+    :final field,
+    :final option,
+  ) =>
+    'Turned off: the option “$option” of “$field” in “$table” was removed, '
+        'with the conditions and actions that used it. Choose another '
+        'option where one is missing, then turn it on.',
+  BridgeAttention(kind: .fieldChanged, :final table, :final field) =>
+    'Turned off: its field “$field” of “$table” was changed, so conditions '
+        'or changes that use it no longer fit. Choose them again or remove '
+        'them, then turn it on.',
+  BridgeAttention(:final table, :final field) =>
+    'Turned off: its field “$field” of “$table” was removed, with the '
+        'conditions and actions that used it. Choose another field where '
+        'one is missing, then turn it on.',
+};
 
 class const _Facts({required final List<(String, Widget)> facts})
     extends StatelessWidget {

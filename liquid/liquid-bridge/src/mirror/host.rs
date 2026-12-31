@@ -3,8 +3,8 @@ use meta_harness_core::{
     HostSettings, HostSettingsPatch, Mention, ModelFallback, Permissions, ProjectFile,
     ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule, ScheduledTask,
     ScheduledTasks, Secret, SettleAfter, SnoozeDay, SnoozePreset, TaskSetup, TaskWorkspace,
-    UsageSource, UsageSummary, WebhookRequest, WorkflowChoice, WorkflowDefinitions, WorkflowFile,
-    WorkflowInbox, WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
+    UsageSource, UsageSummary, WaitingRoutine, WebhookRequest, WorkflowChoice, WorkflowDefinitions,
+    WorkflowFile, WorkflowInbox, WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -25,7 +25,7 @@ use crate::api::project_settings::{
 };
 use crate::api::scheduled_tasks::{
     BridgeScheduledTask, BridgeScheduledTasks, BridgeTaskSetup, BridgeTaskWorkspace,
-    BridgeWebhookHeader, BridgeWebhookRequest,
+    BridgeWaitingRoutine, BridgeWebhookHeader, BridgeWebhookRequest,
 };
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{BridgeProviderLimits, BridgeUsageSource, BridgeUsageSummary};
@@ -83,7 +83,8 @@ mirrors! {
         applies,
         created_ms,
     }
-    (list: ScheduledTasks) -> BridgeScheduledTasks { tasks, may_miss }
+    (list: ScheduledTasks) -> BridgeScheduledTasks { tasks, may_miss, waiting, outside }
+    (waiting: WaitingRoutine) -> BridgeWaitingRoutine { agent, arrived }
     (task: ScheduledTask) -> BridgeScheduledTask {
         automation: convert::automation(task.automation),
         prompt: task.prompt.text(),
@@ -324,7 +325,7 @@ impl BridgeSchedule {
         let every = self.every_ms.map(u64::try_from).transpose();
         Ok(Schedule {
             kind: self.kind,
-            every_ms: every.map_err(|_| "A routine's numbers are never negative.")?,
+            every_ms: every.map_err(|_| "An Automation's numbers are never negative.")?,
             time_of_day: self.time_of_day.clone(),
             weekdays: each(&self.weekdays, |day| {
                 u8::try_from(*day).map_err(|_| "A weekday is 0 to 6.".to_owned())

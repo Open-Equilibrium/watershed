@@ -8,3 +8,9 @@ String escapeHidden(String text) => text.replaceAllMapped(
   (match) =>
       '<U+${match[0]!.runes.first.toRadixString(16).toUpperCase().padLeft(4, '0')}>',
 );
+
+String spelledOut(String text) => text
+    .replaceAll('<U+', '<U+003C>U+')
+    .split('\n')
+    .map(escapeHidden)
+    .join('\n');

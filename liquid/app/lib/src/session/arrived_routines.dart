@@ -99,7 +99,7 @@ class ArrivedReview(
   (String, String)? get failure {
     final error = _error;
     if (_done || !_starts || _answer == null || error == null) return null;
-    const unknown = 'Could not confirm whether these routines started.';
+    const unknown = 'Could not confirm whether these Automations started.';
     if (_answer == .unread) return (unknown, error);
     String? told(RoutineNow now, String one, [String? many]) {
       final names = [
@@ -119,7 +119,7 @@ class ArrivedReview(
     );
     return (
       on > 0
-          ? '$on of ${plural(_sent.length, 'routine')} started'
+          ? '$on of ${plural(_sent.length, 'Automation')} started'
           : gone == null
           ? 'Nothing was started'
           : unknown,
@@ -298,4 +298,4 @@ class ArrivedReview(
 }
 
 const unprovenArrival =
-    'Could not confirm whether Liquid manages these routines';
+    'Could not confirm whether Liquid manages these Automations';

@@ -445,8 +445,18 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
     use Permissions::{FullAccess, Supervised};
     let cases = [
         (FullAccess, Supervised, "thread.runtime-mode.set", "thread"),
-        (FullAccess, Supervised, "scheduledTasks.upsert", "routines"),
-        (Supervised, FullAccess, "scheduledTasks.upsert", "routines"),
+        (
+            FullAccess,
+            Supervised,
+            "scheduledTasks.upsert",
+            "Automations",
+        ),
+        (
+            Supervised,
+            FullAccess,
+            "scheduledTasks.upsert",
+            "Automations",
+        ),
         (
             FullAccess,
             Supervised,

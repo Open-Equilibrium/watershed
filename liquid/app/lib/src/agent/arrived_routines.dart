@@ -62,11 +62,11 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
   (String, String) _elsewhere(HostAgent hosted, BridgeElsewhere elsewhere) {
     final (agent, host) = (hosted.title, elsewhere.host);
     final stay =
-        'The routines of $agent stay paused here, so that none runs twice.';
+        'The Automations of $agent stay paused here, so that none runs twice.';
     if (elsewhere.standing == .arrived) {
       return (
         '$agent arrived on $host',
-        'The routines that moved are paused here, so that none runs twice. '
+        'The Automations that moved are paused here, so that none runs twice. '
             'Start them on $host. They cannot start here any more, also if '
             '$agent was removed on $host.',
       );
@@ -105,8 +105,8 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
         ? ('It is', 'it')
         : ('They are', 'them');
     final title = came && _handoff == null || off == 0
-        ? '${counted(all.length, 'routine')} came with the move'
-        : '${counted(off, 'routine')} ${off == 1 ? 'is' : 'are'} paused';
+        ? '${counted(all.length, 'Automation')} came with the move'
+        : '${counted(off, 'Automation')} ${off == 1 ? 'is' : 'are'} paused';
     final until = switch (waiting) {
       _ when waiting == all.length => are,
       1 => '1 is',
@@ -120,7 +120,7 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
         BridgeHandoff(state: .departed, :final label) =>
           'The thread is on $label now, so ${all.length == 1 ? 'it' : 'they'} '
               'cannot run here. Try again in the chat brings $agent and its '
-              'routines there.',
+              'Automations there.',
         _ when hosted.restricted && off > 0 =>
           '${off == all.length ? are : '$off of ${all.length} are'} paused. '
               'Liquid cannot start $them, because $agent does not '
@@ -168,7 +168,7 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
         ? _elsewhere(hosted!, elsewhere)
         : hosted == null
         ? (
-            'Routines came with the move',
+            'Automations came with the move',
             '${_notConnected(_state, _state.thread.address)}.',
           )
         : failed ?? _head(hosted, all);
@@ -244,8 +244,8 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
                   if (waiting.isNotEmpty && !hosted.restricted)
                     PrimaryButton(
                       label: starting
-                          ? 'Starting ${plural(waiting.length, 'routine')}…'
-                          : 'Start ${plural(waiting.length, 'routine')} here',
+                          ? 'Starting ${plural(waiting.length, 'Automation')}…'
+                          : 'Start ${plural(waiting.length, 'Automation')} here',
                       onPressed: startable
                           ? () => unawaited(_start(hosted, waiting))
                           : null,
@@ -299,14 +299,14 @@ class const _GoOnWithout({
       children: [
         Text(
           'Confirm this only if $host no longer works'
-          '${linked ? '' : ' or $agent is not there'}. Routines of $agent '
+          '${linked ? '' : ' or $agent is not there'}. Automations of $agent '
           'that are started here and on $host run twice.',
           style: text,
         ),
         Text(
-          'If $host works again, look there at once and leave each routine on '
+          'If $host works again, look there at once and leave each Automation on '
           'in only one place. ${linked ? 'Liquid notices $agent there, and '
-                    'pauses these routines here again, only while the link to '
+                    'pauses these Automations here again, only while the link to '
                     '$host is the same as during the move and $agent has not '
                     'moved on from here.' : 'Liquid does not notice $agent '
                     'there, also not after you link $host again.'}',
@@ -314,7 +314,7 @@ class const _GoOnWithout({
         ),
         Text(
           'This settles only this move of $agent. It starts nothing: you then '
-          'start its routines here or move it again.',
+          'start its Automations here or move it again.',
           style: compactStyle(context.ws.textMuted),
         ),
       ],
@@ -417,7 +417,7 @@ Future<void> reviewOutsideTasks(
       outside: true,
     );
   } on Object catch (error) {
-    state.notify(.error, 'Could not read the scheduled tasks: $error');
+    state.notify(.error, 'Could not read the Automations: $error');
     return;
   }
   if (!context.mounted) return;
@@ -490,10 +490,10 @@ class _ArrivedRoutinesDialogState()
         ? 'Waiting for $host'
         : unread
         ? 'The list has to be read again first'
-        : 'Select a routine first';
+        : 'Select an Automation first';
     return ActionDialog(
       title: widget.outside == null
-          ? 'Routines of “${agent.title}” on $host'
+          ? 'Automations of “${agent.title}” on $host'
           : 'Manage scheduled tasks from outside Liquid?',
       width: 620,
       dismiss: unread || widget.outside == null ? 'Close' : null,
@@ -502,7 +502,7 @@ class _ArrivedRoutinesDialogState()
           label: switch (chosen) {
             0 => keeps ? 'Keep paused' : 'Manage',
             _ when keeps => 'Keep $chosen paused',
-            _ => 'Manage ${plural(chosen, 'routine')}',
+            _ => 'Manage ${plural(chosen, 'Automation')}',
           },
           onPressed: sendable ? () => unawaited(_review.manage()) : null,
           disabledReason: waits,
@@ -538,14 +538,14 @@ class _ArrivedRoutinesDialogState()
             icon: LucideIcons.lock,
             title: '${agent.title} does not have Full Access on $host',
             description:
-                'You can still let Liquid manage these routines. Liquid can '
+                'You can still let Liquid manage these Automations. Liquid can '
                 'then show, pause and delete them. It cannot start, edit, turn '
                 'on or apply them.',
           ),
         if (_review.routines.isNotEmpty)
           Text(
             widget.outside == null
-                ? 'Nothing here starts by itself. Start routines on the card '
+                ? 'Nothing here starts by itself. Start Automations on the card '
                       'behind this. Select the ones Liquid is to manage as '
                       'they are.'
                 : 'These tasks run in this thread of ${agent.title} on $host. '
@@ -574,10 +574,10 @@ class _ArrivedRoutinesDialogState()
           ),
         Text(
           widget.outside == null
-              ? 'This starts nothing and pauses nothing. Routines you leave '
+              ? 'This starts nothing and pauses nothing. Automations you leave '
                     'out stay on the card. No permission changes.'
-              : 'This starts nothing and changes no routine, permission or '
-                    'access. Routines you leave out stay as they are.',
+              : 'This starts nothing and changes no Automation, permission or '
+                    'access. Automations you leave out stay as they are.',
           style: muted,
         ),
       ],
@@ -610,7 +610,7 @@ class const _ArrivedRoutine({
       'Full Access, unattended. Each run can change files and run commands '
           'without asking you.',
     final mode =>
-      '${permissionName(mode)}. Liquid can run only routines with Full Access.',
+      '${permissionName(mode)}. Liquid can run only Automations with Full Access.',
   };
 
   String get _run => switch (arrived.routine.delivery) {

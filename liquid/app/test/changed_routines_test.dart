@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -49,14 +48,7 @@ void main() {
     await tester.pump();
     await state.loadStart();
     await state.agents.load();
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: ScheduledTasksPane(state: state, onLeave: () {}),
-      ),
-      size: const Size(800, 900),
-    );
-    await tester.pumpAndSettle();
+    await pumpAutomations(tester, state);
   }
 
   Future<void> card(
@@ -82,7 +74,6 @@ void main() {
     ('Pause', 'setScheduledTaskEnabled'),
     ('Save', 'editScheduledTask'),
     ('Delete', 'deleteScheduledTask'),
-    ('Steer or start', 'setScheduledTaskDelivery'),
     ('Run now', 'runScheduledTask'),
   ]) {
     testWidgets('$action on a routine the host no longer knows says so and '
@@ -91,11 +82,11 @@ void main() {
       if (action == 'Pause') {
         host.failures[call] = FakeAgentHost.changed;
         host.scheduledTaskList = [_news(.fullAccess, 'later')];
-        await tap(tester, find.bySemanticsLabel('Pause Morning news'));
+        await tap(tester, switchOf('Morning news'));
       } else {
         await tap(tester, find.bySemanticsLabel('Actions for Morning news'));
-        if (action == 'Save') await tap(tester, find.text('Edit'));
-        if (action == 'Delete') await tap(tester, find.text('Delete'));
+        if (action == 'Save') await tap(tester, find.text('Open'));
+        if (action == 'Delete') await tap(tester, find.text('Delete…'));
         host.failures[call] = FakeAgentHost.changed;
         host.scheduledTaskList = [_news(.fullAccess, 'later')];
         await tap(tester, find.text(action).last);
@@ -131,7 +122,7 @@ void main() {
     ];
     host.taskNews.add(host.scheduledTaskList!);
     await tester.pumpAndSettle();
-    await tap(tester, find.bySemanticsLabel('Resume Digest'));
+    await tap(tester, switchOf('Digest'));
     expect(host.calls, contains('resume b b was made'));
   });
 
@@ -140,7 +131,7 @@ void main() {
   ) async {
     await pane(tester, [_news()]);
     host.failures['setScheduledTaskEnabled'] = 'T3 did not answer.';
-    await tap(tester, find.bySemanticsLabel('Pause Morning news'));
+    await tap(tester, switchOf('Morning news'));
     expect(state.notice.value?.text, contains('T3 did not answer.'));
     expect(host.reads['scheduledTasks'], 1);
   });
@@ -151,9 +142,9 @@ void main() {
     await pane(tester, [_news(), other]);
     final gate = host.gates['scheduledTasks'] = Completer();
     host.failures['setScheduledTaskEnabled'] = FakeAgentHost.changed;
-    await tap(tester, find.bySemanticsLabel('Pause Morning news'));
-    expectNone(find.text('Loading scheduled tasks…'));
-    await tap(tester, find.bySemanticsLabel('Pause Digest'));
+    await tap(tester, switchOf('Morning news'));
+    expectNone(find.textContaining('Loading the Automations'));
+    await tap(tester, switchOf('Digest'));
     expect(host.calls, contains('pause b b was made'));
     host.taskNews.add([]);
     await tester.pumpAndSettle();

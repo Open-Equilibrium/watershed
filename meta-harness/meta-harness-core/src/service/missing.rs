@@ -75,7 +75,7 @@ async fn there(shared: &Shared, threads: Vec<String>) -> HashSet<String> {
         match crate::host::existing_threads(&shared.host.client, &ids).await {
             Ok(found) => return found,
             Err(error) => {
-                eprintln!("meta: the threads of missing routines are not checked: {error}");
+                eprintln!("meta: the threads of missing Automations are not checked: {error}");
                 tokio::time::sleep(RETRY).await;
             }
         }

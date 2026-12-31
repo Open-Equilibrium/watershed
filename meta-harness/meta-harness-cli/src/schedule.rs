@@ -403,6 +403,7 @@ mod tests {
                 runtime_mode: "auto".to_owned(),
                 next_run_ms: Some(1_000 + 90 * MINUTE_MS),
                 last_run: RunStatus::Failed,
+                last_run_ms: Some(500),
                 blocked_by_policy: None,
                 delivery: None,
             },

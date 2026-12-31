@@ -2,8 +2,8 @@ use super::*;
 use handoff::{depart, held, hold, in_t3, left, opened, pausing::on, reviewed_bot};
 use meta_harness_core::{ArrivedChoice, ArrivedRoutine};
 
-const GONE: &str = "This routine is no longer available.";
-const CHANGED: &str = "This routine changed. Check it again.";
+const GONE: &str = "This Automation is no longer available.";
+const CHANGED: &str = "This Automation changed. Check it again.";
 
 struct Moved {
     link: Hosts,

@@ -156,7 +156,7 @@ fn times(call: &Call) -> Result<RoutineTimes, Failure> {
     {
         return Err(Failure::new(
             "refused",
-            "A routine asked for here runs at set times. It cannot have a webhook.",
+            "An Automation asked for here runs at set times. It cannot have a webhook.",
         ));
     }
     let weekdays = call.text("on")?;
@@ -400,12 +400,12 @@ impl<S: Store> Workspace<S> {
     fn sendable_routine(&mut self, id: &str) -> Result<RoutineRequest, Error> {
         let request = self.open_routine(id)?;
         if request.declined {
-            return Err(Error::Refused("You declined this routine.".into()));
+            return Err(Error::Refused("You declined this Automation.".into()));
         }
         match self.routine_bar(&request)? {
             Some(RoutineBar::AccessEnded) => Err(Error::NoGrant),
             Some(RoutineBar::TimePassed) => Err(Error::Refused(
-                "The time of this routine has passed.".into(),
+                "The time of this Automation has passed.".into(),
             )),
             None => Ok(request),
         }
@@ -455,7 +455,7 @@ impl<S: Store> Workspace<S> {
         let request = self.open_routine(id)?;
         if !request.state.tried() {
             return Err(Error::Refused(
-                "Nobody tried to add this routine yet.".into(),
+                "Nobody tried to add this Automation yet.".into(),
             ));
         }
         self.settle_routine(request, RoutineState::Left).map(drop)

@@ -23,21 +23,21 @@ class const RoutineLimit._(
   }
 
   String get refused => _access == .limited
-      ? '${_agent?.title ?? 'This routine'} does not have Full Access there'
-      : 'Liquid could not read the permission mode of this routine';
+      ? '${_agent?.title ?? 'This Automation'} does not have Full Access there'
+      : 'Liquid could not read the permission mode of this Automation';
 
   String get noReturn => _access == .limited
       ? 'Liquid cannot turn it on again, because '
-            '${_agent?.title ?? 'this routine'} does not have Full Access '
+            '${_agent?.title ?? 'this Automation'} does not have Full Access '
             'there.'
       : 'Liquid may not be able to turn it on again, because it could not '
-            'read the permission mode of this routine.';
+            'read the permission mode of this Automation.';
 
   String? captionOf(BridgeAutomation task) {
     final title = '“${escapeHidden(task.title)}”';
     return switch ((_agent, _access)) {
       (null, .limited) =>
-        'Liquid can only show, pause and delete $title. This routine does not '
+        'Liquid can only show, pause and delete $title. This Automation does not '
             'have Full Access here.',
       (null, .unknown) =>
         'Liquid could not read the permission mode of $title. Until it can, '
@@ -68,7 +68,7 @@ Future<bool> confirmDeleteForGood(
   cancelFirst: true,
   title: 'Delete “${escapeHidden(task.title)}”?',
   action: 'Delete',
-  text: 'This deletes the routine on $host. Liquid cannot bring it back.',
+  text: 'This deletes the Automation on $host. Liquid cannot bring it back.',
 );
 
 class const RestrictedAutomationActions({

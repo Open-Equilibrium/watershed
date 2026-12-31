@@ -27,6 +27,7 @@ pub struct BridgeAutomation {
     pub enabled: bool,
     pub next_run_ms: Option<i64>,
     pub last_run: BridgeRunStatus,
+    pub last_run_ms: Option<i64>,
     pub blocked_by_policy: Option<String>,
     pub delivery: Option<Delivery>,
 }

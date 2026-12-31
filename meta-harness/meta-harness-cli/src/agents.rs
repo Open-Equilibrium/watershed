@@ -18,7 +18,7 @@ pub async fn agent(host: &remote::Host, args: &[&str]) -> Result<(), String> {
         ["remove", name] => {
             let memory = host.agent_remove(name).await?;
             println!(
-                "Removed agent {name} and its routines; its memory stays in {}.",
+                "Removed agent {name} and its Automations; its memory stays in {}.",
                 memory.display()
             );
             Ok(())

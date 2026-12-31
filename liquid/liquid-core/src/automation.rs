@@ -171,6 +171,8 @@ pub struct LastRun {
     pub run: Option<ActionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped: Option<Broken>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<crate::RunFailure>,
 }
 
 fn is_none(count: &usize) -> bool {
@@ -1454,19 +1456,27 @@ impl<S: Store> Workspace<S> {
         self.broken_text(broken)
     }
 
+    pub(crate) fn write_last(
+        &mut self,
+        automation: &Automation,
+        last: &LastRun,
+    ) -> Result<(), Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let entry = entry(doc, &automation.id)?;
+        Ok(doc.put(&entry, LAST, encode(last)?)?)
+    }
+
     pub(crate) fn note_stop(
         &mut self,
         automation: &Automation,
         broken: &Broken,
     ) -> Result<Told, Error> {
-        let doc = self.doc(&Document::Workspace)?;
-        let entry = entry(doc, &automation.id)?;
         let last = LastRun {
             at: clock::now_ms() / 1000,
             stopped: Some(broken.clone()),
             ..LastRun::default()
         };
-        doc.put(&entry, LAST, encode(&last)?)?;
+        self.write_last(automation, &last)?;
         Ok(Told {
             stopped: Some(broken.clone()),
             ..Told::default()
@@ -2026,9 +2036,7 @@ impl<S: Store> Workspace<S> {
             writes.extend(self.index_writes(mutation, written, None)?);
         }
         self.refresh_shown_values(&mut run.touched, &mut run.changed, &mut writes)?;
-        let doc = self.doc(&Document::Workspace)?;
-        let entry = entry(doc, &run.automation.id)?;
-        doc.put(&entry, LAST, encode(&run.last)?)?;
+        self.write_last(run.automation, &run.last)?;
         let mut changed = run.changed;
         changed.push(Changed::Automations);
         changed.dedup();

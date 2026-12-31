@@ -22,7 +22,7 @@ void main() {
         chatItem(
           item(41, .userMessage, ended: true, routine: 'nightly'),
           4,
-          'From a routine',
+          'From an Automation',
         ),
         userMessage(5, attachmentOnlyPrompt),
         userMessage(6, '/review it'),

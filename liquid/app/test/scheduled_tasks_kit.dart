@@ -1,7 +1,46 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/automations_dialog.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
+
+import 'focus_kit.dart';
+
+Future<void> pumpAutomations(
+  WidgetTester tester,
+  SessionState? state, {
+  WorkspaceState? workspace,
+  VoidCallback? onClose,
+  Size size = const Size(1100, 900),
+}) async {
+  await pumpApp(
+    tester,
+    Scaffold(
+      body: AutomationsDialog(
+        workspace: workspace,
+        state: state,
+        onHosts: () {},
+        onClose: onClose ?? () {},
+      ),
+    ),
+    size: size,
+  );
+  await tester.pumpAndSettle();
+}
+
+Finder switchOf(String automation) => find.descendant(
+  of: find.bySemanticsLabel(automation),
+  matching: find.byType(Switch),
+);
+
+Future<void> actOn(WidgetTester tester, String automation, String act) async {
+  await tap(tester, find.bySemanticsLabel('Actions for $automation'));
+  await tap(tester, find.text(act).last);
+}
 
 BridgeScheduledTask scheduledTaskOf(
   String id,
@@ -11,6 +50,7 @@ BridgeScheduledTask scheduledTaskOf(
   String? failure,
   Delivery? delivery = .queue,
   BridgeRunStatus lastRun = .never,
+  int? lastRunMs,
   BridgeSchedule? schedule,
   String? policy,
   BridgeTaskSetup? setup,
@@ -23,6 +63,7 @@ BridgeScheduledTask scheduledTaskOf(
     schedule: schedule ?? scheduleAt('07:30', const [1, 3]),
     enabled: enabled,
     lastRun: lastRun,
+    lastRunMs: lastRunMs,
     delivery: delivery,
     blockedByPolicy: policy,
   ),

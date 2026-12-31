@@ -52,7 +52,7 @@ class const AgentSwitchNotice({super.key, required final SessionState state})
                   ? 'Any tasks created directly in T3 Code stay with this '
                         'thread and may keep running there.'
                   : 'This happens when a turn ends with the context at least '
-                        '80% full. Its memory and its scheduled tasks managed '
+                        '80% full. Its memory and its Automations managed '
                         'by Liquid come along. Any tasks created directly in '
                         'T3 Code stay with this thread and may keep running '
                         'there.',

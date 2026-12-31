@@ -39,7 +39,7 @@ async fn a_thread_stays_when_its_routines_could_not_be_paused_first() {
     .unwrap();
     let environment = link.b.1.environment_id().await.unwrap();
     let refused = thread.handoff_start(&environment, None, None).await;
-    assert_refused(refused, "has not paused every routine");
+    assert_refused(refused, "has not paused every Automation");
     assert_eq!(thread.snapshot().await.unwrap().handoff, None);
     assert_eq!(on(&home).await, ["Direct", "Owned"]);
     assert!(starting(&link.a.1).await.is_empty());

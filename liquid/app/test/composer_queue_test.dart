@@ -2,13 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/automations_dialog.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/settings_page.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -123,7 +123,7 @@ void main() {
       ]);
       expectNone(find.text('Done'));
       expectOne(find.text('Queued message 1 of 2, not sent'));
-      expectOne(find.text('Routine'));
+      expectOne(find.text('Automation'));
       expectOne(find.text('Sent by T3 Code'));
       expectNone(find.byTooltip('Open thread'));
 
@@ -147,7 +147,7 @@ void main() {
     },
   );
 
-  testWidgets('the routine of a queued message opens in its settings, also '
+  testWidgets('the routine of a queued message opens in the list, also '
       'when it was deleted', (tester) async {
     final chat = await show(
       tester,
@@ -158,18 +158,18 @@ void main() {
       ],
     );
     await tap(tester, find.byTooltip('Open automation'));
-    expectOne(find.text('Edit task'));
+    expectOne(find.text('Edit Automation'));
     expectOne(find.widgetWithText(TextField, 'Read the feeds of Morning.'));
     await tap(tester, find.text('Cancel'));
-    expectNone(find.text('Edit task'));
+    expectNone(find.text('Edit Automation'));
 
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
-    expectNone(find.byType(SettingsDialog));
-    chat.host.scheduledTaskList = [scheduledTaskOf('other', 'Digest')];
+    expectNone(find.byType(AutomationsDialog));
+    chat.host.taskNews.add([scheduledTaskOf('other', 'Digest')]);
     await tap(tester, find.byTooltip('Open automation'));
-    expectNone(find.text('Edit task'));
-    expectOne(find.text('This task is unavailable in Liquid.'));
+    expectNone(find.text('Edit Automation'));
+    expectOne(find.text('This Automation is unavailable in Liquid.'));
   });
 
   testWidgets(

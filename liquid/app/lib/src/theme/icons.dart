@@ -120,6 +120,8 @@ abstract final class LucideIcons() {
   static const messagesSquare = IconData(0xe40d, fontFamily: _family);
   static const gitFork = IconData(0xe28d, fontFamily: _family);
   static const reply = IconData(0xe22a, fontFamily: _family);
+  static const webhook = IconData(0xe374, fontFamily: _family);
+  static const inbox = IconData(0xe0f7, fontFamily: _family);
   static const unplug = IconData(0xe45d, fontFamily: _family);
   static const layers = IconData(0xe529, fontFamily: _family);
   static const plug = IconData(0xe37f, fontFamily: _family);
@@ -161,7 +163,6 @@ abstract final class LucideIcons() {
   static const listPlus = IconData(0xe23f, fontFamily: _family);
   static const cornerUpRight = IconData(0xe0a8, fontFamily: _family);
   static const workflow = IconData(0xe425, fontFamily: _family);
-  static const shieldOff = IconData(0xe15a, fontFamily: _family);
   static const pencilLine = IconData(0xe4f0, fontFamily: _family);
   static const zap = IconData(0xe1b4, fontFamily: _family);
   static const mousePointerClick = IconData(0xe120, fontFamily: _family);

@@ -123,7 +123,7 @@ pub(super) async fn keep_listed(shared: Arc<Shared>) {
         };
         lock(&shared.agents.listed).clear();
         if let Err(error) = outcome {
-            eprintln!("meta: the routines of the agents are not followed: {error}");
+            eprintln!("meta: the Automations of the agents are not followed: {error}");
         }
         tokio::select! {
             () = tokio::time::sleep(RETRY) => {}
@@ -165,7 +165,7 @@ async fn list_routines(shared: &Shared) -> Result<(), String> {
             }
         }
     }
-    Err("T3 closed the list of routines".to_owned())
+    Err("T3 closed the list of Automations".to_owned())
 }
 
 async fn switched_on(shared: &Shared, listed: &Value) -> Result<(), String> {
@@ -627,7 +627,7 @@ pub(super) async fn call(
         | AgentsCall::LeaveRoutine(_)
             if !liquid =>
         {
-            Err("Only Liquid asks for routines this way.".to_owned())
+            Err("Only Liquid asks for Automations this way.".to_owned())
         }
         AgentsCall::PrepareRoutine(id) => to(requested::prepare(shared, &id).await?),
         AgentsCall::RequestRoutine { thread, routine } => {
@@ -755,7 +755,7 @@ async fn request_routine(
     let id = routine.id.as_deref().ok_or(liquid::FOREIGN)?;
     let prepared = lock(&shared.agents.prepared).remove(id);
     if routine.schedule.kind == crate::ScheduleKind::Webhook {
-        return Err("A requested routine runs at set times. It cannot have a webhook.".into());
+        return Err("A requested Automation runs at set times. It cannot have a webhook.".into());
     }
     let elsewhere = "This thread is not the current thread of a persistent agent.";
     let agents = agents::list(&shared.store.db(), &shared.home)?;
@@ -941,7 +941,7 @@ pub(crate) async fn retune(
         thread.set_model(model).await.map_err(kept)?;
         let kept = |error| {
             format!(
-                "The routines of {} may keep their earlier model and permissions: {error}",
+                "The Automations of {} may keep their earlier model and permissions: {error}",
                 agent.title
             )
         };
@@ -1121,11 +1121,11 @@ fn may_start(shared: &Shared, agent: &Agent, thread: Option<Thread>) -> Result<(
 pub(super) fn not_moving(agent: &Agent, handoff: Option<Handoff>) -> Result<(), String> {
     match handoff {
         Some(Handoff::Departed { label, .. }) => Err(format!(
-            "The thread of {} is on {label} now, so its routines cannot run here.",
+            "The thread of {} is on {label} now, so its Automations cannot run here.",
             agent.title
         )),
         Some(Handoff::Pending { label, .. } | Handoff::Departing { label, .. }) => Err(format!(
-            "{} is moving to {label}, so its routines cannot run here.",
+            "{} is moving to {label}, so its Automations cannot run here.",
             agent.title
         )),
         Some(Handoff::Failed { .. }) | None => Ok(()),
@@ -1438,12 +1438,12 @@ pub(super) fn routine_mode(task: &Value) -> Result<Permissions, String> {
     task["runtimeMode"]
         .as_str()
         .and_then(Permissions::from_mode)
-        .ok_or_else(|| "Unknown routine permissions.".into())
+        .ok_or_else(|| "Unknown Automation permissions.".into())
 }
 
 const ELSEWHERE: &str = "This task belongs to an earlier thread and is not made again in another.";
-const BEYOND: &str = "Restoring this routine would exceed its current access.";
-const STALE_ROUTINE: &str = "The routine changed since this change was recorded.";
+const BEYOND: &str = "Restoring this Automation would exceed its current access.";
+const STALE_ROUTINE: &str = "The Automation changed since this change was recorded.";
 const DELETED: &str = "The thread was deleted before this change was taken back.";
 
 async fn restore_routine(
@@ -1454,7 +1454,7 @@ async fn restore_routine(
     from: Option<&Value>,
     to: Option<&Value>,
 ) -> Result<Option<Value>, String> {
-    let original = from.or(to).ok_or("Missing routine.")?;
+    let original = from.or(to).ok_or("Missing Automation.")?;
     let (id, _) = agents::routine_identity(original).ok_or(STALE_ROUTINE)?;
     let thread = match reviewed {
         Some(thread) if thread.exists().await? => thread.clone(),
@@ -1775,8 +1775,8 @@ pub(crate) async fn return_routines(
         .filter(|task| place(task) == Some(thread.id()) && unlike(task));
     if let Some(task) = liquid::carried(store, agent, unknown.cloned().collect())?.first() {
         return Err(format!(
-            "T3 did not confirm the routine {} in the new thread of {}. Check that task in T3 Code \
-             before you delete it; then the routine returns as recorded.",
+            "T3 did not confirm the Automation {} in the new thread of {}. Check that task in T3 Code \
+             before you delete it; then the Automation returns as recorded.",
             task["title"], agent.title
         ));
     }

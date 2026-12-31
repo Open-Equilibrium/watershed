@@ -42,7 +42,6 @@ enum SettingsSection(final String label, final String group) {
   providers('Providers', 'Agents'),
   threads('Threads', 'Agents'),
   roles('Roles', 'Agents'),
-  scheduledTasks('Scheduled tasks', 'Agents'),
   projects('Projects', 'Code'),
   sourceControl('Source control & issues', 'Code'),
   worktrees('Worktrees', 'Code'),
@@ -55,6 +54,8 @@ final _groups = [
   for (final heading in {for (final s in SettingsSection.values) s.group})
     (heading, SettingsSection.values.where((s) => s.group == heading).toList()),
 ];
+
+const _automations = 'automations scheduled tasks';
 
 Map<SettingsSection, List<SettingText>> get settingTexts => {
   SettingsSection.general: [
@@ -81,6 +82,7 @@ class const SettingsPage({
   required final SettingsSection section,
   required final ValueChanged<SettingsSection> onSection,
   required final VoidCallback onClose,
+  final VoidCallback? onAutomations,
   required final ValueListenable<SaveFailure?> saveFailure,
   required final VoidCallback onDismissSaveFailure,
   final AppearanceController? appearance,
@@ -97,7 +99,6 @@ class const SettingsPage({
   final Widget? labs,
   final Widget? archive,
   final Widget? roles,
-  final Widget? scheduledTasks,
   final Widget? localModel,
 }) extends StatefulWidget {
   @override
@@ -139,7 +140,6 @@ class _SettingsPageState() extends State<SettingsPage> with Owns {
     .providers => widget.providers,
     .threads => widget.threads,
     .roles => widget.roles,
-    .scheduledTasks => widget.scheduledTasks,
     .chat => widget.chat,
     .diffs => widget.diffs,
     .sourceControl => widget.sourceControl,
@@ -233,7 +233,8 @@ class _SettingsPageState() extends State<SettingsPage> with Owns {
   Widget _results() {
     final ws = context.ws;
     final found = _found();
-    if (found.isEmpty) {
+    final moved = widget.onAutomations != null && _automations.contains(_query);
+    if (found.isEmpty && !moved) {
       return Text(
         'No results',
         style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
@@ -242,18 +243,26 @@ class _SettingsPageState() extends State<SettingsPage> with Owns {
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        for (final (title, section, setting) in found)
+        for (final (title, under, open) in [
+          for (final (title, section, setting) in found)
+            (
+              title,
+              title == section.label ? null : section.label,
+              () => _open(section, setting),
+            ),
+          if (moved) ('Automations', 'Opens the list', widget.onAutomations!),
+        ])
           InkButton(
-            onTap: () => _open(section, setting),
+            onTap: open,
             child: Padding(
               padding: const .symmetric(vertical: WsMetrics.space2),
               child: Column(
                 crossAxisAlignment: .start,
                 children: [
                   Text(title),
-                  if (title != section.label)
+                  if (under != null)
                     Text(
-                      section.label,
+                      under,
                       style: TextStyle(
                         color: ws.textFaint,
                         fontSize: WsMetrics.fsSmall,

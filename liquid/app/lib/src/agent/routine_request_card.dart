@@ -14,7 +14,7 @@ import 'ask_text.dart';
 import 'routine_requests.dart';
 
 const _oneTime =
-    'Liquid cannot tell which. T3 Code deletes a one-time routine once it has '
+    'Liquid cannot tell which. T3 Code deletes a one-time Automation once it has '
     'run successfully.';
 
 const _keepAsIs = 'Keep as is';
@@ -32,11 +32,11 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
     LucideIcons.calendarClock,
     request.damaged
         ? _short && request.title.isNotEmpty
-              ? 'Routine request “${request.title}” is damaged'
-              : 'A routine request is damaged'
+              ? 'Automation request “${request.title}” is damaged'
+              : 'An Automation request is damaged'
         : _short
-        ? 'Add routine “${request.title}”?'
-        : 'Add this routine?',
+        ? 'Add Automation “${request.title}”?'
+        : 'Add this Automation?',
     request.host,
     request.thread,
     request.askedMs.toInt(),
@@ -44,8 +44,8 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
 
   @override
   String get news => request.damaged
-      ? 'has a damaged routine request'
-      : 'wants to add a routine';
+      ? 'has a damaged Automation request'
+      : 'wants to add an Automation';
 
   RoutineRequests get requests => cards.routines;
 
@@ -56,7 +56,7 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
 
   String get _host => requests.hostNameOf(request);
 
-  String get _named => _short ? '“${request.title}”' : 'this routine';
+  String get _named => _short ? '“${request.title}”' : 'this Automation';
 
   List<Widget> get _name => [
     if (!_short) ...[
@@ -90,31 +90,31 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
       .notThere when _mayAsk(requests.standingOf(request)) => _asking(),
       .changed => _told(
         'Changed',
-        'The routine exists on $_host, but has changed since this request. '
+        'The Automation exists on $_host, but has changed since this request. '
             'Liquid does not delete it.',
-        'Keep as is closes this request and leaves the routine as it is now. '
+        'Keep as is closes this request and leaves the Automation as it is now. '
             'To remove it instead, delete $_named in T3 Code on $_host.',
         main: _keep(),
       ),
       .unproven => _told(
         'Origin uncertain',
-        'A routine with this ID exists on $_host and may run as scheduled. '
+        'An Automation with this ID exists on $_host and may run as scheduled. '
             'Liquid cannot confirm that this request created it or that it is '
             'unchanged.',
-        'Keep as is closes this request. Neither choice deletes the routine.',
+        'Keep as is closes this request. Neither choice deletes the Automation.',
         refusal: request.declined ? null : _decline(asks: true),
         main: _keep(),
       ),
       .moved => _told(
         'Moved',
-        'The routine moved to another host with the agent.',
-        'Keep as is closes this request and leaves the routine unchanged on '
+        'The Automation moved to another host with the agent.',
+        'Keep as is closes this request and leaves the Automation unchanged on '
             'the new host.',
         main: _keep(),
       ),
       .untraced => _gone(
         'Not found',
-        '$_host did not confirm the routine, and it is not there now.',
+        '$_host did not confirm the Automation, and it is not there now.',
         request.once
             ? 'It may never have been created, may have run already or may '
                   'have been removed. $_oneTime'
@@ -123,29 +123,29 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
       ),
       .removed => _gone(
         'No longer there',
-        '$_host confirmed the routine, but it is no longer there.',
+        '$_host confirmed the Automation, but it is no longer there.',
         request.once
             ? 'It may have run already or may have been removed. $_oneTime'
             : 'Liquid cannot tell whether it ran before it disappeared.',
       ),
       .stillThere => _told(
         'Declined, still there',
-        'The routine exists on $_host and may still run as scheduled. Liquid '
+        'The Automation exists on $_host and may still run as scheduled. Liquid '
             'does not delete it.',
         'To remove it, delete $_named in T3 Code on $_host. This request '
-            'stays open until Liquid can tell that the routine is gone.',
+            'stays open until Liquid can tell that the Automation is gone.',
       ),
       _ when request.declined => _told(
         'Declined, not confirmed',
-        'Nothing was deleted. The routine may exist on $_host and run at its '
+        'Nothing was deleted. The Automation may exist on $_host and run at its '
             'times.',
         '$_checking This request stays open.',
       ),
       _ => _told(
         'Not confirmed',
-        '$_host did not confirm the routine. It may already exist and run as '
+        '$_host did not confirm the Automation. It may already exist and run as '
             'scheduled.',
-        '$_checking Check again never creates the routine a second time. '
+        '$_checking Check again never creates the Automation a second time. '
             'Declining deletes nothing.',
         refusal: _decline(asks: true),
         main: _answer('Check again', requests.check, blocked: _apart),
@@ -179,7 +179,7 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
       .accessEnded => 'This thread’s access to your Workspace has ended.',
       .timePassed => 'Its only time has passed, so it would never run.',
       _ when !request.readable =>
-        'Liquid cannot read when this routine would run.',
+        'Liquid cannot read when this Automation would run.',
       _ when !connected =>
         'Liquid is not connected to $_host. Nothing was sent.',
       .otherHost =>
@@ -256,14 +256,14 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
         Text(
           request.unsettled
               ? 'Liquid cannot tell ${who}whether the request was already '
-                    'sent. If it was, the routine may exist and run as '
+                    'sent. If it was, the Automation may exist and run as '
                     'scheduled.'
-              : 'Liquid cannot read $why, so it cannot add the routine. '
+              : 'Liquid cannot read $why, so it cannot add the Automation. '
                     'Nothing was sent.',
         ),
       ],
       then: request.unsettled
-          ? 'Liquid sends nothing. To look for the routine, open the '
+          ? 'Liquid sends nothing. To look for the Automation, open the '
                 'scheduled tasks in T3 Code.'
           : 'If you still want it, ask ${known ? _agent : 'the agent'} to '
                 'request it again.',
@@ -293,7 +293,7 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
       status,
       box: [AskMuted(request.times), Text(fact), AskMuted(causes)],
       then:
-          '$close only closes this request. Adding the routine then takes a '
+          '$close only closes this request. Adding the Automation then takes a '
           'new request that you approve again. Decline also refuses this same '
           'request if it comes again in this thread.',
       note: (.warning, status),
@@ -329,8 +329,8 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
       more: [
         ..._name,
         Text(
-          'Liquid cannot delete the routine safely, so it deletes nothing. If '
-          'the routine exists on $_host, it may keep running as scheduled '
+          'Liquid cannot delete the Automation safely, so it deletes nothing. If '
+          'the Automation exists on $_host, it may keep running as scheduled '
           'until you delete it in T3 Code there. The request stays open until '
           'its outcome is clear.',
           style: DangerDialog.text(context),

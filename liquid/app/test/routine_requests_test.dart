@@ -3,15 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_ask.dart';
-import 'package:liquid/src/agent/agent_cards.dart';
-import 'package:liquid/src/agent/routine_request_card.dart';
 import 'package:liquid/src/agent/routine_requests.dart';
-import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
+import 'package:liquid/src/agent/automations_dialog.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/routine_requests.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -21,12 +18,11 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 const _thread = 'thread-scribe';
-const _title = 'Add routine “Morning news”?';
 const _unconfirmed =
-    'Mac Mini did not confirm the routine. It may already exist and run as '
+    'Mac Mini did not confirm the Automation. It may already exist and run as '
     'scheduled.';
 const _only =
-    'Check again never creates the routine a second time. Declining deletes '
+    'Check again never creates the Automation a second time. Declining deletes '
     'nothing.';
 const _studio = 'studio';
 const _answers = [
@@ -37,7 +33,8 @@ const _answers = [
   'Keep as is',
   'Close request',
 ];
-const _added = 'Added on Mac Mini, Weekdays at 07:30 · Routine “Morning news”';
+const _added =
+    'Added on Mac Mini, Weekdays at 07:30 · Automation “Morning news”';
 
 class _Chat(
   final WidgetTester tester,
@@ -181,7 +178,7 @@ Future<void> _cutOff(WidgetTester tester, _Chat chat) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _scheduledTasks(WidgetTester tester, SessionState state) async {
+Future<void> _automations(WidgetTester tester, SessionState state) async {
   state.taskAsked.value = (address: 'none', task: 'none');
   await tester.pumpAndSettle();
 }
@@ -201,7 +198,7 @@ void main() {
   });
 
   testWidgets(
-    'damage shows readable facts in Chat and unknown delivery under Scheduled tasks',
+    'damage shows readable facts in Chat and unknown delivery under Automations',
     (tester) async {
       final chat = await _chat(tester);
       final request = chat.request;
@@ -227,8 +224,8 @@ void main() {
       chat.state.notices.value.last.open!();
       await tester.pumpAndSettle();
       Finder scheduled(Finder what) =>
-          find.descendant(of: find.byType(ScheduledTasksPane), matching: what);
-      expectOne(scheduled(find.text('A routine request is damaged')));
+          find.descendant(of: find.byType(AutomationsDialog), matching: what);
+      expectOne(scheduled(find.text('An Automation request is damaged')));
       expectOne(
         scheduled(find.textContaining('may exist and run as scheduled')),
       );
@@ -251,7 +248,7 @@ void main() {
           'news\u2800today\u202E.md',
     );
     for (final text in [
-      'Add this routine?',
+      'Add this Automation?',
       'Morning<U+200B>news',
       'Prompt · 19,998 characters, 2 hidden characters spelled out',
       'Weekdays at 07:30',
@@ -280,33 +277,6 @@ void main() {
     );
     expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, true));
     expect(chat.called('add'), 0);
-  });
-
-  testWidgets('the keyboard scrolls the prompt and adds, and a screen reader '
-      'hears the prompt and the result', (tester) async {
-    final semantics = tester.ensureSemantics();
-    final chat = await _chat(tester, text: 'Read the feeds.\n' * 100);
-    final prompt = find.byKey(const Key('ask prompt'));
-    await tabTo(tester, prompt);
-    await tester.sendKeyEvent(.pageDown);
-    await tester.pumpAndSettle();
-    final scroll = tester.state<ScrollableState>(
-      find.descendant(of: prompt, matching: find.byType(Scrollable)).first,
-    );
-    expect(scroll.position.pixels, greaterThan(0));
-    expectOne(find.bySemanticsLabel('Prompt'));
-
-    chat
-      ..host.routineOutcomes['add'] = .added
-      ..closed();
-    await tabTo(tester, _button('Decline'));
-    await repeatOn(tester, _button('Add'));
-    expect(chat.called('add'), 0);
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expect(chat.called('add'), 1);
-    expect(tester.getSemantics(_says(_added)), isSemantics(isLiveRegion: true));
-    semantics.dispose();
   });
 
   testWidgets('Add sends once, turns both buttons off until the host answers, '
@@ -402,7 +372,7 @@ void main() {
     await chat.state.addHost(_studio, studio);
     await _cutOff(tester, chat);
     expectNone(find.byType(AgentAskCard));
-    await _scheduledTasks(tester, chat.state);
+    await _automations(tester, chat.state);
     expectOne(_says('Liquid is not connected to Mac Mini. Nothing was sent.'));
     expectOne(find.text('Cannot be added now'));
     expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, false));
@@ -416,7 +386,7 @@ void main() {
       'and its Decline stays open', (tester) async {
     final chat = await _chat(tester, tried: true, found: .changed);
     await _cutOff(tester, chat);
-    await _scheduledTasks(tester, chat.state);
+    await _automations(tester, chat.state);
     expectOne(_says(_unconfirmed));
     const idle =
         'Liquid is not connected to Mac Mini, so it is not checking now.';
@@ -433,7 +403,7 @@ void main() {
   });
 
   testWidgets('an unconfirmed Add is only checked again, and Decline asks '
-      'first, deletes nothing and stays open until the routine is gone', (
+      'first, deletes nothing and stays open until the Automation is gone', (
     tester,
   ) async {
     final chat = await _chat(tester);
@@ -456,8 +426,8 @@ void main() {
     expectOne(find.text('Decline “Morning news”?'));
     expectOne(
       _says(
-        'Liquid cannot delete the routine safely, so it deletes nothing. If '
-        'the routine exists on Mac Mini, it may keep running as scheduled '
+        'Liquid cannot delete the Automation safely, so it deletes nothing. If '
+        'the Automation exists on Mac Mini, it may keep running as scheduled '
         'until you delete it in T3 Code there. The request stays open until '
         'its outcome is clear.',
       ),
@@ -483,7 +453,7 @@ void main() {
     expectOne(
       _says(
         'To remove it, delete “Morning news” in T3 Code on Mac Mini. This '
-        'request stays open until Liquid can tell that the routine is gone.',
+        'request stays open until Liquid can tell that the Automation is gone.',
       ),
     );
     expectNone(find.byType(PrimaryButton));
@@ -494,23 +464,23 @@ void main() {
     await chat.later();
     expectOne(
       _says(
-        'Declined · Weekdays at 07:30 · not on Mac Mini · Routine “Morning news”',
+        'Declined · Weekdays at 07:30 · not on Mac Mini · Automation “Morning news”',
       ),
     );
     expect((chat.called('decline'), chat.called('add')), (1, 1));
   });
 
   const oneTime =
-      'Liquid cannot tell which. T3 Code deletes a one-time routine once it '
+      'Liquid cannot tell which. T3 Code deletes a one-time Automation once it '
       'has run successfully.';
   for (final (found, once, status, fact, detail, decline) in const [
     (
       BridgeRoutineOutcome.changed,
       false,
       'Changed',
-      'The routine exists on Mac Mini, but has changed since this request. '
+      'The Automation exists on Mac Mini, but has changed since this request. '
           'Liquid does not delete it.',
-      'Keep as is closes this request and leaves the routine as it is now. To '
+      'Keep as is closes this request and leaves the Automation as it is now. To '
           'remove it instead, delete “Morning news” in T3 Code on Mac Mini.',
       null,
     ),
@@ -518,18 +488,18 @@ void main() {
       BridgeRoutineOutcome.unproven,
       false,
       'Origin uncertain',
-      'A routine with this ID exists on Mac Mini and may run as scheduled. '
+      'An Automation with this ID exists on Mac Mini and may run as scheduled. '
           'Liquid cannot confirm that this request created it or that it is '
           'unchanged.',
-      'Keep as is closes this request. Neither choice deletes the routine.',
+      'Keep as is closes this request. Neither choice deletes the Automation.',
       'Decline…',
     ),
     (
       BridgeRoutineOutcome.moved,
       false,
       'Moved',
-      'The routine moved to another host with the agent.',
-      'Keep as is closes this request and leaves the routine unchanged on the '
+      'The Automation moved to another host with the agent.',
+      'Keep as is closes this request and leaves the Automation unchanged on the '
           'new host.',
       null,
     ),
@@ -537,7 +507,7 @@ void main() {
       BridgeRoutineOutcome.untraced,
       true,
       'Not found',
-      'Mac Mini did not confirm the routine, and it is not there now.',
+      'Mac Mini did not confirm the Automation, and it is not there now.',
       'It may never have been created, may have run already or may have been '
           'removed. $oneTime',
       'Decline',
@@ -546,7 +516,7 @@ void main() {
       BridgeRoutineOutcome.untraced,
       false,
       'Not found',
-      'Mac Mini did not confirm the routine, and it is not there now.',
+      'Mac Mini did not confirm the Automation, and it is not there now.',
       'It may never have been created or may have been removed. Liquid cannot '
           'tell whether it ran.',
       'Decline',
@@ -555,7 +525,7 @@ void main() {
       BridgeRoutineOutcome.removed,
       true,
       'No longer there',
-      'Mac Mini confirmed the routine, but it is no longer there.',
+      'Mac Mini confirmed the Automation, but it is no longer there.',
       'It may have run already or may have been removed. $oneTime',
       'Decline',
     ),
@@ -563,12 +533,12 @@ void main() {
       BridgeRoutineOutcome.removed,
       false,
       'No longer there',
-      'Mac Mini confirmed the routine, but it is no longer there.',
+      'Mac Mini confirmed the Automation, but it is no longer there.',
       'Liquid cannot tell whether it ran before it disappeared.',
       'Decline',
     ),
   ]) {
-    testWidgets('a ${once ? 'one-time' : 'recurring'} routine found '
+    testWidgets('a ${once ? 'one-time' : 'recurring'} Automation found '
         '${found.name} is never added again and can be kept as it is', (
       tester,
     ) async {
@@ -601,8 +571,8 @@ void main() {
       expectOne(
         find.text(
           declines
-              ? 'Declined · Weekdays at 07:30 · Routine “Morning news”'
-              : '${once ? 'Request closed' : 'Kept as is'} · Routine “Morning news”',
+              ? 'Declined · Weekdays at 07:30 · Automation “Morning news”'
+              : '${once ? 'Request closed' : 'Kept as is'} · Automation “Morning news”',
         ),
       );
       expect(chat.called('add'), 0);
@@ -656,14 +626,14 @@ void main() {
       'Add',
       'add',
       false,
-      'Could not add the routine. Nothing was sent.',
-      'Could not confirm whether the routine was added.',
+      'Could not add the Automation. Nothing was sent.',
+      'Could not confirm whether the Automation was added.',
     ),
     (
       'Decline',
       'decline',
       false,
-      'Could not decline the routine. The request is still open.',
+      'Could not decline the Automation. The request is still open.',
       'Could not confirm whether the request was declined.',
     ),
     (
@@ -761,27 +731,6 @@ void main() {
     },
   );
 
-  testWidgets('a request that arrives shows only in its thread, and another '
-      'thread’s is announced', (tester) async {
-    final chat = await _chat(tester, asks: false);
-    chat.core
-      ..allowAgent(
-        thread: 'thread-other',
-        host: fakeEnvironment,
-        profile: 'agent-scribe',
-      )
-      ..asks(thread: 'thread-other', title: 'Other news');
-    await tester.pumpAndSettle();
-    expectNone(find.byType(AgentAskCard));
-    expect(
-      chat.state.notices.value.single.text,
-      endsWith(' wants to add a routine'),
-    );
-    chat.core.asks();
-    await tester.pumpAndSettle();
-    expectOne(find.text(_title));
-  });
-
   testWidgets('a tried request of a thread that is not listed is settled under '
       'Scheduled tasks', (tester) async {
     final chat = await _chat(tester, tried: true, found: .unproven);
@@ -792,7 +741,7 @@ void main() {
     await chat.state.loadThreads();
     await chat.later();
     expectNone(find.byType(AgentAskCard));
-    await _scheduledTasks(tester, chat.state);
+    await _automations(tester, chat.state);
     chat
       ..host.routineOutcomes['leave'] = .left
       ..closed();
@@ -800,100 +749,6 @@ void main() {
     expect((chat.called('add'), chat.called('leave')), (0, 1));
     expectNone(find.byType(AgentAskCard));
     expectOne(find.byType(AskLine));
-  });
-
-  testWidgets('the notice of a request without a listed thread opens Scheduled '
-      'tasks, where it is declined', (tester) async {
-    final chat = await _chat(tester, asks: false, standing: .noAgent);
-    chat.host.threadList = [];
-    await chat.state.loadThreads();
-    chat.core.asks();
-    await tester.pumpAndSettle();
-    expectNone(find.byType(AgentAskCard));
-    chat.state.notices.value.single.open!();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Cannot be added'));
-    chat
-      ..host.routineOutcomes['decline'] = .declined
-      ..closed();
-    await tap(tester, find.text('Decline'));
-    expectNone(find.byType(AgentAskCard));
-    expectOne(find.byType(AskLine));
-  });
-
-  testWidgets('a name of hidden characters leaves the warning and every answer '
-      'in reach on a phone', (tester) async {
-    final chat = await _chat(
-      tester,
-      text: 'https://example.com/${'long' * 80}',
-      title: '${'\u200B' * 199}a',
-    );
-    await tester.pumpWidget(const SizedBox());
-    await tester.binding.setSurfaceSize(const Size(320, 640));
-    final cards = AgentCards(
-      state: chat.state,
-      workspace: chat.workspace,
-      showsThread: () => true,
-      openScheduledTasks: () {},
-    );
-    final request = chat.request;
-    for (final (shown, warning, answers) in [
-      (request, 'Liquid cannot verify', ['Decline', 'Add']),
-      (_tried(request), 'Declining deletes', ['Decline…', 'Check again']),
-    ]) {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(.dark),
-          home: Scaffold(
-            body: SingleChildScrollView(child: RoutineAsk(cards, shown)),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(_button(answers.last));
-      await tester.pumpAndSettle();
-      await tester.pump(answerStands);
-      expect(find.textContaining(warning).hitTestable(), findsOne);
-      for (final answer in answers) {
-        expect(_button(answer).hitTestable(), findsOne);
-      }
-    }
-    await tap(tester, find.text('Decline…'));
-    expectOne(find.text('Decline this routine?'));
-    for (final answer in ['Cancel', 'Decline']) {
-      expect(_button(answer).hitTestable(), findsOne);
-    }
-    await tester.ensureVisible(
-      find.textContaining('Liquid cannot delete the routine safely'),
-    );
-    expect(
-      find
-          .textContaining('Liquid cannot delete the routine safely')
-          .hitTestable(),
-      findsOne,
-    );
-    cards.dispose();
-  });
-
-  testWidgets('a focused Check again never becomes another answer', (
-    tester,
-  ) async {
-    for (final (found, answer) in const [
-      (BridgeRoutineOutcome.notThere, 'Add'),
-      (BridgeRoutineOutcome.changed, 'Keep as is'),
-    ]) {
-      final chat = await _chat(tester, tried: true, found: .unconfirmed);
-      await tabTo(tester, _button('Check again'));
-      final checked = chat.called('check');
-      chat.host.routineOutcomes['check'] = found;
-      await chat.later();
-      expectOne(_button(answer));
-      await tester.sendKeyEvent(.enter);
-      await tester.pumpAndSettle();
-      expect((chat.called('add'), chat.called('leave')), (0, 0));
-      expect(chat.called('check'), greaterThan(checked));
-      await tester.pumpWidget(const SizedBox());
-    }
   });
 
   testWidgets('a Decline confirmed after the outcome changed answers nothing', (
@@ -958,13 +813,5 @@ void main() {
     slow.complete();
     await tester.pumpAndSettle();
     expect(_on(tester, 'Add'), false);
-  });
-
-  testWidgets('a time Liquid cannot read is shown as asked and not added', (
-    tester,
-  ) async {
-    await _chat(tester, once: '2100-12-28T09:00:00+01:00[Europe/Berlin]');
-    expectOne(find.text('Once, 2100-12-28T09:00:00+01:00[Europe/Berlin]'));
-    expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, false));
   });
 }

@@ -14,10 +14,16 @@ import 'routine_access.dart';
 import 'session_state.dart';
 
 class HostTasks(final String? address, final HostBackend host) {
-  List<BridgeScheduledTask>? tasks;
-  List<MissingRoutines> mayMiss = const [];
+  BridgeScheduledTasks? _list;
   String? problem;
   StreamSubscription<Object?>? _heard;
+
+  List<BridgeScheduledTask>? get tasks => _now?.tasks;
+  List<BridgeWaitingRoutine> get waiting => _now?.waiting ?? const [];
+  List<MissingRoutines> get mayMiss => _now?.mayMiss ?? const [];
+  int get outside => _now?.outside ?? 0;
+
+  BridgeScheduledTasks? get _now => problem == null ? _list : null;
 
   RoutineAccess accessTo(BridgeAutomation routine) {
     if (problem != null || routine.createdAt.isEmpty) return .unknown;
@@ -34,8 +40,7 @@ class HostTasks(final String? address, final HostBackend host) {
 
   void _follow(VoidCallback changed) {
     problem = null;
-    tasks = null;
-    mayMiss = const [];
+    _list = null;
     _read(changed);
   }
 
@@ -44,13 +49,11 @@ class HostTasks(final String? address, final HostBackend host) {
     _heard = host.scheduledTasks().listen(
       (next) {
         problem = null;
-        tasks = next.tasks;
-        mayMiss = next.mayMiss;
+        _list = next;
         changed();
       },
       onError: (Object error) {
         problem = messageOf(error);
-        mayMiss = const [];
         changed();
       },
     );
@@ -59,7 +62,7 @@ class HostTasks(final String? address, final HostBackend host) {
   void _leave() => unawaited(_heard?.cancel());
 }
 
-const _updateTask = 'update the scheduled task';
+const _updateTask = 'update the Automation';
 
 class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
   var _reading = false;
@@ -71,6 +74,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
     _reading = true;
     _hosts.addListener(_update);
     _followHosts();
+    _known = [...hosts, ...unconnected];
   }
 
   @override
@@ -122,8 +126,13 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
       if (_state.hostOf(address) == null) address,
   ];
 
+  var _known = const <Object?>[];
+
   void _update() {
     _followHosts();
+    final known = [...hosts, ...unconnected];
+    if (listEquals(known, _known)) return;
+    _known = known;
     notifyListeners();
   }
 
@@ -186,16 +195,6 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
     () => on.host.setScheduledTaskEnabled(task, enabled: enabled),
   );
 
-  Future<void> setDelivery(
-    HostTasks on,
-    BridgeAutomation task,
-    Delivery delivery,
-  ) => change(
-    on.host,
-    task,
-    () => on.host.setScheduledTaskDelivery(task, delivery),
-  );
-
   Future<BridgeAddedRoutine?> edit(
     HostTasks on,
     BridgeAutomation task,
@@ -228,7 +227,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
         ),
       ),
     ),
-    'create the scheduled task',
+    'create the Automation',
   );
 
   Future<String?> renewWebhook(HostTasks on, BridgeAutomation task) => _onSame(

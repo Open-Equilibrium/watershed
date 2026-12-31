@@ -7,7 +7,7 @@ import '../rust/api/details.dart';
 import '../session/routine_access.dart';
 import 'card_automations.dart';
 
-const _raise = 'until you give this routine Full Access in T3 Code.';
+const _raise = 'until you give this Automation Full Access in T3 Code.';
 
 String _runs(BridgeSchedule? schedule) {
   if (schedule == null) return 'on its schedule.';
@@ -41,7 +41,7 @@ Future<bool> confirmApplyLimited(
   return confirmAction(
     context,
     title: routine == null
-        ? 'Apply this routine?'
+        ? 'Apply this Automation?'
         : 'Apply “${escapeHidden(routine.title)}”?',
     action: 'Apply',
     text: text,

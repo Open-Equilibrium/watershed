@@ -141,7 +141,7 @@ void main() {
     );
     expect(find.text('News bot could not move to Studio'), findsOneWidget);
     expect(find.text('Studio did not answer.'), findsOneWidget);
-    expectOne(mentioning(['continues', 'without', 'memory', 'routines']));
+    expectOne(mentioning(['continues', 'without', 'memory', 'Automations']));
     expect(find.text('Open on Studio'), findsOneWidget);
     final open = tester.element(find.text('Open on Studio'));
     expect(Focus.of(open).canRequestFocus, isTrue);

@@ -513,7 +513,7 @@ async fn deliver(
     sent.map(|()| delivered)
 }
 
-const STILL_ON: &str = "T3 has not paused every routine of this agent yet.";
+const STILL_ON: &str = "T3 has not paused every Automation of this agent yet.";
 const UNREVIEWED: &str = "The agent's last scheduled run is still being checked.";
 
 struct Packed {

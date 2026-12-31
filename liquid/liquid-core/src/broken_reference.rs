@@ -69,11 +69,13 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn stop_reason(&mut self, automation: &Automation) -> Result<Option<String>, Error> {
-        let stopped = automation
-            .last
-            .as_ref()
-            .and_then(|last| last.stopped.as_ref());
-        stopped.map(|broken| self.broken_text(broken)).transpose()
+        let last = automation.last.as_ref();
+        match last.and_then(|last| last.stopped.as_ref()) {
+            Some(broken) => self.broken_text(broken).map(Some),
+            None => Ok(last
+                .and_then(|last| last.failed)
+                .map(|failed| failed.text().to_owned())),
+        }
     }
 
     pub(crate) fn broken(&mut self, automation: &Automation) -> Result<Option<Broken>, Error> {

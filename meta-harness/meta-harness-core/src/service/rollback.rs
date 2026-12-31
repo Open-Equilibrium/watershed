@@ -88,8 +88,8 @@ pub(crate) fn review(
                 all || earlier.is_some()
             }
             AgentChangeKind::RoutineChanged => {
-                let approved = routine_json(before)?.ok_or("Missing routine.")?;
-                let live = routine_json(after)?.ok_or("Missing routine.")?;
+                let approved = routine_json(before)?.ok_or("Missing Automation.")?;
+                let live = routine_json(after)?.ok_or("Missing Automation.")?;
                 let fields = unresolved(&approved, &live, earlier, all)?;
                 if !fields.is_empty() {
                     let rolled_back = rolled_back(&approved, &live, &fields);
@@ -162,7 +162,7 @@ pub(crate) fn cap(
         else {
             continue;
         };
-        let mut target = routine_json(&change.target)?.ok_or("Missing routine.")?;
+        let mut target = routine_json(&change.target)?.ok_or("Missing Automation.")?;
         let mut mode = routine_mode(&target)?.min(ceiling);
         let earlier = match pending_for(pending, &change.change)? {
             Some(earlier) => routine_json(&earlier.target)?,

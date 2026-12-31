@@ -38,7 +38,7 @@ List<String> deleteWarnings(DeletedAgents agents, {required bool several}) {
     if (current.isNotEmpty)
       '${named(current.values)} '
           '${current.length == 1 ? 'continues in a new thread with its' : 'continue in new threads with their'} '
-          'scheduled tasks managed by Liquid. Liquid does not move or recreate '
+          'Automations managed by Liquid. Liquid does not move or recreate '
           'tasks created directly in T3 Code.',
     if (earlier.isNotEmpty)
       'Tasks created directly in T3 Code may still belong to '

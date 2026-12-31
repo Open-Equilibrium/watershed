@@ -62,8 +62,8 @@ extension _FillEditing on _AutomationEditorState {
   );
 
   Future<void> _switch(bool on) async {
-    if (on && _fillNow != null) {
-      final sure = await askSwitchOnFill(
+    if (on && asksToSwitchOn(_setup)) {
+      final sure = await askSwitchOn(
         context,
         setup: _setup,
         database: _database,

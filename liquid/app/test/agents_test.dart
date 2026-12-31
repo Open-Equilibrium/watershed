@@ -168,7 +168,7 @@ void main() {
       tester.getTopLeft(find.text('Agents')).dy,
       lessThan(tester.getTopLeft(find.text('Threads')).dy),
     );
-    const tip = 'Next task created in Liquid. Others may run sooner.';
+    const tip = 'Next Automation managed by Liquid. Others may run sooner.';
     expectOne(find.text('Liquid 12:00'));
     expectOne(find.byTooltip(tip));
     expect(tester.getSemantics(find.byTooltip(tip)), isSemantics(tooltip: tip));
@@ -222,7 +222,7 @@ void main() {
     expectOne(find.text('Open automation'));
     await chat.hover(find.text('Look for releases.'));
     await tap(tester, find.text('Open automation'));
-    expectOne(find.text('Edit task'));
+    expectOne(find.text('Edit Automation'));
     expectOne(
       find.widgetWithText(TextField, 'Read the feeds of Morning news.'),
     );
@@ -248,7 +248,7 @@ void main() {
     expectOne(find.text('Remove agent “news-bot”?'));
     expectOne(
       find.text(
-        'Only its scheduled tasks managed by Liquid end. Tasks created '
+        'Only its Automations managed by Liquid end. Tasks created '
         'directly in T3 Code may continue. Its memory folder stays on the '
         'agent host, and its threads stay in the list of threads.',
       ),
@@ -366,7 +366,7 @@ void main() {
       expectOne(find.text(text));
     }
     expect(
-      find.text('Routine added: Morning news · Every 60 min'),
+      find.text('Automation added: Morning news · Every 60 min'),
       findsNWidgets(2),
     );
     expectNone(action(1, 'Undo'));
@@ -617,7 +617,7 @@ void main() {
 
     await tap(tester, review);
     await tap(tester, find.byKey(Key('arrived-${_routine.id}')));
-    await tap(tester, find.text('Manage 1 routine'));
+    await tap(tester, find.text('Manage 1 Automation'));
     expect(taken(), [
       'take over agent-news-bot '
           '${_routine.id}|${_routine.createdAt}|v1',

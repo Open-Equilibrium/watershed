@@ -89,8 +89,7 @@ Future<CoreKit> _trips(WidgetTester tester) async {
 
 Future<void> _begin(WidgetTester tester) async {
   await openAutomations(tester);
-  await tap(tester, find.text('New Automation'));
-  await choose(tester, 'when', 'a button is clicked');
+  await startOn(tester, 'A button is clicked');
   await choose(tester, 'table', 'Trips');
   await choose(tester, 'field', 'Close');
   await choose(tester, 'add action', 'change rows');
@@ -172,7 +171,7 @@ void main() {
       expectOne(inside(find.byType(TestPlanSteps), find.text(told)));
     }
     await tap(tester, find.text('Run'));
-    expectOne(find.textContaining('changed 1 row'));
+    expectOne(find.textContaining('Changed 1 row'));
   });
 
   testWidgets('a change that adds is struck through once its field holds one', (

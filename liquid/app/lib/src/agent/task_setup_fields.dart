@@ -122,7 +122,7 @@ class const TaskSetupFields(final TaskSetupDraft draft, {super.key})
           notes: [
             if (draft.usesThread) ...[
               bound,
-              'Deleting the thread also deletes this task.',
+              'Deleting the thread also deletes this Automation.',
             ] else
               meaning,
           ],

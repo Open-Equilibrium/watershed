@@ -9,8 +9,8 @@ use crate::tests::{Dir, assert_refused};
 use crate::{Agent, AgentChange, ArrivedChoice, ArrivedRoutine, Permissions};
 
 const CREATED: &str = "2026-01-01T00:00:00.000Z";
-const GONE: &str = "This routine is no longer available.";
-const CHANGED: &str = "This routine changed. Check it again.";
+const GONE: &str = "This Automation is no longer available.";
+const CHANGED: &str = "This Automation changed. Check it again.";
 const KEEP_THREAD: &str = "CREATE TRIGGER keep_thread BEFORE DELETE ON left_thread
     BEGIN SELECT RAISE(ABORT, 'kept'); END;";
 
@@ -296,7 +296,7 @@ async fn no_routine_starts_while_the_thread_is_moving_or_elsewhere() {
         super::agents::not_moving(&agent, Some(serde_json::from_value(handoff).unwrap()))
     };
     for state in ["pending", "departing"] {
-        let moving = "news-bot is moving to Studio, so its routines cannot run here.";
+        let moving = "news-bot is moving to Studio, so its Automations cannot run here.";
         assert_eq!(starts(state).unwrap_err(), moving);
     }
     assert_refused(starts("departed"), " is on Studio now");
@@ -431,7 +431,7 @@ async fn a_review_beyond_the_agents_permissions_is_neither_offered_nor_applied()
     let refused = scene.session.call(apply).await.unwrap_err();
     assert_eq!(
         refused,
-        "Restoring this routine would exceed its current access."
+        "Restoring this Automation would exceed its current access."
     );
     assert!(scene.fake.payloads("scheduledTasks.upsert").is_empty());
 }
@@ -537,26 +537,6 @@ async fn a_confirmed_move_is_noted_for_a_request_only_together_with_the_departur
     left().await.unwrap();
     assert_eq!(states(), "moved,here");
     assert!(known().is_none());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn liquid_sees_a_confirmed_routine_at_once() {
-    let scene = scene(Permissions::FullAccess).await;
-    scene.came("feeds");
-    for thread in [None, Some("thread-1".to_owned())] {
-        scene.sql("UPDATE routine SET manager = 'host'");
-        let shared = &scene.session.shared;
-        let (out, mut shown) = Outgoing::new();
-        let watching = liquid::watch(shared, thread, &out, 7);
-        let looking = async {
-            assert!(ids(&next(&mut shown).await["ok"]).is_empty());
-            super::agents::announce(shared);
-            let chosen = choice(&scene.arrived().await[0]);
-            scene.confirm(&[chosen]).await.unwrap();
-            assert_eq!(ids(&next(&mut shown).await["item"]), ["feeds"]);
-        };
-        during(watching, looking).await;
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

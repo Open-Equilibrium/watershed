@@ -324,16 +324,17 @@ class RoutineRequests(
 
   String? _failure(RoutineStep step, BridgeRoutineRequest? now) =>
       switch (step) {
-        .checking => 'Could not check the routine.',
+        .checking => 'Could not check the Automation.',
         .adding => switch (now?.unsettled) {
-          null => 'Could not confirm whether the routine was added.',
+          null => 'Could not confirm whether the Automation was added.',
           true => null,
-          false => 'Could not add the routine. Nothing was sent.',
+          false => 'Could not add the Automation. Nothing was sent.',
         },
         .declining => switch (now?.declined) {
           null => 'Could not confirm whether the request was declined.',
           true => null,
-          false => 'Could not decline the routine. The request is still open.',
+          false =>
+            'Could not decline the Automation. The request is still open.',
         },
         .closing when now == null =>
           'Could not confirm whether the request was closed.',
@@ -379,7 +380,7 @@ class RoutineRequests(
         : _state.listedThread(thread, _state.hostIn(environment!)?.host);
     _state.ended(
       'routine ${request.id}',
-      request.title.isEmpty ? text : '$text · Routine “${request.title}”',
+      request.title.isEmpty ? text : '$text · Automation “${request.title}”',
       thread: listed == null ? null : request.key,
       done: added,
     );

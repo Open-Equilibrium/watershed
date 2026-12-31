@@ -5,11 +5,11 @@ use super::agents::{routine_mode, routine_text};
 use super::{Shared, liquid};
 use crate::agents::{self, Agent, AgentChangeKind, ArrivedChoice, ArrivedRoutine};
 use crate::host::scheduled_tasks;
-use crate::routines;
 use crate::t3::answer::{Answer, each};
+use crate::{WaitingRoutine, routines};
 
-const GONE: &str = "This routine is no longer available.";
-const CHANGED: &str = "This routine changed. Check it again.";
+const GONE: &str = "This Automation is no longer available.";
+const CHANGED: &str = "This Automation changed. Check it again.";
 
 pub(super) async fn routines(
     shared: &Shared,
@@ -21,6 +21,21 @@ pub(super) async fn routines(
     let arrived = read(shared, agent, &list, outside, liquid)?.into_iter();
     let offered = arrived.filter(|(arrived, managed)| arrived.starts || !managed);
     Ok(offered.map(|(arrived, _)| arrived).collect())
+}
+
+pub(super) fn waiting(shared: &Shared, list: &Value) -> Result<Vec<WaitingRoutine>, String> {
+    let agents = agents::list(&shared.store.db(), &shared.home)?;
+    let mut waiting = Vec::new();
+    for agent in agents {
+        for (arrived, managed) in read(shared, &agent, list, false, true)? {
+            let off = !arrived.proposed && !arrived.routine.enabled;
+            if off && (arrived.starts || !managed) {
+                let agent = agent.id.clone();
+                waiting.push(WaitingRoutine { agent, arrived });
+            }
+        }
+    }
+    Ok(waiting)
 }
 
 type Managed = bool;

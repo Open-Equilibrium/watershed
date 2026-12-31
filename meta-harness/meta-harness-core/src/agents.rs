@@ -809,7 +809,7 @@ pub(crate) fn replaced(db: &Connection, agent: &Agent) -> Result<Option<String>,
     let mut threads = threads(db, &agent.id)?.into_iter();
     if threads.next().as_ref() != Some(&agent.thread) {
         return Err(format!(
-            "The recorded threads of {} do not match its profile, so its routines stay as they are.",
+            "The recorded threads of {} do not match its profile, so its Automations stay as they are.",
             agent.title
         ));
     }
@@ -1324,7 +1324,7 @@ pub(crate) fn recreated(
     let field = match change(db, agent, id)?.kind {
         AgentChangeKind::RoutineRemoved => "before",
         AgentChangeKind::RoutineAdded => "after",
-        _ => return Err("Only an addition or removal can recreate a routine.".into()),
+        _ => return Err("Only an addition or removal can recreate an Automation.".into()),
     };
     update(
         db,
@@ -1443,9 +1443,9 @@ pub(crate) fn opening(agent: &Agent, instructions: &str, handoff: Option<&str>) 
          wake up, and write down there whatever you need to remember next time: when this \
          conversation grows long, a fresh one replaces it. When the person asks you to work \
          differently, change {INSTRUCTIONS}. For recurring or scheduled work, use your \
-         schedule_task tool, which binds the routine to this thread. Change your instructions, \
-         name or routines only when the person asks in this conversation: what you change \
-         while a routine woke you is undone and waits for the person's approval, so say what \
+         schedule_task tool, which binds the Automation to this thread. Change your instructions, \
+         name or Automations only when the person asks in this conversation: what you change \
+         while an Automation woke you is undone and waits for the person's approval, so say what \
          you would change and why."
     ));
     if let Some(handoff) = handoff {
