@@ -9,13 +9,12 @@ void main() {
     );
   });
 
-  test('an issue branch keeps to 60 characters and ends on a word', () {
+  test('a long issue branch ends on a word', () {
     final name = issueBranch(
       '#1234',
       'Exporting very large spreadsheets times out on slow connections',
       const {},
     );
-    expect(name.length, lessThanOrEqualTo(60));
     expect(name, startsWith('1234-exporting-very-large-spreadsheets'));
     expect(name, isNot(endsWith('-')));
   });

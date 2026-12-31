@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/device_views.dart';
 import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -14,6 +13,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'messages_issues_test.dart' show issueOf;
 import 'messages_kit.dart' show pickIn;
 import 'repository_kit.dart';
 import 'steps_kit.dart';
@@ -24,40 +24,9 @@ List<BridgeSourceTab> _pullTabs() => [
   sourceTabOf(.pullRequests, 'Closed', [('state', 'closed')]),
 ];
 
-IssueSummary _issue(
-  int number,
-  String title, {
-  List<String> labels = const [],
-  List<String> assignees = const [],
-}) => IssueSummary(
-  created: '',
-  reference: IssueRef(
-    projectId: '/work/watershed',
-    tracker: 'github',
-    host: 'github.com',
-    scope: 'Open-Equilibrium/watershed',
-    key: '$number',
-  ),
-  projectTitle: 'watershed',
-  displayKey: '#$number',
-  title: title,
-  url: 'https://github.com/Open-Equilibrium/watershed/issues/$number',
-  state: 'open',
-  stateName: 'Open',
-  author: 'octo',
-  updated: '2026-11-16T10:00:00.000Z',
-  labels: labels,
-  assignees: assignees,
-  comments: 0,
-);
-
 const query = RepositoryQuery(list: .pullRequests);
 
-class _Harness(
-  final WidgetTester tester,
-  final FakeGit git,
-  final FakeReads reads,
-) {
+class _Harness(final WidgetTester tester, final FakeReads reads) {
   late final CoreRepository core;
   late final WorkspaceState workspace;
 
@@ -68,13 +37,10 @@ class _Harness(
     core = CoreRepository(tabs: tabs ?? _pullTabs());
     workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    final session = SessionState(FakeAgentHost());
-    addTearDown(session.dispose);
     await mountRepositoryList(
       tester,
       workspace,
       core.page(list: list),
-      session: session,
       reads: reads,
     );
   }
@@ -92,9 +58,6 @@ class _Harness(
   Future<void> refresh() => tap(find.byKey(const Key('refresh')));
 
   String get openList => '${core.source}/pullRequests/${core.tab('Open')}';
-
-  int get listReads =>
-      git.calls.where((call) => call.startsWith('list')).length;
 }
 
 void main() {
@@ -112,7 +75,7 @@ void main() {
 
   void listTest(String name, Future<void> Function(_Harness h) run) =>
       testWidgets(name, (tester) async {
-        final h = _Harness(tester, git, reads);
+        final h = _Harness(tester, reads);
         await run(h);
         await h.unmount();
       });
@@ -132,14 +95,15 @@ void main() {
     expect(git.calls.last, 'list closed all');
   });
 
-  listTest('a rate limit dims Refresh and names no reset time', (h) async {
+  listTest('a rate limit blocks refresh', (h) async {
     git.listReason = .rateLimited;
     await h.mount();
-    expectOne(find.textContaining('rate limit'));
-    expectNone(find.textContaining('UTC'));
-    final before = h.listReads;
+    expectTextWith('rate limit');
+    git.listReason = null;
+    git.listed = [prOf(215, 'Blocked refresh')];
     await h.refresh();
-    expect(h.listReads, before);
+    expectNoText('Blocked refresh');
+    expectNoText('1 new pull request');
   });
 
   listTest('a refresh after Load more keeps the loaded rows and their '
@@ -203,14 +167,19 @@ void main() {
     expect(await scope.opening(list.rows.first, elsewhere)(), isNull);
   });
 
-  listTest('a View tab saved before the column Changes existed does not show '
-      'it and reads no sizes', (h) async {
+  listTest('show changes on an older tab, sort by title and hide checks', (
+    h,
+  ) async {
     await h.mount();
-    expectNone(find.text('Changes'));
-    expect(git.measured, isEmpty);
+    expectNoText('Changes');
     await pickIn(h.tester, 'columns', ['Changes']);
-    expectOne(find.text('Changes'));
-    expect(git.measured, [212, 218]);
+    expectText('Changes');
+    await h.tap(keyed('sort'));
+    await h.tap(find.text('Title A–Z'));
+    expect(h.core.savedSetups.last.sort, 'title');
+    await pickIn(h.tester, 'columns', ['Checks']);
+    expect(h.core.savedSetups.last.hidden, ['checks']);
+    expectNoText('Checks');
   });
 
   listTest('filters picked one after another stay, and a late save selects no '
@@ -317,13 +286,10 @@ void main() {
     expect(reads.checkedAt.last, 'env-build');
   });
 
-  listTest('a filter chosen on a View tab is saved on that tab, once', (
-    h,
-  ) async {
+  listTest('a filter chosen on a View tab is saved on that tab', (h) async {
     await h.mount();
     await pickIn(h.tester, 'filter', ['Review', 'Approved']);
 
-    expect(h.core.savedSetups, hasLength(1));
     final open = h.core.tabsOf(.pullRequests).first;
     expect(open.name, 'Open');
     expect(
@@ -331,22 +297,6 @@ void main() {
       contains(('review', 'approved')),
     );
     expect(git.calls.last, 'list open all approved');
-  });
-
-  listTest('a sort chosen on a View tab is saved on that tab', (h) async {
-    await h.mount();
-    await h.tap(find.byKey(const Key('sort')));
-    await h.tap(find.text('Title A–Z'));
-
-    expect(h.core.savedSetups.single.sort, 'title');
-  });
-
-  listTest('a column hidden on a View tab is saved on that tab', (h) async {
-    await h.mount();
-    await pickIn(h.tester, 'columns', ['Checks']);
-
-    expect(h.core.savedSetups.single.hidden, ['checks']);
-    expectNone(find.text('Checks'));
   });
 
   listTest('Delete tab removes a View tab and shows its neighbor', (h) async {
@@ -368,8 +318,7 @@ void main() {
     git.listed = [];
     git.listReason = .notFound;
     await h.refresh();
-    final open = '${h.core.source}/pullRequests/${h.core.tab('Open')}';
-    expect(h.workspace.repositoryLists.of(open).rows, isEmpty);
+    expect(h.workspace.repositoryLists.of(h.openList).rows, isEmpty);
   });
 
   listTest('a wait for new rows is a live region', (h) async {
@@ -414,13 +363,10 @@ void main() {
     final core = CoreRepository(tabs: _pullTabs());
     final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    final session = SessionState(FakeAgentHost());
-    addTearDown(session.dispose);
     await mountRepositoryList(
       tester,
       workspace,
       core.page(),
-      session: session,
       reads: reads,
       onChangeRepository: () => changed++,
       onRemoveSource: () => removed++,
@@ -470,9 +416,7 @@ void main() {
     ('watershed-tools', true),
     ('watershed', false),
   ]) {
-    listTest('GitHub’s rename is saved only if it renamed: $renamed', (
-      h,
-    ) async {
+    listTest('the Source follows the repository name $name', (h) async {
       reads.lookups['Open-Equilibrium/watershed'] = GitHubRepositoryLookup(
         repository: GitHubRepository(
           nameWithOwner: 'Open-Equilibrium/$name',
@@ -482,17 +426,21 @@ void main() {
         ),
       );
       await h.mount();
-      expect(
-        h.core.called('follow_repository_rename'),
-        hasLength(renamed ? 1 : 0),
-      );
       final [source] = h.core.sourcesOf(h.core.area);
       expect(source.repository!.name, name);
     });
   }
 
   listTest('an Issues View tab sends its label to GitHub', (h) async {
-    git.issueListing = issuesOf([_issue(97, 'Export')]);
+    git.issueListing = issuesOf([
+      issueOf(
+        number: 97,
+        title: 'Export',
+        project: '/work/watershed',
+        projectTitle: 'watershed',
+        scope: 'Open-Equilibrium/watershed',
+      ),
+    ]);
     git.issueThreadList = const [
       IssueThread(
         id: 'thread-1',

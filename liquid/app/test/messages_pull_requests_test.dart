@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'messages_kit.dart';
+import 'repository_kit.dart' show prOf;
 import 'steps_kit.dart';
 
 PullRequestSummary summaryOf({
@@ -19,34 +20,19 @@ PullRequestSummary summaryOf({
   required String title,
   String state = 'open',
   String? project,
-  String? checksState = 'passing',
-  String? reviewDecision = 'approved',
-  String? updated,
   String created = '',
   bool draft = false,
-  bool reviewRequested = false,
   bool conflicting = false,
-  bool authored = false,
-  String repository = 'owner/repo',
-}) => PullRequestSummary(
-  labels: const [],
-  number: number,
-  title: title,
+}) => prOf(
+  number,
+  title,
+  repository: 'owner/repo',
   url: 'https://github.com/o/r/pull/$number',
   state: state,
-  draft: draft,
-  base: 'main',
-  head: 'branch-$number',
-  author: 'octo',
-  updated: updated ?? '2026-11-16T10:00:00.000Z',
-  created: created,
-  checksState: checksState,
-  reviewDecision: reviewDecision,
-  reviewRequested: reviewRequested,
-  conflicting: conflicting,
-  authored: authored,
   project: project,
-  repository: repository,
+  created: created,
+  draft: draft,
+  conflicting: conflicting,
 );
 
 const siteRoot = '/work/site';
@@ -71,20 +57,14 @@ void main() {
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
     List<PullRequestSummary> listed = const [],
-    List<String> problems = const [],
     bool repository = true,
     String? provider,
     List<HostProject> gitProjects = const [acmeGitLabProject],
     Map<String, FakeGit> projectGits = const {},
   }) async {
-    final git =
-        FakeGit(
-            status: gitStatusOf(repository: repository, provider: provider),
-          )
-          ..listed = [...listed]
-          ..listProblems = [...problems]
-          ..sizes[2] = const LineCount(added: 90, removed: 10)
-          ..sizes[3] = const LineCount(added: 3, removed: 1);
+    final git = FakeGit(
+      status: gitStatusOf(repository: repository, provider: provider),
+    )..listed = [...listed];
     host = FakeAgentHost(git: git)
       ..gitProjectList = gitProjects
       ..projectGits.addAll(projectGits);
@@ -95,8 +75,7 @@ void main() {
   }
 
   testWidgets(
-    'the Pull requests page lists the project’s open pull requests, filters '
-    'them by state and involvement, and opens one in the detail view',
+    'filter pull requests, return from a merged one and approve an open one',
     (tester) async {
       final git = await pumpPage(
         tester,
@@ -105,7 +84,7 @@ void main() {
           summaryOf(number: 9, title: 'Refactor the parser', state: 'merged'),
         ],
       );
-      expect(git.calls, ['list open all']);
+      expect(git.calls.last, 'list open all');
       expect(find.text('Add a feature'), findsOneWidget);
       await pickIn(tester, 'filter', ['State', 'Merged']);
       expect(git.calls.last, 'list merged all');
@@ -120,12 +99,20 @@ void main() {
       expect(find.text('#9'), findsNWidgets(2));
       await tap(tester, find.byTooltip('Back to the list'));
       expectOne(find.text('Refactor the parser'));
-      await typeInto(
-        tester,
-        find.byKey(const Key('repository search')),
-        'parser',
-      );
+      await typeInto(tester, keyed('repository search'), 'parser');
       expect(git.calls.last, 'list merged authored parser');
+
+      await tapTexts(tester, ['Closed', 'Open']);
+      expect(git.calls.last, 'list open all');
+      await tapTexts(tester, ['Add a feature', 'Timeline']);
+      final composer = keyed('pull request composer');
+      await typeInto(tester, composer, 'Looks good');
+      await tapText(tester, 'Send');
+      expect(git.calls, contains('pr 7 comment Looks good'));
+      await tapText(tester, 'Approve');
+      await typeInto(tester, composer, 'Ship it');
+      await tapText(tester, 'Send');
+      expect(git.calls, contains('pr 7 review approve Ship it'));
     },
   );
 
@@ -164,49 +151,38 @@ void main() {
     await state.addHost(null, other);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Add a feature'));
-    expectOne(find.text('Could not read this pull request.'));
+    expect(there.reads, isNot(contains('pullRequest')));
+    expectOne(find.textContaining('Could not read'));
   });
 
-  testWidgets('a project on GitHub is listed without a Source, also beside '
-      'other projects of its agent host', (tester) async {
-    final inGit = await pumpPage(
-      tester,
-      provider: 'github',
-      gitProjects: const [acmeGitProject],
-    );
-    expect(inGit.pullRequestProjects, [<String>[]]);
-    expectOne(find.text('acme-api on GitHub · read through This Mac'));
-    await tester.pumpWidget(const SizedBox.shrink());
-    final outside = await pumpPage(
-      tester,
-      repository: false,
-      gitProjects: const [acmeGitProject, siteGitProject],
-    );
-    expect(outside.pullRequestProjects, [
-      [acmeRoot, siteRoot],
-    ]);
-    expectOne(find.text('2 projects · read through This Mac'));
-  });
+  testWidgets(
+    'reopening lists newly added Git projects and keeps them offline',
+    (tester) async {
+      final inGit = await pumpPage(
+        tester,
+        provider: 'github',
+        gitProjects: const [acmeGitProject],
+      );
+      expect(inGit.pullRequestProjects.last, isEmpty);
+      expectTextWith('acme-api on GitHub');
+      await tester.pumpWidget(const SizedBox.shrink());
 
-  testWidgets('opening the page reads the host\'s Git projects again, so a '
-      'project added meanwhile is listed', (tester) async {
-    final git = FakeGit(status: gitStatusOf(repository: false));
-    final host = FakeAgentHost(git: git);
-    state = SessionState(host)..chooseStartRoot(acmeRoot);
-    addTearDown(state.dispose);
-    await state.loadStart();
-    host.gitProjectList = [acmeGitLabProject, siteGitProject];
-    await show(tester);
-    expect(git.pullRequestProjects, [
-      [acmeRoot, siteRoot],
-    ]);
-    host.gitProjectsError = StateError('offline');
-    await tester.pumpWidget(const SizedBox.shrink());
-    await show(tester);
-    expect(git.pullRequestProjects.skip(1), [
-      [acmeRoot, siteRoot],
-    ]);
-  });
+      final git = FakeGit(status: gitStatusOf(repository: false));
+      host = FakeAgentHost(git: git);
+      state = SessionState(host)..chooseStartRoot(acmeRoot);
+      addTearDown(state.dispose);
+      await state.loadStart();
+      host.gitProjectList = [acmeGitProject, siteGitProject];
+      await show(tester);
+      expect(git.pullRequestProjects.last, [acmeRoot, siteRoot]);
+      expectTextWith('2 projects');
+      git.pullRequestProjects.clear();
+      host.gitProjectsError = StateError('offline');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await show(tester);
+      expect(git.pullRequestProjects.last, [acmeRoot, siteRoot]);
+    },
+  );
 
   testWidgets('the page asks for a Git status that has not arrived', (
     tester,
@@ -216,7 +192,7 @@ void main() {
     state = SessionState(FakeAgentHost(git: git))..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await show(tester);
-    expect(git.pullRequestProjects, [<String>[]]);
+    expect(git.pullRequestProjects.last, isEmpty);
   });
 
   testWidgets('a pull request of another Git project opens with that '
@@ -316,7 +292,6 @@ void main() {
     addTearDown(state.dispose);
     await show(tester);
     expectNone(find.text("Can’t reach This Mac"));
-    expectNone(find.text('No Git projects in this workspace'));
-    expectOne(find.text('Could not list pull requests.'));
+    expectTextWith('Could not list');
   });
 }

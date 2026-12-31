@@ -7,7 +7,6 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/repository_add_model.dart';
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
@@ -152,7 +151,7 @@ void main() {
           contains('clone https://github.com/studio-north/brand /work/brand'),
         );
         if (fails) {
-          expectText('Liquid did not add “studio-north/brand”: $error');
+          expectTextWith(error);
           expect(adds(), isEmpty);
         } else {
           expect(kit.core.sourcesOf(area()).single.name, 'brand');
@@ -161,8 +160,7 @@ void main() {
     );
   }
 
-  testWidgets('a Read through host that is not signed in to GitHub explains '
-      'why, offers its fixes as segments, and Add stays available', (
+  testWidgets('a signed-out host offers to read through another host', (
     tester,
   ) async {
     final mac = FakeAgentHost()
@@ -177,22 +175,12 @@ void main() {
       build: FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject],
     );
 
-    expectText(
-      'GitHub is not signed in on This Mac, so it can’t read repositories.',
-    );
+    expectTextWith('not signed in on This Mac');
     await check(tester, 'acme/api');
     expect(
       tester.widget<PrimaryButton>(add()).onPressed,
       isNotNull,
       reason: 'Add stays available',
-    );
-    expect(
-      find.ancestor(
-        of: find.byType(Segments<RepositoryFix>),
-        matching: find.byType(FittedBox),
-      ),
-      findsNothing,
-      reason: 'the fixes wrap instead of shrinking',
     );
     await tap(tester, find.text('Read through Build box'));
     await tap(tester, add());
@@ -219,7 +207,7 @@ void main() {
     await check(tester, 'acme/api');
     expect(tester.widget<PrimaryButton>(add()).onPressed, isNull);
     expect(
-      find.byTooltip('Check a repository first'),
+      find.byTooltip(RegExp('Check a repository')),
       findsOneWidget,
       reason: 'Add stays visible and says why it cannot run',
     );

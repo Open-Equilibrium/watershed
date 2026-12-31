@@ -1,8 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/source.dart';
-import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -17,22 +14,6 @@ CoreRepository _repository() => CoreRepository(
     sourceTabOf(.pullRequests, 'Closed'),
   ],
 );
-
-Future<void> _mount(
-  WidgetTester tester,
-  WorkspaceState workspace,
-  OpenPage open,
-) async {
-  final session = SessionState(FakeAgentHost());
-  addTearDown(session.dispose);
-  await mountRepositoryList(
-    tester,
-    workspace,
-    open,
-    session: session,
-    reads: FakeReads(FakeGit(), hasCheckout: false),
-  );
-}
 
 void main() {
   test('a liquid://source link names its Source, list and View tab', () {
@@ -55,15 +36,14 @@ void main() {
     final core = _repository();
     final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    await _mount(tester, workspace, core.page(tab: core.tab('Closed')));
-
-    final closed = tester.widget<Text>(
-      inside(
-        find.byKey(Key('view ${core.tab('Closed')}')),
-        find.text('Closed'),
-      ),
+    await mountRepositoryList(
+      tester,
+      workspace,
+      core.page(tab: core.tab('Closed')),
+      reads: FakeReads(FakeGit(), hasCheckout: false),
     );
-    expect(closed.style?.fontWeight, WsMetrics.fwMedium);
+
+    expectOne(find.bySemanticsLabel(RegExp('Closed, View tab .*selected')));
 
     await workspace.start(show: false);
     await tester.pumpAndSettle();
