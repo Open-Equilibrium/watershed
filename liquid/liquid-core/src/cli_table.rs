@@ -34,7 +34,7 @@ fn wrong_value(field: &Field, value: impl Display) -> Failure {
     )
 }
 
-fn settable(kind: FieldKind) -> bool {
+pub(crate) fn settable(kind: FieldKind) -> bool {
     matches!(
         kind,
         FieldKind::Text

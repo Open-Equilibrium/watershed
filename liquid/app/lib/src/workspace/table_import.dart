@@ -111,7 +111,8 @@ Future<void> importTables(
                         'does not fit: ${paths.join(', ')}'
                   : 'I imported this into $goal, but not everything fit. '
                         'Correct what is missing or wrong there, merge rows '
-                        'that now stand twice, and tell me what you changed: '
+                        'that now stand twice with liq row merge, and tell me '
+                        'what you changed: '
                         '${paths.join(', ')}',
             ),
     ),

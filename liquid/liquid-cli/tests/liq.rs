@@ -286,6 +286,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "row set": ["T R S --set x=1 --add y=2 --add y=3 --remove z=4",
             {"table":"T","rows":["R","S"],"set":["x=1"],"add":["y=2","y=3"],"remove":["z=4"],"text":null}],
         "row rm": ["T R", {"table":"T","rows":["R"]}],
+        "row merge": ["R S --prefer keep --prefer x=other",
+            {"keep":"R","other":"S","prefer":["keep","x=other"]}],
         "row move": ["--row R --row S --to U --map x=y --add z --page n --leave-out s --dry-run",
             {"row":["R","S"],"to":"U","map":["x=y"],"add":["z"],"page":["n"],"leave-out":["s"],
              "without-history":false,"dry-run":true}],

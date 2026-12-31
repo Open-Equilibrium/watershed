@@ -96,6 +96,8 @@ commands! {
     "row set" => " <table> <row>... [--set field=value]... [--add field=value]... [--remove field=value]... | <table> --file <file>",
         ["table"] + "rows", ["set", "add", "remove", "file"], [];
     "row rm" => " <table> <row>...", ["table"] + "rows", [], [];
+    "row merge" => " <keep> <other> [--prefer keep|other|<field>=keep|<field>=other]...",
+        ["keep", "other"], ["prefer"], [];
     "row move" => " --row <row>... --to <table> [--map field=field]... [--add field]... [--page field]... [--leave-out field]... [--without-history] [--dry-run]",
         [], ["row", "to", "map", "add", "page", "leave-out"], ["without-history", "dry-run"];
     "proposals" => " [--wait <proposal>]", [], ["wait"], [];
@@ -154,13 +156,14 @@ A change that waits for the person returns {\"proposal\": id}; the person allows
 
 const TABLES: &str = "\
 liq tables lists each Table with its id, name and area. It gives the Page id as under only for a Page you may read.
-Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.
+Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set, row merge and row rm.
 A row can have a Page of its own with more text: table rows then gives its id as \"page\", and page read takes that id or the row's id. \"comments\" counts the open comments on a row. A row Page belongs to its row: it has no title of its own and is not listed by pages.
 row set and row rm take several row ids. --file reads one JSON object per line: {\"cells\": {field: value}} for row add, {\"id\": row, \"cells\": {field: value}} for row set; a field with several values takes a list, and null empties a field. One command is one change in the History, all or nothing, and the person undoes it as one. It changes at most 200 rows and writes at most 1 MiB, a value counted once for every row it goes to.
 table rows shows the fields named with --field, or all of them; a field without a value is left out, and a linked row comes as its id and name. Name only the fields you need: a Table can be large. --search keeps the rows with that text in a text or select field. --total field:sum (or average, count, min, max, empty, filled) counts all rows that match, not only the ones shown. \"hidden\" names the fields the Role may not read.
 table rows returns a cursor while more rows remain: pass it back as --cursor to read the next page.
 A Table can give its rows IDs such as APP-142 (a field of the kind id, which cannot be set): use one wherever a command takes a row or a row's Page.
 row move takes rows of one Table to another and always waits for the person. A row keeps its ID, its Page and the links to it. Try it with --dry-run first: it tells where each field goes, and \"rows_into_page\" counts the rows whose value has no place there and goes into the Page. A field goes into one of the same kind (--map), a new one (--add), the row's Page (--page) or nowhere (--leave-out). In another area, --without-history leaves the comments and earlier versions behind.
+row merge makes one row of two that stand for the same thing in one Table: <keep> gets the values it lacks, several values are joined, links to <other> lead to <keep>, and <other> is deleted, all as one change of at most 1000 rows. It changes nothing and says why when both hold different values (choose with --prefer keep or --prefer other, or for one field with --prefer Phone=other), or when <other> has a Page with content, comments, or something you may not reach.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
 A select or link field holds one value or several; table read tells which (\"several\"). Set several as a list: --set 'Labels=[\"Export\",\"Safari\"]'; an empty list clears it. row set --add Labels=Export and --remove Labels=Export change one value of one row and leave the others. A link takes a row's id, or its title when only one row has it.
 --where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values. --where Labels!=Export finds the others, --where Labels= those without a value. --where Amount:above=5000 finds the rows over that value and Amount:below=5000 those under it, for a number, formula, date or id; Due:between=2026-12-01..2026-12-31 the days from the first to the last; Name:contains=rent the texts with that part in upper or lower case. Several --where are all met, and --total counts the same rows. A date field also takes --where \"Due=next 7 days\", or today, tomorrow, this week, this month and past 7 days, but not with !=. \"dates\" tells which days such words of a command, a tab or a Chart meant; a week starts as in the person's region.

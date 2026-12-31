@@ -18,7 +18,8 @@ use crate::{
 };
 
 const THREAD: &str = "thread row ";
-const HELD_BACK: &str = "A row from outside is held back. Let it through before you move it.";
+const HELD_BACK: &str =
+    "A row from outside is held back. Let it through before you move or merge it.";
 const MAX_REASON: usize = 500;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1193,7 +1194,7 @@ impl<S: Store> Workspace<S> {
                 let title = self.told_title(reader, table, &row.1)?;
                 let named = title.map_or_else(|| "a row".to_owned(), |title| quoted(&title));
                 return Err(Error::Refused(format!(
-                    "An agent is being {how} {named}. Move it once the agent has started, or cancel the start."
+                    "An agent is being {how} {named}. Move or merge it once the agent has started, or cancel the start."
                 )));
             }
         }

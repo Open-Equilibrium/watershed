@@ -8,7 +8,7 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
     BlockId, Cell, Document, Error, FieldId, FieldKind, NumberFormat, OptionId, Outside, RowId,
-    Used, chart, database, due,
+    RowMerge, Used, chart, database, due,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +29,8 @@ pub struct TableChange {
     pub rows: Vec<RowChange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<RowId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged: Option<RowMerge>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<RowCount>,
 }
@@ -95,6 +97,7 @@ impl TableChange {
             options: Vec::new(),
             rows: Vec::new(),
             removed: Vec::new(),
+            merged: None,
             count: None,
         }
     }
@@ -141,6 +144,7 @@ impl<S: Store> Workspace<S> {
         tables: &[TableChange],
         by_person: bool,
     ) -> Result<Written, Error> {
+        self.check_merged(tables)?;
         let mut written = Written::default();
         let mut kept = Vec::with_capacity(tables.len());
         for change in tables {
@@ -160,6 +164,9 @@ impl<S: Store> Workspace<S> {
             self.write_changed_cells(change, others, by_person)?;
             if !change.removed.is_empty() {
                 written.absorb(self.write_remove_rows(&change.table, &change.removed)?);
+            }
+            if let Some(merge) = &change.merged {
+                database::keep_row(self.table_doc(&change.table)?, &change.table, &merge.keep)?;
             }
         }
         Ok(written)

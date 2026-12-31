@@ -39,6 +39,7 @@ mod purge_model;
 mod repository_sources;
 mod reverted_work;
 mod routine_requests;
+mod row_merge;
 #[cfg(feature = "test-clock")]
 mod scheduled;
 mod select_history;

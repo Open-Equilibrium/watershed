@@ -184,7 +184,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
                 continue;
             }
             "set" | "add" | "remove" | "where" | "sort" | "field" | "total" | "do" | "map"
-            | "leave-out" | "option" | "clear" => json!(all),
+            | "leave-out" | "option" | "clear" | "prefer" => json!(all),
             "row" | "page" if command.name == "row move" => json!(all),
             "limit" => json!(
                 last.map(str::parse::<u64>)

@@ -228,6 +228,19 @@ fn moving_rows_preserves_the_date_writer_without_history_fields() {
     assert!(redone.due_after(HOUR + 1).unwrap().is_empty());
 }
 #[test]
+fn a_row_kept_in_a_merge_still_reminds_of_the_date_the_person_gave_it() {
+    let mut it = Due::dated();
+    let kept = it.add(at(HOUR));
+    let other = row(&mut it.w, &it.table);
+    let agent = scribe(&mut it.w, Template::CanManage);
+    let rows = serde_json::json!({"keep": kept.to_string(), "other": other.to_string()});
+    let asked = it.w.cli(agent, "row merge", rows).unwrap().0;
+    let proposal = liquid_core::ProposalId::parse(asked["proposal"].as_str().unwrap()).unwrap();
+    it.w.approve(&owner(), &liquid_core::Permission::Owner, &proposal)
+        .unwrap();
+    assert_eq!(it.runs(HOUR + 1), 1);
+}
+#[test]
 fn two_devices_run_a_time_once() {
     let mut a = Due::new(|table, _| Trigger::TimeComes(table.clone(), 540, Repeat::Daily));
     let mut store = a.w.replace_store(MemoryStore::default());

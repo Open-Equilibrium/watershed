@@ -58,7 +58,7 @@ pub struct LinkedFrom {
     pub(crate) more: bool,
 }
 
-struct Place {
+pub(crate) struct Place {
     page: PageId,
     table: Option<BlockId>,
     comment: Option<CommentId>,
@@ -278,7 +278,11 @@ impl<S: Store> Workspace<S> {
             && table.is_none_or(|table| !self.damaged.contains(&table))
     }
 
-    fn linking_places(&mut self, reader: &Permission, to: &PageId) -> Result<Vec<Place>, Error> {
+    pub(crate) fn linking_places(
+        &mut self,
+        reader: &Permission,
+        to: &PageId,
+    ) -> Result<Vec<Place>, Error> {
         let mut places: BTreeMap<(PageId, Option<CommentId>), Place> = BTreeMap::new();
         let mut tables: HashMap<BlockId, Option<String>> = HashMap::new();
         let areas = self.areas()?;
