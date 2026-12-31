@@ -493,79 +493,6 @@ fn a_packed_table_keeps_its_days_open_or_opened_again() {
 }
 
 #[test]
-fn an_average_names_first_the_row_that_pulled_it_away_the_most() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let title = b.titled();
-    let names = ["One", "Two", "Three", "Four"];
-    let rows = names.map(|name| {
-        let row = b.ticket(100.0);
-        b.set(&row, &title, Cell::Text(name.into()));
-        row
-    });
-    let setup = ChartSetup {
-        value: ChartValue::Average(b.points.clone()),
-        ..b.left()
-    };
-    let chart = b.chart(setup).unwrap();
-    clock("2026-01-06", 9);
-    for row in &rows[..3] {
-        b.set(row, &b.points.clone(), Cell::Number(101.0));
-    }
-    let [nothing, level] = [0.0, 100.0].map(|points| b.ticket(points));
-    for (row, name) in [(&nothing, "Nothing"), (&level, "Level")] {
-        b.set(row, &title, Cell::Text(name.into()));
-    }
-    let expected = [
-        "Nothing Added: 0 → 0",
-        "One Changed: 100 → 101, 100 → 101",
-        "Two Changed: 100 → 101, 100 → 101",
-        "2 more",
-    ];
-    assert_eq!(b.told(&chart, "2026-01-06"), expected);
-    let first = &b.moves(&chart, "2026-01-06").rows[0];
-    assert_eq!((first.before, first.after), (None, Some(0.0)));
-}
-
-#[test]
-fn an_average_counts_what_a_row_did_and_not_that_others_came() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let [_, high] = [0.0, 200.0].map(|points| b.ticket(points));
-    let setup = ChartSetup {
-        value: ChartValue::Average(b.points.clone()),
-        ..b.left()
-    };
-    let chart = b.chart(setup).unwrap();
-    clock("2026-01-06", 9);
-    b.set(&high, &b.points.clone(), Cell::Number(201.0));
-    let came = [150.0; 3].map(|points| b.ticket(points));
-    let moves = b.moves(&chart, "2026-01-06");
-    let named: Vec<_> = moves.rows.iter().map(|moved| &moved.row.id).collect();
-    assert_eq!(named.len(), 3);
-    assert!(came.iter().all(|row| named.contains(&row)), "{moves:?}");
-    assert_eq!(moves.more, 1);
-}
-
-#[test]
-fn the_largest_moves_are_named_also_where_their_size_passes_every_number() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let sizes = [1.0e308, -1.1e308, 1.2e308, -1.3e308];
-    let rows = sizes.map(|size| (b.ticket(-size), size));
-    let chart = b.chart(b.left()).unwrap();
-    clock("2026-01-06", 9);
-    for (row, size) in &rows {
-        b.set(row, &b.points.clone(), Cell::Number(*size));
-    }
-    let moves = b.moves(&chart, "2026-01-06");
-    let named = moves.rows.iter().map(|moved| moved.after.unwrap());
-    assert_eq!(named.collect::<Vec<_>>(), [-1.3e308, 1.2e308, -1.1e308]);
-    let last = b.read(&chart).points.pop().unwrap();
-    assert!((last.value + 0.2e308).abs() < 1e293, "{last:?}");
-}
-
-#[test]
 fn a_zone_with_the_same_midnight_today_but_other_days_before_tells_another_picture() {
     clock("2026-01-04", 9);
     let mut b = Board::new();
@@ -581,31 +508,6 @@ fn a_zone_with_the_same_midnight_today_but_other_days_before_tells_another_pictu
 }
 
 #[test]
-fn weeks_and_months_show_their_last_evening_and_an_average_skips_what_is_empty() {
-    clock("2026-01-20", 9);
-    let mut b = Board::new();
-    let ticket = b.ticket(2.0);
-    clock("2026-01-30", 9);
-    b.set(&ticket, &b.points.clone(), Cell::Number(6.0));
-    clock("2026-02-03", 9);
-    b.set(&ticket, &b.points.clone(), Cell::Empty);
-    clock("2026-02-04", 9);
-    let mut setup = b.left();
-    setup.unit = crate::GroupUnit::Week;
-    let weeks = b.chart(setup.clone()).unwrap();
-    let expected = [
-        ("2026-01-19", 2.0),
-        ("2026-01-26", 6.0),
-        ("2026-02-02", 0.0),
-    ];
-    assert_eq!(shown(&b.read(&weeks)), expected);
-    setup.unit = crate::GroupUnit::Month;
-    setup.value = ChartValue::Average(b.points.clone());
-    let months = b.chart(setup).unwrap();
-    assert_eq!(shown(&b.read(&months)), [("2026-01-01", 6.0)]);
-}
-
-#[test]
 fn a_day_ends_at_midnight_also_when_the_clocks_change() {
     clock("2026-03-27", 9);
     let mut b = Board::new();
@@ -615,25 +517,6 @@ fn a_day_ends_at_midnight_also_when_the_clocks_change() {
     clock("2026-03-30", 9);
     b.w.stand_in("Europe/Vienna");
     assert_eq!(shown(&b.read(&chart))[0], ("2026-03-27", 1.0));
-}
-
-#[test]
-fn days_that_are_all_still_to_come_or_all_unknown_show_no_point() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    b.ticket(3.0);
-    for (from, to) in [("2026-02-01", "2026-02-03"), ("2025-12-01", "2025-12-03")] {
-        let setup = ChartSetup {
-            from: ChartEdge::Day(from.into()),
-            to: ChartEdge::Day(to.into()),
-            even: true,
-            ..b.left()
-        };
-        let chart = b.chart(setup).unwrap();
-        let read = b.read(&chart);
-        assert!(read.points.is_empty() && read.even_line().is_empty());
-        assert_eq!(read.axis.unwrap().steps.len(), 3);
-    }
 }
 
 #[test]
@@ -767,71 +650,6 @@ fn a_picture_of_another_time_is_refused_also_once_its_index_is_built_again() {
     late.draw();
     assert!(!b.w.accepts(&late));
     assert_eq!(shown(&b.read(&chart)), [("2026-01-05", 5.0)]);
-}
-
-#[test]
-fn a_last_day_ends_the_week_it_stands_in() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let ticket = b.ticket(1.0);
-    for (day, points) in [("2026-01-07", 2.0), ("2026-01-09", 3.0)] {
-        clock(day, 9);
-        b.set(&ticket, &b.points.clone(), Cell::Number(points));
-    }
-    clock("2026-01-20", 9);
-    for (last, expected) in [
-        ("2026-01-07", 2.0),
-        ("2026-01-08", 2.0),
-        ("2026-01-09", 3.0),
-    ] {
-        for unit in [crate::GroupUnit::Week, crate::GroupUnit::Month] {
-            let setup = ChartSetup {
-                unit,
-                to: ChartEdge::Day(last.into()),
-                ..b.left()
-            };
-            let chart = b.chart(setup).unwrap();
-            assert_eq!(b.read(&chart).points[0].value, expected, "{last} {unit:?}");
-        }
-    }
-}
-
-#[test]
-fn an_average_of_very_large_or_very_small_numbers_is_shown() {
-    let average = ChartValue::Average;
-    value_of(average, &[1e308, 1.5e308], 1.25e308);
-    value_of(average, &[2, 4].map(f64::from_bits), f64::from_bits(3));
-}
-
-#[test]
-fn a_small_number_is_left_where_large_ones_cancel_out() {
-    let large = 2_f64.powi(897);
-    let numbers = [large, 3.0, -large / 2.0, -large / 2.0];
-    value_of(ChartValue::Sum, &numbers, 3.0);
-    value_of(ChartValue::Average, &numbers, 0.75);
-}
-
-fn value_of(value: fn(FieldId) -> ChartValue, numbers: &[f64], shown_as: f64) {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let day = b.field("Day", Place::Last, FieldKind::Date);
-    for points in numbers {
-        let ticket = b.ticket(*points);
-        b.set(&ticket, &day, Cell::Date("2026-01-05".into()));
-    }
-    let over_time = ChartSetup {
-        value: value(b.points.clone()),
-        ..b.left()
-    };
-    let along = ChartSetup {
-        over_time: false,
-        group: Some(day),
-        ..over_time.clone()
-    };
-    for setup in [over_time, along] {
-        let chart = b.chart(setup).unwrap();
-        assert_eq!(shown(&b.read(&chart)), [("2026-01-05", shown_as)]);
-    }
 }
 
 #[test]

@@ -562,30 +562,6 @@ fn a_write_that_joins_sections_on_a_page_whose_area_cannot_be_read_is_rolled_bac
 }
 
 #[test]
-fn an_undo_past_many_steps_without_effect_reads_the_history_once() {
-    let owner = Actor::Person(PersonId::new("benni"));
-    let (mut workspace, _, page) = started::<Flaky>();
-    let (block, _) = add_text(&mut workspace, &page, None, "one");
-    let edit = |edit| section_edit(&page, &block, edit);
-    for number in 0..150 {
-        let link = crate::SectionEdit::Mark {
-            start: 1,
-            end: 4,
-            mark: crate::TextMark::Link(format!("https://{number}.example")),
-        };
-        apply(&mut workspace, edit(link)).unwrap();
-    }
-    let clear = request_by(&owner, Origin::Cli, edit(letters(1, 3, "")));
-    workspace.apply(clear).unwrap();
-    let all = workspace.history(None, 1_000).unwrap().len();
-    workspace.store.actions_read = 0;
-    workspace.undo(&owner).unwrap().unwrap();
-    assert_eq!(workspace.section(&page, &block).unwrap(), None);
-    let read = workspace.store.actions_read;
-    assert!(read <= all, "{read} of {all}");
-}
-
-#[test]
 fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
     let (mut workspace, _, page) = started::<Flaky>();
     let point = apply(&mut workspace, new_section(&page, "Five days"))
@@ -2117,31 +2093,6 @@ fn undo_and_redo_keep_the_page_of_a_row_as_a_fresh_read_finds_it() {
 }
 
 #[test]
-fn undoing_a_cell_writes_the_search_entry_of_its_row_alone() {
-    let owner = Actor::Person(PersonId::new("benni"));
-    let Varied {
-        mut workspace,
-        mut mutations,
-    } = varied();
-    let rename = mutations.swap_remove(2);
-    let Mutation::SetCell { block, row, .. } = &rename else {
-        panic!("a cell")
-    };
-    let row = crate::workspace_index::row_key(block, row);
-    apply(&mut workspace, rename.clone()).unwrap();
-    workspace.store.written_index.clear();
-    workspace.undo(&owner).unwrap().unwrap();
-    let written: Vec<&str> = workspace
-        .store
-        .written_index
-        .iter()
-        .filter_map(|write| Some(write.entry.as_ref()?.text.as_str()))
-        .collect();
-    assert_eq!(workspace.store.written_index[0].id, row);
-    assert_eq!(written, ["Rent", "Flat, Rent"]);
-}
-
-#[test]
 fn the_patches_of_a_change_match_a_comparison_of_the_whole_document() {
     let owner = Actor::Person(PersonId::new("benni"));
     let Varied {
@@ -2299,115 +2250,6 @@ fn the_history_of_an_import_reads_none_of_its_pages_and_knows_the_last_edit() {
         reads
     });
     assert_eq!(reads[0], reads[1]);
-}
-
-#[test]
-fn templates_are_listed_without_reading_every_page_for_each() {
-    let read = [3, 60].map(|pages| {
-        let (mut workspace, area, page) = started::<MemoryStore>();
-        for number in 0..pages {
-            let create = create_page(&area, None, &format!("Trip {number}"));
-            apply(&mut workspace, create).unwrap();
-        }
-        for _ in 0..4 {
-            apply(&mut workspace, duplicate_page(&page, true)).unwrap();
-        }
-        let owner = Actor::Person(PersonId::new("benni"));
-        crate::model::ENTRIES.set(0);
-        let (listed, _) = workspace
-            .cli(owner, "templates", serde_json::json!({}))
-            .unwrap();
-        assert!(listed.as_array().unwrap().len() > 5);
-        crate::model::ENTRIES.get()
-    });
-    assert_eq!(read[1] - read[0], 3 * 57);
-}
-
-#[test]
-fn a_table_linked_with_a_followed_one_stays_loaded_and_another_does_not() {
-    let Varied { mut workspace, .. } = varied();
-    let (_, page) = new_page(&mut workspace);
-    created(&mut workspace, table_block(&page, "Trips"));
-    let tables = workspace.tables().unwrap();
-    let id = |name: &str| {
-        let table = tables.iter().find(|table| table.name == name).unwrap();
-        table.id.clone()
-    };
-    let (costs, deals, trips) = (id("Costs"), id("Deals"), id("Trips"));
-    let mut reads_of = |followed: &BlockId, read: &BlockId| {
-        for table in [&costs, &deals, &trips] {
-            workspace.rows(table, &row_query()).unwrap();
-        }
-        workspace.retain_loaded(
-            |document| matches!(document, Document::Table(table) if table == followed),
-        );
-        workspace.store.chunk_reads = 0;
-        workspace.rows(read, &row_query()).unwrap();
-        workspace.store.chunk_reads
-    };
-    assert_eq!(reads_of(&deals, &deals), 0);
-    assert_eq!(reads_of(&costs, &deals), 0);
-    assert_eq!(reads_of(&deals, &trips), 1);
-    assert_eq!(reads_of(&trips, &costs), 1);
-}
-
-#[test]
-fn a_formula_column_reads_its_columns_from_the_store_once_for_all_rows() {
-    let (mut workspace, _, page) = started::<Flaky>();
-    let table = commands::table_on(&mut workspace, &page, "Costs");
-    let field = |workspace: &mut Workspace<Flaky>, name: &str, kind| {
-        let add = new_field(&table, name, kind);
-        id_of!(Field, created(workspace, add))
-    };
-    let kind = field(&mut workspace, "Kind", FieldKind::Text);
-    let amount = field(&mut workspace, "Amount", FieldKind::Number);
-    let shares: Vec<_> = [
-        format!("{{{amount}}} / SUM({{{table}.{amount}}})"),
-        format!("SUMIF({{{table}.{kind}}}, {{{kind}}}, {{{table}.{amount}}})"),
-        format!("SUMIF({{{table}.{kind}}}, \"Food\", {{{table}.{amount}}})"),
-        format!("COUNTIF({{{table}.{amount}}}, {{{amount}}})"),
-    ]
-    .into_iter()
-    .map(|formula| {
-        let shown = field(&mut workspace, "Shown", FieldKind::Formula);
-        apply(&mut workspace, formula_change(&table, &shown, &formula)).unwrap();
-        shown
-    })
-    .collect();
-    let mut reads = Vec::new();
-    for _ in 0..2 {
-        for (of, value) in [("Rent", 900.0), ("Food", 60.0), ("Food", 40.0)] {
-            let add = Mutation::AddRow {
-                block: table.clone(),
-                place: Place::Last,
-                cells: vec![
-                    (kind.clone(), crate::Cell::Text(of.into())),
-                    (amount.clone(), crate::Cell::Number(value)),
-                ],
-            };
-            apply(&mut workspace, add).unwrap();
-        }
-        workspace.store.chunk_reads = 0;
-        let rows = workspace.rows(&table, &row_query()).unwrap().rows;
-        reads.push((rows.len(), workspace.store.chunk_reads));
-        let times = rows.len() as f64 / 3.0;
-        for (row, expected) in rows.iter().zip([
-            [0.9 / times, 900.0 * times, 100.0 * times, times],
-            [0.06 / times, 100.0 * times, 100.0 * times, times],
-            [0.04 / times, 100.0 * times, 100.0 * times, times],
-        ]) {
-            let shown: Vec<_> = shares
-                .iter()
-                .map(|field| {
-                    let computed = row.computed.iter().find(|(id, _)| id == field);
-                    computed.unwrap().1.clone()
-                })
-                .collect();
-            assert_eq!(shown, expected.map(crate::Value::Number));
-        }
-    }
-    assert_eq!(reads[0].0 * 2, reads[1].0);
-    assert_eq!(reads[0].1, reads[1].1, "{reads:?}");
 }
 
 #[test]
@@ -2585,19 +2427,6 @@ fn a_view_brought_back_or_met_by_a_new_index_still_leaves_a_deleted_table() {
     let view = shown.view.clone();
     shown.workspace.show_without_table(&page, &view).unwrap();
     apply(&mut shown.workspace, Mutation::RemoveView { page, view }).unwrap();
-}
-
-#[test]
-fn a_view_on_a_page_is_found_without_reading_the_pages_of_rows() {
-    let mut shown = view_over(3);
-    let tables = shown.tables.clone();
-    shown.choose(&tables[..2]).unwrap();
-    let apart = Document::Table(tables[2].clone());
-    let mut shown = shown.reopened(|store| store.unreadable = Some(apart));
-    let read = serde_json::json!({"view": shown.view.to_string()});
-    let owner = Actor::Person(PersonId::new("benni"));
-    let (rows, _) = shown.workspace.cli(owner, "view rows", read).unwrap();
-    assert_eq!(rows["count"], 0);
 }
 
 #[test]

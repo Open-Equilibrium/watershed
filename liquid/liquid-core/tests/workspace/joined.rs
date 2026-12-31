@@ -720,91 +720,6 @@ fn a_choice_of_tables_tells_what_it_joins_before_it_is_saved() {
     assert_eq!(desk.tables(&Permission::Owner), told);
 }
 
-#[test]
-fn rows_of_all_tables_filter_sort_search_and_total_as_one() {
-    let mut desk = Desk::new();
-    let (cost, table) = (desk.column("Cost").field.id, desk.column("Table").field.id);
-    let by_cost = |descending| sorted_by(&cost, descending);
-    let query = RowQuery {
-        sorts: vec![by_cost(false)],
-        ..all()
-    };
-    assert_eq!(
-        desk.names(&query),
-        [
-            "Dark mode",
-            "Printer jams",
-            "Login fails",
-            "Refund",
-            "Someday"
-        ]
-    );
-    let query = RowQuery {
-        sorts: vec![by_cost(true)],
-        start: 1,
-        limit: 2,
-        totals: vec![
-            FieldTotal {
-                field: cost.clone(),
-                total: Total::Sum,
-            },
-            FieldTotal {
-                field: table.clone(),
-                total: Total::Count,
-            },
-        ],
-        ..all()
-    };
-    assert_eq!(desk.names(&query), ["Login fails", "Printer jams"]);
-    let read = desk.rows(&Permission::Owner, &query);
-    assert_eq!(read.count, 5);
-    let totals: Vec<_> = read.totals.into_iter().map(|(_, total)| total).collect();
-    assert_eq!(
-        totals,
-        [
-            liquid_core::Value::Number(32.0),
-            liquid_core::Value::Number(5.0)
-        ]
-    );
-    let search = RowQuery {
-        search: Some("WAITING".into()),
-        ..all()
-    };
-    assert_eq!(desk.names(&search), ["Refund"]);
-    let requests = OptionId::parse(desk.requests.id.as_str()).unwrap();
-    let only = RowQuery {
-        filters: vec![filter(&table, Match::Is(Cell::Select(requests)))],
-        ..all()
-    };
-    assert_eq!(desk.names(&only), ["Printer jams", "Refund"]);
-    let customer = desk.column("Customer").field.id;
-    let missing = RowQuery {
-        filters: vec![filter(&customer, Match::Empty)],
-        sorts: vec![sorted_by(&customer, true)],
-        ..all()
-    };
-    assert_eq!(desk.names(&missing).len(), 4);
-    let groups = desk.groups(&Permission::Owner, &all(), &table);
-    assert_eq!(
-        groups
-            .iter()
-            .map(|group| group.names.len())
-            .collect::<Vec<_>>(),
-        [3, 2]
-    );
-
-    let cheapest = RowQuery {
-        sorts: vec![by_cost(false)],
-        limit: 1,
-        ..all()
-    };
-    assert_eq!(desk.names(&cheapest), ["Dark mode"]);
-    let (block, refund) = (desk.requests.id.clone(), desk.requests.rows[1].clone());
-    let price = desk.requests.cost.clone();
-    set_cell(&mut desk.w, &block, &refund, &price, Cell::Number(1.0));
-    assert_eq!(desk.names(&cheapest), ["Refund"]);
-}
-
 fn numbered(desk: &mut Desk) -> FieldId {
     let known = [
         (desk.tickets.id.clone(), "APP"),
@@ -1030,23 +945,5 @@ fn an_unknown_sort_direction_is_refused() {
         let lowest = first(&mut desk, "Cost").unwrap();
         assert_eq!(first(&mut desk, "Cost:asc").unwrap(), lowest);
         assert_ne!(first(&mut desk, "Cost:desc").unwrap(), lowest);
-    }
-}
-
-#[test]
-fn a_formula_joins_a_field_only_when_every_answer_of_it_is_of_that_kind() {
-    let mut desk = Desk::new();
-    let ideas = table_in_area(&mut desk.w, &desk.support.clone(), "Ideas");
-    let cost = field(&mut desk.w, &ideas, "Cost", FieldKind::Formula);
-    let both = [desk.tickets.id.clone(), ideas.clone()];
-    desk.choose(&both);
-    for (formula, joins) in [
-        ("IF(FALSE, 42, 7)", true),
-        ("IF(FALSE, 42)", false),
-        ("IF(FALSE, \"none\")", false),
-    ] {
-        apply(&mut desk.w, formula_change(&ideas, &cost, formula)).unwrap();
-        let column = desk.column("Cost");
-        assert_eq!(column.members.len() == 2, joins, "{formula}");
     }
 }

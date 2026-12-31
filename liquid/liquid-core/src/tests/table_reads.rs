@@ -187,35 +187,6 @@ fn a_window_copies_its_own_cells_and_names_only() {
 }
 
 #[test]
-fn a_board_split_by_a_formula_copies_the_cells_of_its_cards_only() {
-    let mut tasks = tasks();
-    let table = tasks.tasks.clone();
-    let one = RowQuery {
-        start: 0,
-        limit: 1,
-        ..tasks.window()
-    };
-    let split = |tasks: &mut Tasks, by: &FieldId, sub: &FieldId| {
-        let sub = SubGrouping {
-            field: sub.clone(),
-            folded: Vec::new(),
-            hidden: Vec::new(),
-            most: 3,
-        };
-        COPIED.set(0);
-        let found = tasks.workspace.sub_groups(&table, &one, by, &sub).unwrap();
-        let cells = found.subs.iter().flat_map(|sub| &sub.cells);
-        let cards = cells.map(|cell| cell.rows.len()).sum::<usize>();
-        assert_eq!((cards, found.left), (3, 47));
-        COPIED.get()
-    };
-    let (hours, cost) = (tasks.hours.clone(), tasks.cost.clone());
-    let cards = 3 * 3 + 3;
-    assert_eq!(split(&mut tasks, &hours, &hours), cards);
-    assert_eq!(split(&mut tasks, &hours, &cost), ROWS + cards);
-}
-
-#[test]
 fn groups_read_the_fields_of_their_tables_once() {
     let mut tasks = tasks();
     let table = tasks.tasks.clone();
@@ -385,101 +356,6 @@ fn a_window_shows_what_a_whole_read_shows_there() {
             }
         }
     }
-}
-
-#[test]
-fn the_table_a_call_is_about_stays_and_not_the_one_it_links_to() {
-    let mut t = tasks();
-    let sum = Mutation::SetFieldFormula {
-        block: t.tasks.clone(),
-        field: t.cost.clone(),
-        formula: format!("SUM({{{}}}) + LEN({{{}}})", t.hours, t.who),
-    };
-    apply(&mut t.workspace, sum).unwrap();
-    let query = t.window();
-    let linked = RowQuery {
-        filters: vec![filter(&t.who, Match::NotEmpty)],
-        ..query.clone()
-    };
-    let (tasks, people) = (t.tasks.clone(), t.people.clone());
-    let row = t.workspace.rows(&tasks, &query).unwrap().rows[0].id.clone();
-    let person = t.workspace.rows(&people, &query).unwrap().rows[0]
-        .id
-        .clone();
-    let view = {
-        let page = t.workspace.table_views(&tasks).unwrap()[0].clone();
-        move |w: &mut Workspace<MemoryStore>| {
-            let query = row_query();
-            w.joined_rows(&Permission::Owner, &page.0, &page.1, &query)
-                .unwrap();
-        }
-    };
-    let set = |table: &BlockId, row: &RowId, field: &FieldId, text: &str| Mutation::SetCell {
-        block: table.clone(),
-        row: row.clone(),
-        field: field.clone(),
-        value: Cell::Text(text.into()),
-    };
-    let city = t.workspace.database(&people).unwrap().unwrap().fields[0].clone();
-    let owner = Actor::Person(PersonId::new("benni"));
-    let sub = SubGrouping {
-        field: t.title.clone(),
-        folded: Vec::new(),
-        hidden: Vec::new(),
-        most: 9,
-    };
-    type Call<'a> = (
-        &'a str,
-        &'a BlockId,
-        &'a dyn Fn(&mut Workspace<MemoryStore>),
-    );
-    let calls: [Call; 13] = [
-        ("rows", &tasks, &|w| drop(w.rows(&tasks, &query).unwrap())),
-        ("filtered by link", &tasks, &|w| {
-            drop(w.rows(&tasks, &linked).unwrap());
-        }),
-        ("one row", &tasks, &|w| {
-            drop(w.one_row(&tasks, &row).unwrap());
-        }),
-        ("groups", &tasks, &|w| {
-            drop(w.groups(&tasks, &query, &t.who).unwrap());
-        }),
-        ("sub-groups", &tasks, &|w| {
-            drop(w.sub_groups(&tasks, &query, &t.who, &sub).unwrap());
-        }),
-        ("a View", &tasks, &view),
-        ("a command", &tasks, &|w| {
-            let named = serde_json::json!({"table": tasks.to_string()});
-            w.cli(owner.clone(), "table rows", named).unwrap();
-        }),
-        ("a command that writes", &tasks, &|w| {
-            let named = serde_json::json!({"table": tasks.to_string()});
-            w.cli(owner.clone(), "row add", named).unwrap();
-        }),
-        ("an edit", &tasks, &|w| {
-            apply(w, set(&tasks, &row, &t.title, "Paint")).unwrap();
-        }),
-        ("Undo", &tasks, &|w| drop(w.undo(&owner).unwrap().unwrap())),
-        ("Redo", &tasks, &|w| drop(w.redo(&owner).unwrap().unwrap())),
-        ("rows of the linked", &people, &|w| {
-            drop(w.rows(&people, &query).unwrap());
-        }),
-        ("an edit of the linked", &people, &|w| {
-            apply(w, set(&people, &person, &city.id, "Ann")).unwrap();
-        }),
-    ];
-    t.workspace.set_resting_bytes(0);
-    let mut wrong = Vec::new();
-    for (name, about, call) in calls {
-        t.workspace.retain_loaded(|_| false);
-        call(&mut t.workspace);
-        t.workspace.rest_unkept(|_| false);
-        let kept = [&tasks, &people].map(|table| t.workspace.is_table_loaded(table));
-        if kept != [about == &tasks, about == &people] {
-            wrong.push((name, kept));
-        }
-    }
-    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]

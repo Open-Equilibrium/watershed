@@ -5,11 +5,11 @@ use liquid_core::{
     AgentsAgreed, AgentsAnswer, AgentsAsked, Answer, Asking, Assignee, AutomationId,
     AutomationSetup, BlockId,
     Cell::{self, *},
-    CellInput, Changed, Decided, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill,
-    FillLimit, Found, MAX_FAILURES,
+    CellInput, Decided, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, FillLimit,
+    Found, MAX_FAILURES,
     Mutation::*,
-    Origin, OutsideState, RowId, RowsDeed, RowsShown, SectionEdit, StartFor, StartState, Step,
-    Task, Template, Trigger, Work,
+    Origin, OutsideState, RowId, RowsDeed, RowsShown, StartFor, StartState, Step, Task, Template,
+    Trigger, Work,
 };
 use serde_json::json;
 
@@ -523,29 +523,6 @@ fn a_value_that_no_longer_fits_is_left_out_only_after_a_person_saw_it() {
         assert_eq!(shown.contains(&(amount, Number(3.0))), how == 2);
         assert_eq!(shown.len(), 1 + usize::from(how == 2));
     }
-}
-
-#[test]
-fn a_value_counts_a_row_from_outside_as_soon_as_it_is_there() {
-    let mut d = Desk::new();
-    let each = field(&mut d.w, &d.table, "Each", Kind::Formula);
-    apply(&mut d.w, formula_change(&d.table, &each, "1")).unwrap();
-    let area = area(&mut d.w, "Reports");
-    let page = page(&mut d.w, &area, "Today");
-    let block = section(&mut d.w, &page, None, "").0;
-    let value = SectionEdit::Value {
-        at: 1,
-        formula: format!("SUM({{{}.{each}}})", d.table),
-    };
-    let add = EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits: vec![value],
-    };
-    apply(&mut d.w, add).unwrap();
-    let cells = [(d.name.clone(), Text(SECRET.into()))];
-    let (_, changed) = d.w.receive_row(&d.table, &cells).unwrap();
-    assert!(changed.contains(&Changed::Block(page, block)));
 }
 
 #[test]

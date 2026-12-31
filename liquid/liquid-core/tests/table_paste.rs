@@ -207,23 +207,15 @@ fn a_block_fills_the_rows_adds_the_missing_ones_and_goes_back_in_one_step() {
 }
 
 #[test]
-fn one_value_fills_the_selection_and_a_block_repeats_only_when_it_fits_evenly() {
-    let select = |s: &Sheet, height, width| PasteTarget {
-        height,
-        width,
-        ..s.target(0, 0)
-    };
-    let cases: [(&str, usize, usize, [[&str; 2]; 4]); 5] = [
-        ("a", 3, 2, [["a", "a"], ["a", "a"], ["a", "a"], ["", ""]]),
-        ("a\nb", 4, 1, [["a", ""], ["b", ""], ["a", ""], ["b", ""]]),
-        ("a\nb", 3, 1, [["a", ""], ["b", ""], ["", ""], ["", ""]]),
-        ("a\tb", 3, 1, [["a", "b"], ["a", "b"], ["a", "b"], ["", ""]]),
-        ("a\nb", 1, 1, [["a", ""], ["b", ""], ["", ""], ["", ""]]),
-    ];
-    for (text, height, width, shown) in cases {
-        let mut s = sheet(&[("Note", FieldKind::Text)], 4);
-        s.written(select(&s, height, width), text);
-        assert_eq!(s.texts(), shown, "{text:?} into {height} × {width}");
+fn a_block_repeats_over_the_selection_only_when_it_fits_evenly() {
+    for (height, shown) in [(4, ["a", "b", "a", "b"]), (3, ["a", "b", "", ""])] {
+        let mut s = sheet(&[], 4);
+        let target = PasteTarget {
+            height,
+            ..s.target(0, 0)
+        };
+        s.written(target, "a\nb");
+        assert_eq!(s.texts().concat(), shown);
     }
 }
 

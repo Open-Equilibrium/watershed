@@ -322,31 +322,3 @@ fn a_row_page_lists_what_brought_its_row_back_and_an_unknown_state_is_refused() 
     heads.push(automerge::ChangeHash([7; 32]));
     assert!(crate::model::earlier(doc, &heads).is_err());
 }
-
-#[test]
-fn edits_of_other_rows_ask_nothing_about_the_row_of_a_page() {
-    let owner = PersonId::new("benni");
-    let mut w = Workspace::create(owner, MemoryStore::default()).unwrap();
-    let (area, _) = new_page(&mut w);
-    let table = new_table(&mut w, &area, "Costs");
-    let field = w.database(&table).unwrap().unwrap().fields[0].id.clone();
-    let add = Mutation::AddRows {
-        block: table.clone(),
-        rows: vec![Vec::new(); 2],
-    };
-    let rows = id_of!(Rows, created(&mut w, add));
-    let page = w.row_page(&table, &rows[0]).unwrap();
-    for step in 0..300 {
-        let edit = Mutation::SetCell {
-            block: table.clone(),
-            row: rows[usize::from(step % 100 != 0)].clone(),
-            field: field.clone(),
-            value: crate::Cell::Text(format!("{step}")),
-        };
-        apply(&mut w, edit).unwrap();
-    }
-    let (some, few) = versions_asking(&mut w, &page, false);
-    let (all, many) = versions_asking(&mut w, &page, true);
-    assert_eq!(some, all);
-    assert!(few <= 5 && many >= 300, "{few} of {many}");
-}

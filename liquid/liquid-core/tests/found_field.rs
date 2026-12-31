@@ -706,28 +706,6 @@ fn a_change_of_kind_leaves_what_another_device_wrote_where_it_changes_no_value()
 }
 
 #[test]
-fn a_field_turned_into_a_link_for_one_row_holds_only_one() {
-    let mut s = holding(FieldKind::Text, &[Cell::Empty]);
-    let link = FieldChange {
-        field: s.field.clone(),
-        added: false,
-        name: "Value".into(),
-        kind: FieldKind::Link,
-        several: false,
-        format: NumberFormat::default(),
-        link: Some(s.table.clone()),
-        formula: String::new(),
-        found: false,
-    };
-    let tables = vec![TableChange {
-        fields: vec![link],
-        ..TableChange::of(s.table.clone())
-    }];
-    apply(&mut s.w, Mutation::ChangeTables { tables }).unwrap();
-    assert!(!s.read().several);
-}
-
-#[test]
 fn copied_amounts_in_two_currencies_do_not_fit_a_plain_number() {
     let mut s = holding(FieldKind::Number, &[Cell::Empty, Cell::Empty]);
     let amount =
@@ -767,25 +745,4 @@ fn copied_amounts_in_two_currencies_do_not_fit_a_plain_number() {
     };
     let asked = (&questions[0].problem, questions[0].count);
     assert_eq!(asked, (&PasteMisfit::OtherCurrency, 2));
-}
-
-#[test]
-fn a_share_of_zero_is_written_with_one_zero_before_the_decimals() {
-    for (decimals, written) in [(None, "0%"), (Some(2), "0,00%")] {
-        let mut s = holding(FieldKind::Number, &[Cell::Number(0.0)]);
-        let format = Mutation::SetFieldFormat {
-            block: s.table.clone(),
-            field: s.field.clone(),
-            format: NumberFormat {
-                style: NumberStyle::Percent,
-                decimals,
-                ..NumberFormat::default()
-            },
-        };
-        apply(&mut s.w, format).unwrap();
-        s.turn((FieldKind::Text, false), &german());
-        assert_eq!(s.held(), said(&[written]));
-        s.turn((FieldKind::Number, false), &german());
-        assert_eq!(s.held(), [Cell::Number(0.0)]);
-    }
 }

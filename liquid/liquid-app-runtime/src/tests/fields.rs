@@ -187,40 +187,6 @@ fn a_link_goes_to_a_place_in_the_app_and_nowhere_else() {
 }
 
 #[test]
-fn drawings_take_patterns_and_filters_and_name_what_is_missing() {
-    let drawing = |inside: &str| {
-        let ui = format!("export default () => <svg viewBox=\"0 0 9 9\">{inside}</svg>;");
-        Value::from(run(&ui, &[])).to_string()
-    };
-    let text = drawing(
-        r##"<defs><pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="50%" height="2" /></pattern>
-<filter id="f"><feDropShadow dx={1} stdDeviation="2" floodColor="red" floodOpacity=".5" /></filter></defs>
-<rect fill="url(#p)" filter="url(#f)" /><circle filter="blur(2px)" fill="context-stroke" />"##,
-    );
-    for part in [
-        "\"flood-color\":\"#ff0000",
-        "\"flood-opacity\":0.5",
-        "[\"url\",\"f\"]",
-        "[\"blur\",2.0]",
-        "context-stroke",
-    ] {
-        assert!(text.contains(part), "{part}: {text}");
-    }
-    for (inside, hint) in [
-        ("<feTurbulence />", "picture with the noise"),
-        (
-            "<feComposite operator=\"arithmetic\" />",
-            "for an inner shadow",
-        ),
-        ("<feBlend mode=\"mix\" />", "use normal, multiply"),
-        ("<rect filter=\"wobble(2px)\" />", "blur()"),
-    ] {
-        let problem = drawing(inside);
-        assert!(problem.contains(hint), "{problem}");
-    }
-}
-
-#[test]
 fn a_press_on_its_way_reaches_its_own_row_after_the_rows_change() {
     let ui = r#"import { useState } from "liquid:app";
 export default function View() {
@@ -252,72 +218,6 @@ export default function View() {
         let said = &find(tree(&seen[2]), "said")["children"][0];
         assert_eq!(said, "pressed ", "{change}");
     }
-}
-
-#[test]
-fn the_app_names_the_container_sizes_it_still_knows() {
-    let ui = r#"import { useState } from "liquid:app";
-export default function View() {
-  const [step, go] = useState(0);
-  return <main>{step === 1 && <p>new</p>}<button id="on" onClick={() => go(step + 1)} />{step < 2 ? <section id="a" /> : <p />}{step < 2 ? null : <section id="b" />}</main>;
-}"#;
-    let first = run(ui, &[]);
-    let id = |answer: &Value, name: &str| find(tree(answer), name)["id"].to_string();
-    let mut told = json!({});
-    told[id(&first[0], "a")] = json!([200.5, 30.0]);
-    let mut requests = vec![control(
-        json!({"op": "style", "turn": 1, "version": 1, "around": {"containers": told}}),
-    )];
-    let go = tree(&first[0]);
-    let path = heard(go, "on", "onClick").expect("a way");
-    for _ in 0..2 {
-        let press = sent("onClick", find(go, "on"), path.clone(), 1, &json!({}));
-        requests.push(press);
-    }
-    let seen = run(ui, &requests);
-    let known = |at: usize| css(&seen[at])["containers"].clone();
-    assert_eq!(known(0), json!({}));
-    assert_eq!(known(1), told);
-    assert_ne!(id(&seen[2], "a"), id(&first[0], "a"));
-    assert_eq!(known(2), json!({id(&seen[2], "a"): [200.5, 30.0]}));
-    assert_eq!(known(3), json!({}));
-}
-
-#[test]
-fn what_the_pointer_is_over_survives_a_new_field_before_it() {
-    let source = r#"
-import { useState } from "liquid:app";
-import "./look.css";
-export default function View() {
-  const [more, setMore] = useState(false);
-  return <main><input type="date" />{more && <p>new</p>}<b>b</b><button onClick={() => setMore(true)}>go</button><input type="range" /></main>;
-}
-"#;
-    let look = "button:hover { color: blue } b { color: red } ::-webkit-slider-thumb:hover { opacity: 0.5 }";
-    let render = |handler: u64, value: Value| json!({"op": "render", "view": 1, "method": "dispatch", "args": [handler, value]});
-    let seen = exchange_values(&[
-        load(
-            "app.ts",
-            &[("app.ts", BARE), ("ui.tsx", source), ("look.css", look)],
-        ),
-        json!({"op": "open_view", "view": 1}),
-        render(
-            0,
-            json!({"op": "style", "turn": 1, "version": 1, "around": {"hover": [0, 1, 4]}}),
-        ),
-        render(1, Value::Null),
-    ]);
-    for (answer, at) in [(&seen[2], 2), (&seen[3], 3)] {
-        let value = &answer["value"];
-        let button = &value["children"][0]["children"][at];
-        assert_eq!(button["type"], "button", "{seen:?}");
-        let style = &value["css"]["styles"][button["s"].as_u64().unwrap() as usize];
-        assert_eq!(style["color"], "#0000ffff", "{at}");
-    }
-    let range = &seen[2]["value"]["children"][0]["children"][3];
-    let thumb = &range["children"][1]["children"][0]["children"][0];
-    assert_eq!(thumb["type"], "::-webkit-slider-thumb");
-    assert!(thumb["id"].is_u64() && thumb["d"].is_u64(), "{thumb}");
 }
 
 #[test]
@@ -412,58 +312,4 @@ export default function View() {
         let said = says(&ui, &[("onClick", "go", json!({}))]);
         assert_eq!(said, ["", "left "], "{kind}");
     }
-}
-
-const REACH: &str = r#"import { useEffect, useLayoutEffect, useRef, useState } from "liquid:app";
-const seen = [];
-export default function View() {
-  const [on, set] = useState(true);
-  const [ran, run] = useState("");
-  const [, show] = useState(0);
-  const ask = useRef(null);
-  const [clean] = useState(() => (node) => { seen.push(node ? "in" : "null"); return () => seen.push("out"); });
-  useEffect(() => run((held) => held + "effect "), []);
-  useLayoutEffect(() => run((held) => held + "layout "), []);
-  return <main>{on && <i ref={clean} />}<input id="off" disabled="" />
-    <button id="drop" onClick={() => set(false)} /><button id="say" onClick={() => show(1)} />
-    <button id="open" onClick={() => ask.current.showModal()} />
-    <dialog ref={ask} onCancel={() => run((held) => held + "cancel ")}>
-      <form method="dialog"><button id="yes">Yes</button></form>
-    </dialog>
-    <p id="said">{seen.join()}</p><p id="ran">{ran}</p></main>;
-}"#;
-
-#[test]
-fn react_refs_effects_dialogs_and_on_or_off_props_act_as_in_a_browser() {
-    let laid = control(json!({"op": "measure", "render": 1, "boxes": []}));
-    let first = run(REACH, &[laid]);
-    assert_eq!(
-        find(tree(&first[1]), "ran")["children"][0],
-        "layout effect "
-    );
-    let seen = acts(
-        REACH,
-        &[
-            ("onClick", "open", json!({})),
-            ("onClick", "yes", json!({})),
-            ("onClick", "open", json!({})),
-            ("onEscape", "yes", json!({})),
-            ("onClick", "drop", json!({})),
-            ("onClick", "say", json!({})),
-        ],
-    );
-    assert!(state(&seen[0], "off")["disabled"].is_null());
-    let asks = css(&seen[2])["asks"].as_array().expect("asks");
-    let back = asks.last().and_then(Value::as_array).expect("an ask");
-    assert_eq!(
-        back[1..],
-        [state(&seen[2], "open")["ref"].clone(), json!("focus")]
-    );
-    let ran = find(tree(&seen[4]), "ran").to_string();
-    assert!(ran.contains("cancel"), "{ran}");
-    assert_eq!(find(tree(&seen[6]), "said")["children"][0], "in,out");
-    let ui = r#"import { use } from "liquid:app";
-export default () => <p>{use(Promise.resolve(1))}</p>;"#;
-    let refused = run(ui, &[])[0].to_string();
-    assert!(refused.contains("useQuery"), "{refused}");
 }

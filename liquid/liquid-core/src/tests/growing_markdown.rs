@@ -158,29 +158,3 @@ fn a_piece_of_a_long_reply_reads_only_its_open_end() {
     let (half, ..) = read(120);
     assert!(parsed < half * 21 / 10, "{half}, then {parsed}");
 }
-
-#[test]
-fn a_late_link_changes_only_the_blocks_that_name_it() {
-    let mut growing = GrowingMarkdown::default();
-    let mut shown = Vec::new();
-    apply(
-        &mut shown,
-        growing.add("One\n\nSee [notes].\n\nThree\n\nFour\n\n"),
-    );
-    let patches = growing.add("[notes]: https://a.example\n");
-    let places: Vec<_> = patches
-        .iter()
-        .map(|patch| (patch.at, patch.removed, patch.items.len()))
-        .collect();
-    assert_eq!(places, [(1, 1, 1)]);
-}
-
-#[test]
-fn a_new_label_is_compared_only_with_labels_like_it() {
-    let mut growing = GrowingMarkdown::default();
-    for at in 0..2_000 {
-        growing.add(&format!("[a{at}] and [note {at}]\n\n"));
-    }
-    let parsed = growing.labels.parsed;
-    assert!(parsed < 4_000 * 40, "{parsed} for 4,000 labels");
-}

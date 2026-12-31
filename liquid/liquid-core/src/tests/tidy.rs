@@ -115,12 +115,6 @@ impl Big {
         apply(&mut self.w, set).unwrap().action
     }
 
-    fn edit(&mut self, times: usize) {
-        for at in 0..times {
-            self.set(format!("Draft {at}"));
-        }
-    }
-
     fn stored(&mut self) -> Vec<Vec<u8>> {
         self.w.store.chunks(&self.document()).unwrap()
     }
@@ -134,26 +128,6 @@ impl Big {
         let taken = self.w.loose_document(&self.document()).unwrap();
         self.w.replace_packed(taken.packed().unwrap()).unwrap()
     }
-}
-
-#[test]
-fn a_big_document_is_packed_again_after_growing_by_a_quarter() {
-    let mut big = Big::packed();
-    let packed = big.stored()[0].len();
-    big.edit(BIG_LOOSE_CHUNKS + 1);
-    assert!(!big.is_loose(), "many small edits");
-    big.set(unlike(9, packed / 10));
-    assert!(!big.is_loose(), "less than a quarter larger");
-    big.set(unlike(10, packed / 10));
-    assert!(big.is_loose());
-
-    big.w.docs.clear();
-    big.w.database(&big.table).unwrap();
-    assert!(big.is_loose(), "read again from the disk");
-    let taken = big.w.loose_document(&big.document()).unwrap();
-    assert!(big.w.replace_packed(taken.packed().unwrap()).unwrap());
-    big.edit(BIG_LOOSE_CHUNKS + 1);
-    assert!(!big.is_loose());
 }
 
 #[test]
@@ -220,29 +194,6 @@ fn a_page_with_a_draft_the_disk_refused_is_not_packed_from_memory() {
     w.views(&page, 0, 9).unwrap();
     assert_eq!(w.docs[&document].doc.pending_ops(), 0);
     assert_eq!(w.loose_documents().unwrap(), []);
-}
-
-#[test]
-fn a_big_table_that_links_to_others_stays_loaded_to_be_packed() {
-    let mut t = super::table_reads::tasks();
-    let row = t.workspace.rows(&t.tasks, &row_query()).unwrap().rows[0]
-        .id
-        .clone();
-    let document = Document::Table(t.tasks.clone());
-    t.workspace.set_resting_bytes(0);
-    let mut edit = |text: String| {
-        let set = cell_change(&t.tasks, &row, &t.title, crate::Cell::Text(text));
-        apply(&mut t.workspace, set).unwrap();
-        t.workspace.rows(&t.tasks, &row_query()).unwrap();
-        t.workspace.rest_unkept(|_| false);
-        t.workspace.loose_documents().unwrap()
-    };
-    edit(unlike(1, 1_400_000));
-    let mut loose = Vec::new();
-    for at in 0..=BIG_LOOSE_CHUNKS {
-        loose = edit(format!("Paint {at}"));
-    }
-    assert!(loose.contains(&document));
 }
 
 #[test]

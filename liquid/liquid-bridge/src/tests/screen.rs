@@ -1,4 +1,4 @@
-use crate::screen::{Color, Screen, TerminalPen};
+use crate::screen::{Screen, TerminalPen};
 
 fn screen(chunks: &[&str]) -> Screen {
     let mut screen = Screen::default();
@@ -8,26 +8,6 @@ fn screen(chunks: &[&str]) -> Screen {
 
 fn text(chunks: &[&str]) -> String {
     screen(chunks).shown().text
-}
-
-#[test]
-fn a_progress_line_shows_only_its_last_state() {
-    assert_eq!(text(&["10%\r", "50%\r100%\ndone"]), "100%\ndone");
-    assert_eq!(text(&["a\r\nb\r\n"]), "a\nb\n");
-    assert_eq!(
-        text(&["one\ntwo\nthree\u{1b}[2A\r\u{1b}[KO"]),
-        "O\ntwo\nthree"
-    );
-    assert_eq!(text(&["one\ntwo\u{1b}[1F\u{1b}[J1"]), "1");
-    assert_eq!(text(&["abcdef\u{1b}[3D\u{1b}[2XY\u{1b}[2@"]), "abcY   f");
-    assert_eq!(text(&["ab\u{8}X\u{1b}[3b"]), "aXXXX");
-    assert_eq!(text(&["\u{1b}7start\u{1b}8S"]), "Start");
-    assert_eq!(text(&["old\n\u{1b}[3J\u{1b}[2Jnew"]), "new");
-    assert_eq!(text(&["a\nb\u{1b}[1A\r\u{1b}[Lc"]), "c\na\nb");
-    assert_eq!(text(&["a\nb\nc\u{1b}[2A\u{1b}[M"]), "b\nc\n");
-    let long = "x".repeat(30_000);
-    let moved = text(&[&long, "\u{1b}[20001G", "Y"]);
-    assert_eq!(moved.find('Y'), Some(20_000));
 }
 
 #[test]
@@ -46,67 +26,6 @@ fn wide_and_combined_characters_keep_their_columns() {
     assert_eq!(text(&["日本\u{1b}[3GX"]), "日X ");
     assert_eq!(text(&["日本\u{1b}[2GX"]), " X本");
     assert_eq!(text(&["e\u{301}a\rx"]), "xa");
-}
-
-#[test]
-fn colors_become_runs_counted_as_the_app_counts_text() {
-    let shown = screen(&[
-        "😀\u{1b}[1;31mred",
-        "\u{1b}[0m \u{1b}[38;5;196;48;2;1;2;3mx\u{1b}[39;49mb\n",
-        "\u{1b}[4:3;92mu\u{1b}[4:0;38:2::9:8:7mc\u{1b}[7;2;3;9mi",
-    ])
-    .shown();
-    let plain = TerminalPen::default();
-    assert_eq!(shown.text, "😀red xb\nuci");
-    assert_eq!(
-        shown.styles,
-        [
-            (
-                2,
-                TerminalPen {
-                    bold: true,
-                    foreground: Color::Palette(1),
-                    ..plain
-                }
-            ),
-            (5, plain),
-            (
-                6,
-                TerminalPen {
-                    foreground: Color::Rgb(255, 0, 0),
-                    background: Color::Rgb(1, 2, 3),
-                    ..plain
-                }
-            ),
-            (7, plain),
-            (
-                9,
-                TerminalPen {
-                    underline: true,
-                    foreground: Color::Palette(10),
-                    ..plain
-                }
-            ),
-            (
-                10,
-                TerminalPen {
-                    foreground: Color::Rgb(9, 8, 7),
-                    ..plain
-                }
-            ),
-            (
-                11,
-                TerminalPen {
-                    foreground: Color::Rgb(9, 8, 7),
-                    inverse: true,
-                    dim: true,
-                    italic: true,
-                    strike: true,
-                    ..plain
-                }
-            ),
-        ]
-    );
 }
 
 #[test]

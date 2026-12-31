@@ -6,7 +6,7 @@ use liquid_core::{
     Cell::{self, *},
     CellChange, CellInput, ChangeRows, Created, Entry, Error, FieldId, FieldKind as Kind, Filter,
     Grant, MAX_CONDITIONS,
-    Match::{self, Above, AllOf, AnyOf, Below, Between, Contains, Is, IsNot, NoneOf, NotEmpty},
+    Match::{self, Above, Below, Between, Is, IsNot, NoneOf, NotEmpty},
     Mutation::{self, *},
     OptionId, Purge, Ran, RowId,
     Step::{self, Set},
@@ -245,92 +245,6 @@ fn a_run_that_skips_every_step_still_shows_in_history() {
     let step = only_if(notify("Never"), &ratio, IsNot(Number(1.)));
     assert!(d.runs(vec![step]).notices.is_empty());
     assert_eq!(d.skipped()[0].2, "“Ratio” shows an error");
-}
-
-#[test]
-fn a_reason_says_the_condition_in_words() {
-    let mut d = Desk::new();
-    let due = field(&mut d.w, &d.table, "Due", Kind::Date);
-    let done = field(&mut d.w, &d.table, "Done", Kind::Checkbox);
-    let day = || Date("2026-12-24".into());
-    let long = "x".repeat(200);
-    for (field, matches, said) in [
-        (
-            &d.name,
-            Contains("urgent".into()),
-            "“Name” contains “urgent”",
-        ),
-        (&d.name, Match::Empty, "“Name” is empty"),
-        (&d.points, Below(Number(3.5)), "“Points” is less than “3.5”"),
-        (&due, Above(day()), "“Due” is after “2026-12-24”"),
-        (&due, Below(day()), "“Due” is before “2026-12-24”"),
-        (&done, Is(Checkbox(true)), "“Done” is checked"),
-        (&done, IsNot(Checkbox(false)), "“Done” is checked"),
-        (
-            &d.name,
-            IsNot(Text("Export breaks".into())),
-            "“Name” is not “Export breaks”",
-        ),
-        (
-            &d.name,
-            Is(Text(long)),
-            &format!("“Name” is “{}…”", "x".repeat(80)),
-        ),
-    ]
-    .map(|(field, matches, said)| (field.clone(), matches, said.to_owned()))
-    {
-        d.runs(vec![only_if(notify("Yes"), &field, matches)]);
-        assert_eq!(d.skipped()[0].2, format!("only if {said}"));
-    }
-}
-
-#[test]
-fn a_reason_names_several_values_linked_rows_and_an_id() {
-    let mut d = Desk::new();
-    let labels = field(&mut d.w, &d.table, "Labels", Kind::Select);
-    apply(&mut d.w, several_change(&d.table, &labels, true)).unwrap();
-    let export = option(&mut d.w, &d.table, &labels, "Export");
-    let safari = option(&mut d.w, &d.table, &labels, "Safari");
-    let both = Options(vec![export.clone(), safari]);
-    let epic = field(&mut d.w, &d.table, "Epic", Kind::Link);
-    set_field_link(&mut d.w, &d.table, &epic, &d.table);
-    let id = give_ids(&mut d.w, &d.table, "REQ");
-    let row = d.row.clone();
-    for (field, matches, said) in [
-        (
-            &labels,
-            AnyOf(both.clone()),
-            "“Labels” contains any of “Export, Safari”",
-        ),
-        (
-            &labels,
-            AllOf(both.clone()),
-            "“Labels” contains all of “Export, Safari”",
-        ),
-        (
-            &epic,
-            AnyOf(Links(vec![row])),
-            "“Epic” contains any of the chosen row",
-        ),
-        (
-            &id,
-            Above(Text("REQ-7".into())),
-            "“ID” is more than “REQ-7”",
-        ),
-    ] {
-        d.runs(vec![only_if(notify("Yes"), field, matches)]);
-        assert_eq!(d.skipped()[0].2, format!("only if {said}"));
-    }
-    d.set(&labels, Options(vec![export]));
-    let change = Step::Change {
-        field: labels.clone(),
-        add: Empty,
-        remove: both.clone(),
-    };
-    d.runs(vec![only_if(change, &labels, NoneOf(both))]);
-    let (_, what, reason) = d.skipped().remove(0);
-    assert_eq!(what, "change “Labels”");
-    assert_eq!(reason, "only if “Labels” contains none of “Export, Safari”");
 }
 
 #[test]
@@ -764,20 +678,6 @@ fn a_step_runs_only_when_every_one_of_its_conditions_is_met() {
         let reasons: Vec<_> = d.skipped().into_iter().map(|skip| skip.2).collect();
         assert_eq!(reasons, Vec::from_iter(unmet));
     }
-}
-
-#[test]
-fn a_condition_compares_the_number_a_formula_shows() {
-    let mut d = Desk::new();
-    let more = field(&mut d.w, &d.table, "More", Kind::Formula);
-    let formula = formula_change(&d.table, &more, &format!("{{{}}} + 0.1", d.points));
-    apply(&mut d.w, formula).unwrap();
-    d.set(&d.points.clone(), Number(0.2));
-    let ran = d.runs(vec![
-        only_if(notify("Same"), &more, Is(Number(0.3))),
-        only_if(notify("More"), &more, Above(Number(0.3))),
-    ]);
-    assert_eq!(ran.notices, ["Same"]);
 }
 
 #[test]

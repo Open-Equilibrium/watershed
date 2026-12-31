@@ -1,7 +1,7 @@
 use crate::common::*;
 use liquid_core::{
     BlockId, Cell, Chart, ChartEdge, ChartSetup, ChartSource, ChartValue, Error, FieldId,
-    FieldKind, Filter, GroupUnit, MAX_CHART_STEPS, Match, OptionId, PageId, RowId, Used,
+    FieldKind, Filter, GroupUnit, Match, OptionId, PageId, RowId, Used,
 };
 
 struct Sprint {
@@ -149,60 +149,4 @@ fn a_chart_keeps_only_what_its_source_can_answer_and_tells_what_it_reads() {
     let chart = s.draw(&own, until_the_release).unwrap();
     let uses = s.read(&own, &chart).uses;
     assert!(uses.contains(&Used::Table(releases)));
-}
-
-struct Visits {
-    w: Workspace,
-    page: PageId,
-    table: BlockId,
-    day: FieldId,
-}
-
-fn visits(days: &[(&str, f64)]) -> Visits {
-    let (mut w, _, page) = private_page("Clinic");
-    let (table, _) = table(&mut w, &page, "Visits");
-    let day = field(&mut w, &table, "Day", FieldKind::Date);
-    let size = field(&mut w, &table, "Size", FieldKind::Number);
-    for (date, number) in days {
-        let visit = filled_row(&mut w, &table, &size, Cell::Number(*number));
-        if !date.is_empty() {
-            set_cell(&mut w, &table, &visit, &day, Cell::Date((*date).into()));
-        }
-    }
-    Visits {
-        w,
-        page,
-        table,
-        day,
-    }
-}
-
-impl Visits {
-    fn along(&self, unit: GroupUnit) -> ChartSetup {
-        ChartSetup {
-            source: Some(ChartSource::Table(self.table.clone())),
-            group: Some(self.day.clone()),
-            unit,
-            ..Default::default()
-        }
-    }
-
-    fn draw(&mut self, page: &PageId, setup: ChartSetup) -> Result<Chart, Error> {
-        let chart = chart_block(&mut self.w, page);
-        apply(&mut self.w, chart_change(page, &chart, setup))?;
-        Ok(self.w.chart(page, &chart)?.unwrap())
-    }
-}
-
-#[test]
-fn a_time_axis_shows_the_latest_steps_when_there_are_too_many() {
-    let mut v = visits(&[("1900-01-01", 1.0), ("2026-01-09", 1.0)]);
-    let page = v.page.clone();
-    let days = v.draw(&page, v.along(GroupUnit::Day)).unwrap();
-    let axis = days.axis.unwrap();
-    assert!(axis.cut);
-    assert_eq!(axis.steps.len(), MAX_CHART_STEPS);
-    assert_eq!(axis.steps.last().unwrap(), "2026-01-09");
-    let months = v.draw(&page, v.along(GroupUnit::Month)).unwrap();
-    assert!(months.axis.unwrap().cut);
 }

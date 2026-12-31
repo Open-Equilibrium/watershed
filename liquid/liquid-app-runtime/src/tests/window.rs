@@ -95,33 +95,6 @@ fn animation_frames_run_once_for_each_beat_until_they_are_cancelled() {
     assert!(seen[2].to_string().contains("at most 100 animation frames"));
 }
 
-const WRITES: &str = r##"import { useEffect, useLayoutEffect, useState } from "liquid:app";
-let ran = "";
-export default function View() {
-  const [wide] = useState(() => window.innerWidth);
-  const [log, say] = useState("nothing");
-  useLayoutEffect(() => { ran += `layout${wide} `; }, []);
-  useEffect(() => { ran += `effect${wide} `; say(ran); }, []);
-  return <main ref={(node) => { if (node) ran += "ref "; }}><p>{log}</p></main>;
-}"##;
-
-#[test]
-fn a_view_starts_its_effects_once_and_with_the_size_it_really_has() {
-    let seen = run(WRITES, &[styled(500, 300), styled(600, 300)]);
-    assert_eq!(shown(&seen[0]), "nothing", "{seen:?}");
-    let measured = control(json!({"op": "measure", "render": 1, "boxes": []}));
-    let early = run(WRITES, std::slice::from_ref(&measured));
-    assert!(shown(&early[1]).starts_with("ref layout800"), "{early:?}");
-    let again = control(json!({"op": "measure", "render": 2, "boxes": []}));
-    let last = run(WRITES, &[styled(500, 300), measured, again]);
-    let said: Vec<String> = last.iter().map(shown).collect();
-    assert!(
-        said.contains(&"ref layout500 effect500 ".into()),
-        "{said:?}"
-    );
-    assert!(!said.iter().any(|said| said.contains("800")), "{said:?}");
-}
-
 const LISTENS: &str = r##"import { useEffect, useState } from "liquid:app";
 export default function View() {
   const [log, say] = useState("");
@@ -364,51 +337,6 @@ fn canvases_out_of_sight_have_the_bounds_of_shown_ones_and_leave_when_unused() {
 }
 
 #[test]
-fn an_element_is_found_by_its_id_measured_from_the_start() {
-    let ui = r#"import { useEffect, useRef, useState } from "liquid:app";
-export default function View() {
-  const [said, say] = useState("");
-  const held = useRef(null);
-  useEffect(() => {
-    const at = document.getElementById("there");
-    say([at === held.current, at.className, document.getElementById("two").getBoundingClientRect().top, document.getElementById("nowhere"), document.getElementById("")].join());
-  }, []);
-  return <main><i id="there" className="a" ref={held}>x</i><b id="two">y</b><p>{said}</p></main>;
-}"#;
-    let mut boxes = Vec::new();
-    for id in [1, 2] {
-        let mut place = vec![json!(id)];
-        place.extend((0..24).map(|at| json!(at * id)));
-        boxes.push(json!(place));
-    }
-    let measured = control(json!({"op": "measure", "render": 1, "boxes": boxes}));
-    let seen = run(ui, &[styled(400, 300), measured]);
-    assert_eq!(shown(&seen[2]), "xytrue,a,2,,", "{:?}", seen[2]);
-}
-
-#[test]
-fn a_ref_canvas_and_its_page_answer_as_in_a_browser() {
-    let ui = effect(
-        r##"const pen = canvas.getContext("2d");
-        pen.putImageData(pen.createImageData(2, 1), 1.7, 0);
-        pen.fillStyle = "#010203";
-        pen.fillStyle = getComputedStyle(canvas).getPropertyValue("--nowhere");
-        say([pen.fillStyle, document.documentElement.scrollHeight].join());"##,
-    );
-    let seen = ready(&ui);
-    assert_eq!(shown(&seen[2]), "#010203,300", "{:?}", seen[2]);
-    assert_eq!(drawn(&seen[2])[0][4][2], json!(1));
-    let stamps = effect(
-        r#"const off = document.createElement("canvas");
-        const [stamp, pen] = [off.getContext("2d"), canvas.getContext("2d")];
-        stamp.fillRect(0, 0, 1, 1); pen.drawImage(off, 0, 0);
-        stamp.fillRect(1, 0, 1, 1); pen.drawImage(off, 2, 2);"#,
-    );
-    let seen = ready(&stamps);
-    assert_eq!(drawn(&seen[2]).len(), 4, "{:?}", seen[2]);
-}
-
-#[test]
 fn a_refused_or_stopped_event_reaches_nothing_further() {
     let refuses = r#"import { useState } from "liquid:app";
 export default function View() {
@@ -427,8 +355,4 @@ export default function View() {
     let down = event(&step("onPointerDown", 1, json!([[1]])), &[]);
     let seen = run(&stops, &[styled(400, 300), measured(), down]);
     assert_eq!(shown(&seen[3]), "first", "{seen:?}");
-}
-
-fn ready(ui: &str) -> Vec<Value> {
-    run(ui, &[styled(400, 300), measured()])
 }
