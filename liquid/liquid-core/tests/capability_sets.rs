@@ -754,3 +754,29 @@ fn added_sets_count_only_what_is_still_there_and_of_their_own_kind() {
     assert_eq!(made.created, [(name, linear.to_string())].into());
     assert_eq!(tree(&mut w).default_set, Some(hiring));
 }
+
+#[test]
+fn a_deleted_set_returns_without_replacing_a_later_default() {
+    let mut w = capabilities();
+    let first = set(&mut w, "First");
+    let next = set(&mut w, "Next");
+    done(
+        &mut w,
+        Mutation::SetDefaultSet {
+            set: Some(first.clone()),
+        },
+    );
+    let deleted = apply(&mut w, Mutation::DeleteSet { set: first })
+        .unwrap()
+        .action;
+    done(
+        &mut w,
+        Mutation::SetDefaultSet {
+            set: Some(next.clone()),
+        },
+    );
+    let restored = w.revert(&owner(), &[deleted]).unwrap();
+    assert_ne!(restored.left, liquid_core::Left::default());
+    let now = tree(&mut w);
+    assert_eq!((now.sets.len(), now.default_set), (2, Some(next)));
+}

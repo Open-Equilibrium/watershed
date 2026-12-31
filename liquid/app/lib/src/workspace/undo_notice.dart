@@ -5,6 +5,7 @@ const _mostNamed = 20;
 
 String? undoNotice(BridgeLeft left, {List<BridgeWent>? went}) {
   final BridgeLeft(
+    :notices,
     :cells,
     :texts,
     :blocks,
@@ -17,6 +18,7 @@ String? undoNotice(BridgeLeft left, {List<BridgeWent>? went}) {
   final gone = went ?? const [];
   final told = [
     if (went != null) 'Reverted.',
+    ...notices,
     if (cells == 1)
       '1 value was changed since and stays.'
     else if (cells > 1)

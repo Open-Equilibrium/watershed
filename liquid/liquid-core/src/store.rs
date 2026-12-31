@@ -67,6 +67,7 @@ stored_words::stored_words! {
         Assigned = "assigned",
         Armed = "armed",
         Clock = "clock",
+        Allowed = "allowed",
         Replica = "replica",
         Chosen = "chosen",
         Link = "link",
@@ -96,6 +97,11 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Allowed => Room {
+                kinds: &[Self::Allowed],
+                most: usize::MAX,
+                of: "schedules switched on before",
             },
             Self::Replica => Room {
                 kinds: &[Self::Replica],
