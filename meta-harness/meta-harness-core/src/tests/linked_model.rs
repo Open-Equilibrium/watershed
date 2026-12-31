@@ -354,7 +354,7 @@ impl Model {
         first.max(1)
     }
 
-    fn change(&mut self) {
+    async fn change(&mut self) {
         let items = self.there.items.len();
         match self.chance.below(24) {
             0..=2 => {
@@ -394,6 +394,7 @@ impl Model {
             _ => self
                 .thread
                 .linked_thread_earlier("studio", "there")
+                .await
                 .unwrap(),
         }
         self.viewers[0].asleep = false;
@@ -403,7 +404,7 @@ impl Model {
         if self.chance.below(8) == 0 {
             self.past = self.there.clone();
         }
-        self.change();
+        self.change().await;
         let waiting = self.there.unsent.len();
         if self.chance.below(2) > 0 && waiting > 0 {
             let count = 1 + self.chance.below(waiting);

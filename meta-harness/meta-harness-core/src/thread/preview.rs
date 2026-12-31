@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use super::{BrowserDownload, Thread};
-use crate::git::{filled, text};
+use crate::t3::answer::{each, filled, text};
 use crate::t3::{Socket, Watch};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -138,12 +138,7 @@ fn browser_tab(snapshot: &Value) -> Option<ServerBrowserTab> {
 }
 
 fn browser_tabs(list: &Value) -> Vec<ServerBrowserTab> {
-    list["sessions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(browser_tab)
-        .collect()
+    each(&list["sessions"]).filter_map(browser_tab).collect()
 }
 
 impl Thread {
@@ -177,11 +172,15 @@ impl Thread {
     }
 
     async fn browser_list(&self) -> Result<Vec<ServerBrowserTab>, String> {
-        let list = self
-            .client
-            .call("preview.list", json!({"threadId": self.id}))
-            .await?;
-        Ok(browser_tabs(&list))
+        Ok(browser_tabs(
+            &self.on_thread("preview.list", json!({})).await?,
+        ))
+    }
+
+    pub async fn browser_adjust(&self, tab: &str, adjust: &BrowserAdjust) -> Result<(), String> {
+        let mut payload = json!(adjust);
+        payload["tabId"] = json!(tab);
+        self.on_thread("preview.adjust", payload).await.map(drop)
     }
 
     pub async fn browser_open(
@@ -191,7 +190,6 @@ impl Thread {
         look: &BrowserLook,
     ) -> Result<ServerBrowserTab, String> {
         let mut input = json!(look);
-        input["threadId"] = json!(self.id);
         input["runtime"] = json!("server");
         if let Some(url) = url {
             input["url"] = json!(url);
@@ -199,7 +197,7 @@ impl Thread {
         if let Some(viewport) = viewport {
             input["viewport"] = json!(viewport);
         }
-        let snapshot = self.client.call("preview.open", input).await?;
+        let snapshot = self.on_thread("preview.open", input).await?;
         browser_tab(&snapshot).ok_or_else(|| "T3 opened no server browser tab.".to_owned())
     }
 

@@ -227,12 +227,4 @@ impl Thread {
         self.begin(json!({"type": "prepared-run.retry", "runId": run}))
             .await
     }
-
-    pub async fn cancel_setup(&self) -> Result<bool, String> {
-        let reply = self
-            .client
-            .call("worktreeSetup.cancel", json!({"threadId": self.id}))
-            .await?;
-        Ok(reply["cancelled"] == true)
-    }
 }

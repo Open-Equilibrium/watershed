@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 
+use crate::t3::answer::answers;
+
 const CUT: &str = "\n\n[truncated]";
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,14 +13,16 @@ pub enum FileChange {
     Modified,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct DiffFile {
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previous_path: Option<String>,
-    pub change: FileChange,
-    pub added: u32,
-    pub removed: u32,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct DiffFile of "review.getDiffPreview.sources.[].files.[]" {
+        pub path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub previous_path: Option<String> = "previousPath",
+        pub change: FileChange = "changeType" => FileChange::of,
+        pub added: u32 = "additions",
+        pub removed: u32 = "deletions",
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

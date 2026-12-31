@@ -1,29 +1,30 @@
-use crate::git::filled;
-use crate::host::each;
 use std::collections::HashSet;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Host;
+use crate::t3::answer::{Answer, answers, each, filled, optional};
+use crate::t3::projects::{project_at_path, projects_of};
 use crate::thread::repositories::resolved;
 
 const MAX_SCRIPT_ID_LENGTH: usize = 24;
 const ICONS: [&str; 6] = ["play", "test", "lint", "configure", "build", "debug"];
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-pub struct ProjectScriptConfig {
-    pub id: String,
-    pub name: String,
-    pub command: String,
-    pub icon: String,
-    pub run_on_worktree_create: bool,
-    pub wait_for_setup: bool,
-    pub run_on_settle: bool,
-    pub stop_on_settle: bool,
-    pub preview_url: Option<String>,
-    pub auto_open_preview: bool,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    pub struct ProjectScriptConfig of "orchestration.subscribeShell.snapshot.projects.[].scripts.[]" {
+        pub id: String,
+        pub name: String,
+        pub command: String,
+        pub icon: String = "icon" => icon_of,
+        pub run_on_worktree_create: bool = "runOnWorktreeCreate",
+        pub wait_for_setup: bool => waits_for_setup,
+        pub run_on_settle: bool = "runOnSettle",
+        pub stop_on_settle: bool = "stopOnSettle",
+        pub preview_url: Option<String> = "previewUrl" => filled,
+        pub auto_open_preview: bool = "autoOpenPreview",
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,24 +54,18 @@ pub struct ProjectSettingsPatch {
     pub auto_pull: Option<bool>,
 }
 
+pub(crate) fn icon_of(icon: &Value) -> String {
+    optional(icon).unwrap_or_else(|| "play".to_owned())
+}
+
+fn waits_for_setup(script: &Value) -> bool {
+    script["runOnWorktreeCreate"] == true && script["async"] == false
+}
+
 impl ProjectScriptConfig {
     fn from_t3(value: &Value) -> Option<Self> {
-        let run_on_worktree_create = value["runOnWorktreeCreate"].as_bool().unwrap_or(false);
-        Some(Self {
-            id: value["id"].as_str().unwrap_or_default().to_owned(),
-            name: value["name"].as_str().filter(|s| !s.is_empty())?.to_owned(),
-            command: value["command"]
-                .as_str()
-                .filter(|s| !s.is_empty())?
-                .to_owned(),
-            icon: value["icon"].as_str().unwrap_or("play").to_owned(),
-            run_on_worktree_create,
-            wait_for_setup: run_on_worktree_create && value["async"] == false,
-            run_on_settle: value["runOnSettle"].as_bool().unwrap_or(false),
-            stop_on_settle: value["stopOnSettle"].as_bool().unwrap_or(false),
-            preview_url: filled(&value["previewUrl"]),
-            auto_open_preview: value["autoOpenPreview"].as_bool().unwrap_or(false),
-        })
+        let script = Self::of(value);
+        (!script.name.is_empty() && !script.command.is_empty()).then_some(script)
     }
 
     fn to_t3(&self) -> Value {
@@ -200,53 +195,34 @@ fn next_script_id(name: &str, taken: &HashSet<String>) -> String {
         .collect()
 }
 
-pub(crate) fn is_at(project: &Value, root: &str) -> bool {
-    let found = project["workspaceRoot"].as_str();
-    found.is_some_and(|found| Path::new(found) == Path::new(root))
+fn missing(root: &str) -> String {
+    format!("T3 has no project at {root}.")
+}
+
+fn id_of(project: &Value) -> Result<String, String> {
+    optional(&project["id"]).ok_or_else(|| "T3 names no id for the project".to_owned())
 }
 
 impl Host {
-    async fn project_at(&self, root: &str) -> Result<(String, Value, Value), String> {
-        self.project_found(root)
-            .await?
-            .ok_or_else(|| format!("T3 has no project at {root}."))
-    }
-
-    pub(super) async fn project_found(
-        &self,
-        root: &str,
-    ) -> Result<Option<(String, Value, Value)>, String> {
+    pub(super) async fn project_id_at(&self, root: &str) -> Result<Option<String>, String> {
         let shell = super::shell_snapshot(&self.client).await?;
-        let projects = shell["snapshot"]["projects"].clone();
-        let Some(project) =
-            each(&projects).find(|project| is_at(project, root) && project["deletedAt"].is_null())
-        else {
-            return Ok(None);
-        };
-        let id = project["id"]
-            .as_str()
-            .ok_or("T3 names no id for the project")?
-            .to_owned();
-        Ok(Some((id, project["scripts"].clone(), projects)))
+        project_at_path(&shell, root).map(id_of).transpose()
     }
 
     pub async fn project_settings(&self, root: &str) -> Result<ProjectSettings, String> {
-        let (id, own, _) = self.project_at(root).await?;
+        let shell = super::shell_snapshot(&self.client).await?;
+        let project = project_at_path(&shell, root).ok_or_else(|| missing(root))?;
+        let (id, own) = (id_of(project)?, &project["scripts"]);
         let config = self.config().await?;
         let settings = &config["settings"];
-        let scripts = each(&resolved(settings, &id, &own))
+        let scripts = each(&resolved(settings, &id, own))
             .filter_map(ProjectScriptConfig::from_t3)
             .collect();
         let auto_pull = settings["projectSettingsOverrides"][&id]["defaultAutoPull"]
             .as_bool()
             .unwrap_or_else(|| settings["defaultAutoPull"].as_bool().unwrap_or(false));
-        let file = self
-            .client
-            .call(
-                "projects.readFile",
-                json!({"cwd": root, "relativePath": "t3.json", "allowMissing": true}),
-            )
-            .await?;
+        let wanted = json!({"cwd": root, "relativePath": "t3.json", "allowMissing": true});
+        let file = self.ask("projects.readFile", wanted).await?;
         Ok(ProjectSettings {
             scripts,
             auto_pull,
@@ -259,7 +235,8 @@ impl Host {
         root: &str,
         patch: &ProjectSettingsPatch,
     ) -> Result<(), String> {
-        let (id, _, projects) = self.project_at(root).await?;
+        let shell = super::shell_snapshot(&self.client).await?;
+        let id = id_of(project_at_path(&shell, root).ok_or_else(|| missing(root))?)?;
         let config = self.config().await?;
         let settings = &config["settings"];
         let mut entry = settings["projectSettingsOverrides"][&id]
@@ -277,7 +254,7 @@ impl Host {
                         .filter_map(|entry| entry["defaultProjectScripts"].as_array())
                         .flatten(),
                 )
-                .chain(each(&projects).flat_map(|p| each(&p["scripts"])));
+                .chain(projects_of(&shell).flat_map(|p| each(&p["scripts"])));
             taken.extend(listed.filter_map(|s| s["id"].as_str().map(str::to_owned)));
             let saved = with_ids(scripts, taken)
                 .iter()

@@ -3,25 +3,28 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::Thread;
-use crate::git::{FileEntry, text};
+use crate::git::FileEntry;
+use crate::t3::answer::{Answer, answers};
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct FileListing {
-    pub entries: Vec<FileEntry>,
-    pub truncated: bool,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct FileListing of "projects.listEntries" {
+        pub entries: Vec<FileEntry>,
+        pub truncated: bool,
+    }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-#[serde(default)]
-pub struct FileContents {
-    #[serde(alias = "relativePath")]
-    pub path: String,
-    #[serde(alias = "contents")]
-    pub text: String,
-    pub truncated: bool,
-    #[serde(alias = "readOnly")]
-    pub read_only: bool,
-    pub exists: Option<bool>,
+answers! {
+    strict
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    #[serde(default)]
+    pub struct FileContents {
+        pub path: String = "relativePath",
+        pub text: String = "contents",
+        pub truncated: bool,
+        pub read_only: bool = "readOnly",
+        pub exists: Option<bool>,
+    }
 }
 
 impl FileContents {
@@ -76,53 +79,40 @@ pub struct ContentQuery {
     pub regex: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MatchSpan {
-    pub start: u64,
-    pub end: u64,
-}
+answers! {
+    strict
+    #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct MatchSpan {
+        pub start: u64,
+        pub end: u64,
+    }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-#[serde(default)]
-pub struct ContentMatch {
-    pub path: String,
-    #[serde(alias = "lineNumber")]
-    pub line: u64,
-    #[serde(alias = "lineContent")]
-    pub text: String,
-    #[serde(alias = "matchRanges")]
-    pub spans: Vec<MatchSpan>,
-}
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    #[serde(default)]
+    pub struct ContentMatch {
+        pub path: String,
+        pub line: u64 = "lineNumber",
+        pub text: String = "lineContent",
+        pub spans: Vec<MatchSpan> = "matchRanges",
+    }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-#[serde(default)]
-pub struct ContentSearch {
-    pub matches: Vec<ContentMatch>,
-    pub truncated: bool,
-    #[serde(alias = "regexFallbackError")]
-    pub regex_error: Option<String>,
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    #[serde(default)]
+    pub struct ContentSearch of "projects.searchContents" {
+        pub matches: Vec<ContentMatch>,
+        pub truncated: bool,
+        pub regex_error: Option<String> = "regexFallbackError",
+    }
 }
 
 impl Thread {
     pub(crate) async fn list_files(&self, directory: Option<&str>) -> Result<FileListing, String> {
-        let mut payload = json!({"cwd": self.folder()});
+        let mut payload = json!({});
         if let Some(directory) = directory {
             payload["directoryPath"] = json!(directory);
         }
-        let result = self.client.call("projects.listEntries", payload).await?;
-        Ok(FileListing {
-            entries: result["entries"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|entry| FileEntry {
-                    path: text(&entry["path"]),
-                    directory: entry["kind"] == "directory",
-                    ignored: entry["ignored"].as_bool().unwrap_or_default(),
-                })
-                .collect(),
-            truncated: result["truncated"].as_bool().unwrap_or_default(),
-        })
+        let listed = self.in_folder("projects.listEntries", payload).await?;
+        Ok(FileListing::of(&listed))
     }
 
     pub(crate) async fn read_asset(&self, path: &str) -> Result<FileAsset, String> {
@@ -158,54 +148,15 @@ impl Thread {
         })
     }
 
-    pub(crate) async fn read_file(&self, path: &str) -> Result<FileContents, String> {
-        self.client
-            .read(
-                "projects.readFile",
-                json!({"cwd":self.folder(), "relativePath":path, "allowMissing":true}),
-            )
-            .await
-    }
-
-    pub(crate) async fn write_file(&self, path: &str, contents: &str) -> Result<(), String> {
-        self.write(path, contents, None).await
-    }
-
-    pub(crate) async fn write_file_if(
-        &self,
-        path: &str,
-        contents: &str,
-        revision: &str,
-    ) -> Result<(), String> {
-        self.write(path, contents, Some(revision)).await
-    }
-
-    async fn write(
-        &self,
-        path: &str,
-        contents: &str,
-        revision: Option<&str>,
-    ) -> Result<(), String> {
-        let mut input = json!({"cwd": self.folder(), "relativePath": path, "contents": contents});
-        if let Some(revision) = revision {
-            input["ifRevisions"] = json!([revision]);
-        }
-        self.client.tell("projects.writeFile", input).await
-    }
-
     pub(crate) async fn search_files(&self, query: &ContentQuery) -> Result<ContentSearch, String> {
-        self.client
-            .read(
-                "projects.searchContents",
-                json!({
-                    "cwd": self.folder(),
-                    "query": query.query,
-                    "limit": query.limit,
-                    "caseSensitive": query.case_sensitive,
-                    "wholeWord": query.whole_word,
-                    "useRegex": query.regex,
-                }),
-            )
-            .await
+        let wanted = json!({
+            "query": query.query,
+            "limit": query.limit,
+            "caseSensitive": query.case_sensitive,
+            "wholeWord": query.whole_word,
+            "useRegex": query.regex,
+        });
+        let tag = "projects.searchContents";
+        crate::t3::answer::Reply::reply(tag, self.in_folder(tag, wanted).await?)
     }
 }

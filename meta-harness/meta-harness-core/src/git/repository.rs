@@ -1,8 +1,9 @@
 use crate::shown::{ShownName, ShownText};
+use crate::t3::answer::{each, filled, shown, text};
 use serde_json::{Value, json};
 
-use super::read::{failure_of, filled, shown, text};
-use crate::host::{Host, each};
+use super::read::failure_of;
+use crate::host::Host;
 use crate::t3::Client;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

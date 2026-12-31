@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use super::{SubagentRow, Thread};
-use crate::git::optional;
 use crate::shown::ShownName;
+use crate::t3::answer::optional;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -569,7 +569,7 @@ impl Thread {
                 let Some(state) = state.upgrade() else {
                     return;
                 };
-                let threads = crate::host::each(&shell["snapshot"]["threads"]);
+                let threads = crate::t3::answer::each(&shell["snapshot"]["threads"]);
                 let related = related(&crate::util::lock(&state).projection, threads);
                 if known.as_ref() != Some(&related) {
                     known = Some(related);

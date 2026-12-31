@@ -37,6 +37,7 @@ mod lost_tools;
 mod messages;
 mod moves;
 mod own_routines;
+mod plain_commands;
 mod preview;
 mod providers;
 mod queue;

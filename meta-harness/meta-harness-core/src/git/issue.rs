@@ -4,14 +4,17 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::project::{github_repository_of, project_at};
-use super::reaction::Reaction;
-use super::read::{list, names, optional, searched, shown, text, with};
+use super::project::github_repository_of;
+use super::reaction::{Reaction, reactions_of};
+use super::read::{problem_of, searched, with};
 use super::repository::repository_lookup;
 use super::{Git, ReadProblem};
-use crate::host::{each, shell_snapshot};
-
-mod record;
+use crate::host::shell_snapshot;
+use crate::t3::SAFE_INTEGER_MAX;
+use crate::t3::answer::{
+    Answer, answers, each, given, later, logins, names, optional, text, unless_refused,
+};
+use crate::t3::projects::{live_projects, project_at};
 
 const ISSUE_LIST_LIMIT: usize = 50;
 
@@ -29,48 +32,185 @@ pub struct IssueQuery {
     pub project: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueRef {
-    pub project_id: String,
-    pub tracker: String,
-    pub host: String,
-    pub scope: String,
-    pub key: String,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueRef {
+        pub project_id: String = "projectId",
+        pub tracker: String,
+        pub host: String,
+        pub scope: String,
+        pub key: String,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct LinkedIssue of "orchestration.subscribeShell.snapshot.threads.[].issues.[]" {
+        pub reference: IssueRef => Answer::of,
+        pub source: String,
+        pub url: ShownName,
+        pub display_key: ShownName = "displayKey",
+        pub title: ShownName,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueScope {
+        pub project_id: String = "projectId",
+        pub tracker: String,
+        pub host: String,
+        pub scope: String,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueSummary {
+        pub reference: IssueRef => Answer::of,
+        pub project_title: ShownName = "projectTitle",
+        pub display_key: ShownName = "displayKey",
+        pub title: ShownText,
+        pub url: ShownName,
+        pub state: ShownName = "state.category",
+        pub state_name: ShownName = "state.name",
+        pub author: Option<ShownName> = "author.login",
+        pub created: ShownName = "createdAt",
+        pub updated: ShownName = "updatedAt",
+        pub closed: Option<ShownName> = "closedAt",
+        pub labels: Vec<ShownName> = "labels" => names,
+        pub assignees: Vec<ShownName> = "assignees" => logins,
+        pub comments: u32 = "commentCount",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueTracker {
+        pub tracker: String,
+        pub host: String,
+        pub projects: u32 = "projectCount",
+        pub configured: bool = "configured" => unless_refused,
+        pub detail: Option<ShownText>,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueListing of "issues.list" {
+        pub issues: Vec<IssueSummary> = "entries",
+        pub problems: Vec<String> => problems_of,
+        pub projects: Vec<(String, String)> => later,
+        pub scopes: Vec<IssueScope>,
+        pub trackers: Vec<IssueTracker>,
+        pub next_cursors: BTreeMap<String, String> = "nextCursors",
+        pub reason: Option<ReadProblem> => later,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueComment {
+        pub id: String,
+        pub author: Option<ShownName> = "author.login",
+        pub body: ShownLines,
+        pub at: String = "createdAt",
+        pub internal: bool,
+        pub reactions: Vec<Reaction> = "reactions" => reactions_of,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueThread of "issues.linkedThreads.threads.[]" {
+        pub id: String,
+        pub project_id: String = "projectId",
+        pub title: ShownName,
+        pub archived: bool = "archivedAt" => given,
+        pub settled: bool,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueEvent {
+        pub id: String,
+        pub kind: String,
+        pub actor: Option<ShownName> = "actor.login",
+        pub at: String = "createdAt",
+        pub detail: Option<ShownName>,
+        pub reference_url: Option<String> = "reference.url",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueLinkedPullRequest {
+        pub repository: ShownName,
+        pub number: u64,
+        pub title: ShownName,
+        pub url: String,
+        pub state: String,
+        pub draft: bool = "isDraft",
+        pub closes: bool = "closesIssue",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueDetail of "issues.detail" {
+        pub summary: IssueSummary => Answer::of,
+        pub body: String,
+        pub reactions: Option<Vec<Reaction>> = "reactions"
+            => |reactions| reactions.is_array().then(|| reactions_of(reactions)),
+        pub comments: Vec<IssueComment>,
+        pub comments_cursor: Option<String> = "commentsCursor",
+        pub comments_unavailable: bool = "commentsUnavailable",
+        pub comment_audiences: bool = "commentAudiences",
+        pub events: Vec<IssueEvent>,
+        pub linked: Vec<IssueLinkedPullRequest> = "linkedPullRequests" => numbered,
+        pub states: Vec<String> = "states" => names,
+        pub can: IssueAbilities => IssueAbilities::of,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct IssueCandidates of "issues.candidates" {
+        pub labels: Vec<String> = "labels" => names,
+        pub assignees: Vec<(String, String)> = "assignees" => |people| {
+            each(people).map(|person| (text(&person["id"]), text(&person["login"]))).collect()
+        },
+        pub truncated: bool,
+    }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct LinkedIssue {
-    pub reference: IssueRef,
-    pub source: String,
-    pub url: ShownName,
-    pub display_key: ShownName,
-    pub title: ShownName,
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct IssueAbilities {
+    pub comment: bool,
+    pub edit: bool,
+    pub labels: bool,
+    pub assignees: bool,
+    pub set_state: bool,
+    pub react: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueScope {
-    pub project_id: String,
-    pub tracker: String,
-    pub host: String,
-    pub scope: String,
+impl IssueAbilities {
+    fn of(issue: &Value) -> Self {
+        let (offered, viewer) = (&issue["capabilities"], &issue["viewerPermissions"]);
+        let writable = issue["writable"] != false;
+        let allowed = |field: &str| writable && offered[field] == true && viewer[field] != false;
+        Self {
+            comment: allowed("comment"),
+            edit: allowed("edit"),
+            labels: allowed("labels"),
+            assignees: allowed("assignees"),
+            set_state: writable
+                && viewer["setState"] != false
+                && each(&issue["states"]).count() > 1,
+            react: writable && offered["reactions"] == true,
+        }
+    }
+}
+
+fn numbered(pulls: &Value) -> Vec<IssueLinkedPullRequest> {
+    let mut pulls: Vec<IssueLinkedPullRequest> = Answer::of(pulls);
+    pulls.retain(|pull| (1..=SAFE_INTEGER_MAX).contains(&pull.number));
+    pulls
+}
+
+fn problems_of(listing: &Value) -> Vec<String> {
+    let unconfigured = each(&listing["trackers"])
+        .filter(|tracker| tracker["configured"] == false)
+        .filter_map(|tracker| optional(&tracker["detail"]));
+    each(&listing["errors"])
+        .map(problem_of)
+        .chain(unconfigured)
+        .collect()
 }
 
 pub(crate) fn linked_to(thread: &Value) -> Vec<LinkedIssue> {
     super::pull_request::newest_first(&thread["issues"])
         .into_iter()
-        .map(|link| LinkedIssue {
-            reference: IssueRef {
-                project_id: text(&link["projectId"]),
-                tracker: text(&link["tracker"]),
-                host: text(&link["host"]),
-                scope: text(&link["scope"]),
-                key: text(&link["key"]),
-            },
-            source: text(&link["source"]),
-            url: shown(&link["url"]),
-            display_key: shown(&link["displayKey"]),
-            title: shown(&link["title"]),
-        })
+        .map(Answer::of)
         .collect()
 }
 
@@ -100,122 +240,12 @@ impl IssueScope {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueSummary {
-    pub reference: IssueRef,
-    pub project_title: ShownName,
-    pub display_key: ShownName,
-    pub title: ShownText,
-    pub url: ShownName,
-    pub state: ShownName,
-    pub state_name: ShownName,
-    pub author: Option<ShownName>,
-    pub created: ShownName,
-    pub updated: ShownName,
-    pub closed: Option<ShownName>,
-    pub labels: Vec<ShownName>,
-    pub assignees: Vec<ShownName>,
-    pub comments: u32,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueTracker {
-    pub tracker: String,
-    pub host: String,
-    pub projects: u32,
-    pub configured: bool,
-    pub detail: Option<ShownText>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueListing {
-    pub issues: Vec<IssueSummary>,
-    pub problems: Vec<String>,
-    pub projects: Vec<(String, String)>,
-    pub scopes: Vec<IssueScope>,
-    pub trackers: Vec<IssueTracker>,
-    pub next_cursors: BTreeMap<String, String>,
-    pub reason: Option<ReadProblem>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueComment {
-    pub id: String,
-    pub author: Option<ShownName>,
-    pub body: ShownLines,
-    pub at: String,
-    pub internal: bool,
-    pub reactions: Vec<Reaction>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueThread {
-    pub id: String,
-    pub project_id: String,
-    pub title: ShownName,
-    pub archived: bool,
-    pub settled: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueEvent {
-    pub id: String,
-    pub kind: String,
-    pub actor: Option<ShownName>,
-    pub at: String,
-    pub detail: Option<ShownName>,
-    pub reference_url: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueLinkedPullRequest {
-    pub repository: ShownName,
-    pub number: u64,
-    pub title: ShownName,
-    pub url: String,
-    pub state: String,
-    pub draft: bool,
-    pub closes: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct IssueAbilities {
-    pub comment: bool,
-    pub edit: bool,
-    pub labels: bool,
-    pub assignees: bool,
-    pub set_state: bool,
-    pub react: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueDetail {
-    pub summary: IssueSummary,
-    pub body: String,
-    pub reactions: Option<Vec<Reaction>>,
-    pub comments: Vec<IssueComment>,
-    pub comments_cursor: Option<String>,
-    pub comments_unavailable: bool,
-    pub comment_audiences: bool,
-    pub events: Vec<IssueEvent>,
-    pub linked: Vec<IssueLinkedPullRequest>,
-    pub states: Vec<String>,
-    pub can: IssueAbilities,
-}
-
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct IssueEdit {
     pub title: Option<String>,
     pub body: Option<String>,
     pub labels: Option<Vec<String>>,
     pub assignees: Option<Vec<String>>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueCandidates {
-    pub labels: Vec<String>,
-    pub assignees: Vec<(String, String)>,
-    pub truncated: bool,
 }
 
 impl IssueQuery {
@@ -260,7 +290,7 @@ impl Git {
             return Ok(listing);
         }
         match &shell {
-            Ok(shell) => listing.projects = record::project_names(shell),
+            Ok(shell) => listing.projects = project_names(shell),
             Err(error) => {
                 let problem = format!("Could not read the projects: {error}");
                 listing.problems.push(problem);
@@ -275,7 +305,7 @@ impl Git {
         Ok(listing)
     }
 
-    async fn on_issue(
+    pub(crate) async fn on_issue(
         &self,
         reference: &IssueRef,
         tag: &str,
@@ -286,67 +316,19 @@ impl Git {
     }
 
     pub async fn issue(&self, reference: &IssueRef) -> Result<IssueDetail, String> {
-        let issue = self.on_issue(reference, "issues.detail", json!({})).await?;
-        Ok(IssueDetail::of(&issue, reference))
-    }
-
-    pub async fn issue_comments(
-        &self,
-        reference: &IssueRef,
-        cursor: &str,
-    ) -> Result<(Vec<IssueComment>, Option<String>), String> {
-        let fields = json!({"cursor": cursor});
-        let page = self.on_issue(reference, "issues.comments", fields).await?;
-        let comments = list(&page["comments"], IssueComment::of);
-        Ok((comments, optional(&page["nextCursor"])))
-    }
-
-    pub async fn comment_on_issue(
-        &self,
-        reference: &IssueRef,
-        body: &str,
-        audience: Option<&str>,
-    ) -> Result<(), String> {
-        let fields = json!({"body": body, "audience": audience});
-        let sent = self.on_issue(reference, "issues.comment", fields).await;
-        sent.map(drop)
-    }
-
-    pub async fn update_issue(&self, reference: &IssueRef, edit: &IssueEdit) -> Result<(), String> {
-        let sent = self.on_issue(reference, "issues.update", json!(edit)).await;
-        sent.map(drop)
-    }
-
-    pub async fn set_issue_state(&self, reference: &IssueRef, state: &str) -> Result<(), String> {
-        let fields = json!({"state": state});
-        let sent = self.on_issue(reference, "issues.setState", fields).await;
-        sent.map(drop)
-    }
-
-    pub async fn react_to_issue(
-        &self,
-        reference: &IssueRef,
-        subject: Option<&str>,
-        content: &str,
-        reacted: bool,
-    ) -> Result<(), String> {
-        let fields = json!({"subjectId": subject, "content": content, "reacted": reacted});
-        let sent = self.on_issue(reference, "issues.react", fields).await;
-        sent.map(drop)
+        let read = self.on_issue(reference, "issues.detail", json!({})).await?;
+        let mut issue = IssueDetail::of(&read);
+        if !read["projectId"].is_string() {
+            let known = &reference.project_id;
+            issue.summary.reference.project_id.clone_from(known);
+        }
+        Ok(issue)
     }
 
     pub async fn issue_threads(&self, reference: &IssueRef) -> Result<Vec<IssueThread>, String> {
-        let result = self
-            .client
-            .call("issues.linkedThreads", reference.link_fields())
-            .await?;
-        Ok(list(&result["threads"], |thread| IssueThread {
-            id: text(&thread["id"]),
-            project_id: text(&thread["projectId"]),
-            title: shown(&thread["title"]),
-            archived: !thread["archivedAt"].is_null(),
-            settled: thread["settled"] == true,
-        }))
+        let tag = "issues.linkedThreads";
+        let found = self.client.call(tag, reference.link_fields()).await?;
+        Ok(Answer::of(&found["threads"]))
     }
 
     pub async fn issue_candidates(
@@ -356,13 +338,13 @@ impl Git {
     ) -> Result<IssueCandidates, String> {
         let query = query.filter(|query| !query.is_empty());
         let payload = with(scope.payload(), json!({"query": query}));
-        let result = self.client.call("issues.candidates", payload).await?;
-        Ok(IssueCandidates {
-            labels: names(&result["labels"], "name"),
-            assignees: list(&result["assignees"], |person| {
-                (text(&person["id"]), text(&person["login"]))
-            }),
-            truncated: result["truncated"] == true,
-        })
+        let found = self.client.call("issues.candidates", payload).await?;
+        Ok(Answer::of(&found))
     }
+}
+
+fn project_names(shell: &Value) -> Vec<(String, String)> {
+    live_projects(shell)
+        .filter_map(|project| Some((optional(&project["id"])?, optional(&project["title"])?)))
+        .collect()
 }

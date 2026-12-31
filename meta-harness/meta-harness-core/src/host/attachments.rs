@@ -6,7 +6,7 @@ use tokio::net::TcpStream;
 
 use super::Host;
 use crate::attachments::{Attachment, AttachmentKind, check_upload};
-use crate::git::text;
+use crate::t3::answer::text;
 
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const UPLOAD_ROUTE: &str = "/api/attachments/upload/";
@@ -26,10 +26,7 @@ impl Host {
         if kind == AttachmentKind::File {
             request["type"] = json!("file");
         }
-        let minted = self
-            .client
-            .call("attachments.createUploadUrl", request)
-            .await?;
+        let minted = self.ask("attachments.createUploadUrl", request).await?;
         let id = text(&minted["attachmentId"]);
         if id.is_empty() {
             return Err("T3 did not give the attachment an id.".to_owned());
@@ -42,12 +39,6 @@ impl Host {
             mime_type: mime,
             size_bytes: size,
         })
-    }
-
-    pub async fn discard_attachment(&self, id: &str) -> Result<(), String> {
-        self.client
-            .tell("attachments.delete", json!({"attachmentId": id}))
-            .await
     }
 }
 

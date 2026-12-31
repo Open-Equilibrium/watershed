@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 
 use super::Git;
 use super::project::repository_of;
-use super::read::{number, shown, text, with};
-use crate::host::{each, shell_snapshot};
+use super::read::with;
+use crate::host::shell_snapshot;
+use crate::t3::answer::{Answer, answers, each, text};
 
 mod artifacts;
 mod detail;
@@ -19,6 +20,7 @@ mod review;
 mod stack;
 
 pub use artifacts::{ArtifactPage, PullRequestArtifact, PullRequestArtifacts};
+use detail::with_checks;
 pub use detail::{PullRequestAbilities, PullRequestCheck, PullRequestDetail, PullRequestLabel};
 pub(crate) use diff::read_diff;
 pub use diff::{PullRequestDiff, PullRequestFile};
@@ -57,14 +59,16 @@ pub struct ThreadPullRequest {
     pub checks: ChecksState,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ResolvedPullRequest {
-    pub number: u64,
-    pub title: ShownName,
-    pub url: String,
-    pub base: ShownName,
-    pub head: ShownName,
-    pub state: String,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ResolvedPullRequest {
+        pub number: u64,
+        pub title: ShownName,
+        pub url: String,
+        pub base: ShownName = "baseBranch",
+        pub head: ShownName = "headBranch",
+        pub state: String,
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -100,6 +104,10 @@ pub(crate) fn of_thread(thread: &Value) -> Option<ThreadPullRequest> {
     })
 }
 
+fn is_conflicting(pull: &Value) -> bool {
+    pull["state"] == "open" && pull["mergeability"] == "conflicting"
+}
+
 fn default_merge_method(settings: &Value, project: &str) -> Option<String> {
     let own = &settings["projectSettingsOverrides"][project];
     let set = own.get("pullRequestMergeMethod");
@@ -117,8 +125,8 @@ impl Git {
             .client
             .call("pullRequests.checks", reference.clone())
             .await?;
-        let mut detail = PullRequestDetail::of(&pull, &checks);
-        let config = self.client.call("server.getConfig", json!({})).await;
+        let mut detail = PullRequestDetail::of(&with_checks(pull, checks));
+        let config = self.client.config().await;
         detail.default_merge_method = config.ok().and_then(|config| {
             default_merge_method(&config["settings"], reference["projectId"].as_str()?)
         });
@@ -159,24 +167,8 @@ impl Git {
             "stackNumber": stack.map(|stack| stack.number),
             "expectedStackHeads": stack.map(StackHeads::to_t3),
         });
-        self.act_on_pull_request(number, "runAction", fields).await
-    }
-
-    pub async fn resolve_pull_request(
-        &self,
-        reference: &str,
-    ) -> Result<ResolvedPullRequest, String> {
-        let fields = json!({"reference": reference});
-        let result = self.call("git.resolvePullRequest", fields).await?;
-        let pull = &result["pullRequest"];
-        Ok(ResolvedPullRequest {
-            number: number(&pull["number"]),
-            title: shown(&pull["title"]),
-            url: text(&pull["url"]),
-            base: shown(&pull["baseBranch"]),
-            head: shown(&pull["headBranch"]),
-            state: text(&pull["state"]),
-        })
+        let tag = "pullRequests.runAction";
+        self.on_pull_request(number, tag, fields).await.map(drop)
     }
 
     pub async fn check_out_pull_request(
@@ -188,46 +180,19 @@ impl Git {
             true => ("worktree", self.thread.as_deref()),
             false => ("local", None),
         };
-        self.prepare_pull_request(reference, mode, thread).await
-    }
-
-    pub async fn pull_request_worktree(
-        &self,
-        reference: &str,
-    ) -> Result<(String, Option<PathBuf>), String> {
-        self.prepare_pull_request(reference, "worktree", None).await
-    }
-
-    async fn prepare_pull_request(
-        &self,
-        reference: &str,
-        mode: &str,
-        thread: Option<&str>,
-    ) -> Result<(String, Option<PathBuf>), String> {
         let fields = json!({"reference": reference, "mode": mode, "threadId": thread});
         let result = self.call("git.preparePullRequestThread", fields).await?;
-        let worktree = result["worktreePath"].as_str().map(PathBuf::from);
-        Ok((text(&result["branch"]), worktree))
+        Ok((text(&result["branch"]), Answer::of(&result["worktreePath"])))
     }
 
-    async fn on_pull_request(
+    pub(crate) async fn on_pull_request(
         &self,
         number: u64,
-        call: &str,
+        tag: &str,
         fields: Value,
     ) -> Result<Value, String> {
         let payload = with(self.pull_request_reference(number).await?, fields);
-        let tag = format!("pullRequests.{call}");
-        self.client.call(&tag, payload).await
-    }
-
-    async fn act_on_pull_request(
-        &self,
-        number: u64,
-        call: &str,
-        fields: Value,
-    ) -> Result<(), String> {
-        self.on_pull_request(number, call, fields).await.map(drop)
+        self.client.call(tag, payload).await
     }
 
     async fn pull_request_reference(&self, number: u64) -> Result<Value, String> {

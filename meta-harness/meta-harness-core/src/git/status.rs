@@ -1,12 +1,14 @@
 use crate::shown::ShownName;
+use crate::t3::answer::{Answer, answers, optional};
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::read::{count, list, number, optional, optional_count, shown, text, with};
+use super::read::with;
 use super::{Git, next_event};
-use crate::diff::{DiffFile, DiffFiles, DiffSource, FileChange, FilePatch, known_files, readable};
+use crate::diff::{DiffFile, DiffFiles, DiffSource, FilePatch, known_files, readable};
+use crate::t3::millis;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineCount {
@@ -14,27 +16,42 @@ pub struct LineCount {
     pub removed: u32,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ChangedFile {
-    pub path: String,
-    pub added: u32,
-    pub removed: u32,
-}
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ChangedFile of "subscribeVcsStatus.local.workingTree.files.[]" {
+        pub path: String,
+        pub added: u32 = "insertions",
+        pub removed: u32 = "deletions",
+    }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct BranchChanges {
-    pub base: Option<String>,
-    pub lines: LineCount,
-}
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct BranchChanges of "subscribeVcsStatus.local.branchChanges" {
+        pub base: Option<String> = "baseRef",
+        pub lines: LineCount => changed_lines,
+    }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct BranchPullRequest {
-    pub number: u64,
-    pub title: ShownName,
-    pub url: String,
-    pub state: String,
-    pub draft: bool,
-    pub base: ShownName,
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct BranchPullRequest of "subscribeVcsStatus.remote.pr" {
+        pub number: u64,
+        pub title: ShownName,
+        pub url: String,
+        pub state: String,
+        pub draft: bool = "isDraft",
+        pub base: ShownName = "baseRef",
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct BranchCommit {
+        pub sha: String,
+        pub subject: ShownName,
+        pub committed_ms: Option<u64> = "committedAt" => millis,
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct BranchCommits {
+        pub commits: Vec<BranchCommit>,
+        pub truncated: bool,
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -55,65 +72,37 @@ pub struct GitStatus {
 }
 
 impl LineCount {
-    pub(super) fn of(value: &Value, added: &str, removed: &str) -> Self {
+    pub(super) fn counted(value: &Value, added: &str, removed: &str) -> Self {
         Self {
-            added: count(&value[added]),
-            removed: count(&value[removed]),
+            added: Answer::of(&value[added]),
+            removed: Answer::of(&value[removed]),
         }
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct BranchCommit {
-    pub sha: String,
-    pub subject: ShownName,
-    pub committed_ms: Option<u64>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct BranchCommits {
-    pub commits: Vec<BranchCommit>,
-    pub truncated: bool,
-}
-
 impl GitStatus {
     fn of(local: &Value, remote: &Value) -> Self {
-        let (tree, branch, pull) = (
-            &local["workingTree"],
-            &local["branchChanges"],
-            &remote["pr"],
-        );
-        let lines = |value| LineCount::of(value, "insertions", "deletions");
+        let tree = &local["workingTree"];
         Self {
             repository: local["isRepo"] == true,
             branch: optional(&local["refName"]),
             default_branch: local["isDefaultRef"] == true,
             remote: local["hasPrimaryRemote"] == true,
             provider: optional(&local["sourceControlProvider"]["name"]),
-            changes: list(&tree["files"], |file| ChangedFile {
-                path: text(&file["path"]),
-                added: count(&file["insertions"]),
-                removed: count(&file["deletions"]),
-            }),
-            working_tree_lines: lines(tree),
-            branch_changes: branch.is_object().then(|| BranchChanges {
-                base: optional(&branch["baseRef"]),
-                lines: lines(branch),
-            }),
+            changes: Answer::of(&tree["files"]),
+            working_tree_lines: changed_lines(tree),
+            branch_changes: Answer::of(&local["branchChanges"]),
             upstream: remote["hasUpstream"] == true,
-            ahead: count(&remote["aheadCount"]),
-            behind: count(&remote["behindCount"]),
-            ahead_of_default: optional_count(&remote["aheadOfDefaultCount"]),
-            pull_request: pull.is_object().then(|| BranchPullRequest {
-                number: number(&pull["number"]),
-                title: shown(&pull["title"]),
-                url: text(&pull["url"]),
-                state: text(&pull["state"]),
-                draft: pull["isDraft"] == true,
-                base: shown(&pull["baseRef"]),
-            }),
+            ahead: Answer::of(&remote["aheadCount"]),
+            behind: Answer::of(&remote["behindCount"]),
+            ahead_of_default: Answer::of(&remote["aheadOfDefaultCount"]),
+            pull_request: Answer::of(&remote["pr"]),
         }
     }
+}
+
+fn changed_lines(value: &Value) -> LineCount {
+    LineCount::counted(value, "insertions", "deletions")
 }
 
 impl Git {
@@ -205,20 +194,6 @@ impl Git {
         ))
     }
 
-    pub async fn branch_commits(&self, base_ref: Option<&str>) -> Result<BranchCommits, String> {
-        let result = self
-            .call("review.getBranchCommits", json!({"baseRef": base_ref}))
-            .await?;
-        Ok(BranchCommits {
-            commits: list(&result["commits"], |commit| BranchCommit {
-                sha: text(&commit["sha"]),
-                subject: shown(&commit["subject"]),
-                committed_ms: crate::t3::millis(&commit["committedAt"]),
-            }),
-            truncated: result["truncated"] == true,
-        })
-    }
-
     async fn review(&self, source: Value, ignore_whitespace: bool) -> Result<Value, String> {
         let fields = with(source, json!({"ignoreWhitespace": ignore_whitespace}));
         let mut result = self.call("review.getDiffPreview", fields).await?;
@@ -235,13 +210,7 @@ fn shown_only_in_part(preview: &Value) -> bool {
 }
 
 fn files(preview: &Value) -> Vec<DiffFile> {
-    list(&preview["files"], |file| DiffFile {
-        path: text(&file["path"]),
-        previous_path: optional(&file["previousPath"]),
-        change: FileChange::of(&file["changeType"]),
-        added: count(&file["additions"]),
-        removed: count(&file["deletions"]),
-    })
+    Answer::of(&preview["files"])
 }
 
 fn asked(source: &DiffSource) -> Result<Value, String> {

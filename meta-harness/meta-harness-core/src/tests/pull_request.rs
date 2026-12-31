@@ -205,7 +205,14 @@ fn query(roots: &[String]) -> PullRequestQuery {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_page_lists_a_project_with_its_filters_and_loads_more_by_cursor() {
     let page = |number, next| {
-        Reply::Value(json!({"nextCursors": next, "entries": [entry(number, json!({}))]}))
+        let viewers = if number == 41 {
+            json!({"":"Octo"})
+        } else {
+            json!({})
+        };
+        Reply::Value(
+            json!({"nextCursors": next, "entries": [entry(number, json!({}))], "viewers": viewers}),
+        )
     };
     let (fake, git) = checkout(vec![
         (SHELL, shell()),
@@ -239,6 +246,7 @@ async fn the_page_lists_a_project_with_its_filters_and_loads_more_by_cursor() {
         (listed.pull_requests[0].number, listed.next_cursors),
         (41, BTreeMap::new())
     );
+    assert!(listed.pull_requests[0].authored);
     let gone = git.pull_requests(&query(&["/gone".to_owned()])).await;
     assert_eq!(gone.unwrap().pull_requests, []);
     assert_eq!(
@@ -336,31 +344,10 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
             ],
         ),
         (
-            "pullRequests.replyToThread",
-            vec![json!({"threadId": "t1", "body": "Done"})],
-        ),
-        (
-            "pullRequests.setThreadResolution",
-            vec![json!({"threadId": "t1", "resolved": true})],
-        ),
-        (
-            "pullRequests.updateComment",
-            vec![json!({"commentId": "c1", "kind": "review-comment", "body": "Renamed"})],
-        ),
-        ("pullRequests.comment", vec![json!({"body": "Thanks"})]),
-        ("pullRequests.generateReviewGuide", vec![json!({})]),
-        (
             "pullRequests.update",
             vec![
                 json!({"title": "Add them", "body": ""}),
                 json!({"maintainerCanModify": false}),
-            ],
-        ),
-        (
-            "pullRequests.setReaction",
-            vec![
-                json!({"content": "heart", "reacted": true}),
-                json!({"subjectId": "c1", "content": "eyes", "reacted": false}),
             ],
         ),
         (
@@ -419,12 +406,6 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
         ..PullRequestEdit::default()
     };
     git.update_pull_request(42, &closed).await.unwrap();
-    git.react_to_pull_request(42, None, "heart", true)
-        .await
-        .unwrap();
-    git.react_to_pull_request(42, Some("c1"), "eyes", false)
-        .await
-        .unwrap();
     let asked = [("u1".to_owned(), "user".to_owned())];
     git.request_reviewers(42, &asked, true).await.unwrap();
     git.set_pull_request_labels(42, &vec!["bug".to_owned(); 26], false)
@@ -432,11 +413,6 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
         .unwrap();
     let marks = vec![("a.rs".to_owned(), false), ("b.rs".to_owned(), true)];
     git.set_pull_request_viewed(42, &marks).await.unwrap();
-    git.reply_to_thread(42, "t1", "Done").await.unwrap();
-    git.resolve_thread(42, "t1", true).await.unwrap();
-    git.update_comment(42, "c1", "Renamed").await.unwrap();
-    git.comment_on_pull_request(42, "Thanks").await.unwrap();
-    git.generate_review_guide(42).await.unwrap();
     let comment = |position, start| LineComment {
         path: "a.rs".to_owned(),
         position,
@@ -797,4 +773,21 @@ async fn a_long_diff_says_pages_are_unread_and_names_its_files_as_git_did() {
     let url = "https://gitlab.example/a/b/pull/42/-/merge_requests/7";
     let key = PullRequestKey::of_url(url).unwrap();
     assert_eq!(key.repository, "a/b/pull/42");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn malformed_permissions_and_checks_cannot_offer_actions() {
+    let bad = json!({"baseComparison":"behind","viewerPermissions":{"actions":false,"updateMethods":"merge"}});
+    let abilities = read(detail(bad), checks(&[])).await.1.abilities;
+    assert!(abilities.actions.is_empty());
+    assert!(abilities.update_methods.is_empty());
+    let pull = detail(json!({}));
+    assert_eq!(read(pull, json!(false)).await.1.action, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unreadable_check_keeps_its_place_in_the_total() {
+    let sent = json!({"state":"open","checks":[null,{"status":"success"}]});
+    let result = read(detail(json!({})), sent).await.1;
+    assert_eq!(result.checks_summary, "1 of 2 passing");
 }

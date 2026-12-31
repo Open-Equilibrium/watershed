@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Host, each, text};
-use crate::git::optional;
+use super::Host;
 use crate::providers::driver_name;
+use crate::t3::answer::{Answer, each, optional, text, words};
+use crate::t3::config::provider_of;
 use crate::t3::millis;
 use crate::{ShownName, ShownText};
 
@@ -18,6 +19,8 @@ pub enum UpdateState {
     Failed,
     Unchanged,
 }
+
+words!(UpdateState);
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProviderUpdate {
@@ -35,8 +38,7 @@ pub struct ProviderUpdate {
 impl Host {
     pub async fn update_provider(&self, instance: &str) -> Result<(), String> {
         let config = self.config().await?;
-        let provider = each(&config["providers"])
-            .find(|provider| provider["instanceId"] == instance)
+        let provider = provider_of(&config, instance)
             .ok_or_else(|| format!("This host has no provider {instance}."))?;
         self.client
             .tell(
@@ -59,7 +61,7 @@ pub(super) fn update_of(provider: &Value) -> Option<ProviderUpdate> {
     );
     let behind = provider["enabled"] != false && !blocked && advisory["status"] == "behind_latest";
     let update = &provider["updateState"];
-    let state = serde_json::from_value(update["status"].clone()).unwrap_or_default();
+    let state = UpdateState::of(&update["status"]);
     if !behind && state == UpdateState::Idle {
         return None;
     }

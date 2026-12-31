@@ -1,27 +1,27 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Host, each, text};
+use super::Host;
 use crate::ShownName;
+use crate::t3::answer::{Answer, answers, each, later, optional, text};
+use crate::t3::config::provider_of;
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ToolApproval {
-    pub project_id: String,
-    pub instance: String,
-    pub server: String,
-    pub tool: String,
-    pub project: ShownName,
-    pub provider: ShownName,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ToolApproval of "server.getConfig.settings.codexMcpToolApprovals.[]" {
+        pub project_id: String = "projectId",
+        pub instance: String = "instanceId",
+        pub server: String,
+        pub tool: String,
+        pub project: ShownName => later,
+        pub provider: ShownName => later,
+    }
 }
 
 impl Host {
     pub async fn tool_approvals(&self) -> Result<Vec<ToolApproval>, String> {
         let snapshot = super::shell_snapshot(&self.client).await?;
         tool_approvals(&self.config().await?, &snapshot["snapshot"]["projects"])
-    }
-
-    pub async fn revoke_tool_approvals(&self, approvals: &[ToolApproval]) -> Result<(), String> {
-        self.update_settings(revocation(approvals)).await
     }
 }
 
@@ -35,12 +35,9 @@ pub(crate) fn tool_approvals(
     }
     Ok(each(saved)
         .map(|approval| ToolApproval {
-            project_id: text(&approval["projectId"]),
-            instance: text(&approval["instanceId"]),
-            server: text(&approval["server"]),
-            tool: text(&approval["tool"]),
             project: project_label(projects, &approval["projectId"]).into(),
-            provider: provider_label(&config["providers"], &approval["instanceId"]).into(),
+            provider: provider_label(config, &approval["instanceId"]).into(),
+            ..ToolApproval::of(approval)
         })
         .collect())
 }
@@ -61,17 +58,15 @@ fn project_label(projects: &Value, id: &Value) -> String {
     )
 }
 
-fn provider_label(providers: &Value, instance: &Value) -> String {
-    each(providers)
-        .find(|provider| &provider["instanceId"] == instance)
-        .and_then(|provider| provider["displayName"].as_str())
-        .map_or_else(
-            || match instance.as_str() {
-                Some("codex") => "Codex".to_owned(),
-                _ => text(instance),
-            },
-            str::to_owned,
-        )
+fn provider_label(config: &Value, instance: &Value) -> String {
+    let id = text(instance);
+    let provider = provider_of(config, instance);
+    let named = provider.and_then(|provider| optional(&provider["displayName"]));
+    named.unwrap_or(if id == "codex" {
+        "Codex".to_owned()
+    } else {
+        id
+    })
 }
 
 pub(crate) fn revocation(approvals: &[ToolApproval]) -> Value {

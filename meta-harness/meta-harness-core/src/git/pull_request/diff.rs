@@ -1,15 +1,17 @@
 use serde_json::Value;
 
-use crate::git::read::{count, list, optional, text};
+use crate::t3::answer::{Answer, answers, later, optional};
 
 const DIFF_PAGE_LIMIT: usize = 20;
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct PullRequestFile {
-    pub path: String,
-    pub added: u32,
-    pub removed: u32,
-    pub patch: String,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct PullRequestFile of "/api/pull-requests/diff.omittedFileStats.[]" {
+        pub path: String,
+        pub added: u32 = "additions",
+        pub removed: u32 = "deletions",
+        pub patch: String => later,
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -40,11 +42,7 @@ where
     for _ in 0..DIFF_PAGE_LIMIT {
         let page = fetch(cursor.take()).await?;
         patch.push_str(page["patch"].as_str().unwrap_or_default());
-        omitted.extend(list(&page["omittedFileStats"], |stat| PullRequestFile {
-            added: count(&stat["additions"]),
-            removed: count(&stat["deletions"]),
-            ..PullRequestFile::new(text(&stat["path"]))
-        }));
+        omitted.extend(Vec::<PullRequestFile>::of(&page["omittedFileStats"]));
         cursor = optional(&page["nextCursor"]);
         if cursor.is_none() {
             break;

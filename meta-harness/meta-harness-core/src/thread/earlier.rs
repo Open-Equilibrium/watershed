@@ -11,7 +11,8 @@ use super::stream::{chat_item, is_known, item_id, place_of, remembered, snapshot
 use super::{ChatItem, Snapshot, State, Thread, subscribe};
 use crate::event::AgentEvent;
 use crate::statistics::Work;
-use crate::t3::{Client, Pause, Projection, grown, items_of};
+use crate::t3::{Client, Projection, grown, items_of};
+use crate::util::Pause;
 use crate::util::lock;
 
 pub(super) const ITEM: &str = "turn-item.updated";
@@ -114,15 +115,15 @@ impl Edge {
         let Some(cursor) = cursor.filter(|_| snapshot["hasMoreHistory"] == true) else {
             return Self::default();
         };
-        let rows = crate::host::each(&snapshot["projection"]["visibleTurnItems"]);
+        let rows = crate::t3::answer::each(&snapshot["projection"]["visibleTurnItems"]);
         let own = rows.filter(|row| row["visibility"] == "local");
         let lowest = own.filter_map(|row| ordinal(&row["item"])).min();
         let after = snapshot["latestLocalTurnOrdinal"].as_u64();
         let floor = lowest.or(after.map(|latest| latest + 1));
         let sequence = snapshot["snapshotSequence"].as_u64().unwrap_or_default();
-        let held = crate::host::each(&snapshot["projection"]["turnItems"]);
+        let held = crate::t3::answer::each(&snapshot["projection"]["turnItems"]);
         let held: HashSet<_> = held.filter_map(|item| item["id"].as_str()).collect();
-        let nodes = crate::host::each(&snapshot["projection"]["nodes"]);
+        let nodes = crate::t3::answer::each(&snapshot["projection"]["nodes"]);
         let running = nodes.filter(|node| node["status"] == "running");
         let running =
             running.filter_map(|node| node["id"].as_str()?.strip_prefix("node:provider:"));

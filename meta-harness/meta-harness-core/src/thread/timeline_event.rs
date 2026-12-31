@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::event::{ChatEvent, ChatEventKind, ChatEventState, HandoffRequest};
-use crate::git::trimmed;
+use crate::t3::answer::trimmed;
 
 fn state(status: &Value) -> ChatEventState {
     match status.as_str() {

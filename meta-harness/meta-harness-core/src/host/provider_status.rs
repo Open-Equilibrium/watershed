@@ -1,13 +1,12 @@
-use crate::git::trimmed;
-use crate::host::each;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::Host;
 use super::provider_instances::{custom_models, removable, takes_models};
 use super::provider_setup::safe_address;
 use super::provider_update::{ProviderUpdate, update_of};
 use crate::config::UnusedHome;
+use crate::t3::answer::{each, trimmed};
 use crate::{ShownLines, ShownName};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,15 +84,6 @@ impl Host {
                 }
             })
             .collect())
-    }
-
-    pub async fn refresh_provider(&self, instance: &str) -> Result<(), String> {
-        self.client
-            .tell(
-                "server.refreshProviders",
-                json!({"instanceId": instance, "refreshModels": true}),
-            )
-            .await
     }
 }
 

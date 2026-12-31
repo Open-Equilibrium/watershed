@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{each, text};
 use crate::ShownName;
-use crate::git::shown;
+use crate::t3::answer::{each, shown, text};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProviderLabel {

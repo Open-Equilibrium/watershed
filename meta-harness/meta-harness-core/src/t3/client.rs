@@ -13,16 +13,13 @@ use tokio_tungstenite::tungstenite::Message;
 use super::http::{Fetched, Http, Socket};
 use super::instances::Instances;
 use super::shell::{Shell, Write};
-use crate::util::lock;
+use crate::util::{Pause, lock};
 
 const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_millis(200),
     Duration::from_millis(500),
     Duration::from_secs(1),
 ];
-
-const PAUSE: Duration = Duration::from_secs(1);
-pub(super) const PAUSE_MOST: Duration = Duration::from_secs(60);
 
 pub const FIRST_WAIT: Duration = Duration::from_secs(10);
 
@@ -41,22 +38,6 @@ pub(crate) const LOST_CALL: &str =
 pub(crate) enum Failure {
     Refused(String, Value),
     ConnectionLost,
-}
-
-pub(crate) struct Pause(Duration);
-
-impl Default for Pause {
-    fn default() -> Self {
-        Self(PAUSE)
-    }
-}
-
-impl Pause {
-    pub async fn wait(&mut self) {
-        let now = self.0;
-        self.0 = (now * 2).min(PAUSE_MOST);
-        tokio::time::sleep(now).await;
-    }
 }
 
 type Slot = Arc<Mutex<Option<Failure>>>;
@@ -222,15 +203,6 @@ impl Client {
 
     fn next_id(&self) -> String {
         self.next.fetch_add(1, Ordering::Relaxed).to_string()
-    }
-
-    pub async fn read<T: serde::de::DeserializeOwned>(
-        &self,
-        tag: &str,
-        payload: Value,
-    ) -> Result<T, String> {
-        serde_json::from_value(self.call(tag, payload).await?)
-            .map_err(|e| format!("T3 answered {tag} unexpectedly: {e}"))
     }
 
     pub async fn call(&self, tag: &str, payload: Value) -> Result<Value, String> {

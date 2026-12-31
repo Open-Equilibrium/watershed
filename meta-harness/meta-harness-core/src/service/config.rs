@@ -12,7 +12,6 @@ use crate::config::versions::Registry;
 use crate::config::{
     ApplyReport, BlockKind, BlockState, Blocks, Catalog, Homes, Managed, Person, Proposed,
 };
-use crate::host::provider_instances::save_instance;
 use crate::host::provider_setup::{self, SignIns};
 use crate::store::Store;
 use crate::t3::Client;
@@ -161,7 +160,7 @@ impl Tools {
         let (moved, mut failures) = homes.settle(store, &self.person, &instances);
         lock(&self.at_work).clear();
         for (instance, entry) in moved {
-            let save = save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone()));
+            let save = t3.change_instance(json!({}), "upsert", &instance, Some(entry.clone()));
             let home = &entry["config"]["homePath"];
             let new_home = (instances
                 .get(&instance)
@@ -199,7 +198,7 @@ async fn place(
     let placement = catalog.placed_in(settings);
     if !placement.patch.is_empty() {
         store.hold(&catalog.held_until_taken(&placement.managed))?;
-        t3.call("server.updateSettings", json!({"patch": placement.patch}))
+        t3.change_settings(Value::Object(placement.patch))
             .await
             .map_err(|error| catalog.values.hide_in(error))?;
     }

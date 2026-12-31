@@ -1,26 +1,25 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use futures_util::StreamExt as _;
 use serde::Deserialize as _;
 use serde_json::Value;
 use tokio::sync::watch;
-use tokio::time::{sleep, timeout};
+use tokio::time::timeout;
 
 use super::Shared;
 use super::carry::LAST_RETRY;
 use crate::handoff::Handoff;
 use crate::t3::Client;
-use crate::{hosts, remote, util::TIMEOUT};
+use crate::util::{Pause, TIMEOUT};
+use crate::{hosts, remote};
 
-const FIRST_RETRY: Duration = Duration::from_secs(1);
 const AT_ONCE: usize = 8;
 
 pub(super) type Departed = HashMap<String, Handoff>;
 
 pub(super) fn departed_in(shell: &Value) -> Departed {
-    let threads = crate::host::each(&shell["snapshot"]["threads"]);
+    let threads = crate::t3::answer::each(&shell["snapshot"]["threads"]);
     let departed = threads.filter_map(|thread| {
         let handoff = Handoff::deserialize(&thread["handoff"]).ok()?;
         let departed = matches!(handoff, Handoff::Departed { .. });
@@ -65,7 +64,7 @@ async fn until_told<F, Fut>(
     F: FnMut(Departed) -> Fut,
     Fut: Future<Output = Result<(), String>>,
 {
-    let (mut wait, mut said) = (FIRST_RETRY, None);
+    let (mut pause, mut said) = (Pause::up_to(LAST_RETRY), None);
     loop {
         let now = departed.wait_for(Option::is_some).await;
         let Some(now) = now.ok().and_then(|now| now.clone()) else {
@@ -81,10 +80,10 @@ async fn until_told<F, Fut>(
         said = waiting;
         tokio::select! {
             changed = departed.changed() => match changed {
-                Ok(()) => wait = FIRST_RETRY,
+                Ok(()) => pause = Pause::up_to(LAST_RETRY),
                 Err(_) => return,
             },
-            () = sleep(wait), if retries => wait = (wait * 2).min(LAST_RETRY),
+            () = pause.wait(), if retries => {}
         }
     }
 }
@@ -128,7 +127,10 @@ async fn free_there(shared: &Shared, thread: &str, handoff: &Handoff) -> Result<
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use serde_json::json;
+    use tokio::time::sleep;
 
     use super::*;
     use crate::device_threads::DeviceThreads;

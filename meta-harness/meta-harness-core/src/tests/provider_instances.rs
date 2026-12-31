@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::assert_refused;
 use super::fake_t3::{Fake, ok};
-use crate::host::provider_instances::{InstanceChange, NewInstance, change};
+use crate::host::provider_instances::{InstanceChange, NewInstance};
 
 fn config() -> Value {
     json!({
@@ -51,7 +51,11 @@ async fn asked(
         vec![ok(id, answer)]
     })
     .await;
-    let done = change(&fake.client().await, instance, &wanted, |_| Ok(())).await;
+    let done = fake
+        .host()
+        .await
+        .save_change(instance, &wanted, |_| Ok(()))
+        .await;
     (done, fake.payloads("server.updateSettings"))
 }
 

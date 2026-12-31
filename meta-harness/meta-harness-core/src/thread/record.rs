@@ -10,7 +10,7 @@ use crate::event::{
     Attached, ItemDetail, ItemKind, ItemStatus, McpSignIn, MediaSize, RequestId, StepStatus,
     TaskStep, TokenUsage, TurnId,
 };
-use crate::git::count;
+use crate::t3::answer::Answer;
 use crate::t3::{Projection, millis, prompt_of};
 use crate::{Attachment, AttachmentKind};
 
@@ -185,8 +185,8 @@ pub(super) fn turn_files(projection: &Projection) -> Vec<(u64, Vec<TurnFile>)> {
             let files = files.map(|file| TurnFile {
                 path: file["path"].as_str().unwrap_or_default().to_owned(),
                 kind: file["kind"].as_str().unwrap_or("modified").to_owned(),
-                added: count(&file["additions"]),
-                removed: count(&file["deletions"]),
+                added: u32::of(&file["additions"]),
+                removed: u32::of(&file["deletions"]),
             });
             (turn, files.collect())
         })
@@ -199,15 +199,15 @@ fn changed_lines(checkpoint: &Value) -> (u32, u32, u32) {
     let total = &checkpoint["filesTotal"];
     if total.is_object() {
         return (
-            count(&total["count"]),
-            count(&total["additions"]),
-            count(&total["deletions"]),
+            u32::of(&total["count"]),
+            u32::of(&total["additions"]),
+            u32::of(&total["deletions"]),
         );
     }
     let files = checkpoint["files"]
         .as_array()
         .map_or(&[][..], Vec::as_slice);
-    let sum = |lines: &str| files.iter().map(|file| count(&file[lines])).sum();
+    let sum = |lines: &str| files.iter().map(|file| u32::of(&file[lines])).sum();
     (
         u32::try_from(files.len()).unwrap_or(u32::MAX),
         sum("additions"),
