@@ -6,7 +6,7 @@ const JOBS = ["rust", "meta_harness", "flutter", "macos_app", "installer"];
 const LIQUID = ["rust", "flutter", "macos_app"];
 const RULES = [
   [/^(AGENTS\.md$|\.agents\/|\.codex\/)/, null],
-  [/^liquid\/app\/(test|integration_test|test_driver)\//, ["flutter"]],
+  [/^liquid\/app\/(test|benchmarks)\//, ["flutter"]],
   [/^liquid\/app\/macos\//, ["macos_app"]],
   [/^(liquid\/app\/linux\/|scripts\/(package_liquid_deb\.py|logo-icons\.mjs)$)/, ["flutter"]],
   [/^liquid\/app\//, ["flutter", "macos_app"]],
