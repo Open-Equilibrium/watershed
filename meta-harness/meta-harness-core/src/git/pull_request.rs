@@ -201,7 +201,10 @@ impl Git {
         Ok(json!({"projectId": project, "repository": repository, "number": number}))
     }
 
-    fn pull_request_project<'a>(&self, shell: &'a Value) -> Result<(&'a Value, String), String> {
+    pub(super) fn pull_request_project<'a>(
+        &self,
+        shell: &'a Value,
+    ) -> Result<(&'a Value, String), String> {
         let project = self
             .project_in(shell)?
             .ok_or("T3 has no project for this checkout")?;

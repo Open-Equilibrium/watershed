@@ -472,6 +472,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         default_merge_method: Some("squash".to_owned()),
         auto_merge: Some(false),
         auto_merge_method: None,
+        head_repository: None,
         head_sha: Some("abc1234".to_owned()),
         abilities: meta_harness_core::PullRequestAbilities {
             edit_comment: true,

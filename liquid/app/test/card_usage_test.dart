@@ -5,6 +5,7 @@ import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
@@ -12,7 +13,8 @@ import 'focus_kit.dart';
 import 'steps_kit.dart';
 import 'usage_kit.dart';
 
-UsageWindow windowOf(String label, int remaining) => UsageWindow(
+UsageWindow windowOf(String label, int remaining, [int? reset]) => UsageWindow(
+  resetsAtMs: reset,
   id: '',
   kind: '',
   usedPercent: 0,
@@ -22,7 +24,49 @@ UsageWindow windowOf(String label, int remaining) => UsageWindow(
 
 const usageShown = SessionCardSettings(shown: {.usage});
 
+class _UsageSession() extends FakeSession {
+  int limitReads = 0;
+  @override
+  Future<UsageLimits?> usageLimits() {
+    limitReads++;
+    return super.usageLimits();
+  }
+}
+
 void main() {
+  testWidgets('expired limits disappear and the next reset reads once', (
+    tester,
+  ) async {
+    final session = _UsageSession();
+    final state = await pumpCard(
+      tester,
+      session: session,
+      settings: usageShown,
+    );
+    var now = 1000;
+    state.clock = () => DateTime.fromMillisecondsSinceEpoch(now);
+    session.limits = UsageLimits(
+      needsAccess: false,
+      windows: [
+        windowOf('expired', 0, now),
+        windowOf('current', 10, now + 1000),
+      ],
+    );
+    await state.thread.readUsage();
+    await tester.pumpAndSettle();
+    expectTexts(['current'], none: ['expired']);
+    session.limits = UsageLimits(
+      needsAccess: false,
+      windows: [windowOf('renewed', 100)],
+    );
+    final before = session.limitReads;
+    now += 1000;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(session.limitReads, before + 1);
+    expectTexts(['renewed'], none: ['current']);
+  });
+
   testWidgets('usage is off until shown', (tester) async {
     await pumpCard(
       tester,

@@ -229,6 +229,20 @@ void main() {
     expect(shown.notice.value?.text, startsWith('Could not put docs on'));
   });
 
+  testWidgets(
+    'local checkout respects a running thread in the target project',
+    (tester) async {
+      final git = await pump(tester, pullRequestDetailOf(), onPage: true);
+      final host = shown.hostOf(null)! as FakeAgentHost;
+      host.threadList = [threadOf('other', running: true)];
+      await shown.loadStart();
+      shown.chooseStartRoot('/elsewhere');
+      await tap(tester, find.byKey(const Key('check out')));
+      await tap(tester, find.text('In this repository'));
+      expect(git.calls, isEmpty);
+    },
+  );
+
   testWidgets('conflicts are resolved from the header', (tester) async {
     final git = await pump(
       tester,

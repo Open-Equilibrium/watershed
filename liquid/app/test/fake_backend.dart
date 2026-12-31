@@ -2636,6 +2636,17 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   List<BridgeRemoteBranch> remoteBranchList = [];
 
   @override
+  Future<Map<String, PullRequestSummary>> branchLinks(
+    List<String> names,
+  ) async {
+    await hook('branchLinks');
+    return {
+      for (final pull in listed)
+        if (names.contains(pull.head)) pull.head: pull,
+    };
+  }
+
+  @override
   Future<BridgeRemoteBranches> remoteBranches(
     String query, {
     int cursor = 0,

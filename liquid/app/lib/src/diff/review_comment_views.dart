@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../comment_field.dart';
+import '../comment_draft.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
 import '../theme/icons.dart';
@@ -55,7 +56,7 @@ class const ReviewCommentBox({
   required final ValueChanged<String> onComment,
   final VoidCallback? onQuote,
   final String submitLabel = 'Comment',
-  final TextEditingController? text,
+  final (Map<Object, CommentDraft>, Object)? text,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -63,7 +64,7 @@ class const ReviewCommentBox({
     final modifier = defaultTargetPlatform == .macOS ? '⌘' : 'Ctrl';
     return CommentField(
       fieldKey: const Key('diff-comment-field'),
-      text: text,
+      draft: text,
       hint: 'Add a comment…',
       label: 'Comment on lines $rangeLabel',
       send: submitLabel,

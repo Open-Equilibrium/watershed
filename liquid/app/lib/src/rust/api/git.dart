@@ -236,6 +236,10 @@ abstract class GitCheckout implements RustOpaqueInterface {
     required String body,
   });
 
+  Future<Map<String, PullRequestSummary>> verifiedBranchLinks({
+    required List<String> names,
+  });
+
   Stream<BridgeGitStatus> watch();
 
   Future<void> watchStop();

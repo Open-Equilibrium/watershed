@@ -141,6 +141,7 @@ LimitAccount _accountOf(
   HostLimits host,
   BridgeProviderLimits entry, {
   required bool several,
+  bool Function(UsageWindow)? include,
 }) {
   final account = entry.account;
   final source = entry.source;
@@ -170,7 +171,9 @@ LimitAccount _accountOf(
     redeems: {redeem},
     identity: account == null ? '' : _identity(account),
     workspace: account?.workspaceId,
-    windows: entry.limits.windows,
+    windows: include == null
+        ? entry.limits.windows
+        : entry.limits.windows.where(include).toList(),
     checkedAt: account?.checkedAtMs ?? 0,
     credits: account?.resetCredits,
     zeroSpendCap: account?.zeroSpendCap ?? false,
@@ -215,6 +218,7 @@ LimitAccount _merged(LimitAccount had, LimitAccount next) {
 List<LimitAccount> collectLimitAccounts(
   List<HostLimits> hosts, {
   List<HostLimits>? known,
+  bool Function(UsageWindow)? include,
 }) {
   final keys = LimitKeys(known ?? hosts);
   final accounts = <String, LimitAccount>{};
@@ -226,7 +230,12 @@ List<LimitAccount> collectLimitAccounts(
       for (final entry in host.limits) {
         if (entry.limits.notice != null) continue;
         if (hub ? !ofHub(entry) : entry.source != null) continue;
-        final next = _accountOf(host, entry, several: hosts.length > 1);
+        final next = _accountOf(
+          host,
+          entry,
+          several: hosts.length > 1,
+          include: include,
+        );
         final key = keys.row(host, entry);
         void freshest(Map<String, LimitAccount> of) {
           final had = of[key];

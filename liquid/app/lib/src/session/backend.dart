@@ -1115,6 +1115,9 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
     int limit = 50,
   }) async =>
       (await _git).remoteBranches(query: query, cursor: cursor, limit: limit);
+  Future<Map<String, PullRequestSummary>> branchLinks(
+    List<String> names,
+  ) async => (await _git).verifiedBranchLinks(names: names);
   Future<List<FileEntry>> searchEntries(String query, int limit) async =>
       (await _git).searchEntries(query: query, limit: limit);
   Future<void> switchTo(String name) async => (await _git).switch_(name: name);

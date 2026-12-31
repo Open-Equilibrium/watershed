@@ -22,6 +22,7 @@ use crate::backlog::{self, MOST_BYTES, backlog};
 use crate::service::listener::in_tailscale;
 use crate::util::{TIMEOUT, json_size, lock};
 
+pub(crate) mod branch_heads;
 mod calls;
 mod device_calls;
 mod handles;
@@ -259,6 +260,7 @@ struct Inner {
     client: String,
     link: tokio::sync::Mutex<Option<Arc<Link>>>,
     threads: tokio::sync::Mutex<crate::thread_list::ThreadList>,
+    heads: branch_heads::BranchHeads,
 }
 
 #[derive(Clone)]
@@ -300,6 +302,7 @@ impl Host {
                 client: client.to_owned(),
                 link: tokio::sync::Mutex::default(),
                 threads: tokio::sync::Mutex::default(),
+                heads: Default::default(),
             }),
         };
         host.link().await?;
@@ -319,6 +322,7 @@ impl Host {
                 client: "test".to_owned(),
                 link: tokio::sync::Mutex::new(Some(link)),
                 threads: tokio::sync::Mutex::default(),
+                heads: Default::default(),
             }),
         }
     }
@@ -381,6 +385,7 @@ impl Host {
                 client: self.inner.client.clone(),
                 link: tokio::sync::Mutex::new(Some(self.link().await?)),
                 threads: tokio::sync::Mutex::default(),
+                heads: Default::default(),
             }),
         };
         Ok((held.environment_id().await?, held))

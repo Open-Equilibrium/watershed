@@ -408,6 +408,7 @@ class SessionState {
 
   final PromptStash stash;
 
+  final editDrafts = <(PullRequestPlace, String), CommentDraft>{};
   final replyDrafts = <(PullRequestPlace, String), CommentDraft>{};
 
   late final ValueNotifier<int> toolsChanged =

@@ -129,6 +129,47 @@ void main() {
     );
   }
 
+  test(
+    'branches appear before disputed pull request links are ready',
+    () async {
+      final list = boundList();
+      final pending = git.gates['branchLinks'] = Completer<void>();
+      final pull = git.listed.first;
+      git.remoteBranchList = [
+        BridgeRemoteBranch(
+          name: pull.head,
+          shown: pull.head,
+          remote: 'origin',
+          default_: false,
+        ),
+      ];
+      await list.refresh(const RepositoryQuery(list: .branches));
+      expect(list.rows.single.title, pull.head);
+      expect(list.rows.single.url, isEmpty);
+      pending.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(list.rows.single.url, pull.url);
+      final late = git.gates['branchLinks'] = Completer<void>();
+      await list.refresh(
+        const RepositoryQuery(
+          list: .branches,
+          filters: {'pull_request': 'with'},
+        ),
+      );
+      expect(list.rows, isEmpty);
+      late.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(list.rows.single.url, pull.url);
+      final stale = git.gates['branchLinks'] = Completer<void>();
+      await list.refresh(const RepositoryQuery(list: .branches));
+      git.failures['branchLinks'] = StateError('unreachable');
+      await list.refresh(const RepositoryQuery(list: .branches));
+      stale.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(list.rows.single.url, isEmpty);
+    },
+  );
+
   test('a checkout that answers after the host changed is dropped with its '
       'rows', () async {
     final list = boundList();

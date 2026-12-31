@@ -18,7 +18,6 @@ import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
 import 'pull_request_review.dart';
 import 'remote_comment.dart';
-import '../owns.dart';
 import '../waits.dart';
 
 const commentMaxLength = 65536;
@@ -40,11 +39,10 @@ class const PullRequestThreadView({
 
 class _PullRequestThreadViewState()
     extends State<PullRequestThreadView>
-    with Waits, Owns {
+    with Waits {
   late final _draft = (widget.place, widget.thread.id);
   final _more = <ThreadComment>[];
   final _edited = <String, String>{};
-  late final _edit = own(TextEditingController());
   String? _editing;
   String? _cursor;
   var _open = false;
@@ -115,17 +113,12 @@ class _PullRequestThreadViewState()
     widget.state.notify(.info, 'Added to the composer');
   }
 
-  void _startEdit(ThreadComment comment) => setState(() {
-    _editing = comment.id;
-    _edit.text = comment.body;
-  });
-
   Future<bool> _save(String id, String body) => _run(() async {
     await _git.updatePullRequestComment(widget.number, id, body);
     if (!mounted) return;
     setState(() {
       _edited[id] = body;
-      _editing = null;
+      if (_editing == id) _editing = null;
     });
     widget.onChanged();
   }, 'The comment could not be saved');
@@ -270,7 +263,8 @@ class _PullRequestThreadViewState()
                 CommentField(
                   key: ValueKey((#edit, comment.id)),
                   fieldKey: Key('edit ${comment.id}'),
-                  text: _edit,
+                  initial: comment.body,
+                  draft: (widget.state.editDrafts, (widget.place, comment.id)),
                   hint: 'Edit comment',
                   send: 'Save',
                   onSend: (body) => _save(comment.id, body),
@@ -287,7 +281,7 @@ class _PullRequestThreadViewState()
                   body: comment.body,
                   reactions: comment.reactions,
                   onEdit: canEdit && comment.canEdit
-                      ? () => _startEdit(comment)
+                      ? () => setState(() => _editing = comment.id)
                       : null,
                   onReact: (detail?.may.react ?? false)
                       ? (content, reacted) => _react(comment, content, reacted)

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../comment_draft.dart';
 import '../controls.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
@@ -24,7 +25,8 @@ mixin DiffFiles<T extends StatefulWidget> on State<T>, Owns<T> {
   late final filesFocus = own(FocusNode(debugLabel: 'files'));
   var generation = 0;
   String? selectedFile;
-  ReviewDraft? commentDraft;
+  ReviewDraft? _draft;
+  final _draftText = <String, CommentDraft>{};
 
   DiffSettingsController get diffSettings;
 
@@ -116,40 +118,35 @@ mixin DiffFiles<T extends StatefulWidget> on State<T>, Owns<T> {
     required ValueChanged<BridgeReviewComment> onDelete,
     String submitLabel = 'Comment',
     String? note,
-    TextEditingController? text,
+    bool alreadyPlaced = false,
   }) => DiffComments(
     comments: comments,
-    draft: commentDraft,
+    draft: _draft,
+    alreadyPlaced: alreadyPlaced,
     section: section,
     submitLabel: submitLabel,
     note: note,
-    text: text,
-    onSelect: (path, index, {required extend}) => setState(() {
-      final from = switch (commentDraft) {
-        final draft?
-            when extend &&
-                draft.section == section.id &&
-                draft.path == path &&
-                sameHunk(path, draft.anchor, index) =>
-          draft.anchor,
-        _ => index,
-      };
-      commentDraft = (
-        section: section.id,
-        path: path,
-        anchor: from,
-        end: index,
-      );
+    text: (_draftText, section.id),
+    onSelect: (path, lines, index, {required extend}) => setState(() {
+      final draft = _draft;
+      final anchor =
+          extend && draft?.section == section.id && draft?.path == path
+          ? draft?.anchorOn(lines)
+          : null;
+      final from = anchor != null && sameHunk(path, anchor, index)
+          ? anchor
+          : index;
+      _draft = ReviewDraft(section.id, path, lines, from, index);
     }),
-    onCancel: () => setState(endComment),
+    onCancel: () => setState(_endComment),
     onSubmit: (comment) {
       onSubmit(comment);
-      setState(endComment);
+      setState(_endComment);
     },
     onDelete: onDelete,
   );
 
-  void endComment() => commentDraft = null;
+  void _endComment() => _draft = null;
 
   Widget collapseToggle(List<BridgeFileChange> files) {
     final all =

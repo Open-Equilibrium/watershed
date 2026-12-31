@@ -185,14 +185,25 @@ class RepositoryList({
   bool hasMoreOf(String part) => hasMore && _asked(part).isNotEmpty;
   bool get rateLimited => _limitedUntil?.isAfter(.now()) ?? false;
 
-  int get waitingCount => _arrived.length;
+  int get waitingCount => _arrived.isEmpty || _shown?.list != .branches
+      ? _arrived.length
+      : _all
+            .where((row) => _arrived.contains(row.target) && _matches(row))
+            .length;
+
+  bool _matches(RepositoryRow row) {
+    if (row is! RemoteBranchRow) return true;
+    final wanted = _shown?.filter('pull_request');
+    return wanted == null ||
+        (wanted == 'with') == (row.branch.pullRequest != null);
+  }
 
   void _hold(List<RepositoryRow> all, [Set<RowTarget> arrived = const {}]) {
     _all = all;
     _arrived = arrived;
     rows = [
       for (final row in all)
-        if (!arrived.contains(row.target)) row,
+        if (!arrived.contains(row.target) && _matches(row)) row,
     ];
   }
 
@@ -264,6 +275,7 @@ class RepositoryList({
     if (_disposed || generation != _generation) return;
     loading = false;
     _apply(read);
+    if (read.problem == null) unawaited(_linkBranches(read, generation));
     notifyListeners();
   }
 
@@ -316,6 +328,7 @@ class RepositoryList({
           for (final row in read.rows)
             if (known.add(row.target)) row,
         ], _arrived);
+        unawaited(_linkBranches(read, generation));
         _depth[part] = (_depth[part] ?? 0) + 1;
         _next = _left(_next, part, read);
         notes = {...notes, ...read.notes}.toList();
@@ -503,7 +516,6 @@ class RepositoryList({
       cursor: (cursors.firstOrNull?.cursor as int?) ?? 0,
       limit: 50,
     );
-    final wanted = query.filter('pull_request');
     return _result(
       scope,
       checkout,
@@ -511,16 +523,53 @@ class RepositoryList({
       page.problems,
       rows: [
         for (final branch in page.branches)
-          if (wanted == null ||
-              (wanted == 'with') == (branch.pullRequest != null))
-            RemoteBranchRow(
-              branch,
-              environment: checkout.environment,
-              project: checkout.root,
-            ),
+          RemoteBranchRow(
+            branch,
+            environment: checkout.environment,
+            project: checkout.root,
+          ),
       ],
       next: [if (page.next case final next?) (key: '', cursor: next)],
     );
+  }
+
+  Future<void> _linkBranches(_Read read, int generation) async {
+    if (_shown?.list != .branches || read.checkout == null) return;
+    final names = [
+      for (final row in read.rows.whereType<RemoteBranchRow>())
+        if (row.branch.pullRequest == null) row.branch.name,
+    ];
+    if (names.isEmpty) return;
+    final Map<String, PullRequestSummary> links;
+    try {
+      links = await read.checkout!.git.branchLinks(names);
+    } on Object {
+      return;
+    }
+    if (_disposed ||
+        generation != _generation ||
+        _shown == null ||
+        links.isEmpty) {
+      return;
+    }
+    _hold([
+      for (final row in _all)
+        if (row is RemoteBranchRow && links.containsKey(row.branch.name))
+          RemoteBranchRow(
+            BridgeRemoteBranch(
+              name: row.branch.name,
+              shown: row.branch.shown,
+              remote: row.branch.remote,
+              default_: row.branch.default_,
+              pullRequest: links[row.branch.name],
+            ),
+            environment: row.target.environment,
+            project: row.target.project,
+          )
+        else
+          row,
+    ], _arrived);
+    notifyListeners();
   }
 
   _Read _result(
@@ -586,17 +635,18 @@ class RepositoryList({
     final all = {for (final row in read.rows) row.target: row}.values.toList();
     final known = {
       if (asked == _shown)
-        for (final row in rows) row.target,
+        for (final row in _all)
+          if (!_arrived.contains(row.target)) row.target,
     };
     final last = all.lastIndexWhere((row) => known.contains(row.target));
+    if (asked != _shown) _depth.clear();
+    _shown = asked;
     _hold(all, {
       for (final (at, row) in all.indexed)
         if (at < last && !known.contains(row.target)) row.target,
     });
-    if (asked != _shown) _depth.clear();
     moreFailed.clear();
     notes = read.notes;
-    _shown = asked;
     _next = read.next;
     refreshedAt = .now();
   }

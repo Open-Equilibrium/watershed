@@ -45,6 +45,29 @@ bool refusedWhileRunning(SessionState state, ThreadSession thread) {
   return true;
 }
 
+bool refusedLocalCheckout(SessionState state, StartPlace start) {
+  final host = state.hostOf(start.address, start.environment);
+  final active = state.thread;
+  if (active.worktree.value == null &&
+      startOf(active) == start &&
+      refusedWhileRunning(state, active)) {
+    return true;
+  }
+  final running = state.recent.value.any(
+    (entry) =>
+        identical(entry.host, host) &&
+        entry.root == start.root &&
+        entry.thread.worktree == null &&
+        entry.thread.running,
+  );
+  if (!running) return false;
+  state.notify(
+    .warning,
+    'Stop the running turn in this repository before switching branches.',
+  );
+  return true;
+}
+
 Future<void> showCheckoutPullRequestDialog(
   BuildContext context,
   SessionState state,
@@ -101,7 +124,8 @@ class _CheckoutPullRequestState()
     final reference = _lookup.reference;
     if (reference == null || !_ready) return;
     final state = widget.state;
-    if (refusedWhileRunning(state, widget.thread)) {
+    if (refusedWhileRunning(state, widget.thread) ||
+        !worktree && refusedLocalCheckout(state, widget.start)) {
       if (mounted) Navigator.of(context).pop();
       return;
     }

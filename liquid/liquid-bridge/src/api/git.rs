@@ -493,6 +493,17 @@ impl GitCheckout {
         .map(Mirror::mirror)
     }
 
+    pub fn verified_branch_links(
+        &self,
+        names: Vec<String>,
+    ) -> std::collections::HashMap<String, PullRequestSummary> {
+        let mut links = std::collections::HashMap::new();
+        for pull in run(self.git.verified_branch_links(&names)) {
+            links.entry(pull.head.to_string()).or_insert(pull);
+        }
+        links
+    }
+
     pub fn switch(&self, name: String) -> Result<(), String> {
         run(self.git.switch(&name))
     }

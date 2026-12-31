@@ -232,7 +232,8 @@ impl Git {
             None => true,
         };
         if fresh {
-            let pulls = self.branch_pull_requests().await?;
+            let mut pulls = self.branch_pull_requests().await?;
+            self.host.inner.heads.apply(&mut pulls);
             *known = Some((query.to_owned(), pulls));
         } else if let Some((last, _)) = known.as_mut()
             && cursor == 0
@@ -243,6 +244,21 @@ impl Git {
             pulls.attach(&mut page);
         }
         Ok(page)
+    }
+
+    pub async fn verified_branch_links(&self, names: &[String]) -> Vec<crate::PullRequestSummary> {
+        let candidates = {
+            let known = self.branch_pulls.lock().await;
+            let Some((_, pulls)) = known.as_ref() else {
+                return Vec::new();
+            };
+            pulls.ambiguous_on(names)
+        };
+        self.host
+            .inner
+            .heads
+            .verified(candidates, |number| self.pull_request(number))
+            .await
     }
 
     pub async fn run(&self, request: GitActionRequest) -> Result<Stream<GitProgress>, String> {

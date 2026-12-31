@@ -311,7 +311,7 @@ async fn a_stacked_action_is_never_sent_again_after_t3_drops_the_connection() {
 async fn an_open_pull_request_from_a_later_page_replaces_a_closed_one_of_its_branch() {
     let page = |number: u64, state: &str, next: Value| {
         Reply::Value(json!({"nextCursors": next,
-            "entries": [{"number": number, "state": state, "headBranch": "feature"}]}))
+            "entries": [{"number": number, "state": state, "headBranch": "feature", "repository": "owner/repo"}]}))
     };
     let (_fake, git) = checkout(vec![
         (SHELL, shell()),
@@ -320,9 +320,106 @@ async fn an_open_pull_request_from_a_later_page_replaces_a_closed_one_of_its_bra
             page(5, "closed", json!({"project-1": "page-2"})),
         ),
         ("pullRequests.list", page(42, "open", json!({}))),
+        ("pullRequests.detail", Reply::Value(head_in("owner/repo"))),
+        ("pullRequests.checks", Reply::Value(json!({}))),
+        ("server.getConfig", Reply::Value(json!({}))),
     ])
     .await;
     let read = git.branch_pull_requests().await.unwrap();
-    let numbers: Vec<_> = read.pull_requests.iter().map(|pull| pull.number).collect();
-    assert_eq!(numbers, [42]);
+    let heads = crate::remote::branch_heads::BranchHeads::default();
+    let links = heads
+        .verified(read.ambiguous, |number| git.pull_request(number))
+        .await;
+    assert_eq!(links.first().unwrap().number, 42);
+}
+
+fn head_in(repository: &str) -> Value {
+    json!({"headBranch": "feature", "headRepositoryNameWithOwner": repository})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_cannot_claim_a_branch_with_the_same_name() {
+    use crate::t3::answer::Answer;
+    let (fake, git) = checkout(vec![
+        (SHELL, shell()),
+        (
+            "pullRequests.list",
+            Reply::Value(json!({"entries": [
+                {"number": 1, "headBranch": "gone", "repository": "owner/repo"},
+                {"number": 4, "headBranch": "other", "repository": "owner/repo"},
+                {"number": 5, "headBranch": "other", "repository": "owner/repo"},
+                {"number": 2, "headBranch": "feature", "repository": "owner/repo", "state": "open"},
+                {"number": 3, "headBranch": "feature", "repository": "owner/repo", "state": "open"}
+            ]})),
+        ),
+    ])
+    .await;
+    let read = git.branch_pull_requests().await.unwrap();
+    assert_eq!(read.pull_requests.len(), 1);
+    assert_eq!(read.pull_requests[0].number, 1);
+    assert!(fake.payloads("pullRequests.detail").is_empty());
+    let heads = crate::remote::branch_heads::BranchHeads::default();
+    let calls = &std::cell::Cell::new(0);
+    let lookup = |number| async move {
+        calls.set(calls.get() + 1);
+        tokio::task::yield_now().await;
+        assert!(calls.get() >= 2);
+        let head = head_in(if number == 2 {
+            "fork/repo"
+        } else {
+            "OWNER/REPO"
+        });
+        Ok(crate::PullRequestDetail::of(&head))
+    };
+    let mut both = read.ambiguous_on(&["feature".to_owned()]);
+    for _ in 0..2 {
+        let linked = heads.verified(both.clone(), lookup).await;
+        assert_eq!(linked.len(), 1);
+        assert_eq!(linked[0].number, 3);
+    }
+    assert_eq!(calls.get(), 2);
+    let mut single = crate::BranchPullRequests {
+        pull_requests: both.clone(),
+        ..Default::default()
+    };
+    heads.apply(&mut single);
+    assert_eq!(single.pull_requests.len(), 1);
+    assert_eq!(single.pull_requests[0].number, 3);
+    both[0].updated = "newer".into();
+    heads.verified(both, lookup).await;
+    assert_eq!(calls.get(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn branch_links_need_no_ref_scan_or_head_repository_for_a_unique_name() {
+    for provider in ["github", "gitlab", "azure-devops"] {
+        let failed_page = if provider == "github" {
+            Reply::Value(json!({"errors": [{"reason": "not-found"}]}))
+        } else {
+            Reply::Fail(json!("later page failed"))
+        };
+        let (fake, git) = checkout(vec![
+            (SHELL, shell_on("example.test", provider)),
+            ("vcs.listRefs", Reply::Value(json!({"nextCursor": 1}))),
+            ("vcs.listRefs", Reply::Fail(json!("later page failed"))),
+            (
+                "pullRequests.list",
+                Reply::Value(json!({"entries": [
+                {"number": 7, "headBranch": "feature", "repository": "Owner/Repo", "state": "open"}
+            ], "nextCursors": {"project-1": "page-2"}})),
+            ),
+            ("pullRequests.list", failed_page),
+            (
+                "pullRequests.detail",
+                Reply::Value(json!({"headBranch":"feature"})),
+            ),
+        ])
+        .await;
+        let read = git.branch_pull_requests().await.unwrap();
+        assert_eq!(read.pull_requests[0].number, 7);
+        assert!(read.problems.is_empty());
+        assert!(read.reason.is_none());
+        assert!(fake.payloads("pullRequests.detail").is_empty());
+        assert!(fake.payloads("vcs.listRefs").is_empty());
+    }
 }

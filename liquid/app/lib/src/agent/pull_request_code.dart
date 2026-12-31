@@ -100,7 +100,6 @@ class _PullRequestCodeState()
   late List<BridgeFileChange> changes;
   late Map<String, DiffLines> _lines;
   String? _lastTicked;
-  late final _draftText = own(TextEditingController());
   final _ticked = <String, DateTime?>{};
   late final _commitsShown = own(ValueNotifier(_commitPage));
   bool? _whitespaceChoice;
@@ -116,8 +115,7 @@ class _PullRequestCodeState()
 
   DiffLines _linesOf(String key) => _lines[key] ?? .empty;
 
-  int _at(String key, BridgeReviewPosition? position) {
-    if (position == null) return -1;
+  int _at(String key, BridgeReviewPosition position) {
     final lines = _linesOf(key);
     final at = position.newLine == null
         ? lines.before.indexOf(position.oldLine ?? -1)
@@ -202,13 +200,6 @@ class _PullRequestCodeState()
   void _read() {
     generation++;
     _readHidden = _hideWhitespace;
-    final draft = commentDraft;
-    final ends = draft == null
-        ? null
-        : (
-            anchor: _positionOf(_lines[draft.path]![draft.anchor]),
-            end: _positionOf(_lines[draft.path]![draft.end]),
-          );
     changes = [for (final file in widget.files) file.file];
     _lines = {
       for (final file in widget.files)
@@ -216,12 +207,6 @@ class _PullRequestCodeState()
           _hideWhitespace ? file.withoutSpaces : file.lines,
         ),
     };
-    if (draft == null || ends == null) return;
-    final anchor = _at(draft.path, ends.anchor);
-    final end = _at(draft.path, ends.end);
-    commentDraft = anchor < 0 || end < 0
-        ? null
-        : (section: draft.section, path: draft.path, anchor: anchor, end: end);
   }
 
   bool get _shift => HardwareKeyboard.instance.logicalKeysPressed.any(
@@ -297,12 +282,6 @@ class _PullRequestCodeState()
       .sublist(math.min(from, to), math.max(from, to) + 1)
       .any((line) => line.kind == .hunk);
 
-  @override
-  void endComment() {
-    super.endComment();
-    _draftText.clear();
-  }
-
   DiffComments? _comments() {
     final detail = widget.detail;
     if (detail == null || !detail.inlineComment || widget.commit != null) {
@@ -317,7 +296,7 @@ class _PullRequestCodeState()
       section: pullRequestSection(widget.number),
       submitLabel: 'Add to review',
       note: pendingReviewNote,
-      text: _draftText,
+      alreadyPlaced: true,
       onSubmit: (shown) {
         final sent = lineCommentOf(
           shown,

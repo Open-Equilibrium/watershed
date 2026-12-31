@@ -27,7 +27,7 @@ class _PullRequestCheckOutState()
     with Waits {
   Future<void> _checkOut({required bool worktree}) async {
     final PullRequestCheckOut(:state, :git, :url, :start) = widget;
-    if (waiting || (!worktree && refusedWhileRunning(state, state.thread))) {
+    if (waiting || (!worktree && refusedLocalCheckout(state, start))) {
       return;
     }
     await waitFor(

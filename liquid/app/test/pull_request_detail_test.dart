@@ -209,6 +209,31 @@ void main() {
     expectOne(find.byKey(const ValueKey('t1')));
   });
 
+  testWidgets('each comment edit survives another edit and a refresh', (
+    tester,
+  ) async {
+    final git = await pump(
+      tester,
+      files: [aFile],
+      detail: pullRequestDetailOf(editComment: true),
+      threads: [
+        threadOf('t1', path: 'src/a.rs', line: 2, more: 'next', canEdit: true),
+      ],
+    );
+    git.threadPage = BridgeThreadPage(
+      comments: [commentOf('c9', 'Second', canEdit: true)],
+    );
+    await tap(tester, find.text('Load more comments'));
+    final edit = find.byTooltip('Edit comment');
+    await tap(tester, edit.first);
+    await typeInto(tester, find.byKey(const Key('edit t1-1')), 'First edit');
+    await tap(tester, edit.last);
+    await typeInto(tester, find.byKey(const Key('edit c9')), 'Second edit');
+    await chooseMore(tester, 'Refresh');
+    await tap(tester, edit.first);
+    expectText('First edit');
+  });
+
   testWidgets('Fix puts the finding and the pull request in this thread\'s '
       'composer, and Add to chat adds the conversation', (tester) async {
     await pump(
@@ -217,7 +242,12 @@ void main() {
       threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
       inThread: true,
     );
+    shown.composerDrafts.composer.text = 'Keep my instructions';
     await tap(tester, find.text('Fix'));
+    expect(
+      shown.composerDrafts.composer.text,
+      contains('Keep my instructions'),
+    );
     expect(shown.composerDrafts.composer.text, contains('Work on its branch'));
     final chips = shown.thread.diff.comments;
     expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
