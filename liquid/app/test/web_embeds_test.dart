@@ -283,6 +283,27 @@ void main() {
     expect(calls('load'), isEmpty);
   });
 
+  testWidgets('a network change retries a failed embed until closed', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Sales')]);
+    const url = 'https://gone.example/';
+    final id = await open(tester, url);
+    expect(await may(tester, id, url), false);
+    WebEmbeds.networkChanged();
+    await tester.pumpAndSettle();
+    expect(calls('load', 'url'), [url, url]);
+    await say(tester, 'offline', embed().id!, {'why': 'offline'});
+    expect(embed().id, isNull);
+    WebEmbeds.networkChanged();
+    await tester.pumpAndSettle();
+    await may(tester, embed().id!, url);
+    await kit.workspace.webEmbeds.close(embed());
+    WebEmbeds.networkChanged();
+    await tester.pumpAndSettle();
+    expect(calls('load', 'url'), [url, url, url]);
+  });
+
   testWidgets('only encrypted websites of the internet are loaded', (
     tester,
   ) async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../format.dart';
+import '../while_shown.dart';
 
 class const Ticking({
   super.key,
@@ -16,37 +17,27 @@ class const Ticking({
   State<Ticking> createState() => _TickingState();
 }
 
-class _TickingState() extends State<Ticking> {
+class _TickingState() extends State<Ticking> with OnScreen<Ticking> {
   Timer? _tick;
-  var _shown = true;
+  var _stale = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _shown = Visibility.of(context);
-    _sync();
+  void showing(bool shown) {
+    if (shown && _stale) setState(() {});
+    _stale = !shown;
+    _tick?.cancel();
+    _tick = shown ? Timer(_untilChange(), _change) : null;
   }
 
   @override
   void didUpdateWidget(Ticking old) {
     super.didUpdateWidget(old);
-    if (widget.active != old.active || widget.since != old.since) _sync();
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
-  }
-
-  void _sync() {
-    _tick?.cancel();
-    if (widget.active && _shown) _tick = Timer(_untilChange(), _change);
+    if (_tick != null && widget.since != old.since) showing(true);
   }
 
   void _change() {
     setState(() {});
-    _sync();
+    showing(true);
   }
 
   Duration _untilChange() {
@@ -60,5 +51,8 @@ class _TickingState() extends State<Ticking> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context);
+  Widget build(BuildContext context) {
+    watch(widget.active);
+    return widget.builder(context);
+  }
 }

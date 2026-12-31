@@ -219,7 +219,15 @@ class SpellingState() extends State<Spelling> {
     if (_active) _timer = Timer(const Duration(milliseconds: 300), _scan);
   }
 
-  Future<void> _scan() async {
+  (int, int)? _window;
+
+  void visible(int first, int end) {
+    if (_window == (first, end)) return;
+    _window = (first, end);
+    _schedule();
+  }
+
+  Future<void> _scan({bool all = false}) async {
     final revision = _revision;
     final found = <Misspelling>[];
     final used = <String>{};
@@ -227,7 +235,8 @@ class SpellingState() extends State<Spelling> {
         _field?.lines ??
         Lines(_masked(_text.text, widget.tokens?.call(_text.text) ?? const []));
     String? fence;
-    for (var index = 0; index < lines.count; index++) {
+    final (first, end) = all ? (0, lines.count) : _window ?? (0, lines.count);
+    for (var index = first; index < end && index < lines.count; index++) {
       final offset = lines.startOf(index);
       if (widget.exclude == null) {
         final raw = lines.raw(index);
@@ -307,7 +316,7 @@ class SpellingState() extends State<Spelling> {
     if (!mounted || !_active) return;
     _timer?.cancel();
     final revision = _revision;
-    await _scan();
+    await _scan(all: true);
     if (!mounted || revision != _revision) return;
     final at = _text.selection.end;
     var hit = _hits.where((hit) => hit.range.start >= at).firstOrNull;
@@ -438,7 +447,10 @@ class SpellingState() extends State<Spelling> {
           },
         );
     final word = range.textInside(text);
-    final learn = item('Learn word', () => unawaited(checker.learn(word)));
+    final learn = item(
+      'Learn word',
+      () => unawaited(checker.learn(word, hit.language)),
+    );
     Future<List<ContextMenuButtonItem>> items() async {
       final guesses = await checker.guesses(word, hit.language);
       if (!current()) return [];
@@ -461,8 +473,8 @@ class SpellingState() extends State<Spelling> {
           (key) => key.activator.accepts(event, keys),
         ) ||
         (event.character == ';' &&
-            keys.isMetaPressed &&
-            !keys.isControlPressed &&
+            keys.isLeadPressed &&
+            !keys.isOtherLeadPressed &&
             !keys.isAltPressed)) {
       unawaited(next());
       return .handled;

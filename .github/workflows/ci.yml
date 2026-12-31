@@ -511,6 +511,8 @@ jobs:
         run: >-
           sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev
           xvfb x11-utils dbus gnome-keyring libgl1-mesa-dri libwebkit2gtk-4.1-dev xauth at-spi2-core
+          libenchant-2-dev hunspell-en-us hunspell-de-de hunspell-fr hunspell-it hunspell-es
+          hunspell-pt-br hunspell-ru hunspell-nl hunspell-pl hunspell-sv
 
       # The bridge generator would otherwise install the newest release itself.
       - name: Install pinned cargo-expand
@@ -540,7 +542,7 @@ jobs:
           git diff --exit-code -- liquid
           test -z "$(git status --porcelain -- liquid)"
 
-      - name: Test Web embeds
+      - name: Test spelling and Web embeds
         run: bash liquid/app/linux/test/run.sh
 
       - name: Build the Liquid Linux app

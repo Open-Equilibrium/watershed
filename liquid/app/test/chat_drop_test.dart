@@ -53,8 +53,10 @@ void main() {
     final more = File('${folder.path}/more.txt')..writeAsStringSync('de');
     final read = readClipboard;
     addTearDown(() => readClipboard = read);
-    readClipboard = () async =>
-        Pasted(image: .fromList([1, 2, 3]), files: [more.path]);
+    readClipboard = () async => Pasted(
+      image: .fromList([1, 2, 3]),
+      files: ['${folder.path}/gone.txt', '/dev/null', more.path],
+    );
     await tap(tester, chat.composer);
     await tester.runAsync(() async {
       await tester.sendKeyDownEvent(.metaLeft);

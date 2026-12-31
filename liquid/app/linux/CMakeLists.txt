@@ -25,9 +25,16 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 pkg_check_modules(WEBKIT REQUIRED IMPORTED_TARGET webkit2gtk-4.1)
+pkg_check_modules(ENCHANT REQUIRED IMPORTED_TARGET enchant-2)
 
 add_executable(${BINARY_NAME}
   "runner/main.cc"
+  "runner/channels.cc"
+  "runner/clipboard.cc"
+  "runner/image_fit.cc"
+  "runner/desktop.cc"
+  "runner/spelling.cc"
+  "runner/spelling_channel.cc"
   "runner/web.cc"
   "runner/areas.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
@@ -36,7 +43,7 @@ apply_standard_settings(${BINARY_NAME})
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_17)
 target_link_options(${BINARY_NAME} PRIVATE "-Wl,--export-dynamic-symbol=liquid_web_hold")
 target_compile_definitions(${BINARY_NAME} PRIVATE APPLICATION_ID="${APPLICATION_ID}")
-target_link_libraries(${BINARY_NAME} PRIVATE flutter PkgConfig::GTK PkgConfig::WEBKIT)
+target_link_libraries(${BINARY_NAME} PRIVATE flutter PkgConfig::GTK PkgConfig::WEBKIT PkgConfig::ENCHANT)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 add_dependencies(${BINARY_NAME} flutter_assemble)
 pkg_check_modules(EPOXY REQUIRED IMPORTED_TARGET epoxy)

@@ -12,6 +12,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import '../workspace/markdown_view.dart';
 import '../workspace/section/section_links.dart';
 import '../workspace/workspace_state.dart';
@@ -261,7 +262,7 @@ class const ItemTile({
     final ws = context.ws;
     final thread = state.thread;
     final prose = Theme.of(context).textTheme.bodyLarge;
-    return ListenableBuilder(
+    return WhileShown(
       listenable: .merge([
         item.text,
         item.outcome,
@@ -273,7 +274,7 @@ class const ItemTile({
         state.agents.list,
         if (_stops) thread.turns,
       ]),
-      builder: (context, _) {
+      builder: (context) {
         final text = item.text.value;
         if (eventAsk(state, thread, item) case final ask?) return ask;
         if (item.sent.value case final sent?) {

@@ -18,6 +18,7 @@ import '../theme/glass.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import 'agent_cards.dart';
 import 'approval_ask.dart';
 import 'background_work.dart';
@@ -561,7 +562,7 @@ class _ChatViewState() extends State<ChatView> with Owns {
           if (thread.linked == null)
             ThreadProblems(key: ObjectKey(thread), state: state),
           Expanded(
-            child: ListenableBuilder(
+            child: WhileShown(
               listenable: .merge([
                 thread.items,
                 thread.readingChat,
@@ -575,7 +576,7 @@ class _ChatViewState() extends State<ChatView> with Owns {
                 ?widget.cards?.changes,
                 ?widget.chatSettings,
               ]),
-              builder: (context, _) {
+              builder: (context) {
                 final linked = thread.linked;
                 final activity = thread.activity.value;
                 final limit = linked == null ? activity.limit : null;

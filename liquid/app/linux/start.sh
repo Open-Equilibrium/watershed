@@ -11,7 +11,7 @@ if [ "${2:-}" != inside ]; then
   exit
 fi
 printf key | gnome-keyring-daemon --unlock --components=secrets
-"$1/liquid" &
+"$1/liquid" liquid://thread/example/first &
 app=$!
 trap 'kill -9 "$app" 2>/dev/null || true' EXIT
 seen=
@@ -21,6 +21,7 @@ for _ in $(seq 120); do
   sleep 0.5
 done
 [ "$seen" ] || { echo "Liquid shows no window"; exit 1; }
+timeout 10 "$1/liquid" liquid://thread/example/second
 sleep 5
 kill -0 "$app"
 test -s "$HOME/.local/share/liquid/Workspace/replica.db"

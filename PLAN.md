@@ -49,7 +49,7 @@ Core features before sync and further platforms, with a first Linux app early (m
 1. Finish the optimization round and what has been started. Deleting tests may lower coverage, but it stays above 85% (2026-12-28); that pull request also changes the baseline rule in [TESTING.md](TESTING.md).
 2. **First Linux app** ([what it has](liquid/README.md#linux)), tried on the maintainer's laptop. Judge every engine and dependency by Linux, Windows and Android first.
 3. **Everyday writing** (approved 2026-12-26).
-   - [Spelling](docs/design/guidelines.md#patterns) on Windows, Linux and Android, one PR per system. Choose a checker for Linux and verify whether Android keeps text on the device.
+   - [Spelling](docs/design/guidelines.md#patterns) on Windows and Android using their system checkers, one PR per system. Keep Android off by default and verify whether it keeps text on the device.
    - “Turn into” for Blocks (approved 2026-12-15).
    - Open the last used Page at the start (approved 2026-12-25).
 4. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).
@@ -100,7 +100,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### After M3a
 
-- Complete [Linux](liquid/README.md#linux), in this order: pasted pictures, files, HTML and link titles; notifications; `liquid` links; shrinking large pictures; the font list; reconnecting after sleep or a network change. PDFs need a renderer: PDFium proposed, as Poppler's GPL would bind Liquid. When keyring 5 is released, move to its zbus 6, as parts of zbus 5 are unmaintained, and drop our own reconnect to the keyring. Mock up Liquid's own title bar.
+- Complete [Linux](liquid/README.md#linux) font list. PDFs need a renderer: PDFium proposed, as Poppler's GPL would bind Liquid. When keyring 5 is released, move to its zbus 6, as parts of zbus 5 are unmaintained, and drop our own reconnect to the keyring. Mock up Liquid's own title bar.
 - Before Windows Liquid ships, keep shortcuts with Ctrl+Alt from taking characters typed with AltGr, such as `{` and `€`.
 - Bring Windows and Android clients with native keystores, Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and PDFs with pdf.js.
 - Under [ADR-0471](docs/adr/ADR-LOG.md): once PDFs run with pdf.js on Linux, compare it with PDFKit on macOS in speed, memory, search and notes. Then try whether the App engine can draw documents, diagrams first, so that they need no system web engine.

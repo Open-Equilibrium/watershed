@@ -89,6 +89,10 @@ void main() {
       controller: controller,
       height: 1200,
     );
+    expectOne(find.text('CPU'));
+    final frame = tester.binding.currentSystemFrameTimeStamp;
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.binding.currentSystemFrameTimeStamp, frame);
     final handle = find.byKey(const Key('block-handle-machineLoad'));
     await tester.drag(
       handle,

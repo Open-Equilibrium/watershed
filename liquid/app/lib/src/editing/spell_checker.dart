@@ -21,6 +21,8 @@ class SpellChecker() extends ChangeNotifier with WidgetsBindingObserver {
 
   static const _channel = OptionalMethodChannel('liquid/spelling');
   var enabled = false;
+  String? install;
+  var _learnByLanguage = false;
   Map<String, String> languages = {};
   Map<String, String> preferred = {};
 
@@ -38,12 +40,16 @@ class SpellChecker() extends ChangeNotifier with WidgetsBindingObserver {
     final next = (settings['languages'] as Map).cast<String, String>();
     final on = next.isNotEmpty && settings['enabled'] == true;
     final order = (settings['preferred'] as List?)?.cast<String>() ?? next.keys;
-    if (enabled == on &&
+    _learnByLanguage = settings['learnByLanguage'] == true;
+    final help = settings['install'] as String?;
+    if (install == help &&
+        enabled == on &&
         mapEquals(next, languages) &&
         listEquals(preferred.keys.toList(), order.toList())) {
       return;
     }
     preferred = {for (final id in order) id: next[id]!};
+    install = help;
     languages = next;
     enabled = on;
     notifyListeners();
@@ -56,8 +62,11 @@ class SpellChecker() extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> open() => _call<void>('open');
 
-  Future<void> learn(String word) async {
-    await _call<void>('learn', word);
+  Future<void> learn(String word, String? language) async {
+    await _call<void>(
+      'learn',
+      _learnByLanguage ? {'text': word, 'language': language} : word,
+    );
     notifyListeners();
   }
 

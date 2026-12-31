@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +15,7 @@ import 'theme/glass.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
-import 'owns.dart';
+import 'while_shown.dart';
 
 const double readingWidth = WsMetrics.widthReading;
 
@@ -833,13 +834,7 @@ class _LoadingRowState() extends State<LoadingRow> {
               child: Row(
                 spacing: WsMetrics.space3,
                 children: [
-                  SizedBox.square(
-                    dimension: WsMetrics.iconSm,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 1.5,
-                      color: ws.textFaint,
-                    ),
-                  ),
+                  BusySign(color: ws.textFaint),
                   Text(
                     'Loading…',
                     style: TextStyle(
@@ -1027,7 +1022,7 @@ class const LiquidIconButton({
           child: Stack(
             alignment: .center,
             children: [
-              spinning ? _Spin(child: glyph) : glyph,
+              spinning ? BusySign(child: glyph) : glyph,
               if (caption case final caption?)
                 Positioned(
                   right: 0,
@@ -1049,37 +1044,57 @@ class const LiquidIconButton({
   }
 }
 
-class const SpinningIcon(final IconData icon, {super.key, final Color? color})
-    extends StatelessWidget {
+class const BusySign({
+  super.key,
+  final Widget? child,
+  final Color? color,
+  final double strokeWidth = 1.5,
+}) extends StatefulWidget {
   @override
-  Widget build(BuildContext context) => _Spin(child: SmallIcon(icon, color));
+  State<BusySign> createState() => _BusySignState();
 }
 
-class const _Spin({required final Widget child}) extends StatefulWidget {
-  @override
-  State<_Spin> createState() => _SpinState();
-}
-
-class _SpinState()
-    extends State<_Spin>
-    with SingleTickerProviderStateMixin, Owns {
-  late final _turns = own(
-    AnimationController(vsync: this, duration: const Duration(seconds: 1)),
-  );
+class _BusySignState() extends State<BusySign> with OnScreen<BusySign> {
+  static final _moving = <_BusySignState>{};
+  static Timer? _timer;
+  static var _step = 0;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _turns.value = 0;
-    } else {
-      _turns.repeat();
+  void showing(bool shown) {
+    if (shown) {
+      _moving.add(this);
+      _timer ??= Timer.periodic(const Duration(milliseconds: 83), (_) {
+        _step = (_step + 1) % 12;
+        for (final sign in _moving) {
+          sign.setState(() {});
+        }
+      });
+    } else if (_moving.remove(this) && _moving.isEmpty) {
+      _timer?.cancel();
+      _timer = null;
     }
   }
 
   @override
-  Widget build(BuildContext context) =>
-      RotationTransition(turns: _turns, child: widget.child);
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    watch(!still);
+    return Transform.rotate(
+      angle: still ? 0 : _step * math.pi / 6,
+      child:
+          widget.child ??
+          SizedBox.square(
+            dimension: WsMetrics.iconSm,
+            child: ExcludeSemantics(
+              child: CircularProgressIndicator(
+                value: 0.75,
+                strokeWidth: widget.strokeWidth,
+                color: widget.color,
+              ),
+            ),
+          ),
+    );
+  }
 }
 
 class const InputCard({
@@ -1135,14 +1150,7 @@ class const SendButton({
       fill: enabled ? ws.key : ws.hoverCard,
       onPressed: onPressed,
       child: busy
-          ? SizedBox.square(
-              dimension: WsMetrics.iconSm,
-              child: CircularProgressIndicator(
-                value: MediaQuery.disableAnimationsOf(context) ? 0.75 : null,
-                strokeWidth: 1.5,
-                color: ws.textMuted,
-              ),
-            )
+          ? BusySign(color: ws.textMuted)
           : Icon(
               icon,
               size: WsMetrics.iconMd,

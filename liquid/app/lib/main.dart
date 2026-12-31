@@ -11,6 +11,7 @@ import 'src/whiteboard/board_controller.dart';
 import 'src/workspace/device_views.dart';
 import 'src/workspace/render/render_app.dart';
 import 'src/workspace/workspaces.dart';
+import 'src/workspace/web/web_embeds.dart';
 import 'src/agent_hosts/agent_hosts.dart';
 import 'src/app.dart';
 import 'src/app_locale.dart' show systemFormats;
@@ -87,8 +88,14 @@ Future<void> main(List<String> args) async {
     unawaited(links.connect(host.address));
   }
   AppLifecycleListener(onResume: links.retryAll);
-  const MethodChannel('liquid/network')
-      .setMethodCallHandler((_) async => links.networkChanged());
+  Timer? news;
+  const MethodChannel('liquid/network').setMethodCallHandler((_) async {
+    news ??= Timer(const Duration(seconds: 1), () {
+      news = null;
+      links.networkChanged();
+      WebEmbeds.networkChanged();
+    });
+  });
   followIncomingLinks().ignore();
   final workspaces = await Workspaces.load(
     dataDirectory(Platform.environment, defaultTargetPlatform),

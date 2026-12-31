@@ -340,12 +340,7 @@ class const _StageIcon(final UpdateStage stage) extends StatelessWidget {
       .left || .offered => (LucideIcons.download, ws.warning),
       .offline => (LucideIcons.unplug, ws.textMuted),
     };
-    return icon == null
-        ? SizedBox.square(
-            dimension: WsMetrics.iconSm,
-            child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
-          )
-        : SmallIcon(icon, color);
+    return icon == null ? BusySign(color: color) : SmallIcon(icon, color);
   }
 }
 

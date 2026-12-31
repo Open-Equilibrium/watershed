@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/ticking.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_reveal.dart';
@@ -10,6 +11,73 @@ import 'package:liquid/src/theme/theme.dart';
 import 'focus_kit.dart';
 
 void main() {
+  testWidgets('busy signs step together and rest outside the viewport', (
+    tester,
+  ) async {
+    var minutes = 1;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        scrollBehavior: const MaterialScrollBehavior().copyWith(
+          scrollbars: false,
+        ),
+        home: Material(
+          child: SingleChildScrollView(
+            controller: scroll,
+            child: Column(
+              children: [
+                const LoadingRow(),
+                const LiquidIconButton(
+                  icon: Icons.refresh,
+                  tooltip: 'Refresh',
+                  spinning: true,
+                  onPressed: null,
+                  disabledReason: 'Refreshing',
+                ),
+                Ticking(
+                  every: const Duration(minutes: 1),
+                  clock: () => DateTime(2026),
+                  builder: (_) => Text('${minutes}m'),
+                ),
+                const SizedBox(height: 1200),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<int> frames() async {
+      var count = 0;
+      for (var i = 0; i < 60; i++) {
+        final before = tester.binding.currentSystemFrameTimeStamp;
+        await tester.pump(const Duration(milliseconds: 17));
+        if (tester.binding.currentSystemFrameTimeStamp != before) count++;
+      }
+      return count;
+    }
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(await frames(), inInclusiveRange(11, 13));
+    scroll.jumpTo(300);
+    await tester.pump();
+    expect(await frames(), 0);
+    minutes = 9;
+    scroll.jumpTo(0);
+    await tester.pump();
+    await tester.pump();
+    expectOne(find.text('9m'));
+    expect(await frames(), inInclusiveRange(11, 13));
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    expect(await frames(), 0);
+    expectOne(find.text('Loading…'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a long Workspace name leaves both actions in view', (
     tester,
   ) async {

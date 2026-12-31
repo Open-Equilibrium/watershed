@@ -52,6 +52,7 @@ class const LineField({
   final LineLooks? look,
   final LineBox? Function(int line)? box,
   final void Function(Lines lines, LineSplice? splice)? onLines,
+  final void Function(int first, int end)? onVisible,
   final ValueChanged<String>? onChanged,
   final List<TextInputFormatter> inputFormatters = const [],
   final bool readOnly = false,

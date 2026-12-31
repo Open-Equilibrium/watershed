@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/secured_key.dart';
 import 'package:liquid/src/comment_field.dart';
+import 'package:liquid/src/editing/spell_checker.dart';
 import 'package:liquid/src/pasted_keys/pasted_keys.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -19,7 +20,7 @@ void main() {
   final mac = TargetPlatformVariant.only(.macOS);
   final checked = <String>[];
   final learned = <Object?>[];
-  setUp(() {
+  setUp(() async {
     checked.clear();
     learned.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -47,6 +48,49 @@ void main() {
           }
           return null;
         });
+    await checker.refresh();
+  });
+  testWidgets('a Page without dictionaries offers installation help', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TextPart('recieve')]);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('liquid/spelling'),
+          (_) async => {
+            'languages': <String, String>{},
+            'install': 'Install hunspell-en-us',
+          },
+        );
+    await checker.refresh();
+    await tap(tester, find.byKey(const Key('page menu')));
+    await tap(tester, find.text('Spelling'));
+    expect(find.text('Install hunspell-en-us'), findsOneWidget);
+    expect(checker.available(null), isFalse);
+  });
+  testWidgets('spelling follows the visible part of a long Section', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, [
+      TextPart(
+        ['Start', for (var i = 0; i < 500; i++) 'Line $i', 'End'].join('\n'),
+      ),
+    ]);
+    final editor = tester.state<SectionEditorState>(
+      find.byType(SectionEditor).first,
+    );
+    editor.focus.requestFocus();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(checked, contains('Start'));
+    expect(checked, isNot(contains('End')));
+    final scroll = Scrollable.of(editor.context).position;
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(checked, contains('End'));
   });
   for (final (modifier, key) in [
     (LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.enter),

@@ -11,6 +11,7 @@ import '../rust/api/section.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import '../workspace/markdown_view.dart';
 import '../workspace/section/section_paragraph.dart' show markedStyle;
 import 'command_output.dart';
@@ -61,9 +62,9 @@ class _ReasoningRowState() extends State<ReasoningRow> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final muted = compactStyle(ws.textMuted);
-    return ListenableBuilder(
+    return WhileShown(
       listenable: .merge([widget.item.text, widget.item.outcome]),
-      builder: (context, _) {
+      builder: (context) {
         final value = widget.item.text.value;
         if (value.trim().isEmpty) return const SizedBox.shrink();
         return Column(
@@ -186,7 +187,7 @@ class _WorkGroupState() extends State<WorkGroup> with Owns {
   void _toggle() => setState(() => _open = !_open);
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => WhileShown(
     listenable: .merge([
       for (final item in widget.items) ...[
         item.outcome,
@@ -194,7 +195,7 @@ class _WorkGroupState() extends State<WorkGroup> with Owns {
         if (item.kind == .reasoning) item.text,
       ],
     ]),
-    builder: (context, _) {
+    builder: (context) {
       final shown = [
         for (final item in widget.items)
           if (item.kind != .reasoning || item.text.value.trim().isNotEmpty)
@@ -356,9 +357,9 @@ class _ToolRowState() extends State<ToolRow> {
     final ws = context.ws;
     final item = widget.item;
     final muted = smallStyle(ws.textMuted);
-    return ListenableBuilder(
+    return WhileShown(
       listenable: .merge([item.outcome, item.facts]),
-      builder: (context, _) {
+      builder: (context) {
         final label = widget.sole
             ? soleStepLabel(item, root: widget.root)
             : stepLabel(item, root: widget.root);
@@ -412,17 +413,17 @@ class _ToolRowState() extends State<ToolRow> {
         : files.isEmpty
         ? target
         : files.join('\n');
-    return ValueListenableBuilder(
-      valueListenable: item.text,
-      builder: (context, output, _) => Column(
+    return WhileShown(
+      listenable: item.text,
+      builder: (context) => Column(
         crossAxisAlignment: .start,
         spacing: WsMetrics.space2,
         children: [
           if (target.isNotEmpty || files.isNotEmpty)
             Text(about, style: monoStyle(context)),
-          if (output.trim().isNotEmpty)
+          if (item.text.value.trim().isNotEmpty)
             StoredCommandOutput(
-              output,
+              item.text.value,
               resizable: item.kind == .commandExecution,
             )
           else if (item.kind == .commandExecution)

@@ -24,6 +24,9 @@ class NotificationGate(
   final _waiting = <String, ({int at, Timer? timer})>{};
   final _attended = <String, Set<String>>{};
 
+  bool awaitingInput(String thread) =>
+      _last[thread]?.attention != null && _last[thread]?.failure == null;
+
   void observe(
     String thread,
     ThreadObservation next, {

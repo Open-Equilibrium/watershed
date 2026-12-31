@@ -52,8 +52,11 @@ abstract final class MediaPlatform() {
       .file(file.name, file.path, await fileSize(file.path)),
   ];
 
-  static Future<int> Function(String path) fileSize = (path) =>
-      File(path).length();
+  static Future<int> Function(String path) fileSize = (path) async {
+    final found = await FileStat.stat(path);
+    if (found.type == .file) return found.size;
+    throw FileSystemException('There is no file here', path);
+  };
 
   static Future<String?> Function(String name) saveLocation = (name) async =>
       (await getSaveLocation(suggestedName: name))?.path;

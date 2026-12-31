@@ -8,7 +8,6 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core/thread_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
-import 'package:liquid/src/text.dart' show noNotificationsOnLinux;
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -239,15 +238,23 @@ void main() {
     expectOne(find.textContaining('System alerts when a thread finishes'));
   });
 
-  testWidgets('on Linux neither notifications nor their sound can be chosen', (
+  testWidgets('Linux withdraws a request answered on another device', (
     tester,
   ) async {
     final settings = NotificationSettingsController(system);
-    for (final mode in NotificationMode.values.skip(1)) {
-      expect(await settings.choose(mode), noNotificationsOnLinux);
-    }
-    expect(settings.value.mode, NotificationMode.off);
-    expect(system.log, isEmpty);
+    expect(await settings.choose(.notifications), isNull);
+    final bench = await show(tester, settings.value);
+    away(tester);
+    await change(tester, bench, [
+      threadOf(
+        'one',
+        state: .awaitingInput,
+        signals: signalsOf(request: 'q'),
+      ),
+    ]);
+    expect(system.log, contains(startsWith('show one:')));
+    await change(tester, bench, [threadOf('one', running: true)]);
+    expect(system.log, contains('withdraw one'));
   }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('a limited run alerts once, whatever its thread shows between', (

@@ -135,7 +135,7 @@ enum Endpoint {
 }
 
 impl Endpoint {
-    async fn resolve(&self) -> Result<(String, String), String> {
+    async fn resolve(&self, reconnecting: bool) -> Result<(String, String), String> {
         match self {
             Self::Held => {
                 Err("Meta-Harness closed the connection before the request was sent.".to_owned())
@@ -149,6 +149,9 @@ impl Endpoint {
                 let text = read.map_err(|error| {
                     if error.kind() != std::io::ErrorKind::NotFound {
                         return format!("Could not read {}: {error}", path.display());
+                    }
+                    if reconnecting {
+                        return "Could not reach Meta-Harness while its connection file is missing.".to_owned();
                     }
                     format!(
                         "Meta-Harness is not running: {} is missing. {START} {SERVICE_LOG}",
@@ -334,7 +337,7 @@ impl Host {
         {
             return Ok(link.clone());
         }
-        let (url, token) = self.inner.endpoint.resolve().await?;
+        let (url, token) = self.inner.endpoint.resolve(slot.is_some()).await?;
         let bearer = format!("Bearer {token}");
         let request = handshake(
             &url,
@@ -345,7 +348,9 @@ impl Host {
         )?;
         let socket = dial(&url, request).await?.map_err(|e| match e {
             tokio_tungstenite::tungstenite::Error::Io(io)
-                if io.kind() == std::io::ErrorKind::ConnectionRefused =>
+                if io.kind() == std::io::ErrorKind::ConnectionRefused
+                    && slot.is_none()
+                    && matches!(self.inner.endpoint, Endpoint::File(_)) =>
             {
                 format!(
                     "Meta-Harness is not running: nothing answers at {url}. {START} {SERVICE_LOG}"

@@ -255,6 +255,13 @@ void main() {
         [4, 60, 1],
       ],
     });
+    final binding = tester.binding;
+    addTearDown(() => binding.handleAppLifecycleStateChanged(.resumed));
+    binding.handleAppLifecycleStateChanged(.inactive);
+    binding.handleAppLifecycleStateChanged(.hidden);
+    await tester.pump(const Duration(seconds: 1));
+    expect(fired(), isEmpty);
+    binding.handleAppLifecycleStateChanged(.inactive);
     await tester.pump(const Duration(milliseconds: 70));
     kit.tell({
       'timers': [
