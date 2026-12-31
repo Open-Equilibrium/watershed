@@ -18,5 +18,6 @@ fn main() {
         let bytes = sdk::compiled(sdk::SDK_SOURCE).expect("compile the App SDK");
         let dir = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
         fs::write(dir.join("sdk.bin"), bytes).expect("write the App SDK");
+        fs::write(dir.join("sdk.js"), sdk::SDK_SOURCE).expect("write the App SDK's source");
     }
 }

@@ -54,7 +54,7 @@ impl Program {
         self.sdk.get_or_init(|| {
             let sdk = sdk_for(&self.modules);
             #[cfg(native_sdk)]
-            if sdk == crate::builtin::SDK_SOURCE {
+            if sdk == include_str!(concat!(env!("OUT_DIR"), "/sdk.js")) {
                 return Some(Cow::Borrowed(include_bytes!(concat!(
                     env!("OUT_DIR"),
                     "/sdk.bin"
@@ -375,9 +375,11 @@ export default app({
         assert!(stack.contains("liquid:app:"), "{stack}");
         assert_eq!(fine.as_ref().unwrap(), &serde_json::json!([2, 3]));
         let program = program(FAILING);
+        let sdk = compiled(&sdk_for(&program.modules)).unwrap();
         for _ in 0..3 {
             assert_eq!(answers(&program).unwrap(), expected);
-            assert!(matches!(program.sdk.get(), Some(Some(_))));
+            let kept = program.sdk.get().and_then(Option::as_deref);
+            assert!(kept == Some(sdk.as_slice()), "not this SDK's bytecode");
         }
     }
 
