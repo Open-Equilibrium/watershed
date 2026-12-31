@@ -34,6 +34,8 @@ adb shell input keyevent 82
 adb shell svc power stayon true
 adb shell dumpsys webviewupdate | grep 'Current WebView package' > observations/runtime.txt
 if ! python -u draw/measure.py android "$1"; then
-  adb logcat -d -s flutter:E AndroidRuntime:E libc:F | grep -E 'Exception|Error|Fatal|flutter|com.example.drawtrial' | tail -50
+  adb logcat -d -s flutter:E AndroidRuntime:E libc:F LiquidApp:I | grep -E 'Exception|Error|Fatal|LiquidApp|com.example.drawtrial' | head -80 > observations/errors.txt || true
+  cat observations/errors.txt
   exit 1
 fi
+adb logcat -d -s LiquidApp:I | tail -80 > observations/profiles.txt

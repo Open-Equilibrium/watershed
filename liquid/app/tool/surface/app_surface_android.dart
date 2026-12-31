@@ -53,7 +53,8 @@ final class AndroidEngine implements AppEngine {
   @override
   Future<AppSurface> open(String script, void Function(Json said) said) async {
     _pages.setMethodCallHandler(_heard);
-    final page = _open[_next] = AndroidSurface(_next++, said);
+    final id = _next++;
+    final page = _open[id] = AndroidSurface(id, said);
     await tell<void>({
       'op': 'open', 'id': page.id, 'html': emptyPage, 'w': 380, 'h': 400,
       'script': '$script\nconst tell = text => liquid.postMessage(text);\nconst surface = appSurface(value => tell(JSON.stringify(value)));\nglobalThis.surface = surface;\n'

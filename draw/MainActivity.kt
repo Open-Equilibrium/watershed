@@ -24,7 +24,7 @@ private const val SILENT = "for (const name of ['RTCPeerConnection', 'webkitRTCP
 
 @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
 class Page(context: Context, private val id: Int, ask: JSONObject, private val tell: (JSONObject) -> Unit) {
-    val profile = "liquid-" + java.util.UUID.randomUUID().toString()
+    val profile = "liquid-trial-app-" + java.util.UUID.randomUUID().toString()
     val view = WebView(context)
     private val scale = context.resources.displayMetrics.density
     private val home = "https://app-$id.invalid/"
@@ -32,7 +32,10 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
     private var reply: JavaScriptReplyProxy? = null
     val apart = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)
 
-    private fun note(text: String) = tell(JSONObject().put("id", id).put("note", text))
+    private fun note(text: String) {
+        android.util.Log.i("LiquidApp", text)
+        tell(JSONObject().put("id", id).put("note", text))
+    }
 
     init {
         val rules = true
@@ -61,6 +64,9 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
                 if (to == home) return WebResourceResponse("text/html", "utf-8", 200, "OK", if (rules) mapOf("X-DNS-Prefetch-Control" to "off") else mapOf(), ByteArrayInputStream(html.toByteArray()))
                 view.post { note((if (rules) "blocked " else "let through ") + to.take(200)) }
                 return if (rules) WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", mapOf(), ByteArrayInputStream(ByteArray(0))) else null
+            }
+            override fun onPageFinished(view: WebView, url: String) {
+                if (!loaded) note("Document finished before App initialization")
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 note("refused ${request.url.toString().take(200)}")
@@ -91,7 +97,7 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
             WebViewCompat.addJavaScriptOnEvent(view, script, WebViewCompat.INJECTION_EVENT_DOCUMENT_END, origins, world)
         } else {
             WebViewCompat.addWebMessageListener(view, "liquid", origins, listener)
-            WebViewCompat.addDocumentStartJavaScript(view, "addEventListener('DOMContentLoaded', () => $script)", origins)
+            WebViewCompat.addDocumentStartJavaScript(view, "addEventListener('DOMContentLoaded', () => { $script })", origins)
         }
         size(ask.getDouble("w"), ask.getDouble("h"))
         view.loadUrl(home)
@@ -128,7 +134,17 @@ class Page(context: Context, private val id: Int, ask: JSONObject, private val t
     fun close() {
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
-        ProfileStore.getInstance().deleteProfile(profile)
+        releaseProfile(profile)
+    }
+
+    private fun releaseProfile(name: String, attempt: Int = 0) {
+        try {
+            ProfileStore.getInstance().deleteProfile(name)
+        } catch (busy: IllegalStateException) {
+            if (attempt < 8) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                releaseProfile(name, attempt + 1)
+            }, 250L) else android.util.Log.e("LiquidApp", "Profile still loaded after destroy")
+        }
     }
 }
 

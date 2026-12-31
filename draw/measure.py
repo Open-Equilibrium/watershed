@@ -108,7 +108,8 @@ def measure():
         log(semantics=ask('semantics'))
         if phone:
             import xml.etree.ElementTree as xml
-            document=adb('exec-out','uiautomator','dump','/dev/tty').decode()
+            try:document=adb('exec-out','uiautomator','dump','/dev/tty').decode()
+            except (sp.SubprocessError,UnicodeDecodeError):document=''
             if '</hierarchy>' in document:
                 tree=xml.fromstring(document[:document.index('</hierarchy>')+12])
                 log(access=[{k:n.get(k) for k in ('class','text','content-desc','checked','enabled','focusable')} for n in tree.iter('node') if n.get('package')=='com.example.drawtrial'])
