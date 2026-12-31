@@ -155,7 +155,10 @@ void main() {
     await tap(tester, card('Rent'));
     await tap(tester, find.byKey(const Key('row popover actions')));
     await tap(tester, find.text('Delete row'));
-    expect(kit.nameOf(kit.applied(.removeRow).single.row), 'r3');
+    expect(kit.core.rowsOf(view().block).map((r) => kit.nameOf(r.id)), [
+      'r1',
+      'r2',
+    ]);
   });
 
   late DateTime now;

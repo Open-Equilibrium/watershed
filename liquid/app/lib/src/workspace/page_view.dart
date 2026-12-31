@@ -1454,12 +1454,9 @@ class const _Breadcrumb({
                               danger: true,
                               onTap: () => choose(
                                 () => unawaited(
-                                  deleteRowWithPage(
-                                    context,
-                                    state,
-                                    open.rowOf!,
+                                  deleteRows(context, state, open.rowOf!, [
                                     open.row!,
-                                  ),
+                                  ], pages: 1),
                                 ),
                               ),
                             ),

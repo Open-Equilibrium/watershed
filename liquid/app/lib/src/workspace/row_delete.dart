@@ -16,62 +16,13 @@ Future<void> deleteRow(
   BuildContext context,
   TableWriter table,
   BridgeRow row,
-) async {
-  final overlay = Navigator.of(context, rootNavigator: true).overlay!;
-  if (!row.page) {
-    try {
-      final result = await table.write(
-        mutation(.removeRow, block: table.block, row: row.id, named: const []),
-      );
-      if (result.action.isNotEmpty) return;
-    } on Object {
-      return;
-    }
-  }
-  if (!overlay.mounted) return;
-  await deleteRowWithPage(
-    overlay.context,
-    table.views.state,
-    table.block,
-    row.id,
-  );
-}
-
-Future<void> deleteRowWithPage(
-  BuildContext context,
-  WorkspaceState state,
-  String table,
-  String row,
-) async {
-  await askToDelete<({BridgeRowPage? place, List<BridgeDependent> dependents})>(
-    context,
-    title: (read) => read == null
-        ? 'Delete this row?'
-        : 'Delete the row “${titled(read.place?.title)}”?',
-    action: 'Delete row',
-    what: 'the row',
-    onError: (error) => state.report('Liquid did not delete this row: $error'),
-    read: () async => (
-      place: await state.rowPages.read(table, row),
-      dependents: (await state.read(
-        query(.tableDependents, block: table, row: row),
-      )).dependents,
-    ),
-    asks: (read) => read.place != null && read.dependents.isNotEmpty,
-    lines: (_) => ['Its Page goes with it.'],
-    uses: (read) => read.dependents,
-    delete: (read) async =>
-        read.place == null ||
-        await state.removeRow(read.place!, _tablesOf(read.dependents)),
-  );
-}
-
-List<String> _tablesOf(List<BridgeDependent> dependents) => [
-  for (final dependent in dependents) ?dependent.table,
-];
+) => deleteRows(context, table.views.state, table.block, [
+  row.id,
+], pages: row.page ? 1 : 0);
 
 typedef _Removable = ({
   BridgeCellRange range,
+  BridgeRowPage? place,
   List<BridgeDependent> dependents,
 });
 
@@ -81,29 +32,34 @@ Future<bool> deleteRows(
   String table,
   List<String> rows, {
   required int pages,
-  required NowShown shown,
+  NowShown? shown,
 }) => removeRows(
   context,
   state,
-  picked: (table: table, shown: shown),
+  picked: shown == null ? null : (table: table, shown: shown),
+  single: shown == null && rows.length == 1,
   count: rows.length,
-  asks: pages > 0,
-  reads: true,
+  asks: shown != null && pages > 0,
+  reads: shown != null || pages > 0,
   note: switch (pages) {
+    _ when rows.length == 1 && (shown == null || pages > 0) =>
+      'Its Page goes with it.',
     0 => null,
-    1 when rows.length == 1 => 'Its Page goes with it.',
     1 => '1 of them has a Page, which goes with it.',
     _ => '$pages of them have a Page, which goes with them.',
   },
-  range: () async => BridgeCellRange(
-    tables: [BridgeRangeTable(table: table, fields: const [])],
-    rows: [for (final row in rows) BridgeRangeRow(table: 0, row: row)],
-  ),
+  range: () async => _rows(table, rows),
+);
+
+BridgeCellRange _rows(String table, List<String> rows) => BridgeCellRange(
+  tables: [BridgeRangeTable(table: table, fields: const [])],
+  rows: [for (final row in rows) BridgeRangeRow(table: 0, row: row)],
 );
 
 Future<bool> removeRows(
   BuildContext context,
   WorkspaceState state, {
+  bool single = false,
   required int count,
   required bool asks,
   required bool reads,
@@ -112,16 +68,22 @@ Future<bool> removeRows(
   ({String table, NowShown shown})? picked,
 }) async {
   final named = counted(count, 'row');
-  void failed(Object error) =>
-      state.report('Liquid did not delete the rows: $error');
+  final what = single ? 'the row' : 'the rows';
+  void failed(Object error) => state.report(
+    "Liquid did not delete ${single ? 'this row' : what}: $error",
+  );
   var deleted = false;
   Future<bool> delete(_Removable? read) async {
+    if (single && read != null && read.place == null) return true;
     try {
       final (rows, left, applied) = await state.inTurn('Deleting…', (
         write,
       ) async {
         final cells = read?.range ?? await range();
-        final named = _tablesOf(read?.dependents ?? const []);
+        final named = [
+          for (final dep in read?.dependents ?? const <BridgeDependent>[])
+            ?dep.table,
+        ];
         final rows = {for (final row in cells.rows) (row.table, row.row)}
             .length;
         if (picked == null) {
@@ -143,12 +105,16 @@ Future<bool> removeRows(
         return (rows - done.leftOut, done.leftOut, done.applied);
       });
       if (applied == null && rows > 0) return false;
-      state.tellRows(
-        (rows) => 'Deleted $rows',
-        rows: rows,
-        left: left,
-        actions: [?applied?.action],
-      );
+      if (read?.place case final place?) {
+        state.deletedRow(place, applied!);
+      } else if (!single) {
+        state.tellRows(
+          (rows) => 'Deleted $rows',
+          rows: rows,
+          left: left,
+          actions: [?applied?.action],
+        );
+      }
       deleted = true;
     } on Object catch (error) {
       failed(error);
@@ -160,16 +126,30 @@ Future<bool> removeRows(
   if (!reads && await delete(null) || !overlay.mounted) return deleted;
   await askToDelete<_Removable>(
     overlay.context,
-    title: (_) => 'Delete $named?',
-    action: 'Delete $named',
-    what: 'the rows',
+    title: (read) => !single
+        ? 'Delete $named?'
+        : read == null
+        ? 'Delete this row?'
+        : 'Delete the row “${titled(read.place?.title)}”?',
+    action: single ? 'Delete row' : 'Delete $named',
+    what: what,
     onError: failed,
     read: () async {
       await state.settled;
-      final cells = await range();
+      var cells = await range();
+      final place = single
+          ? await state.rowPages.read(
+              cells.tables.single.table,
+              cells.rows.single.row,
+            )
+          : null;
+      if (place != null) cells = _rows(place.table, [place.row]);
       return (
         range: cells,
-        dependents: await state.workspace.rowsDependents(range: cells),
+        place: place,
+        dependents: single && place == null
+            ? const <BridgeDependent>[]
+            : await state.workspace.rowsDependents(range: cells),
       );
     },
     asks: (read) => asks || read.dependents.isNotEmpty,
