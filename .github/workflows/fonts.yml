@@ -1,0 +1,26 @@
+name: Runner fonts
+on:
+  push:
+    branches: ['run/check-system-fonts-*']
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir -p observations
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev ninja-build xvfb xauth liblzma-dev acl libwebkit2gtk-4.1-dev bubblewrap xdotool imagemagick
+          apt-cache depends ubuntu-desktop-minimal ubuntu-desktop language-pack-gnome-en | grep -i fonts || true
+          bash draw/fonts.sh before
+          bash draw/fonts.sh desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fonts
+          retention-days: 3
+          path: observations/
