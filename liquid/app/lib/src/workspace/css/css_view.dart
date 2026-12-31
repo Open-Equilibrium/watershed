@@ -186,10 +186,13 @@ class CssViewState()
     scene.hid = () {
       if (mounted) setState(() {});
     };
+    WidgetsBinding.instance.addSemanticsEnabledListener(_speech);
     HardwareKeyboard.instance.addHandler(input.pressedKey);
     WidgetsBinding.instance.addPostFrameCallback(_follow);
     if (!CssShaders.ready) CssShaders.load().then((_) => _inked());
   }
+
+  void _speech() => setState(() {});
 
   @override
   void didChangeDependencies() {
@@ -234,6 +237,7 @@ class CssViewState()
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeSemanticsEnabledListener(_speech);
     widget.app.removeListener(_told);
     if (widget.app.onFrame == _frame) widget.app.onFrame = null;
     HardwareKeyboard.instance.removeHandler(input.pressedKey);

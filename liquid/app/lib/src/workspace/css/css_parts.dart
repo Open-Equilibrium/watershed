@@ -96,6 +96,20 @@ final class SceneParts(final Scene scene, final CssInput input) {
         return;
       }
       if (acts(box)) return;
+      if (seen && box.disabled && (box.presses || CssPicker.fits(box))) {
+        say(
+          box,
+          Semantics(
+            container: true,
+            button: !box.isMoment,
+            textField: box.isMoment,
+            enabled: false,
+            label: names.of(box),
+            value: CssPicker.fits(box) ? "${box.props['value'] ?? ''}" : null,
+          ),
+        );
+        return;
+      }
       if (tableWords(box) case final words? when seen) {
         say(box, Semantics(container: true, label: words));
         box.children.forEach(visit);
@@ -179,8 +193,12 @@ final class SceneParts(final Scene scene, final CssInput input) {
             : Semantics(
                 container: true,
                 sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
-                button: !region && !box.links,
+                button: !region && !box.links && !box.isMoment,
+                textField: box.isMoment,
+                readOnly: box.isMoment ? box.props['readOnly'] == true : null,
                 link: box.links,
+                expanded: bool.tryParse('${box.props['aria-expanded']}'),
+                toggled: bool.tryParse('${box.props['aria-pressed']}'),
                 enabled: region ? null : !box.disabled,
                 label: name,
                 hint: columnWords(cellOf(box)),
@@ -189,6 +207,11 @@ final class SceneParts(final Scene scene, final CssInput input) {
                     : null,
                 onTap: region
                     ? null
+                    : box.isMoment
+                    ? () {
+                        input.focusOf(box).requestFocus();
+                        input.openers[box.token]?.call();
+                      }
                     : () =>
                           input.click(box, box.global + box.size.center(.zero)),
                 child: CssPicker.fits(box)
