@@ -359,6 +359,7 @@ fn revert_action(
         began: None,
         approver: None,
         quiet: false,
+        turn: None,
     }
 }
 

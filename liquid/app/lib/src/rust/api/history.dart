@@ -142,6 +142,7 @@ class BridgeEntry {
   final BridgeActor? keptBy;
   final List<BridgeSkippedStep> skipped;
   final String? stopped;
+  final BridgeEntryTurn? turn;
 
   const BridgeEntry({
     required this.actions,
@@ -164,6 +165,7 @@ class BridgeEntry {
     this.keptBy,
     this.skipped = const [],
     this.stopped,
+    this.turn,
   });
 
   @override
@@ -187,7 +189,8 @@ class BridgeEntry {
       toReview.hashCode ^
       keptBy.hashCode ^
       skipped.hashCode ^
-      stopped.hashCode;
+      stopped.hashCode ^
+      turn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -213,7 +216,8 @@ class BridgeEntry {
           toReview == other.toReview &&
           keptBy == other.keptBy &&
           skipped == other.skipped &&
-          stopped == other.stopped;
+          stopped == other.stopped &&
+          turn == other.turn;
 }
 
 class BridgeEntryQuery {
@@ -265,6 +269,57 @@ class BridgeEntryQuery {
           agents == other.agents &&
           toReview == other.toReview &&
           limit == other.limit;
+}
+
+class BridgeEntryTurn {
+  final String id;
+  final String thread;
+  final String? page;
+  final String? table;
+  final String name;
+  final bool made;
+  final int changes;
+  final int pages;
+  final int tables;
+
+  const BridgeEntryTurn({
+    required this.id,
+    required this.thread,
+    this.page,
+    this.table,
+    required this.name,
+    required this.made,
+    required this.changes,
+    required this.pages,
+    required this.tables,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      thread.hashCode ^
+      page.hashCode ^
+      table.hashCode ^
+      name.hashCode ^
+      made.hashCode ^
+      changes.hashCode ^
+      pages.hashCode ^
+      tables.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeEntryTurn &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          thread == other.thread &&
+          page == other.page &&
+          table == other.table &&
+          name == other.name &&
+          made == other.made &&
+          changes == other.changes &&
+          pages == other.pages &&
+          tables == other.tables;
 }
 
 class BridgeHistory {

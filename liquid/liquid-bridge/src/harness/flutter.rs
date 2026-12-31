@@ -247,6 +247,8 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         .map(serde_json::from_value)
         .ok_or("neither person nor agent")?
         .map_err(|error| error.to_string())?;
+    let run = asked.get("run").and_then(Value::as_str).map(str::to_owned);
+    state_of(&workspace.inner)?.workspace.in_turn(run);
     if let Some(link) = asked.get("over") {
         let link = link.as_str().ok_or("no link")?;
         return agent(&workspace, request, |known, thread, _| {

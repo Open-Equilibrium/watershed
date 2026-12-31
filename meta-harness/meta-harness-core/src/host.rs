@@ -154,6 +154,12 @@ impl Host {
         threads_with_terminals(&self.client).await
     }
 
+    pub async fn running_turn(&self, thread: &str) -> Result<Option<String>, String> {
+        let shell = fresh_shell(&self.client).await?;
+        let known = each(&shell["snapshot"]["threads"]).find(|known| known["id"] == thread);
+        Ok(known.and_then(|known| optional(&known["activeRunId"])))
+    }
+
     pub(crate) async fn listed(&self) -> Result<Vec<HostThread>, String> {
         listed_threads(&self.client).await
     }

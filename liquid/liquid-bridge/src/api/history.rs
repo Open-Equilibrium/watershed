@@ -138,6 +138,20 @@ pub struct BridgeEntry {
     #[frb(default = "const []")]
     pub skipped: Vec<BridgeSkippedStep>,
     pub stopped: Option<String>,
+    pub turn: Option<BridgeEntryTurn>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeEntryTurn {
+    pub id: String,
+    pub thread: String,
+    pub page: Option<String>,
+    pub table: Option<String>,
+    pub name: String,
+    pub made: bool,
+    pub changes: i64,
+    pub pages: i64,
+    pub tables: i64,
 }
 
 #[frb]
@@ -273,7 +287,7 @@ impl LiquidWorkspace {
             if asked.mine {
                 query.actor = Some(Actor::Person(workspace.owner().clone()));
             }
-            Ok((workspace.entries(&query)?, workspace.roles()?))
+            Ok((workspace.entries_by_turn(&query)?, workspace.roles()?))
         })?;
         let entries = listed.entries.into_iter();
         Ok(BridgeHistory {

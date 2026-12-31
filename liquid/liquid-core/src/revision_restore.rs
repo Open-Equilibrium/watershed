@@ -627,6 +627,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         };
         let mut held = shown;
         held.extend(touched.iter().cloned());

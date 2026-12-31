@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
 
+use crate::agent_turn::{EntryTurn, turn_of};
 use crate::ai_mark::beside_cell;
 use crate::database::{CELLS, Indexed, ROWS};
 use crate::import_write::imported_into;
@@ -12,7 +13,7 @@ use crate::patch::is_mark_key;
 use crate::revision_undo::{carrier, reverters};
 use crate::row_move::RowAt;
 use crate::row_move_offer::moved_fields;
-use crate::run_history::{nameless_filled, parts_of, run_of};
+use crate::run_history::{group_of, nameless_filled, parts_of, run_of};
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::told_name::{ToldName, fields_later, quoted};
@@ -72,12 +73,14 @@ pub(crate) struct Known<'a> {
     actions: Option<&'a HashMap<ActionId, Action>>,
     older: HashMap<ActionId, Option<Action>>,
     pub(crate) made: HashMap<PageId, String>,
+    counts: bool,
 }
 
 impl<'a> Known<'a> {
     pub(crate) fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
         Self {
             actions: Some(actions),
+            counts: false,
             older: HashMap::new(),
             made: HashMap::new(),
         }
@@ -174,6 +177,7 @@ pub struct Entry {
     pub review: Option<crate::ReviewState>,
     pub skipped: Vec<crate::SkippedStep>,
     pub stopped: Option<String>,
+    pub turn: Option<EntryTurn>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -217,6 +221,10 @@ pub(crate) fn together(newer: &Action, older: &Action) -> bool {
         && typing(newer).is_some()
         && typing(newer) == typing(older)
         && newer.started() - older.at <= TYPING_PAUSE_MS
+}
+
+pub(crate) fn joins(newer: &Action, older: &Action, turns: bool) -> bool {
+    together(newer, older) && (!turns || turn_of(newer) == turn_of(older))
 }
 
 fn typed(action: &Action) -> String {
@@ -335,7 +343,11 @@ struct Listing<'a> {
 
 impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
-        self.entries_for(&Permission::Owner, query)
+        self.entries_for(&Permission::Owner, query, false)
+    }
+
+    pub fn entries_by_turn(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
+        self.entries_for(&Permission::Owner, query, true)
     }
 
     pub fn last_edit(&mut self, page: &PageId) -> Result<Option<(i64, Actor)>, Error> {
@@ -359,7 +371,7 @@ impl<S: Store> Workspace<S> {
             to_review: false,
             limit: if first { usize::MAX } else { 0 },
         };
-        let mut edits = self.listing(&query, true)?.listed.into_iter();
+        let mut edits = self.listing(&query, (true, false))?.listed.into_iter();
         let Some(action) = (if first {
             edits.next_back()
         } else {
@@ -371,7 +383,11 @@ impl<S: Store> Workspace<S> {
         Ok(Some((action.at, action.actor, name)))
     }
 
-    fn listing<'a>(&mut self, query: &'a EntryQuery, edits: bool) -> Result<Listing<'a>, Error> {
+    fn listing<'a>(
+        &mut self,
+        query: &'a EntryQuery,
+        (edits, turns): (bool, bool),
+    ) -> Result<Listing<'a>, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
                 let (mut documents, row) = self.page_history(page)?;
@@ -428,7 +444,7 @@ impl<S: Store> Workspace<S> {
                     found.push(action);
                 }
             }
-            let fresh = found.iter().filter_map(run_of);
+            let fresh = found.iter().filter_map(|action| group_of(action, turns));
             let fresh: HashSet<&ActionId> = match query.before {
                 Some(_) => fresh.filter(|run| !runs.contains(*run)).collect(),
                 None => HashSet::new(),
@@ -436,10 +452,10 @@ impl<S: Store> Workspace<S> {
             let fresh: Vec<ActionId> = fresh.into_iter().cloned().collect();
             let parts = match fresh.is_empty() {
                 true => HashMap::new(),
-                false => parts_of(self.store.targeting(&fresh)?.iter()),
+                false => parts_of(self.store.targeting(&fresh)?.iter(), turns),
             };
             for action in found {
-                if let Some(run) = run_of(&action) {
+                if let Some(run) = group_of(&action, turns) {
                     if !runs.insert(run.clone()) {
                         continue;
                     }
@@ -450,7 +466,10 @@ impl<S: Store> Workspace<S> {
                         continue;
                     }
                 }
-                if listed.last().is_none_or(|newer| !together(newer, &action)) {
+                if listed
+                    .last()
+                    .is_none_or(|newer| !joins(newer, &action, turns))
+                {
                     starts += 1;
                 }
                 listed.push(action);
@@ -472,6 +491,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         reader: &Permission,
         query: &EntryQuery,
+        turns: bool,
     ) -> Result<Entries, Error> {
         let Listing {
             documents,
@@ -479,14 +499,15 @@ impl<S: Store> Workspace<S> {
             pending,
             runs,
             listed,
-        } = self.listing(query, false)?;
+        } = self.listing(query, (false, turns))?;
         let known = listed.iter().map(|action| &action.id);
         let known: HashSet<ActionId> = known.cloned().chain(runs).collect();
         let ids: Vec<ActionId> = known.into_iter().collect();
         let targeting = self.store.targeting(&ids)?;
-        let firsts: Vec<ActionId> = listed.iter().filter_map(run_of).cloned().collect();
+        let firsts = listed.iter().filter_map(|action| group_of(action, turns));
+        let firsts: Vec<ActionId> = firsts.cloned().collect();
         let firsts = self.store.actions(&firsts)?;
-        let mut parts = parts_of(targeting.iter().chain(&firsts));
+        let mut parts = parts_of(targeting.iter().chain(&firsts), turns);
         let undone = undone(&targeting);
         let reverters = reverters(&targeting);
         let known: HashMap<ActionId, Action> = targeting
@@ -508,9 +529,28 @@ impl<S: Store> Workspace<S> {
         let mut entries: Vec<Entry> = Vec::new();
         let mut more = false;
         let mut last: Option<Action> = None;
+        let mut lines = 0;
+        let mut each: Vec<(Action, ActionId, Option<EntryTurn>)> = Vec::new();
         for action in listed {
+            let cursor = action.id.clone();
+            let turn = turn_of(&action).filter(|_| turns).cloned();
+            let Some((turn, all)) = turn.and_then(|turn| Some((parts.remove(&turn)?, turn))) else {
+                each.push((action, cursor, None));
+                continue;
+            };
+            let within = (documents.as_deref(), own.as_ref());
+            let here = self.concerning(query, &pending, within, turn.iter())?;
+            let told = self.turn_places(&all, &turn, &titles)?;
+            for (part, told) in turn.into_iter().zip(told) {
+                if here.contains(&part.id) {
+                    each.push((part, cursor.clone(), told));
+                }
+            }
+        }
+        let mut line: Option<ActionId> = None;
+        for (action, cursor, turn) in each {
             let joins = last.as_ref().is_some_and(|newer| {
-                together(newer, &action)
+                joins(newer, &action, turns)
                     && undone.contains(&newer.id) == undone.contains(&action.id)
             });
             if joins && let Some(entry) = entries.last_mut() {
@@ -518,13 +558,17 @@ impl<S: Store> Workspace<S> {
                     entry.review = Some(crate::ReviewState::ToReview);
                 }
                 entry.actions.push(action.id.clone());
-                entry.cursor = action.id.clone();
+                entry.cursor = cursor;
                 last = Some(action);
                 continue;
             }
-            if entries.len() == query.limit {
-                more = true;
-                break;
+            if line.as_ref() != Some(&cursor) {
+                if lines == query.limit {
+                    more = true;
+                    break;
+                }
+                lines += 1;
+                line = Some(cursor.clone());
             }
             let purged = matches!(action.operation, Operation::Purged { .. });
             let deleted_table = match &action.operation {
@@ -582,7 +626,7 @@ impl<S: Store> Workspace<S> {
             let filled = nameless_filled(&run);
             entries.push(Entry {
                 actions: run.iter().map(|part| part.id.clone()).collect(),
-                cursor: action.id.clone(),
+                cursor,
                 at: action.at,
                 actor: action.actor.clone(),
                 approver: action.approver.clone(),
@@ -614,6 +658,7 @@ impl<S: Store> Workspace<S> {
                         .transpose()?,
                     _ => None,
                 },
+                turn,
             });
             last = Some(action);
         }
@@ -778,6 +823,7 @@ impl<S: Store> Workspace<S> {
         titles: &HashMap<PageId, String>,
         known: &mut Known,
     ) -> String {
+        known.counts = *reader == Permission::Owner;
         let title = self.nameless_title(operation, known);
         self.names_told(reader, &title, titles, known)
     }
@@ -848,9 +894,19 @@ impl<S: Store> Workspace<S> {
                     if let Some(filled) = nameless_filled(&parts) {
                         return title + &filled;
                     }
-                    match parts.into_iter().next().map(|action| action.operation) {
-                        Some(Operation::Revert { reverted, kind, .. }) => next = (reverted, kind),
-                        Some(first) => return title + &self.nameless_title(&first, known),
+                    match parts.into_iter().next() {
+                        Some(Action {
+                            operation: Operation::Revert { reverted, kind, .. },
+                            ..
+                        }) => next = (reverted, kind),
+                        Some(first) => {
+                            title += &self.nameless_title(&first.operation, known);
+                            return match self.turn_changes(&first, reverted) {
+                                0 | 1 => title,
+                                all if known.counts => format!("{title} and {} more", all - 1),
+                                _ => title + " and more",
+                            };
+                        }
                         None => break,
                     }
                 }

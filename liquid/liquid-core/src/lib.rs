@@ -2,6 +2,7 @@ mod address_kind;
 mod agent;
 mod agent_grant;
 mod agent_link;
+mod agent_turn;
 mod ai_mark;
 mod app;
 mod app_check;
@@ -234,6 +235,7 @@ mod workspace_write;
 mod zone;
 pub use zone::{device_zone, local_minute, stored_date, time_zones};
 
+pub use agent_turn::{AgentTurn, EntryTurn, TurnPlace};
 pub use ai_mark::{AiMark, Chance, Choice, MarkState};
 pub use app::{
     AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, read_set_touched,

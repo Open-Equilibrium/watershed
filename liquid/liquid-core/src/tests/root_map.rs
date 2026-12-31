@@ -65,6 +65,7 @@ fn record<S: Store>(workspace: &mut Workspace<S>, document: &Document) {
         began: None,
         approver: None,
         quiet: false,
+        turn: None,
     };
     let touched = std::slice::from_ref(document);
     workspace

@@ -353,6 +353,7 @@ impl<S: Store> Workspace<S> {
             began: (began < at).then_some(began),
             approver,
             quiet,
+            turn: None,
         };
         if crate::review::awaits_review(&action) {
             written.changed.push(Changed::Reviews);
@@ -472,6 +473,9 @@ impl<S: Store> Workspace<S> {
         for (document, doc) in new {
             self.docs.insert(document, Loaded::new(doc, 0));
         }
+        action.turn = self
+            .turn_for(&action.actor)
+            .inspect_err(|_| self.rollback())?;
         let beside = self
             .stamp_rows(&action, recorded.edited, touched, changed)
             .inspect_err(|_| self.rollback())?;
@@ -613,6 +617,7 @@ impl<S: Store> Workspace<S> {
             return Err(error);
         }
         self.end_checks_after(&action);
+        self.joined_turn(&action);
         if redacts {
             self.reviewed = Reviewed::default();
         }

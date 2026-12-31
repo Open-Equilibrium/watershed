@@ -116,3 +116,26 @@ async fn a_message_that_left_the_queue_does_not_stop_the_next_turn_from_being_re
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_names_its_turn_only_while_it_runs() {
+    let (_dir, ref repo, _home, _service, ref host) = served_repo().await;
+    let project = host.project(repo).await.unwrap();
+    let thread = started_with_full_access(&project, "wait", Workspace::Checkout).await;
+    until_running(&thread).await;
+    let first = host.running_turn(thread.id()).await.unwrap().unwrap();
+    thread.stop().await.unwrap();
+    settle("the turn to end", async || {
+        let running = host.running_turn(thread.id()).await.unwrap();
+        running.is_none().then_some(())
+    })
+    .await;
+    tell(&thread, "wait").await;
+    let second = settle("the next turn", async || {
+        host.running_turn(thread.id()).await.unwrap()
+    })
+    .await;
+    assert_ne!(first, second);
+    assert!(!matches!(host.running_turn("unknown").await, Ok(Some(_))));
+    thread.stop().await.unwrap();
+}

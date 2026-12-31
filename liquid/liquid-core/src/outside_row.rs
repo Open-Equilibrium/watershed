@@ -165,6 +165,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         };
         let mut touched = vec![Document::Table(table.clone())];
         let mut changed = vec![Changed::Table(table.clone())];
