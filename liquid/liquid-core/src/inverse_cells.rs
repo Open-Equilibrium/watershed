@@ -225,13 +225,19 @@ impl Changes<'_> {
             left.retain(|put| !replaces(put));
             left.extend(event.puts.iter().cloned());
         }
-        covered.retain(|(_, over)| {
-            left.iter().any(|put| {
-                holds(self.doc, std::slice::from_ref(put), over)
-                    && !self.saw(put.by, over.by)
-                    && !self.saw(over.by, put.by)
-            })
-        });
+        let stands_in = |put: &Put, over: &Put| {
+            holds(self.doc, std::slice::from_ref(put), over)
+                && !self.saw(put.by, over.by)
+                && !self.saw(over.by, put.by)
+        };
+        covered.retain(|(_, over)| left.iter().any(|put| stands_in(put, over)));
+        let is_covered = |put: &&Put| covered.iter().any(|(id, _)| *id == put.id);
+        let own: Vec<Put> = left
+            .iter()
+            .filter(|put| !is_covered(put))
+            .cloned()
+            .collect();
+        covered.retain(|(_, over)| own.iter().any(|put| stands_in(put, over)));
         left.retain(|put| !covered.iter().any(|(id, _)| *id == put.id));
         left
     }

@@ -386,7 +386,7 @@ const ONE_VALUE: [&str; 23] = [
     "ya0 zp0 | yv1 xp1 | xv4 x=0p",
 ];
 
-const TWO_VALUES: [&str; 25] = [
+const TWO_VALUES: [&str; 26] = [
     "xa0 yp1 | xt xs x=0 xu xu x=01",
     "yp0 ya1 | xa2 yv21 | yv31 went y=",
     "xb xi xe xm xs x!2 x=",
@@ -404,6 +404,7 @@ const TWO_VALUES: [&str; 25] = [
     "xp0 yp1 | xa1 xv3 yp1 | x=01p xv4 x=1a",
     "xp0 yp1 | xw x=01 xc0 yp | x=",
     "xw | xk0 yk1 | x=01 xv2 x=1 xu x=01 xv3 x=0",
+    "yp1 xp0 yp0 xp1 | xv43 x=01 xu x=01",
     "xw xp2 | xp0 yk0 | xv3 x=02 xu x=0",
     "xw xp2 | xk1 yp1 | xv4 x=12 xv5 x=1",
     "xw xk2 xk1 xt xS x!3 x=12 xu xu x=12 xu x=2",
@@ -523,15 +524,18 @@ fn standing(wrote: &[Wrote], order: &[usize], covers: bool) -> Vec<usize> {
         left.retain(|held| !one.seen.contains(held));
         left.extend(one.choice.map(|_| at));
     }
-    let stands_in = |at: usize| {
-        let equal = |held: &&usize| wrote[**held].choice == wrote[at].choice;
-        let apart =
-            |held: &usize| !wrote[*held].seen.contains(&at) && !wrote[at].seen.contains(held);
-        left.iter().filter(equal).any(apart)
+    let kept = |among: &[usize]| -> Vec<usize> {
+        let stands_in = |at: usize| {
+            let equal = |held: &&usize| wrote[**held].choice == wrote[at].choice;
+            let apart =
+                |held: &usize| !wrote[*held].seen.contains(&at) && !wrote[at].seen.contains(held);
+            among.iter().filter(equal).any(apart)
+        };
+        let kept =
+            |held: &usize| !covers || !covered.iter().any(|(of, by)| of == held && stands_in(*by));
+        left.iter().copied().filter(kept).collect()
     };
-    let kept =
-        |held: &usize| !covers || !covered.iter().any(|(of, by)| of == held && stands_in(*by));
-    left.iter().copied().filter(kept).collect()
+    kept(&kept(&left))
 }
 
 fn left_by(wrote: &[Wrote], order: &[usize], covers: bool) -> BTreeMap<usize, bool> {
