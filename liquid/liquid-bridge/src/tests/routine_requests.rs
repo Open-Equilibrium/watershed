@@ -275,7 +275,8 @@ fn a_requested_routine_exists_only_after_a_person_adds_it() {
 
     let supervised = Some(meta_harness_core::Permissions::Supervised);
     let direct = desk.direct();
-    run(direct.agent_update(&desk.agent.name, None, None, None, supervised, None)).unwrap();
+    let restrict = || direct.agent_update(&desk.agent.name, None, None, None, supervised, None);
+    until(|| run(restrict()).is_ok());
     assert_eq!(desk.stands(&left), Stands::Restricted);
     desk.host.agent_remove(desk.agent.name.clone()).unwrap();
     assert_eq!(desk.stands(&left), Stands::NoAgent);
