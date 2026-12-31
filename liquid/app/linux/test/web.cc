@@ -139,6 +139,30 @@ int main(int argc, char** argv) {
   web.flutter = GTK_WIDGET(layout);
   gtk_widget_set_can_focus(web.flutter, TRUE);
   std::string test = argv[2];
+  if (test == "apps") {
+    auto site = open(web, 1, store, "home-page");
+    std::string source = "function appSurface(tell){document.title='ready';return {}}";
+    for (int id : {-1, -2}) {
+      web.open_app(id, source, [](const char* error) { g_assert_null(error); });
+      auto view = web.pages.at(id);
+      g_assert(webkit_web_view_is_ephemeral(view));
+      auto context = webkit_web_view_get_context(view);
+      g_assert(webkit_web_context_get_sandbox_enabled(context));
+      g_assert(context != webkit_web_view_get_context(site));
+      if (id == -2) g_assert(context != webkit_web_view_get_context(web.pages.at(-1)));
+      WAIT(!g_strcmp0(webkit_web_view_get_title(view), "ready"));
+      script(view, ("new Image().src='" + base + "picture';location.href='" + base + "page';0").c_str());
+    }
+    pause_ms(400);
+    g_assert(requests == std::vector<std::string>{"/home-page"});
+    webkit_web_view_terminate_web_process(web.pages.at(-1));
+    WAIT(saw("gone crash"));
+    web.close(-1);
+    g_assert(script(web.pages.at(-2), "document.title") == "ready");
+    web.close(-2);
+    g_assert(web.pages.size() == 1 && web.stores.size() == 1);
+    return 0;
+  }
   if (test == "memory") {
     Web small(layout, argv[1], tell, 1);
     open(small, 6, "6C697175-6964-7765-abcd-0123456789ad", "memory");

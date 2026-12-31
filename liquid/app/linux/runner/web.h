@@ -22,6 +22,7 @@ struct Web {
   Web(GtkLayout* layout, std::string rules, Tell tell, guint limit = 2048);
   ~Web();
   void open(int64_t id, const std::string& store, Done done);
+  void open_app(int64_t, const std::string&, Done done) { done("No App surface"); }
   void clear(const std::string& store, Done done);
   void close(int64_t id);
   std::map<int64_t, WebKitWebView*> pages;
