@@ -103,7 +103,7 @@ impl Database {
     pub(crate) fn title_at(&self) -> Option<usize> {
         self.fields
             .iter()
-            .position(|field| field.kind != FieldKind::Id)
+            .position(|field| field.kind != FieldKind::Id && !field.kind.from_history())
     }
 
     pub fn title(&self) -> Option<&Field> {
@@ -207,6 +207,7 @@ pub struct Row {
     pub marks: Vec<(FieldId, AiMark)>,
     pub outside: Option<OutsideState>,
     pub page: bool,
+    pub authors: [Option<&'static str>; 2],
     pub(crate) kept_page: Option<crate::PageId>,
     pub comments: usize,
 }
@@ -262,6 +263,7 @@ pub(crate) fn number(cell: Option<&Cell>, computed: Option<&crate::Value>) -> Op
 pub(crate) struct Index {
     pub(crate) rows: Vec<Indexed>,
     pub(crate) positions: HashMap<RowId, usize>,
+    pub(crate) edits: Option<crate::editors::EditHead>,
     pub(crate) stamp: u64,
     pub(crate) links: u64,
     pub(crate) members: u64,
@@ -341,6 +343,7 @@ impl Index {
             rows,
             gone,
             positions: HashMap::new(),
+            edits: None,
             stamp: stamp(),
             links: stamp(),
             members: stamp(),
@@ -375,6 +378,7 @@ impl Index {
         let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
         let before = self.rows.len();
         let mut from = before;
+        self.edits = None;
         self.stamp = stamp();
         let beside = rows.iter().filter(|row| !self.positions.contains_key(row));
         let beside: HashSet<&str> = beside.map(RowId::as_str).collect();
@@ -1071,6 +1075,10 @@ pub(crate) fn kind_name(kind: FieldKind) -> &'static str {
         FieldKind::Link => "link",
         FieldKind::Agent => "agent",
         FieldKind::Id => "id",
+        FieldKind::CreatedTime => "createdTime",
+        FieldKind::CreatedBy => "createdBy",
+        FieldKind::EditedTime => "editedTime",
+        FieldKind::EditedBy => "editedBy",
     }
 }
 
@@ -1087,13 +1095,23 @@ pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
         "link" => FieldKind::Link,
         "agent" => FieldKind::Agent,
         "id" => FieldKind::Id,
+        "createdTime" => FieldKind::CreatedTime,
+        "createdBy" => FieldKind::CreatedBy,
+        "editedTime" => FieldKind::EditedTime,
+        "editedBy" => FieldKind::EditedBy,
+
         _ => return None,
     })
 }
 
 pub(crate) fn kind_label(kind: FieldKind) -> String {
-    if kind == FieldKind::Id {
-        return "ID".into();
+    match kind {
+        FieldKind::Id => return "ID".into(),
+        FieldKind::CreatedTime => return "Created time".into(),
+        FieldKind::CreatedBy => return "Created by".into(),
+        FieldKind::EditedTime => return "Last edited time".into(),
+        FieldKind::EditedBy => return "Last edited by".into(),
+        _ => {}
     }
     let (first, rest) = kind_name(kind).split_at(1);
     first.to_uppercase() + rest
@@ -1256,7 +1274,7 @@ pub(crate) fn change_field(
     let given = match change.kind {
         FieldKind::File | FieldKind::Link => true,
         FieldKind::Formula | FieldKind::Button => !change.added,
-        kind => convertible(kind),
+        kind => convertible(kind) || kind.from_history() && !change.added,
     };
     if !given {
         return Err(Error::WrongKind);
@@ -2322,7 +2340,7 @@ pub(crate) fn check_cell(
 ) -> Result<FieldKind, Error> {
     let (field_entry, kind) = field(doc, block, field_id)?;
     match (kind, value) {
-        (FieldKind::Id, _) => return Err(Error::WrongKind),
+        (kind, _) if kind == FieldKind::Id || kind.from_history() => return Err(Error::WrongKind),
         (FieldKind::File, Cell::Files(files)) if files.len() > MAX_FILES => {
             return Err(Error::TooMany);
         }

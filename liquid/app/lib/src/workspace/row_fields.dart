@@ -227,7 +227,15 @@ class _RowFieldsState() extends State<RowFields> {
         unawaited(state.press(_data.block, widget.row.id, field.id));
       case .agent:
         openRowAgent(_data.views.state, _data.block, widget.row);
-      case .text || .number || .formula || .id || .file:
+      case .text ||
+          .number ||
+          .createdBy ||
+          .createdTime ||
+          .editedBy ||
+          .editedTime ||
+          .formula ||
+          .id ||
+          .file:
         return false;
     }
     return true;
@@ -284,6 +292,7 @@ class _RowFieldsState() extends State<RowFields> {
 
   Widget _plain(BridgeField field, BridgeCell? held) {
     final empty = switch (field.kind) {
+      _ when field.kind.fromHistory => false,
       .checkbox || .formula => false,
       .link => held == null || held.links.isEmpty,
       _ => held == null,
@@ -294,6 +303,7 @@ class _RowFieldsState() extends State<RowFields> {
       empty
           ? Text('Empty', style: compactStyle(context.ws.textFaint))
           : CellView(
+              row: widget.row,
               cell: held,
               kind: field.kind,
               options: _data.options,
@@ -500,7 +510,13 @@ class _RowFieldsState() extends State<RowFields> {
           ),
         ),
       ),
-      .formula || .id || .file => _shown(field, held),
+      .createdBy ||
+      .createdTime ||
+      .editedBy ||
+      .editedTime ||
+      .formula ||
+      .id ||
+      .file => _shown(field, held),
     };
     return Align(alignment: .centerLeft, child: value);
   }

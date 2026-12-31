@@ -85,10 +85,11 @@ pub(crate) struct OwnCell {
 }
 
 pub(crate) fn writable(kind: FieldKind) -> bool {
-    !matches!(
-        kind,
-        FieldKind::Formula | FieldKind::Id | FieldKind::Button | FieldKind::Agent
-    )
+    !kind.from_history()
+        && !matches!(
+            kind,
+            FieldKind::Formula | FieldKind::Id | FieldKind::Button | FieldKind::Agent
+        )
 }
 
 impl CellRange {

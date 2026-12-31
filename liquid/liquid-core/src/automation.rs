@@ -759,10 +759,13 @@ impl<S: Store> Workspace<S> {
                 self.table_doc(table)?;
             }
             Trigger::FieldChanged(table, field) => {
-                if matches!(
-                    self.kind_of(table, field)?,
-                    FieldKind::Formula | FieldKind::Button | FieldKind::Agent | FieldKind::Id
-                ) {
+                let kind = self.kind_of(table, field)?;
+                if kind.from_history()
+                    || matches!(
+                        kind,
+                        FieldKind::Formula | FieldKind::Button | FieldKind::Agent | FieldKind::Id
+                    )
+                {
                     return Err(Error::WrongKind);
                 }
             }
@@ -1340,16 +1343,19 @@ impl<S: Store> Workspace<S> {
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
         for automation in automations {
-            let top = self.broken_condition(automation);
-            if let Some(stopped) = self.stopped(automation, cause, top) {
-                ran.push(stopped);
-                continue;
-            }
-            match self.meets(&automation.setup, row) {
-                Ok(true) => ran.extend(self.run(automation, row, cause.cloned(), false)),
-                Ok(false) => {}
-                Err(error) => ran.push(failed(automation, error)),
-            }
+            let reader = crate::Permission::Role(automation.role.clone());
+            self.reading_as(&reader, |w| {
+                let top = w.broken_condition(automation);
+                if let Some(stopped) = w.stopped(automation, cause, top) {
+                    ran.push(stopped);
+                    return;
+                }
+                match w.meets(&automation.setup, row) {
+                    Ok(true) => ran.extend(w.run(automation, row, cause.cloned(), false)),
+                    Ok(false) => {}
+                    Err(error) => ran.push(failed(automation, error)),
+                }
+            });
         }
         ran
     }
@@ -1431,6 +1437,9 @@ impl<S: Store> Workspace<S> {
         };
         if matches!(trigger, Trigger::TimeComes(..)) {
             return Ok(setup.conditions.is_empty());
+        }
+        if !setup.conditions.is_empty() {
+            self.tab_database(trigger.table())?;
         }
         let (_, index) = self.database_index(trigger.table())?;
         if index.cells(row).is_none() || index.outside(row).is_some_and(OutsideState::withheld) {

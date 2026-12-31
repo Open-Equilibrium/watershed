@@ -380,9 +380,12 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
     ) -> Result<Row, Error> {
-        let mut shown = self.calculated_row(table, row)?;
-        self.finish_rows(reader, table, std::slice::from_mut(&mut shown))?;
-        Ok(shown)
+        self.reading_as(reader, |w| {
+            w.tab_database(table)?;
+            let mut shown = w.calculated_row(table, row)?;
+            w.finish_rows(reader, table, std::slice::from_mut(&mut shown))?;
+            Ok(shown)
+        })
     }
 
     pub fn test_message(&mut self, automation: &AutomationId) -> Result<(String, String), Error> {

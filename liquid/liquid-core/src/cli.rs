@@ -331,7 +331,12 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(Value, Vec<Changed>), Failure> {
         let mut changed = Vec::new();
         let answer = self
-            .on_one_day(|w| w.dispatch(actor, command, args, &mut changed))
+            .on_one_day(|w| {
+                let reader = w.authority(&actor)?;
+                w.reading_as(&reader, |w| {
+                    w.dispatch(&reader, actor, command, args, &mut changed)
+                })
+            })
             .map_err(|mut failure| {
                 if failure.code == "limit" {
                     failure.command.get_or_insert_with(|| command.to_owned());
@@ -343,13 +348,14 @@ impl<S: Store> Workspace<S> {
 
     fn dispatch(
         &mut self,
+        permission: &Permission,
         actor: Actor,
         command: &str,
         args: Value,
         changed: &mut Vec<Changed>,
     ) -> Answer {
         let call = &mut Call {
-            permission: &self.authority(&actor)?,
+            permission,
             actor: &actor,
             args: &args,
             changed,

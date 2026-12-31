@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../app_locale.dart';
 import '../controls.dart';
+import 'lookup.dart';
 import '../format.dart';
 import '../rust/api/database.dart';
 import '../rust/third_party/liquid_core.dart';
@@ -130,6 +131,19 @@ String intlLocale(Locale locale, bool Function(String) exists) {
       'en_US';
 }
 
+Widget _editTime(String value, DateFormat days) {
+  final time = DateTime.parse(value.split('[').first);
+  final when = switch (calendarDay(DateTime.now()) - calendarDay(time)) {
+    0 => formatClock(time),
+    1 => 'yesterday ${formatClock(time)}',
+    _ => days.format(time),
+  };
+  return Tooltip(
+    message: '${days.format(time)} ${formatClock(time)}',
+    child: cellText(when),
+  );
+}
+
 Widget _dateCell(String value, DateFormat days) {
   final child = cellText(dateText(value, days));
   if (!value.contains('[')) return child;
@@ -180,6 +194,7 @@ class const CellButton({
 }
 
 class const CellView({
+  final BridgeRow? row,
   super.key,
   required final BridgeCell? cell,
   required final FieldKind kind,
@@ -196,6 +211,11 @@ class const CellView({
   @override
   Widget build(BuildContext context) {
     final cell = this.cell;
+    final via = switch (kind) {
+      .createdBy => row?.createdVia,
+      .editedBy => row?.editedVia,
+      _ => null,
+    };
     return switch (cell?.kind) {
       null ||
       .empty when kind == .checkbox => const CellCheckbox(checked: false),
@@ -203,7 +223,23 @@ class const CellView({
         const [],
         uploading: uploading,
       ),
+      .empty when kind.fromHistory => Container(
+        height: 10,
+        width: 74,
+        decoration: roundedBox(context.ws.subtle),
+      ),
+      null when kind.fromHistory => cellText('—'),
       null || .empty => const SizedBox.shrink(),
+      .date when kind.fromHistory => _editTime(cell!.text!, days),
+      .text when via != null => Tooltip(
+        message: switch (via) {
+          'agent' => '${cell!.text}, working for you',
+          'automation' => 'Automation · ${cell!.text}',
+          'app' => '${cell!.text}, used by you',
+          _ => 'Imported by you',
+        },
+        child: cellText(cell!.text!),
+      ),
       .text => switch (addressOf(address, cell!.text)) {
         final opened? => AddressView(text: cell.text!, address: opened),
         null => cellText(cell.text ?? ''),

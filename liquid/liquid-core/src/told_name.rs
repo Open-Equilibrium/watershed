@@ -81,6 +81,27 @@ fn turns(letter: char) -> bool {
     )
 }
 
+impl ToldName {
+    pub(crate) fn unnamed(&self) -> String {
+        match self {
+            ToldName::Page(_) | ToldName::Capability(_) => return quoted(""),
+            ToldName::ThePage(_) => "a Page",
+            ToldName::Table(_) => "a deleted Table",
+            ToldName::TheSource(_) => "a Source",
+            ToldName::Row(..) => "a row",
+            ToldName::Field(..) => "a deleted field",
+            ToldName::App(_) => "an App",
+            ToldName::Automation(_) => "an Automation",
+            ToldName::Area(_) => "an Area",
+            ToldName::Role(_) => "a Role",
+            ToldName::Condition(..) => "only under a condition",
+            ToldName::MadeFrom(_) => "",
+            ToldName::Automated(..) => ". It uses something deleted or hidden",
+        }
+        .into()
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn names_told(
         &mut self,
@@ -102,7 +123,7 @@ impl<S: Store> Workspace<S> {
         told + rest
     }
 
-    fn name_for(
+    pub(crate) fn name_for(
         &mut self,
         reader: &Permission,
         name: &ToldName,
@@ -114,24 +135,7 @@ impl<S: Store> Workspace<S> {
             Permission::Owner => now.or_else(|| self.last_name(name)),
             _ => now,
         };
-        found.unwrap_or_else(|| {
-            match name {
-                ToldName::Page(_) | ToldName::Capability(_) => return quoted(""),
-                ToldName::ThePage(_) => "a Page",
-                ToldName::Table(_) => "a deleted Table",
-                ToldName::TheSource(_) => "a Source",
-                ToldName::Row(..) => "a row",
-                ToldName::Field(..) => "a deleted field",
-                ToldName::App(_) => "an App",
-                ToldName::Automation(_) => "an Automation",
-                ToldName::Area(_) => "an Area",
-                ToldName::Role(_) => "a Role",
-                ToldName::Condition(..) => "only under a condition",
-                ToldName::MadeFrom(_) => "",
-                ToldName::Automated(..) => ". It uses something deleted or hidden",
-            }
-            .into()
-        })
+        found.unwrap_or_else(|| name.unnamed())
     }
 
     fn last_name(&mut self, name: &ToldName) -> Option<String> {

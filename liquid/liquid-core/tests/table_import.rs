@@ -4,7 +4,7 @@ use common::*;
 use liquid_core::{
     AreaId, BlockId, Cell, CellChange, CellInput, ChangeRows, ColumnTo, Created, Error, FieldId,
     FieldKind, ImportCheck, ImportChoices, ImportMisfit, ImportPlace, ImportProgress, Imported,
-    ImportedFile, Match, NumberStyle, Origin, PageId, PasteMisfit, Row, RowId, SameRows,
+    ImportedFile, Match, Mutation, NumberStyle, Origin, PageId, PasteMisfit, Row, RowId, SameRows,
     SheetChoices, Step, TableImport, Trigger,
 };
 
@@ -740,6 +740,79 @@ fn a_page_takes_the_imported_tables_as_blocks_in_their_order() {
     let titles: Vec<&str> = views.iter().map(|view| view.title.as_str()).collect();
     assert_eq!(titles, ["Invoices", "Customers"]);
     assert_eq!(desk.w.pages(&desk.area.clone()).unwrap().len(), 1);
+}
+
+#[test]
+fn editors_are_read_from_history_and_cannot_be_overwritten() {
+    let (mut desk, table) = invoices();
+    let added = desk
+        .w
+        .add_found_field(owner(), Origin::Ui, &table)
+        .unwrap()
+        .field;
+    desk.w
+        .choose_found_kind(
+            owner(),
+            Origin::Ui,
+            &table,
+            &added,
+            (FieldKind::CreatedBy, None),
+            &region(),
+        )
+        .unwrap();
+    let latest = field(&mut desk.w, &table, "Last edited by", FieldKind::EditedBy);
+    let schema = desk.w.table_header(&table).unwrap().unwrap();
+    assert!(
+        schema
+            .fields
+            .iter()
+            .any(|f| f.id == added && f.name == "Created by")
+    );
+    let first = desk.rows(&table)[0].id.clone();
+    let due = desk.field(&table, "Due");
+    set_cell(
+        &mut desk.w,
+        &table,
+        &first,
+        &due,
+        Cell::Date("2026-03-01".into()),
+    );
+    let rows = desk.rows(&table);
+    let imported = Some(&Cell::Text("Import".into()));
+    assert_eq!(rows[0].cell(&added), imported);
+    assert_eq!(rows[0].cell(&latest), Some(&Cell::Text("You".into())));
+    assert_eq!(rows[1].cell(&latest), imported);
+    let page = desk.w.row_page(&table, &rows[1].id).unwrap();
+    let before = desk.w.page_edit_details(&page, false).unwrap().unwrap();
+    assert_eq!(before.2.as_deref(), Some("Import"));
+    apply(
+        &mut desk.w,
+        Mutation::AddComment {
+            page: page.clone(),
+            text: "Check this".into(),
+            id: None,
+            answers: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        desk.w.page_edit_details(&page, false).unwrap(),
+        Some(before)
+    );
+    assert_eq!(desk.rows(&table)[1].cell(&latest), imported);
+    section(&mut desk.w, &page, None, "Checked");
+    assert_eq!(
+        desk.rows(&table)[1].cell(&latest),
+        Some(&Cell::Text("You".into()))
+    );
+    assert_eq!(
+        apply(
+            &mut desk.w,
+            cell_change(&table, &first, &added, Cell::Empty)
+        )
+        .unwrap_err(),
+        Error::WrongKind
+    );
 }
 
 #[test]

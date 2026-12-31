@@ -18,8 +18,20 @@ extension FieldById on Iterable<BridgeField> {
   BridgeField? byId(String? id) => where((field) => field.id == id).firstOrNull;
 }
 
+extension HistoryField on FieldKind {
+  FieldKind get valueKind => switch (this) {
+    .createdBy || .editedBy => .text,
+    .createdTime || .editedTime => .date,
+    _ => this,
+  };
+
+  bool get fromHistory => this != valueKind;
+}
+
 extension TitleField on List<BridgeField> {
-  BridgeField? get title => where((field) => field.kind != .id).firstOrNull;
+  BridgeField? get title =>
+      where((field) => field.kind != .id && !field.kind.fromHistory)
+          .firstOrNull;
 
   List<BridgeField> get besideTitle {
     final named = title?.id;

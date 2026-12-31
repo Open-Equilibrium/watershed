@@ -58,7 +58,7 @@ class const QueryChip({
 }
 
 String sortDirection(BridgeField field, BridgeSort sort) =>
-    switch (field.kind) {
+    switch (field.kind.valueKind) {
       .id when field.prefix.isNotEmpty =>
         sort.descending ? 'Newest first' : 'Oldest first',
       _ => sort.descending ? 'Descending' : 'Ascending',
@@ -93,8 +93,10 @@ String? filterLabel(
     .between =>
       '$name is between ${shown(value?.text)} and ${shown(filter.until)}',
     .moving => '$name: ${movingDateName(filter.moving!).toLowerCase()}',
-    .above when field.kind == .date => '$name is after ${shown(value?.text)}',
-    .below when field.kind == .date => '$name is before ${shown(value?.text)}',
+    .above when field.kind.valueKind == .date =>
+      '$name is after ${shown(value?.text)}',
+    .below when field.kind.valueKind == .date =>
+      '$name is before ${shown(value?.text)}',
     .isNot when value?.kind == .select =>
       '$name is not ${field.options.byId(value!.text)?.name ?? 'a removed option'}',
     .isNot || .above || .below => null,
@@ -418,35 +420,40 @@ class _FilterEditorState() extends State<FilterEditor> {
   var _refused = false;
   var _dropTyped = false;
 
-  List<BridgeMatch> _matchesOf(BridgeField field) => switch (field.kind) {
-    .text => const [.contains, .is_, .empty, .notEmpty],
-    .file => const [.notEmpty, .empty],
-    .id => const [.is_, .contains],
-    .select when field.several => const [
-      .anyOf,
-      .allOf,
-      .noneOf,
-      .empty,
-      .notEmpty,
-    ],
-    .select => const [.is_, .isNot, .empty, .notEmpty],
-    .date => const [.moving, .is_, .below, .above, .between, .empty, .notEmpty],
-    .link when widget.offersThisRow(field) || _shownThisRow(field) => const [
-      .thisRow,
-      .is_,
-      .empty,
-      .notEmpty,
-    ],
-    _ => const [.is_, .empty, .notEmpty],
-  };
+  List<BridgeMatch> _matchesOf(BridgeField field) =>
+      switch (field.kind.valueKind) {
+        .text => const [.contains, .is_, .empty, .notEmpty],
+        .file => const [.notEmpty, .empty],
+        .id => const [.is_, .contains],
+        .select when field.several => const [
+          .anyOf,
+          .allOf,
+          .noneOf,
+          .empty,
+          .notEmpty,
+        ],
+        .select => const [.is_, .isNot, .empty, .notEmpty],
+        .date => const [
+          .moving,
+          .is_,
+          .below,
+          .above,
+          .between,
+          .empty,
+          .notEmpty,
+        ],
+        .link when widget.offersThisRow(field) || _shownThisRow(field) =>
+          const [.thisRow, .is_, .empty, .notEmpty],
+        _ => const [.is_, .empty, .notEmpty],
+      };
 
   bool _shownThisRow(BridgeField field) =>
       widget.filter?.field == field.id && widget.filter?.matches == .thisRow;
 
   String _matchLabel(BridgeMatch match) => switch (match) {
     .moving => 'is in',
-    .above when _field.kind == .date => 'is after',
-    .below when _field.kind == .date => 'is before',
+    .above when _field.kind.valueKind == .date => 'is after',
+    .below when _field.kind.valueKind == .date => 'is before',
     .contains => 'contains',
     .is_ => 'is',
     .empty => 'is empty',
@@ -464,7 +471,7 @@ class _FilterEditorState() extends State<FilterEditor> {
   bool get _several => matchesSeveral(_match);
 
   bool get _dated => switch (_match) {
-    .above || .below || .between => _field.kind == .date,
+    .above || .below || .between => _field.kind.valueKind == .date,
     _ => false,
   };
 
@@ -472,7 +479,7 @@ class _FilterEditorState() extends State<FilterEditor> {
       _match == .contains ||
       _dated ||
       (_match == .is_ &&
-          switch (_field.kind) {
+          switch (_field.kind.valueKind) {
             .text || .number || .formula || .id || .date => true,
             _ => false,
           });
@@ -567,7 +574,7 @@ class _FilterEditorState() extends State<FilterEditor> {
     if (_match == .contains) {
       return textValue(.text, typed);
     }
-    switch (_field.kind) {
+    switch (_field.kind.valueKind) {
       case .number || .formula:
         try {
           final number = widget.numbers.parse(typed).toDouble();
@@ -736,7 +743,7 @@ class _FilterEditorState() extends State<FilterEditor> {
             if (_refused)
               Padding(
                 padding: const .only(top: WsMetrics.space1),
-                child: Text(switch (_field.kind) {
+                child: Text(switch (_field.kind.valueKind) {
                   .date => 'This is not a date.',
                   _ => 'This is not a number.',
                 }, style: smallStyle(ws.danger)),

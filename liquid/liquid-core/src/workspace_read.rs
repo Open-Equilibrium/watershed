@@ -143,6 +143,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn database(&mut self, table: &BlockId) -> Result<Option<database::Database>, Error> {
+        let read = self.table_header(table)?;
+        if let Some(schema) = &read {
+            self.show_edits(table, &schema.fields)?;
+        }
+        Ok(read)
+    }
+
+    pub fn table_header(&mut self, table: &BlockId) -> Result<Option<database::Database>, Error> {
         let Some(name) = self.table_name(table)? else {
             return Ok(None);
         };
@@ -159,11 +167,44 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
+    pub fn opening_rows(
+        &mut self,
+        table: &BlockId,
+        schema: &Database,
+        limit: usize,
+    ) -> Result<(usize, Vec<database::Row>), Error> {
+        let fields: Vec<_> = schema
+            .fields
+            .iter()
+            .filter(|f| f.kind.from_history())
+            .collect();
+        if fields.is_empty()
+            || schema
+                .fields
+                .iter()
+                .any(|f| matches!(f.kind, FieldKind::Link | FieldKind::Formula | FieldKind::Id))
+        {
+            return Ok((0, vec![]));
+        }
+        let (_, index) = self.table_index(table)?;
+        let count = index.rows.len();
+        if index.edits.is_some() || count <= limit {
+            return Ok((0, vec![]));
+        }
+        let mut rows = index.shown(schema, &(0..limit).collect::<Vec<_>>());
+        for row in &mut rows {
+            row.cells
+                .extend(fields.iter().map(|f| (f.id.clone(), Cell::Empty)));
+        }
+        Ok((count, rows))
+    }
+
     pub(crate) fn tab_database(
         &mut self,
         table: &BlockId,
     ) -> Result<Arc<database::Database>, Error> {
         let read = self.table_setup(table)?.ok_or(Error::NotFound)?;
+        self.show_edits(table, &read.fields)?;
         self.with_former(table, read)
     }
 
@@ -533,7 +574,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         rows: &mut [database::Row],
     ) -> Result<(), Error> {
-        let Some(database) = self.database(table)? else {
+        let Some(database) = self.table_setup(table)? else {
             return Ok(());
         };
         let links = database.fields.iter();
@@ -575,6 +616,13 @@ impl<S: Store> Workspace<S> {
         }
         self.tell_own_waits(rows)?;
         if *reader == Permission::Owner {
+            if database.fields.iter().any(|f| f.kind.from_history())
+                && let Some(edits) = &self.database_index(table)?.1.edits
+            {
+                for row in rows.iter_mut() {
+                    row.authors = edits.authors(&row.id);
+                }
+            }
             self.count_shared(table, rows)?;
         }
         self.was_about(table);

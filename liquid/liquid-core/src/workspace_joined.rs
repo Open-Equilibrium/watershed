@@ -269,6 +269,7 @@ impl<S: Store> Workspace<S> {
             let Some(database) = self.table_setup(table)? else {
                 continue;
             };
+            self.reading_as(reader, |w| w.show_edits(table, &database.fields))?;
             let database = self.with_former(table, database)?;
             let hidden = self.hidden_fields(reader, table, &database, &[])?;
             members.push(Member {
@@ -567,6 +568,7 @@ impl<S: Store> Workspace<S> {
                         marks: Vec::new(),
                         outside: None,
                         page: false,
+                        authors: [None; 2],
                         kept_page: None,
                         comments: 0,
                     })

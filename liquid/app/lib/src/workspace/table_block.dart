@@ -72,6 +72,7 @@ import 'table_groups.dart';
 import 'table_model_line.dart';
 import 'table_selection.dart';
 import 'table_rows.dart';
+import 'windowed_list.dart' show windowItems;
 import 'table_tabs.dart';
 import 'roles.dart' show ProtectedMark;
 import 'table_view_parts.dart';

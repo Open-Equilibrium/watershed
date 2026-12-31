@@ -3,8 +3,8 @@ use crate::common;
 use common::*;
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use liquid_core::{
-    AutomationId, BlockId, Cell, CellInput, FieldId, FieldKind, KeptKind, MemoryStore, Mutation,
-    PageId, Repeat, RowId, Step, Store, Template, Trigger, Write,
+    Actor, AutomationId, BlockId, Cell, CellInput, FieldId, FieldKind, KeptKind, MemoryStore,
+    Mutation, PageId, Repeat, RowId, Step, Store, Target, Template, Trigger, Write,
 };
 
 const HOUR: i64 = 60;
@@ -416,4 +416,110 @@ fn converting_agent_text_does_not_schedule_a_date() {
         Trigger::DateComes(it.table.clone(), when, 540),
     );
     assert_eq!(it.runs(5 * 24 * HOUR), 0);
+}
+
+#[test]
+fn a_name_out_of_reach_is_not_told_by_last_edited_by() {
+    let (mut w, office, page) = private_page("Office");
+    let hr = area(&mut w, "HR");
+    let secret = table_in_area(&mut w, &hr, "Exits");
+    let tasks = table_in_area(&mut w, &office, "Tasks");
+    let title = w.database(&tasks).unwrap().unwrap().fields[0].id.clone();
+    let steps = vec![Step::AddRow {
+        table: tasks.clone(),
+        cells: vec![(title, CellInput::Value(Cell::Text("Laptop".into())))],
+    }];
+    automate(
+        &mut w,
+        rule("Dismiss Anna", Trigger::RowAdded(secret.clone()), steps),
+    );
+    let by = field(&mut w, &tasks, "Last edited by", FieldKind::EditedBy);
+    row(&mut w, &secret);
+    w = Workspace::open(w.into_store()).unwrap();
+    let (block, _) = section(&mut w, &page, None, "By ");
+    let formula = format!("INDEX({{{tasks}.{by}}},1)");
+    apply(
+        &mut w,
+        Mutation::EditSection {
+            page: page.clone(),
+            block,
+            edits: vec![liquid_core::SectionEdit::Value { at: 3, formula }],
+        },
+    )
+    .unwrap();
+    let narrow = role(
+        &mut w,
+        vec![
+            grant(Target::Table(tasks.clone()), READ),
+            grant(Target::Area(office), READ),
+        ],
+        Vec::new(),
+    );
+    allow_role(&mut w, narrow);
+    let profile = liquid_core::AgentProfileId::new("scribe");
+    let agent: Actor = w
+        .agent_actor("desk", "t", Some(&profile), &mut Vec::new())
+        .unwrap();
+    let read_as_owner = |w: &mut Workspace| {
+        w.rows(&tasks, &all()).unwrap().rows[0]
+            .cells
+            .iter()
+            .any(|(_, v)| v == &Cell::Text("Dismiss Anna".into()))
+    };
+    assert!(read_as_owner(&mut w));
+    for (command, args) in [
+        ("table rows", serde_json::json!({"table":tasks.to_string()})),
+        ("page read", serde_json::json!({"page":page.to_string()})),
+    ] {
+        let read = w.cli(agent.clone(), command, args).unwrap().0.to_string();
+        assert!(
+            read.contains("an Automation") && !read.contains("Dismiss Anna"),
+            "{read}"
+        );
+        assert!(read_as_owner(&mut w));
+    }
+}
+
+#[test]
+fn an_edit_in_a_reopened_table_with_history_fields_is_durable() {
+    let mut it = Due::dated();
+    for _ in 0..65 {
+        row(&mut it.w, &it.table);
+    }
+    field(&mut it.w, &it.table, "By", FieldKind::EditedBy);
+    it.w = Workspace::open(it.w.into_store()).unwrap();
+    let date = at(HOUR);
+    let id = it.add(date.clone());
+    let mut w = Workspace::open(it.w.into_store()).unwrap();
+    let rows = w.rows(&it.table, &all()).unwrap().rows;
+    assert_eq!(
+        rows.iter().find(|r| r.id == id).unwrap().cell(&it.due),
+        Some(&date)
+    );
+}
+
+#[test]
+fn history_fields_survive_undo_of_a_deleted_row() {
+    let (mut w, area, _) = private_page("Office");
+    let table = table_in_area(&mut w, &area, "Tasks");
+    let gone = row(&mut w, &table);
+    let by = field(&mut w, &table, "Created by", FieldKind::CreatedBy);
+    let of = |w: &mut Workspace| {
+        let rows = w.rows(&table, &all()).unwrap().rows;
+        rows.iter()
+            .map(|row| row.cell(&by).cloned())
+            .collect::<Vec<_>>()
+    };
+    let before = of(&mut w);
+    apply(
+        &mut w,
+        Mutation::RemoveRows {
+            block: table.clone(),
+            rows: vec![gone],
+        },
+    )
+    .unwrap();
+    assert!(of(&mut w).is_empty());
+    w.undo(&owner()).unwrap();
+    assert_eq!(of(&mut w), before);
 }

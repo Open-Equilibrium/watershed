@@ -260,6 +260,8 @@ pub struct BridgeOption {
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeRow {
+    pub created_via: Option<String>,
+    pub edited_via: Option<String>,
     pub id: String,
     pub cells: Vec<BridgeFieldCell>,
     pub computed: Vec<BridgeComputed>,

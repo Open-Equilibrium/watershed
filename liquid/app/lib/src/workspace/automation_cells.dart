@@ -22,7 +22,7 @@ const _Test _isThisRow = ('is this row', .thisRow, null);
 
 bool _holdsSeveral(BridgeField field) => field.several && field.kind == .select;
 
-List<_Test> _tests(FieldKind kind) => switch (kind) {
+List<_Test> _tests(FieldKind kind) => switch (kind.valueKind) {
   .text => const [
     ('is', .is_, null),
     ('is not', .isNot, null),
@@ -60,7 +60,7 @@ List<_Test> _tests(FieldKind kind) => switch (kind) {
   _ => const [('is empty', .empty, null), ('is not empty', .notEmpty, null)],
 };
 
-BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
+BridgeCell? _firstValue(BridgeField field) => switch (field.kind.valueKind) {
   .number => numberValue(0),
   .date => textValue(.date, storedDays.format(.now())),
   .select => switch (field.options.firstOrNull) {
@@ -75,9 +75,9 @@ BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
 bool _fits(BridgeField field, BridgeCell? value) => switch (value?.kind) {
   _ when field.kind == .formula => true,
   null || .empty => true,
-  .text => field.kind == .text,
+  .text => field.kind.valueKind == .text,
   .number => field.kind == .number,
-  .date => field.kind == .date,
+  .date => field.kind.valueKind == .date,
   .checkbox => field.kind == .checkbox,
   .select || .options => field.kind == .select,
   .links => field.kind == .link,

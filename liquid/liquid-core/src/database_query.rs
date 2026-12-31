@@ -534,7 +534,7 @@ pub(crate) fn check_sort(database: &Database, sort: &Sort) -> Result<(), Error> 
 pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), Error> {
     let field = database.field(&filter.field)?;
     let long = |text: &str| text.chars().count() > MAX_FILTER_TEXT;
-    match (field.kind, &filter.matches) {
+    match (field.kind.value_kind(), &filter.matches) {
         (FieldKind::Link, Match::ThisRow | Match::Empty | Match::NotEmpty) => Ok(()),
         (FieldKind::Link, Match::Is(Cell::Links(rows))) if rows.len() == 1 => Ok(()),
         (
@@ -657,6 +657,7 @@ pub(crate) fn shown(live: &[&FieldId], row: &Indexed) -> Row {
             .filter_map(|field| Some(((*field).clone(), row.marks.get(field.as_str())?.clone())))
             .collect(),
         page: row.written,
+        authors: [None; 2],
         kept_page: row.kept.as_ref().and_then(|kept| kept.page.clone()),
         comments: 0,
     }

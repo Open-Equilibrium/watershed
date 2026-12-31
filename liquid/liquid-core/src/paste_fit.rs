@@ -334,6 +334,10 @@ impl<S: Store> Workspace<S> {
             | FieldKind::Formula
             | FieldKind::Button
             | FieldKind::Agent
+            | FieldKind::CreatedTime
+            | FieldKind::CreatedBy
+            | FieldKind::EditedTime
+            | FieldKind::EditedBy
             | FieldKind::Id => Fit::Not(PasteMisfit::NoFile),
         })
     }

@@ -104,6 +104,10 @@ class TableRows({
 
   Future<void> reread() => _window.reread();
 
+  void opening(BridgeAnswer answer) {
+    if (answer.rows.isNotEmpty) _window.showFirst(answer.count, answer.rows);
+  }
+
   Future<List<BridgeResource>> readTotals(
     List<BridgeFilter> filters,
     String? search,

@@ -159,7 +159,7 @@ extension _TableBlockQuery on _TableBlockState {
             () => set(field.id),
             checked: field.id == chosen?.id,
           ),
-        if (primary && chosen?.kind == .date) ...[
+        if (primary && chosen?.kind.valueKind == .date) ...[
           const MenuHeading('Dates by'),
           for (final unit in BridgeGroupUnit.values)
             queryChoice(

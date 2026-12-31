@@ -675,6 +675,7 @@ class CellSelection({
 
   void _write(BridgeRow row, BridgeField field, BridgeCell cell) {
     if (field.kind == .formula ||
+        field.kind.fromHistory ||
         field.kind == .id ||
         field.kind == .button ||
         field.kind == .agent && cell.kind != .empty) {

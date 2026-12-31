@@ -549,6 +549,10 @@ String _kindWords(ShownKind kind) => switch (kind) {
   .link => 'a link',
   .agent => 'an agent field',
   .id => 'an ID',
+  .createdTime ||
+  .createdBy ||
+  .editedTime ||
+  .editedBy => 'a ${kind.label} field',
 };
 
 class const _ConversionBox({

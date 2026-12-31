@@ -456,7 +456,9 @@ impl<S: Store> Workspace<S> {
 
     fn evaluated(&mut self, formula: &str, page: Option<&PageId>) -> Evaluated {
         self.unread_source = false;
+        let reader = self.reader.take();
         let (value, reads) = calculation::evaluate_uses(self, formula, page);
+        self.reader = reader;
         Evaluated {
             shown: or_dash(&value.to_string()).to_owned(),
             unread: self.unread_source,

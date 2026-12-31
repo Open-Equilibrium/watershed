@@ -97,7 +97,9 @@ impl CellWriter {
             (FieldKind::Select, Cell::Select(_) | Cell::Options(_)) if column.several => {
                 return Ok(false);
             }
-            (FieldKind::Id, _) => return Err(Error::WrongKind),
+            (kind, _) if kind == FieldKind::Id || kind.from_history() => {
+                return Err(Error::WrongKind);
+            }
             (_, Cell::Empty)
             | (FieldKind::Text, Cell::Text(_))
             | (FieldKind::Checkbox, Cell::Checkbox(_)) => value.clone(),

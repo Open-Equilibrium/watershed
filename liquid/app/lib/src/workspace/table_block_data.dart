@@ -119,10 +119,22 @@ extension _TableBlockData on _TableBlockState {
   Future<void> _readShown() async {
     final read = ++_reads;
     try {
+      final opening =
+          _rows.count == null &&
+          _shownTab.layout == .table &&
+          _rowsSetup.sorts.isEmpty &&
+          _rowsSetup.filters.isEmpty &&
+          _rowsSetup.grouped == null &&
+          _search.isEmpty;
       final answer = await _state.read(
         _overTables
             ? query(.joinedTables, page: _page, view: widget.view.id)
-            : query(.database, block: _block),
+            : query(
+                .database,
+                block: _block,
+                page: opening ? _page : null,
+                limit: windowItems,
+              ),
       );
       if (!mounted || read != _reads) return;
       final joined = answer.joined;
@@ -143,6 +155,7 @@ extension _TableBlockData on _TableBlockState {
         }
       }
       _update(() {
+        if (opening && joined == null) _rows.opening(answer);
         _database = database;
         _joinedTables.value = joined;
         _read1 = true;

@@ -24,6 +24,7 @@ mod proposed;
 use changes::*;
 
 thread_local! {
+    pub(crate) static HISTORY_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 

@@ -611,11 +611,14 @@ impl<'a, S: Store> Access<'a, S> {
                 if !self.reads.contains(&table) {
                     self.reads.push(table.clone());
                 }
-                if op == "get" {
+                let was = self.workspace.reader.replace(self.permission.clone());
+                let answer = if op == "get" {
                     self.get(&table, request)
                 } else {
                     self.list(&table, request)
-                }
+                };
+                self.workspace.reader = was;
+                answer
             }
             "insert" | "update" | "remove" => {
                 self.may_write(&table, owned, name)?;

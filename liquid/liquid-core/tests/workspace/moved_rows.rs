@@ -310,6 +310,11 @@ fn deleting_the_old_table_for_good_keeps_a_moved_row_whole() {
     let mut w = Workspace::open(s.w.into_store()).unwrap();
     assert_eq!(texts(&mut w, &page), [["Steps"]]);
     let (table, _) = w.row_of(&page).unwrap().unwrap();
+    let by = field(&mut w, &table, "Created by", FieldKind::CreatedBy);
+    assert_eq!(
+        w.rows(&table, &all()).unwrap().rows[0].cell(&by),
+        Some(&Cell::Text("You".into()))
+    );
     assert_eq!(table, s.requests);
 }
 

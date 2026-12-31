@@ -408,13 +408,17 @@ impl MemoryStore {
                 .position(|action| &action.id == id)
                 .ok_or(Error::NotFound)?,
         };
-        Ok(self.actions[..end]
+        let actions = self.actions[..end]
             .iter()
             .rev()
             .filter(|action| keep(action))
-            .take(limit)
-            .cloned()
-            .collect())
+            .take(limit);
+        #[cfg(test)]
+        let actions = actions.inspect(|_| {
+            use crate::tests::HISTORY_READS;
+            HISTORY_READS.set(HISTORY_READS.get() + 1);
+        });
+        Ok(actions.cloned().collect())
     }
 
     fn write_index(&mut self, writes: &[IndexWrite]) {

@@ -78,7 +78,7 @@ pub(crate) struct Places<'a> {
 }
 
 pub(crate) fn groupable(field: &Field) -> Result<(), Error> {
-    match field.kind {
+    match field.kind.value_kind() {
         FieldKind::Checkbox
         | FieldKind::Select
         | FieldKind::Formula
@@ -97,7 +97,7 @@ impl<'a> Places<'a> {
         linked: Vec<Positions<'a>>,
         empty: Option<bool>,
     ) -> Result<Self, Error> {
-        let values = match field.kind {
+        let values = match field.kind.value_kind() {
             FieldKind::Checkbox => vec![Cell::Checkbox(false), Cell::Checkbox(true)],
             FieldKind::Select => {
                 let options = field.options.iter();
@@ -111,7 +111,7 @@ impl<'a> Places<'a> {
         };
         let options = field.options.iter().map(|option| option.id.to_string());
         Ok(Self {
-            kind: field.kind,
+            kind: field.kind.value_kind(),
             stride,
             values,
             known: options.zip(1..).collect(),

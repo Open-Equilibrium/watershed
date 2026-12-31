@@ -52,6 +52,7 @@ pub struct BridgeEntryQuery {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLastEdit {
+    pub name: Option<String>,
     pub at: i64,
     pub actor: BridgeActor,
 }
@@ -244,9 +245,18 @@ impl LiquidWorkspace {
     }
 
     pub fn last_edit(&self, page: String) -> Result<Option<BridgeLastEdit>, String> {
+        self.edit_for(page, false)
+    }
+
+    pub fn first_edit(&self, page: String) -> Result<Option<BridgeLastEdit>, String> {
+        self.edit_for(page, true)
+    }
+
+    fn edit_for(&self, page: String, first: bool) -> Result<Option<BridgeLastEdit>, String> {
         let page = given(&page, "page")?;
-        let last = self.ask(|workspace| workspace.last_edit(&page))?;
-        Ok(last.map(|(at, actor)| BridgeLastEdit {
+        let last = self.ask(|workspace| workspace.page_edit_details(&page, first))?;
+        Ok(last.map(|(at, actor, name)| BridgeLastEdit {
+            name,
             at,
             actor: actor.mirror(),
         }))

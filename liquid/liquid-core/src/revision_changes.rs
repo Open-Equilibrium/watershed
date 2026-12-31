@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
+use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::comment::COMMENTS;
@@ -132,9 +133,9 @@ pub(crate) struct Reading {
 impl Reading {
     fn change(&mut self, doc: &mut AutoCommit, hash: &ChangeHash) -> Option<Change> {
         let known = self.newer.remove(hash);
-        let change = known.or_else(|| doc.get_change_by_hash(hash))?;
+        let change = known.or_else(|| ReadDoc::get_change_by_hash(&*doc, hash))?;
         self.read += 1;
-        if self.read == LOOKED_UP {
+        if self.read == LOOKED_UP && doc.pending_ops() == 0 {
             let newer = doc.get_changes(change.deps()).into_iter();
             self.newer = newer.map(|change| (change.hash(), change)).collect();
         }

@@ -315,7 +315,7 @@ extension _SentenceEditing on _AutomationEditorState {
                     ? known.kind == .date
                     : clicked
                     ? known.kind == .button
-                    : _conditionable(known),
+                    : !known.kind.fromHistory && _conditionable(known),
               ),
               _field,
               (known) => _setTrigger(field: known.id),
