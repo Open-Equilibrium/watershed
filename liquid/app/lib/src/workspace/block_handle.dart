@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
@@ -31,6 +33,10 @@ MenuRow arrangeRow(VoidCallback onTap) => MenuRow(
   onTap: onTap,
 );
 
+const _handleSize = WsMetrics.lhProse;
+const _handleGap = 6.0;
+const _firstLineWithin = 48.0;
+
 enum _Edge() {
   above,
   below,
@@ -50,8 +56,7 @@ class const FlowSlot({
 class _FlowSlotState() extends State<FlowSlot> {
   final _handle = OverlayPortalController();
   final _focus = FocusNode(debugLabel: 'Block');
-  var _hovered = false;
-  var _onHandle = false;
+  var _line = _handleSize / 2;
   var _dragging = false;
   var _menu = false;
   _Edge? _drop;
@@ -64,20 +69,27 @@ class _FlowSlotState() extends State<FlowSlot> {
   void initState() {
     super.initState();
     _views.selected.addListener(_selectionChanged);
+    _views.hovered.addListener(_sync);
     _focus.addListener(_focusChanged);
+    if (_views.hovered.value == _view.id) _handle.show();
   }
 
   @override
   void didUpdateWidget(FlowSlot oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.views == widget.views) return;
-    oldWidget.views.selected.removeListener(_selectionChanged);
-    widget.views.selected.addListener(_selectionChanged);
+    oldWidget.views
+      ..selected.removeListener(_selectionChanged)
+      ..hovered.removeListener(_sync);
+    widget.views
+      ..selected.addListener(_selectionChanged)
+      ..hovered.addListener(_sync);
   }
 
   @override
   void dispose() {
     _views.selected.removeListener(_selectionChanged);
+    _views.hovered.removeListener(_sync);
     _focus.dispose();
     super.dispose();
   }
@@ -102,7 +114,9 @@ class _FlowSlotState() extends State<FlowSlot> {
   }
 
   void _sync() {
-    final shown = _hovered || _onHandle || _dragging || _menu || _selected;
+    final shown =
+        _views.hovered.value == _view.id || _dragging || _menu || _selected;
+    if (shown) _measure();
     if (shown == _handle.isShowing) return;
     shown ? _handle.show() : _handle.hide();
   }
@@ -250,11 +264,41 @@ class _FlowSlotState() extends State<FlowSlot> {
     unawaited(_views.moveBlock(dragged, after));
   }
 
+  void _measure() {
+    final line = _firstLine;
+    if (line != _line) setState(() => _line = line);
+  }
+
+  double get _firstLine {
+    final slot = context.findRenderObject()!;
+    final text = _firstText(slot);
+    if (text == null) return _handleSize / 2;
+    const start = TextPosition(offset: 0);
+    final center = switch (text) {
+      RenderEditable() => text.getLocalRectForCaret(start).center,
+      RenderParagraph() =>
+        text.getOffsetForCaret(start, .zero) +
+            Offset(0, text.getFullHeightForCaret(start) / 2),
+      _ => Offset.zero,
+    };
+    final Offset(:dy) = MatrixUtils.transformPoint(
+      text.getTransformTo(slot),
+      center,
+    );
+    return dy > _firstLineWithin ? _handleSize / 2 : dy;
+  }
+
+  static RenderBox? _firstText(RenderObject at) {
+    if (at case RenderParagraph() || RenderEditable()) return at as RenderBox;
+    RenderBox? found;
+    at.visitChildrenForSemantics((child) => found ??= _firstText(child));
+    return found;
+  }
+
   Widget _handleButton(Size size) {
     final ws = context.ws;
     return MouseRegion(
-      onEnter: (_) => _set(() => _onHandle = true),
-      onExit: (_) => _set(() => _onHandle = false),
+      opaque: false,
       child: Draggable<String>(
         data: _view.id,
         dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -286,6 +330,7 @@ class _FlowSlotState() extends State<FlowSlot> {
           trigger: (open) => LiquidIconButton(
             key: Key('handle ${_view.id}'),
             icon: LucideIcons.gripVertical,
+            size: _handleSize,
             tooltip: 'Drag to move, click to open the menu',
             on: _selected,
             onPressed: open,
@@ -349,24 +394,21 @@ class _FlowSlotState() extends State<FlowSlot> {
       key: Key('flow ${_view.id}'),
       child: BlockMenuScope(
         arrange: () => _views.arrange(_view.id),
-        child: MouseRegion(
-          onEnter: (_) => _set(() => _hovered = true),
-          onExit: (_) => _set(() => _hovered = false),
-          child: OverlayPortal.overlayChildLayoutBuilder(
-            controller: _handle,
-            overlayChildBuilder: (context, info) {
-              final anchor = MatrixUtils.transformRect(
-                info.childPaintTransform,
-                Offset.zero & info.childSize,
-              );
-              return Positioned(
-                left: anchor.left - WsMetrics.rowMenu,
-                top: anchor.top,
-                child: _handleButton(info.childSize),
-              );
-            },
-            child: slot,
-          ),
+        child: OverlayPortal.overlayChildLayoutBuilder(
+          controller: _handle,
+          overlayChildBuilder: (context, info) {
+            afterBuild(_measure);
+            final Offset(:dx, :dy) = MatrixUtils.transformPoint(
+              info.childPaintTransform,
+              Offset(0, _line),
+            );
+            return Positioned(
+              left: dx - _handleSize - _handleGap,
+              top: dy - _handleSize / 2,
+              child: _handleButton(info.childSize),
+            );
+          },
+          child: slot,
         ),
       ),
     );

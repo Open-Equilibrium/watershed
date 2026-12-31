@@ -167,6 +167,9 @@ class LineFieldState()
   Color get caretColor => context.ws.accent;
 
   @override
+  double get pixelRatio => MediaQuery.devicePixelRatioOf(context);
+
+  @override
   ViewportOffset? get sideways => _sideways;
 
   void hovered(PointerEvent event) {
