@@ -264,8 +264,8 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   );
   Future<String> agentInstructions(String name) =>
       _host.agentInstructions(name: name);
-  Future<void> agentSetInstructions(String name, String text) =>
-      _host.agentSetInstructions(name: name, text: text);
+  Future<void> agentSetInstructions(String name, String before, String text) =>
+      _host.agentSetInstructions(name: name, before: before, text: text);
   Future<List<BridgeAgentChange>> agentChanges(String name) =>
       _host.agentChanges(name: name);
   Future<void> agentUndo(String name, int change) =>

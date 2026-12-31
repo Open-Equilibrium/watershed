@@ -1485,7 +1485,12 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
       instructionsError == null ? instructionsText : throw instructionsError!;
 
   @override
-  Future<void> agentSetInstructions(String name, String text) async {
+  Future<void> agentSetInstructions(
+    String name,
+    String before,
+    String text,
+  ) async {
+    await hook('agentSetInstructions');
     calls.add('agent instructions $name');
     instructionsText = text;
   }

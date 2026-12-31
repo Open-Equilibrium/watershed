@@ -118,6 +118,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> agentSetInstructions({
     required String name,
+    required String before,
     required String text,
   });
 

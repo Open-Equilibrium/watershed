@@ -347,11 +347,17 @@ class AgentsState(final SessionState _state) {
     'read the instructions',
   );
 
-  Future<void> setInstructions(HostAgent hosted, String text) => _changeOf(
-    hosted.reviewed,
-    'save the instructions',
-    (host, id) => host.agentSetInstructions(id, text),
-  );
+  Future<void> setInstructions(
+    HostAgent hosted,
+    String before,
+    String text,
+  ) async {
+    final HostAgent(:host, :agent) = hosted;
+    await host.agentSetInstructions(agent.id, before, text);
+    unawaited(
+      _changeOf(hosted.reviewed, 'read the agents', (_, _) async => null),
+    );
+  }
 
   Future<BridgeAddedRoutine?> addRoutine(
     HostAgent hosted,

@@ -247,6 +247,7 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiSessionAgentHostAgentSetInstructions({
     required AgentHost that,
     required String name,
+    required String before,
     required String text,
   });
 
@@ -4026,6 +4027,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<void> crateApiSessionAgentHostAgentSetInstructions({
     required AgentHost that,
     required String name,
+    required String before,
     required String text,
   }) {
     return handler.executeNormal(
@@ -4037,6 +4039,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(name, serializer);
+          sse_encode_String(before, serializer);
           sse_encode_String(text, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -4050,7 +4053,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentHostAgentSetInstructionsConstMeta,
-        argValues: [that, name, text],
+        argValues: [that, name, before, text],
         apiImpl: this,
       ),
     );
@@ -4059,7 +4062,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentHostAgentSetInstructionsConstMeta =>
       const TaskConstMeta(
         debugName: "AgentHost_agent_set_instructions",
-        argNames: ["that", "name", "text"],
+        argNames: ["that", "name", "before", "text"],
       );
 
   @override
@@ -79515,10 +79518,12 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
 
   Future<void> agentSetInstructions({
     required String name,
+    required String before,
     required String text,
   }) => RustLib.instance.api.crateApiSessionAgentHostAgentSetInstructions(
     that: this,
     name: name,
+    before: before,
     text: text,
   );
 

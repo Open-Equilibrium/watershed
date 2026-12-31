@@ -55,7 +55,7 @@ Future<void> showEditInstructions(
 ) async {
   final title = 'Instructions · ${hosted.name}';
   final read = agents.instructions(hosted);
-  final text = await showOwnedDialog<String>(
+  await showOwnedDialog<String>(
     context: context,
     builder: (_) => LoadedDialog(
       title: title,
@@ -72,10 +72,10 @@ Future<void> showEditInstructions(
               action: 'Save',
               label: 'Instructions',
               before: text,
+              send: (typed) => agents.setInstructions(hosted, text, typed),
               hint: 'The first line, # name, is the agent’s name.',
               lines: 12,
             ),
     ),
   );
-  if (text != null) await agents.setInstructions(hosted, text);
 }

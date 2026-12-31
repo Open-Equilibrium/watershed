@@ -6,6 +6,7 @@ import 'controls.dart';
 import 'owned_subtree.dart';
 import 'owns.dart';
 import 'pasted_keys/key_pastes.dart';
+import 'text.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 import 'waits.dart';
@@ -218,6 +219,7 @@ class _TextDialogState() extends State<TextDialog> {
     action: widget.action,
     fields: [_text],
     missing: () => _empty ? 'Give it a name' : _wrong,
+    failed: messageOf,
     send: () async {
       final text = _typed;
       if (text == widget.before) return null;

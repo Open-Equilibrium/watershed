@@ -31,7 +31,8 @@ requests! {
             set: Option<SetChoice>,
         } => agent_update -> Agent;
         [Nothing] Instructions(name: String) => agent_instructions -> String;
-        [Nothing] SetInstructions { name: String, text: String } => agent_set_instructions -> ();
+        [Nothing] SetInstructions { name: String, before: String, text: String }
+            => agent_set_instructions -> ();
         [Nothing] Changes(name: String) => agent_changes -> Vec<AgentChange>;
         [Checked] Undo { name: String, change: i64 } => agent_undo -> ();
         [Checked] Apply { name: String, change: i64 } => agent_apply -> ();

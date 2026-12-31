@@ -1079,6 +1079,7 @@ fn wire__crate__api__session__AgentHost_agent_set_instructions_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>,
             >>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
+            let api_before = <String>::sse_decode(&mut deserializer);
             let api_text = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -1100,6 +1101,7 @@ fn wire__crate__api__session__AgentHost_agent_set_instructions_impl(
                     let output_ok = crate::api::session::AgentHost::agent_set_instructions(
                         &*api_that_guard,
                         api_name,
+                        api_before,
                         api_text,
                     )?;
                     std::result::Result::Ok(output_ok)

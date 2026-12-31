@@ -44,7 +44,8 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     }
     let agent = create(BridgePermissions::FullAccess).unwrap();
     let name = || agent.name.clone();
-    host.agent_set_instructions(name(), "Be brief.".into())
+    let written = host.agent_instructions(name()).unwrap();
+    host.agent_set_instructions(name(), written, "Be brief.".into())
         .unwrap();
     assert_eq!(host.agent_instructions(name()).unwrap(), "Be brief.");
     assert_eq!(host.agent_changes(name()), Ok(vec![]));
