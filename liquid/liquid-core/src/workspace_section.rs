@@ -432,25 +432,7 @@ impl<S: Store> Workspace<S> {
             .or_else(|| model::of_kind(doc, block.as_str(), BlockKind::Math))
             .ok_or(Error::NotFound)?;
         let text = model::child(doc, &entry, TEXT).ok_or(Error::NotFound)?;
-        if doc.object_type(&text)? != ObjType::Text {
-            return Err(Error::WrongKind);
-        }
-        let breaks: Vec<usize> = doc
-            .text(&text)?
-            .encode_utf16()
-            .enumerate()
-            .filter(|(_, unit)| *unit == u16::from(b'\n'))
-            .map(|(at, _)| at)
-            .collect();
-        for at in breaks.into_iter().rev() {
-            doc.splice_text(&text, at, 1, "")?;
-            section::start(doc, &text, at, TextStyle::Paragraph)?;
-        }
-        section::start(doc, &text, 0, TextStyle::Paragraph)?;
-        doc.put(&entry, KIND, "section")?;
-        if doc.get(&entry, LANGUAGE)?.is_some() {
-            doc.delete(&entry, LANGUAGE)?;
-        }
+        into_section(doc, &entry, &text)?;
         order.set_kind(block, BlockKind::Section);
         let mut target = order
             .placed_views()
@@ -476,4 +458,24 @@ impl<S: Store> Workspace<S> {
         });
         Ok(written)
     }
+}
+
+pub(crate) fn into_section(doc: &mut AutoCommit, entry: &ObjId, text: &ObjId) -> Result<(), Error> {
+    if doc.object_type(text)? != ObjType::Text {
+        return Err(Error::WrongKind);
+    }
+    let breaks: Vec<usize> = doc
+        .text(text)?
+        .encode_utf16()
+        .enumerate()
+        .filter(|(_, unit)| *unit == u16::from(b'\n'))
+        .map(|(at, _)| at)
+        .collect();
+    for at in breaks.into_iter().rev() {
+        doc.splice_text(text, at, 1, "")?;
+        section::start(doc, text, at, TextStyle::Paragraph)?;
+    }
+    section::start(doc, text, 0, TextStyle::Paragraph)?;
+    doc.put(entry, KIND, "section")?;
+    Ok(())
 }

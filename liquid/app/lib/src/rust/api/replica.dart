@@ -131,6 +131,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<(String, String)?> automationDenial({required String automation});
 
+  Future<List<(BlockTurn, bool)>> blockTurns({
+    required String page,
+    required List<String> views,
+  });
+
   String builtInAgent();
 
   Future<void> cancelModel();

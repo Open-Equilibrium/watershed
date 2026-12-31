@@ -868,7 +868,8 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     let any = other.to_string();
     let mut given = json!({
         "page": own, "parent": null, "place": "Last", "after": null, "view": view, "first": view,
-        "last": view, "tab": any, "group": null, "unit": "Day", "week": true, "cards": null,
+        "last": view, "views": [view], "turn": "Code", "tab": any,
+        "group": null, "unit": "Day", "week": true, "cards": null,
         "date": null, "field": any, "total": null, "folded": [], "layout": "Table", "tile": null,
         "tabs": [], "table": other, "source": page, "template": page, "title": "T", "name": "N",
         "icon": "bug", "text": "text", "at": 0, "delete": 0, "insert": "x", "edits": [],

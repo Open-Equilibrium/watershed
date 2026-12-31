@@ -562,7 +562,7 @@ class SectionBlockState()
     final key = event.logicalKey;
     final handled = KeyEventResult.handled;
     if (key == .backspace || key == .delete) {
-      _state.track(_deleteRange());
+      _state.track(views.deleteRange());
       return handled;
     }
     if (key == .escape) {
@@ -572,7 +572,7 @@ class SectionBlockState()
       return handled;
     }
     if ((keys.isMetaPressed || keys.isControlPressed) && key == .keyC) {
-      _state.track(_copyRange());
+      _state.track(views.copyRange());
       return handled;
     }
     final by = switch (key) {
@@ -587,33 +587,6 @@ class SectionBlockState()
     }
     _extend(by);
     return handled;
-  }
-
-  Future<void> _deleteRange() async {
-    final views = _views;
-    final ends = views.rangeEnds();
-    if (ends == null) return;
-    views.blockRange.value = null;
-    await views.write(
-      mutation(
-        .removeViews,
-        page: _page,
-        view: ends.first,
-        lastView: ends.last,
-      ),
-      const [],
-    );
-  }
-
-  Future<void> _copyRange() async {
-    final ends = _views.rangeEnds();
-    if (ends == null) return;
-    final markdown = await _state.workspace.markdownOfViews(
-      page: _page,
-      first: ends.first,
-      last: ends.last,
-    );
-    await SectionMarkdown.copy(markdown);
   }
 
   void _offer() {

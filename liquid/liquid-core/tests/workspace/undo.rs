@@ -211,7 +211,7 @@ impl Written {
         let (block, view) = self.steps.of(&sections).clone();
         let (_, markers, _) = self.units(&block);
         let at = *self.steps.of(&markers);
-        let kind = if across { self.steps.below(26) } else { 0 };
+        let kind = if across { self.steps.below(28) } else { 0 };
         Some(match kind {
             18 | 19 => Mutation::BreakSection {
                 page,
@@ -242,6 +242,16 @@ impl Written {
                     page,
                     block: code.block,
                 }
+            }
+            26 | 27 => {
+                let views = self.workspace.views(&page, 0, usize::MAX).unwrap();
+                let first = self.steps.below(views.len());
+                let count = 1 + self.steps.below(views.len() - first);
+                let run = views[first..first + count].iter();
+                let views: Vec<ViewId> = run.map(|view| view.id.clone()).collect();
+                let turns = self.workspace.block_turns(&page, &views).unwrap();
+                let turn = self.steps.of(&turns).0;
+                Mutation::TurnBlocks { page, views, turn }
             }
             _ => {
                 let mut edits = vec![self.edit(&block)];
