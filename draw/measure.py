@@ -89,6 +89,15 @@ def usage():
         after=process_sample(root)
         seconds=clock()-a
         log(seconds=seconds,ticks=os.sysconf('SC_CLK_TCK'),before=before,after=after,pssKiB=sum(r[1] for r in after.values()),deviceBefore=device,deviceAfter=device_sample() if phone else None)
+def reappeared(old=None):
+    until=clock()+20
+    while True:
+        state=ask('state')
+        if state['live'][0] and state['ids']!=old or clock()>=until:
+            pause(.5)
+            return ask('state')
+        pause(.25)
+
 def measure():
     count={'empty':0,'ten':10,'trace':10,'three':3}.get(scene,1)
     start=clock()
@@ -164,13 +173,13 @@ def measure():
         log(away=away)
         ask('scroll',to=0)
         pause(2)
-        back=ask('state')
+        back=reappeared() if way=='B' else ask('state')
         log(back=back,cycled=not away['live'][0] and back['live'][0] and back['ids']!=state['ids'] if way=='B' else None)
         shot('back')
         if way=='B':
             ask('endRenderer')
             pause(2)
-            log(recovered=ask('state'))
+            log(recovered=reappeared(back['ids']))
             shot('recovered')
         if not phone:
             ask('width',to=390)

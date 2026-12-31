@@ -398,7 +398,12 @@ static bool begin() {
   compositor = wuc::Compositor();
   HRESULT made = E_FAIL;
   for (auto kind : {D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP}) {
-    if (FAILED(made)) made = D3D11CreateDevice(nullptr, kind, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context);
+    made = D3D11CreateDevice(nullptr, kind, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
+                             D3D11_SDK_VERSION, &device, nullptr, &context);
+    if (SUCCEEDED(made)) {
+      tell({{"driver", kind == D3D_DRIVER_TYPE_WARP ? "WARP" : "hardware"}});
+      break;
+    }
   }
   if (FAILED(made)) return false;
   ComPtr<IDXGIDevice> dxgi;

@@ -29,7 +29,7 @@ final class HostedEngine implements AppEngine {
   static final _answers = <int, Completer<Object?>>{};
   static var _seq = 0, _next = 1;
   static double scale = 1;
-  static String? runtime;
+  static String? runtime, driver;
   static Future<void> _start() async {
     _textures.setMethodCallHandler((call) async => _heard(call.arguments as String));
   }
@@ -44,6 +44,7 @@ final class HostedEngine implements AppEngine {
   static void _heard(String line) {
     if (!line.startsWith('{')) return stderr.writeln('host: $line');
     final said = jsonDecode(line) as Json;
+    if (said['driver'] case final String used) driver = used;
     if (said['runtime'] case final String version) runtime = version;
     if (said['seq'] case final int seq) {
       final answer = _answers.remove(seq);

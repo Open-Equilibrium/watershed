@@ -246,6 +246,7 @@ class _StageState() extends State<_Stage> {
       case 'state':
         return {
           'runtime': HostedEngine.runtime,
+          'driver': HostedEngine.driver,
           'ids': [
             for (final app in _apps)
               switch (app.held?.surface) {
