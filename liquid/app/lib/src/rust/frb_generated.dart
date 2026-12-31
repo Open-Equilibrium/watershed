@@ -1976,7 +1976,7 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
     required String page,
     required String block,
-    int? version,
+    String? version,
   });
 
   Future<String> crateApiReplicaLiquidWorkspaceAppFiles({
@@ -16732,7 +16732,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LiquidWorkspace that,
     required String page,
     required String block,
-    int? version,
+    String? version,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -16744,7 +16744,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(page, serializer);
           sse_encode_String(block, serializer);
-          sse_encode_opt_CastedPrimitive_i_64(version, serializer);
+          sse_encode_opt_String(version, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -82416,7 +82416,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<BridgeAppDrops> appDrops({
     required String page,
     required String block,
-    int? version,
+    String? version,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceAppDrops(
     that: this,
     page: page,

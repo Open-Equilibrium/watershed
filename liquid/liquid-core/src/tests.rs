@@ -1259,6 +1259,7 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
     let restore_version = Mutation::RestoreAppVersion {
         page: page.clone(),
         block: app.clone(),
+        action: Some(action.clone()),
         number: 1,
         confirm: true,
     };

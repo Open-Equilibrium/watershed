@@ -89,9 +89,13 @@ impl<S: Store> Workspace<S> {
             Mutation::RestoreAppVersion {
                 page,
                 block,
+                action,
                 number,
                 confirm,
-            } => self.write_restore_app_version(page, block, *number, *confirm),
+            } => {
+                let action = action.as_ref().ok_or(Error::NotFound)?;
+                self.write_restore_app_version(page, block, (action, *number), *confirm)
+            }
             Mutation::BindAppConnection {
                 page,
                 block,

@@ -271,7 +271,10 @@ impl BridgeMutation {
             SetAppDraftSummary { page, block, summary = text }
             DiscardAppDraft { page, block, draft = id }
             ApplyAppDraft { page, block, draft = id, number: number()?, confirm: self.confirm }
-            RestoreAppVersion { page, block, number: number()?, confirm: self.confirm }
+            RestoreAppVersion {
+                page, block, action: Some(given(&self.id, "version")?), number: number()?,
+                confirm: self.confirm
+            }
             SetOutsideRow {
                 block, row,
                 state: match self.on {

@@ -192,9 +192,11 @@ fn versions_undo_and_the_comparison_name_the_picture_of_their_time() {
     shop.remove("logo.png").unwrap();
     shop.applied(3);
     assert_eq!(shop.held("logo.png"), None);
+    let summary = shop.w.app_summary(&shop.page, &shop.app).unwrap();
     shop.change(Mutation::RestoreAppVersion {
         page: shop.page.clone(),
         block: shop.app.clone(),
+        action: Some(summary.versions[1].action.clone()),
         number: 2,
         confirm: false,
     })

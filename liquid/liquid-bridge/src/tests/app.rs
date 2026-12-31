@@ -363,7 +363,8 @@ fn a_draft_shows_its_changes_and_becomes_a_version_that_can_be_restored() {
     assert!(applied.author.is_some());
     let newest = live.space.entries(every_entry()).remove(0);
     assert_eq!(newest.actions, [applied.action]);
-    live.make(mutation!(RestoreAppVersion, version = 1));
+    let first = live.summary().versions.remove(0).action;
+    live.make(mutation!(RestoreAppVersion, id = first, version = 1));
     assert_eq!(versions(), expected(1));
     live.make(mutation!(
         SetAppDraftFile,
@@ -407,6 +408,7 @@ fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
         (table.name.clone(), rows, used)
     };
     let shown = live.summary().draft.unwrap().content;
+    let first = live.summary().versions.remove(0).action;
     let holds = |table: &str, rows, version| (table.to_owned(), rows, vec![version]);
     for (write, dropped, made) in [
         (
@@ -415,7 +417,7 @@ fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
             holds("Rituals", 0, 2),
         ),
         (
-            mutation!(RestoreAppVersion, version = 1),
+            mutation!(RestoreAppVersion, id = &first, version = 1),
             holds("Rituals", 1, 2),
             holds("Habits", 0, 1),
         ),
@@ -427,7 +429,7 @@ fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
         };
         assert!(live.space.make(live.on(write.clone())).action.is_empty());
         assert_eq!(kept(), dropped);
-        let version = (write.kind == BridgeMutationKind::RestoreAppVersion).then_some(1);
+        let version = (write.kind == BridgeMutationKind::RestoreAppVersion).then(|| first.clone());
         let (page, app) = (live.space.page.clone(), live.app.clone());
         let drops = live.space.app_drops(page, app, version).unwrap();
         assert!(drops.lost[0].contains(&dropped.0) && drops.lost[0].contains("rows"));

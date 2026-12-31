@@ -1039,30 +1039,37 @@ fn restoring_an_earlier_schema_requires_confirmation_for_used_options() {
     apply_draft(&mut w, &p, &app, 2, "Accept new orders", false).unwrap();
     w.run_action(&p, &app, &owner_call(), "place", json!({}))
         .unwrap();
+    let version = |w: &mut Workspace, at: usize| {
+        let mut versions = w.app_summary(&p, &app).unwrap().versions;
+        versions.remove(at).action
+    };
+    let first = version(&mut w, 0);
     assert_eq!(
-        w.app_drops(&p, &app, Some(1)).unwrap().lost,
+        w.app_drops(&p, &app, Some(&first)).unwrap().lost,
         ["the option New of status"]
     );
-    let restore = |w: &mut Workspace, number, confirm| {
+    let restore = |w: &mut Workspace, action: &ActionId, confirm| {
         apply(
             w,
             Mutation::RestoreAppVersion {
                 page: p.clone(),
                 block: app.clone(),
-                number,
+                action: Some(action.clone()),
+                number: 1,
                 confirm,
             },
         )
     };
-    assert!(app_error(restore(&mut w, 3, true)).contains("v3"));
-    assert!(app_error(restore(&mut w, 1, false)).contains("New"));
+    let other = w.history(None, 1).unwrap().remove(0).id;
+    assert_eq!(restore(&mut w, &other, true), Err(Error::NotFound));
+    assert!(app_error(restore(&mut w, &first, false)).contains("New"));
     assert_eq!(
         query_value(&mut w, &p, &app, "all")[0]["fields"]["status"],
         "New"
     );
-    restore(&mut w, 1, true).unwrap();
+    restore(&mut w, &first, true).unwrap();
     assert!(versions_of(&mut w, &p, &app)[0].2);
-    assert_eq!(restore(&mut w, 1, true), Err(Error::NoChange));
+    assert_eq!(restore(&mut w, &first, true), Err(Error::NoChange));
     let rows = query_value(&mut w, &p, &app, "all");
     assert_eq!(rows[0]["fields"]["status"], Value::Null);
     assert_eq!(rows[0]["fields"]["qty"], 2.0);
@@ -1363,6 +1370,13 @@ fn restoring_a_version_that_binds_nothing_disconnects_the_app() {
     let restore = Mutation::RestoreAppVersion {
         page: page.clone(),
         block: app.clone(),
+        action: Some(
+            w.app_summary(&page, &app)
+                .unwrap()
+                .versions
+                .remove(0)
+                .action,
+        ),
         number: 1,
         confirm: false,
     };
@@ -1424,6 +1438,48 @@ fn a_yes_to_lost_app_data_counts_only_for_what_was_shown() {
         assert_eq!(agree(shown.mark), Err(Error::NoChange), "{from}");
         assert_eq!(agree(more.mark), Ok(()), "{from}");
     }
+}
+
+#[test]
+fn restore_takes_the_version_shown_after_another_device_added_one() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let device = |store, texts: &[&str]| {
+        let mut w = Workspace::open(store).unwrap();
+        run_apps(&mut w);
+        for (number, text) in (2..).zip(texts) {
+            draft_file(&mut w, &page, &app, "notes.ts", text);
+            apply_draft(&mut w, &page, &app, number, text, false).unwrap();
+        }
+        w
+    };
+    let start = w.into_store();
+    let mut there = device(start.clone(), &["there"]);
+    let added = there.history(None, 1).unwrap().remove(0);
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    let mut here = device(start, &["here", "later"]);
+    let shown = here.app_summary(&page, &app).unwrap().versions.remove(1);
+    let document = Document::App(app.clone());
+    let chunk = there.into_store().chunks(&document).unwrap().concat();
+    let mut store = here.into_store();
+    let arrives = liquid_core::Commit {
+        action: &added,
+        writes: vec![liquid_core::Write::Append { document, chunk }],
+        index: Vec::new(),
+        redact: Vec::new(),
+    };
+    store.commit(&arrives).unwrap();
+    let mut w = device(store, &[]);
+    assert_eq!(versions_of(&mut w, &page, &app)[1].1, "there");
+    let restore = Mutation::RestoreAppVersion {
+        page: page.clone(),
+        block: app.clone(),
+        action: Some(shown.action),
+        number: shown.number,
+        confirm: false,
+    };
+    apply(&mut w, restore).unwrap();
+    assert_eq!(w.app(&page, &app).unwrap().files.texts["notes.ts"], "here");
 }
 
 #[test]

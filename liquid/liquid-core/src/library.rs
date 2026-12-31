@@ -242,7 +242,9 @@ impl<S: Store> Workspace<S> {
             Mutation::ApplyAppDraft { page, block, .. }
             | Mutation::RestoreAppVersion { page, block, .. } => {
                 let version = match &request.mutation {
-                    Mutation::RestoreAppVersion { number, .. } => Some(*number),
+                    Mutation::RestoreAppVersion { action, .. } => {
+                        Some(action.as_ref().ok_or(Error::NotFound)?)
+                    }
                     Mutation::ApplyAppDraft { draft, .. } => {
                         crate::app_draft::shown_draft(self.app_doc(block)?, draft, "apply")?;
                         None

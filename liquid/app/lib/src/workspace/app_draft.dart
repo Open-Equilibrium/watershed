@@ -54,34 +54,32 @@ Future<void> applyAppVersion(
   required String page,
   required String block,
   required int version,
-  required String? draft,
-}) {
-  final restore = draft == null;
-  return showDialog<void>(
-    context: context,
-    builder: (_) => _VersionDialog(
-      title: restore ? 'Restore v$version?' : 'Apply as v$version?',
-      action: restore ? 'Restore' : 'Apply as v$version',
-      onError: state.readFailed,
-      read: () => state.workspace.appDrops(
+  required String id,
+  bool restore = false,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _VersionDialog(
+    title: restore ? 'Restore v$version?' : 'Apply as v$version?',
+    action: restore ? 'Restore' : 'Apply as v$version',
+    onError: state.readFailed,
+    read: () => state.workspace.appDrops(
+      page: page,
+      block: block,
+      version: restore ? id : null,
+    ),
+    send: (drops) => state.apply(
+      mutation(
+        restore ? .restoreAppVersion : .applyAppDraft,
         page: page,
         block: block,
-        version: restore ? version : null,
-      ),
-      send: (drops) => state.apply(
-        mutation(
-          restore ? .restoreAppVersion : .applyAppDraft,
-          page: page,
-          block: block,
-          id: draft,
-          version: version,
-          confirm: drops.lost.isNotEmpty,
-          named: [drops.mark],
-        ),
+        id: id,
+        version: version,
+        confirm: drops.lost.isNotEmpty,
+        named: [drops.mark],
       ),
     ),
-  );
-}
+  ),
+);
 
 class const _VersionDialog({
   required final String title,
@@ -310,7 +308,7 @@ class const AppDraftRow({
                           page: page,
                           block: block,
                           version: next,
-                          draft: draft.content,
+                          id: draft.content,
                         ),
                       ),
                     ),

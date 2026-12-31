@@ -105,7 +105,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeAppDrops> appDrops({
     required String page,
     required String block,
-    int? version,
+    String? version,
   });
 
   Future<String> appFiles({required String page, required String block});

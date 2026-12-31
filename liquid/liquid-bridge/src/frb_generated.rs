@@ -18411,7 +18411,7 @@ fn wire__crate__api__replica__LiquidWorkspace_app_drops_impl(
             >>::sse_decode(&mut deserializer);
             let api_page = <String>::sse_decode(&mut deserializer);
             let api_block = <String>::sse_decode(&mut deserializer);
-            let api_version = <Option<i64>>::sse_decode(&mut deserializer);
+            let api_version = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {

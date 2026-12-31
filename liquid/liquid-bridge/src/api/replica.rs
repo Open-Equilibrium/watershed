@@ -446,14 +446,11 @@ impl LiquidWorkspace {
         &self,
         page: String,
         block: String,
-        version: Option<i64>,
+        version: Option<String>,
     ) -> Result<BridgeAppDrops, String> {
         let (page, block) = app_at(&page, &block)?;
-        let version = version
-            .map(u32::try_from)
-            .transpose()
-            .map_err(|_| "no such version".to_owned())?;
-        self.ask(|workspace| workspace.app_drops(&page, &block, version))
+        let version = version.map(|id| given(&Some(id), "version")).transpose()?;
+        self.ask(|workspace| workspace.app_drops(&page, &block, version.as_ref()))
             .map(Mirror::mirror)
     }
 }
