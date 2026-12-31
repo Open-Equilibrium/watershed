@@ -111,6 +111,7 @@ fn cell_of(row: &database::Indexed, field: &FieldId) -> Cell {
     held.cloned().unwrap_or(Cell::Empty)
 }
 
+type Holder = (&'static str, String);
 type RowThen = (BlockId, RowId, Vec<Landing>, Option<Outside>);
 
 fn hide(doc: &mut AutoCommit, views: Vec<String>) -> Result<Vec<String>, Error> {
@@ -148,6 +149,26 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(gone)
+    }
+
+    fn returning(
+        &mut self,
+        then: &AutoCommit,
+        gone: &HashSet<String>,
+    ) -> Result<Vec<(String, Vec<Holder>)>, Error> {
+        let mut views = model::children(then, model::VIEWS);
+        views.retain(|(_, view)| model::is_lost(then, view));
+        let workspace = self.doc(&Document::Workspace)?;
+        let lives = |(map, id): &Holder| match *map {
+            model::APPS => model::shown(workspace, map, id).is_some(),
+            _ => !gone.contains(id),
+        };
+        let returning = views.into_iter().filter_map(|(id, view)| {
+            let mut holders = model::holders(then, &view);
+            holders.retain(lives);
+            (!holders.is_empty()).then_some((id, holders))
+        });
+        Ok(returning.collect())
     }
 
     fn hidden_blocks(&mut self) -> Result<Vec<(&'static str, String)>, Error> {
@@ -748,6 +769,11 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NotFound);
         }
         documents.extend(page_documents);
+        let gone = self.gone_at(shown.as_deref())?;
+        let returning = match &shown {
+            Some(then) => self.returning(then, &gone)?,
+            None => Vec::new(),
+        };
         if let Some((table, row)) = row {
             for (table, _) in self.places_of(&table, &row)? {
                 let table = Document::Table(table);
@@ -769,7 +795,6 @@ impl<S: Store> Workspace<S> {
         }
         let mut targets: HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
-        let gone = self.gone_at(shown.as_deref())?;
         let hidden = self.hidden_blocks()?;
         let mut seen: HashSet<_> = documents.iter().cloned().collect();
         let mut saved: Vec<(Document, Vec<u8>)> = Vec::new();
@@ -795,6 +820,22 @@ impl<S: Store> Workspace<S> {
                         let at = then.get_heads();
                         let hidden = lost_views(&then, &at, &gone);
                         hide(&mut then, hidden)?;
+                        for (view, holders) in returning.iter().filter(|_| id == page) {
+                            let views = model::top(&then, model::VIEWS)?;
+                            if let Some(view) = model::child(&then, &views, view) {
+                                model::mark_lost(&mut then, &view, false)?;
+                            }
+                            for (map, held) in holders {
+                                let block = BlockId::stored(held);
+                                if *map == model::APPS {
+                                    let tables = self.app_tables(&block)?;
+                                    linked.extend(tables.into_iter().map(Document::Table));
+                                    linked.push(Document::App(block));
+                                } else {
+                                    linked.push(Document::Table(block));
+                                }
+                            }
+                        }
                         preview_links(&then, &mut linked, (id == page).then_some(&mut live));
                     }
                     Document::Area(_) => {
@@ -806,6 +847,12 @@ impl<S: Store> Workspace<S> {
                         for (map, id) in &hidden {
                             if let Some(entry) = model::live(&then, map, id) {
                                 model::mark_deleted(&mut then, &entry)?;
+                            }
+                        }
+                        for (map, id) in returning.iter().flat_map(|(_, holders)| holders) {
+                            let top = model::top(&then, map)?;
+                            if let Some(entry) = model::child(&then, &top, id) {
+                                model::revive(&mut then, &entry)?;
                             }
                         }
                     }

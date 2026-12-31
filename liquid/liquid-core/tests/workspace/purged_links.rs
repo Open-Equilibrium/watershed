@@ -81,6 +81,25 @@ fn a_waiting_view_returns_with_its_table_beside_a_text_that_reads_a_chart() {
     assert_eq!(w.views(&plan, 0, 9).unwrap().len(), 3);
 }
 
+#[test]
+fn a_version_shows_a_waiting_view_as_restoring_it_would() {
+    let (mut w, area, plan) = private_page("Plan");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    apply(&mut w, show_table(&plan, &costs)).unwrap();
+    let shown = w.history(None, 1).unwrap()[0].id.clone();
+    let gone = delete_table(&mut w, &costs);
+    apply(&mut w, new_section(&plan, "Now")).unwrap();
+    let version = w.restore(&owner(), &plan, &shown).unwrap().action;
+    w.revert(&owner(), &[gone]).unwrap();
+    apply(&mut w, new_section(&plan, "Later")).unwrap();
+    let mut then = w.preview(&plan, &version).unwrap();
+    assert!(then.database(&costs).unwrap().is_some());
+    w.restore(&owner(), &plan, &version).unwrap();
+    let views = w.views(&plan, 0, 9).unwrap();
+    assert_eq!(then.views(&plan, 0, 9).unwrap(), views);
+    assert!(views.iter().any(|view| view.block == costs));
+}
+
 fn kept_action(w: &mut Workspace, id: &ActionId) -> String {
     let changes = format!("{:?}", w.changes(from_ref(id)).unwrap());
     let history = w.history(None, 100).unwrap();

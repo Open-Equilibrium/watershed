@@ -2515,12 +2515,10 @@ impl Model {
         self.say("restore", format!("{page} to {to}"));
         let state = self.restored(page, to);
         let mut shown = self.w.preview(page, after).unwrap();
-        let then = &self.acts[to].state;
-        let waited = |key: &Key| then.get(key).is_some_and(|held| held.lost);
         let on_page = |seen: Seen| -> Seen {
             let prefix = format!("page/{page}");
             seen.into_iter()
-                .filter(|(key, _)| self.known.document(key) == prefix && !waited(key))
+                .filter(|(key, _)| self.known.document(key) == prefix)
                 .collect()
         };
         let preview = observe_page(&mut shown, page);
