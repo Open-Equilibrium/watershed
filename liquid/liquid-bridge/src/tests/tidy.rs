@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::sync::mpsc::channel;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use liquid_core::{Document, Error, PageId, Store, Write};
 
