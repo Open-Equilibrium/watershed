@@ -153,27 +153,29 @@ impl Tasks {
 #[test]
 fn returning_to_a_window_after_a_count_keeps_its_rows_and_limit() {
     let mut t = tasks();
-    let window = RowQuery {
-        sorts: Tasks::by(&t.cost, false),
-        totals: vec![Tasks::sum(&t.cost)],
-        ..t.window()
-    };
-    let first = t.workspace.rows(&t.tasks, &window).unwrap();
-    let counts = RowQuery {
-        start: 0,
-        limit: 0,
-        ..window.clone()
-    };
-    let groups = t
-        .workspace
-        .groups(&t.tasks, &counts, &t.hours)
-        .unwrap()
-        .groups;
-    assert!(groups.len() >= 50);
-    assert!(groups.iter().all(|group| group.rows.is_empty()));
-    let again = t.workspace.rows(&t.tasks, &window).unwrap();
-    assert_eq!(again.rows.len(), window.limit);
-    assert_eq!(again.rows, first.rows);
+    for field in [&t.hours, &t.cost] {
+        let window = RowQuery {
+            sorts: Tasks::by(field, false),
+            totals: vec![Tasks::sum(&t.cost)],
+            ..t.window()
+        };
+        let first = t.workspace.rows(&t.tasks, &window).unwrap();
+        let counts = RowQuery {
+            start: 0,
+            limit: 0,
+            ..window.clone()
+        };
+        let groups = t
+            .workspace
+            .groups(&t.tasks, &counts, &t.hours)
+            .unwrap()
+            .groups;
+        assert!(groups.len() >= 50);
+        assert!(groups.iter().all(|group| group.rows.is_empty()));
+        let again = t.workspace.rows(&t.tasks, &window).unwrap();
+        assert_eq!(again.rows.len(), window.limit);
+        assert_eq!(again.rows, first.rows);
+    }
 }
 
 #[test]
