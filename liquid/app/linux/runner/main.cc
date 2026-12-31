@@ -7,9 +7,10 @@
 #include "flutter/generated_plugin_registrant.h"
 
 GtkWidget* web_areas(FlView* view);
-void install_clipboard(FlView* view);
+void install_clipboard(FlView* view, FlMethodChannel* clipboard, FlMethodChannel* image);
 void desktop_notifications(GtkWindow* window, FlMethodChannel* channel);
-void desktop_network(GtkWindow* window, FlMethodChannel* channel);
+void desktop_network(FlMethodChannel* channel);
+void register_spelling(FlMethodChannel* channel);
 
 static void answer_shown_file(GObject* bus, GAsyncResult* result, gpointer data) {
   g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
@@ -177,7 +178,7 @@ static int launch(GApplication* app, GApplicationCommandLine* command, gpointer)
   g_auto(GStrv) args = g_application_command_line_get_arguments(command, nullptr);
   if (!args[1] || g_ascii_strncasecmp(args[1], "liquid:", 7) != 0) return 0;
   auto window = gtk_application_get_active_window(GTK_APPLICATION(app));
-  auto links = FL_METHOD_CHANNEL(g_object_get_data(G_OBJECT(window), "links"));
+  auto links = FL_METHOD_CHANNEL(g_object_get_data(G_OBJECT(window), "liquid/links"));
   auto raw = args[1];
   g_autoptr(FlValue) link =
       fl_value_new_string(strlen(raw) <= 1024 && g_utf8_validate(raw, -1, nullptr) ? raw : "");
@@ -205,22 +206,23 @@ static void open_window(GApplication* application, gpointer) {
   g_signal_connect(view, "first-frame", G_CALLBACK(show_first_frame), window);
   gtk_widget_realize(GTK_WIDGET(view));
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
-  install_clipboard(view);
 
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   auto make = [&](const char* name) {
-    return fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)), name,
-                                 FL_METHOD_CODEC(codec));
+    auto channel = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)), name,
+                                         FL_METHOD_CODEC(codec));
+    g_object_set_data_full(G_OBJECT(window), name, channel, g_object_unref);
+    return channel;
   };
+  install_clipboard(view, make("liquid/clipboard"), make("liquid/image"));
+  register_spelling(make("liquid/spelling"));
   auto channel = make("liquid/window");
   fl_method_channel_set_method_call_handler(channel, answer_window_call, window, nullptr);
-  g_object_set_data_full(G_OBJECT(window), "liquid-window", channel, g_object_unref);
 
   desktop_notifications(GTK_WINDOW(window), make("liquid/notifications"));
-  desktop_network(GTK_WINDOW(window), make("liquid/network"));
+  desktop_network(make("liquid/network"));
   auto links = make("liquid/links");
   fl_method_channel_set_method_call_handler(links, listen_links, nullptr, nullptr);
-  g_object_set_data_full(G_OBJECT(window), "links", links, g_object_unref);
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 

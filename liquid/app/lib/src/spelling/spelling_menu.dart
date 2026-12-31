@@ -5,23 +5,27 @@ import '../menu.dart';
 import '../theme/icons.dart';
 
 List<MenuEntry> spellingMenu(String? language, ValueChanged<String?> write) => [
-  if (checker.enabled) ...[
+  if (checker.enabled ||
+      checker.languages.isEmpty && checker.install != null) ...[
     MenuRow.submenu(
       label: 'Spelling',
       icon: LucideIcons.spellCheck,
       submenu: [
-        for (final MapEntry(:key, :value) in <String?, String>{
-          null: 'Automatic',
-          'off': 'Off',
-          ...checker.preferred,
-          if (language != null && language != 'off')
-            language: checker.languages[language] ?? language,
-        }.entries)
-          MenuRow(
-            label: value,
-            checked: key == language,
-            onTap: () => write(key),
-          ),
+        if (checker.languages.isEmpty)
+          MenuRow(label: checker.install!, wrap: true)
+        else
+          for (final MapEntry(:key, :value) in <String?, String>{
+            null: 'Automatic',
+            'off': 'Off',
+            ...checker.preferred,
+            if (language != null && language != 'off')
+              language: checker.languages[language] ?? language,
+          }.entries)
+            MenuRow(
+              label: value,
+              checked: key == language,
+              onTap: () => write(key),
+            ),
       ],
     ),
     const MenuDivider(),

@@ -1127,6 +1127,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
               builder: (spelling) => LineField(
                 marks: spelling.marks,
                 onLines: spelling.changed,
+                onVisible: spelling.visible,
                 key: _view,
                 controller: _text,
                 focusNode: focus,

@@ -94,15 +94,9 @@ void image_call(FlMethodChannel*, FlMethodCall* call, gpointer) {
 }
 }
 
-void install_clipboard(FlView* view) {
+void install_clipboard(FlView* view, FlMethodChannel* clipboard, FlMethodChannel* image) {
   auto board = gtk_widget_get_clipboard(GTK_WIDGET(view), GDK_SELECTION_CLIPBOARD);
   watch_clipboard(board);
-  auto messenger = fl_engine_get_binary_messenger(fl_view_get_engine(view));
-  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
-  for (auto name : {"liquid/clipboard", "liquid/image"}) {
-    auto channel = fl_method_channel_new(messenger, name, FL_METHOD_CODEC(codec));
-    fl_method_channel_set_method_call_handler(
-        channel, g_str_has_suffix(name, "image") ? image_call : clipboard_call, board, nullptr);
-    g_object_set_data_full(G_OBJECT(view), name, channel, g_object_unref);
-  }
+  fl_method_channel_set_method_call_handler(clipboard, clipboard_call, board, nullptr);
+  fl_method_channel_set_method_call_handler(image, image_call, nullptr, nullptr);
 }

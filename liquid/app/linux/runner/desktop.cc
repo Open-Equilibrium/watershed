@@ -66,7 +66,6 @@ void desktop_notifications(GtkWindow* window, FlMethodChannel* channel) {
   g_object_set_data_full(G_OBJECT(window), "notices", new Owner(notices),
                          [](gpointer p) { delete static_cast<Owner*>(p); });
   fl_method_channel_set_method_call_handler(channel, notify, window, nullptr);
-  g_object_set_data_full(G_OBJECT(window), "notifications", channel, g_object_unref);
 }
 
 static void changed(FlMethodChannel* channel) {
@@ -89,7 +88,7 @@ static void watch_sleep(GObject*, GAsyncResult* result, gpointer data) {
   g_object_set_data_full(G_OBJECT(channel), "sleep", proxy, g_object_unref);
 }
 
-void desktop_network(GtkWindow* window, FlMethodChannel* channel) {
+void desktop_network(FlMethodChannel* channel) {
   g_signal_connect_object(g_network_monitor_get_default(), "network-changed",
                           G_CALLBACK(+[](GNetworkMonitor*, gboolean available, FlMethodChannel* channel) {
                             if (available) changed(channel);
@@ -98,5 +97,4 @@ void desktop_network(GtkWindow* window, FlMethodChannel* channel) {
   g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES, nullptr,
                            "org.freedesktop.login1", "/org/freedesktop/login1",
                            "org.freedesktop.login1.Manager", nullptr, watch_sleep, g_object_ref(channel));
-  g_object_set_data_full(G_OBJECT(window), "network", channel, g_object_unref);
 }

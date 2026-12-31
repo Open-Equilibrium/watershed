@@ -316,6 +316,19 @@ class _WholeState() extends State<_Whole> {
     if (outer == null || origin == null || !outer.hasPixels) return;
     final padding = widget.field.widget.padding.vertical;
     final total = widget.field._heights.total + padding;
+    if (widget.field.widget.onVisible case final visible?) {
+      final heights = widget.field._heights;
+      final top = outer.pixels - origin - widget.field.widget.padding.top;
+      final bottom = top + outer.viewportDimension;
+      if (bottom <= 0 || top >= heights.total) {
+        visible(0, 0);
+      } else {
+        visible(
+          heights.at(top),
+          heights.at(bottom - precisionErrorTolerance) + 1,
+        );
+      }
+    }
     final most = max(0.0, total - outer.viewportDimension);
     _offset.slide(clampDouble(outer.pixels - origin, 0, most));
     if (_render case final box? when box.shown != _offset.painted) {

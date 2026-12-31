@@ -8,6 +8,8 @@ timeout 30s xvfb-run -a dbus-run-session "$home/clipboard"
 g++ -std=c++17 -Wall -Werror -DAPPLICATION_ID='"org.openequilibrium.liquid"' test/notifications.cc \
   -o "$home/notifications" $(pkg-config --cflags --libs gio-2.0)
 timeout 10s dbus-run-session "$home/notifications"
+g++ -std=c++17 -Wall -Werror test/spelling.cc runner/spelling.cc -o "$home/spelling" $(pkg-config --cflags --libs enchant-2 glib-2.0)
+HOME="$home" XDG_CONFIG_HOME="$home/.config" LANGUAGE=de_DE:en_US timeout 15s "$home/spelling"
 exe="$home/web-test"
 g++ -std=c++17 -Wall -Werror test/web.cc runner/web.cc -o "$exe" $(pkg-config --cflags --libs webkit2gtk-4.1)
 if [ "${GITHUB_ACTIONS:-}" = true ] && [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then

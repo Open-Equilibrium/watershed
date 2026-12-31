@@ -16,7 +16,9 @@ class const SpellingSettings({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: checker,
     builder: (context, _) => checker.languages.isEmpty
-        ? const SizedBox.shrink()
+        ? checker.install == null
+              ? const SizedBox.shrink()
+              : SettingRow(title: 'Spelling', description: checker.install!)
         : Column(
             children: [
               SettingRow.text(
@@ -31,10 +33,12 @@ class const SpellingSettings({super.key}) extends StatelessWidget {
                 description: checker.preferred.isEmpty
                     ? 'Choose spelling languages in system settings.'
                     : '${checker.preferred.values.join(', ')}. They come from the system.',
-                control: GhostButton(
-                  label: 'Open system settings',
-                  onPressed: checker.open,
-                ),
+                control: checker.install == null
+                    ? GhostButton(
+                        label: 'Open system settings',
+                        onPressed: checker.open,
+                      )
+                    : null,
               ),
             ],
           ),
