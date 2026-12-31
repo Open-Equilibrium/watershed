@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/menu.dart' show Menu;
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
@@ -114,6 +115,20 @@ void main() {
     await tap(tester, find.byKey(const Key('from template')));
   }
 
+  Finder entry(String id) => find.byKey(ValueKey('pick $id'));
+
+  Future<void> inPicker(WidgetTester tester, String id, String action) async {
+    await pick(tester);
+    await tester.tapAt(tester.getCenter(entry(id)), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text(action).last);
+  }
+
+  Future<void> goInside(WidgetTester tester, String title) async {
+    await tap(tester, find.byKey(const Key('template parts')));
+    await tap(tester, inside(find.byType(Menu), find.text(title)));
+  }
+
   List<String> pages() => [
     for (final page in kit.core.pagesOf(area())) page.title,
   ];
@@ -121,7 +136,8 @@ void main() {
   testWidgets('a click on a template makes its Page, and Undo takes only that '
       'back', (tester) async {
     await show(tester);
-    await tap(tester, inSidebar('Ticket board'));
+    await pick(tester);
+    await tap(tester, entry(shipped('Ticket board')));
     expectNone(find.byKey(const Key('template picker')));
     final made = kit.applied(.createPageFrom).single;
     expect((made.area, made.template), (area(), shipped('Ticket board')));
@@ -150,58 +166,26 @@ void main() {
     expect(pages(), hasLength(2));
   });
 
-  testWidgets('a double click on a template makes one Page, also where the '
-      'rows move up under it', (tester) async {
+  testWidgets('a double click or a held Enter on a template makes one Page', (
+    tester,
+  ) async {
     await show(tester);
-    await tap(tester, inSidebar('Ticket board'));
-    for (final folded in [false, true]) {
-      if (folded) await tap(tester, find.byKey(const Key('fold Private')));
-      for (final gap in [0, 120, 250]) {
-        await tester.pump(kDoubleTapTimeout);
-        final before = kit.applied(.createPageFrom).length;
-        final at = tester.getCenter(inSidebar('CRM').last);
-        await tester.tapAt(at);
-        if (gap > 0) await tester.pump(Duration(milliseconds: gap));
-        await tester.tapAt(at);
-        await tester.pumpAndSettle();
-        final made = kit.applied(.createPageFrom).skip(before);
-        expect(made.map((change) => change.template), [shipped('CRM')]);
-        final open = kit.workspace.open.value!.page;
-        expect(kit.workspace.titleOf(open), 'CRM', reason: '$folded $gap');
-      }
-    }
-  });
-
-  testWidgets('a double click on New Page from template in the menu makes one '
-      'Page', (tester) async {
-    await show(tester);
-    final row = inSidebar('CRM');
-    await tester.tapAt(tester.getCenter(row), buttons: kSecondaryButton);
-    await tester.pumpAndSettle();
-    final at = tester.getCenter(find.text('New Page from template').last);
+    await pick(tester);
+    final row = entry(shipped('CRM'));
+    final at = tester.getCenter(row);
     await tester.tapAt(at);
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 40));
     await tester.tapAt(at);
     await tester.pumpAndSettle();
     expect(kit.applied(.createPageFrom), hasLength(1));
-  });
-
-  testWidgets('Enter held or pressed twice on a template makes one Page, and '
-      'pressed again later another', (tester) async {
-    await show(tester);
-    await tabTo(tester, find.byKey(ValueKey('template ${shipped('CRM')}')));
+    await pick(tester);
+    await tabTo(tester, row);
     await tester.sendKeyDownEvent(.enter);
-    for (final wait in [500, 40, 40, 40]) {
+    for (final wait in [500, 40, 40]) {
       await tester.pump(Duration(milliseconds: wait));
       await tester.sendKeyRepeatEvent(.enter);
     }
     await tester.sendKeyUpEvent(.enter);
-    await tester.pumpAndSettle();
-    expect(kit.applied(.createPageFrom), hasLength(1));
-    await tester.pump(kDoubleTapTimeout);
-    await tester.sendKeyEvent(.enter);
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(kit.applied(.createPageFrom), hasLength(2));
   });
@@ -210,8 +194,8 @@ void main() {
       'brought back', (tester) async {
     await show(tester);
     final board = shipped('Ticket board');
-    await rowMenu(tester, 'Ticket board', 'Delete template');
-    expectNone(inSidebar('Ticket board'));
+    await inPicker(tester, board, 'Delete');
+    expectNone(find.byKey(const Key('template picker')));
     expectOne(find.text('Deleted the template “Ticket board”'));
     await chord(tester, .metaLeft, .keyK);
     await tester.enterText(find.byType(TextField).last, '>New Page from');
@@ -227,21 +211,85 @@ void main() {
       true,
       false,
     ]);
-    expectOne(find.byKey(ValueKey('edit $board')));
+    expectOne(inside(entry(board), find.byTooltip('More actions')));
     expect(kit.applied(.createPageFrom), isEmpty);
   });
 
-  testWidgets('Edit template turns one from Liquid into your own and opens '
-      'it', (tester) async {
+  testWidgets('the menu of a template from Liquid opens from the search field '
+      'and Edit template turns it into your own', (tester) async {
     await show(tester);
     final board = shipped('Ticket board');
     await pick(tester);
-    await tap(tester, find.byKey(ValueKey('edit $board')));
+    await typeInto(tester, find.byKey(const Key('template search')), 'ticket');
+    await chord(tester, .shiftLeft, .f10);
+    expectNone(find.text('Duplicate'));
+    await key(tester, .escape);
+    expectOne(find.byKey(const Key('template picker')));
+    await chord(tester, .shiftLeft, .f10);
+    await tap(tester, find.text('Edit template'));
     final edited = kit.applied(.editTemplate).single;
     expect((edited.template, edited.area), (board, area()));
     expect(kit.workspace.open.value?.page, edited.id);
     expectOne(find.byKey(const Key('template line')));
-    expectOne(inSidebar('Ticket board'));
+  });
+
+  testWidgets('the picker edits, duplicates and deletes a template of your '
+      'own, and Cancel leads back to it', (tester) async {
+    await show(tester);
+    addPage('Inside', parent: kit.page);
+    await tester.pumpAndSettle();
+    await kit.workspace.templates.save(kit.page);
+    await tester.pumpAndSettle();
+    final own = named('Wins', template: true);
+    List<String> listed() => [
+      for (final entry in kit.workspace.templates.own) entry.id,
+    ];
+    await kit.workspace.openPageById(kit.page);
+    await inPicker(tester, own, 'Edit template');
+    expect(kit.workspace.open.value?.page, own);
+    await inPicker(tester, own, 'Duplicate');
+    final copy = kit.workspace.open.value!.page;
+    expect(listed(), unorderedEquals([own, copy]));
+    await inPicker(tester, own, 'Delete');
+    expectOne(find.text('Delete the template “Wins”?'));
+    await tap(tester, find.text('Cancel'));
+    expectOne(entry(own));
+    await key(tester, .escape);
+    await inPicker(tester, own, 'Delete');
+    await tap(tester, find.text('Delete template'));
+    expectNone(find.byKey(const Key('template picker')));
+    expect(listed(), [copy]);
+    await tap(tester, find.byKey(const Key('status undo')));
+    expect(listed(), unorderedEquals([own, copy]));
+  });
+
+  testWidgets('a template leads to its subpages and Tables and back, while '
+      'the sidebar keeps its folds', (tester) async {
+    await show(tester, title: 'Board', parts: [_table('Tickets')]);
+    addPage('Notes', parent: kit.page);
+    await tester.pumpAndSettle();
+    await kit.workspace.templates.save(kit.page);
+    final template = named('Board', template: true);
+    kit.workspace.toggleFold(area());
+    await tester.pumpAndSettle();
+    await goInside(tester, 'Notes');
+    expect(kit.workspace.open.value?.page, isNot(template));
+    expectOne(
+      find.text(
+        'This Page belongs to the template “Board” and comes along with it.',
+      ),
+    );
+    await goInside(tester, 'Tickets');
+    expect(
+      kit.workspace.open.value?.table,
+      kit.core.viewsOf(template).single.block,
+    );
+    await goInside(tester, 'Board');
+    expect(kit.workspace.open.value?.page, template);
+    expect(kit.workspace.folded.value, {area()});
+    await kit.workspace.openPageById(kit.page);
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('template parts')));
   });
 
   testWidgets('saving decides per Table and says it in one sentence', (
@@ -335,14 +383,10 @@ void main() {
     expect(templates.offered(all), isNot(contains(table)));
     expect(templates.offered(all, page: kit.page), isNot(contains(table)));
     expect(templates.offered(all, page: template), contains(table));
-    expectOne(inSidebar('Of the template'));
+    expectNone(inSidebar('Of the template'));
     await tap(tester, inSidebar('Tables'));
     expectNone(inSidebar('Of the template'));
     await tap(tester, inSidebar('Tables'));
-    expectOne(inSidebar('Of the template'));
-    await kit.workspace.openPageById(kit.page);
-    await tester.pumpAndSettle();
-    expectNone(inSidebar('Of the template'));
 
     await tap(tester, find.byKey(const Key('sidebar automations')));
     expectNone(find.byKey(Key('automation ${kept.id}')));

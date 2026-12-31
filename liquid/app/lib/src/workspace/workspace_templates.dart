@@ -9,6 +9,14 @@ import '../rust/third_party/liquid_core.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 
+typedef TemplatePart = ({
+  String id,
+  String title,
+  String icon,
+  bool table,
+  int depth,
+});
+
 class WorkspaceTemplates(final WorkspaceState _state) {
   final fromLiquid = ValueNotifier<List<TemplateEntry>>(const []);
 
@@ -83,6 +91,36 @@ class WorkspaceTemplates(final WorkspaceState _state) {
       at = parent == null ? null : holding(area, parent);
     }
     return found;
+  }
+
+  Iterable<TemplatePart> parts(
+    String area,
+    String template, [
+    int depth = 0,
+  ]) sync* {
+    final page = _state.pages(area).value.byId(template);
+    if (page != null) {
+      yield (
+        id: page.id,
+        title: page.title,
+        icon: page.icon,
+        table: false,
+        depth: depth,
+      );
+      for (final place in _state.placements(area)) {
+        if (place.parent == template && place.row == null) {
+          yield* parts(area, place.id, depth + 1);
+        }
+      }
+    } else if (_state.tables.value.byId(template) case final table?) {
+      yield (
+        id: table.id,
+        title: table.name,
+        icon: table.icon,
+        table: true,
+        depth: depth,
+      );
+    }
   }
 
   String? holdingPage(String page) => switch (_state.areaOfPage(page)) {
@@ -208,10 +246,11 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     );
   }
 
-  Future<void> remove(TemplateEntry template) async {
+  Future<bool> remove(TemplateEntry template) async {
     final removed = await _setRemoved(template, true);
-    if (removed == null) return;
+    if (removed == null) return false;
     _tell('Deleted the template “${titled(template.title)}”', removed);
+    return true;
   }
 
   Future<void> bringBack(TemplateEntry template) =>

@@ -30,23 +30,15 @@ void main() {
     return area;
   }
 
-  testWidgets('Save as template lists it under Templates, and it makes '
-      'new Pages from the area’s + and its own header', (tester) async {
+  testWidgets('Save as template keeps it out of the sidebar, and it makes '
+      'new Pages from the picker and its own header', (tester) async {
     final area = await titled(tester, 'Weekly review');
     await rowMenu(tester, 'Weekly review', 'Save as template');
     final template = kit.core.pagesOf(area).last;
     expect(template.template, isTrue);
-    expectOne(find.byKey(const Key('fold Templates')));
-    expect(
-      find.byKey(ValueKey('template ${template.id}')),
-      findsOneWidget,
-      reason: 'listed under Templates',
-    );
-    expect(
-      inside(find.byType(Sidebar), find.byKey(ValueKey(template.id))),
-      findsNothing,
-      reason: 'not among the area’s Pages',
-    );
+    expectOne(inSidebar('Weekly review'));
+    expectNone(inSidebar('Templates'));
+    expectNone(inSidebar('Ticket board'));
     expect(kit.workspace.open.value?.page, template.id);
     expectOne(find.byKey(const Key('template line')));
     expectOne(find.text('Saved “Weekly review” as a template'));

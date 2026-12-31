@@ -22,6 +22,7 @@ import 'table_block.dart';
 import 'table_export_dialog.dart';
 import 'roles.dart' show ProtectedMark, protectTable;
 import 'table_view_parts.dart';
+import 'template_lines.dart';
 import 'workspace_state.dart';
 
 class const TablePage({
@@ -173,6 +174,9 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
     super.dispose();
   }
 
+  String? _template(BridgeTable table) =>
+      widget.state.templates.around(table.area, table.template).lastOrNull;
+
   Widget _titleBlock(BridgeTable table) {
     final ws = context.ws;
     return MouseRegion(
@@ -263,6 +267,14 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                   : Column(
                       crossAxisAlignment: .stretch,
                       children: [
+                        if (_template(table) case final template?)
+                          TemplatePartLine(
+                            state: widget.state,
+                            area: table.area,
+                            template: template,
+                            open: table.id,
+                            what: 'Table',
+                          ),
                         ListenableBuilder(
                           listenable: .merge([
                             widget.state.areas,

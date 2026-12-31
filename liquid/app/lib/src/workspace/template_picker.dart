@@ -3,15 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../agent/session_menus.dart';
 import '../controls.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automation_tokens.dart';
 import 'automations.dart' show DialogHeader;
 import 'lookup.dart';
+import 'page_delete.dart';
 import 'page_icon.dart';
 import 'workspace_state.dart';
 
@@ -83,6 +84,30 @@ class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
           ),
         );
 
+  Future<void> _delete(TemplateEntry entry) async {
+    final area = entry.area;
+    final gone = area == null
+        ? await _state.templates.remove(entry)
+        : await deletePageAsked(context, _state, area, entry.id);
+    if (gone && mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  List<RowAction?> _actions(TemplateEntry entry) => [
+    RowAction(
+      'Edit template',
+      () => _finish(() => _state.templates.edit(entry, _area)),
+    ),
+    if (entry.area != null)
+      RowAction(
+        'Duplicate',
+        () => _finish(() => _state.duplicatePage(entry.id)),
+      ),
+    null,
+    RowAction('Delete', () => unawaited(_delete(entry)), danger: true),
+  ];
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _state.templates.changed,
@@ -142,6 +167,11 @@ class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
       bindings: {
         const SingleActivator(.arrowDown): () => _move(entries, chosen, 1),
         const SingleActivator(.arrowUp): () => _move(entries, chosen, -1),
+        for (final keys in const [
+          SingleActivator(.contextMenu),
+          SingleActivator(.f10, shift: true),
+        ])
+          keys: () => _menuOf(chosen?.id).currentState?.openBelow(),
       },
       child: TextField(
         key: const Key('template search'),
@@ -180,7 +210,7 @@ class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
             entry: entry,
             chosen: entry.id == chosen?.id,
             onUse: () => _use(entry),
-            onEdit: () => _finish(() => _state.templates.edit(entry, _area)),
+            actions: _actions(entry),
           ),
       ],
     ],
@@ -217,15 +247,30 @@ class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
   );
 }
 
+GlobalKey<RowMenuState> _menuOf(String? template) =>
+    GlobalObjectKey<RowMenuState>(template ?? '');
+
 class const _Entry({
   super.key,
   required final TemplateEntry entry,
   required final bool chosen,
   required final VoidCallback onUse,
-  required final VoidCallback onEdit,
+  required final List<RowAction?> actions,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => entry.removed
+      ? _row(
+          context,
+          Text('Bring back', style: compactStyle(context.ws.textMuted)),
+        )
+      : RowMenu(
+          key: _menuOf(entry.id),
+          actions: actions,
+          marked: chosen,
+          builder: (context, menu, _) => _row(context, menu),
+        );
+
+  Widget _row(BuildContext context, Widget end) {
     final ws = context.ws;
     return InkButton(
       selected: chosen,
@@ -240,16 +285,7 @@ class const _Entry({
           children: [
             PageIcon(entry.icon, color: ws.textMuted),
             Expanded(child: OneLine(titled(entry.title), uiStyle(ws.text))),
-            if (entry.removed)
-              Text('Bring back', style: compactStyle(ws.textMuted))
-            else
-              LiquidIconButton(
-                key: ValueKey('edit ${entry.id}'),
-                icon: LucideIcons.pencil,
-                tooltip: 'Edit template',
-                onPressed: onEdit,
-                size: WsMetrics.rowMenu,
-              ),
+            end,
           ],
         ),
       ),

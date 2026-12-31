@@ -7,14 +7,12 @@ import 'lookup.dart';
 import 'table_view_parts.dart';
 import 'workspace_state.dart';
 
-Future<void> deletePageAsked(
+Future<bool> deletePageAsked(
   BuildContext context,
   WorkspaceState state,
   String area,
   String page,
-) async {
-  await _ask(context, state, area: area, page: page);
-}
+) => _ask(context, state, area: area, page: page);
 
 Future<void> deleteTableAsked(
   BuildContext context,
@@ -24,7 +22,7 @@ Future<void> deleteTableAsked(
   if (table.app == null) await _ask(context, state, table: table);
 }
 
-Future<void> _ask(
+Future<bool> _ask(
   BuildContext context,
   WorkspaceState state, {
   String? area,
@@ -38,7 +36,7 @@ Future<void> _ask(
       ? 'template'
       : 'Page';
   final name = titled(entry?.title ?? table?.name);
-  await askToDelete<BridgeDeletion>(
+  return askToDelete<BridgeDeletion>(
     context,
     title: (_) => 'Delete the $what “$name”?',
     action: 'Delete $what',
@@ -77,7 +75,7 @@ Future<void> _ask(
   );
 }
 
-Future<void> askToDelete<T>(
+Future<bool> askToDelete<T>(
   BuildContext context, {
   required String Function(T? read) title,
   required String action,
@@ -92,7 +90,7 @@ Future<void> askToDelete<T>(
 }) async {
   final overlay = Navigator.of(context, rootNavigator: true).overlay!;
   for (var changed = false; ; changed = true) {
-    if (!overlay.mounted) return;
+    if (!overlay.mounted) return false;
     final load = read();
     final confirmed = await showDialog<bool>(
       context: overlay.context,
@@ -119,6 +117,7 @@ Future<void> askToDelete<T>(
         },
       ),
     );
-    if (confirmed != true || await delete(await load)) return;
+    if (confirmed != true) return false;
+    if (await delete(await load)) return true;
   }
 }

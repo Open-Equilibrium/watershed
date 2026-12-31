@@ -10,7 +10,6 @@ import '../agent/side_row.dart';
 import '../agent/tabs/tab_label.dart';
 import '../agent/tabs/tab_place.dart';
 import '../controls.dart';
-import '../double_tap.dart';
 import '../format.dart' show plural;
 import '../kept_looks.dart';
 import '../menu.dart';
@@ -24,7 +23,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../while_shown.dart';
-import '../rust/third_party/liquid_core.dart';
 import 'agent_review.dart' show ReviewCount;
 import 'area_heading.dart';
 import 'chooser.dart';
@@ -77,37 +75,34 @@ class _ExplorerState() extends State<Explorer> {
   }
 
   @override
-  Widget build(BuildContext context) => OncePerActivation(
-    child: Focus(
-      includeSemantics: false,
-      canRequestFocus: false,
-      onKeyEvent: (_, event) {
-        if (_only == null ||
-            event is! KeyDownEvent ||
-            event.logicalKey != .escape) {
-          return .ignored;
-        }
-        _filter(null);
-        return .handled;
-      },
-      child: WhileShown(
-        listenable: widget.state.areas,
-        builder: (context) => SliverMainAxisGroup(
-          slivers: [
-            SliverToBoxAdapter(child: _filters(context)),
-            _Favorites(state: widget.state, underRow: widget.underRow),
-            for (final (index, area) in widget.state.areas.value.indexed)
-              _Area(
-                key: ValueKey(area.id),
-                state: widget.state,
-                sessions: widget.sessions,
-                area: area,
-                only: _only,
-                underRow: widget.underRow && index == 0,
-              ),
-            if (_only == null) _Templates(state: widget.state),
-          ],
-        ),
+  Widget build(BuildContext context) => Focus(
+    includeSemantics: false,
+    canRequestFocus: false,
+    onKeyEvent: (_, event) {
+      if (_only == null ||
+          event is! KeyDownEvent ||
+          event.logicalKey != .escape) {
+        return .ignored;
+      }
+      _filter(null);
+      return .handled;
+    },
+    child: WhileShown(
+      listenable: widget.state.areas,
+      builder: (context) => SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(child: _filters(context)),
+          _Favorites(state: widget.state, underRow: widget.underRow),
+          for (final (index, area) in widget.state.areas.value.indexed)
+            _Area(
+              key: ValueKey(area.id),
+              state: widget.state,
+              sessions: widget.sessions,
+              area: area,
+              only: _only,
+              underRow: widget.underRow && index == 0,
+            ),
+        ],
       ),
     ),
   );
@@ -175,12 +170,7 @@ class const SidebarHeading(
         Flexible(
           child: OneLine(
             text,
-            TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsSmall,
-              height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-              fontWeight: WsMetrics.fwSemibold,
-            ),
+            captionStyle(ws.textMuted, weight: WsMetrics.fwSemibold),
           ),
         ),
         if (folded != null) ...[
@@ -225,150 +215,7 @@ class const SidebarHeading(
   }
 }
 
-class const _Templates({required final WorkspaceState state})
-    extends StatelessWidget {
-  static const _section = 'templates';
-
-  @override
-  Widget build(BuildContext context) => WhileShown(
-    listenable: .merge([
-      state.templates.changed,
-      state.folded,
-      state.open,
-      state.tables,
-    ]),
-    builder: (context) {
-      final templates = state.templates.listed;
-      if (templates.isEmpty) {
-        return const SliverToBoxAdapter(child: SizedBox.shrink());
-      }
-      final folded = state.folded.value.contains(_section);
-      final opened = state.open.value;
-      final current = state.tables.value.byId(opened?.table);
-      final holding =
-          current?.template ??
-          (opened == null || opened.area.isEmpty
-              ? null
-              : state.templates.around(opened.area, opened.page).lastOrNull);
-      final rows = <Widget Function()>[
-        for (final template in templates) ...[
-          () => _template(context, template, opened?.page),
-          if (template.id == holding)
-            ..._inside(
-              template.area!,
-              template.id,
-              opened?.table ?? opened?.page,
-            ),
-        ],
-      ];
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(
-            child: SidebarHeading(
-              'Templates',
-              folded: folded,
-              onToggle: () => state.toggleFold(_section),
-            ),
-          ),
-          if (!folded)
-            SliverList.builder(
-              itemCount: rows.length,
-              itemBuilder: (context, index) => rows[index](),
-            ),
-        ],
-      );
-    },
-  );
-
-  Widget _template(
-    BuildContext context,
-    TemplateEntry template,
-    String? opened,
-  ) {
-    final area = template.area;
-    void make() {
-      final into = area ?? state.shownArea;
-      if (into != null) unawaited(state.templates.make(into, template));
-    }
-
-    void open() =>
-        area == null ? make() : state.open.value = OpenPage(area, template.id);
-    return RowMenu(
-      key: ValueKey('template ${template.id}'),
-      actions: [
-        if (area != null) ...[openInNewTab(context, open), null],
-        RowAction('New Page from template', make),
-        if (area == null)
-          RowAction('Edit template', () {
-            final into = state.shownArea;
-            if (into == null) return;
-            unawaited(state.templates.edit(template, into));
-          })
-        else
-          RowAction(
-            'Duplicate',
-            () => unawaited(state.duplicatePage(template.id)),
-          ),
-        null,
-        RowAction(
-          'Delete template',
-          () => unawaited(
-            area == null
-                ? state.templates.remove(template)
-                : deletePageAsked(context, state, area, template.id),
-          ),
-          danger: true,
-        ),
-      ],
-      builder: (context, menu, _) => _RowShell(
-        icon: PageIcon(template.icon, fallback: LucideIcons.filePlus),
-        title: template.title,
-        selected: opened == template.id,
-        onOpen: open,
-        children: [menu],
-      ),
-    );
-  }
-
-  Iterable<Widget Function()> _inside(
-    String area,
-    String template,
-    String? opened,
-  ) sync* {
-    final groups = _groups(
-      state,
-      area,
-      state.pages(area).value,
-      state.tables.value.where((t) => t.area == area && t.template != null),
-      const [],
-    );
-    for (final (entry, depth) in _walk(groups, template, 1, null)) {
-      final page = entry is BridgePage ? entry : null;
-      final table = entry is BridgeTable ? entry : null;
-      final id = page?.id ?? table!.id;
-      yield () => _RowShell(
-        key: ValueKey(id),
-        depth: depth,
-        selected: id == opened,
-        icon: PageIcon(
-          page?.icon ?? table!.icon,
-          fallback: page == null
-              ? LucideIcons.table
-              : page.template
-              ? LucideIcons.filePlus
-              : LucideIcons.file,
-        ),
-        title: page?.title ?? table!.name,
-        onOpen: () => page == null
-            ? state.openTable(id)
-            : state.open.value = OpenPage(area, id),
-      );
-    }
-  }
-}
-
 class const _RowShell({
-  super.key,
   required final Widget icon,
   required final String title,
   final bool source = false,
@@ -493,9 +340,7 @@ class _RowShellState() extends State<_RowShell> {
           child: Shortcuts(
             shortcuts: activateKeys,
             child: OpensRow(
-              onOpen: () {
-                if (!OncePerActivation.repeats(context)) onOpen();
-              },
+              onOpen: onOpen,
               builder: (context, onTap) => InkButton(
                 label: [?kind, 'Level ${depth + 1}'].join(', '),
                 selected: selected,
@@ -836,10 +681,10 @@ class _AreaState() extends State<_Area> {
     final table = state.tables.value.byId(open.table ?? open.rowOf);
     if ((table?.area ?? open.area) != area) return;
     if (table != null
-        ? state.placement(table) == null
+        ? table.template != null || state.placement(table) == null
         : open.source != null
         ? state.placedSources(area).value.byId(open.source) == null
-        : state.pages(area).value.byId(open.page) == null) {
+        : state.visiblePages(area).byId(open.page) == null) {
       return;
     }
     _revealed = open;
@@ -1229,12 +1074,11 @@ Iterable<(Object, int)> _walk(
   Map<String?, List<Object>> groups,
   String? root,
   int depth,
-  Set<String>? expanded,
+  Set<String> expanded,
 ) sync* {
   for (final entry in groups[root] ?? const []) {
     yield (entry, depth);
-    if (entry is BridgePage &&
-        (expanded == null || expanded.contains(entry.id))) {
+    if (entry is BridgePage && expanded.contains(entry.id)) {
       yield* _walk(groups, entry.id, depth + 1, expanded);
     }
   }

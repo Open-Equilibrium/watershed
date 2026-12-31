@@ -84,12 +84,13 @@ class const RowMenu({
   final List<Widget> tools = const [],
   required final Widget Function(BuildContext context, Widget menu, bool shown)
   builder,
+  final bool marked = false,
 }) extends StatefulWidget {
   @override
-  State<RowMenu> createState() => _RowMenuState();
+  State<RowMenu> createState() => RowMenuState();
 }
 
-class _RowMenuState() extends State<RowMenu> {
+class RowMenuState() extends State<RowMenu> {
   bool _hovered = false;
   bool _focused = false;
 
@@ -101,18 +102,18 @@ class _RowMenuState() extends State<RowMenu> {
     chosen?.onSelected();
   }
 
+  void openBelow() {
+    final box = context.findRenderObject()! as RenderBox;
+    unawaited(_open(box.localToGlobal(box.size.bottomLeft(Offset.zero))));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final shown = _hovered || _focused;
-    void below() {
-      final box = context.findRenderObject()! as RenderBox;
-      unawaited(_open(box.localToGlobal(box.size.bottomLeft(Offset.zero))));
-    }
-
+    final shown = _hovered || _focused || widget.marked;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(.contextMenu): below,
-        const SingleActivator(.f10, shift: true): below,
+        const SingleActivator(.contextMenu): openBelow,
+        const SingleActivator(.f10, shift: true): openBelow,
       },
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
