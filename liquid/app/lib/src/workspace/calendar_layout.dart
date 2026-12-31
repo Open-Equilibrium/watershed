@@ -325,6 +325,31 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final inMonth = widget.tab.week || day.month == widget.month.month;
     final today = key == isoDay(.now());
     final more = rows.length - _shownPerDay;
+    final narrow = width < 56;
+    final number = Container(
+      padding: .symmetric(horizontal: narrow ? 2 : 5),
+      decoration: roundedBox(today ? ws.accent : null),
+      child: Text(
+        '${day.day}',
+        softWrap: false,
+        style: smallStyle(
+          today
+              ? ws.surface
+              : inMonth
+              ? ws.textMuted
+              : ws.textFaint,
+        ),
+      ),
+    );
+    final add = TapButton(
+      key: Key('add on $key'),
+      label: 'Add a row on ${DateFormat.MMMd().format(day)}',
+      behavior: .deferToChild,
+      onTap: () => joined == null
+          ? unawaited(addRow({widget.date!.id: _dayValue(key)}))
+          : setState(() => _entering = key),
+      child: Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+    );
     Widget moreLabel = TapButton(
       behavior: .deferToChild,
       onTap: () => _openList(key),
@@ -371,48 +396,29 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
               children: [
                 SizedBox(
                   height: 20,
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const .symmetric(horizontal: 5),
-                        decoration: roundedBox(today ? ws.accent : null),
-                        child: Text(
-                          '${day.day}',
-                          style: smallStyle(
-                            today
-                                ? ws.surface
-                                : inMonth
-                                ? ws.textMuted
-                                : ws.textFaint,
+                  child: narrow
+                      ? ValueListenableBuilder(
+                          valueListenable: _hovered,
+                          builder: (context, hovered, number) => Align(
+                            alignment: .centerLeft,
+                            child: hovered == key ? add : number,
                           ),
+                          child: number,
+                        )
+                      : Row(
+                          children: [
+                            number,
+                            const Spacer(),
+                            ValueListenableBuilder(
+                              valueListenable: _hovered,
+                              builder: (context, hovered, add) =>
+                                  hovered == key || touchFirst
+                                  ? add!
+                                  : const SizedBox.shrink(),
+                              child: add,
+                            ),
+                          ],
                         ),
-                      ),
-                      const Spacer(),
-                      ValueListenableBuilder(
-                        valueListenable: _hovered,
-                        builder: (context, hovered, add) =>
-                            hovered == key || touchFirst
-                            ? add!
-                            : const SizedBox.shrink(),
-                        child: TapButton(
-                          key: Key('add on $key'),
-                          label:
-                              'Add a row on ${DateFormat.MMMd().format(day)}',
-                          behavior: .deferToChild,
-                          onTap: () => joined == null
-                              ? unawaited(
-                                  addRow({widget.date!.id: _dayValue(key)}),
-                                )
-                              : setState(() => _entering = key),
-                          child: Icon(
-                            LucideIcons.plus,
-                            size: 14,
-                            color: ws.textFaint,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
                 for (final row in rows.take(_shownPerDay)) _chip(row),
                 if (more > 0) moreLabel,

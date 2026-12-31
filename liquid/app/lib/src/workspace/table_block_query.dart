@@ -238,20 +238,21 @@ extension _TableBlockQuery on _TableBlockState {
     ];
     return Padding(
       padding: const .only(top: WsMetrics.space1, bottom: WsMetrics.space2),
-      child: SizedBox(
-        height: 28,
-        child: LayoutBuilder(
-          builder: (context, line) {
-            final narrow = line.maxWidth < 440;
-            final gap = SizedBox(width: narrow ? 0 : WsMetrics.space2);
-            Widget room(bool set, Widget control) =>
-                Flexible(flex: set && !narrow ? 2 : 1, child: control);
-            final search =
-                _tab.layout != .calendar &&
-                (_searching ||
-                    _searchText.text.isNotEmpty ||
-                    widget.fullPage && !narrow);
-            return Row(
+      child: LayoutBuilder(
+        builder: (context, line) {
+          final narrow = line.maxWidth < 440;
+          final gap = SizedBox(width: narrow ? 0 : WsMetrics.space2);
+          Widget room(bool set, Widget control) =>
+              Flexible(flex: set && !narrow ? 2 : 1, child: control);
+          final search =
+              _tab.layout != .calendar &&
+              (_searching ||
+                  _searchText.text.isNotEmpty ||
+                  widget.fullPage && !narrow);
+          final months = _tab.layout == .calendar ? _monthControls(days) : null;
+          final setup = SizedBox(
+            height: 28,
+            child: Row(
               children: [
                 if (!narrow || !search)
                   Expanded(
@@ -335,8 +336,8 @@ extension _TableBlockQuery on _TableBlockState {
                       ],
                     ),
                   ),
-                if (_tab.layout == .calendar)
-                  _monthControls(days)
+                if (months != null)
+                  if (narrow) const SizedBox.shrink() else months
                 else if (search)
                   narrow
                       ? Expanded(child: _searchField(boxed: true))
@@ -352,9 +353,12 @@ extension _TableBlockQuery on _TableBlockState {
                     },
                   ),
               ],
-            );
-          },
-        ),
+            ),
+          );
+          return months == null || !narrow
+              ? setup
+              : Column(crossAxisAlignment: .end, children: [months, setup]);
+        },
       ),
     );
   }

@@ -39,11 +39,13 @@ extension _TableBlockLayouts on _TableBlockState {
     return Row(
       mainAxisSize: .min,
       children: [
-        Text(
-          week
-              ? weekLabel(_month, locale, _state.weekBegins)
-              : DateFormat.yMMMM(locale).format(_month),
-          style: compactStyle(ws.text),
+        Flexible(
+          child: OneLine(
+            week
+                ? weekLabel(_month, locale, _state.weekBegins)
+                : DateFormat.yMMMM(locale).format(_month),
+            compactStyle(ws.text),
+          ),
         ),
         const SizedBox(width: WsMetrics.space2),
         arrow(
