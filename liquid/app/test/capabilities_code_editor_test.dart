@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
 import 'pasted_keys_kit.dart';
+import 'steps_kit.dart';
 
 class FakeDocuments(var String text) implements CodeDocuments {
   final writes = <String>[];
@@ -212,14 +213,9 @@ void main() {
   ) async {
     await showGithub(tester);
     expect(controller(tester).text, isNot(contains('null')));
-    expect(find.text('on host'), findsOneWidget);
-    expect(find.text('on 2 of 3 hosts'), findsOneWidget);
-    expect(find.text('not set'), findsOneWidget);
+    expectTexts(['on host', 'on 2 of 3 hosts', 'not set']);
     final tip = tester.widget<Tooltip>(
-      find.ancestor(
-        of: find.text('on 2 of 3 hosts'),
-        matching: find.byType(Tooltip),
-      ),
+      around(find.text('on 2 of 3 hosts'), find.byType(Tooltip)),
     );
     expect(tip.message, 'Set on This Mac and Build server · not set on Laptop');
     expect(checked, [github]);
@@ -234,15 +230,13 @@ void main() {
     final after = shown.indexOf(chipMark) + 1;
     controller(tester).selection = .collapsed(offset: after);
     await tester.pump();
-    await tester.sendKeyEvent(.backspace);
-    await tester.pump();
+    await keyAndPump(tester, .backspace);
     final key = shown.indexOf('"GITHUB_TOKEN"');
     expect(
       controller(tester).selection,
       TextSelection(baseOffset: key, extentOffset: after),
     );
-    await tester.sendKeyEvent(.backspace);
-    await tester.pump();
+    await keyAndPump(tester, .backspace);
     final saved = documents.writes.last;
     expect(saved, isNot(contains('GITHUB_TOKEN')));
     expect(jsonDecode(saved), {
@@ -356,13 +350,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
-    expect(
-      find.text('Authorization has no value on Laptop and Build server'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('meta config mcp set-header linear Authorization'),
-      findsOneWidget,
-    );
+    expectText('Authorization has no value on Laptop and Build server');
+    expectOne(find.text('meta config mcp set-header linear Authorization'));
   });
 }

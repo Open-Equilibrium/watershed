@@ -53,27 +53,18 @@ void main() {
     size: size,
   );
 
-  BridgeRow row(String id, String name, List<BridgeMedia> files) => BridgeRow(
-    id: id,
-    cells: [
-      BridgeFieldCell(
-        field: 'name',
-        value: cell(.text, text: name),
-      ),
-      if (files.isNotEmpty)
-        BridgeFieldCell(
-          field: 'files',
-          value: BridgeCell(
+  BridgeRow row(String id, String name, List<BridgeMedia> files) =>
+      rowWith(id, {
+        'name': cell(.text, text: name),
+        if (files.isNotEmpty)
+          'files': BridgeCell(
             links: const [],
             kind: .files,
             number: 0,
             checked: false,
             files: files,
           ),
-        ),
-    ],
-    computed: const [],
-  );
+      });
 
   Future<void> bookings(
     WidgetTester tester,
@@ -113,8 +104,7 @@ void main() {
     );
     await tap(tester, fileCell('r1'));
     await key(tester, .enter);
-    expectOne(find.text('2 files'));
-    expectOne(find.text('Hotel booking.eml · 48 KB'));
+    expectTexts(['2 files', 'Hotel booking.eml · 48 KB']);
 
     final copy = saveTo = kit.core.file('booking.eml');
     await tap(
@@ -132,8 +122,7 @@ void main() {
     );
 
     await tap(tester, fileCell('r1'));
-    await key(tester, .enter);
-    await key(tester, .backspace);
+    await pressKeys(tester, [.enter, .backspace]);
     expect(lastWrite(), 'r1: Invoice.pdf, CP ticket.pdf');
   });
 
@@ -182,8 +171,7 @@ void main() {
         ),
       );
       await tester.pump();
-      gate.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, gate);
       final rows = {
         for (final set in kit.applied(.setCell)) kit.nameOf(set.row),
       };

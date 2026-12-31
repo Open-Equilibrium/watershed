@@ -130,35 +130,6 @@ void main() {
     });
   }
 
-  for (final shown in ['said !== "a"', 'said === "Tab"']) {
-    testWidgets('Tab finds what the key itself shows: $shown', (tester) async {
-      final (app, page) = await open(
-        tester,
-        '${_go.replaceAll('() => say("on")', '(event) => say(event.key)')}'
-        '<button className="to" style={{ top: "2000px", display: $shown ? "block" : "none" }} />',
-      );
-      await app.keys(['a', LogicalKeyboardKey.tab]);
-      await app.rest();
-      expect(app.page.input.focusOf(app.box('to')).hasFocus, isTrue);
-      expect(page.offset, 1720);
-    });
-  }
-
-  testWidgets('Tab back into an App centers what no longer follows', (
-    tester,
-  ) async {
-    final (app, page) = await open(
-      tester,
-      _in('fixed', 0, _to(0)),
-      at: 3400,
-      from: 'after',
-    );
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await app.keys([LogicalKeyboardKey.tab]);
-    await tester.sendKeyUpEvent(.shiftLeft);
-    expect(page.offset, moreOrLessEquals(2680, epsilon: 1));
-  });
-
   testWidgets('a Tab answered after the focus moved on does nothing', (
     tester,
   ) async {

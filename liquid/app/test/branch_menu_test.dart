@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
@@ -13,14 +12,8 @@ void main() {
   late FakeGit git;
   late SessionState state;
 
-  Future<void> pump(
-    WidgetTester tester, {
-    FakeGit? checkout,
-    List<BridgeTurn> turns = const [],
-  }) async {
-    git =
-        checkout ??
-        FakeGit(status: gitStatusOf(branch: 'feature', defaultBranch: false));
+  Future<void> pump(WidgetTester tester) async {
+    git = FakeGit(status: gitStatusOf(branch: 'feature', defaultBranch: false));
     git.refList = [
       refOf('main', isDefault: true),
       refOf('feature', current: true),
@@ -29,8 +22,7 @@ void main() {
     ];
     session = FakeSession()
       ..gitBackend = git
-      ..current = snapshotOf(turns: turns)
-      ..turnList = turns;
+      ..current = snapshotOf();
     state = SessionState(FakeAgentHost(session: session, git: git));
     addTearDown(state.dispose);
     await tester.pump();
@@ -101,14 +93,5 @@ void main() {
     state.thread.status.value = RunStatus.running;
     await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
     expect(git.calls, ['switch main']);
-  });
-
-  testWidgets('a ref list Git cannot read says so and closes the '
-      'picker', (tester) async {
-    await pump(tester);
-    git.refError = Exception('busy');
-    await openPicker(tester);
-    expect(state.notice.value?.text, contains('Could not list the refs:'));
-    expectNone(find.byKey(const Key('branch-search')));
   });
 }

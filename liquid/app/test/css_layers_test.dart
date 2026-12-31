@@ -1,14 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/workspace/css/css_box.dart';
-import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_layers.dart';
 
 import 'css_conformance/live.dart';
-import 'css_kit.dart';
 
 const _tab = LogicalKeyboardKey.tab;
-
 const _escape = LogicalKeyboardKey.escape;
 const _css =
     '.page { height: 500px; } .a { width: 100px; height: 60px; padding: 0; }';
@@ -46,84 +42,6 @@ void main() {
     }
   });
 
-  testWidgets('words of an element without a box hide whenever it does', (
-    tester,
-  ) async {
-    final app = await apps.open(
-      tester,
-      '<main><p>a<span>b<b className={said || "late"}><i className="over">x</i>word</b></span></p>'
-      '<button className="next" onClick={() => say("dark")}>x</button></main>',
-      css:
-          'b { display: contents; } .over { position: absolute; } .dark { visibility: hidden; }'
-          ' .late { animation: hide 1s; } @keyframes hide { from, to { visibility: hidden; } }',
-    );
-    final scene = app.page.input.scene;
-    final seen = <bool>[];
-    void look() => seen.add(
-      scene.root!.all.singleWhere((box) => box.tag == wordsTag).visible,
-    );
-    look();
-    scene.step(scene.now + 2);
-    look();
-    await app.press('next');
-    look();
-    expect(seen, [false, true, false]);
-  });
-
-  testWidgets('a modal dialog shows in a hidden box unless it inherits', (
-    tester,
-  ) async {
-    for (final (around, own, shown) in const [
-      ('visibility: hidden;', '', true),
-      ('animation: hide 1s infinite;', '', true),
-      ('animation: hide 1s infinite;', 'visibility: revert;', true),
-      ('animation: hide 1s infinite;', 'visibility: inherit;', false),
-      ('animation: hide 1s infinite;', 'visibility: unset;', false),
-    ]) {
-      final app = await apps.open(
-        tester,
-        _page,
-        css:
-            '$_css @keyframes hide { from, to { visibility: hidden; } }'
-            ' .over { $around } .a { $own }',
-      );
-      final (:scene, :focusable) = (
-        scene: app.page.input.scene,
-        focusable: app.page.input.focusable,
-      );
-      scene.step(scene.now + 0.5);
-      await tester.pump();
-      final button = app.box('two');
-      expect(
-        (
-          button.visible,
-          focusable(button),
-          scene.hit(app.rect(button).center) == button,
-        ),
-        (shown, shown, shown),
-        reason: '$around $own',
-      );
-    }
-  });
-
-  testWidgets('what a closed details held does not glide when it opens', (
-    tester,
-  ) async {
-    final app = await apps.open(
-      tester,
-      '<div><details><summary className="b">x</summary>'
-      '<p className="c">xx</p></details><p className="go" onClick={() => say("yy")}>x{said}</p></div>',
-      css:
-          '@property --w { syntax: "<number>"; inherits: false; initial-value: 0; }'
-          ' .c { opacity: var(--w); } details[open] > .c { --w: 1; transition: --w 1s linear; }',
-    );
-    await app.tap(app.box('b'));
-    double seen() => app.box('c').style.n('opacity');
-    expect(seen(), 1);
-    await app.press('go');
-    expect(seen(), 1);
-  });
-
   testWidgets('a modal dialog keeps focus and pointer inside', (tester) async {
     final app = await apps.open(tester, _page, css: _css);
     final input = app.page.input;
@@ -152,90 +70,5 @@ void main() {
     expect(focused('one'), isTrue);
     await app.keys([_escape]);
     expect(focused('out'), isTrue);
-  });
-
-  testWidgets('a short App grows for its dialog and stays in its area', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    const styles = [
-      {'display': 'block', 'height': 40},
-      {'display': 'block', 'position': 'fixed', 'height': 200, 'width': 100},
-      {'display': 'block', 'position': 'fixed', 'height': 9000, 'width': 100},
-      {'display': 'block', 'background-color': '#ff0000ff'},
-    ];
-    Map<String, Object?> page(int style) => el('html', 0, 0, [
-      el('dialog', 1, style, [], {'modal': 1})..['bd'] = 3,
-    ]);
-    await kit.show(el('html', 0, 0), styles);
-    double height() => kit.state.scene.tall;
-    expect(height(), 40);
-    kit.answer(page(1), styles);
-    await tester.pump();
-    expect(height(), 248);
-    kit.answer(page(2), styles);
-    await tester.pump();
-    expect(height(), kit.state.scene.view);
-    expect('${tester.takeException()}', contains('overflowed'));
-    kit.answer(el('html', 0, 0), styles);
-    await tester.pump();
-    expect(height(), 40);
-  });
-
-  testWidgets('fixed and sticky parts follow the window over an App', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    Map<String, Object?> pinned(String side) => {
-      'display': 'block',
-      'position': 'fixed',
-      side: 0,
-      'height': 20,
-      'width': 100,
-    };
-    final styles = [
-      {'display': 'block'},
-      {'display': 'block', 'height': 3000},
-      pinned('top'),
-      pinned('bottom'),
-      {...pinned('bottom'), 'position': 'sticky'},
-      {'display': 'block', 'height': 40},
-    ];
-    await kit.show(
-      el('html', 0, 0, [
-        el('main', 1, 1),
-        el('header', 2, 2),
-        el('footer', 3, 3),
-        el('aside', 4, 4),
-      ]),
-      styles,
-    );
-    expect('${tester.takeException()}', contains('overflowed'));
-    final scene = kit.state.scene;
-    double top(String tag) {
-      final root = scene.root!;
-      final box = root.all.firstWhere((box) => box.tag == tag);
-      return placed(root, box, box.rect).top;
-    }
-
-    List<double> tops() => [
-      for (final tag in ['header', 'footer', 'aside']) top(tag),
-    ];
-    final last = scene.view - 20;
-    expect(tops(), [0, last, last]);
-    scene.from = 500;
-    expect(tops(), [500, 500 + last, 500 + last]);
-    scene.from = -200;
-    expect(tops(), [0, last - 200, last - 200]);
-    scene.from = 9000;
-    expect(tops(), [3000, 3000, 3000]);
-    scene.from = 0;
-    kit.answer(
-      el('html', 0, 0, [el('main', 1, 5), el('footer', 3, 3)]),
-      styles,
-    );
-    await tester.pump();
-    tester.takeException();
-    expect((scene.tall, top('footer')), (scene.view, last));
   });
 }

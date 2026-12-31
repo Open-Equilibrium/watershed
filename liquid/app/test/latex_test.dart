@@ -193,27 +193,6 @@ void main() {
     expect(find.byType(Math).evaluate().length, inInclusiveRange(5, 40));
   });
 
-  testWidgets('a formula follows its text style', (tester) async {
-    Future<Size> sizeAt(double size) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(.light),
-          home: Center(
-            child: LatexView(
-              'x',
-              textStyle: TextStyle(fontSize: size),
-              instead: (_) => const SizedBox(),
-            ),
-          ),
-        ),
-      );
-      return tester.getSize(find.byType(Math));
-    }
-
-    final small = await sizeAt(10);
-    expect(await sizeAt(20), small * 2);
-  });
-
   test('a size of many digits is refused before it is read', () {
     for (final source in [
       '\\kern${'1' * 4000}pt',

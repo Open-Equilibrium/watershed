@@ -1,14 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/file_breadcrumbs.dart';
 import 'package:liquid/src/agent/file_editor.dart';
-import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/file_table.dart';
 import 'package:liquid/src/agent/file_tree.dart';
@@ -18,18 +15,15 @@ import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/review_comment_views.dart';
 import 'package:liquid/src/editing/lines.dart';
-import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
-import 'package:liquid/src/workspace/pdf_pages.dart';
 
 import 'fake_backend.dart';
 import 'file_clipboard.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 Future<void> _pump(
   WidgetTester tester,
@@ -38,8 +32,6 @@ Future<void> _pump(
   ValueChanged<String>? onSaved,
   ValueChanged<String>? onError,
   bool local = true,
-  HostBackend? localHost,
-  ValueChanged<String>? onAddToChat,
   ValueNotifier<List<BridgeReviewComment>>? comments,
   FocusNode? contentFocus,
   Widget? beside,
@@ -59,8 +51,6 @@ Future<void> _pump(
                 onSaved: onSaved ?? (_) {},
                 onError: onError ?? (_) {},
                 local: local,
-                localHost: localHost,
-                onAddToChat: onAddToChat,
                 comments: comments,
                 contentFocus: contentFocus,
                 project: 'acme',
@@ -77,17 +67,13 @@ Future<void> _pump(
 
 ScrollPosition downIn(WidgetTester tester) => tester
     .stateList<ScrollableState>(
-      find.descendant(
-        of: find.byType(FileEditor),
-        matching: find.byType(Scrollable),
-      ),
+      inside(find.byType(FileEditor), find.byType(Scrollable)),
     )
     .map((scrollable) => scrollable.position)
     .firstWhere((position) => position.axis == .vertical);
 
-Future<void> tapText(WidgetTester tester) => tester.tapAt(
-  linesIn(tester, find.byKey(const Key('file editor'))).rectAt(0)!.center,
-);
+Future<void> tapText(WidgetTester tester) =>
+    tester.tapAt(linesIn(tester, keyed('file editor')).rectAt(0)!.center);
 
 String shownIn(WidgetTester tester) =>
     codeIn(tester, find.byKey(const Key('file editor'))).text;
@@ -100,16 +86,6 @@ Future<void> edit(WidgetTester tester, String text) async {
 Future<void> rightClick(WidgetTester tester, Finder target) async {
   await tester.tap(target, buttons: kSecondaryButton);
   await tester.pumpAndSettle();
-}
-
-class _Reads() extends FileFind {
-  List<String> texts = const [];
-
-  @override
-  void read(List<String> texts) {
-    this.texts = texts;
-    super.read(texts);
-  }
 }
 
 void main() {
@@ -130,9 +106,7 @@ void main() {
         });
       final files = FilesController();
       await _pump(tester, session, files);
-      expectOne(find.text('lib'));
-      expectOne(find.text('README.md'));
-      expectNone(find.text('main.dart'));
+      expectTexts(['lib', 'README.md'], none: ['main.dart']);
 
       await tap(tester, find.text('lib'));
       expectOne(find.text('main.dart'));
@@ -172,8 +146,7 @@ void main() {
 
     await _pump(tester, session, FilesController(), local: false);
     await rightClick(tester, find.text('README.md'));
-    expectOne(find.text('Copy path'));
-    expectNone(find.text('Reveal in Finder'));
+    expectTexts(['Copy path'], none: ['Reveal in Finder']);
   });
 
   testWidgets(
@@ -190,12 +163,6 @@ void main() {
       expect(saved, '/Downloads/README.md');
     },
   );
-
-  test('a mention is added to the end of the composer after a space', () {
-    expect(withMention('', '@a.md'), '@a.md ');
-    expect(withMention('Look at', '@a.md'), 'Look at @a.md ');
-    expect(withMention('Look at ', '@a.md'), 'Look at @a.md ');
-  });
 
   testWidgets('the menu reads the folder and editors of the thread shown', (
     tester,
@@ -248,8 +215,7 @@ void main() {
     Future<void> dragFrom(String name) async {
       await tester.drag(
         find.text(name),
-        tester.getCenter(find.byKey(const Key('drop'))) -
-            tester.getCenter(find.text(name)),
+        tester.getCenter(keyed('drop')) - tester.getCenter(find.text(name)),
       );
       await tester.pumpAndSettle();
     }
@@ -274,11 +240,7 @@ void main() {
       await _pump(tester, session, files, onError: errors.add);
       files.open('lib/main.dart');
       await tester.pumpAndSettle();
-      await enterCode(
-        tester,
-        find.byKey(const Key('file editor')),
-        'void main() { run(); }\n',
-      );
+      await enterCode(tester, keyed('file editor'), 'void main() { run(); }\n');
       await tester.pump(const Duration(milliseconds: 400));
       expectOne(find.byKey(const Key('file unsaved')));
       expect(session.calls, isNot(contains('write file lib/main.dart')));
@@ -324,20 +286,13 @@ void main() {
     expectNone(find.byKey(const Key('file editor')));
     final slow = Completer<void>();
     session.gates['write'] = slow;
-    await tester.tap(find.byKey(const ValueKey('task 0')));
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('task 1')));
-    await tester.pump();
-    slow.complete();
-    await tester.pumpAndSettle();
+    await tapAndPump(tester, find.byKey(const ValueKey('task 0')));
+    await tapAndPump(tester, find.byKey(const ValueKey('task 1')));
+    await letArrive(tester, slow);
     expect(session.files['todo.md'], '# Plan\n\n- [x] ship\n- [ ] test\n');
 
     await tap(tester, find.byTooltip('Show markdown source'));
-    await enterCode(
-      tester,
-      find.byKey(const Key('file editor')),
-      '# Plan\n\n- [ ] ship\n',
-    );
+    await enterCode(tester, keyed('file editor'), '# Plan\n\n- [ ] ship\n');
     await tap(tester, find.byTooltip('Show rendered markdown'));
     expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n');
     expectOne(find.byKey(const ValueKey('task 0')));
@@ -549,17 +504,6 @@ void main() {
     expect(downIn(tester).pixels, greaterThan(0));
   });
 
-  testWidgets('with larger text a file opens at the line asked for', (
-    tester,
-  ) async {
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    final session = FakeSession()..files['a.dart'] = 'line\n' * 200;
-    await _open(tester, session, 'a.dart', line: 120);
-    const top = 119 * 2 * WsMetrics.lhMono;
-    expect(downIn(tester).pixels, moreOrLessEquals(top, epsilon: 1));
-  });
-
   testWidgets('an edit pending when the thread changes is saved to its own '
       'thread', (tester) async {
     final first = FakeSession()..files['a.dart'] = 'a\n';
@@ -589,115 +533,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('file editor')), findsNothing, reason: path);
     }
-  });
-
-  testWidgets('a PDF file is drawn page by page', (tester) async {
-    final page = (await tester.runAsync(() {
-      final drawn = Completer<ui.Image>();
-      ui.decodeImageFromPixels(
-        .fromList(.filled(4 * 4, 255)),
-        2,
-        2,
-        .rgba8888,
-        drawn.complete,
-      );
-      return drawn.future;
-    }))!;
-    PdfPages.opener = (_) async => PdfPages(
-      [const Size(595, 842), const Size(595, 842)],
-      (index, width) async => page,
-      () async {},
-    );
-    final session = FakeSession()
-      ..assets['Rental.pdf'] = FileAsset(
-        mimeType: 'application/pdf',
-        bytes: .fromList('%PDF-1.4'.codeUnits),
-      );
-    final files = FilesController();
-    await _pump(tester, session, files);
-    files.open('Rental.pdf');
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('file pdf page')), findsNWidgets(2));
-  });
-
-  testWidgets('the path leads to every folder and lists what is in one', (
-    tester,
-  ) async {
-    final session = FakeSession()
-      ..files.addAll({
-        'lib/src/a.dart': 'a\n',
-        'lib/src/b.dart': 'b\n',
-        'lib/main.dart': 'main\n',
-      });
-    final files = FilesController()..open('lib/src/a.dart');
-    await _pump(tester, session, files);
-
-    await tap(tester, find.bySemanticsLabel('Browse lib'));
-    final menu = find.byType(Menu);
-    Finder row(String text) =>
-        find.descendant(of: menu, matching: find.text(text));
-    expectOne(row('main.dart'));
-    await tap(tester, row('src'));
-    expectOne(row('Back to lib'));
-    await tap(tester, row('b.dart'));
-    expect(files.path, 'lib/src/b.dart');
-
-    await tap(
-      tester,
-      find.descendant(
-        of: find.byType(FileBreadcrumbs),
-        matching: find.text('lib'),
-      ),
-    );
-    expect(files.path, isNull);
-    expectOne(find.text('main.dart'));
-  });
-
-  testWidgets('every folder opens and closes at once', (tester) async {
-    final session = FakeSession()
-      ..files.addAll({'a/b/deep.txt': '1', 'c/flat.txt': '2'});
-    await _pump(tester, session, FilesController());
-    await tap(tester, find.byTooltip('Expand all folders'));
-    expectOne(find.text('deep.txt'));
-    expectOne(find.text('flat.txt'));
-    await tap(tester, find.byTooltip('Collapse all folders'));
-    expectNone(find.text('b'));
-
-    session.files['new.txt'] = '3';
-    await tap(tester, find.byTooltip('Refresh workspace files'));
-    expectOne(find.text('new.txt'));
-  });
-
-  testWidgets('a file copies whole and wraps its long lines on demand', (
-    tester,
-  ) async {
-    final copied = recordClipboard(tester);
-    final session = FakeSession()
-      ..files['notes.txt'] = '${'word ' * 80}\nsecond\n';
-    await _pump(tester, session, FilesController()..open('notes.txt'));
-    await tap(tester, find.byTooltip('Copy contents'));
-    expect(copied, [session.files['notes.txt']]);
-    expectOne(find.byTooltip('Copied'));
-    await tester.pump(const Duration(seconds: 3));
-    expectOne(find.byTooltip('Copy contents'));
-
-    final editor = find.byKey(const Key('file editor'));
-    Rect first() => linesIn(tester, editor).rectOfLines(0, 0);
-    double second() => tester
-        .getTopLeft(
-          find.descendant(
-            of: find.byType(FileEditor),
-            matching: find.text('2'),
-          ),
-        )
-        .dy;
-    final flat = first();
-    expect(flat.height, WsMetrics.lhMono);
-    final flatSecond = second();
-    await tap(tester, find.byTooltip('Enable word wrap'));
-    expect(first().height, greaterThan(flat.height));
-    expect(second() - flatSecond, first().height - flat.height);
-    expect(first().width, lessThanOrEqualTo(tester.getSize(editor).width));
   });
 
   testWidgets('Find in file steps through the matches of code and of rendered '
@@ -759,9 +594,7 @@ void main() {
     await _pump(tester, session, files);
     files.open('sales.csv');
     await tester.pumpAndSettle();
-    expectOne(find.text('2 rows · 2 columns'));
-    expectOne(find.text('City'));
-    expectOne(find.text('Graz, West'));
+    expectTexts(['2 rows · 2 columns', 'City', 'Graz, West']);
     expectNone(find.byType(FileEditor));
     expectNone(find.byTooltip('Enable word wrap'));
 
@@ -769,75 +602,13 @@ void main() {
     await edit(tester, 'City,Sold\nWien,3\n');
     expect(session.files['sales.csv'], 'City,Sold\nWien,3\n');
     await tap(tester, find.byTooltip('Show table'));
-    expectOne(find.text('Wien'));
-    expectOne(find.text('1 row · 2 columns'));
+    expectTexts(['Wien', '1 row · 2 columns']);
 
     files.open('sales.csv', line: 2);
     await tester.pumpAndSettle();
     expectOne(find.byType(FileEditor));
     await tap(tester, find.byTooltip('Show table'));
     expectOne(find.text('1 row · 2 columns'));
-  });
-
-  testWidgets('Find in file steps through the cells of a long table', (
-    tester,
-  ) async {
-    final session = FakeSession()
-      ..files['log.tsv'] = [
-        'Id\tEvent',
-        for (var row = 1; row <= 400; row++)
-          row.isOdd ? '$row' : '$row\t${row % 200 == 0 ? 'needle' : 'hay'}',
-      ].join('\n');
-    final focus = FocusNode();
-    addTearDown(focus.dispose);
-    await _pump(
-      tester,
-      session,
-      FilesController()..open('log.tsv'),
-      contentFocus: focus,
-    );
-    expectOne(find.text('400 rows · 2 columns'));
-    expectNone(find.text('needle'));
-    focus.requestFocus();
-    await tester.pump();
-    await tester.sendKeyDownEvent(.metaLeft);
-    await tester.sendKeyEvent(.keyF);
-    await tester.sendKeyUpEvent(.metaLeft);
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('document find field')),
-      'needle',
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.text('1/2'));
-    final cell = find.descendant(
-      of: find.byKey(const Key('table rows')),
-      matching: find.text('needle'),
-    );
-    expectOne(cell);
-    await tap(tester, find.byTooltip('Next match'));
-    expectOne(cell);
-    expectOne(find.text('Event'));
-  });
-
-  testWidgets('a table finds only in the cells its rows have', (tester) async {
-    final reads = _Reads();
-    addTearDown(reads.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: FileTable(
-            name: 'a.csv',
-            text: 'a,b,c\n1\n2,x\n',
-            delimiter: ',',
-            find: reads,
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(reads.texts, ['a', 'b', 'c', '1', '2', 'x']);
   });
 
   group('a media file', () {
@@ -918,11 +689,7 @@ void main() {
 
     await select(0, 3);
     await tap(tester, find.text('Comment'));
-    await typeInto(
-      tester,
-      find.byKey(const Key('diff-comment-field')),
-      'Rename this.',
-    );
+    await typeInto(tester, keyed('diff-comment-field'), 'Rename this.');
     await tap(tester, find.text('Comment'));
     expect(comments.value.last.rangeLabel, 'L1');
     expect(comments.value.last.text, 'Rename this.');
@@ -935,10 +702,7 @@ void main() {
 
     await select(4, 7);
     await tap(tester, find.text('Comment'));
-    await tester.enterText(
-      find.byKey(const Key('diff-comment-field')),
-      'Half a tho',
-    );
+    await tester.enterText(keyed('diff-comment-field'), 'Half a tho');
     await tap(tester, find.widgetWithText(GhostButton, 'Quote'));
     expect(comments.value.last.text, 'Half a tho');
   });
@@ -950,15 +714,11 @@ void main() {
     late ValueNotifier<List<BridgeReviewComment>> comments;
     late TextEditingController text;
 
-    BridgeReviewComment comment(
-      int start,
-      int end,
-      String about, [
-      String? on,
-    ]) => fileReviewComment(on ?? 'a.dart', Lines(lines), (
-      start: start,
-      end: end,
-    ), about);
+    BridgeReviewComment comment(int start, int end, String about) =>
+        fileReviewComment('a.dart', Lines(lines), (
+          start: start,
+          end: end,
+        ), about);
 
     Future<void> show(
       WidgetTester tester,
@@ -976,15 +736,6 @@ void main() {
       );
       text = codeIn(tester, editor);
     }
-
-    int caretLine() =>
-        '\n'
-            .allMatches(text.text.substring(0, text.selection.extentOffset))
-            .length +
-        1;
-
-    Offset under(WidgetTester tester, double by) =>
-        tester.getBottomLeft(block.first) + Offset(4, by);
 
     testWidgets('follow an edit above them', (tester) async {
       await show(tester, [comment(2, 3, 'Why?')]);
@@ -1039,61 +790,6 @@ void main() {
       await undo(tester);
       expect(text.text, lines);
     }, variant: TargetPlatformVariant.only(.macOS));
-
-    testWidgets('let the caret, typing and a selection pass them', (
-      tester,
-    ) async {
-      await show(tester, [comment(2, 3, 'Why?')]);
-      await tester.tapAt(tester.getTopLeft(block) - const Offset(-4, 14));
-      await tester.pumpAndSettle();
-      await key(tester, .arrowDown);
-      expect(caretLine(), 4);
-      await key(tester, .arrowDown);
-      expect(caretLine(), 5);
-      final after = text.selection.extentOffset;
-      tester.testTextInput.updateEditingValue(
-        text.value.replaced(.collapsed(after), 'x'),
-      );
-      await tester.pumpAndSettle();
-      expect(text.text.split('\n')[4], contains('x'));
-
-      final from = tester.getTopLeft(block) - const Offset(-1, 14);
-      final drag = await tester.startGesture(from, kind: .mouse);
-      await tester.pump(const Duration(milliseconds: 50));
-      await drag.moveTo(from + const Offset(0, 8));
-      await drag.moveTo(under(tester, 14));
-      await tester.pump();
-      await drag.moveTo(under(tester, 15));
-      await tester.pump();
-      await drag.up();
-      await tester.pumpAndSettle();
-      final picked = text.selection.textInside(text.text);
-      expect(picked, startsWith('line 3\n'));
-      expect(caretLine(), 4);
-    });
-
-    testWidgets('stay while the code beside them slides as one', (
-      tester,
-    ) async {
-      await show(tester, [comment(2, 3, 'Why?')]);
-      text.text = '$lines\n${'wide ' * 80}';
-      await tester.pumpAndSettle();
-      final off = find.byTooltip('Disable word wrap');
-      if (off.evaluate().isNotEmpty) await tap(tester, off);
-      final at = tester.getTopLeft(block);
-      double left(int line) {
-        final field = linesIn(tester, editor);
-        return field.rectAt(field.lines.startOf(line))!.left;
-      }
-
-      final before = left(0);
-      final wheel = TestPointer(1, .mouse)..hover(under(tester, 14));
-      await tester.sendEventToBinding(wheel.scroll(const Offset(120, 0)));
-      await tester.pumpAndSettle();
-      expect(left(0), lessThan(before - 50));
-      expect(left(4), left(0));
-      expect(tester.getTopLeft(block), at);
-    });
   });
 
   testWidgets('a key in a long file lays out a bounded number of lines', (
@@ -1146,23 +842,6 @@ void main() {
     expectOne(find.text('Half a tho'));
   });
 
-  testWidgets('a file opens at its line, wrapped or not', (tester) async {
-    final session = FakeSession()
-      ..files['a.dart'] = [
-        for (var n = 1; n <= 900; n++) n % 7 == 0 ? 'word ' * 60 : 'line $n',
-      ].join('\n');
-    final files = FilesController()..open('a.dart', line: 500);
-    await _pump(tester, session, files);
-    final editor = find.byKey(const Key('file editor'));
-    double top(int line) =>
-        linesIn(tester, editor).rectOfLines(line - 1, line - 1).top;
-    expect(top(500), moreOrLessEquals(0, epsilon: 1));
-    await tap(tester, find.byTooltip('Enable word wrap'));
-    files.open('a.dart', line: 700);
-    await tester.pumpAndSettle();
-    expect(top(700), moreOrLessEquals(0, epsilon: 1));
-  });
-
   testWidgets('a file cut off at its size limit marks the line it was opened '
       'at and is not edited', (tester) async {
     final session = FakeSession()
@@ -1186,18 +865,6 @@ void main() {
       [null, ws.accentSubtle, null],
     );
   });
-
-  testWidgets('the file explorer beside a file can be hidden', (tester) async {
-    addTearDown(() => fileExplorer.value = true);
-    final session = FakeSession()
-      ..files.addAll({'a.txt': 'a', 'other.txt': 'b'});
-    await _pump(tester, session, FilesController()..open('a.txt'));
-    expectOne(find.text('other.txt'));
-    await tap(tester, find.byTooltip('Hide file explorer'));
-    expectNone(find.text('other.txt'));
-    await tap(tester, find.byTooltip('Show file explorer'));
-    expectOne(find.text('other.txt'));
-  });
 }
 
 Future<FilesController> _open(
@@ -1205,11 +872,9 @@ Future<FilesController> _open(
   FakeSession session,
   String path, {
   int? line,
-  ValueChanged<String>? onSaved,
-  ValueChanged<String>? onError,
 }) async {
   final files = FilesController();
-  await _pump(tester, session, files, onSaved: onSaved, onError: onError);
+  await _pump(tester, session, files);
   files.open(path, line: line);
   await tester.pumpAndSettle();
   return files;

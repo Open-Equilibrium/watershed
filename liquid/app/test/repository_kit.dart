@@ -9,7 +9,6 @@ import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -18,6 +17,8 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_workspace.dart';
 import 'fake_backend.dart';
+import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const watershedRepository = BridgeSourceRepository(
   owner: 'Open-Equilibrium',
@@ -59,8 +60,7 @@ Finder rowOf(int number) => find.byWidgetPredicate(
   },
 );
 
-Finder rowMenuOf(int number) =>
-    find.descendant(of: rowOf(number), matching: find.byTooltip('More'));
+Finder rowMenuOf(int number) => inside(rowOf(number), find.byTooltip('More'));
 
 PullRequestSummary prOf(
   int number,
@@ -149,20 +149,18 @@ Future<void> mountRepositoryList(
   VoidCallback? onRemoveSource,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1400, 900));
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(.light),
-      home: Scaffold(
-        body: RepositoryListPage(
+  await showAlone(
+    tester,
+    Scaffold(
+      body: RepositoryListPage(
+        open: open,
+        place: () => SourcePlace(
+          state: workspace,
           open: open,
-          place: () => SourcePlace(
-            state: workspace,
-            open: open,
-            session: session,
-            reads: reads,
-            onChangeRepository: onChangeRepository ?? () {},
-            onRemoveSource: onRemoveSource ?? () {},
-          ),
+          session: session,
+          reads: reads,
+          onChangeRepository: onChangeRepository ?? () {},
+          onRemoveSource: onRemoveSource ?? () {},
         ),
       ),
     ),

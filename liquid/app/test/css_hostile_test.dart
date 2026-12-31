@@ -9,6 +9,7 @@ import 'package:liquid/src/workspace/css/css_view.dart';
 import 'css_conformance/cases.dart';
 import 'css_conformance/page.dart';
 import 'css_conformance/worker.dart';
+import 'steps_kit.dart';
 
 const _most = 5.0;
 const _room = 1 << 30;
@@ -20,9 +21,7 @@ final _clock = DynamicLibrary.process()
 double _worked(AppWorker worker) => _clock() / 1e6 + worker.worked;
 
 Future<void> _drawn(WidgetTester tester) => tester.runAsync(() async {
-  final page = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const Key('page')),
-  );
+  final page = tester.renderObject<RenderRepaintBoundary>(keyed('page'));
   final image = await page.toImage();
   await image.toByteData();
   image.dispose();

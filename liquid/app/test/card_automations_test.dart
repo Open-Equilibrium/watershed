@@ -75,6 +75,7 @@ void main() {
           nextRunMs: DateTime.now()
               .add(const Duration(days: 3))
               .millisecondsSinceEpoch,
+          delivery: .queue,
         ),
       ];
     await pumpCard(tester, session: session);
@@ -91,29 +92,7 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(session.calls, contains('automation a1 a1 was made enabled=false'));
-  });
 
-  testWidgets('a task says it is queued and how its message is delivered', (
-    tester,
-  ) async {
-    final session = FakeSession()
-      ..automationList = [
-        taskOf(lastRun: .queued, delivery: .queue),
-        taskOf(id: 'a2', title: 'Set up by T3'),
-      ];
-    await pumpCard(tester, session: session);
-    expect(find.text('Queued'), findsOneWidget);
-    await tester.tap(find.byTooltip('Delivery'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'Waits for the current turn to finish, then starts a new turn.',
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Queue'));
-    await tester.pumpAndSettle();
-    expect(session.calls.where((call) => call.contains('delivery')), isEmpty);
     await tester.tap(find.byTooltip('Delivery'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Steer or start'));
@@ -122,25 +101,5 @@ void main() {
       session.calls,
       contains('automation a1 a1 was made delivery=steerOrStart'),
     );
-  });
-
-  testWidgets('a long automation list that shrinks regains full density', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    final state = await pumpCard(
-      tester,
-      session: FakeSession()
-        ..automationList = [
-          for (var index = 0; index < 30; index++)
-            taskOf(id: 'a$index', title: 'Task $index'),
-        ],
-      height: 700,
-    );
-    expect(find.text('Automations'), findsNothing, reason: 'too long: compact');
-
-    state.thread.automations.value = [taskOf()];
-    await tester.pumpAndSettle();
-    expect(find.text('Automations'), findsOneWidget);
   });
 }

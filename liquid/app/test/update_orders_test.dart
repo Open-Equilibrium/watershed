@@ -18,11 +18,10 @@ const _studio = 'ws://studio.local:3774';
 final _dialog = find.byType(UpdateAllDialog);
 final _pill = find.byKey(const Key('provider-update'));
 
-Iterable<String> _texts(Finder within) => find
-    .descendant(of: within, matching: find.byType(Text))
-    .evaluate()
-    .map((element) => (element.widget as Text).data)
-    .nonNulls;
+Iterable<String> _texts(Finder within) => inside(
+  within,
+  find.byType(Text),
+).evaluate().map((element) => (element.widget as Text).data).nonNulls;
 
 class _Cli(final String driver, final String instance, final String name) {
   int version = 1;

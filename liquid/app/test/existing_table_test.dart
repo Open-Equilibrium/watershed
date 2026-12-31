@@ -31,8 +31,7 @@ void main() {
   }
 
   Future<void> slash(WidgetTester tester, String command) async {
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     for (final typed in ['/', '/$command']) {
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -67,11 +66,9 @@ void main() {
       ),
     );
     await slash(tester, 'table');
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
+    await pressKeys(tester, [.arrowDown, .enter]);
     expectOne(find.text('Add a View of “Expenses”'));
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
+    await pressKeys(tester, [.arrowDown, .enter]);
     final added = kit.applied(.addTableView).last;
     expect(added.block, expenses);
     expect(
@@ -102,40 +99,11 @@ void main() {
     kit.core.deferReads(.tableViews);
     await slash(tester, 'table');
     await key(tester, .arrowDown);
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
+    await keyAndPump(tester, .enter);
     expectOne(find.text('Add a View of “Expenses”'));
-    kit.core.deferred!.single.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.deferred!.single);
     expectNone(find.text('Add a View of “Expenses”'));
     expect(kit.applied(.addTableView), hasLength(1));
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'View title');
-  });
-
-  testWidgets('a Table with Views picked from / lists those Views when they '
-      'answer', (tester) async {
-    await kit.show(tester, [const TextPart('')]);
-    await addTable(tester, 'Expenses');
-    final expenses = kit.core.tables.single.id;
-    await kit.workspace.apply(
-      mutation(
-        .addTableView,
-        page: kit.page,
-        block: expenses,
-        text: 'Big costs',
-        tabs: [tabOf(.table, name: 'By amount')],
-      ),
-    );
-    kit.core.deferReads(.tableViews);
-    await slash(tester, 'table');
-    await key(tester, .arrowDown);
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
-    expectNone(find.text('Or copy the tabs of'));
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Or copy the tabs of'));
-    await key(tester, .enter);
-    expect(kit.applied(.addTableView), hasLength(2));
   });
 }

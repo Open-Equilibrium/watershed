@@ -26,9 +26,8 @@ typedef _Writing = ({
 void main() {
   final kit = CoreKit();
 
-  Finder titleIn(Type block) => find
-      .descendant(of: find.byType(block), matching: find.byType(TextField))
-      .first;
+  Finder titleIn(Type block) =>
+      inside(find.byType(block), find.byType(TextField)).first;
   String textOf(int index) => kit.codeText(kit.blockAt(index));
   String titleOf(int index) => kit.views[index].title;
   Future<void> nothing(WidgetTester tester) async {}
@@ -114,10 +113,7 @@ void main() {
       parts: const [TextPart('x')],
       open: (tester) async {
         await tap(tester, find.byTooltip('Settings'));
-        await tap(
-          tester,
-          inside(find.byKey(const Key('settings')), find.text('General')),
-        );
+        await tap(tester, inside(keyed('settings'), find.text('General')));
       },
       field: find.byKey(const Key('settings workspace name')),
       stored: () => kit.core.name,
@@ -157,8 +153,7 @@ void main() {
   }) async {
     await kit.show(tester, writing.parts);
     await writing.open(tester);
-    await tester.tap(writing.field);
-    await tester.pump();
+    await tapAndPump(tester, writing.field);
     await composeText(tester, text, from);
     expect(writing.stored(), isNot(text), reason: 'still composed');
   }
@@ -268,8 +263,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [CodePart('aa\nbb')]);
-    await tester.tap(code);
-    await tester.pump();
+    await tapAndPump(tester, code);
     codeIn(tester, code).selection = const .collapsed(offset: 4);
     await kit.workspace.apply(
       textEdit(kit.page, kit.blockAt(0), 'aa\nbb', 'aXa\nbb'),
@@ -287,8 +281,7 @@ void main() {
     kit.core.refuseNext = 1;
     await typeInto(tester, chart.field, 'draft');
     await composeText(tester, 'draft+1', 5);
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.gate!);
     expect(shown(tester, chart.field), 'draft+1');
     FocusManager.instance.primaryFocus!.unfocus();
     await tester.pumpAndSettle();
@@ -306,8 +299,7 @@ void main() {
     kit.core.refuseNext = 1;
     await typeInto(tester, chart.field, 'draft');
     await composeText(tester, 'draft+1', 5);
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.gate!);
     await typeInto(tester, chart.field, 'draft');
     expect(chart.stored(), 'draft');
   });

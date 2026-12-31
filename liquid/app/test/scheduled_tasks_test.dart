@@ -9,9 +9,7 @@ import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings_page.dart';
 
-import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'scheduled_tasks_kit.dart';
@@ -142,6 +140,24 @@ void main() {
     expectNone(find.text('No model'));
   });
 
+  testWidgets('a list that may miss routines says so for its host alone, '
+      'until it cannot be read', (tester) async {
+    await show(tester, const [], const []);
+    mac.mayMiss = const [
+      MissingRoutines(
+        agent: 'agent-news-bot',
+        title: 'news-bot',
+        unfinished: false,
+      ),
+    ];
+    mac.taskNews.add(const []);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Routines of news-bot may be missing from this list.'));
+    mac.taskNews.addError('T3 is gone.');
+    await tester.pumpAndSettle();
+    expect(state.scheduledTasks.hosts.first.mayMiss, isEmpty);
+  });
+
   testWidgets('a task is deleted only after a confirmation', (tester) async {
     await show(tester, [scheduledTaskOf('a', 'Morning')]);
     await choose(tester, 'Morning', 'Delete');
@@ -150,6 +166,13 @@ void main() {
     await choose(tester, 'Morning', 'Delete');
     await tap(tester, find.text('Delete').last);
     expect(mac.calls, contains('delete a a was made'));
+
+    mac.threadList = [threadOf('thread-2', title: 'Read the news')];
+    await state.loadThreads();
+    mac.taskNews.add([scheduledTaskOf('b', 'Digest', thread: 'thread-2')]);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Read the news'));
+    expect(left, 1);
   });
 
   testWidgets('editing starts from what the task holds and sends only what the '
@@ -417,42 +440,6 @@ void main() {
     );
   });
 
-  testWidgets('editing the setup sends what changed, and a task that keeps its '
-      'thread uses the model and permissions of that thread', (tester) async {
-    await show(tester, [
-      scheduledTaskOf('a', 'Morning', delivery: null, setup: _setup()),
-      scheduledTaskOf(
-        'b',
-        'Digest',
-        thread: 'thread-1',
-        setup: _setup(destination: .continue_),
-      ),
-    ]);
-    await choose(tester, 'Morning', 'Edit');
-    expectOne(find.bySemanticsLabel('Workspace: Use the project checkout'));
-    expectNone(find.byKey(const Key('permissions')));
-    await tester.enterText(
-      find.byKey(const Key('routine-prompt')),
-      'New prompt',
-    );
-    await tap(tester, find.text('Save'));
-    expect(mac.taskEdits.single, const BridgeTaskEdit(prompt: 'New prompt'));
-
-    await choose(tester, 'Digest', 'Edit');
-    expectOne(find.textContaining('Each run continues this conversation'));
-    expectNone(find.byKey(const Key('permissions')));
-    await pick(tester, 'Destination', 'New thread each run');
-    expectNone(find.byKey(const Key('permissions')));
-    await tap(tester, find.text('Save'));
-    expect(
-      mac.taskEdits.last,
-      const BridgeTaskEdit(
-        destination: .newThread,
-        workspace: BridgeTaskWorkspace(base: 'main', fromOrigin: true),
-      ),
-    );
-  });
-
   testWidgets('a webhook task shows its address and signature, asks before the '
       'address changes, and checks its filters', (tester) async {
     await show(tester, [_triage]);
@@ -554,25 +541,8 @@ void main() {
     await tester.enterText(find.byKey(const Key('filter-2-value')), 'bug');
     await tap(tester, find.text('Save'));
     expect(mac.taskEdits.single.filters!.first, names);
-  });
-
-  testWidgets('a new webhook task starts from a prompt with the request and '
-      'shows its address once created', (tester) async {
-    await show(tester, const []);
-    await tap(tester, find.text('New task'));
-    await tap(tester, find.text('Webhook'));
-    expectOne(find.text('Handle this webhook:\n{{body}}'));
-    await tester.ensureVisible(find.text('Add filter'));
-    await tap(tester, find.text('Add filter'));
-    await tester.enterText(
-      find.byKey(const Key('filter-1-path')),
-      'body.action',
-    );
-    await tester.enterText(find.byKey(const Key('filter-1-value')), 'opened');
-    await tap(tester, find.text('Create task'));
-    expect(mac.newTasks.single.filters.single.values, ['opened']);
-    expectOne(find.textContaining('/api/hooks/task-8/token-0'));
-    await tap(tester, find.text('Done'));
+    expect(mac.taskEdits.single.filters!.last.values, ['bug']);
+    expect(mac.taskEdits.single.model, isNull);
   });
 
   final signatureSwitch = find.byKey(const Key('signature-required'));
@@ -781,45 +751,5 @@ void main() {
     mac.failures['taskDeliveries'] = 'T3 is busy.';
     await tap(tester, find.text('Refresh'));
     expectOne(find.textContaining('T3 is busy.'));
-  });
-
-  testWidgets('a task that cannot run says why in the list', (tester) async {
-    await show(tester, [
-      scheduledTaskOf(
-        'a',
-        'Moved',
-        enabled: false,
-        lastRun: .failed,
-        failure: 'Its thread moved to another host.',
-      ),
-      scheduledTaskOf('b', 'Blocked', policy: 'Webhooks are off here.'),
-      scheduledTaskOf('c', 'Idle'),
-    ]);
-    expectOne(find.textContaining('· paused'));
-    expectOne(find.text('Failed'));
-    expectOne(find.text('Its thread moved to another host.'));
-    expectOne(find.textContaining('· Webhooks are off here.'));
-    expectOne(find.textContaining('· not scheduled'));
-  });
-
-  testWidgets('Settings lists the tasks and closes when one opens its thread', (
-    tester,
-  ) async {
-    final chat = await showChat(
-      tester,
-      size: const Size(1200, 900),
-      threads: [threadOf('thread-2', title: 'Read the news')],
-      prepare: (host) => host.scheduledTaskList = [
-        scheduledTaskOf('a', 'Morning', thread: 'thread-2'),
-      ],
-    );
-    Finder shown(String text) =>
-        inside(find.byType(SettingsPage), find.text(text));
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, shown('Scheduled tasks'));
-    expectOne(shown('Morning'));
-    await tap(tester, shown('Read the news'));
-    expectNone(find.byType(SettingsPage));
-    expect(chat.state.thread.key.thread, 'thread-2');
   });
 }

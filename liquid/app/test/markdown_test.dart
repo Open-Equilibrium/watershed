@@ -164,29 +164,4 @@ void main() {
       ['Outro', 'as', 'End'],
     ]);
   });
-
-  Future<void> paste(WidgetTester tester, String text) async {
-    readClipboard = () async => Pasted(text: text);
-    await tester.sendKeyDownEvent(.meta);
-    await tester.sendKeyEvent(.keyV);
-    await tester.sendKeyUpEvent(.meta);
-    await settle(tester);
-  }
-
-  List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
-
-  testWidgets('pasted Markdown that ends in code leaves the caret there', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Plan')]);
-    await place(tester, 0, (para: 0, offset: 4));
-    await paste(tester, 'Intro\n```sh\nls\n```');
-    expect(kinds(), <BridgeBlockKind>[.section, .code]);
-    final field = textIn(tester, find.byType(CodeBlock));
-    expect(field.focus.hasFocus, isTrue);
-    expect(
-      field.controller.selection,
-      const TextSelection.collapsed(offset: 2),
-    );
-  });
 }

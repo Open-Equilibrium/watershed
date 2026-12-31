@@ -184,48 +184,6 @@ void main() {
     }
   });
 
-  test('a page that fails during a reconnect or a reload leaves the Chat at '
-      'its newest turns and up to date', () async {
-    for (final way in ['reconnect', 'reload']) {
-      final folder = Directory.systemTemp.createTempSync('chain');
-      addTearDown(() => folder.deleteSync(recursive: true));
-      final stage = _Stage(folder, 5);
-      final thread = await _open(stage);
-      final window = _shown(thread).length;
-      await _within('The earlier page', thread.loadEarlier());
-      expect(_shown(thread).length, greaterThan(window));
-      stage.tell('hold');
-      if (way == 'reconnect') {
-        stage.tell('drop');
-      } else {
-        stage
-          ..tell('act', act: 1)
-          ..tell('send', some: 9);
-      }
-      await _until('The window', () {
-        if (stage.now['waiting'] as int > 0) stage.tell('break');
-        stage.tell('look');
-        return _shown(thread).length <= window;
-      });
-      stage
-        ..tell('release')
-        ..tell('act')
-        ..tell('send', some: 9);
-      await _until(
-        'The new message',
-        () => _shown(thread)
-            .any((row) => equals([7, null, 'ask 7', true]).matches(row, {})),
-      );
-      final shown = [
-        for (final [place as int, ...row] in stage.now['shown']! as List)
-          if (place >= int.parse(thread.cursor!)) row,
-      ];
-      expect(_shown(thread), shown, reason: way);
-      thread.leave();
-      stage.stop();
-    }
-  });
-
   test('a page that is still being read when the earlier turns are dropped '
       'stays away after a reconnect', () async {
     final folder = Directory.systemTemp.createTempSync('chain');

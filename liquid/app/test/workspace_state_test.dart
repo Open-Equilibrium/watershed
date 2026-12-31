@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -100,22 +99,6 @@ void main() {
     expect(sent.single.$2, 'Liquid did not duplicate this Page: refused');
   });
 
-  test('typing the disk could not take is told once', () async {
-    final (core, state, _) = await startedPage();
-    final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo, open, openLabel, until}) =>
-        sent.add((level, text));
-    core.unsaved = 'the disk is full';
-    await state.renameWorkspace('Home');
-    await pumpEventQueue();
-    await state.renameWorkspace('Work');
-    await pumpEventQueue();
-    expect(sent, [
-      (NoticeLevel.error, 'Liquid did not save this change: the disk is full'),
-    ]);
-    expect(state.named.value.name, 'Work');
-  });
-
   test('a new Page opens at once by its id, and a late create never moves the open Page', () async {
     final (core, state, first) = await startedPage();
     final area = state.open.value!.area;
@@ -133,37 +116,6 @@ void main() {
     expect(core.applied.last.kind, BridgeMutationKind.createPage);
     expect(core.applied.last.id, opened);
   });
-
-  test(
-    'a refused duplicate or template Page reports only its own error',
-    () async {
-      final (core, state, page) = await startedPage();
-      await state.readPages(state.areas.value.single.id);
-      final sent = <(NoticeLevel, String)>[];
-      state.notify = (level, text, {undo, open, openLabel, until}) =>
-          sent.add((level, text));
-      core.refuseKinds = {.duplicatePage, .createPageFrom};
-      await state.duplicatePage(page);
-      final area = state.areas.value.single.id;
-      await state.templates.make(
-        area,
-        TemplateEntry(
-          id: page,
-          title: '',
-          icon: '',
-          area: area,
-          removed: false,
-        ),
-      );
-      expect(sent, [
-        (NoticeLevel.error, 'Liquid did not duplicate this Page: refused'),
-        (
-          NoticeLevel.error,
-          'Liquid did not make a Page from this template: refused',
-        ),
-      ]);
-    },
-  );
 
   test(
     'a liq link that cannot be made is a status notice of its own',

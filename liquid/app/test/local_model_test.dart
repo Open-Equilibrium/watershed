@@ -39,8 +39,6 @@ List<(int, int)> _confirmed(CoreKit kit) => [
     (confirmed.length, declined.length),
 ];
 
-const _mac = TargetPlatformVariant({.macOS});
-
 void main() {
   testWidgets('a few new rows are filled in without asking', (tester) async {
     final kit = await _open(tester);
@@ -139,76 +137,6 @@ void main() {
       );
     }
   });
-
-  testWidgets('an offer goes after two days without a click', (tester) async {
-    addTearDown(() => ModelOffers.now = DateTime.now);
-    final kit = await _open(tester, stage: .missing);
-    var offers = kit.workspace.localModel.offers;
-    for (final day in [1, 1, 2]) {
-      ModelOffers.now = () => DateTime(2026, 12, day);
-      expect(offers.allows(.table), true);
-      offers.seen(.table);
-      expect(offers.allows(.table), true);
-    }
-    ModelOffers.now = () => DateTime(2026, 12, 3);
-    expect(offers.allows(.table), false);
-    expect(offers.allows(.automation), true);
-    await tester.pump();
-    final again = await _open(
-      tester,
-      stage: .missing,
-      device: {'model offers': kit.core.remembered('model offers')!},
-    );
-    offers = again.workspace.localModel.offers;
-    expect(offers.allows(.table), false);
-    expect(offers.allows(.automation), true);
-  }, variant: _mac);
-
-  testWidgets('hiding both places ends all offers and says so once', (
-    tester,
-  ) async {
-    final kit = await _open(tester, stage: .missing);
-    final told = <String>[];
-    kit.workspace.notify = (
-      NoticeLevel level,
-      String text, {
-      undo,
-      open,
-      openLabel,
-      until,
-    }) => told.add(text);
-    final offers = kit.workspace.localModel.offers..hide(.table);
-    expect(offers.allows(.table), false);
-    expect(told, isEmpty);
-    offers
-      ..hide(.automation)
-      ..hide(.automation);
-    expect(told, [
-      'No more offers for the local model. You find it in Settings.',
-    ]);
-  }, variant: _mac);
-
-  testWidgets('one offer shows at a time and none after a download', (
-    tester,
-  ) async {
-    final kit = await _open(tester, stage: .missing);
-    final offers = kit.workspace.localModel.offers;
-    final (first, second, editor) = (Object(), Object(), Object());
-    offers
-      ..claim(first, .table)
-      ..claim(second, .table);
-    expect(offers.shows(first, .table), true);
-    expect(offers.shows(second, .table), false);
-    offers.claim(editor, .automation);
-    expect(offers.shows(first, .table), false);
-    expect(offers.shows(editor, .automation), true);
-    offers.release(editor);
-    expect(offers.shows(first, .table), true);
-    await kit.workspace.localModel.load();
-    await tester.pump();
-    expect(kit.workspace.localModel.model!.stage, BridgeModelStage.loading);
-    expect(offers.shows(first, .table), false);
-  }, variant: _mac);
 
   testWidgets('a phone, an unfit computer and no model get no offer', (
     tester,

@@ -11,6 +11,8 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
+import 'steps_kit.dart';
+
 final class CssWorkspace() implements LiquidWorkspace {
   final pictures = <String, BridgeAppPicture>{};
   Future<void>? arriving;
@@ -252,9 +254,7 @@ final class CssKit(final WidgetTester tester) {
   }
 
   Future<Color> pixel(int x, int y) async {
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(const Key('page')),
-    );
+    final boundary = tester.renderObject<RenderRepaintBoundary>(keyed('page'));
     return (await tester.runAsync(() async {
       final image = await boundary.toImage();
       final bytes = (await image.toByteData(format: .rawRgba))!;

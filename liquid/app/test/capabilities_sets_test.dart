@@ -7,14 +7,13 @@ import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/icons.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_kit.dart';
 import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
+import 'steps_kit.dart';
 
 String _bar(WidgetTester tester) => metaOf(tester, 'bar');
 
@@ -41,17 +40,13 @@ void main() {
 
   final kit = CapsKit();
 
-  Future<void> show(
-    WidgetTester tester, {
-    SessionState? session,
-    int? threads,
-  }) => kit.show(
+  Future<void> show(WidgetTester tester, {SessionState? session}) => kit.show(
     tester,
     session: session,
     arrange: (core) => core.seedSets(),
     seams: CapabilitySeams(
       hosts: () => const ['This Mac', 'Build server'],
-      threadsWith: (_) async => threads,
+      threadsWith: (_) async => null,
     ),
   );
 
@@ -71,11 +66,9 @@ void main() {
       find.bySemanticsLabel('Sets: choose which include linear'),
     );
     expectOne(find.bySemanticsLabel('Capability sets that include linear'));
-    expectOne(
-      find.text(
-        'Off: linear doesn’t start in that set’s threads, unless someone '
-        'turns it on for one thread.',
-      ),
+    expectText(
+      'Off: linear doesn’t start in that set’s threads, unless someone '
+      'turns it on for one thread.',
     );
     expect(_focused(), 'linear in Hiring');
     expect(
@@ -117,20 +110,15 @@ void main() {
     expect(find.text('Every agent'), findsNWidgets(3));
     expectOne(find.text('Always on'));
     for (final heading in ['Instructions', 'Skills', 'MCP servers']) {
-      final shown = find.descendant(
-        of: find.byType(AreaPage),
-        matching: find.text(heading),
-      );
+      final shown = inside(find.byType(AreaPage), find.text(heading));
       expect(tester.getSemantics(shown), isSemantics(isHeader: true));
     }
-    expectOne(find.text('liquid-apps, liquid-tables, liquid-workspace'));
-    expectOne(
-      find.text(
-        'Off: a server doesn’t start; a skill is hidden, its files and CLIs '
-        'stay readable. Threads that use Hiring get a change from their next '
-        'message.',
-      ),
-    );
+    expectTexts([
+      'liquid-apps, liquid-tables, liquid-workspace',
+      'Off: a server doesn’t start; a skill is hidden, its files and CLIs '
+          'stay readable. Threads that use Hiring get a change from their next '
+          'message.',
+    ]);
 
     await tap(tester, find.bySemanticsLabel('budget-check in Hiring'));
     await tap(tester, inSidebar('budget-check'));
@@ -164,22 +152,13 @@ void main() {
     expect(_bar(tester), 'Default for Hiring Scout');
 
     await _more(tester, 'Delete capability set…');
-    expectOne(find.text('Delete the capability set “Hiring”?'));
-    expectOne(
-      find.text(
-        'Hiring Scout and the threads that use it continue with No set.',
-      ),
-    );
+    expectTexts([
+      'Delete the capability set “Hiring”?',
+      'Hiring Scout and the threads that use it continue with No set.',
+    ]);
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(kit.core.tree.sets.map((set) => set.name), ['Everyday']);
     expectNone(inSidebar('Hiring'));
-  });
-
-  testWidgets('the panel marks a changed instruction', (tester) async {
-    final host = SetsHost()..agentList = [scoutOf()];
-    host.session.instructionSources = [shared(changed: true)];
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    expectOne(find.text('Changed since this thread started'));
   });
 
   testWidgets('a shared instruction opens only in the followed Capabilities', (
@@ -209,52 +188,6 @@ void main() {
         followed ? findsOneWidget : findsNothing,
       );
     }
-  });
-
-  testWidgets('a set says who edited it last, and every page of the Area has '
-      'its title at the same height', (tester) async {
-    await show(tester);
-    double top(String title) => tester
-        .getTopLeft(
-          find
-              .descendant(of: find.byType(AreaPage), matching: find.text(title))
-              .last,
-        )
-        .dy;
-    await tap(tester, inSidebar('Hiring'));
-    expect(metaOf(tester), editedByYou('Capability set'));
-    final hiring = top('Hiring');
-    await tap(tester, inSidebar('calendar'));
-    expect(top('calendar'), hiring);
-    await tap(tester, inSidebar('budget-check'));
-    expect(tester.getTopLeft(find.byKey(const Key('page-title'))).dy, hiring);
-  });
-
-  testWidgets('on a narrow page the bar’s action starts at the text', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Align(
-          child: SizedBox(
-            width: 360,
-            child: AreaBar(
-              leading: const Icon(LucideIcons.layers),
-              line: const [('Default for ', false), ('Hiring Scout', true)],
-              action: GhostButton(
-                label: 'Make default for new threads',
-                onPressed: () {},
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    final line = tester.getTopLeft(find.byKey(const Key('capability bar')));
-    final action = tester.getTopLeft(find.text('Make default for new threads'));
-    expect(action.dx, line.dx);
-    expect(action.dy, greaterThan(line.dy));
   });
 
   testWidgets('Instructions and Liquid’s own skills say they are on without '

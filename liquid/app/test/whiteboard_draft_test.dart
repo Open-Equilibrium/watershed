@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
-import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/board_painter.dart';
@@ -12,11 +11,7 @@ import 'package:liquid/src/whiteboard/ink_geometry.dart';
 
 import 'core_kit.dart';
 
-BridgeElement _line(
-  double y, {
-  Pen pen = .fountain,
-  String color = InkName.data3,
-}) {
+BridgeElement _line(double y) {
   final ink = [
     for (var x = 60.0; x <= 260; x += 10)
       InkPoint(x, y + 6 * math.sin(x / 15), 0.3 + x / 600),
@@ -24,9 +19,9 @@ BridgeElement _line(
   return newElement(
     .stroke,
     frame: pointsBounds(ink),
-    color: color,
+    color: InkName.data3,
     width: 1,
-    pen: pen,
+    pen: .fountain,
     points: packPoints(ink),
   );
 }

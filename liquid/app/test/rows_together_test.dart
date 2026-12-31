@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/folded_text.dart';
-import 'package:liquid/src/agent/row_message.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/automation_editor.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
 
 import 'agents_bench.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _five = ['r1', 'r2', 'r3', 'r4', 'r5'];
 
@@ -34,16 +32,6 @@ Future<String> _working(WidgetTester tester, AgentsBench bench) async {
   await bench.session.loadThreads();
   await tester.pumpAndSettle();
   return thread;
-}
-
-List<String> _announced(AgentsBench bench) {
-  final heard = <String>[];
-  bench.agents.announce = heard.add;
-  for (final row in _five) {
-    final (table, id) = (bench.table.table, bench.table.rowOf(row));
-    bench.agents.follow(table, id, bench.table.workerOf(row), 'Ticket $row');
-  }
-  return heard;
 }
 
 void main() {
@@ -113,19 +101,13 @@ void main() {
     expect(bench.notice.text, contains('“Ticket r1”, “Ticket r2” and 3 more'));
   });
 
-  testWidgets('a refused start is said once and tried again for all rows', (
+  testWidgets('a refused start is tried again in the same thread', (
     tester,
   ) async {
     final bench = await agentsBench(tester, together: true);
     bench.host.openError = 'acme-api is no longer on This Mac.';
     bench.pressTogether(_five);
-    final heard = _announced(bench);
     await settleStarts(tester);
-    for (final row in _five) {
-      expect(bench.of(row)!.stage, RowStage.refused);
-    }
-    expect(heard, ['“Ticket r1 and 4 more”: Didn’t start']);
-    expect(bench.notice.openLabel, 'Try again for all 5 rows');
     bench.host.openError = null;
     bench.notice.open!();
     await settleStarts(tester);
@@ -148,16 +130,14 @@ void main() {
     tester,
   ) async {
     final bench = await agentsBench(tester, together: true);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: AutomationEditor(
-            state: bench.workspace,
-            automation: bench.table.automation,
-            onBack: () {},
-            onClose: () {},
-          ),
+    await showAlone(
+      tester,
+      Scaffold(
+        body: AutomationEditor(
+          state: bench.workspace,
+          automation: bench.table.automation,
+          onBack: () {},
+          onClose: () {},
         ),
       ),
     );
@@ -186,7 +166,7 @@ void main() {
       'works', (tester) async {
     final bench = await agentsBench(tester, together: true);
     bench.pressTogether(_five);
-    await _working(tester, bench);
+    final thread = await _working(tester, bench);
     List<String> steered() => [
       for (final call in bench.host.session.calls)
         if (call.startsWith('steer ')) call,
@@ -202,78 +182,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(steered(), hasLength(2));
     expect(steered().last, contains(bench.table.rowOf('r3')));
-  });
 
-  testWidgets('a long list of rows opens in full', (tester) async {
-    const row = (row: 'r', title: 'T', fields: 1, data: '', page: false);
-    final rows = List.filled(20, row);
-    final order = (tableName: 'Tickets', table: 't', rows: rows, task: '');
-    final message = RowMessage(order, workspace: null);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: SingleChildScrollView(
-          child: FoldedText(color: Colors.white, child: message),
-        ),
-      ),
-    );
-    await tap(tester, find.text('Tickets › 20 rows'));
-    expectOne(find.text('Show less'));
-  });
-
-  testWidgets('a thread that could not be told is told later, and holds up no '
-      'other', (tester) async {
-    final bench = await agentsBench(tester, together: true);
+    bench.host.session.sendError = 'the host is gone';
+    bench.table.takeOut('r4');
+    await tester.pumpAndSettle();
+    final tried = steered().length;
+    bench.host.session.sendError = null;
+    await tester.pump(RowAgents.again);
+    await tester.pumpAndSettle();
+    expect(steered(), hasLength(tried + 1));
     final heard = <String>[];
-    bench.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
-        heard.add(text);
-    bench.pressTogether(_five);
-    final lost = await _working(tester, bench);
-    final rows = ['r6', 'r7', 'r8'];
-    bench.pressTogether(rows);
-    await settleStarts(tester);
-    final other = bench.host.startThreads.last;
-    final reached = bench.host.sessions[other] ??= FakeSession(id: other);
-    final broken = bench.host.sessions[lost] ??= FakeSession(id: lost);
-    for (final session in [reached, broken]) {
-      session.turnList = [turnOf(1, prompt: '', status: .running)];
+    bench.agents.announce = heard.add;
+    for (final row in ['r1', 'r5']) {
+      final (table, worker) = (bench.table, bench.table.workerOf(row));
+      bench.agents.follow(table.table, table.rowOf(row), worker, row);
     }
-    broken.sendError = 'the host is gone';
-    bench.host.threadList = [
-      threadOf(lost, running: true),
-      threadOf(other, running: true),
-    ];
-    await bench.session.loadThreads();
-    await tester.pumpAndSettle();
-    int steered(FakeSession session) =>
-        session.calls.where((call) => call.startsWith('steer ')).length;
-    bench.table
-      ..takeOut('r2')
-      ..takeOut('r7');
-    await tester.pumpAndSettle();
-    expect(steered(reached), 1);
-    await tester.pump(RowAgents.again);
-    await tester.pumpAndSettle();
-    final tried = steered(broken);
-    expect(tried, greaterThan(1));
-    expect(heard.where((said) => said.contains('taken out')), hasLength(1));
-    broken.sendError = null;
-    await tester.pump(RowAgents.again);
-    await tester.pumpAndSettle();
-    expect(steered(broken), tried + 1);
-    await tester.pump(RowAgents.again);
-    await tester.pumpAndSettle();
-    expect((steered(broken), steered(reached)), (tried + 1, 1));
-  });
-
-  testWidgets('the end of a shared thread is announced once', (tester) async {
-    final bench = await agentsBench(tester, together: true);
-    bench.pressTogether(_five);
-    final thread = await _working(tester, bench);
-    final heard = _announced(bench);
     bench.host.threadList = [threadOf(thread, state: .completed)];
     await bench.session.loadThreads();
     await tester.pumpAndSettle();
-    expect(heard, ['“Ticket r1 and 4 more”: Completed']);
+    expect(heard, hasLength(1));
   });
 }

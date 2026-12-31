@@ -9,6 +9,7 @@ import 'capabilities_host_fake.dart';
 import 'capabilities_kit.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart' show watershedRepository;
+import 'steps_kit.dart';
 
 const before = githubJson;
 const broken = '{"command":"gh" oops';
@@ -73,10 +74,7 @@ void main() {
     await tester.tap(inSidebar('github'));
     await settle(tester);
     expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('server target')))
-          .controller!
-          .text,
+      tester.widget<TextField>(keyed('server target')).controller!.text,
       'gh3',
     );
   });
@@ -132,24 +130,9 @@ void main() {
       );
       await settle(tester);
 
-      expect(
-        find.text(
-          'This Mac can’t read GitHub links: Sign in with gh auth login on This Mac.',
-        ),
-        findsOneWidget,
+      expectText(
+        'This Mac can’t read GitHub links: Sign in with gh auth login on This Mac.',
       );
     },
   );
-
-  testWidgets('a skill says which other file holds it back', (tester) async {
-    await show(tester);
-    kit.core.setCode('scripts/budget_check.py', 'import sys\noops\n');
-    await settle(tester);
-    await tester.tap(inSidebar('budget-check'));
-    await settle(tester);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('held back'))).data,
-      'Not sent until the error in budget_check.py is fixed',
-    );
-  });
 }

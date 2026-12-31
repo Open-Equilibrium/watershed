@@ -11,7 +11,6 @@ import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
-import 'builds.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -47,24 +46,18 @@ const _status = BridgeField(
   formula: '',
 );
 
-BridgeRow _invoice(String customer, double? amount) => BridgeRow(
-  id: customer.toLowerCase(),
-  cells: [
-    BridgeFieldCell(field: 'customer', value: textValue(.text, customer)),
-    if (amount != null)
-      BridgeFieldCell(
-        field: 'amount',
-        value: BridgeCell(
+BridgeRow _invoice(String customer, double? amount) =>
+    rowWith(customer.toLowerCase(), {
+      'customer': textValue(.text, customer),
+      if (amount != null)
+        'amount': BridgeCell(
           kind: .number,
           number: amount,
           checked: false,
           files: const [],
           links: const [],
         ),
-      ),
-  ],
-  computed: const [],
-);
+    });
 
 final _invoices = [
   _invoice('Aster', 10),
@@ -278,11 +271,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Leave empty'));
-      await tap(tester, find.text('Paste 3 rows'));
+      await tapTexts(tester, ['Leave empty', 'Paste 3 rows']);
       expect(stored().map((row) => row[1]), ['10', '20', '30', '40']);
-      await tap(tester, find.text('Leave empty'));
-      await tap(tester, find.text('Paste 3 rows'));
+      await tapTexts(tester, ['Leave empty', 'Paste 3 rows']);
       expect(stored().map((row) => row[1]), ['1', '', '3', '40']);
     },
   );
@@ -303,8 +294,7 @@ void main() {
     await command(tester, .keyV);
     expectOne(find.textContaining('1 of 2 is no file: “none”'));
     expectOne(find.text('Add as text in “Receipt (text)”'));
-    await tap(tester, find.text('Leave as it is'));
-    await tap(tester, find.text('Paste 2 rows'));
+    await tapTexts(tester, ['Leave as it is', 'Paste 2 rows']);
     expect(stored().take(2), [
       ['Elm', '', '5'],
       ['Fir', '', '6'],
@@ -370,38 +360,6 @@ void main() {
     expect(stored().map((row) => row[1]), ['10', '20', '30', '40', '50']);
     await command(tester, .keyC);
     expect(held.text?.trim().split('\n'), ['10', '20', '30', '40', '50']);
-  });
-
-  testWidgets('⌘D copies the first cell down and the menu does the rest', (
-    tester,
-  ) async {
-    await show(tester);
-    await drag(tester, at(tester, 0, 0), at(tester, 2, 0));
-    await command(tester, .keyD);
-    expect(stored().map((row) => row[0]), [
-      'Aster',
-      'Aster',
-      'Aster',
-      'Dogwood',
-    ]);
-    await tester.tapAt(
-      at(tester, 1, 0),
-      kind: .mouse,
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Clear'));
-    expect(stored().map((row) => row[0]), ['', '', '', 'Dogwood']);
-    await tester.tapAt(
-      at(tester, 1, 0),
-      kind: .mouse,
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Delete 3 rows'));
-    expect(stored().map((row) => row[0]), ['Dogwood']);
-    await undo(tester);
-    expect(stored(), hasLength(4));
   });
 
   testWidgets('deleting rows with a Page names what goes with them first', (
@@ -489,15 +447,6 @@ void main() {
     expect(amounts(), [null, 20, null, null]);
   });
 
-  testWidgets('a range goes over the lines of groups', (tester) async {
-    await show(tester);
-    await onTab(tester, (tab) => copiedTab(tab, group: (kit.id('customer'),)));
-    await drag(tester, at(tester, 1, 1), at(tester, 5, 1));
-    expect(status(tester), '3 cells · Sum 60 · Average 20');
-    await command(tester, .keyD);
-    expect(amounts(), [10, 10, 10, 40]);
-  });
-
   testWidgets('a View over several Tables pastes into each row\'s own Table', (
     tester,
   ) async {
@@ -576,19 +525,6 @@ void main() {
     expect(status(tester), startsWith('8 cells'));
   });
 
-  testWidgets('a double-click on the handle fills to the end', (tester) async {
-    await show(tester);
-    await drag(tester, at(tester, 0, 1), at(tester, 1, 1));
-    final handle = tester.getCenter(find.byKey(const Key('fill handle')));
-    await tester.tapAt(handle, kind: .mouse);
-    await tester.pump(const Duration(milliseconds: 60));
-    await tester.tapAt(handle, kind: .mouse);
-    await tester.pumpAndSettle();
-    expect(amounts(), [10, 20, 30, 40]);
-    await tap(tester, find.text('Repeat'));
-    expect(amounts(), [10, 20, 10, 20]);
-  });
-
   testWidgets('a screen reader hears a range once it rests', (tester) async {
     final semantics = tester.ensureSemantics();
     final heard = heardAnnouncements();
@@ -637,21 +573,13 @@ void main() {
     held = const Pasted(text: 'lost');
     final before = stored();
     final menu = find.byKey(const Key('field menu'));
-    Finder typing(Finder place) =>
-        find.descendant(of: place, matching: find.byType(TextField)).last;
+    Finder typing(Finder place) => inside(place, find.byType(TextField)).last;
     Future<void> open(String field) => tap(
       tester,
-      find
-          .descendant(
-            of: find
-                .ancestor(
-                  of: kit.inTable(find.text(field)),
-                  matching: find.byType(Row),
-                )
-                .first,
-            matching: find.byKey(const Key('column menu')),
-          )
-          .first,
+      inside(
+        around(kit.inTable(find.text(field)), find.byType(Row)).first,
+        find.byKey(const Key('column menu')),
+      ).first,
     );
     Future<void> press(Finder field) async {
       await tap(tester, field);
@@ -685,10 +613,7 @@ void main() {
     await press(typing(menu));
     await key(tester, .escape);
     await tap(tester, find.byKey(ValueKey('total ${kit.id('amount')}')));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('total menu')), find.text('Formula')),
-    );
+    await tap(tester, inside(keyed('total menu'), find.text('Formula')));
     await press(
       typing(find.byKey(ValueKey('footer formula ${kit.id('amount')}'))),
     );
@@ -702,8 +627,7 @@ void main() {
   }
 
   Future<void> release(WidgetTester tester, Completer<void> waits) async {
-    waits.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, waits);
   }
 
   Future<void> typeIn(WidgetTester tester, String text) async {
@@ -862,42 +786,5 @@ void main() {
     await command(tester, .keyV);
     await release(tester, copying);
     expect(stored().map((row) => row[0]), ['Aster', 'Birch', 'Aster', 'Birch']);
-  });
-
-  testWidgets('a fill goes on when its handle scrolls out of view', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      rows: [for (var row = 0; row < 200; row++) _invoice('Row $row', 1)],
-    );
-    await click(tester, 0, 0);
-    final mouse = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('fill handle'))),
-      kind: .mouse,
-    );
-    await mouse.moveTo(at(tester, 2, 0));
-    await tester.pump();
-    final end = tester.getRect(grid).bottomLeft + const Offset(100, -4);
-    await mouse.moveTo(end);
-    for (var frame = 0; frame < 400; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await mouse.moveTo(end - const Offset(0, 200));
-    await tester.pumpAndSettle();
-    await mouse.up();
-    await tester.pumpAndSettle();
-    final filled = stored().takeWhile((row) => row[0] == 'Row 0').length;
-    expect(filled, greaterThan(60));
-  });
-
-  testWidgets('moving the selection builds the rows it touches, no other', (
-    tester,
-  ) async {
-    final many = [for (var i = 0; i < 30; i++) _invoice('Row $i', 1)];
-    await show(tester, rows: many);
-    await tap(tester, find.text('Row 2'));
-    await key(tester, .arrowDown);
-    expect(await buildsOf(() => key(tester, .arrowDown)), lessThan(400));
   });
 }

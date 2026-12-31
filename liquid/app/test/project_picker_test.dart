@@ -116,5 +116,3 @@ Future<void> chooseNewThread(WidgetTester tester, String label) async {
   );
   await tester.pumpAndSettle();
 }
-
-const studioAddress = 'ws://studio.local:3774';

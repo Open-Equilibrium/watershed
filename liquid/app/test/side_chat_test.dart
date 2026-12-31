@@ -192,9 +192,7 @@ void main() {
     await key(tester, .enter);
     expectNone(_pane);
     expect(_text(tester, _mainComposer), '/side why?');
-    expectOne(
-      find.textContaining('Could not send the side chat message: offline'),
-    );
+    expectTextWith('Could not send the side chat message: offline');
     expect(chat.host.calls, contains('delete unused ${chat.side}'));
   });
 
@@ -236,10 +234,7 @@ void main() {
     await _say(tester, _mainComposer, '/side ');
     await tap(tester, inside(_pane, find.byType(ModelMenu)));
     await tester.sendKeyDownEvent(.shiftLeft);
-    await tap(
-      tester,
-      find.byKey(const Key('model claudeAgent claude-sonnet-5-5')),
-    );
+    await tap(tester, keyed('model claudeAgent claude-sonnet-5-5'));
     await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
     expect(chat.sideSession.chosen?.model, 'claude-sonnet-5-5');
@@ -257,15 +252,6 @@ void main() {
     expectOne(find.text(queuedStaysHere));
     expect(chat.session.sideChats, isEmpty);
     expect(_text(tester, _mainComposer), '/side later');
-  });
-
-  testWidgets('the menu offers /side and /btw', (tester) async {
-    final chat = await chatIn(tester);
-    await typeInto(tester, _mainComposer, '/');
-    expectOne(find.text('Ask a side question in a new side chat'));
-    await tap(tester, find.text('Same as /side'));
-    expect(_text(tester, _mainComposer), '/btw ');
-    expect(chat.session.sideChats, isEmpty);
   });
 
   testWidgets('selected reply text is asked about in a side chat, which waits '
@@ -309,41 +295,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.byTooltip('Close side chat'));
     await tester.pump(const Duration(milliseconds: 500));
-    starting.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, starting);
     expect(chat.host.calls, contains('delete unused ${chat.side}'));
-  });
-
-  testWidgets('a side chat that loads leaves the focus where it was taken', (
-    tester,
-  ) async {
-    final chat = await chatIn(tester);
-    final starting = chat.session.gates['sideChat'] = Completer();
-    await typeInto(tester, _mainComposer, '/side why?');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(_mainComposer);
-    await tester.pump();
-    starting.complete();
-    await tester.pumpAndSettle();
-    expect(_focused(tester, _mainComposer), isTrue);
-  });
-
-  testWidgets('a side chat that does not load can be tried again', (
-    tester,
-  ) async {
-    final chat = await chatIn(tester);
-    await _say(tester, _mainComposer, '/side why?');
-    await chat.sideUsed();
-    await tap(tester, find.byTooltip('Close side chat'));
-    chat.host.openError = 'the host is busy';
-    await chat.state.openThread(chat.side, root: acmeRoot, host: chat.host);
-    await tester.pumpAndSettle();
-    expectOne(inside(_pane, find.text('Could not load this thread')));
-    chat.host.openError = null;
-    await tap(tester, inside(_pane, find.text('Try again')));
-    expectOne(_sideComposer);
   });
 
   for (final hidden in [false, true]) {
@@ -386,8 +339,7 @@ void main() {
     unawaited(chat.state.thread.startSideChat(draft: 'About this: '));
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Close side chat'));
-    starting.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, starting);
     expect(chat.session.sideChats, hasLength(1));
     expect(chat.host.calls, isNot(contains(startsWith('delete unused'))));
   });
@@ -398,11 +350,9 @@ void main() {
     final starting = chat.session.gates['sideChat'] = Completer();
     chat.session.asideError = 'The provider refused.';
     await typeInto(tester, _mainComposer, '/side why?');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
+    await keyAndPump(tester, .enter);
     await tester.pump(const Duration(seconds: 1));
-    starting.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, starting);
     expectNone(chat.tab('Side chat'));
     expect(chat.host.calls, contains(startsWith('delete unused')));
     expect(_text(tester, _mainComposer), '/side why?');

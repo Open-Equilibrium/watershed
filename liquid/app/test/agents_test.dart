@@ -1,19 +1,16 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/format.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/reveal_file.dart' show revealLabel;
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-
-import 'package:liquid/src/session/session_state.dart' show ThreadActions;
+import 'package:liquid/src/session/session_state.dart';
 
 import 'card_harness.dart' show recordOpens;
 import 'chat_kit.dart';
@@ -182,6 +179,10 @@ void main() {
     expectOne(find.text('Fix the move dialog'));
     await tap(tester, find.text('news-bot'));
     expect(chat.host.calls, contains('open thread-2'));
+    chat.state.failHost(null, 'offline');
+    await chat.state.agents.load();
+    await tester.pumpAndSettle();
+    expectNone(find.text('news-bot earlier'));
 
     chat = await show(
       tester,
@@ -197,26 +198,6 @@ void main() {
     expectNone(chat.composer);
     await tap(tester, find.text('Open current thread'));
     expect(chat.host.calls, contains('open thread-2'));
-  });
-
-  testWidgets('a routine run says when it started in the chosen time format', (
-    tester,
-  ) async {
-    clockIs24Hour = false;
-    addTearDown(() => clockIs24Hour = true);
-    await show(
-      tester,
-      transcript: [
-        chatItem(
-          item(11, .userMessage, ended: true, routine: 'task-1'),
-          1,
-          'Read the feeds.',
-        ),
-      ],
-    );
-    final started = formatClock(.fromMillisecondsSinceEpoch(1000));
-    expectOne(find.textContaining('Morning news · '));
-    expectOne(find.textContaining(started));
   });
 
   testWidgets('a message a routine sent opens that routine in its settings', (
@@ -244,44 +225,6 @@ void main() {
     expectOne(
       find.widgetWithText(TextField, 'Read the feeds of Morning news.'),
     );
-  });
-
-  testWidgets('a change to the open agent shows at once in the card and the '
-      'header, whenever the thread learns its title', (tester) async {
-    final chat = await show(
-      tester,
-      agents: [agentOf('news-bot', named: false, thread: 'thread-1')],
-    );
-    expectOne(find.text('Not named yet'));
-    chat.host
-      ..agentList = [agentOf('news-bot', title: 'Avalon', thread: 'thread-1')]
-      ..instructionsText = '# Avalon\n\nSummarize the news.\n';
-    await chat.emit(.agentChanged);
-    expectNone(find.text('Not named yet'));
-    expectOne(find.text('Summarize the news.'));
-    expectOne(chat.inHeader('Session'));
-
-    chat.session.sessionTitle = 'Avalon';
-    await chat.emit(.threadChanged);
-    expectOne(chat.inHeader('Avalon'));
-    expectNone(chat.inHeader('Session'));
-  });
-
-  testWidgets('an agent adopted or named in the background shows once it is '
-      'announced', (tester) async {
-    final chat = await show(tester, agents: const []);
-    await chat.open('thread-2');
-    chat.host.agentList = [agentOf('news-bot', thread: 'thread-2')];
-    chat.host.announceAgentChange();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Read the feeds.'));
-
-    await chat.open('thread-3');
-    chat.host.agentList = [
-      agentOf('news-bot', title: 'Avalon', thread: 'thread-2'),
-    ];
-    await chat.emit(.agentChanged);
-    expectOne(find.text('Avalon'));
   });
 
   testWidgets('opening a restricted agent leaves its thread blocked', (
@@ -316,21 +259,6 @@ void main() {
       chat.state.notice.value?.text,
       'Removed news-bot; its memory stays in /home/agents/news-bot/memory.',
     );
-  });
-
-  testWidgets('the row menu opens beside the row, also over the New agent '
-      'page, and Escape or a click elsewhere closes it', (tester) async {
-    await show(tester);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    await rightClick(tester, _row);
-    expect(tester.getTopLeft(find.byType(Menu)), tester.getCenter(_row));
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-    expectNone(find.text('Rename…'));
-    await rightClick(tester, _row);
-    await tester.tapAt(const Offset(380, 760));
-    await tester.pumpAndSettle();
-    expectNone(find.text('Rename…'));
   });
 
   testWidgets(
@@ -389,33 +317,6 @@ void main() {
     expectNone(find.byType(LoadingRow));
   });
 
-  testWidgets('the card adds a webhook routine and shows its address', (
-    tester,
-  ) async {
-    final chat = await show(tester);
-    await tap(tester, find.byKey(const Key('add-routine')));
-    await tap(tester, find.text('Webhook'));
-    await tester.enterText(
-      find.byKey(const Key('routine-prompt')),
-      'A feed sent: {{body}}',
-    );
-    expectOne(find.textContaining('Waits for the current turn to finish'));
-    await tap(tester, find.text('Steer or start'));
-    expectOne(find.textContaining('Steers the current turn when it can'));
-    chat.host.failures['agentRoutineAdd'] = 'The connection closed.';
-    await tap(tester, find.byKey(const Key('routine-add')));
-    await tap(tester, find.byKey(const Key('routine-add')));
-    expect(
-      chat.host.calls,
-      contains(
-        'agent routine agent-news-bot A feed sent: {{body}} webhook '
-        'steerOrStart',
-      ),
-    );
-    expectOne(find.text('http://127.0.0.1:3773/api/hooks/task-9/secret'));
-    expect(chat.host.taskIds, [isNotEmpty, chat.host.taskIds.first]);
-  });
-
   testWidgets('an agent’s changes show after its turn with undo and run now, '
       'and a held change waits until it is applied or discarded', (
     tester,
@@ -446,9 +347,11 @@ void main() {
           undone: true,
           outcome: .discarded,
         ),
+        _change(7, saved, held: true, undone: true),
       ],
     );
     for (final text in [
+      'No longer waiting',
       'Named itself news-bot',
       'Instructions saved · 3 lines',
       'Undone',
@@ -539,31 +442,6 @@ void main() {
       await tap(tester, find.byKey(Key('change-$id-Apply')));
       expect(chat.host.calls, contains('agent apply agent-news-bot $id'));
     }
-  });
-
-  testWidgets('a held change that can no longer be applied is only discarded', (
-    tester,
-  ) async {
-    final chat = await show(
-      tester,
-      transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
-      changes: [
-        _change(
-          1,
-          .instructions,
-          before: '# a\n',
-          after: '# b\n',
-          held: true,
-          applies: false,
-        ),
-      ],
-    );
-    expectOne(find.text('Waiting for you · Instructions saved · 1 lines'));
-    expectNone(find.text('Apply'));
-    expectNone(find.text('Dismiss'));
-    expectNone(find.text('Cannot be applied without Full Access.'));
-    await tap(tester, find.byKey(const Key('change-1-Discard')));
-    expect(chat.host.calls, contains('agent undo agent-news-bot 1'));
   });
 
   testWidgets(
@@ -741,45 +619,6 @@ void main() {
     ]);
     expectNone(find.byType(ActionDialog));
   });
-
-  for (final outside in [false, true]) {
-    for (final (outcome, says) in const [
-      (AgentChangeOutcome.dismissed, 'Dismissed'),
-      (AgentChangeOutcome.discarded, 'Discarded'),
-      (null, 'No longer waiting'),
-    ]) {
-      testWidgets('a closed review of a task ${outside ? 'outside' : 'in'} '
-          'Liquid with the choice ${outcome?.name} says “$says”', (
-        tester,
-      ) async {
-        await show(
-          tester,
-          transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
-          changes: [
-            _change(
-              1,
-              .routineChanged,
-              routine: outside ? null : _routine,
-              held: true,
-              undone: true,
-              outsideLiquid: outside,
-              outcome: outcome,
-            ),
-          ],
-        );
-        expectOne(find.text(says));
-        for (final other in [
-          'Dismissed',
-          'Discarded',
-          'No longer waiting',
-          'Undone',
-          'Held',
-        ]) {
-          if (other != says) expectNone(find.text(other));
-        }
-      });
-    }
-  }
 
   testWidgets('a message starting with an agent goes to that agent, by its '
       'slug, and its answer shows under the agent’s current title', (

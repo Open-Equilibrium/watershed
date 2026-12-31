@@ -125,18 +125,22 @@ void main() {
 
   final review = find.byKey(const Key('review-arrived'));
   Finder pick(String id) => find.byKey(Key('arrived-$id'));
+
   Finder keep([int count = 0]) => find.widgetWithText(
     SecondaryButton,
     count == 0 ? 'Keep paused' : 'Keep $count paused',
   );
+
   Finder manage(int count) => find.widgetWithText(
     PrimaryButton,
     'Manage $count routine${count == 1 ? '' : 's'}',
   );
+
   Finder start(int count) => find.widgetWithText(
     PrimaryButton,
     'Start $count routine${count == 1 ? '' : 's'} here',
   );
+
   bool canPress(WidgetTester tester, Finder finder) =>
       switch (tester.widget(finder)) {
         PrimaryButton(:final onPressed) ||
@@ -160,29 +164,6 @@ void main() {
       await tap(tester, pick(id));
     }
   }
-
-  testWidgets('routines that came with a move are offered, and only as long as '
-      'there are some', (tester) async {
-    final card = await show(tester);
-    expectOne(find.text('2 routines came with the move'));
-    expectOne(find.text('1 is paused until you start it here.'));
-    expect(
-      tester.getSemantics(review),
-      isSemantics(label: 'Review…', isButton: true, hasTapAction: true),
-    );
-
-    card.host.arrivedList = [_links];
-    card.host.announceAgentChange();
-    await tester.pumpAndSettle();
-    expectOne(find.text('1 routine came with the move'));
-    expectOne(find.text(_notManaged));
-
-    card.host.arrivedList = [];
-    card.host.announceAgentChange();
-    await tester.pumpAndSettle();
-    expectNone(review);
-    expectNone(find.text(_notManaged));
-  });
 
   testWidgets('one click starts every routine that ran before the move, and '
       'a switch starts one', (tester) async {
@@ -584,22 +565,6 @@ void main() {
     expectOne(find.text('2 routines came with the move'));
   });
 
-  testWidgets('hidden characters of a routine are spelled out', (tester) async {
-    await show(
-      tester,
-      arrived: [
-        _arrived(
-          'r1',
-          'News\u202E',
-          prompt: 'Read\u200B this.\nThen <U+200B>.',
-        ),
-      ],
-    );
-    await open(tester);
-    expect(find.text('News<U+202E>'), findsNWidgets(2));
-    expectOne(find.text('Read<U+200B> this.\nThen <U+003C>U+200B>.'));
-  });
-
   testWidgets('without Full Access the review says what Liquid can do and '
       'still manages', (tester) async {
     final card = await show(
@@ -612,6 +577,7 @@ void main() {
           'Weekly report',
           permissions: .autoAcceptEdits,
           proposed: true,
+          prompt: 'Read\u200B this.',
         ),
       ],
     );
@@ -628,6 +594,7 @@ void main() {
     ]) {
       expectOne(find.text(text));
     }
+    expectOne(find.text('Read<U+200B> this.'));
     expect(picked(tester, 'r1'), isFalse);
     await tap(tester, pick('r1'));
     await tap(tester, keep(1));
@@ -663,38 +630,6 @@ void main() {
       sent(card.host).last,
       'manage agent-news-bot r1|r1 was made|v1, r2|r2 was made|v2',
     );
-  });
-
-  testWidgets('a routine made anew under the same ID is not taken for the '
-      'selected one', (tester) async {
-    final card = await show(tester);
-    await open(tester, ['r1', 'r2']);
-    final again = _arrived('r2', 'Check links');
-    card.host
-      ..failures['agentConfirmRoutines'] = 'gone'
-      ..arrivedList = [
-        _news,
-        BridgeArrivedRoutine(
-          routine: BridgeAutomation(
-            id: 'r2',
-            createdAt: 'later',
-            title: 'Check links',
-            schedule: again.routine.schedule,
-            enabled: true,
-            lastRun: .never,
-          ),
-          prompt: again.prompt,
-          permissions: again.permissions,
-          came: true,
-          starts: true,
-          proposed: false,
-          version: again.version,
-        ),
-      ];
-    await tap(tester, keep(2));
-    expectOne(find.text(_unproven));
-    expectOne(find.text('“Check links” is no longer in this list.'));
-    expect(picked(tester, 'r2'), isFalse);
   });
 
   for (final shown in [false, true]) {

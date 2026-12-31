@@ -128,8 +128,7 @@ void main() {
     expect(attached(chat), ['notes.txt']);
     expect(chat.host.discarded, isEmpty);
 
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expect(attached(chat), isEmpty);
     expect(chat.host.discarded, isEmpty);
     expect(chat.actions.single, startsWith('send Plan the release attachme'));
@@ -151,8 +150,7 @@ void main() {
     ]);
 
     chat.session.failures['send'] = 'the host is busy';
-    first.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, first);
     expect(chat.draft.text, 'Plan the release');
     chat.session.failures.clear();
     await chat.submit();
@@ -178,13 +176,11 @@ void main() {
     await stash(chat);
     final sending = chat.session.gates['send'] = Completer<void>();
     await chat.submit();
-    files.reading!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, files.reading!);
     expect(attached(chat), ['notes.txt']);
     expect(chat.host.discarded, isEmpty);
     expect(chat.state.stash.value, isEmpty);
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
   });
 
   testWidgets('a prompt whose files failed to upload stays in the composer', (
@@ -197,10 +193,8 @@ void main() {
     );
     await chat.attachFiles();
     await stash(chat, 'Plan the release');
-    expectOne(
-      find.text(
-        'Retry or remove failed file uploads before stashing this prompt',
-      ),
+    expectText(
+      'Retry or remove failed file uploads before stashing this prompt',
     );
     expect(chat.draft.text, 'Plan the release');
   });
@@ -255,8 +249,7 @@ void main() {
     await stash(chat, 'Plan the release');
     await chat.submit();
     expect(chat.draft.text, isEmpty);
-    keychain.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, keychain);
     expect(chat.draft.text, isEmpty);
     expect(store.files.keys, ['stash-1']);
   });
@@ -342,11 +335,9 @@ void main() {
     expect(drafts.reply, isNull);
     expect(chat.state.thread.diff.comments.value, [comment]);
     expect(chat.state.stash.value.single.reply?.messageId, 'msg-1');
-    expectOne(
-      find.text(
-        'The reply in this prompt belongs to another thread, '
-        'so the prompt also stays in the stash.',
-      ),
+    expectText(
+      'The reply in this prompt belongs to another thread, '
+      'so the prompt also stays in the stash.',
     );
 
     await chat.open('thread-1');
@@ -356,11 +347,9 @@ void main() {
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(chat.state.stash.value, hasLength(1));
-    expectOne(
-      find.text(
-        'Another reply is pending here, '
-        'so the prompt also stays in the stash.',
-      ),
+    expectText(
+      'Another reply is pending here, '
+      'so the prompt also stays in the stash.',
     );
   });
 
@@ -394,8 +383,7 @@ void main() {
       final writing = store.gates['write'] = Completer<void>();
       await stash(chat);
       meanwhile();
-      writing.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, writing);
       expect(chat.draft.text, 'Plan the release', reason: change);
       expect(comments.value, [edited], reason: change);
       expect(chat.state.stash.value, isEmpty, reason: change);

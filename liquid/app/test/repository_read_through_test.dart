@@ -6,6 +6,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
+import 'steps_kit.dart';
 
 const _watershedProject = HostProject(
   root: '/work/watershed',
@@ -37,8 +38,7 @@ void main() {
     addTearDown(workspace.dispose);
     await mountRepositoryList(tester, workspace, core.page(), session: session);
 
-    expectOne(find.text('Build pull request'));
-    expectNone(find.text('Mac pull request'));
+    expectTexts(['Build pull request'], none: ['Mac pull request']);
     expect(macGit.calls, isEmpty);
     expectNone(find.text('Another repository'));
   });

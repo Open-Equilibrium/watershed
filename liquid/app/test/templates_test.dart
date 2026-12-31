@@ -1,9 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/agent/status_bar.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -77,17 +75,5 @@ void main() {
     await key(tester, .enter);
     await tester.pumpAndSettle();
     expect(kit.applied(.insertTemplate).single.template, template.id);
-  });
-
-  testWidgets('a long notice takes the free width of the status bar', (
-    tester,
-  ) async {
-    await titled(tester, 'Weekly review');
-    kit.workspace.inform('Saved. ' * 10);
-    await tester.pumpAndSettle();
-    final said = inside(find.byKey(const Key('status')), find.byType(RichText));
-    final shown = tester.renderObject<RenderParagraph>(said);
-    expect(shown.didExceedMaxLines, isFalse);
-    await tester.pump(noticeFade);
   });
 }

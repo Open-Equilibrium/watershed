@@ -14,34 +14,6 @@ void main() {
 
   Finder cellOf(String row, String field) =>
       kit.inTable(find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id(field)}')));
-  final picker = find.byKey(const Key('select picker'));
-  Finder inPicker(Finder finder) => inside(picker, finder);
-
-  List<BridgeRow> namedRows(int from, int to) => [
-    for (var number = from; number <= to; number++) namedRow(number),
-  ];
-
-  Future<void> showExpenses(
-    WidgetTester tester, {
-    int lastRow = 2,
-    List<BridgeField> fields = expenseFields,
-  }) => kit.show(tester, [
-    TablePart([...expenses, ...namedRows(3, lastRow)], fields: fields),
-  ]);
-
-  testWidgets('keys typed before the options still filter', (tester) async {
-    await showExpenses(tester);
-    await tap(tester, cellOf('r1', 'category'));
-    await tester.sendKeyEvent(.keyH);
-    await key(tester, .keyO);
-    expect(
-      tester
-          .widget<TextField>(inPicker(find.byType(TextField)))
-          .controller!
-          .text,
-      'ho',
-    );
-  });
 
   const host = BridgeField(
     id: 'host',
@@ -58,16 +30,7 @@ void main() {
       TablePart(
         [
           for (final (id, name) in [('ana', 'Ana'), ('bo', 'Bo')])
-            BridgeRow(
-              id: id,
-              cells: [
-                BridgeFieldCell(
-                  field: 'name',
-                  value: cell(.text, text: name),
-                ),
-              ],
-              computed: const [],
-            ),
+            rowWith(id, {'name': cell(.text, text: name)}),
         ],
         fields: [expenseFields.first],
         name: 'People',
@@ -165,8 +128,7 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     final picker = find.byKey(const Key('select picker'));
     await tap(tester, cellOf('r1', 'category'));
-    await key(tester, .enter);
-    await key(tester, .enter);
+    await pressKeys(tester, [.enter, .enter]);
     expect(kit.applied(.setCell), isEmpty);
 
     await key(tester, .enter);
@@ -174,14 +136,10 @@ void main() {
     await key(tester, .enter);
     expectOne(inside(cellOf('r1', 'category'), find.text('Travel')));
 
-    await key(tester, .enter);
-    await key(tester, .tab);
-    await key(tester, .enter);
+    await pressKeys(tester, [.enter, .tab, .enter]);
     expectNone(picker);
     await tester.enterText(
-      kit.inTable(
-        inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
-      ),
+      kit.inTable(inside(keyed('cell editor'), find.byType(TextField))),
       '12',
     );
     await key(tester, .enter);

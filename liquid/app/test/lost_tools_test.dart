@@ -9,6 +9,7 @@ import 'capabilities_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
+import 'steps_kit.dart';
 
 const _title = 'This thread still reaches tools it lost';
 const _background = BridgeThreadActivity(
@@ -56,19 +57,12 @@ void main() {
   ) async {
     final session = _session([runningTurn(), _queued(2), _queued(3)]);
     final state = await showThread(tester, SetsHost(session: session));
-    expectOne(find.text(_title));
-    expectOne(
-      find.text(
-        'Its current work and the messages already queued run with the earlier '
-        'tools.',
-      ),
-    );
-    expectOne(
-      find.descendant(
-        of: _here,
-        matching: find.text('Stop and delete 2 messages…'),
-      ),
-    );
+    expectTexts([
+      _title,
+      'Its current work and the messages already queued run with the earlier '
+          'tools.',
+    ]);
+    expectOne(inside(_here, find.text('Stop and delete 2 messages…')));
 
     for (final leave in [
       () => tap(tester, find.text('Cancel')),
@@ -184,16 +178,12 @@ void main() {
         ..announceAgentChange();
       await tester.pumpAndSettle();
     }
-    expectOne(
-      find.text(
-        '2 threads still reach tools they lost. Their current work and the '
-        'messages already queued run with the earlier tools.',
-      ),
+    expectText(
+      '2 threads still reach tools they lost. Their current work and the '
+      'messages already queued run with the earlier tools.',
     );
     await tap(tester, _everywhere);
-    expectOne(find.text('Night shift'));
-    expectOne(find.text('1 queued message'));
-    expectOne(find.text('Nothing queued'));
+    expectTexts(['Night shift', '1 queued message', 'Nothing queued']);
     await tap(tester, find.text('Stop 2 threads and delete 1 message'));
     expect(_ending(here), ['stop', 'cancel 2']);
     expect(_ending(there), ['stop']);

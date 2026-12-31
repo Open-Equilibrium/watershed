@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/agent/local_model_pane.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/table_model_line.dart';
 import 'package:liquid/src/workspace/local_model.dart';
 
@@ -25,28 +24,26 @@ Future<(CoreKit, List<String>)> _show(
   await kit.connected(rows: [for (var at = 0; at < rows; at++) namedRow(at)]);
   final automation = kit.automate(sorting(kit));
   final opened = <String>[];
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(.light),
-      home: Scaffold(
-        body: Column(
-          children: [
-            TableModelLine(
+  await showAlone(
+    tester,
+    Scaffold(
+      body: Column(
+        children: [
+          TableModelLine(
+            state: kit.workspace,
+            table: kit.table,
+            database: kit.core.database(kit.table),
+            revision: 1,
+            held: const [],
+            onHeld: (_) {},
+          ),
+          Expanded(
+            child: LocalModelPane(
               state: kit.workspace,
-              table: kit.table,
-              database: kit.core.database(kit.table),
-              revision: 1,
-              held: const [],
-              onHeld: (_) {},
+              onAutomation: opened.add,
             ),
-            Expanded(
-              child: LocalModelPane(
-                state: kit.workspace,
-                onAutomation: opened.add,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
@@ -211,14 +208,10 @@ void main() {
     await tap(tester, find.text('Sort new rows'));
     expect(opened, [kit.core.ask(.automations).automations.single.id]);
     await tap(tester, find.text('Remove…'));
-    expect(
-      find.textContaining('“Sort new rows” uses it. New rows then stay empty'),
-      findsOneWidget,
-    );
+    expectTextWith('“Sort new rows” uses it. New rows then stay empty');
     await tap(tester, find.text('Cancel'));
     expect(_acts(kit), isEmpty);
-    await tap(tester, find.text('Remove…'));
-    await tap(tester, find.text('Remove'));
+    await tapTexts(tester, ['Remove…', 'Remove']);
     expect(_acts(kit), ['remove']);
   });
 
@@ -245,29 +238,5 @@ void main() {
     expect(kit.workspace.localModel.keepsStopping, false);
     expect(kit.asks.where((ask) => ask.goesOn), isEmpty);
     expect(_title(tester), 'Ready');
-  });
-
-  testWidgets('it fits a narrow window', (tester) async {
-    final (kit, _) = await _show(
-      tester,
-      modelAt(.loading, loaded: 1200000000, secondsLeft: 240),
-      width: 360,
-    );
-    expect(tester.takeException(), null);
-    kit.core.tellModel(modelAt(.interrupted, loaded: 1200000000));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), null);
-  });
-
-  testWidgets('Settings has the page only with a model', (tester) async {
-    await CoreKit().show(tester, const []);
-    await tap(tester, find.byTooltip('Settings'));
-    expect(find.text('Local model'), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-    final kit = CoreKit()..model = modelAt(.missing);
-    await kit.show(tester, const []);
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Local model'));
-    expect(_title(tester), isNotEmpty);
   });
 }

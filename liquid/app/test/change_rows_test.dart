@@ -30,16 +30,8 @@ BridgeField _field(
   several: several,
 );
 
-BridgeRow _row(String id, String field, String name) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(
-      field: field,
-      value: cell(.text, text: name),
-    ),
-  ],
-  computed: const [],
-);
+BridgeRow _row(String id, String field, String name) =>
+    rowWith(id, {field: cell(.text, text: name)});
 
 Future<CoreKit> _trips(WidgetTester tester) async {
   final kit = CoreKit(statusBar: true);
@@ -126,8 +118,7 @@ void main() {
     expectOne(find.text('change every row in'));
 
     await choose(tester, 'add where 0', 'For');
-    expectOne(find.text('is this row'));
-    expectOne(find.text('change rows in'));
+    expectTexts(['is this row', 'change rows in']);
     await choose(tester, 'add where 0', 'Status');
     await choose(tester, 'test 0 where 1', 'is not');
     await choose(tester, 'value 0 where 1', 'Done');
@@ -174,12 +165,7 @@ void main() {
     await tap(tester, find.text('Test'));
     expectOne(find.text('Step 1, change 1 row in “Tasks”'));
     for (final told in ['Visa', 'For: Rome → Oslo', 'Status: Open → Done']) {
-      expectOne(
-        find.descendant(
-          of: find.byType(TestPlanSteps),
-          matching: find.text(told),
-        ),
-      );
+      expectOne(inside(find.byType(TestPlanSteps), find.text(told)));
     }
     await tap(tester, find.text('Run'));
     expectOne(find.textContaining('changed 1 row'));

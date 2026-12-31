@@ -15,6 +15,7 @@ import 'package:liquid/src/workspace/section/section_model.dart';
 import 'mac_input.dart';
 
 export 'focus_kit.dart' show key;
+export 'steps_kit.dart';
 
 sealed class const Part();
 
@@ -99,6 +100,15 @@ const expenseFields = [
   ),
 ];
 
+BridgeRow rowWith(String id, Map<String, BridgeCell> cells) => BridgeRow(
+  id: id,
+  cells: [
+    for (final MapEntry(:key, :value) in cells.entries)
+      BridgeFieldCell(field: key, value: value),
+  ],
+  computed: const [],
+);
+
 BridgeRow expenseRow(
   String id,
   String name,
@@ -106,32 +116,13 @@ BridgeRow expenseRow(
   String option,
   double amount,
   bool paid,
-) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(
-      field: 'name',
-      value: cell(.text, text: name),
-    ),
-    BridgeFieldCell(
-      field: 'date',
-      value: cell(.date, text: day),
-    ),
-    BridgeFieldCell(
-      field: 'category',
-      value: cell(.select, text: option),
-    ),
-    BridgeFieldCell(
-      field: 'amount',
-      value: cell(.number, number: amount),
-    ),
-    BridgeFieldCell(
-      field: 'paid',
-      value: cell(.checkbox, checked: paid),
-    ),
-  ],
-  computed: const [],
-);
+) => rowWith(id, {
+  'name': cell(.text, text: name),
+  'date': cell(.date, text: day),
+  'category': cell(.select, text: option),
+  'amount': cell(.number, number: amount),
+  'paid': cell(.checkbox, checked: paid),
+});
 
 final expenses = [
   expenseRow('r1', 'Groceries', '2026-11-01', 'food', 84.2, true),
@@ -143,16 +134,8 @@ final expenseRows = [
   expenseRow('r3', 'Rent', '2026-10-27', 'home', 950, true),
 ];
 
-BridgeRow namedRow(int number) => BridgeRow(
-  id: 'r$number',
-  cells: [
-    BridgeFieldCell(
-      field: 'name',
-      value: cell(.text, text: 'Row $number'),
-    ),
-  ],
-  computed: const [],
-);
+BridgeRow namedRow(int number) =>
+    rowWith('r$number', {'name': cell(.text, text: 'Row $number')});
 
 BridgeField changedField(BridgeField field, {required bool several}) =>
     BridgeField(

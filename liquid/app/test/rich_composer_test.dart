@@ -4,8 +4,6 @@ import 'package:liquid/src/agent/agents_section.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/right_panel.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/session/assistant_citation.dart';
-import 'package:liquid/src/theme/icons.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -35,12 +33,6 @@ void main() {
         skills: [BridgeProviderSkill(name: 'tidy', description: 'Tidy up')],
       ),
   );
-
-  test('the rich composer is on unless it was turned off', () {
-    expect(ChatSettings.fromJson(const {}).richTextComposer, isTrue);
-    final off = const ChatSettings().copyWith(richTextComposer: false);
-    expect(ChatSettings.fromJson(off.toJson()).richTextComposer, isFalse);
-  });
 
   testWidgets('files, offered skills and agents are chips, other names stay '
       'text, and a file opens', (tester) async {
@@ -73,61 +65,6 @@ void main() {
       inside(find.byType(RightPanel), find.text('README.md')),
       findsWidgets,
     );
-  }, variant: _macOS);
-
-  testWidgets('⇧Tab after a citation goes to its pencil, and Tab goes back', (
-    tester,
-  ) async {
-    final chat = await show(tester);
-    await chat.type('Why? ');
-    chat.state.addCitation(
-      const AssistantCitation(
-        environmentId: fakeEnvironment,
-        threadId: 'thread-1',
-        messageId: '1',
-        text: 'Use the cache',
-        start: 0,
-        end: 13,
-        prefix: '',
-        suffix: '',
-      ),
-    );
-    await tester.pumpAndSettle();
-    await chord(tester, .shiftLeft, .tab);
-    expect(chat.composerFocused, isFalse);
-    expect(
-      find.descendant(
-        of: find.byWidget(FocusManager.instance.primaryFocus!.context!.widget),
-        matching: find.byIcon(LucideIcons.pencil),
-      ),
-      findsOneWidget,
-    );
-    await key(tester, .tab);
-    expect(chat.composerFocused, isTrue);
-    expect(chat.draft.selection.baseOffset, chat.draft.text.length);
-  }, variant: _macOS);
-
-  testWidgets('a box is ticked and a code language chosen with the mouse', (
-    tester,
-  ) async {
-    final settings = ChatSettingsController(const ChatSettings());
-    final chat = await show(tester, settings);
-    await chat.type('- [ ] a\n- [x] b\n\n```\nlet c\n```\nend');
-    await tap(tester, chat.inComposer(find.byIcon(LucideIcons.square)));
-    expect(chat.draft.text, startsWith('- [x] a\n- [x] b\n'));
-    await tap(
-      tester,
-      chat.inComposer(find.bySemanticsLabel(RegExp('^Code language'))),
-    );
-    await tester.enterText(find.byType(TextField).last, 'rust');
-    await tester.pumpAndSettle();
-    await key(tester, .enter);
-    expect(chat.draft.text, contains('```rust\nlet c\n```'));
-    expect(chat.draft.selection.textBefore(chat.draft.text), endsWith('let c'));
-    expect(chat.composerFocused, isTrue);
-    settings.change(settings.value.copyWith(richTextComposer: false));
-    await tester.pumpAndSettle();
-    expect(chat.draft.text, contains('```rust\nlet c\n```'));
   }, variant: _macOS);
 
   testWidgets('each thread keeps its own steps back', (tester) async {

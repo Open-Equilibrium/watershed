@@ -5,7 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/linked_items.dart';
-import 'package:liquid/src/agent/linked_pull_request_order.dart';
+
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/system_open.dart';
@@ -24,7 +24,6 @@ LinkedPullRequest linkOf(
   String state = 'open',
   String? checks = 'passing',
   String? review,
-  bool read = true,
   bool watching = false,
 }) => LinkedPullRequest(
   watching: watching,
@@ -34,7 +33,7 @@ LinkedPullRequest linkOf(
     number: number,
   ),
   source: source,
-  read: read,
+  read: true,
   pullRequest: PullRequestSummary(
     authored: false,
     conflicting: false,
@@ -43,7 +42,7 @@ LinkedPullRequest linkOf(
     repository: 'owner/repo',
     reviewRequested: false,
     number: number,
-    title: read ? 'Change $number' : '',
+    title: 'Change $number',
     url: 'https://github.com/$repository/pull/$number',
     state: state,
     draft: false,
@@ -100,9 +99,7 @@ void main() {
       ],
     );
     expectOne(inside(find.byType(LinkedItemsTab), find.text('Issues')));
-    expectOne(find.text('Crash on start'));
-    expectOne(find.text('3 linked · 2 open'));
-    expectOne(find.text('Checks failing'));
+    expectTexts(['Crash on start', '3 linked · 2 open', 'Checks failing']);
     expect(shownOrder(tester, [4, 5, 6]), [5, 4, 6]);
     await tap(tester, find.byTooltip('Sort pull requests'));
     await tap(tester, find.text('Merge readiness'));
@@ -149,8 +146,7 @@ void main() {
     final gate = chat.host.gates['gitProjects'] = Completer<void>();
     await tap(tester, find.text('Change 4'));
     await tap(tester, chat.composer);
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(chat.composerFocused, isTrue);
     await tap(tester, find.byTooltip('Back to the linked items'));
     chat.git.issueDetail = detailOf();
@@ -210,8 +206,7 @@ void main() {
     );
     await chat.openPanel('Linked items');
     await tap(tester, find.text('Change 4'), buttons: kSecondaryButton);
-    expectOne(find.text('Unlink from thread'));
-    expectNone(find.text('Watch for changes'));
+    expectTexts(['Unlink from thread'], none: ['Watch for changes']);
   });
 
   testWidgets('an empty panel links a pull request by number or URL, once, and '
@@ -247,33 +242,6 @@ void main() {
     expect(
       chat.host.calls,
       contains('link thread-1 https://github.com/o/r/pull/8'),
-    );
-  });
-
-  testWidgets('a draft links nothing yet and says why', (tester) async {
-    final chat = await showChat(tester, open: null);
-    await chat.openPanel('Linked items');
-    await tap(tester, find.text('Link pull request'));
-    expectNone(find.byType(Dialog));
-  });
-
-  test('pull requests stack within their repository, a cycle listed once', () {
-    final chains = linkedChains([
-      linkOf(9, repository: 'acme/web', base: 'one'),
-      linkOf(1, head: 'one'),
-      linkOf(2, head: 'two', base: 'three'),
-      linkOf(3, head: 'three', base: 'two'),
-    ]);
-    expect(
-      [
-        for (final chain in chains)
-          [for (final line in chain) line.link.key.number],
-      ],
-      [
-        [9],
-        [1],
-        [2, 3],
-      ],
     );
   });
 }

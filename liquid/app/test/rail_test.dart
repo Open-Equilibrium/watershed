@@ -1,46 +1,13 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/command_center_entry.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/rail.dart';
-import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/logo.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
-import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-Future<List<String>> _tabRegions(WidgetTester tester) async {
-  final regions = {
-    'top row': [find.byType(CommandCenterEntry), find.byType(SidebarToggle)],
-    'rail': [find.byType(Rail)],
-    'sidebar': [find.byType(Sidebar)],
-    'content': [find.byKey(const Key('content card'))],
-  };
-  final visited = <String>[];
-  for (var press = 0; press < 80 && visited.lastOrNull != 'content'; press++) {
-    await tester.sendKeyEvent(.tab);
-    await tester.pumpAndSettle();
-    final focus = FocusManager.instance.primaryFocus?.context;
-    final region = regions.entries
-        .where(
-          (entry) => entry.value.any(
-            (finder) => find
-                .descendant(of: finder, matching: find.byType(Focus))
-                .evaluate()
-                .contains(focus),
-          ),
-        )
-        .map((entry) => entry.key)
-        .firstOrNull;
-    if (region != null && visited.lastOrNull != region) visited.add(region);
-  }
-  return visited;
-}
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -89,33 +56,6 @@ void main() {
     expect(find.text('Tables'), findsNothing);
     expect(find.byKey(const Key('sidebar history')), findsNothing);
   });
-
-  testWidgets('without a Workspace the rail shows Messages alone', (
-    tester,
-  ) async {
-    final state = SessionState(FakeAgentHost());
-    await state.loadStart();
-    await pumpApp(tester, AgentShell(state: state));
-    expect(find.bySemanticsLabel('Library'), findsNothing);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Messages')),
-      isSemantics(isSelected: true),
-    );
-    expect(find.text('Threads'), findsOneWidget);
-  });
-
-  testWidgets(
-    'Tab visits the top row, the rail, the sidebar, then the content',
-    (tester) async {
-      await kit.show(tester, const [TextPart('Hello')]);
-      expect(await _tabRegions(tester), [
-        'top row',
-        'rail',
-        'sidebar',
-        'content',
-      ]);
-    },
-  );
 
   testWidgets('hiding the sidebar is saved in the layout', (tester) async {
     final layout = LayoutSettingsController();

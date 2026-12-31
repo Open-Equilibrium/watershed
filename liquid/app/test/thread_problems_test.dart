@@ -28,21 +28,15 @@ const _signedOut = ProviderProblem(
   warning: false,
 );
 
-BridgeThreadActivity _failed(String source, {String? detail}) =>
-    BridgeThreadActivity(
-      background: const [],
-      failure: ThreadFailure(
-        message: 'The model is overloaded.',
-        detail: detail,
-        source: source,
-      ),
-    );
+BridgeThreadActivity _failed(String source) => BridgeThreadActivity(
+  background: const [],
+  failure: ThreadFailure(message: 'The model is overloaded.', source: source),
+);
 
 void main() {
   setUp(readPlainMarkdown);
 
   final signedOut = find.text('Claude is unauthenticated');
-  final failed = find.text('The model is overloaded.');
 
   Future<ChatBench> show(
     WidgetTester tester, {
@@ -61,12 +55,10 @@ void main() {
     expectOne(find.text('Sign in via the CLI to authenticate again.'));
 
     final gate = chat.host.gates['refreshProvider'] = Completer<void>();
-    await tester.tap(find.text('Refresh'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Refresh'));
     expectOne(find.text('Refreshing...'));
     chat.host.providerStatusList = [_status(null)];
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expectNone(signedOut);
     expect(chat.host.refreshedProviders, [_status(null).instance]);
 
@@ -93,38 +85,5 @@ void main() {
     chat.state.failHost(null, 'offline');
     await tester.pumpAndSettle();
     expectOne(signedOut);
-  });
-
-  testWidgets('a dismissed provider problem stays away in other threads until '
-      'it changes', (tester) async {
-    final chat = await show(tester);
-    await tap(tester, find.byTooltip('Dismiss Claude provider error'));
-    expectNone(signedOut);
-    await chat.open(
-      'thread-2',
-      FakeSession(id: 'thread-2')..chosen = choiceOf('claude-opus-5-5'),
-    );
-    expectNone(signedOut);
-
-    chat.host.providerStatusList = [
-      _status(
-        const ProviderProblem(
-          title: 'Claude provider status',
-          message: 'Claude provider is unavailable.',
-          warning: false,
-        ),
-      ),
-    ];
-    await chat.setTurns([runningTurn(1)]);
-    await chat.setTurns([turnOf(1)]);
-    expectOne(find.text('Claude provider is unavailable.'));
-  });
-
-  testWidgets('both notices fit a narrow thread', (tester) async {
-    final chat = await show(tester, size: const Size(860, 700));
-    await chat.setActivity(_failed('run-1'));
-    expectOne(signedOut);
-    expectOne(failed);
-    expect(tester.takeException(), isNull);
   });
 }

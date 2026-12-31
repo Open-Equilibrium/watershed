@@ -22,17 +22,12 @@ final _png = FileAsset(
   ),
 );
 
-BridgeAttachment _file(
-  String id,
-  String name, {
-  AttachmentKind kind = .file,
-  String mimeType = 'text/plain',
-}) => BridgeAttachment(
-  kind: kind,
+BridgeAttachment _file(String id, String name) => BridgeAttachment(
+  kind: .file,
   id: id,
   name: name,
   shown: name.replaceAll('\u202E', '<U+202E>'),
-  mimeType: mimeType,
+  mimeType: 'text/plain',
   sizeBytes: 2048,
 );
 
@@ -71,9 +66,7 @@ void main() {
       ),
     );
     await tap(tester, find.bySemanticsLabel('Preview run.log'));
-    expectOne(
-      find.text('The first 128 KB of 6.00 MB. Download the file for the rest.'),
-    );
+    expectText('The first 128 KB of 6.00 MB. Download the file for the rest.');
     final shown = tester
         .widget<SelectableText>(find.byType(SelectableText))
         .data!;
@@ -82,10 +75,7 @@ void main() {
     expect(shown, isNot(contains('\uFFFD')));
     await tap(
       tester,
-      find.descendant(
-        of: find.byType(PreviewDialog),
-        matching: find.byTooltip('Download run.log'),
-      ),
+      inside(find.byType(PreviewDialog), find.byTooltip('Download run.log')),
     );
     expect(chat.session.calls, contains('save attachment log'));
   });

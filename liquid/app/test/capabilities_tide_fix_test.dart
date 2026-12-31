@@ -137,10 +137,7 @@ void main() {
     expect(checks.isHeldBack(file), isTrue);
     expect(checks.holdReason(file), 'Not sent until kept');
     expect(find.byKey(const Key('code seam')), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('Review Tide’s change 1 of 1'),
-      findsOneWidget,
-    );
+    expectOne(find.bySemanticsLabel('Review Tide’s change 1 of 1'));
     expect(find.byKey(const Key('review revert')), findsOneWidget);
     expect(find.byKey(const Key('review keep all')), findsNothing);
     final keep = find.byKey(const Key('review keep'));

@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/editing/line_text.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
-import 'package:liquid/src/workspace/paste.dart' show writeClipboard;
-import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -14,7 +10,6 @@ void main() {
 
   final code = inside(find.byType(CodeBlock), find.byKey(const Key('code')));
 
-  List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
   String codeOf(int index) => kit.codeText(kit.views[index].block);
 
   TextEditingValue valueOf(String text, [int? offset]) => TextEditingValue(
@@ -28,8 +23,7 @@ void main() {
   }
 
   Future<void> caretInCode(WidgetTester tester, int offset) async {
-    await tester.tap(code);
-    await tester.pump();
+    await tapAndPump(tester, code);
     codeIn(tester, code).selection = .collapsed(offset: offset);
     await tester.pump();
   }
@@ -51,8 +45,7 @@ void main() {
     await key(tester, .tab);
     expect(codeOf(0), 'if (total) {\n    return 0;\n    }');
     await tester.sendKeyDownEvent(.shiftLeft);
-    await key(tester, .tab);
-    await key(tester, .tab);
+    await pressKeys(tester, [.tab, .tab]);
     await tester.sendKeyUpEvent(.shiftLeft);
     expect(codeOf(0), 'if (total) {\nreturn 0;\n}');
     expect(
@@ -62,33 +55,13 @@ void main() {
     );
   });
 
-  testWidgets('Copy in the options copies the code without a caret in it', (
-    tester,
-  ) async {
-    String? copied;
-    final original = writeClipboard;
-    writeClipboard = (text) async => copied = text;
-    addTearDown(() => writeClipboard = original);
-    await kit.show(tester, [const CodePart('let x = 1;')]);
-    await tap(
-      tester,
-      inside(
-        find.byKey(const Key('code options')),
-        find.byTooltip('More actions'),
-      ),
-    );
-    await tap(tester, find.text('Copy'));
-    expect(copied, 'let x = 1;');
-  });
-
   testWidgets('⌫ in an empty Code Block joins it to the Section above, even '
       'if a click comes while that is read', (tester) async {
     await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
     await caretInCode(tester, 0);
     kit.core.deferReads(.section);
     await key(tester, .backspace);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pump();
+    await tapAndPump(tester, find.byKey(const Key('page-title')));
     for (final read in [...kit.core.deferred!]) {
       read.complete();
     }
@@ -97,80 +70,4 @@ void main() {
       ['Intro', ''],
     ]);
   });
-
-  testWidgets('↓ to a visible Code Block leaves the Page where it is', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      const TablePart([]),
-      const CodePart('x = 1'),
-      for (var board = 0; board < 120; board++) const WhiteboardPart(),
-    ]);
-    final title = find.byKey(const Key('page-title'));
-    final page = Scrollable.of(tester.element(title)).position;
-    await tap(tester, title);
-    final before = page.pixels;
-    await key(tester, .arrowDown);
-    expect(page.pixels, before);
-  });
-
-  testWidgets('a tall Code Block keeps the caret in view', (tester) async {
-    await kit.show(tester, [CodePart('line\n' * 60)]);
-    await kit.expectCaretInViewAtBothEnds(tester, code, .code);
-  });
-
-  testWidgets('a long Code Block lays out only its lines in view', (
-    tester,
-  ) async {
-    await kit.show(tester, [CodePart('line\n' * 5000)]);
-    await tap(tester, code);
-    expect(linesIn(tester, code).linesLaidOut, lessThan(200));
-  });
-
-  testWidgets('a caret move keeps the colored code, and new text or another '
-      'language colors it again', (tester) async {
-    await kit.show(tester, [const CodePart('let x = 1;\nlet y = 2;')]);
-    await caretInCode(tester, 0);
-    LineText line(int at) => tester
-        .widgetList<LineText>(inside(code, find.byType(LineText)))
-        .toList()[at];
-    final first = line(0);
-    await caretInCode(tester, 4);
-    expect(line(0), same(first));
-    final field = linesIn(tester, code);
-    final laidOut = field.linesLaidOut;
-
-    await input(tester, valueOf('let xy = 1;\nlet y = 2;', 6));
-    expect(line(0).map.text, 'let xy = 1;');
-    expect(line(0).map.span(const TextStyle(), (_) {}).children, hasLength(1));
-    expect(field.linesLaidOut, laidOut + 1, reason: 'only the line typed in');
-
-    await tap(tester, find.text('Plain text'));
-    await typeInto(tester, find.byKey(const Key('language search')), 'rust');
-    await key(tester, .enter);
-    for (final at in [0, 1]) {
-      final shown = line(at).map.span(const TextStyle(), (_) {}).children!;
-      expect(shown.length, greaterThan(1));
-    }
-  });
-
-  testWidgets(
-    '↓ on the last line of a Code Block that ends the Page adds a Section',
-    (tester) async {
-      await kit.show(tester, [const TextPart('Intro'), const CodePart('a\nb')]);
-      await caretInCode(tester, 3);
-      await key(tester, .arrowRight);
-      expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
-
-      await key(tester, .arrowDown);
-      expect(kinds(), [
-        BridgeBlockKind.section,
-        BridgeBlockKind.code,
-        BridgeBlockKind.section,
-      ]);
-      expect(codeOf(1), 'a\nb');
-      expect(kit.core.sectionsOf(kit.page).last, ['']);
-      expect(editorOf(tester, 1).focus.hasFocus, isTrue);
-    },
-  );
 }

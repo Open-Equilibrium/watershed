@@ -26,15 +26,6 @@ BridgeField _field(
   link: link,
 );
 
-BridgeRow _row(String id, Map<String, BridgeCell> cells) => BridgeRow(
-  id: id,
-  cells: [
-    for (final MapEntry(:key, :value) in cells.entries)
-      BridgeFieldCell(field: key, value: value),
-  ],
-  computed: const [],
-);
-
 class _Desk() extends CoreKit {
   final host = FakeAgentHost()..environment = desk;
   late final session = SessionState(host);
@@ -45,7 +36,7 @@ class _Desk() extends CoreKit {
     await show(tester, [
       TablePart(
         [
-          _row('t1', {
+          rowWith('t1', {
             'title': cell(.text, text: 'CSV export breaks'),
             'status': cell(.select, text: 'open'),
             'points': cell(.number, number: 5),
@@ -111,10 +102,7 @@ class _Desk() extends CoreKit {
 
   Future<void> choose(WidgetTester tester, String field, String what) async {
     await tap(tester, find.byKey(Key('move field ${id(field)}')));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('move field menu')), find.text(what)),
-    );
+    await tap(tester, inside(keyed('move field menu'), find.text(what)));
   }
 
   Future<void> undoNotice(WidgetTester tester) async {

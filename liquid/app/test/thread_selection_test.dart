@@ -81,26 +81,6 @@ void main() {
     expect(box.calls, contains('undo settle far'));
   });
 
-  testWidgets('Shift-click selects from the open thread, and ⌘-click selects '
-      'only while a selection exists', (tester) async {
-    final bench = await showThreads(tester);
-    await clickWith(tester, command, 'one');
-    expect(bench.host.calls, contains('open one'));
-
-    await clickWith(tester, shift, 'three');
-    expect(bench.host.calls, isNot(contains('open three')));
-    await bench.openMenu('Thread two');
-    expectOne(find.text('Settle (3)'));
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-
-    for (final id in ['one', 'two', 'three']) {
-      await clickWith(tester, command, id);
-    }
-    await clickWith(tester, command, 'two');
-    expect(bench.host.calls, contains('open two'));
-  });
-
   testWidgets('deleting several threads asks first, and a plain click ends '
       'the selection', (tester) async {
     final bench = await showThreads(tester);

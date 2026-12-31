@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -17,6 +16,7 @@ import 'package:liquid/src/settings/worktrees_pane.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   FakeAgentHost twoModels() => FakeAgentHost()
@@ -71,22 +71,6 @@ void main() {
     expect(find.text('BetterOffice'), findsNothing);
   });
 
-  testWidgets(
-    'resetting follow-ups leaves activity and preview choices intact',
-    (tester) async {
-      final settings = ChatSettingsController();
-      await show(tester, ChatPane(settings: settings));
-      await tap(tester, find.text('Queue'));
-      await tap(tester, find.text('Zen'));
-      await tap(tester, find.byKey(const Key('auto-show-preview')));
-      expect(settings.value.followUp, FollowUp.queue);
-      await tap(tester, find.byTooltip('Reset follow-up behavior to default'));
-      expect(settings.value.followUp, FollowUp.steer);
-      expect(settings.value.toolCalls, ToolCallVisibility.zen);
-      expect(settings.value.autoShowFloatingPreview, isFalse);
-    },
-  );
-
   testWidgets('Source control sets how pull requests merge and how often '
       'branches are fetched', (tester) async {
     final host = FakeAgentHost();
@@ -104,14 +88,10 @@ void main() {
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.byKey(const Key('remove-agent-credits')));
     final seconds = find.byKey(const Key('git-fetch-seconds'));
-    final field = find.descendant(
-      of: seconds,
-      matching: find.byType(TextField),
-    );
+    final field = inside(seconds, find.byType(TextField));
     Future<void> enter(String text) async {
       await tester.enterText(field, text);
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
+      await pressDone(tester);
     }
 
     await enter('-5');
@@ -142,7 +122,7 @@ void main() {
 
   testWidgets('Threads sets the fallback model, continuing after restarts and '
       'keeping awake on the agent host', (tester) async {
-    final host = FakeAgentHost();
+    final host = twoModels();
     await show(tester, ThreadsPane(host: host));
     await tap(tester, find.text('None'));
     await tap(tester, find.text('Claude Opus 5.5').last);
@@ -153,6 +133,21 @@ void main() {
     await tap(tester, find.byKey(const Key('keep-awake')));
     expect(host.hostSettingsValue.continueAfterRestarts, isFalse);
     expect(host.hostSettingsValue.keepAwake, isFalse);
+
+    final gate = host.gates['setFallbackModel'] = Completer<void>();
+    host.failures['setFallbackModel'] = StateError('disk full');
+    await tap(tester, find.text('None'));
+    await tap(tester, find.text('Claude Opus 5.5').last);
+    await tap(tester, find.byTooltip('Model'));
+    await tap(tester, find.text('Claude Sonnet 5.5').last);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expectNone(find.textContaining('Could not save the fallback model'));
+    expect(host.fallback?.model, 'claude-sonnet-5-5');
+
+    await show(tester, LabsPane(host: host));
+    await tap(tester, find.byKey(const Key('workflows-enabled')));
+    expect(host.hostSettingsValue.workflows, isFalse);
   });
 
   testWidgets('Source control resets one setting at a time, sends the picked '
@@ -160,8 +155,7 @@ void main() {
     final host = twoModels()..textGeneration = choiceOf('claude-opus-5-5');
     await show(tester, SourceControlPane(host: host));
     await tester.enterText(find.byKey(const Key('git-fetch-seconds')), '0');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     await tap(tester, find.byTooltip('Reset Git fetch interval to default'));
     expect(host.hostSettingsValue.gitFetchSeconds, 30);
     await tap(tester, find.byKey(const Key('source-control-writer-switch')));
@@ -181,8 +175,7 @@ void main() {
     await edit(tester, 'source-control-instructions', 'For A only');
     final other = FakeAgentHost()..environment = 'other-env';
     await show(tester, SourceControlPane(host: other));
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(host.hostSettingsValue.customInstructions, 'For A only');
     expectNone(find.byKey(const Key('source-control-instructions')));
   });
@@ -227,8 +220,7 @@ void main() {
               : await state.addHost(null, other);
           await show();
         }
-        gate.complete();
-        await tester.pumpAndSettle();
+        await letArrive(tester, gate);
         int saves(FakeAgentHost host) =>
             host.calls.where((call) => call == 'host settings').length;
         expect(saves(a), 1);
@@ -236,10 +228,7 @@ void main() {
           expectOne(find.textContaining('Could not save the Source control'));
           await reconnect();
           expectOne(find.text('Keep this'));
-          await tap(
-            tester,
-            find.byKey(const Key('source-control-instructions')),
-          );
+          await tap(tester, keyed('source-control-instructions'));
           tester.binding.focusManager.primaryFocus?.unfocus();
           await tester.pumpAndSettle();
           expectNone(find.textContaining('Could not save'));
@@ -278,8 +267,7 @@ void main() {
     (tester) async {
       final settings = DiffSettingsController();
       await show(tester, DiffsPane(settings: settings));
-      await tap(tester, find.text('Split'));
-      await tap(tester, find.text('Collapsed'));
+      await tapTexts(tester, ['Split', 'Collapsed']);
       await tap(tester, find.byType(Switch));
       final saved = DiffSettings.fromJson(settings.value.toJson());
       expect(

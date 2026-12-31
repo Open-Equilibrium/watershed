@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/source.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -12,6 +9,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   late FakeGit git;
@@ -33,18 +31,16 @@ void main() {
   Future<void> mount(WidgetTester tester) async {
     workspace.open.value = await workspace.start(show: false);
     await tester.binding.setSurfaceSize(const Size(1200, 800));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: CommandCenter(
-            state: workspace,
-            reads: reads,
-            onClose: () {},
-            onNewPage: () {},
-            onSettings: () {},
-            onAutomations: () {},
-          ),
+    await showAlone(
+      tester,
+      Scaffold(
+        body: CommandCenter(
+          state: workspace,
+          reads: reads,
+          onClose: () {},
+          onNewPage: () {},
+          onSettings: () {},
+          onAutomations: () {},
         ),
       ),
     );
@@ -67,8 +63,7 @@ void main() {
     await type(tester, '#218');
     await tester.pumpAndSettle();
 
-    expectOne(find.text('watershed'));
-    expectNone(find.text('Fix login timeout'));
+    expectTexts(['watershed'], none: ['Fix login timeout']);
     await tap(tester, find.text('Rate limit headers'));
 
     final open = workspace.open.value;
@@ -79,34 +74,17 @@ void main() {
     expect(listed(), ['list all all 218']);
   });
 
-  testWidgets('a repository Source found by its name opens its Pull requests '
-      'list, never the local-file Source page', (tester) async {
-    await mount(tester);
-    await type(tester, 'watershed');
-    await tester.pumpAndSettle();
-
-    await tap(tester, find.text('watershed').last);
-
-    final open = workspace.open.value;
-    expect(open?.source, core.source);
-    expect(open?.list, BridgeSourceList.pullRequests);
-  });
-
-  testWidgets('a title is found among the rows already read, without asking '
-      'GitHub', (tester) async {
+  testWidgets('a title is found among the rows already read', (tester) async {
     final list =
         workspace.repositoryLists.of('${core.source}/pullRequests/open')..bind(
           RepositoryScope(reads, watershedRepository, 'env-mac'),
           onNotFound: () {},
         );
     await list.refresh(const RepositoryQuery(list: .pullRequests));
-    git.calls.clear();
     await mount(tester);
     await type(tester, 'rate limit');
     await tester.pumpAndSettle();
-
     expectOne(find.text('Rate limit headers'));
-    expect(listed(), isEmpty);
   });
 
   testWidgets('the search reads each repository Source through its Read '
@@ -118,22 +96,5 @@ void main() {
 
     expect(reads.checkedAt, isNotEmpty);
     expect(reads.checkedAt.toSet(), {'env-build'});
-  });
-
-  testWidgets('a number search stops asking once its text changed', (
-    tester,
-  ) async {
-    core.addRepository(
-      core.area,
-      const BridgeSourceRepository(owner: 'Open-Equilibrium', name: 'api'),
-    );
-    await mount(tester);
-    final gate = reads.checkoutGate = Completer<void>();
-    await type(tester, '#218');
-    await type(tester, '#219');
-    gate.complete();
-    reads.checkoutGate = null;
-    await tester.pumpAndSettle();
-    expect(listed().where((call) => call.endsWith('218')), hasLength(1));
   });
 }

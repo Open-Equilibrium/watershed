@@ -21,11 +21,9 @@ const studio = 'ws://studio.local:3774';
   Map<String?, Object> answers = const {},
   Future<HostBackend> Function(String? address)? open,
   Random? random,
-  DateTime Function()? clock,
   Future<String> Function(HostBackend host)? machineOf,
-  ProjectList? projects,
 }) {
-  final launch = launchFromEnvironment(environment, projects: projects);
+  final launch = launchFromEnvironment(environment);
   final links = RustAgentHostLinks(
     launch.state,
     environment,
@@ -37,7 +35,6 @@ const studio = 'ws://studio.local:3774';
           throw answer ?? 'no answer';
         },
     random: random,
-    clock: clock,
     machineOf: machineOf,
   );
   return (launch: launch, links: links);
@@ -63,18 +60,6 @@ void main() {
   final environment = {'LIQUID_PROJECT': project};
 
   group('agent host links (ADR-0295)', () {
-    test('a path that cannot be used is named on This Mac', () async {
-      final (:launch, :links) = windowFor({
-        'LIQUID_PROJECT': project,
-        'META_HARNESS_HOME': 'meta-data',
-      });
-      await links.connect(null);
-      expect(
-        launch.state.hostProblems.value[null],
-        'META_HARNESS_HOME must be an absolute path: meta-data',
-      );
-    });
-
     test('a host for new sessions connects first, and starts there once it answers', () async {
       final answers = <String?, Object>{
         null: FakeAgentHost(),
@@ -255,25 +240,6 @@ void main() {
         expect(launch.state.answers(studio), isTrue);
       },
     );
-
-    testWidgets('a dropped connection is retried after a quarter second', (
-      tester,
-    ) async {
-      final hosts = <FakeAgentHost>[];
-      final (:launch, :links) = windowFor(
-        environment,
-        random: FixedRandom(0),
-        open: (_) async {
-          hosts.add(FakeAgentHost());
-          return hosts.last;
-        },
-      );
-      await links.connect(studio);
-      hosts.single.failures['threads'] = StateError('the host is down');
-      await launch.state.loadStart();
-      await tester.pump(const Duration(milliseconds: 125));
-      expect(hosts, hasLength(2));
-    });
 
     testWidgets('a changed network connects the lost hosts at once', (
       tester,

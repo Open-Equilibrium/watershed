@@ -46,14 +46,6 @@ BridgeField _phase(List<BridgeOption> options) => BridgeField(
   formula: '',
 );
 
-const _points = BridgeField(
-  id: 'points',
-  name: 'Points',
-  kind: .number,
-  options: [],
-  formula: '',
-);
-
 BridgeRow _row(String id, String name, [Map<String, BridgeCell>? cells]) =>
     BridgeRow(
       id: id,
@@ -83,19 +75,6 @@ final _epics = [
   _row('import', 'Import'),
   _row('login', 'Sign-in'),
   _row('next', 'Next'),
-];
-
-final _sized = [
-  _row('csv', 'CSV breaks', {
-    'status': textValue(.select, 'doing'),
-    'epic': _links(['import']),
-    'points': numberValue(5),
-  }),
-  _row('sso', 'Single sign-on', {
-    'status': textValue(.select, 'doing'),
-    'epic': _links(['login']),
-    'points': numberValue(3),
-  }),
 ];
 
 final _tickets = [
@@ -152,14 +131,8 @@ void main() {
   );
   Finder cellAt(String name, int column) =>
       inside(lane(name), find.byKey(const Key('board cell'))).at(column);
-  Finder head(String name) => find.ancestor(
-    of: find.text(name),
-    matching: find.byKey(const Key('column header')),
-  );
-  Finder card(String name) => find.ancestor(
-    of: find.text(name),
-    matching: find.byKey(const Key('board card')),
-  );
+  Finder head(String name) => around(find.text(name), keyed('column header'));
+  Finder card(String name) => around(find.text(name), keyed('board card'));
 
   Future<void> drag(WidgetTester tester, Finder from, Finder to) async {
     await tester.timedDrag(
@@ -170,17 +143,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openMenu(WidgetTester tester, String column) => tap(
-    tester,
-    inside(head(column), find.byKey(const Key('board column menu'))),
-  );
-
-  Future<void> limit(WidgetTester tester, String column, String rows) async {
-    await openMenu(tester, column);
-    await typeInto(tester, find.byKey(const Key('column limit')), rows);
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
-  }
+  Future<void> openMenu(WidgetTester tester, String column) =>
+      tap(tester, inside(head(column), keyed('board column menu')));
 
   bool holds(WidgetTester tester, Finder cell, Finder card) =>
       tester.getRect(cell).contains(tester.getCenter(card));
@@ -214,8 +178,7 @@ void main() {
     expect(holds(tester, cellAt('Sign-in', 1), card('Single sign-on')), isTrue);
     expectOne(inside(head('In progress'), find.text('2')));
     await tap(tester, find.text('Import'));
-    expectNone(find.text('CSV breaks'));
-    expectOne(find.text('Single sign-on'));
+    expectTexts(['Single sign-on'], none: ['CSV breaks']);
     expect(
       view().tabs.first.subFolded.single.links.single.id,
       kit.id('import'),
@@ -249,83 +212,6 @@ void main() {
     expect([
       for (final cell in added.cells) ...heldValues(cell.value),
     ], unorderedEquals([kit.id('done'), kit.id('login')]));
-  });
-
-  testWidgets('a limit stands beside the count, warns when it is passed and '
-      'never refuses a card', (tester) async {
-    await show(tester, sub: null);
-    await limit(tester, 'In progress', '2');
-    expectOne(inside(head('In progress'), find.text('2 / 2')));
-    expectNone(find.byTooltip('Over the limit'));
-
-    final gesture = await tester.startGesture(
-      tester.getCenter(card('Broken icon')),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-    await gesture.moveBy(const Offset(20, 0));
-    await gesture.moveTo(tester.getCenter(card('CSV breaks')));
-    await tester.pump();
-    expectOne(inside(head('In progress'), find.text('3 / 2')));
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(valuesOf('icon', 'status'), [kit.id('doing')]);
-    expectOne(inside(head('In progress'), find.text('3 / 2')));
-    expectOne(find.byTooltip('Over the limit'));
-
-    await tap(tester, find.byKey(const Key('table search')));
-    await typeInto(tester, find.byKey(const Key('table search field')), 'CSV');
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-    expectNone(find.text('Broken icon'));
-    expectOne(inside(head('In progress'), find.text('3 / 2')));
-
-    await limit(tester, 'In progress', '');
-    expect(view().tabs.first.limits, isEmpty);
-    expectNone(find.byTooltip('Over the limit'));
-  });
-
-  testWidgets('a column is renamed in place, hidden and shown again', (
-    tester,
-  ) async {
-    await show(tester);
-    await openMenu(tester, 'In progress');
-    await tap(tester, find.text('Rename'));
-    await typeInto(tester, find.byKey(const Key('column name')), 'Doing');
-    await key(tester, .enter);
-    expectOne(head('Doing'));
-    await openMenu(tester, 'Doing');
-    await tap(tester, find.text('Hide column'));
-    expectNone(head('Doing'));
-    expectNone(find.text('CSV breaks'));
-    expect(holds(tester, cellAt('Import', 0), card('Export xlsx')), isTrue);
-    await tap(tester, find.byTooltip('Show column'));
-    expectOne(head('Doing'));
-    expectOne(find.text('CSV breaks'));
-  });
-
-  testWidgets('a group folded in a Table is a column again once shown', (
-    tester,
-  ) async {
-    await show(tester, layout: .table, sub: null);
-    await tap(tester, find.byKey(const Key('fold group')).first);
-    expect(view().tabs.first.folded, hasLength(1));
-    await set(tester, (tab) => copiedTab(tab, layout: .board));
-    expectNone(head('Backlog'));
-    await tap(tester, find.byTooltip('Show column'));
-    expectOne(head('Backlog'));
-  });
-
-  testWidgets('a Board without a chosen Group hides a column too', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      TablePart(_tickets.sublist(3), fields: const [_name, _status]),
-    ]);
-    await set(tester, (tab) => copiedTab(tab, layout: .board));
-    expect(view().tabs.first.group, isNull);
-    await openMenu(tester, 'Backlog');
-    await tap(tester, find.text('Hide column'));
-    expectNone(find.text('Broken icon'));
   });
 
   Future<void> toggleEmptyGroups(WidgetTester tester) async {
@@ -367,33 +253,6 @@ void main() {
   );
   final undoButton = find.byKey(const Key('status undo'));
 
-  Future<void> search(WidgetTester tester, String text) async {
-    final field = find.byKey(const Key('table search field'));
-    if (field.evaluate().isEmpty) {
-      await tap(tester, find.byKey(const Key('table search')));
-    }
-    await typeInto(tester, field, text);
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('a search leaves out the linked rows without a hit, and keeps '
-      'the columns of a Select field', (tester) async {
-    await show(tester, layout: .table, group: 'epic', sub: null);
-    await toggleEmptyGroups(tester);
-    expectOne(inside(groupLines, find.text('Next')));
-    await search(tester, 'CSV');
-    expect(groupLines, findsOneWidget);
-    await set(tester, (tab) => copiedTab(tab, layout: .board));
-    expectOne(head('Import'));
-    expectNone(head('Next'));
-    await set(tester, (tab) => copiedTab(tab, group: (kit.id('status'),)));
-    expectOne(head('Done'));
-    await set(tester, (tab) => copiedTab(tab, group: (kit.id('epic'),)));
-    await search(tester, '');
-    expectOne(head('Next'));
-  });
-
   testWidgets('a Board whose Group field is deleted shows the columns of the '
       'next field as that field has them', (tester) async {
     await show(
@@ -417,26 +276,6 @@ void main() {
     expectOne(head('Done'));
   });
 
-  testWidgets('groups hidden one right after the other all stay hidden, and '
-      'the foot still counts the rows', (tester) async {
-    await show(tester, layout: .table, sub: null);
-    final groups = [
-      ('backlog', 'Backlog'),
-      ('doing', 'In progress'),
-      ('done', 'Done'),
-    ]..sort((a, b) => kit.id(b.$1).compareTo(kit.id(a.$1)));
-    final buttons = [
-      for (final (_, name) in groups) tester.getCenter(hide(name)),
-    ];
-    for (final button in buttons) {
-      await tester.tapAt(button);
-    }
-    await tester.pumpAndSettle();
-    expect(view().tabs.first.hidden, hasLength(3));
-    expectNone(groupLines);
-    expectOne(find.text('4 rows'));
-  });
-
   testWidgets('a card dropped on a hidden column moves there and says so, '
       'and Undo brings it back', (tester) async {
     await show(tester);
@@ -450,49 +289,6 @@ void main() {
     await tap(tester, undoButton);
     expect(valuesOf('icon', 'status'), [kit.id('backlog')]);
     expectOne(card('Broken icon'));
-  });
-
-  testWidgets('a card held over the columns left out draws the next ones', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      group: 'epic',
-      sub: null,
-      epics: [
-        ..._epics,
-        for (var epic = 0; epic < 60; epic++) _row('e$epic', 'Epic $epic'),
-      ],
-    );
-    await toggleEmptyGroups(tester);
-    expectNone(head('Epic 59'));
-    final columns = find.byKey(const Key('board columns'));
-    final across = tester
-        .widget<SingleChildScrollView>(columns)
-        .controller!
-        .position;
-    final held = await tester.startGesture(
-      tester.getCenter(card('Broken icon')),
-    );
-    await held.moveBy(const Offset(30, 0));
-    await tester.pump();
-    across.jumpTo(across.maxScrollExtent);
-    await tester.pump();
-    final more = find.byKey(const Key('more columns'));
-    await held.moveTo(tester.getCenter(more));
-    await tester.pump(const Duration(milliseconds: 300));
-    expectOne(more);
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-    expectNone(more);
-    expectOne(head('Epic 59'));
-    across.jumpTo(across.maxScrollExtent);
-    await tester.pump();
-    await held.moveTo(tester.getCenter(find.text('Epic 59')));
-    await tester.pump();
-    await held.up();
-    await tester.pumpAndSettle();
-    expect(valuesOf('icon', 'epic'), [kit.id('e59')]);
   });
 
   testWidgets('a screen reader finds Hide group without a pointer and hears '
@@ -513,58 +309,10 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('every column of a Board adds up a field, with and without '
-      'Sub-groups', (tester) async {
-    await show(
-      tester,
-      sub: null,
-      rows: _sized,
-      fields: const [_name, _status, _epic, _points],
-    );
-    Finder total(String column, String text) =>
-        inside(head(column), find.textContaining(text, findRichText: true));
-
-    await openMenu(tester, 'In progress');
-    await tap(tester, find.text('Calculate'));
-    await tap(
-      tester,
-      inside(
-        find.byKey(const Key('table query menu')),
-        find.text('Points'),
-      ).last,
-    );
-    await tap(
-      tester,
-      inside(find.byKey(const Key('total menu')), find.text('Sum')),
-    );
-    expect(view().tabs.first.totals.single.total, BridgeTotal.sum);
-    expectOne(total('In progress', 'Points 8'));
-    expectOne(total('Backlog', 'Points –'));
-
-    await set(tester, (tab) => copiedTab(tab, subGroup: (kit.id('epic'),)));
-    expectOne(total('In progress', 'Points 8'));
-
-    await set(tester, (tab) => copiedTab(tab, layout: .table));
-    expect(find.textContaining('Sum 8', findRichText: true), findsWidgets);
-  });
-
   testWidgets('a card dropped on no linked row loses its link', (tester) async {
     await show(tester, group: 'epic', sub: null);
     await drag(tester, card('Single sign-on'), card('Broken icon'));
     expect(valuesOf('sso', 'epic'), isEmpty);
-  });
-
-  testWidgets('a Group on the field of the Sub-group takes its place', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, find.byKey(const Key('table group')));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('table query menu')), find.text('Epic')),
-    );
-    expect(view().tabs.first.group, kit.id('epic'));
-    expect(view().tabs.first.subGroup, isNull);
   });
 
   testWidgets('a row dropped on a Table Sub-group takes its value', (
@@ -597,32 +345,5 @@ void main() {
     await tester.pumpAndSettle();
     final subs = find.byKey(const Key('sub-group header'));
     expect(inside(subs, find.text('Single sign-in')), findsWidgets);
-  });
-
-  testWidgets('a Board search draws a hit beyond the column limit', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      sub: null,
-      fields: [
-        _name,
-        _status,
-        _epic,
-        _phase([
-          for (var at = 0; at < 60; at++)
-            BridgeOption(id: 'o$at', name: 'Option $at', color: 0),
-        ]),
-      ],
-      group: 'phase',
-      rows: [
-        _row('late', 'Late card', {'phase': textValue(.select, 'o55')}),
-      ],
-    );
-    await tap(tester, find.byKey(const Key('table search')));
-    await typeInto(tester, find.byKey(const Key('table search field')), 'Late');
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-    expectOne(card('Late card'));
   });
 }

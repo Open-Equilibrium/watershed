@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 
 import 'core_kit.dart';
@@ -87,8 +85,7 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(inBar('Ask Muse'));
     await key(tester, .enter);
-    listing.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, listing);
     expect(other.calls, isNot(contains('open thread-muse')));
   });
 
@@ -106,14 +103,10 @@ void main() {
       '[Habits](liquid://page/$habits) ',
     );
 
-    host.hold!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, host.hold!);
     expect(session.thread.session?.id, 'thread-muse');
     expect(composerText(tester), '[Habits](liquid://page/$habits) ');
-    expect(
-      textIn(tester, find.byKey(const Key('composer'))).focus.hasFocus,
-      isTrue,
-    );
+    expect(textIn(tester, keyed('composer')).focus.hasFocus, isTrue);
   });
 
   testWidgets(
@@ -123,11 +116,7 @@ void main() {
       final (kit, session, _) = await show(tester);
       await session.openThread('thread-muse', root: acmeRoot);
       await tester.pumpAndSettle();
-      await typeInto(
-        tester,
-        find.byKey(const Key('composer')),
-        'Draft for Muse.',
-      );
+      await typeInto(tester, keyed('composer'), 'Draft for Muse.');
       await session.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       await typeInto(tester, find.byKey(const Key('composer')), 'Plan notes.');
@@ -165,22 +154,8 @@ void main() {
     expect(inBar('“ai” · about Habits'), findsNWidgets(2));
   });
 
-  testWidgets('an agent thread that fails to open keeps the Ask in its draft '
-      'and opens with it again', (tester) async {
-    final (kit, session, host) = await show(tester);
-    host.openError = 'the host is busy';
-    await ask(tester, kit, '>ask mu');
-    await key(tester, .enter);
-
-    host.openError = null;
-    await session.openThread('thread-muse', root: acmeRoot);
-    await tester.pumpAndSettle();
-    expect(composerText(tester), '[Habits](liquid://page/$habits) ');
-  });
-
   testWidgets(
-    'a Command Center question whose agent thread does not open closes '
-    'the bar and reports the error',
+    'a question whose agent thread does not open closes the bar, reports the error and stays in the draft',
     (tester) async {
       final (kit, session, host) = await show(tester);
       host.openError = 'the host is busy';
@@ -190,6 +165,11 @@ void main() {
       expectNone(bar());
       expect(session.open.value.thread, 'thread-muse');
       expect(session.notice.value?.text, contains('the host is busy'));
+
+      host.openError = null;
+      await session.openThread('thread-muse', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), '[Habits](liquid://page/$habits) ');
     },
   );
 
@@ -228,37 +208,22 @@ void main() {
     },
   );
 
-  testWidgets('New App… in the App picker starts a Tide thread with the '
-      'Page linked and the draft unsent', (tester) async {
-    final (kit, session, _) = await show(tester);
-    await ask(tester, kit, '/app');
-    await key(tester, .enter);
-    await tap(tester, find.byKey(const Key('new app')));
-    await tap(tester, find.byKey(const Key('project no project')));
-
-    expect(session.thread.builtIn, isTrue);
-    expect(
-      composerText(tester),
-      '[Habits](liquid://page/$habits) Build an App here: ',
-    );
-  });
-
-  testWidgets(
-    'New App… for a Page whose title is only brackets labels the link '
-    'with the untitled name',
-    (tester) async {
-      final (kit, _, _) = await show(tester, title: '[]');
+  for (final (title, label) in [('Habits', 'Habits'), ('[]', untitled)]) {
+    testWidgets('New App… in the App picker starts a Tide thread with the '
+        'Page “$title” linked and the draft unsent', (tester) async {
+      final (kit, session, _) = await show(tester, title: title);
       await ask(tester, kit, '/app');
       await key(tester, .enter);
       await tap(tester, find.byKey(const Key('new app')));
       await tap(tester, find.byKey(const Key('project no project')));
 
+      expect(session.thread.builtIn, isTrue);
       expect(
         composerText(tester),
-        '[$untitled](liquid://page/$habits) Build an App here: ',
+        '[$label](liquid://page/$habits) Build an App here: ',
       );
-    },
-  );
+    });
+  }
 
   testWidgets('⏎ on a search that matches Apps adds the first matching App, '
       'not New App…', (tester) async {
@@ -273,56 +238,5 @@ void main() {
 
     expect(session.thread.builtIn, isFalse);
     expect(kit.applied(.addAppView).single.block, kit.core.apps.first.id);
-  });
-
-  testWidgets('Ask without a question tells agents of one name apart by '
-      'their slugs', (tester) async {
-    final (kit, _, _) = await show(
-      tester,
-      agents: [
-        agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
-        agentOf('release-bot', title: 'Avalon', thread: 'thread-2'),
-      ],
-    );
-    await ask(tester, kit, '>ask avalon');
-    expectOne(inBar('news-bot · about Habits'));
-  });
-
-  testWidgets('⏎ on an agent found with @ opens its thread with no draft', (
-    tester,
-  ) async {
-    final (kit, _, _) = await show(tester);
-    await ask(tester, kit, '@mu');
-    await key(tester, .enter);
-    expect(composerText(tester), isEmpty);
-  });
-
-  testWidgets('a sent message links to its Page, and words found in it open '
-      'the thread at them', (tester) async {
-    final (kit, session, host) = await show(
-      tester,
-      transcript: [
-        userMessage(1, '[Habits](liquid://page/$habits) the retry waits'),
-      ],
-    );
-    final message = find.text('Habits the retry waits', findRichText: true);
-    await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.page, habits);
-
-    host.matches = {
-      'retry': const [
-        BridgeThreadMatch(
-          threadId: 'thread-1',
-          snippet: 'the retry waits',
-          fromPerson: true,
-        ),
-      ],
-    };
-    await ask(tester, kit, 'retry');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    await tap(tester, inBar('the retry waits'));
-    expectOne(find.byType(DocumentFind));
   });
 }

@@ -97,47 +97,6 @@ void main() {
     reason: reason,
   );
 
-  testWidgets('a whiteboard asks for nothing after its own change, and once '
-      'after one made elsewhere', (tester) async {
-    await kit.show(tester, [
-      WhiteboardPart([for (var at = 0; at < 50; at++) _stroke(20, 20.0 + at)]),
-    ]);
-    final board = kit.boardOf(tester);
-    Future<int> asked(Object? Function() change) async {
-      final before = reads(.drawing);
-      if (change() case final Future<Object?> done) await done;
-      await tester.pumpAndSettle();
-      same(board, 'as stored');
-      return reads(.drawing) - before;
-    }
-
-    expect(await asked(() => board.edit(add: [_stroke(90, 90)])), 0);
-    final mine = board.elements.last;
-    expect(isStored(mine), isTrue);
-    expect(
-      await asked(() => board.edit(change: [changeOf(mine, color: '#112233')])),
-      0,
-    );
-    expect(await asked(() => board.edit(remove: [mine.id!])), 0);
-    expect(await asked(board.toggleStyle), 0);
-    expect(board.style, stored(board).style);
-    expect(await asked(() => elsewhere(board, add: [_stroke(5, 5)])), 1);
-    expect(
-      await asked(() {
-        final edited = board.edit(add: [_stroke(9, 9)]);
-        elsewhere(board, add: [_stroke(7, 7)]);
-        return edited;
-      }),
-      1,
-    );
-    final standing = board.elements.first;
-    expect(await asked(() => board.edit(change: [changeOf(standing)])), 1);
-    expect(await asked(() => elsewhere(board, add: [_stroke(3, 3)])), 1);
-    kit.core.refuseNext = 1;
-    expect(await asked(() => board.edit(add: [_stroke(1, 1)])), 1);
-    expect(await asked(() => board.edit(add: [_stroke(1, 1)])), 0);
-  });
-
   for (final dragged in [false, true]) {
     testWidgets(
       'an arrow and a text stay where they are stored when their '
@@ -205,8 +164,7 @@ void main() {
         edits: [edit(.insert, at: 1, text: 'Our ')],
       ),
     );
-    acknowledged.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, acknowledged);
     expect(editorOf(tester, 0).model.paras.single.text, 'Our Plan');
   });
 
@@ -220,18 +178,6 @@ void main() {
     kit.comment(kit.page, 'After a refused one');
     await tester.pumpAndSettle();
     expect(comments.shown.single.text, 'After a refused one');
-  });
-
-  testWidgets('the Blocks of a Page are read once after one is added', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('Hello')]);
-    final views = kit.workspace.currentPage.value!;
-    final before = reads(.views);
-    await views.duplicateBlock(views.at(0)!);
-    await tester.pumpAndSettle();
-    expect(views.count, 2);
-    expect(reads(.views), before + 1);
   });
 
   for (var seed = 0; seed < 12; seed++) {

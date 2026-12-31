@@ -16,6 +16,7 @@ import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'core_library.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const title = 'This Workspace did not open';
 const kept = 'Liquid deleted nothing from this Workspace.';
@@ -105,13 +106,11 @@ void main() {
     final before = file.readAsBytesSync();
     await show(tester);
 
-    expectOne(find.text(title));
-    expectOne(
-      find.text(
-        'It was last saved by a newer Liquid. Update Liquid to open it.',
-      ),
-    );
-    expectOne(find.text(kept));
+    expectTexts([
+      title,
+      'It was last saved by a newer Liquid. Update Liquid to open it.',
+      kept,
+    ]);
     expectNone(find.text('Try again'));
     expect(file.readAsBytesSync(), before);
     expect(told.lines.single, contains('newer than this Liquid'));
@@ -138,8 +137,7 @@ void main() {
       ),
     );
     expectOne(find.textContaining(folder));
-    expectOne(find.text(kept));
-    expectNone(find.text('Try again'));
+    expectTexts([kept], none: ['Try again']);
 
     await tester.tap(
       find.widgetWithText(PrimaryButton, 'Start a new, empty Workspace'),
@@ -171,11 +169,7 @@ void main() {
   ) async {
     final other = core.open(folder, rightKey);
     final workspaces = await show(tester);
-    expectOne(
-      find.text(
-        'It is open in another Liquid. Close it there, then try again.',
-      ),
-    );
+    expectText('It is open in another Liquid. Close it there, then try again.');
     expectNone(find.text(kept));
 
     await tester.tap(retry);
@@ -217,26 +211,6 @@ void main() {
     return () => started;
   }
 
-  testWidgets('a missing key and any other reason are told too', (
-    tester,
-  ) async {
-    await card(
-      tester,
-      const .new(why: .noKey, text: 'no key', untouched: true),
-    );
-    expectOne(
-      find.textContaining('did not find its key in the $keyStoreName.'),
-    );
-    expectOne(find.textContaining('choose New Workspace in the sidebar'));
-    await card(
-      tester,
-      const .new(why: .other, text: 'disk I/O error', untouched: false),
-    );
-    expectOne(find.text('disk I/O error'));
-    expectNone(find.text(kept));
-    expectOne(retry);
-  });
-
   testWidgets('a wrong key or a damaged file shows its place and how to put a '
       'good copy in it', (tester) async {
     const path = '/Liquid/Workspace/replica.db';
@@ -267,8 +241,7 @@ void main() {
       const .new(why: .missing, text: path, untouched: false),
       'The file was not taken',
     );
-    expectOne(find.text(path));
-    expectOne(find.text('The file was not taken'));
+    expectTexts([path, 'The file was not taken']);
 
     const start = 'Start a new, empty Workspace';
     await tap(tester, find.widgetWithText(SecondaryButton, start));

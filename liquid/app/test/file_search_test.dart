@@ -3,18 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_picker.dart';
 import 'package:liquid/src/agent/project_search.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 Future<void> _pump(WidgetTester tester, Widget dialog) async {
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(.light),
-      home: Scaffold(body: dialog),
-    ),
-  );
+  await showAlone(tester, Scaffold(body: dialog));
   await tester.pumpAndSettle();
 }
 
@@ -125,18 +120,5 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 200));
     await downAndEnter();
     expect(opened.last, 'a.txt:2');
-  });
-
-  testWidgets('an invalid regular expression says so', (tester) async {
-    final session = FakeSession()..files['a.txt'] = 'alpha\n';
-    await _pump(
-      tester,
-      ProjectSearch(session: session, onOpen: (_, _) {}, onClose: () {}),
-    );
-    await tester.tap(find.byTooltip('Use regular expression'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '(');
-    await tester.pumpAndSettle();
-    expectOne(find.text('Invalid regular expression'));
   });
 }

@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 import 'usage_kit.dart';
 
 UsageWindow windowOf(String label, int remaining) => UsageWindow(
@@ -42,8 +43,7 @@ void main() {
         ),
       settings: usageShown,
     );
-    expect(find.text('weekly'), findsOneWidget);
-    expect(find.text('daily'), findsOneWidget);
+    expectTexts(['weekly', 'daily']);
     await pumpCard(
       tester,
       session: FakeSession()
@@ -54,8 +54,7 @@ void main() {
         ),
       settings: usageShown,
     );
-    expect(find.text('Limits'), findsOneWidget);
-    expect(find.text('Unavailable'), findsOneWidget);
+    expectTexts(['Limits', 'Unavailable']);
   });
 
   testWidgets('Choose what to show opens the thread details menu', (
@@ -86,8 +85,7 @@ void main() {
         ),
       settings: usageShown,
     );
-    expect(find.text('58%'), findsOneWidget);
-    expect(find.text('42%'), findsNothing);
+    expectTexts(['58%'], none: ['42%']);
   });
 
   testWidgets('Set up in a thread asks for that agent alone, and closing the '
@@ -113,8 +111,7 @@ void main() {
     await tap(tester, find.text('Set up'));
     expectOne(find.text('Show agent usage?'));
     expect(find.byType(EntrySwitch), findsOneWidget);
-    await key(tester, .enter);
-    await key(tester, .escape);
+    await pressKeys(tester, [.enter, .escape]);
     expectNone(find.text('Show agent usage?'));
     expect(answers(), isEmpty);
     await tap(tester, find.text('Set up'));
@@ -124,8 +121,7 @@ void main() {
     );
     await tap(tester, find.text('Allow'));
     expect(answers(), ['access claudeAgent true']);
-    expectNone(find.text('Show agent usage?'));
-    expectOne(find.text('5-hour'));
+    expectTexts(['5-hour'], none: ['Show agent usage?']);
   });
 
   testWidgets('an agent sent through a hub shows what the hub\'s accounts '
@@ -164,9 +160,7 @@ void main() {
         ],
       settings: usageShown,
     );
-    expectOne(find.text('Session'));
-    expectOne(find.text('70%'));
-    expectNone(find.text('Unavailable'));
+    expectTexts(['Session', '70%'], none: ['Unavailable']);
   });
 
   testWidgets('a quota source of the agent adds its windows to the card', (
@@ -191,7 +185,6 @@ void main() {
         ],
       settings: usageShown,
     );
-    expectOne(find.text('Daily · Shared key'));
-    expectNone(find.text('Daily · Other key'));
+    expectTexts(['Daily · Shared key'], none: ['Daily · Other key']);
   });
 }

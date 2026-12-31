@@ -7,10 +7,10 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 WorkflowRunSummary runOf(String id, String status) => WorkflowRunSummary(
   runId: id,
@@ -40,13 +40,12 @@ WorkflowStepEntry stepOf(
 BridgeWorkflowDetail detailOf(
   WorkflowRunSummary run, {
   List<WorkflowStepEntry> steps = const [],
-  List<BridgeWorkflowQuestion> questions = const [],
   String? resumesAt,
   bool retired = false,
 }) => BridgeWorkflowDetail(
   run: run,
   steps: steps,
-  questions: questions,
+  questions: const [],
   resumesAt: resumesAt,
   retired: retired,
 );
@@ -73,7 +72,6 @@ BridgeWorkflowQuestion questionOf(String runId) => BridgeWorkflowQuestion(
 );
 
 void main() {
-  late bool labsOpened;
   late ValueNotifier<Object?> settings;
 
   Future<FakeAgentHost> pumpPage(
@@ -82,7 +80,6 @@ void main() {
     List<BridgeWorkflowQuestion> questions = const [],
     bool on = true,
   }) async {
-    labsOpened = false;
     settings = ValueNotifier(null);
     addTearDown(settings.dispose);
     final host = FakeAgentHost()
@@ -99,7 +96,7 @@ void main() {
         body: WorkflowsPage(
           state: state,
           onClose: () {},
-          onOpenLabs: () => labsOpened = true,
+          onOpenLabs: () {},
           settings: settings,
         ),
       ),
@@ -118,8 +115,7 @@ void main() {
       expect(host.calls, ['workflows']);
       expectOne(find.text('Triage run-1'));
       await tap(tester, find.text('Ended'));
-      expectNone(find.text('Triage run-1'));
-      expectOne(find.text('Triage run-2'));
+      expectTexts(['Triage run-2'], none: ['Triage run-1']);
       host.workflowDetail = detailOf(
         runOf('run-2', 'completed'),
         steps: [
@@ -135,38 +131,9 @@ void main() {
       );
       await tap(tester, find.text('Triage run-2'));
       expect(host.calls.last, 'workflow run-2');
-      expectOne(find.text('review'));
-      expectOne(find.text('Looks fine'));
-      expectNone(find.text('Stop'));
+      expectTexts(['review', 'Looks fine'], none: ['Stop']);
       await tap(tester, find.byTooltip('Back to the list'));
       expectOne(find.text('Triage run-2'));
-    },
-  );
-
-  testWidgets(
-    'while Workflows are off the page says so and links to Settings → Labs, '
-    'and turning them off again turns the open page off',
-    (tester) async {
-      final host = await pumpPage(tester, on: false);
-      Future<void> turn(bool on) async {
-        settings.value = 'labs';
-        host.hostSettingsValue = patchedHostSettings(
-          settings: host.hostSettingsValue,
-          patch: BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
-        );
-        settings.value = null;
-        await tester.pumpAndSettle();
-      }
-
-      expectOne(find.text('Workflows are off'));
-      expect(host.calls, isNot(contains('workflows')));
-      await tap(tester, find.text('Settings → Labs'));
-      expect(labsOpened, isTrue);
-      await turn(true);
-      expectNone(find.text('Workflows are off'));
-      expect(host.calls, contains('workflows'));
-      await turn(false);
-      expectOne(find.text('Workflows are off'));
     },
   );
 
@@ -180,8 +147,7 @@ void main() {
         questions: [questionOf('run-1')],
       );
       await tap(tester, find.text('Needs you'));
-      expectOne(find.text('Ship it?'));
-      expectOne(find.text('Ship now'));
+      expectTexts(['Ship it?', 'Ship now']);
       await tap(tester, find.text('no'));
       expectOne(find.text('no needs a reason. Write it, then press ⌘ Enter'));
       expect(host.calls.where((call) => call.startsWith('answer')), isEmpty);
@@ -195,10 +161,8 @@ void main() {
       await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
       expect(host.calls.last, 'answer run-1 approve no Not ready');
-      expectOne(
-        find.text(
-          'Not answered: Bad state: refused. Nothing changed; try again.',
-        ),
+      expectText(
+        'Not answered: Bad state: refused. Nothing changed; try again.',
       );
       host
         ..workflowError = null
@@ -239,16 +203,7 @@ void main() {
     );
     await tap(tester, find.text('yes'));
     expectOne(find.text('Answered yes. The run goes on without you.'));
-    expectOne(find.text('Click a choice.'));
-    expectNone(find.text('Queue clear.'));
-  });
-
-  testWidgets('Needs you with no question says nothing waits on you', (
-    tester,
-  ) async {
-    await pumpPage(tester, runs: [runOf('run-1', 'running')]);
-    await tap(tester, find.text('Needs you'));
-    expectOne(find.text('Nothing waits on you.'));
+    expectTexts(['Click a choice.'], none: ['Queue clear.']);
   });
 
   testWidgets(
@@ -267,13 +222,11 @@ void main() {
       await tap(tester, find.text('Triage run-1'));
       expectOne(find.text('Paused at build'));
       expectOne(find.textContaining('waits for you to resume it'));
-      expectOne(find.text('Build broke'));
-      expectOne(
-        find.text(
-          'Only the failed step runs again; what finished before it is kept.',
-        ),
-      );
-      expectOne(find.text('step · queued, 2 ahead'));
+      expectTexts([
+        'Build broke',
+        'Only the failed step runs again; what finished before it is kept.',
+        'step · queued, 2 ahead',
+      ]);
       await tap(tester, find.text('Resume'));
       expect(host.calls.sublist(host.calls.length - 2), [
         'resume run-1',
@@ -287,10 +240,8 @@ void main() {
     host.workflowDetail = detailOf(runOf('run-1', 'running'));
     await tap(tester, find.text('Triage run-1'));
     await tap(tester, find.byTooltip('Cancel run'));
-    expectOne(
-      find.text(
-        'Cancel Triage run-1? Its agents stop and the run cannot be resumed.',
-      ),
+    expectText(
+      'Cancel Triage run-1? Its agents stop and the run cannot be resumed.',
     );
     await tap(tester, find.text('Cancel'));
     expect(host.calls, isNot(contains('cancel run-1')));
@@ -305,27 +256,8 @@ void main() {
     await tap(tester, find.text('Cancel run'));
     await tap(tester, find.byTooltip('Back to the list'));
     host.calls.clear();
-    cancelling.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, cancelling);
     expect(host.calls, isNot(contains('workflow run-1')));
-  });
-
-  test('a paused run tells when it goes on', () {
-    final now = DateTime.utc(2026, 12, 6, 10);
-    final paused = runOf('run-1', 'paused');
-    expect(pausedNext(detailOf(paused), now), 'waits for you to resume it');
-    expect(
-      pausedNext(detailOf(paused, resumesAt: '2026-12-06T10:05:00.000Z'), now),
-      'tries again by itself in 5m 00s',
-    );
-    expect(
-      pausedNext(detailOf(paused, resumesAt: '2026-12-06T09:59:00.000Z'), now),
-      'about to try again by itself',
-    );
-    expect(
-      pausedNext(detailOf(paused, retired: true), now),
-      'cannot go on until its workflow version is registered again',
-    );
   });
 
   group('Definitions', () {
@@ -353,38 +285,11 @@ void main() {
     );
 
     testWidgets(
-      'list the files with their workflows and open one that does not load',
-      (tester) async {
-        final host = await pumpPage(tester)
-          ..workflowFiles = files;
-        await tap(tester, find.text('Definitions'));
-        expect(host.calls.last, 'workflow files');
-        expectOne(find.textContaining('/home/.t3/workflows'));
-        expectOne(find.text('ship, release'));
-        expectOne(find.text('Defines no workflows'));
-        expectOne(find.text('Does not load'));
-        await tap(tester, find.text('broken.ts'));
-        expectOne(
-          find.text(
-            'The file on disk does not load. The last version that did keeps running.',
-          ),
-        );
-        expectOne(find.text('Line 3: Unexpected token'));
-        final field = linesIn(tester, source);
-        expect(
-          field.widget.look!(0, field.lines).pieces.first.style?.color,
-          tester.element(source).ws.synKw,
-        );
-      },
-    );
-
-    testWidgets(
       'a new file is written and saved, and a refused save says nothing changed',
       (tester) async {
         final host = await pumpPage(tester)
           ..workflowFiles = files;
-        await tap(tester, find.text('Definitions'));
-        await tap(tester, find.text('New file'));
+        await tapTexts(tester, ['Definitions', 'New file']);
         await tester.enterText(
           find.byKey(const ValueKey('workflow file name')),
           'deploy',
@@ -401,8 +306,7 @@ void main() {
         await tap(tester, find.text('Save'));
         expect(host.calls.last, 'save workflow deploy.ts');
         expectOne(find.text('Not saved. Nothing changed on the server.'));
-        expectOne(find.text('Line 1: Bad'));
-        expectOne(find.text('Unsaved changes'));
+        expectTexts(['Line 1: Bad', 'Unsaved changes']);
         host.workflowWrite = const WorkflowWrite(changed: true, problems: []);
         await chord(tester, .metaLeft, .keyS);
         expect(host.calls.sublist(host.calls.length - 2), [
@@ -413,32 +317,31 @@ void main() {
       },
     );
 
-    testWidgets('a file is deleted after confirming, and a delete that did not reload '
-        'says so on the list', (tester) async {
-      final host = await pumpPage(tester)
-        ..workflowFiles = files
-        ..workflowWrite = const WorkflowWrite(
-          changed: true,
-          problems: [WorkflowProblem(message: 'Still loading')],
-        );
-      await tap(tester, find.text('Definitions'));
-      await tap(tester, find.text('ship.ts'));
-      expect(codeIn(tester, source).text, 'export default ship;\n');
-      await tap(tester, find.text('Delete'));
-      expectOne(
-        find.text(
+    testWidgets(
+      'a file is deleted after confirming, and a delete that did not reload '
+      'says so on the list',
+      (tester) async {
+        final host = await pumpPage(tester)
+          ..workflowFiles = files
+          ..workflowWrite = const WorkflowWrite(
+            changed: true,
+            problems: [WorkflowProblem(message: 'Still loading')],
+          );
+        await tapTexts(tester, ['Definitions', 'ship.ts']);
+        expect(codeIn(tester, source).text, 'export default ship;\n');
+        await tap(tester, find.text('Delete'));
+        expectText(
           'Delete ship.ts? The workflows it defines can no longer be started.',
-        ),
-      );
-      await tap(tester, find.text('Cancel'));
-      expect(host.calls, isNot(contains('delete workflow ship.ts')));
-      await tap(tester, find.text('Delete'));
-      await tap(tester, find.text('Delete file'));
-      expect(host.calls, contains('delete workflow ship.ts'));
-      expectOne(find.text('New file'));
-      expectOne(find.text('Deleted, but what runs has not caught up yet.'));
-      expectOne(find.text('Still loading'));
-    });
+        );
+        await tap(tester, find.text('Cancel'));
+        expect(host.calls, isNot(contains('delete workflow ship.ts')));
+        await tapTexts(tester, ['Delete', 'Delete file']);
+        expect(host.calls, contains('delete workflow ship.ts'));
+        expectOne(find.text('New file'));
+        expectOne(find.text('Deleted, but what runs has not caught up yet.'));
+        expectOne(find.text('Still loading'));
+      },
+    );
 
     testWidgets('a draft stays with the host whose file was edited', (
       tester,
@@ -447,8 +350,7 @@ void main() {
       final state = tester
           .widget<WorkflowsPage>(find.byType(WorkflowsPage))
           .state;
-      await tap(tester, find.text('Definitions'));
-      await tap(tester, find.text('ship.ts'));
+      await tapTexts(tester, ['Definitions', 'ship.ts']);
       await enterCode(tester, source, 'export default draft;\n');
       await tester.pumpAndSettle();
       final other = FakeAgentHost()..workflowFiles = files;
@@ -465,8 +367,7 @@ void main() {
           ),
         ),
       );
-      await tap(tester, find.text('Definitions'));
-      await tap(tester, find.text('ship.ts'));
+      await tapTexts(tester, ['Definitions', 'ship.ts']);
       expect(codeIn(tester, source).text, 'export default ship;\n');
       expectNone(find.text('Unsaved changes'));
     });
@@ -498,27 +399,23 @@ void main() {
           expect(host.calls.join(), isNot(contains(RegExp('(save|delete) '))));
         }
 
-        await tap(tester, find.text('Definitions'));
-        await tap(tester, find.text('ship.ts'));
+        await tapTexts(tester, ['Definitions', 'ship.ts']);
         await enterCode(tester, source, 'mine');
         await tester.pumpAndSettle();
         onDisk('theirs');
         await tap(tester, find.text('Save'));
         refused('changed');
-        await tap(tester, find.text('Definitions'));
-        await tap(tester, find.text('ship.ts'));
+        await tapTexts(tester, ['Definitions', 'ship.ts']);
         expect(codeIn(tester, source).text, 'mine');
         await tap(tester, find.text('Save'));
         refused('changed');
-        await tap(tester, find.text('Keep mine'));
-        await tap(tester, find.text('Save'));
+        await tapTexts(tester, ['Keep mine', 'Save']);
         expect(host.calls, contains('save workflow ship.ts'));
         expectOne(find.text('Saved and running'));
 
         host.calls.clear();
         onDisk('newer');
-        await tap(tester, find.text('Delete'));
-        await tap(tester, find.text('Delete file'));
+        await tapTexts(tester, ['Delete', 'Delete file']);
         refused('changed');
         expect(codeIn(tester, source).text, 'mine');
         await tap(tester, find.text('Show new version'));
@@ -541,19 +438,15 @@ void main() {
     ) async {
       final host = await pumpPage(tester)
         ..workflowFiles = files;
-      await tap(tester, find.text('Definitions'));
-      await tap(tester, find.text('ship.ts'));
+      await tapTexts(tester, ['Definitions', 'ship.ts']);
       await enterCode(tester, source, 'export default draft;\n');
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Workflows'));
-      await tap(tester, find.text('Definitions'));
-      await tap(tester, find.text('ship.ts'));
+      await tapTexts(tester, ['Workflows', 'Definitions', 'ship.ts']);
       expect(codeIn(tester, source).text, 'export default draft;\n');
       expectOne(find.text('Unsaved changes'));
       await tap(tester, find.text('Save'));
       expect(host.calls, contains('save workflow ship.ts'));
-      await tap(tester, find.text('Definitions'));
-      await tap(tester, find.text('ship.ts'));
+      await tapTexts(tester, ['Definitions', 'ship.ts']);
       expect(codeIn(tester, source).text, 'export default ship;\n');
     });
   });

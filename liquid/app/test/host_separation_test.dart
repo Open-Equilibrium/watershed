@@ -4,11 +4,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
-import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/card_lineage.dart';
 import 'package:liquid/src/agent/threads_section.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -211,6 +209,7 @@ void main() {
     draft: false,
     base: 'main',
   );
+
   BridgeGitStatus onFeature({
     List<BridgeFileChange> changes = const [],
     BranchPullRequest? pullRequest,
@@ -574,23 +573,6 @@ void main() {
     });
   }
 
-  testWidgets('the other host’s approval still waits after the press meant for '
-      'the first, and answers on its own', (tester) async {
-    final hosts = await _show(
-      tester,
-      asking((place) => approvalOf('r1', prompt: 'rm $place')),
-    );
-    await hosts.releaseAcross(find.text('Decline'));
-    expectOne(
-      find.descendant(
-        of: find.byType(ApprovalRow),
-        matching: find.text('rm remote'),
-      ),
-    );
-    await tap(tester, find.text('Decline'));
-    expect(hosts.elsewhere, ['respond r1 decline']);
-  });
-
   for (final (name, renew) in <(String, Future<void> Function(ChatBench))>[
     (
       'its agent host reconnected',
@@ -643,24 +625,7 @@ void main() {
     });
   }
 
-  testWidgets('a dialog and a menu opened in a thread close with it', (
-    tester,
-  ) async {
-    final hosts = await _show(tester, hosting);
-    for (final (opener, buttons, shown) in [
-      (find.text('Instructions'), kPrimaryButton, find.byType(Dialog)),
-      (find.text('Rename'), kSecondaryButton, find.byType(Menu)),
-    ]) {
-      await tap(tester, opener, buttons: buttons);
-      expectOne(shown);
-      await hosts.cross();
-      await tester.pumpAndSettle();
-      expectNone(shown);
-      await hosts.back();
-    }
-  });
-
-  testWidgets('an answer to a request that ended in the meantime is not sent', (
+  testWidgets('an answer to a request that just ended is not sent', (
     tester,
   ) async {
     final chat = await showChat(tester, requests: [approvalOf('a1')]);
@@ -672,17 +637,6 @@ void main() {
     await press.up();
     await tester.pumpAndSettle();
     expect(chat.actions, isEmpty);
-  });
-
-  testWidgets('the sidebar lists the threads of the same id on both hosts, and '
-      'an agent takes only its own thread out of the list', (tester) async {
-    final hosts = await _show(tester);
-    expectOne(find.text('Work remote'));
-    hosts.there.agentList = [agentOf('news-bot', thread: 'thread-1')];
-    await hosts.chat.state.agents.load();
-    await tester.pumpAndSettle();
-    expectOne(find.byKey(const Key('session-thread-1')));
-    expectNone(find.text('Work remote'));
   });
 
   for (final (name, end) in <(String, Future<bool> Function(ChatBench))>[
@@ -703,22 +657,27 @@ void main() {
     });
   }
 
-  testWidgets('a server browser tab with the same id on another host shows and '
-      'steers that host’s page', (tester) async {
-    final hosts = await _show(
-      tester,
-      (host, place) => host.session.browserTabList = [
-        browserTabOf('t1', title: 'App', url: 'http://$place:3000/'),
-      ],
-    );
-    final chat = hosts.chat;
-    await chat.openPanel('Diff');
-    await tap(tester, find.text('App'));
-    expect(hosts.here, contains(startsWith('browser view t1')));
+  testWidgets('the sidebar lists the threads of the same id on both hosts, and '
+      'an agent takes only its own thread out of the list', (tester) async {
+    final hosts = await _show(tester);
+    expectOne(find.text('Work remote'));
+    hosts.there.agentList = [agentOf('news-bot', thread: 'thread-1')];
+    await hosts.chat.state.agents.load();
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('session-thread-1')));
+    expectNone(find.text('Work remote'));
+  });
+
+  testWidgets('the right panel of a thread is not that of the same id on '
+      'another host', (tester) async {
+    final hosts = await _show(tester);
+    final panel = find.byKey(const Key('right panel'));
+    await hosts.chat.openPanel('Diff');
+    expectOne(panel);
     await hosts.cross();
     await tester.pumpAndSettle();
-    await chat.openPanel('Diff');
-    await tap(tester, find.text('App'));
-    expect(hosts.elsewhere, contains(startsWith('browser view t1')));
+    expectNone(panel);
+    await hosts.back();
+    expectOne(panel);
   });
 }

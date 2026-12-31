@@ -27,14 +27,10 @@ const _amount = BridgeField(
   formula: '',
 );
 
-BridgeRow _invoice(String customer) => BridgeRow(
-  id: customer.toLowerCase(),
-  cells: [
-    BridgeFieldCell(field: 'customer', value: textValue(.text, customer)),
-    BridgeFieldCell(field: 'amount', value: numberValue(10)),
-  ],
-  computed: const [],
-);
+BridgeRow _invoice(String customer) => rowWith(customer.toLowerCase(), {
+  'customer': textValue(.text, customer),
+  'amount': numberValue(10),
+});
 
 final _invoices = [_invoice('Aster'), _invoice('Birch'), _invoice('Cedar')];
 
@@ -44,10 +40,7 @@ void main() {
   final plus = find.byKey(const Key('add field'));
   final naming = find.byKey(const Key('new field name'));
   final menu = find.byKey(const Key('field menu'));
-  final editor = inside(
-    find.byKey(const Key('cell editor')),
-    find.byType(TextField),
-  );
+  final editor = inside(keyed('cell editor'), find.byType(TextField));
 
   Future<void> show(WidgetTester tester, {List<BridgeField> more = const []}) =>
       kit.show(tester, [
@@ -109,8 +102,7 @@ void main() {
     await type(tester, '5%');
     expect(last(), [0.05, null, null]);
     expect(fields().last.format?.style, BridgeNumberStyle.percent);
-    expectOne(find.text('“Discount” is a Number, from “5%”.'));
-    expectOne(find.text('5%'));
+    expectTexts(['“Discount” is a Number, from “5%”.', '5%']);
 
     await key(tester, .arrowDown);
     await type(tester, '7%');
@@ -124,45 +116,14 @@ void main() {
     expectNone(find.byKey(const Key('found kind')));
   });
 
-  testWidgets('the first column stays in place when a found kind makes the '
-      'last one narrower', (tester) async {
-    await show(
-      tester,
-      more: [
-        for (final name in ['Street', 'City', 'Country', 'Note'])
-          BridgeField(
-            id: name.toLowerCase(),
-            name: name,
-            kind: .text,
-            options: const [],
-            formula: '',
-          ),
-      ],
-    );
-    final left = tester.getTopLeft(find.text('Aster')).dx;
-    await tester.drag(
-      find.byKey(const Key('table columns')),
-      const Offset(-2000, 0),
-    );
-    await tester.pumpAndSettle();
-    await add(tester, 'Discount');
-    expect(tester.getTopLeft(find.text('Aster')).dx, left);
-    expectNone(find.text('Street'));
-    await type(tester, '5');
-    expect(fields().last.kind, FieldKind.number);
-    expect(tester.getTopLeft(find.text('Aster')).dx, left);
-  });
-
   testWidgets('a field added after the next key or click asks for no name', (
     tester,
   ) async {
     await show(tester);
     final added = kit.core.holds['add_found_field'] = Completer();
-    await tester.tap(plus);
-    await tester.pump();
+    await tapAndPump(tester, plus);
     kit.workspace.dropPendingPlacements();
-    added.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, added);
     expect(fields().last.name, 'Column 3');
     expectNone(naming);
     await tap(tester, plus);
@@ -184,8 +145,7 @@ void main() {
     expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
     await key(tester, .enter);
     expect(textIn(tester, editor).controller.text, '= Amount * (');
-    await key(tester, .escape);
-    await key(tester, .enter);
+    await pressKeys(tester, [.escape, .enter]);
     expect(textIn(tester, editor).controller.text, '');
     await typeInto(tester, editor, '= Amount * 2');
     await key(tester, .enter);
@@ -235,39 +195,46 @@ void main() {
     },
   );
 
-  testWidgets('a found Formula that is confirmed stays as it is', (
-    tester,
-  ) async {
-    await show(tester);
-    await add(tester, 'Gross');
-    await type(tester, '= Amount * 2');
-    final formula = fields().last.formula;
-    await tap(tester, find.text('Change…'));
-    await tap(tester, inside(menu, find.byKey(const Key('kind formula'))));
-    expect(fields().last.found, isFalse);
-    expect(fields().last.formula, formula);
-  });
+  testWidgets(
+    'a found kind keeps its picker and turns with a text, and one a person chose stays and refuses what does not fit',
+    (tester) async {
+      await show(tester);
+      await add(tester, 'Due');
+      await type(tester, '2026-04-03');
+      expect(fields().last.kind, FieldKind.date);
+      await key(tester, .arrowDown);
+      await tester.sendKeyEvent(.keyL, character: 'l');
+      await tester.pumpAndSettle();
+      expectOne(find.byType(DatePicker));
+      await typeInto(
+        tester,
+        inside(find.byType(DatePicker), find.byType(TextField)),
+        'later',
+      );
+      await key(tester, .enter);
+      expect(fields().last.kind, FieldKind.text);
+      expect(last(), ['2026-04-03', 'later', null]);
 
-  testWidgets('a day keeps its picker, and a text typed there makes it Text', (
-    tester,
-  ) async {
-    await show(tester);
-    await add(tester, 'Due');
-    await type(tester, '2026-04-03');
-    expect(fields().last.kind, FieldKind.date);
-    await key(tester, .arrowDown);
-    await tester.sendKeyEvent(.keyL, character: 'l');
-    await tester.pumpAndSettle();
-    expectOne(find.byType(DatePicker));
-    await typeInto(
-      tester,
-      inside(find.byType(DatePicker), find.byType(TextField)),
-      'later',
-    );
-    await key(tester, .enter);
-    expect(fields().last.kind, FieldKind.text);
-    expect(last(), ['2026-04-03', 'later', null]);
-  });
+      await add(tester, 'Gross');
+      await type(tester, '= Amount * 2');
+      final formula = fields().last.formula;
+      await tap(tester, find.text('Change…'));
+      await tap(tester, inside(menu, find.byKey(const Key('kind formula'))));
+      expect(fields().last.found, isFalse);
+      expect(fields().last.formula, formula);
+
+      await add(tester, 'Count');
+      await type(tester, '5');
+      await tap(tester, find.text('Change…'));
+      await tap(tester, inside(menu, find.byKey(const Key('kind number'))));
+      expect(fields().last.found, isFalse);
+      await key(tester, .escape);
+      await tapCell(tester, 1);
+      await type(tester, 'none');
+      expect(fields().last.kind, FieldKind.number);
+      expectOne(find.text('“none” is no number.'));
+    },
+  );
 
   testWidgets('“Change…” offers every kind, and one that cannot hold the '
       'values asks first', (tester) async {
@@ -296,28 +263,10 @@ void main() {
     final undone = kit.core.called('undo').length;
     final held = kit.core.holds['undo'] = Completer<void>();
     await tester.sendKeyDownEvent(.metaLeft);
-    await tester.sendKeyEvent(.keyZ);
-    await tester.pump();
+    await keyAndPump(tester, .keyZ);
     await tester.sendKeyEvent(.keyZ);
     await tester.sendKeyUpEvent(.metaLeft);
-    held.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, held);
     expect(kit.core.called('undo'), hasLength(undone + 1));
-  });
-
-  testWidgets('a kind somebody chose refuses what does not fit', (
-    tester,
-  ) async {
-    await show(tester);
-    await add(tester, 'Count');
-    await type(tester, '5');
-    await tap(tester, find.text('Change…'));
-    await tap(tester, inside(menu, find.byKey(const Key('kind number'))));
-    expect(fields().last.found, isFalse);
-    await key(tester, .escape);
-    await tapCell(tester, 1);
-    await type(tester, 'none');
-    expect(fields().last.kind, FieldKind.number);
-    expectOne(find.text('“none” is no number.'));
   });
 }

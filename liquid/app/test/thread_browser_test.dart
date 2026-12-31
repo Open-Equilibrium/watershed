@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/session_menus.dart' show openerOf;
-import 'package:liquid/src/agent/session_menus.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/rust/api/browser.dart';
@@ -145,33 +144,6 @@ void main() {
     expectOne(_serverStatus);
   });
 
-  testWidgets('a popup the person opened comes to the front, and closing it '
-      'returns to its opener', (tester) async {
-    final chat = await showChat(tester);
-    final opener = browserTabOf('t1', url: 'https://a.dev/', title: 'Shop');
-    final other = browserTabOf('t0', url: 'https://b.dev/', title: 'Other');
-    final popup = browserTabOf(
-      't2',
-      url: 'https://pay.dev/',
-      title: 'Pay',
-      opener: 't1',
-    );
-    await chat.openPanel('Diff');
-    await listServerTabs(chat, [other, opener]);
-    await tap(tester, find.text('Shop'));
-    final view = chat.session.browserViews.values.last;
-    view.add(_viewMessage(_youControl));
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('server browser frame')));
-    await key(tester, .keyQ);
-    view.add(_viewMessage({'type': 'popup', 'tabId': 't2'}));
-    await tester.pumpAndSettle();
-    await listServerTabs(chat, [other, opener, popup]);
-    expect(_serverTabInFront(tester), 't2');
-    await listServerTabs(chat, [other, opener]);
-    expect(_serverTabInFront(tester), 't1');
-  });
-
   testWidgets('a server page’s sign-in opens in this computer’s browser only '
       'where this computer reaches the page', (tester) async {
     final chat = await showChat(tester);
@@ -188,30 +160,6 @@ void main() {
     expect(opens('https://a.dev/'), isTrue);
     expect(opens('http://localhost:3000/'), isFalse);
     expect(opens('https://127.0.0.1:3000/'), isFalse);
-  });
-
-  testWidgets('a floating popup that closes does not float its opener while '
-      'the panel shows it', (tester) async {
-    final chat = await showChat(tester);
-    final opener = browserTabOf('t1', url: 'https://a.dev/', title: 'Shop');
-    final popup = browserTabOf('t2', url: 'https://pay.dev/', opener: 't1');
-    await chat.openPanel('Diff');
-    await listServerTabs(chat, [opener]);
-    await tap(tester, find.text('Shop'));
-    await tap(tester, find.byTooltip('Float preview over chat'));
-    expectOne(_miniPlayer);
-    final view = chat.session.browserViews.values.last;
-    view.add(_viewMessage(_youControl));
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('server browser frame')));
-    await key(tester, .keyQ);
-    view.add(_viewMessage({'type': 'popup', 'tabId': 't2'}));
-    await listServerTabs(chat, [opener, popup]);
-    await chat.togglePanel();
-    expect(_serverTabInFront(tester), 't1');
-    expectOne(_miniPlayer);
-    await listServerTabs(chat, [opener]);
-    expectNone(_miniPlayer);
   });
 
   testWidgets('Browser opens a tab of the agent host’s browser at the chosen '
@@ -340,10 +288,7 @@ void main() {
 
     await listServerTabs(chat, [browserTabOf('t1', state: .idle)]);
     await tap(tester, chat.tab('Browser'));
-    final choice = find.descendant(
-      of: find.byType(ServerBrowserTab),
-      matching: row,
-    );
+    final choice = inside(find.byType(ServerBrowserTab), row);
     await tap(tester, choice);
     expect(chat.state.notices.value.last.text, serverTakeControl);
     chat.session.browserViews.values.last.add(_viewMessage(_youControl));

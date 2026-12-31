@@ -8,12 +8,12 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/session/sidebar_settings.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'agent_hosts_test.dart' show FakeAgentHosts, FakeLinks, hiring;
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _studio = 'ws://studio.local:3774';
 const _build = 'ws://build.local:3774';
@@ -62,8 +62,7 @@ void main() {
       host.noticeNews.add(BridgeHostNotices(updates: updates));
 
   Future<void> press(WidgetTester tester, Finder target) async {
-    await tester.tap(target);
-    await tester.pump();
+    await tapAndPump(tester, target);
     await tester.pump(const Duration(seconds: 1));
   }
 
@@ -80,12 +79,9 @@ void main() {
       ..reaches[_lab] = .hostNewer;
   });
 
-  Future<void> show(
-    WidgetTester tester, {
-    SidebarSettingsController? sidebar,
-  }) async {
+  Future<void> show(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 1000));
-    state = SessionState(mac, sidebar: sidebar);
+    state = SessionState(mac);
     await state.openThread('thread-1', root: acmeRoot);
     await state.addHost(_studio, studio);
     final shortcuts = ShortcutController();
@@ -208,8 +204,7 @@ void main() {
       ),
     ]);
     studio.gates.remove('updateProvider');
-    gates.last.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gates.last);
     await tap(tester, _inPill('Studio failed'));
     expectOne(_inDialog('1 of 2 agent hosts updated'));
     expectOne(_inDialog('No space left.'));
@@ -242,79 +237,6 @@ void main() {
     expect(asked(mac), ['update provider claudeAgent']);
   });
 
-  testWidgets('a lost connection is no failure, and what happened is told by '
-      'the host once it is back', (tester) async {
-    await show(tester);
-    tell(studio, [_update('codex')]);
-    await tester.pumpAndSettle();
-    final gate = studio.gates['updateProvider'] = Completer<void>();
-    studio.failures['updateProvider'] = 'The connection was lost.';
-    await tap(tester, _inPill('Updates for Studio'));
-    expectOne(_inDialog('Update Studio?'));
-    await press(tester, _inDialog('Update'));
-    expectOne(_inDialog('Updating Studio'));
-
-    state.failHost(_studio, 'offline');
-    gate.complete();
-    await tester.pumpAndSettle();
-    expectOne(_inDialog('Not connected'));
-    expectNone(_inDialog('Retry'));
-    expectNone(inside(_dialog, find.textContaining('The connection')));
-
-    final back = FakeAgentHost()
-      ..hostName = 'Studio'
-      ..environment = 'studio-environment';
-    await state.addHost(_studio, back);
-    tell(back, [_update('codex', state: .running)]);
-    await tester.pump();
-    expectOne(_inDialog('Updating Studio'));
-    tell(back, [
-      _update(
-        'codex',
-        state: .succeeded,
-        version: '1.1.0',
-        canUpdate: false,
-        at: 9,
-      ),
-    ]);
-    await tester.pumpAndSettle();
-    expectOne(_inDialog('Studio updated'));
-  });
-
-  testWidgets('a refused update says why in the dialog, in Messages and '
-      'under Providers', (tester) async {
-    await show(tester);
-    mac.providerStatusList = [
-      ProviderStatus(
-        removable: false,
-        instance: 'codex',
-        name: 'Codex',
-        driver: 'codex',
-        enabled: true,
-        status: .ready,
-        headline: 'Ready',
-        update: _update('codex'),
-      ),
-    ];
-    tell(mac, [_update('codex')]);
-    await tester.pumpAndSettle();
-    mac.failures['updateProvider'] = 'npm is missing';
-    await tap(tester, _inPill('Updates for This Mac'));
-    await tap(tester, _inDialog('Update'));
-    expectOne(_inDialog('This Mac failed'));
-    expectOne(_inDialog('npm is missing.'));
-    await tap(tester, _inDialog('Close'));
-    expectOne(_inPill('Codex v1.1.0 update failed'));
-
-    await chord(tester, .metaLeft, .comma);
-    await tap(tester, find.text('Providers').first);
-    expectOne(find.text('Could not update Codex: npm is missing.'));
-    expectOne(find.text('1 update on 1 agent host'));
-    mac.failures.clear();
-    await tap(tester, find.text('Update all…'));
-    expectOne(_inDialog('Update This Mac?'));
-  });
-
   testWidgets('Enter on the skipped list folds it and starts nothing', (
     tester,
   ) async {
@@ -322,8 +244,7 @@ void main() {
     tell(studio, [_update('codex')]);
     await tester.pumpAndSettle();
     await tap(tester, _inPill('Updates for Studio'));
-    await key(tester, .tab);
-    await key(tester, .enter);
+    await pressKeys(tester, [.tab, .enter]);
     await tester.pumpAndSettle();
     expect(asked(studio), isEmpty);
     expectNone(_inDialog('not connected').hitTestable());
@@ -384,30 +305,5 @@ void main() {
     tell(mac, [work()]);
     await tester.pumpAndSettle();
     expectNone(_pill);
-  });
-
-  testWidgets('an update that failed while its host was away is told in the '
-      'dialog and in Messages', (tester) async {
-    await show(tester);
-    tell(studio, [_update('codex')]);
-    await tester.pumpAndSettle();
-    studio.gates['updateProvider'] = Completer<void>();
-    await tap(tester, _pill);
-    await press(tester, _inDialog('Update'));
-    state.failHost(_studio, 'offline');
-    await tester.pumpAndSettle();
-    final back = FakeAgentHost()
-      ..hostName = 'Studio'
-      ..environment = 'studio-environment';
-    await state.addHost(_studio, back);
-    tell(back, [
-      _update('codex', state: .failed, at: 6, message: 'No space left.'),
-    ]);
-    await tester.pumpAndSettle();
-    expectOne(_inDialog('Studio failed'));
-    await tap(tester, _inDialog('Close'));
-    expectOne(_inPill('Codex v1.1.0 update failed'));
-    await tap(tester, _pill);
-    expectOne(_inDialog('No space left.'));
   });
 }

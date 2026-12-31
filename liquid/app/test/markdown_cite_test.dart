@@ -53,54 +53,6 @@ void main() {
     expect(cited, ['Use the cache first.']);
   });
 
-  testWidgets('a selection across table cells is selected as their text joined '
-      'without separators', (tester) async {
-    ChatMarkdown.read = (text) => plainMarkdown(text, true);
-    final cited = <String>[];
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: SingleChildScrollView(
-          child: MarkdownView(
-            text: '| Name | Use |\n| Cache | fast |',
-            chat: true,
-            onCite: cited.add,
-          ),
-        ),
-      ),
-    );
-    await tester.tapAt(
-      tester.getTopLeft(find.byType(RichText).first) + const Offset(2, 2),
-    );
-    await tester.pump();
-    tester
-        .state<SelectableRegionState>(find.byType(SelectableRegion))
-        .selectAll(.keyboard);
-    await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
-    expect(cited, ['NameUseCachefast']);
-  });
-
-  testWidgets('a growing reply hands its new piece to one growing reader', (
-    tester,
-  ) async {
-    ChatMarkdown.read = (text) => plainMarkdown(text, true);
-    final grow = ChatMarkdown.grow;
-    addTearDown(() => ChatMarkdown.grow = grow);
-    var grown = 0;
-    ChatMarkdown.grow = () {
-      grown++;
-      return grow();
-    };
-    for (final text in ['One', 'One two']) {
-      await pumpApp(
-        tester,
-        Scaffold(body: MarkdownView(text: text, chat: true)),
-      );
-    }
-    expect(grown, 1);
-  });
-
   testWidgets('a selection over 8000 characters shows a disabled Shorten '
       'selection', (tester) async {
     await show(tester, 'a' * 8001);

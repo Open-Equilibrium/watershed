@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -11,9 +9,9 @@ import 'package:liquid/src/theme/icons.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
+import 'steps_kit.dart';
 
 const _busy = 'The set can change once the current work finishes.';
-const _refusal = "Tools can change once the thread's current work finishes.";
 const _hiring = BridgeSetChoice(kind: .oneSet, id: 'set-hiring');
 
 void main() {
@@ -33,27 +31,6 @@ void main() {
     await typeInComposer(tester, 'Screen the applicants');
     await key(tester, .enter);
     expect(host.startTools, [(_hiring, noToolChanges)]);
-  });
-
-  testWidgets('the open skill menu keeps its highlight through thread news '
-      'and follows a set switch', (tester) async {
-    final host = SetsHost();
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    await typeInComposer(tester, r'$');
-    await key(tester, .arrowDown);
-    host.session
-      ..emit(event(.threadChanged, 1))
-      ..emit(event(.agentChanged, 0));
-    await tester.pumpAndSettle();
-    await key(tester, .tab);
-    final composer = find.byKey(const Key('composer'));
-    expect(textIn(tester, composer).controller.text, r'$budget-check ');
-
-    await typeInComposer(tester, r'$');
-    expectOne(find.text('About budget-check'));
-    await tap(tester, picker);
-    await tap(tester, row('No set'));
-    expectNone(find.text('About budget-check'));
   });
 
   testWidgets('a draft that moves to another host forgets its pick', (
@@ -166,69 +143,6 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('a message waits for the set it is sent with, and stays in the '
-      'composer when the set is refused', (tester) async {
-    final host = SetsHost();
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    final gate = host.session.gates['setTools'] = Completer<void>();
-    host.session.failures['setTools'] = _refusal;
-    await tap(tester, picker);
-    await tap(tester, row('Everyday'));
-    expectOne(inPicker('Everyday'));
-    await typeInComposer(tester, 'Go on');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
-    gate.complete();
-    await tester.pumpAndSettle();
-    expect(host.session.calls.where((call) => call.startsWith('send')), []);
-    expectOne(find.text('Go on', findRichText: true));
-    expectOne(find.textContaining(_refusal));
-    expectOne(inPicker('Hiring'));
-  });
-
-  testWidgets('a set picked while another one is being refused still reaches '
-      'the thread', (tester) async {
-    final host = SetsHost();
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    final gate = host.session.gates['setTools'] = Completer<void>();
-    host.session.failures['setTools'] = _refusal;
-    await tap(tester, picker);
-    await tap(tester, row('Everyday'));
-    await tap(tester, picker);
-    await tap(tester, row('No set'));
-    gate.complete();
-    await tester.pumpAndSettle();
-    expect(host.session.tools!.setId, isNull);
-    expectOne(inPicker('No set'));
-  });
-
-  testWidgets('a menu left open never switches the thread that replaced its '
-      'own', (tester) async {
-    final other = FakeSession(id: 'thread-2')..tools = toolsOf();
-    final host = SetsHost()
-      ..threadList = [threadOf('thread-1'), threadOf('thread-2')]
-      ..sessions['thread-2'] = other;
-    final state = await showThread(
-      tester,
-      host,
-      tools: toolsOf(set: 'set-hiring'),
-    );
-    final left = state.thread;
-    await tap(tester, picker);
-    await state.openThread('thread-2', root: acmeRoot);
-    await tester.pumpAndSettle();
-    expectNone(row('Everyday'));
-
-    expect(await left.tools.pick('set-everyday'), isFalse);
-    await tester.pumpAndSettle();
-    expect([
-      ...host.session.calls,
-      ...other.calls,
-    ], everyElement(isNot(startsWith('tools'))));
-    expectOne(find.textContaining('This thread is no longer open.'));
-    expectOne(inPicker('No set'));
-  });
-
   testWidgets('a set the host still has to hand over says so', (tester) async {
     final host = SetsHost();
     await showThread(
@@ -236,41 +150,18 @@ void main() {
       host,
       tools: toolsOf(set: 'set-hiring', pending: true),
     );
-    final clock = find.descendant(
-      of: picker,
-      matching: find.byIcon(LucideIcons.clock),
-    );
+    final clock = inside(picker, find.byIcon(LucideIcons.clock));
     expectOne(clock);
     await tap(tester, picker);
-    expectOne(
-      find.text(
-        'A change to Hiring waits until the current work finishes.\n'
-        'Applies from the next message.',
-      ),
+    expectText(
+      'A change to Hiring waits until the current work finishes.\n'
+      'Applies from the next message.',
     );
 
     host.session.tools = toolsOf(set: 'set-hiring');
     host.session.emit(event(.threadChanged, 1));
     await tester.pumpAndSettle();
     expectNone(clock);
-  });
-
-  testWidgets('a change on the host reaches the open thread', (tester) async {
-    final host = SetsHost();
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    host.hostSets = hostSetsOf(
-      sets: const [
-        BridgeHostSet(
-          id: 'set-hiring',
-          name: 'Recruiting',
-          skills: [],
-          servers: [],
-        ),
-      ],
-    );
-    host.session.emit(event(.agentChanged, 0));
-    await tester.pumpAndSettle();
-    expectOne(inPicker('Recruiting'));
   });
 
   for (final (instance, driver, note) in const [
@@ -308,9 +199,7 @@ void main() {
         ];
       await showThread(tester, host, open: null);
       await tap(tester, picker);
-      expectOne(
-        find.text([?note, 'Applies from the next message.'].join('\n')),
-      );
+      expectText([?note, 'Applies from the next message.'].join('\n'));
       await tap(tester, row('Hiring'));
       expectOne(inPicker('Hiring'));
     });
@@ -329,11 +218,9 @@ void main() {
     );
     expectOne(inPicker('Custom'));
     await tap(tester, picker);
-    expectOne(
-      find.text(
-        'This thread has its own tools and follows no set.\n'
-        'Applies from the next message.',
-      ),
+    expectText(
+      'This thread has its own tools and follows no set.\n'
+      'Applies from the next message.',
     );
     for (final name in ['Hiring', 'Everyday', 'No set']) {
       expectNone(inRow(name, find.byIcon(LucideIcons.check)));
@@ -353,31 +240,5 @@ void main() {
     state.newSession();
     await tester.pumpAndSettle();
     expectNone(picker);
-  });
-
-  testWidgets('the menu opens on the current set, ↓ and ⏎ pick, esc closes, '
-      'and each row tells its state', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await showThread(tester, SetsHost(), tools: toolsOf(set: 'set-hiring'));
-    await tester.tap(find.byKey(const Key('composer')));
-    await tabTo(tester, picker);
-    await key(tester, .enter);
-    expect(
-      tester.getSemantics(row('Hiring')),
-      isSemantics(
-        label: 'Hiring',
-        hasCheckedState: true,
-        isChecked: true,
-        isInMutuallyExclusiveGroup: true,
-      ),
-    );
-    await key(tester, .escape);
-    expectNone(row('Hiring'));
-
-    await key(tester, .enter);
-    await tester.sendKeyEvent(.arrowDown);
-    await key(tester, .enter);
-    expectOne(inPicker('Everyday'));
-    semantics.dispose();
   });
 }

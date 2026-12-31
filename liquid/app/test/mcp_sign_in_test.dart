@@ -12,6 +12,7 @@ import 'package:liquid/src/system_open.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _landed = 'http://localhost:9999/callback?code=c1&state=s1';
 const _finish = 'Finish sign-in';
@@ -90,11 +91,9 @@ void main() {
   testWidgets('a server the agent just added is signed in from its card, with '
       'the address passed once', (tester) async {
     await show(tester);
-    expectOne(
-      find.text(
-        'The agent needs this sign-in to use the server. You’ll finish it in '
-        'your browser.',
-      ),
+    expectText(
+      'The agent needs this sign-in to use the server. You’ll finish it in '
+      'your browser.',
     );
     expect(session.calls, isNot(contains('startMcpSignIn linear')));
     await begin(tester);
@@ -108,8 +107,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.calls, contains('finishMcpSignIn linear started $_landed'));
     expect(find.byType(ActionDialog), findsNothing);
-    expectOne(find.text('Signed in to linear'));
-    expectNone(find.text('Sign in'));
+    expectTexts(['Signed in to linear'], none: ['Sign in']);
     expect(state.notice.value?.text, 'Signed in to linear');
   });
 
@@ -163,8 +161,7 @@ void main() {
     expectOne(find.text('Starting the sign-in…'));
     await key(tester, .escape);
     await tester.pumpAndSettle();
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(find.byType(ActionDialog), findsNothing);
     expect(opened, isEmpty);
     expectOne(find.text('Sign in'));

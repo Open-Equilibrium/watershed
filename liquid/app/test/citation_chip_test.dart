@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/citation_text.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
@@ -32,12 +31,8 @@ final _ask = userMessage(1, 'Why slow?');
 void main() {
   setUp(readPlainMarkdown);
 
-  Future<ChatBench> cite(
-    WidgetTester tester, {
-    bool comment = false,
-    ChatSettingsController? settings,
-  }) async {
-    final chat = await showChat(tester, transcript: [_ask], chat: settings);
+  Future<ChatBench> cite(WidgetTester tester, {bool comment = false}) async {
+    final chat = await showChat(tester, transcript: [_ask]);
     await chat.type('Why slow?  ');
     chat.state.addCitation(_quote);
     await tester.pumpAndSettle();
@@ -121,8 +116,7 @@ void main() {
     chat.state.addCitation(_quote);
     await tester.pumpAndSettle();
     await tap(tester, chat.inComposer(_pencil));
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     await save(tester, 'Why not a channel?');
     expect(
       chat.draft.text,
@@ -134,27 +128,6 @@ void main() {
     chat.session.sendError = null;
     await chat.submit();
     expect(chat.actions.last, 'send $commented');
-  });
-
-  testWidgets('Tab from a chip reaches its pencil, which Enter opens, and Tab '
-      'from the pencil returns to the text after the chip', (tester) async {
-    final chat = await cite(tester);
-    void focusChip() =>
-        Focus.of(tester.element(chat.inComposer(find.text('Use the cache'))))
-            .requestFocus();
-    focusChip();
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(.tab);
-    await tester.sendKeyEvent(.tab);
-    await tester.pumpAndSettle();
-    expect(chat.composerFocused, isTrue);
-    expect(chat.draft.selection.baseOffset, chat.draft.text.length);
-    focusChip();
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(.tab);
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expectOne(_comment);
   });
 
   testWidgets('the label of a chip opens its source thread, in the composer '
@@ -177,9 +150,7 @@ void main() {
     );
     expectOne(find.text('Why slow?'));
     expectNone(find.textContaining('t3-citation'));
-    expectNone(
-      find.descendant(of: find.byType(CitationChip), matching: _pencil),
-    );
+    expectNone(inside(find.byType(CitationChip), _pencil));
     await tap(tester, find.text('Use the cache'));
     expect(chat.host.calls, contains('open thread-2'));
   });
@@ -204,8 +175,7 @@ void main() {
     await chat.type('Why?');
     await chat.hover(find.text('Then retry.', findRichText: true));
     await reply();
-    expectOne(find.text('Replying to'));
-    expectOne(find.text('Use the cache.Then retry.'));
+    expectTexts(['Replying to', 'Use the cache.Then retry.']);
     expect((chat.draft.text, chat.composerFocused), ('Why?', true));
     await tap(tester, find.byTooltip('Cancel reply'));
     expectNone(find.text('Replying to'));

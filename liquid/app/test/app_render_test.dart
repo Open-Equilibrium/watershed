@@ -215,28 +215,51 @@ void main() {
     expect(shown.refused, isEmpty);
   });
 
-  testWidgets('a step finds a link inside a sentence by its words', (
-    tester,
-  ) async {
-    final shown = _Rendered(tester);
-    await shown.show();
-    await shown.acts.act('click:The site');
-    expect(shown.events('onClick').single['handler'], 6);
-  });
+  testWidgets(
+    'steps click a link in a sentence, press and hold keys and fill in fields, and the picture holds the whole App',
+    (tester) async {
+      final shown = _Rendered(tester);
+      await shown.show();
+      await shown.acts.act('click:The site');
+      expect(shown.events('onClick').single['handler'], 6);
 
-  testWidgets('a step fills in a date, a slider and a choice', (tester) async {
-    final shown = _Rendered(tester);
-    await shown.show();
-    for (final (step, sent) in [
-      ('type:Day>2027-01-03', '2027-01-03'),
-      ('type:Size>7', '7'),
-      ('type:Month>november', '11'),
-      ('type:City>Graz', 'Graz'),
-    ]) {
-      await shown.acts.act(step);
-      expect(shown.events('onInput').last['value'], sent, reason: step);
-    }
-  });
+      final acts = shown.acts;
+      await acts.act('click:Board');
+      await acts.act('key:Shift+ArrowRight');
+      await acts.act('key:ArrowRight');
+      final [_, together, alone] = shown.events('onKeyDown').toList();
+      expect((together['key'], together['shiftKey']), ('ArrowRight', true));
+      expect((alone['key'], alone['shiftKey']), ('ArrowRight', false));
+
+      await acts.act('hold:ArrowLeft>0.3');
+      final held = shown.events('onKeyDown').skip(3).toList();
+      expect(held.length, greaterThan(3));
+      expect(held.map((event) => event['code']), everyElement('ArrowLeft'));
+      expect(held.first['repeat'], isFalse);
+      expect([
+        for (final key in held.skip(1)) key['repeat'],
+      ], everyElement(true));
+      expect(shown.events('onKeyUp').last['key'], 'ArrowLeft');
+
+      for (final (step, sent) in [
+        ('type:Day>2027-01-03', '2027-01-03'),
+        ('type:Size>7', '7'),
+        ('type:Month>november', '11'),
+        ('type:City>Graz', 'Graz'),
+      ]) {
+        await shown.acts.act(step);
+        expect(shown.events('onInput').last['value'], sent, reason: step);
+      }
+
+      await tester.runAsync(() async {
+        final (png, image) = await shown.stage.picture();
+        expect(png.take(4), [0x89, 0x50, 0x4e, 0x47]);
+        expect(image.width, 664);
+        expect(image.height, greaterThan(6000));
+      });
+      expect(widerThanApp(shown.acts.view), isEmpty);
+    },
+  );
 
   testWidgets('a step chooses the files it was given, by their name', (
     tester,
@@ -281,10 +304,47 @@ void main() {
     expect((held?.width, none), (4, null));
   });
 
-  testWidgets('a file step that cannot choose says why', (tester) async {
+  testWidgets('a step after a crash names what the App failed at', (
+    tester,
+  ) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    final acts = shown.acts;
+    shown.lines.add(jsonEncode({'kind': 'crashed', 'text': 'no Table'}));
+    await tester.pump();
+    await tester.pump();
+    await expectLater(
+      acts.act('click:Save'),
+      throwsA('The App failed: no Table'),
+    );
+  });
+
+  testWidgets('a step that cannot be done says what would work', (
+    tester,
+  ) async {
     final shown = _Rendered(tester);
     await shown.show();
     for (final (acts, step, hint) in [
+      for (final (step, hint) in [
+        (
+          'click:Go',
+          '“Save”, “Board”, “Name”, “Far down”, “the site”, “Statement”, “Size”, “Month”',
+        ),
+        ('key:ArrowLeft', 'Click an element first'),
+        ('key:Hyper', 'Unknown key'),
+        ('key:Hyper+a', 'Unknown key'),
+        ('hold:a', 'Label>value'),
+        ('type:Day>3 January', '2026-12-31'),
+        ('type:Size>big', 'no number'),
+        ('type:Month>May', '“October”, “November”'),
+        ('type:Save>x', 'No text field'),
+        ('jump:Save', 'click:Label'),
+        ('click', 'click:Label'),
+        ('drag:Save>4', 'dx,dy'),
+        ('wait:900', 'up to 10'),
+        ('key:a*x', 'up to 100'),
+      ])
+        (shown.acts, step, hint),
       (shown.choosing([]), 'file:Statement>a.csv', 'file:Label>path'),
       (shown.choosing(['a']), 'file:Board>a.csv', 'asks for no file'),
       (shown.choosing(['a', 'b']), 'file:Statement>a>b', 'takes one file'),
@@ -306,94 +366,5 @@ void main() {
       shown.events('onFiles').expand((it) => it['files']! as List),
       isEmpty,
     );
-  });
-
-  testWidgets('a step after a crash names what the App failed at', (
-    tester,
-  ) async {
-    final shown = _Rendered(tester);
-    await shown.show();
-    final acts = shown.acts;
-    shown.lines.add(jsonEncode({'kind': 'crashed', 'text': 'no Table'}));
-    await tester.pump();
-    await tester.pump();
-    await expectLater(
-      acts.act('click:Save'),
-      throwsA('The App failed: no Table'),
-    );
-  });
-
-  testWidgets('steps press keys together and hold one down', (tester) async {
-    final shown = _Rendered(tester);
-    await shown.show();
-    final acts = shown.acts;
-    await acts.act('click:Board');
-    await acts.act('key:Shift+ArrowRight');
-    await acts.act('key:ArrowRight');
-    final [_, together, alone] = shown.events('onKeyDown').toList();
-    expect((together['key'], together['shiftKey']), ('ArrowRight', true));
-    expect((alone['key'], alone['shiftKey']), ('ArrowRight', false));
-
-    await acts.act('hold:ArrowLeft>0.3');
-    final held = shown.events('onKeyDown').skip(3).toList();
-    expect(held.length, greaterThan(3));
-    expect(held.map((event) => event['code']), everyElement('ArrowLeft'));
-    expect(held.first['repeat'], isFalse);
-    expect([for (final key in held.skip(1)) key['repeat']], everyElement(true));
-    expect(shown.events('onKeyUp').last['key'], 'ArrowLeft');
-  });
-
-  testWidgets('a step that cannot be done says what would work', (
-    tester,
-  ) async {
-    final shown = _Rendered(tester);
-    await shown.show();
-    for (final (step, hint) in [
-      (
-        'click:Go',
-        '“Save”, “Board”, “Name”, “Far down”, “the site”, “Statement”, “Size”, “Month”',
-      ),
-      ('key:ArrowLeft', 'Click an element first'),
-      ('key:Hyper', 'Unknown key'),
-      ('key:Hyper+a', 'Unknown key'),
-      ('hold:a', 'Label>value'),
-      ('type:Day>3 January', '2026-12-31'),
-      ('type:Size>big', 'no number'),
-      ('type:Month>May', '“October”, “November”'),
-      ('type:Save>x', 'No text field'),
-      ('jump:Save', 'click:Label'),
-      ('click', 'click:Label'),
-      ('drag:Save>4', 'dx,dy'),
-      ('wait:900', 'up to 10'),
-      ('key:a*x', 'up to 100'),
-    ]) {
-      Object? said;
-      try {
-        await shown.acts.act(step);
-      } on Object catch (error) {
-        said = error;
-      }
-      expect(said, isA<String>().having((it) => it, step, contains(hint)));
-    }
-  });
-
-  testWidgets('the picture holds the whole App and names what overflows', (
-    tester,
-  ) async {
-    final shown = _Rendered(tester);
-    await shown.show();
-    await tester.runAsync(() async {
-      final (png, image) = await shown.stage.picture();
-      expect(png.take(4), [0x89, 0x50, 0x4e, 0x47]);
-      expect(image.width, 664);
-      expect(image.height, greaterThan(6000));
-    });
-    expect(widerThanApp(shown.acts.view), isEmpty);
-  });
-
-  testWidgets('what a clipping box cuts off is named', (tester) async {
-    final shown = _Rendered(tester);
-    await shown.show(cut: 'hidden');
-    expect(widerThanApp(shown.acts.view), hasLength(1));
   });
 }

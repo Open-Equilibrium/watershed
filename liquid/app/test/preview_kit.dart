@@ -6,9 +6,9 @@ import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
+import 'steps_kit.dart';
 
 class FakePage(
   final String document,
@@ -58,17 +58,15 @@ Future<FilesController> openFile(
   addTearDown(files.dispose);
   fileExplorer.value = false;
   addTearDown(() => fileExplorer.value = true);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(.light),
-      home: Scaffold(
-        body: FilesPanel(
-          session: session,
-          files: files,
-          contentFocus: focus,
-          onSaved: (_) {},
-          onError: (_) {},
-        ),
+  await showAlone(
+    tester,
+    Scaffold(
+      body: FilesPanel(
+        session: session,
+        files: files,
+        contentFocus: focus,
+        onSaved: (_) {},
+        onError: (_) {},
       ),
     ),
   );

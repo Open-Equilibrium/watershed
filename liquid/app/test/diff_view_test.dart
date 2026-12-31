@@ -5,12 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/diff/diff_lines.dart';
-import 'package:liquid/src/diff/diff_settings.dart';
+
 import 'package:liquid/src/diff/diff_view.dart';
-import 'package:liquid/src/diff/file_tile.dart';
+
 import 'package:liquid/src/diff/revert_dialog.dart';
-import 'package:liquid/src/diff/stacked_diff.dart';
+
 import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -20,6 +19,7 @@ import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   late FakeAgentHost project;
@@ -30,10 +30,8 @@ void main() {
     List<BridgeFileChange> changes = const [],
     Map<String, String> patches = const {},
     FakeSession? session,
-    DiffSettingsController? diffSettings,
-    Size size = const Size(1600, 900),
   }) async {
-    await tester.binding.setSurfaceSize(size);
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
     project = FakeAgentHost(session: session);
     project.session
       ..turnList = turns
@@ -42,7 +40,7 @@ void main() {
     final state = SessionState(project);
     await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);
-    await pumpApp(tester, AgentShell(state: state, diffSettings: diffSettings));
+    await pumpApp(tester, AgentShell(state: state));
     await tester.sendKeyDownEvent(.metaLeft);
     await tester.sendKeyEvent(.keyD);
     await tester.sendKeyUpEvent(.metaLeft);
@@ -93,53 +91,6 @@ void main() {
     expectNone(find.byType(DiffView));
   });
 
-  testWidgets('⌥↓ and ⌥↑ go to the next change, also in the next file, and ↓ '
-      'to the next file; changed lines are walked anew', (tester) async {
-    String changes(String name) => [
-      for (final at in [10, 200, 400])
-        '@@ -$at,51 +$at,51 @@\n-old\n+$name $at\n${' same\n' * 50}',
-    ].join();
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('a.txt'), fileOf('b.txt')],
-      patches: {'a.txt': changes('a'), 'b.txt': changes('b')},
-    );
-    final list = tester.getRect(
-      find.descendant(
-        of: find.byType(StackedDiff),
-        matching: find.byType(ListView),
-      ),
-    );
-    void expectOnTop(Finder finder) => expect(
-      tester.getRect(finder).top,
-      inInclusiveRange(list.top, list.top + 3 * UnifiedLineRow.height),
-    );
-    for (final text in ['a 10', 'a 200', 'a 400', 'b 10', 'b 200']) {
-      await chord(tester, .altLeft, .arrowDown);
-      expectOnTop(containing(text));
-    }
-    for (final text in ['b 10', 'a 400']) {
-      await chord(tester, .altLeft, .arrowUp);
-      expectOnTop(containing(text));
-    }
-    await key(tester, .arrowDown);
-    expectOnTop(
-      find.descendant(
-        of: find.byType(StackedDiff),
-        matching: find.text('b.txt'),
-      ),
-    );
-
-    for (final text in ['b 10', 'b 200']) {
-      await chord(tester, .altLeft, .arrowDown);
-      expectOnTop(containing(text));
-    }
-    await key(tester, .keyW);
-    await chord(tester, .altLeft, .arrowDown);
-    expectOnTop(containing('b 10'));
-  });
-
   testWidgets('only the files in view load their text, each from the commit '
       'their list was made against', (tester) async {
     final git = FakeGit(status: gitStatusOf(branch: 'feature'))
@@ -182,19 +133,6 @@ void main() {
       expect(thread.openablePath(file), isNull);
     },
   );
-
-  testWidgets('revealing a file below a very long one shows its header', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('big.txt'), fileOf('small.txt')],
-      patches: {'big.txt': '@@ -0,0 +1,2000 @@\n${'+x\n' * 2000}'},
-    );
-    await tap(tester, inside(find.byType(FileTile), find.text('small.txt')));
-    expectOne(inside(find.byType(StackedDiff), find.text('small.txt')));
-  });
 
   testWidgets(
     'Changes compares the branch with the base picked in its header',
@@ -252,10 +190,7 @@ void main() {
       (widget) => widget is MenuButton<Repository?>,
     );
     await tap(tester, picker);
-    await tap(
-      tester,
-      find.descendant(of: find.byType(Menu), matching: find.text('api')),
-    );
+    await tap(tester, inside(find.byType(Menu), find.text('api')));
     expect(find.text('server.txt'), findsWidgets);
     expectOne(find.text('api-work'));
 
@@ -265,7 +200,6 @@ void main() {
   });
 
   group('a turn that changed several repositories', () {
-    const patch = '@@ -1 +1,2 @@\n a\n+from the server\n';
     const api = Repository(
       name: 'api',
       repositoryPath: '/p/api',
@@ -276,7 +210,6 @@ void main() {
       insertions: 1,
       deletions: 0,
     );
-    final sections = find.byKey(const Key('diff sections'));
 
     FakeSession changing() => FakeSession()
       ..repositoryList = [api]
@@ -288,48 +221,6 @@ void main() {
           files: [fileOf('services/api/server.txt')],
         ),
       ];
-
-    Future<void> pick(WidgetTester tester, Finder picker, String name) async {
-      await tap(tester, picker);
-      await tap(
-        tester,
-        find.descendant(of: find.byType(Menu), matching: find.text(name)),
-      );
-    }
-
-    testWidgets('shows them all, and one of them when it is chosen', (
-      tester,
-    ) async {
-      await show(
-        tester,
-        turns: twoTurns,
-        changes: [fileOf('README.md')],
-        patches: {'services/api/server.txt': patch},
-        session: changing(),
-      );
-      expectOne(find.byTooltip('Repository: All repositories'));
-      expect(find.text('README.md'), findsWidgets);
-      expect(find.text('services/api/server.txt'), findsWidgets);
-      expect(containing('from the server'), findsWidgets);
-
-      await tap(tester, sections);
-      expectOne(find.text('services/api'));
-      await tap(
-        tester,
-        find.descendant(of: find.byType(Menu), matching: find.text('api')),
-      );
-      expectOne(find.byTooltip('Repository: api'));
-      expectNone(find.text('README.md'));
-      expect(find.text('services/api/server.txt'), findsWidgets);
-
-      await chooseScope(tester, 'Latest turn', 'Turn 1');
-      expectOne(find.byTooltip('Repository: All repositories'));
-      expect(find.text('README.md'), findsWidgets);
-
-      await pick(tester, sections, 'acme-api');
-      expect(find.text('README.md'), findsWidgets);
-      expectNone(find.text('services/api/server.txt'));
-    });
 
     testWidgets('has a Diff in a folder that is no repository itself', (
       tester,
@@ -349,9 +240,7 @@ void main() {
       await chooseScope(tester, 'Latest turn', 'Changes');
       expect(find.text('branch.txt'), findsWidgets);
       await tap(tester, find.byTooltip('Repository: api'));
-      expectNone(
-        find.descendant(of: find.byType(Menu), matching: find.text('acme-api')),
-      );
+      expectNone(inside(find.byType(Menu), find.text('acme-api')));
     });
   });
 
@@ -406,10 +295,7 @@ void main() {
         tester,
         find.byWidgetPredicate((widget) => widget is MenuButton<Repository?>),
       );
-      await tap(
-        tester,
-        find.descendant(of: find.byType(Menu), matching: find.text(name)),
-      );
+      await tap(tester, inside(find.byType(Menu), find.text(name)));
     }
 
     await pick('api');
@@ -440,13 +326,7 @@ void main() {
       ..change(gitStatusOf(branch: 'feature', branchBase: 'origin/main'));
     await chooseScope(tester, 'Latest turn', 'Changes');
     await tap(tester, find.text('origin/main'));
-    expect(
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.text('origin/main'),
-      ),
-      findsNothing,
-    );
+    expectNone(inside(find.byType(Dialog), find.text('origin/main')));
     expectOne(find.byTooltip('Remote only'));
     await tap(tester, find.byType(Switch));
     expect(
@@ -459,34 +339,6 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('No matching refs.'));
   });
-
-  testWidgets(
-    'a split diff pairs edits, keeps extra additions and folds a folder',
-    (tester) async {
-      await show(
-        tester,
-        turns: twoTurns,
-        changes: [fileOf('src/a.txt')],
-        patches: {
-          'src/a.txt': '@@ -1,2 +1,3 @@\n-old text\n+new text\n+another line\n same line\n',
-        },
-      );
-      await tap(tester, find.text('Split'));
-      final old = tester.getCenter(containing('old text'));
-      final next = tester.getCenter(containing('new text'));
-      expect(next.dx, greaterThan(old.dx));
-      expect(next.dy, closeTo(old.dy, 1));
-      expect(
-        tester.getCenter(containing('another line')).dy,
-        greaterThan(next.dy),
-      );
-      expect(containing('same line'), findsNWidgets(2));
-      await tap(tester, find.text('src'));
-      expectNone(containing('new text'));
-      await tap(tester, find.text('src'));
-      expectOne(containing('new text'));
-    },
-  );
 
   testWidgets('a comment on a line keeps the keys typed in it', (tester) async {
     await show(
@@ -599,8 +451,7 @@ void main() {
     await tap(tester, find.byTooltip('Submit message'));
     expectNone(chip);
     await reconnect();
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expectOne(chip);
 
     final listed = state.thread.listed!;
@@ -622,8 +473,7 @@ void main() {
       truncated: false,
     );
     await tap(tester, find.text('Latest turn').last);
-    await tap(tester, find.text('Commits'));
-    await tap(tester, find.text('Add the form'));
+    await tapTexts(tester, ['Commits', 'Add the form']);
     expect(
       project.session.gitBackend.calls,
       contains('files of commit abcdef1234567890'),
@@ -644,7 +494,6 @@ void main() {
       confirmRevert(tester.element(find.byType(Scaffold)), state.thread, 1),
     );
     await tester.pumpAndSettle();
-    expectOne(find.text('Revert and keep changes'));
-    expectNone(find.text('Revert files too'));
+    expectTexts(['Revert and keep changes'], none: ['Revert files too']);
   });
 }

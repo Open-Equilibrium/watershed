@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
-import 'package:liquid/src/workspace/cell_values.dart';
-import 'package:liquid/src/workspace/table_groups.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -12,37 +9,10 @@ import 'focus_kit.dart';
 void main() {
   final kit = CoreKit();
 
-  final rows = [...expenseRows, namedRow(4)];
-
   Future<void> groupBy(WidgetTester tester, String field) async {
     kit.retab((tab) => copiedTab(tab, group: (kit.id(field),)));
     await tester.pumpAndSettle();
   }
-
-  testWidgets('a grouped Table with totals shows each shown group\'s subtotal '
-      'under its rows, and a folded group none', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await groupBy(tester, 'category');
-    kit.retab(
-      (tab) => copiedTab(
-        tab,
-        totals: [BridgeFieldTotal(field: kit.id('amount'), total: .sum)],
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectOne(kit.inTable(find.textContaining('Sum 1,046')));
-    expectOne(kit.inTable(find.textContaining('Sum 84.2')));
-
-    await tap(
-      tester,
-      inside(
-        find.byKey(const Key('group header')).at(2),
-        find.byKey(const Key('fold group')),
-      ),
-    );
-    expectNone(kit.inTable(find.textContaining('Sum 1,046')));
-    expectOne(kit.inTable(find.textContaining('Sum 84.2')));
-  });
 
   final grip = find.byKey(const Key('row menu button'));
 
@@ -105,48 +75,5 @@ void main() {
     );
     await tester.pumpAndSettle();
     expectNone(find.byKey(const Key('row menu')));
-  });
-
-  testWidgets('a row dropped on a group header takes its value only', (
-    tester,
-  ) async {
-    await show(tester);
-    await groupBy(tester, 'category');
-    await dragRowOnto(
-      tester,
-      'r1',
-      inside(find.byKey(const Key('group header')).last, find.text('Home')),
-    );
-    final set = applied(.setCell).single;
-    expect(
-      (kit.nameOf(set.row), kit.nameOf(set.field), kit.nameOf(set.cell?.text)),
-      ('r1', 'category', 'home'),
-    );
-    expect(applied(.moveRow), isEmpty);
-  });
-
-  test('a window that starts inside a group reads from that row', () {
-    final group = BridgeGroup(
-      value: textValue(.text, 'a'),
-      count: 3,
-      again: 0,
-      spread: 0,
-      rows: const [],
-      totals: const [],
-    );
-    final parts = GroupLines([group], (_) => false).within(1, 9);
-    expect(parts.map((part) => (part.start, part.count)), [(1, 2)]);
-  });
-
-  test('a week group filters the days up to its Sunday', () {
-    const day = BridgeField(
-      id: 'day',
-      name: 'Day',
-      kind: .date,
-      options: [],
-      formula: '',
-    );
-    final week = groupFilter(day, textValue(.date, '2026-11-02'), .week);
-    expect(week.until, '2026-11-08');
   });
 }

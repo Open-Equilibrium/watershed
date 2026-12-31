@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'card_harness.dart';
@@ -110,9 +111,26 @@ void main() {
     });
   }
 
+  testWidgets('the details leave out the missing routines of another agent', (
+    tester,
+  ) async {
+    await card(tester);
+    host.mayMiss = const [
+      MissingRoutines(agent: 'a', title: 'a', unfinished: true),
+    ];
+    host.taskNews.add(host.scheduledTaskList!);
+    await tester.pumpAndSettle();
+    expectNone(find.textContaining('may be missing'));
+  });
+
   testWidgets('a paused routine is turned on by the creation time it was shown '
       'with', (tester) async {
     await pane(tester, [scheduledTaskOf('b', 'Digest', enabled: false)]);
+    host.mayMiss = const [
+      MissingRoutines(agent: 'a', title: 'a', unfinished: true),
+    ];
+    host.taskNews.add(host.scheduledTaskList!);
+    await tester.pumpAndSettle();
     await tap(tester, find.bySemanticsLabel('Resume Digest'));
     expect(host.calls, contains('resume b b was made'));
   });

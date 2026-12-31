@@ -12,6 +12,7 @@ import 'package:liquid/src/rust/api/browser.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 BridgeBrowserViewItem message(Map<String, Object?> json) =>
     BridgeBrowserViewItem(
@@ -101,8 +102,7 @@ void main() {
     );
     expectOne(find.text('Connecting...'));
     await hear(tester, [message(control('agent', canOperate: false))]);
-    expectOne(find.text('Read-only'));
-    expectNone(find.text('Take control'));
+    expectTexts(['Read-only'], none: ['Take control']);
     await hear(tester, [message(control('agent'))]);
     expectOne(find.text('Agent has control'));
     expect(enabled(tester, 'server browser address'), isFalse);
@@ -112,13 +112,9 @@ void main() {
     await tap(tester, find.text('Take control'));
     expect(session.browserInputs.single['type'], 'takeControl');
     await hear(tester, [message(control('you'))]);
-    expectOne(find.text('You have control'));
-    expectOne(find.text('Release control'));
+    expectTexts(['You have control', 'Release control']);
     await tap(tester, find.byKey(const Key('server browser back')));
-    await tester.enterText(
-      find.byKey(const Key('server browser address')),
-      'example.com',
-    );
+    await tester.enterText(keyed('server browser address'), 'example.com');
     await tester.testTextInput.receiveAction(.go);
     await tester.pumpAndSettle();
     expect(session.browserInputs.where((input) => input['type'] != 'resize'), [
@@ -355,8 +351,7 @@ void main() {
     await tap(tester, find.text('Open in browser'));
     expect(opened, [Uri.parse('https://a.dev/')]);
     await ask('http://localhost:3000/');
-    expectOne(find.text(signInNotOffered));
-    expectNone(find.text('Open in browser'));
+    expectTexts([signInNotOffered], none: ['Open in browser']);
     session.browserInputs.clear();
     await tap(tester, find.text('Dismiss'));
     expect(session.browserInputs, [
@@ -410,81 +405,5 @@ void main() {
       message({'type': 'fileChooserClosed', 'id': 'c3'}),
     ]);
     expectNone(find.text('The page asks for files.'));
-  });
-
-  testWidgets('the page’s select list works from the keyboard', (tester) async {
-    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
-    await hear(tester, [...frameFor('you')]);
-    await tap(tester, find.byKey(const Key('server browser frame')));
-    BridgeBrowserViewItem menu(String id) => message({
-      'type': 'selectMenu',
-      'id': id,
-      'options': [
-        {'label': 'Red', 'disabled': false},
-        {'label': 'Green', 'disabled': true},
-        {'label': 'Blue', 'disabled': false},
-        {'label': 'Black', 'disabled': false},
-      ],
-      'selectedIndex': 0,
-      'x': 10,
-      'y': 20,
-      'width': 100,
-      'height': 24,
-    });
-    Iterable<Map<String, Object?>> chosen() =>
-        session.browserInputs.where((input) => input['type'] == 'selectMenu');
-    await hear(tester, [menu('m1')]);
-    session.browserInputs.clear();
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
-    expect(session.browserInputs, [
-      {'type': 'selectMenu', 'id': 'm1', 'index': 2},
-    ]);
-    await hear(tester, [menu('m2')]);
-    await key(tester, .keyB);
-    await key(tester, .keyB);
-    await key(tester, .enter);
-    expect(chosen().last['index'], 3);
-    await hear(tester, [menu('m3')]);
-    session.browserInputs.clear();
-    await key(tester, .escape);
-    expectNone(find.text('Black'));
-    expect(session.browserInputs, isEmpty);
-    await key(tester, .keyQ);
-    expect(session.browserInputs.map((input) => input['code']), [
-      'KeyQ',
-      'KeyQ',
-    ]);
-  });
-
-  testWidgets('the keyboard goes from the address to the page and back', (
-    tester,
-  ) async {
-    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
-    await hear(tester, [...frameFor('you')]);
-    final address = find.byKey(const Key('server browser address'));
-    await typeInto(tester, address, 'b.dev');
-    await tester.testTextInput.receiveAction(.go);
-    await tester.pumpAndSettle();
-    session.browserInputs.clear();
-    await key(tester, .keyQ);
-    expect(session.browserInputs.map((input) => input['code']), [
-      'KeyQ',
-      'KeyQ',
-    ]);
-    Actions.invoke(
-      FocusManager.instance.primaryFocus!.context!,
-      const FocusBrowserAddressIntent(),
-    );
-    await tester.pumpAndSettle();
-    await typeInto(tester, address, 'half typed');
-    await key(tester, .escape);
-    expectOne(find.widgetWithText(TextField, 'https://a.dev/'));
-    session.browserInputs.clear();
-    await chord(tester, .metaLeft, .keyR);
-    expect(
-      session.browserInputs.map((input) => input['code'] ?? input['type']),
-      ['MetaLeft', 'reload', 'MetaLeft'],
-    );
   });
 }

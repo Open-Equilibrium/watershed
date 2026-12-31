@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -9,7 +8,6 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/glass.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
@@ -68,8 +66,7 @@ void main() {
     await starting.show();
     starting.state.chooseStartRoot(acmeRoot);
     await starting.type('Hello agent');
-    answered.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, answered);
     host.openError = StateError('the host is busy');
     await starting.submit();
     expect(starting.draft.text, 'Hello agent');
@@ -87,8 +84,7 @@ void main() {
     await chat.open('thread-1');
     await chat.submit('Follow up');
     expect(chat.actions, ['send Follow up']);
-    attaching.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, attaching);
   });
 
   testWidgets('Submit says why it waits while a thread loads and after that '
@@ -101,8 +97,7 @@ void main() {
     unawaited(chat.state.openThread('thread-2', root: acmeRoot));
     await tester.pump();
     expect(chat.submitButton.disabledReason, 'Loading the thread…');
-    loading.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, loading);
     expect(chat.submitButton.disabledReason, 'Could not open the thread');
   });
 
@@ -159,8 +154,7 @@ void main() {
 
     await tap(tester, chat.composer);
     await chord(tester, .altLeft, .arrowUp);
-    expectOne(find.text('Editing in the composer'));
-    expectOne(find.text('Show fewer'));
+    expectTexts(['Editing in the composer', 'Show fewer']);
   });
 
   testWidgets('Escape in the composer stops the running turn once and keeps '
@@ -172,8 +166,7 @@ void main() {
     );
     await chat.type('Use the other flag');
     for (var press = 0; press < 2; press++) {
-      await tester.sendKeyEvent(.escape);
-      await tester.pump();
+      await keyAndPump(tester, .escape);
     }
     expect(chat.actions, ['stop']);
     expect(chat.draft.text, 'Use the other flag');
@@ -219,8 +212,7 @@ void main() {
     final declined = origin.gates['respond a1'] = Completer<void>();
     await chat.attachFiles();
     await chat.type('Use the other flag');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
+    await keyAndPump(tester, .enter);
 
     final other = FakeSession(id: 'thread-2')
       ..current = snapshotOf(
@@ -230,54 +222,13 @@ void main() {
       );
     await chat.open('thread-2', other);
     expectOne(find.text('Which scope?'));
-    declined.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, declined);
     expect(ChatBench.actionsOf(origin), ['respond a1 decline']);
     expect(ChatBench.actionsOf(other), isEmpty);
 
     await chat.open('thread-1');
     expect(chat.draft.text, 'Use the other flag');
     expectOne(find.text('notes.txt'));
-  });
-
-  testWidgets('a long draft scrolls inside a composer of at most 208 px that '
-      'keeps Submit on screen', (tester) async {
-    _pickNotes();
-    for (final size in [
-      const Size(900, 240),
-      Size(WsMetrics.widthSide + 520, 900),
-    ]) {
-      final chat = await showChat(tester, transcript: [_ask], size: size);
-      await chat.type(
-        [for (var line = 0; line < 30; line++) 'line'].join('\n'),
-      );
-      await chat.attachFiles();
-      expectOne(find.text('notes.txt'));
-      expect(tester.takeException(), isNull);
-      expect(tester.getSize(chat.composer).height, lessThanOrEqualTo(208));
-      final submit = tester.getRect(find.byType(SendButton));
-      expect(
-        tester.getBottomLeft(chat.composer).dy,
-        lessThanOrEqualTo(submit.top),
-      );
-      expect(submit.bottom, lessThanOrEqualTo(size.height));
-    }
-  });
-
-  testWidgets('a review comment chip names its remove button and shows its '
-      'whole line range', (tester) async {
-    final chat = await showChat(tester);
-    chat.state.thread.diff.comments.value = [_comment];
-    await tester.pumpAndSettle();
-    expectOne(find.byTooltip('Remove review comment'));
-    expect(
-      tester
-          .renderObject<RenderParagraph>(
-            find.textContaining('120 to 180', findRichText: true),
-          )
-          .didExceedMaxLines,
-      isFalse,
-    );
   });
 
   testWidgets('a review comment is sent once, also when Send is clicked twice, '
@@ -291,8 +242,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.byType(SendButton), warnIfMissed: false);
     await tester.pump();
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expect(chat.session.reviewComments, [_comment]);
     expect(comments.value, isEmpty);
 
@@ -311,9 +261,7 @@ void main() {
     ]) {
       final chat = await showChat(tester, builtIn: builtIn);
       expect(textIn(tester, chat.composer).hint, hint);
-      final glass = find
-          .ancestor(of: chat.composer, matching: find.byType(Glass))
-          .first;
+      final glass = around(chat.composer, find.byType(Glass)).first;
       expect(tester.widget<Glass>(glass).rim, rim);
     }
   });

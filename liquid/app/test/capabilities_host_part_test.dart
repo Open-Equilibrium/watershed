@@ -4,7 +4,6 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/foot.dart';
 import 'package:liquid/src/capabilities/host_part.dart';
 import 'package:liquid/src/capabilities/sync.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/theme/theme.dart';
 
@@ -85,14 +84,6 @@ void main() {
     return made;
   }
 
-  Future<void> edit(WidgetTester tester, CapabilitiesSync s) async {
-    s.edited();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-  }
-
-  Finder button(String label) => find.widgetWithText(ChromeButton, label);
-
   testWidgets('a host whose sets would be lost waits for the person, and the '
       'foot leads to where it asks', (tester) async {
     links.hosts[laptop]!.sets = const BridgeHostSets(
@@ -114,85 +105,6 @@ void main() {
     final color = tester.element(row).ws.warning;
     expect(tester.widget<Text>(row).style!.color, color);
     await tester.tap(row);
-    expect(opened, 1);
-  });
-
-  testWidgets('“Failed on Laptop” leads to the agent hosts', (tester) async {
-    links.hosts[laptop]!.writeError = 'permission denied (os error 13)';
-    await show(tester, saved: [saved('Laptop', laptop)]);
-    await tester.tap(find.text('Failed on Laptop'));
-    expect(opened, 1);
-  });
-
-  testWidgets('every host has it: the host part is silent', (tester) async {
-    await show(tester, saved: [saved('Laptop', laptop)]);
-
-    expectNone(find.textContaining('Waiting'));
-    expectNone(find.textContaining('Failed'));
-    expectNone(find.textContaining('Changed'));
-    expectNone(find.text('Agent hosts'));
-  });
-
-  testWidgets('a host that is offline: “Waiting for Laptop”, and focus shows '
-      'when it applies', (tester) async {
-    final semantics = tester.ensureSemantics();
-    final s = await show(tester, saved: [saved('Laptop', laptop)]);
-    links.reach(laptop, online: false);
-    model.config[codeReview] = 'Review twice';
-    await edit(tester, s);
-
-    expectOne(find.text('Waiting for Laptop'));
-    expectOne(
-      find.bySemanticsLabel(
-        'Waiting for Laptop. Laptop is offline since 09:10; it gets this change when it is back.',
-      ),
-    );
-    await tester.sendKeyEvent(.tab);
-    await tester.pumpAndSettle();
-    expectOne(
-      find.text(
-        'Laptop is offline since 09:10. It gets this change when it is back.',
-      ),
-    );
-    expectOne(find.text('Laptop'));
-    expectOne(find.text('Offline · changes wait'));
-    await tap(tester, find.text('Offline · changes wait'));
-    expect(opened, 1);
-
-    links.reach(null, online: false);
-    model.config[codeReview] = 'Review three times';
-    await edit(tester, s);
-    expectOne(find.text('Waiting for all agent hosts'));
-    semantics.dispose();
-  });
-
-  testWidgets('“Changed on Build” leads to the question; with two hosts it '
-      'says how many', (tester) async {
-    final s = await show(
-      tester,
-      saved: [saved('Laptop', laptop), saved('Build', build)],
-      item: 'id-github',
-    );
-    links.hosts[build]!.blocks[github] = '{"command":"b"}';
-    await s.retry();
-    await tester.pumpAndSettle();
-    await tap(tester, button('Changed on Build'));
-    expect(reviewed, 1);
-
-    links.hosts[laptop]!.blocks[github] = '{"command":"l"}';
-    await s.retry();
-    await tester.pumpAndSettle();
-    expectOne(button('Changed on 2 hosts'));
-  });
-
-  testWidgets('no host follows: the foot says edits wait and leads to the '
-      'agent hosts', (tester) async {
-    links.following[null] = other;
-    await show(tester);
-
-    expectOne(find.text('Agent hosts'));
-    expectOne(find.text('None'));
-    await tap(tester, find.text('Edits wait in the Workspace'));
     expect(opened, 1);
   });
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/gestures.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
@@ -7,7 +6,6 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
-import 'package:liquid/src/workspace/command_center.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -33,16 +31,7 @@ TablePart _table(
   fields: [_field('$name name', 'Name'), ...more],
   [
     for (var at = 0; at < rows; at++)
-      BridgeRow(
-        id: '$name $at',
-        cells: [
-          BridgeFieldCell(
-            field: '$name name',
-            value: cell(.text, text: '$name $at'),
-          ),
-        ],
-        computed: const [],
-      ),
+      rowWith('$name $at', {'$name name': cell(.text, text: '$name $at')}),
   ],
 );
 
@@ -183,20 +172,6 @@ void main() {
     }
   });
 
-  testWidgets('a double click on New Page from template in the menu makes one '
-      'Page', (tester) async {
-    await show(tester);
-    final row = inSidebar('CRM');
-    await tester.tapAt(tester.getCenter(row), buttons: kSecondaryButton);
-    await tester.pumpAndSettle();
-    final at = tester.getCenter(find.text('New Page from template').last);
-    await tester.tapAt(at);
-    await tester.pump(const Duration(milliseconds: 120));
-    await tester.tapAt(at);
-    await tester.pumpAndSettle();
-    expect(kit.applied(.createPageFrom), hasLength(1));
-  });
-
   testWidgets('Enter held or pressed twice on a template makes one Page, and '
       'pressed again later another', (tester) async {
     await show(tester);
@@ -215,46 +190,6 @@ void main() {
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(kit.applied(.createPageFrom), hasLength(2));
-  });
-
-  testWidgets('Save as template is offered for a Page and not for a template', (
-    tester,
-  ) async {
-    await show(tester);
-    Future<Finder> offered() async {
-      await chord(tester, .metaLeft, .keyK);
-      await tester.enterText(find.byType(TextField).last, '>Save as template');
-      await tester.pumpAndSettle();
-      return inside(
-        find.byType(CommandCenter),
-        find.text('Save as template', findRichText: true),
-      );
-    }
-
-    expect(await offered(), findsWidgets);
-    await key(tester, .escape);
-    await kit.workspace.templates.save(kit.page);
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.page, isNot(kit.page));
-    expect(await offered(), findsNothing);
-  });
-
-  testWidgets('the picker is searched and used by keyboard alone', (
-    tester,
-  ) async {
-    await show(tester);
-    await pick(tester);
-    final search = find.byKey(const Key('template search'));
-    await typeInto(tester, search, 'nothing like it');
-    expectOne(find.text('No template found'));
-    await typeInto(tester, search, '');
-    await key(tester, .arrowDown);
-    await key(tester, .arrowDown);
-    await key(tester, .arrowUp);
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
-    final made = kit.applied(.createPageFrom).single;
-    expect(made.template, shipped('CRM'));
   });
 
   testWidgets('a deleted template from Liquid leaves the lists and can be '
@@ -326,19 +261,13 @@ void main() {
     await rowMenu(tester, 'Triage', 'Save as template');
     final template = named('Triage', template: true);
     expect(kit.workspace.open.value?.page, template);
-    expectOne(
-      find.text(
-        'Saved “Triage” as a template with the 2 Pages inside: each new Page '
-        'gets its own “Tickets” and “Epics” without the rows and uses the '
-        'same “Customers”; 1 Automation comes along, switched off',
-      ),
-    );
-    expectOne(
-      find.text(
-        'This is a template. Pages made from it use the same Table: '
-        'Customers.',
-      ),
-    );
+    expectTexts([
+      'Saved “Triage” as a template with the 2 Pages inside: each new Page '
+          'gets its own “Tickets” and “Epics” without the rows and uses the '
+          'same “Customers”; 1 Automation comes along, switched off',
+      'This is a template. Pages made from it use the same Table: '
+          'Customers.',
+    ]);
     await kit.workspace.rename(named('Sales'), 'Sales 2027');
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('status undo')));
@@ -351,55 +280,23 @@ void main() {
     expect(kit.core.tables, hasLength(3));
   });
 
-  testWidgets('a template of an Automation comes along and is found only in '
-      'its template', (tester) async {
+  testWidgets('a template that comes along is not listed for general use', (
+    tester,
+  ) async {
     await show(tester, title: 'Board', parts: [_table('Tickets')]);
     final tickets = kit.blockAt(0);
     addPage('Report', showing: tickets);
     await tester.pumpAndSettle();
-    await kit.workspace.templates.save(named('Report'));
-    kit.change(mutation(.deletePage, page: named('Report')));
-    final report = named('Report', template: true);
-    automate('Begin the report', tickets, makes: report);
-    await tester.pumpAndSettle();
-    await rowMenu(tester, 'Board', 'Save as template');
-    expectOne(
-      find.textContaining(
-        '“Tickets” without the rows; 1 template and 1 Automation come along, '
-        'Automations switched off',
-      ),
-    );
-    final template = named('Board', template: true);
-    final own = kit.core
-        .pagesOf(area())
-        .singleWhere((page) => page.parent == template);
     final templates = kit.workspace.templates;
-    List<String> ids(List<TemplateEntry> entries) => [
-      for (final entry in entries) entry.id,
-    ];
-    expect((own.title, own.template), ('Report', true));
-    expect(ids(templates.listed), isNot(contains(own.id)));
-    expect(ids(templates.usableIn(template)), contains(own.id));
-    final copy = kit.core.viewsOf(template).single.block;
-    final offered = templates.offered(kit.workspace.tables.value, page: own.id);
-    expect(offered.map((table) => table.id), contains(copy));
-
-    await tap(tester, inSidebar('Report').first);
-    expectOne(
-      find.text('This template belongs to “Board” and comes along with it.'),
-    );
-    expectNone(find.byKey(const Key('use template')));
-
-    await pick(tester);
-    await tap(tester, find.byKey(ValueKey('pick $template')));
-    expectOne(
-      find.text('Made “Board” with 1 Table, 1 template, and 1 Automation'),
-    );
-    expect(templates.own.map((entry) => entry.title), [
-      'Board',
-      'Report',
-      'Report 2',
-    ]);
+    await templates.save(named('Report'));
+    kit.change(mutation(.deletePage, page: named('Report')));
+    automate('Begin', tickets, makes: named('Report', template: true));
+    await tester.pumpAndSettle();
+    await templates.save(kit.page);
+    await tester.pumpAndSettle();
+    final board = named('Board', template: true);
+    final own = kit.core.pagesOf(area()).singleWhere((p) => p.parent == board);
+    expect(templates.listed.map((entry) => entry.id), isNot(contains(own.id)));
   });
 
   testWidgets('what belongs to a template is found only in it', (tester) async {

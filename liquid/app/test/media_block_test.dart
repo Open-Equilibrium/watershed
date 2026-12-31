@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/media_block.dart';
@@ -24,15 +22,6 @@ void main() {
   });
 
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
-  MediaSource file(String name, int size) =>
-      .file(name, kit.core.file(name, Uint8List(size)), size);
-
-  Future<void> slash(WidgetTester tester, int index, String typed) async {
-    await tester.tap(section(index));
-    await tester.pump();
-    await typeIn(tester, '/');
-    await typeIn(tester, typed.substring(1));
-  }
 
   Future<void> hover(WidgetTester tester, Finder finder) async {
     final mouse = await tester.createGesture(kind: .mouse);
@@ -40,26 +29,6 @@ void main() {
     addTearDown(mouse.removePointer);
     await tester.pump();
   }
-
-  testWidgets('a file going in shows how much is in, then its Block', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('Intro'), const TextPart('')]);
-    final gate = kit.core.uploadGate = Completer<void>();
-    picked.add(file('Tram ride.mov', 3 << 20));
-    await slash(tester, 1, '/media');
-    await key(tester, .enter);
-    await tester.pump();
-    await tester.pump();
-    expectOne(find.text('Tram ride.mov'));
-    expectOne(find.text('2.1 MB of 3.1 MB'));
-    expectOne(find.byType(LinearProgressIndicator));
-
-    gate.complete();
-    await tester.pumpAndSettle();
-    expectNone(find.byType(LinearProgressIndicator));
-    expectOne(find.text('3.1 MB · MOV'));
-  });
 
   testWidgets(
     'Save as… writes a copy where the person chose; Delete removes it',

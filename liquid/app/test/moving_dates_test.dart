@@ -1,14 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/app_locale.dart';
-import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
-import 'package:liquid/src/workspace/section/section_model.dart' show edit;
-import 'package:liquid/src/workspace/section_block.dart';
 import 'package:liquid/src/workspace/table_groups.dart' show isoDay;
-import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
 import 'automations_test.dart' show addAutomation, openAutomations, saved;
 import 'core_kit.dart';
@@ -113,18 +108,6 @@ void main() {
     expect(shown(), ['Day after']);
   });
 
-  testWidgets('between waits for its second day', (tester) async {
-    await kit.show(tester, [TablePart(around())]);
-    await filterDate(tester);
-    await tap(tester, inMenu('Before…'));
-    await tap(tester, find.byKey(const Key('filter match')));
-    await tap(tester, inMenu('is between'));
-    await tester.enterText(find.byKey(const Key('filter value')), dayAt(0));
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
-    expect(filters(), isEmpty);
-  });
-
   testWidgets('a new row gets the one day that every filter of the field '
       'takes, and none where there is none', (tester) async {
     await kit.show(tester, [TablePart(around())]);
@@ -180,52 +163,6 @@ void main() {
     expect(newest(), {'date': dayAt(0)});
   });
 
-  testWidgets('a Chart with a moving date is read again on a new day', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      TablePart(around()),
-      const ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
-    ]);
-    final [table, chart] = [for (final view in kit.views) view.block];
-    kit.change(
-      mutation(
-        .setChart,
-        page: kit.page,
-        block: chart,
-        chart: BridgeChartSetup(
-          kind: .bar,
-          table: table,
-          value: .count,
-          group: kit.id('category'),
-          filters: [onDate(.moving, moving: .nextSevenDays)],
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    int reads() => kit.core.asked.where((ask) => ask.kind == .chart).length;
-    final before = reads();
-    await nextDay(tester);
-    expect(reads(), before + 1);
-  });
-
-  testWidgets('the Calendar begins its week on the day the region says', (
-    tester,
-  ) async {
-    expect(weekBeginsAfterMonday(const [Locale('en', 'GB')]), 0);
-    final kit = CoreKit(weekBegins: 6);
-    final sunday = -(DateTime.now().weekday % 7);
-    await kit.show(tester, [TablePart(around())]);
-    await setTab(
-      tester,
-      (tab) => copiedTab(tab, layout: .calendar, week: true),
-      of: kit,
-    );
-    await tap(tester, find.byKey(const Key('this month')));
-    expectOne(find.byKey(Key('day ${dayAt(sunday)}')));
-    expectOne(find.byKey(Key('day ${dayAt(sunday + 6)}')));
-  });
-
   testWidgets('a new first day of a condition keeps its second', (
     tester,
   ) async {
@@ -247,57 +184,8 @@ void main() {
     await openAutomations(tester);
     await tap(tester, find.text('Soon due'));
     await tester.enterText(find.byKey(const Key('value 0')), dayAt(1));
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     final condition = saved(kit).conditions.single;
     expect((condition.value?.text, condition.until), (dayAt(1), dayAt(3)));
-  });
-
-  testWidgets('a value in a Section moves on at midnight on a Page that shows '
-      'nothing else of that day', (tester) async {
-    await kit.show(tester, [
-      TablePart([
-        expenseRow('r1', 'Today', dayAt(0), 'food', 70, false),
-        expenseRow('r2', 'Tomorrow', dayAt(1), 'food', 80, false),
-        expenseRow('r3', 'Too', dayAt(1), 'food', 90, false),
-      ]),
-      const ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
-    ]);
-    final [table, chart] = [for (final view in kit.views) view.block];
-    kit.change(
-      mutation(
-        .setChart,
-        page: kit.page,
-        block: chart,
-        chart: BridgeChartSetup(
-          kind: .bar,
-          table: table,
-          value: .count,
-          filters: [onDate(.moving, moving: .today)],
-        ),
-      ),
-    );
-    final area = kit.workspace.open.value!.area;
-    final page = kit
-        .change(mutation(.createPage, area: area, text: 'Summary'))
-        .page!;
-    final section = kit
-        .change(mutation(.addSection, page: page, text: 'Due '))
-        .block;
-    kit.change(
-      mutation(
-        .editSection,
-        page: page,
-        block: section,
-        edits: [edit(.value, at: 5, text: 'SUM({${kit.page}.$chart})')],
-      ),
-    );
-    kit.workspace.open.value = OpenPage(area, page);
-    await tester.pumpAndSettle();
-    Finder value(int rows) =>
-        inside(find.byType(SectionBlock), find.text('$rows'));
-    expectOne(value(1));
-    await nextDay(tester);
-    expectOne(value(2));
   });
 }

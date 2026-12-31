@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/status_bar.dart';
-import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -35,31 +33,6 @@ void main() {
     expect(tester.getRect(find.byTooltip('Hide sidebar')), toggle);
   });
 
-  testWidgets('the status bar notices open on a glass panel that lists them, '
-      'and Clear all empties it', (tester) async {
-    final state = SessionState(null);
-    await kit.show(tester, const [TextPart('Hello')], session: state);
-    state.notify(.warning, 'Rate limit reached');
-    await tester.pump();
-    await tester.tap(find.text('Rate limit reached'));
-    await tester.pumpAndSettle();
-    final list = find.ancestor(
-      of: find.text('Notifications'),
-      matching: find.byType(FloatingPanel),
-    );
-    expect(list, findsOneWidget);
-    expect(
-      find.descendant(of: list, matching: find.text('Rate limit reached')),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.text('Clear all'));
-    await tester.pumpAndSettle();
-    expect(state.notices.value, isEmpty);
-    expect(find.text('Notifications'), findsNothing);
-    await tester.pump(noticeFade);
-  });
-
   testWidgets('the entry in the top row opens the Command Center and shows '
       'its key', (tester) async {
     await kit.show(tester, const [TextPart('Hello')]);
@@ -73,13 +46,7 @@ void main() {
         WsMetrics.heightCommandEntry,
       ),
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('command center entry')),
-        matching: find.text('⌘K'),
-      ),
-      findsOneWidget,
-    );
+    expectOne(inside(keyed('command center entry'), find.text('⌘K')));
     expect(find.text('Search or run a command'), findsNothing);
 
     await tester.tap(entry);

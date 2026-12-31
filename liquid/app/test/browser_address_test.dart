@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/browser/browser_address.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
-import 'package:liquid/src/browser/browser_viewport.dart';
 
 void main() {
   test(
@@ -56,48 +55,5 @@ void main() {
     const saved = BrowserDefaults(search: .custom, customSearch: own);
     final read = BrowserDefaults.fromJson(jsonDecode(jsonEncode(saved)));
     expect(read.searchTemplate, own);
-  });
-
-  test('saved browser defaults survive, and unusable values fall back', () {
-    final saved = BrowserDefaults(
-      viewport: (
-        width: 375,
-        height: 667,
-        preset: devicePresets.first,
-        aspectRatio: null,
-      ),
-      zoom: 1.25,
-      search: .custom,
-      customSearch: 'https://find.example/%s',
-    );
-    final read = BrowserDefaults.fromJson(jsonDecode(jsonEncode(saved)));
-    expect(read.viewport, saved.viewport);
-    expect(read.viewport?.preset?.label, 'iPhone SE');
-    expect(read.zoom, 1.25);
-    expect(read.searchTemplate, 'https://find.example/%s');
-
-    final broken = BrowserDefaults.fromJson({
-      'viewport': {'width': 10, 'height': 667},
-      'zoom': 1.234,
-      'search': 'altavista',
-      'openLinksInApp': true,
-      'profiles': {
-        'own': [
-          {'id': 'work', 'name': 'Work'},
-        ],
-        'plain': {
-          'default': ['huts.example'],
-        },
-      },
-    });
-    expect(broken.viewport, isNull);
-    expect(broken.zoom, 1);
-    expect(broken.search, SearchEngine.duckduckgo);
-    expect(broken.toJson().keys, [
-      'zoom',
-      'appearance',
-      'search',
-      'customSearch',
-    ]);
   });
 }

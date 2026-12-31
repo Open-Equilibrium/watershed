@@ -30,8 +30,7 @@ void main() {
       await chat.type('Then the tests');
       expectNone(find.text('Started in background'));
 
-      starting.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, starting);
       expectOne(find.text('Started in background'));
       expect(chat.draft.text, 'Then the tests');
       await tap(tester, find.text('Open'));
@@ -133,8 +132,7 @@ void main() {
     ];
     await chat.state.loadStart();
     chat.host.session = FakeSession(id: 'thread-3');
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expect(chat.state.open.value.thread, 'thread-3');
   });
 
@@ -152,8 +150,7 @@ void main() {
     await chat.press(.enter, option: true);
     expect(chat.state.open.value.thread, 'thread-1');
     await chat.open('thread-2');
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expect(chat.state.open.value.thread, 'thread-2');
     expect(ChatBench.actionsOf(first), ['send Run the build']);
   });
@@ -171,8 +168,7 @@ void main() {
     final sending = chat.session.gates['send'] = Completer<void>();
     await chat.press(.enter);
     chat.state.newSession(start: (address: null, root: '/work/other'));
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expect(chat.state.thread.startRoot.value, '/work/other');
   });
 

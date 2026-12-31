@@ -36,8 +36,7 @@ void main() {
     await tap(tester, find.text('New Role'));
     expect(kit.applied(.createRole), hasLength(1));
     await tester.enterText(find.byKey(const Key('role name')), 'Budget');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(lastRole(kit).name, 'Budget');
     expect(
       tester.getSemantics(find.text('Assign…')),
@@ -70,8 +69,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     kit.core.deferReads(.allows);
-    await tester.tap(find.text('Protect…'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Protect…'));
     expectOne(find.text('Protect “Expenses”?'));
     expectNone(find.byKey(const Key('keep $canEdit')));
     kit.core.resumeReads();
@@ -87,8 +85,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Protect…'));
-    expectOne(find.text('Protect “Expenses”?'));
-    expectOne(find.text('always'));
+    expectTexts(['Protect “Expenses”?', 'always']);
     await tap(tester, find.byKey(const Key('keep $canEdit')));
     await tap(tester, find.text('Protect'));
     final protect = kit.applied(.protectTable).single;
@@ -115,8 +112,7 @@ void main() {
       ),
     ]);
     await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Roles'));
-    await tap(tester, find.text('New Role'));
+    await tapTexts(tester, ['Roles', 'New Role']);
     await tap(tester, find.byKey(const Key('token add grant')));
     await tap(tester, find.text('Fitness overview').last);
     final grant = lastRole(kit).grants.single;
@@ -130,12 +126,7 @@ void main() {
       find.byTooltip('An App takes only Read and Apply'),
       findsNWidgets(4),
     );
-    expect(
-      tester
-          .widget<Checkbox>(find.byKey(const Key('allow Propose 0')))
-          .onChanged,
-      isNull,
-    );
+    expect(tester.widget<Checkbox>(keyed('allow Propose 0')).onChanged, isNull);
 
     await tap(tester, find.byKey(const Key('allow Apply 0')));
     expect(lastRole(kit).grants.single.allows.apply, isTrue);
@@ -195,13 +186,11 @@ void main() {
     await tap(tester, find.text('This Page only').last);
     final assigned = kit.applied(.setAutomationRole).single;
     expect((assigned.automation, assigned.role), (flagged, elsewhere));
-    expectOne(find.text('allows no Read on Expenses'));
-    expectOne(
-      find.text(
-        'This Automation cannot read “Expenses” until you choose a Role that '
-        'can under “Runs as”.',
-      ),
-    );
+    expectTexts([
+      'allows no Read on Expenses',
+      'This Automation cannot read “Expenses” until you choose a Role that '
+          'can under “Runs as”.',
+    ]);
   });
 
   testWidgets('an Automation that changes rows says that its Role does not '
@@ -256,8 +245,7 @@ void main() {
     kit.core.addSource('bank-export.csv');
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Roles'));
-    await tap(tester, find.text('New Role'));
+    await tapTexts(tester, ['Roles', 'New Role']);
     await tap(tester, find.byKey(const Key('token add grant')));
     expect(find.text(untitled), findsWidgets);
     await tap(tester, find.text('bank-export.csv').last);
@@ -287,12 +275,9 @@ void main() {
     final kit = CoreKit();
     await showBudget(tester, kit);
     await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Roles'));
-    await tap(tester, find.text('New Role'));
+    await tapTexts(tester, ['Roles', 'New Role']);
     expectOne(find.text('Sensitive changes'));
-    expectOne(
-      find.text('An agent’s sensitive change waits for your approval.'),
-    );
+    expectText('An agent’s sensitive change waits for your approval.');
     await tap(tester, find.byKey(const Key('sensitive deletion')));
     expect(lastRole(kit).sensitive, [
       BridgeSensitive.permission,
@@ -314,9 +299,7 @@ void main() {
       await tap(tester, find.byKey(const Key('token agent role')).last);
       expectOne(find.text('Reads, changes nothing.'));
       expectOne(find.text('Reads and comments, changes nothing else.'));
-      expectOne(
-        find.text('Every change to text and Tables waits for your Allow.'),
-      );
+      expectText('Every change to text and Tables waits for your Allow.');
       await tap(tester, find.text('Can view').last);
       final assigned = kit.applied(.setAgentRole).single;
       expect((assigned.agent, assigned.role), (otherAgents, canView));

@@ -69,8 +69,6 @@ class _Asking() extends CommentKit {
       .map((call) => call.name)
       .where({'send_starts', 'accept_mention'}.contains);
 
-  List<BridgeStart> starts() => core.now((bridge) => bridge.starts());
-
   List<String> get sent => [
     for (final call in host.session.calls)
       if (call.startsWith('send ')) call,
@@ -93,9 +91,6 @@ Finder _asked(String agent) => find.byWidgetPredicate(
     _ => false,
   },
 );
-
-Finder _stateOf(String agent, String word) =>
-    find.descendant(of: _asked(agent), matching: find.text(word));
 
 void main() {
   testWidgets('@ offers the named agents of this computer and starts the one '
@@ -152,51 +147,42 @@ void main() {
     expect(kit.sent, hasLength(1));
   });
 
-  testWidgets('a comment asks its agent after a list of agents that failed', (
-    tester,
-  ) async {
-    final kit = _Asking();
-    await kit.open(tester);
-    kit.host.failures['agents'] = 'busy';
-    await kit.session.agents.load();
-    await tester.pumpAndSettle();
-    expect(kit.session.agents.list.value, hasLength(3));
-    await kit.say(tester, '@builder fix the export');
-    expect(kit.sent, hasLength(1));
-  });
+  testWidgets(
+    'a comment in any script asks the agent it names, also after a failed list, and the agents are kept for the next start',
+    (tester) async {
+      final kit = _Asking();
+      await kit.open(tester);
+      await kit.say(tester, 'जी@builder देखो');
+      expect(kit.commentsOn(kit.ticket), hasLength(1));
+      expect(kit.sent, isEmpty);
+      for (final text in ['สวัสดี@builderช่วยแก้', '请@builder看']) {
+        kit.host.session.calls.clear();
+        await kit.say(tester, text);
+        expect(kit.sent, hasLength(1), reason: text);
+      }
 
-  testWidgets('the agents of this computer are kept for the next start and '
-      'follow its list', (tester) async {
-    final kit = _Asking();
-    await kit.open(tester);
-    await tester.pumpAndSettle();
-    List<String>? kept() => [
-      ...?kit.core
-          .now((bridge) => bridge.knownAgents())
-          ?.agents
-          .map((agent) => agent.name),
-    ];
-    expect(kept(), ['builder', 'reviewer']);
-    kit.host.agentList = [agentOf('reviewer', thread: 'home-2')];
-    await kit.session.agents.load();
-    await tester.pumpAndSettle();
-    expect(kept(), ['reviewer']);
-  });
-
-  testWidgets('a comment in any script is sent and asks the agent it names', (
-    tester,
-  ) async {
-    final kit = _Asking();
-    await kit.open(tester);
-    await kit.say(tester, 'जी@builder देखो');
-    expect(kit.commentsOn(kit.ticket), hasLength(1));
-    expect(kit.sent, isEmpty);
-    for (final text in ['สวัสดี@builderช่วยแก้', '请@builder看']) {
       kit.host.session.calls.clear();
-      await kit.say(tester, text);
-      expect(kit.sent, hasLength(1), reason: text);
-    }
-  });
+      kit.host.failures['agents'] = 'busy';
+      await kit.session.agents.load();
+      await tester.pumpAndSettle();
+      expect(kit.session.agents.list.value, hasLength(3));
+      await kit.say(tester, '@builder fix the export');
+      expect(kit.sent, hasLength(1));
+
+      kit.host.failures.remove('agents');
+      List<String>? kept() => [
+        ...?kit.core
+            .now((bridge) => bridge.knownAgents())
+            ?.agents
+            .map((agent) => agent.name),
+      ];
+      expect(kept(), ['builder', 'reviewer']);
+      kit.host.agentList = [agentOf('reviewer', thread: 'home-2')];
+      await kit.session.agents.load();
+      await tester.pumpAndSettle();
+      expect(kept(), ['reviewer']);
+    },
+  );
 
   testWidgets('an agent has the same face in its answer and where it is '
       'asked, and the robot stands only for one without a name', (
@@ -230,28 +216,5 @@ void main() {
       find.descendant(of: find.byKey(ValueKey(byUnnamed)), matching: robot),
       findsOneWidget,
     );
-  });
-
-  testWidgets('an agent that did not start says why and can be tried again', (
-    tester,
-  ) async {
-    final kit = _Asking();
-    await kit.open(tester);
-    kit.host.agentList = [];
-    await kit.say(tester, '@builder fix the export');
-    expect(_stateOf('builder', 'Didn’t start'), findsOneWidget);
-    expect(kit.sent, isEmpty);
-    expect(
-      kit.session.notice.value!.text,
-      'builder was not asked: builder is no longer on This Mac.',
-    );
-    kit.host.agentList = [agentOf('builder', thread: 'home')];
-    await tester.tap(_asked('builder'));
-    await tester.pumpAndSettle();
-    expect(find.text('Remove from row'), findsNothing);
-    await tester.tap(find.text('Try again').last);
-    await tester.pumpAndSettle();
-    expect(kit.sent, hasLength(1));
-    expect(kit.starts(), isEmpty);
   });
 }

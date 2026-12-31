@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 FakeGit _prGit(String action, {List<PullRequestCheck> checks = const []}) =>
     FakeGit(
@@ -120,8 +121,7 @@ void main() {
     final other = FakeAgentHost()..environment = 'other-env';
     await state.addHost(null, other);
     await tester.pumpAndSettle();
-    git.done.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, git.done);
     expect(state.thread.worktree.value, '/worktrees/feature');
     expect(state.thread.key.environment, home);
     state.thread.model.value = choiceOf('claude-opus-5-5');
@@ -149,8 +149,7 @@ void main() {
       );
       await tap(tester, find.text('Abort'));
       expect(git.calls, isEmpty);
-      await tap(tester, find.text('Push'));
-      await tap(tester, find.text('Push to main'));
+      await tapTexts(tester, ['Push', 'Push to main']);
       expect(git.calls, [
         'run commitPush message=null files=null feature=false',
       ]);
@@ -214,8 +213,7 @@ void main() {
     git.failures['publish'] = Exception('offline');
     await tester.tap(find.text('Publish'));
     await tester.pumpWidget(const SizedBox());
-    running.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, running);
     expect(state.notice.value?.text, 'Publish failed. Exception: offline');
   });
 

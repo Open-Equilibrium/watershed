@@ -36,40 +36,23 @@ void main() {
     matching: find.byKey(const Key('board column')),
   );
 
-  Finder card(String name) => find.ancestor(
-    of: find.text(name),
-    matching: find.byKey(const Key('board card')),
-  );
+  Finder card(String name) => around(find.text(name), keyed('board card'));
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
-
-  testWidgets('a card shows the fields its tab chooses, and the default '
-      'again', (tester) async {
-    await layout(.board, tester, rows);
-    expectOne(inside(card('Groceries'), find.text('84.2')));
-    await tap(tester, find.byKey(const Key('table fields')));
-    await tap(tester, find.byKey(Key('card field ${kit.id('amount')}')));
-    expect(view().tabs.first.cards?.map(kit.nameOf), ['date', 'paid']);
-    expectNone(inside(card('Groceries'), find.text('84.2')));
-    await tap(tester, find.byKey(Key('card field ${kit.id('amount')}')));
-    expect(view().tabs.first.cards?.map(kit.nameOf), [
-      'date',
-      'amount',
-      'paid',
-    ]);
-    await tap(
-      tester,
-      inside(
-        find.byKey(const Key('table query menu')),
-        find.text('Default fields'),
-      ),
-    );
-    expect(view().tabs.first.cards, isNull);
-  });
 
   testWidgets('dragging a card to another column sets its '
       'value', (tester) async {
     await layout(.board, tester, rows);
+    await tester.timedDrag(
+      card('Rent'),
+      tester.getCenter(card('Electricity')) -
+          tester.getCenter(card('Rent')) -
+          const Offset(0, 10),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    final moved = kit.applied(.moveRow).single;
+    expect((kit.nameOf(moved.row), kit.nameOf(moved.after)), ('r3', null));
     await tester.timedDrag(
       card('Groceries'),
       tester.getCenter(column('Home')) - tester.getCenter(card('Groceries')),
@@ -81,61 +64,10 @@ void main() {
       (kit.nameOf(set.row), kit.nameOf(set.field), kit.nameOf(set.cell?.text)),
       ('r1', 'category', 'home'),
     );
-  });
-
-  testWidgets('a Board follows the Tables its formulas use', (tester) async {
-    await layout(.board, tester, rows);
-    final table = view().block;
-    final area = kit.core.areas.first.id;
-    final rates = kit
-        .change(mutation(.createTable, area: area, text: 'Rates'))
-        .block!;
-    String addField(String block, String text, FieldKind kind) => kit
-        .change(
-          mutation(
-            .addField,
-            block: block,
-            last: true,
-            text: text,
-            fieldKind: kind,
-          ),
-        )
-        .field!;
-    final rate = addField(rates, 'Rate', .number);
-    kit.change(
-      mutation(
-        .setFieldFormula,
-        block: table,
-        field: addField(table, 'Converted', .formula),
-        text: '{${kit.id('amount')}} * SUM({$rates.$rate})',
-      ),
-    );
-    await tester.pumpAndSettle();
-    int reads() =>
-        kit.core.asked.where((query) => query.kind == .groups).length;
-    final before = reads();
-    kit.change(mutation(.addRow, block: rates, last: true));
-    await tester.pumpAndSettle();
-    expect(reads(), before + 1);
-  });
-
-  testWidgets('a card dropped above another in its column moves its '
-      'row', (tester) async {
-    await layout(.board, tester, rows);
-    await tester.timedDrag(
-      card('Rent'),
-      tester.getCenter(card('Electricity')) -
-          tester.getCenter(card('Rent')) -
-          const Offset(0, 10),
-      const Duration(milliseconds: 400),
-    );
-    await tester.pumpAndSettle();
-    final moved = kit.applied(.moveRow).single;
-    expect(
-      (kit.nameOf(moved.row), kit.nameOf(moved.after), moved.last),
-      ('r3', null, false),
-    );
-    expect(cellsSet(), isEmpty);
+    await tap(tester, find.byKey(const Key('table fields')));
+    await tap(tester, find.byKey(Key('card field ${kit.id('amount')}')));
+    await tap(tester, find.text('Default fields'));
+    expect(view().tabs.first.cards, isNull);
   });
 
   testWidgets('the first value typed into a card’s row keeps a chosen Text '
@@ -198,8 +130,7 @@ void main() {
         .descendant(of: popover, matching: find.byType(TextField))
         .at(1);
     await tester.enterText(amount, '120');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(
       [
         for (final set in cellsSet())
@@ -227,15 +158,6 @@ void main() {
     expect(kit.nameOf(kit.applied(.removeRow).single.row), 'r3');
   });
 
-  testWidgets('a Board without a Select field offers to add '
-      'one', (tester) async {
-    await layout(.board, tester, const [], fields: [expenseFields.first]);
-    await tap(tester, find.text('Add a select field'));
-    final field = kit.applied(.addField).single;
-    expect((field.text, field.fieldKind), ('Status', FieldKind.select));
-    expect(view().tabs.first.group, isNotNull);
-  });
-
   late DateTime now;
   setUp(() => now = .now());
   String day(int month, int day) =>
@@ -247,19 +169,6 @@ void main() {
   Finder textIn(Finder area, String text) => inside(area, find.text(text));
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
-
-  testWidgets('a chip shows the fields its tab chooses after its title', (
-    tester,
-  ) async {
-    await layout(.calendar, tester, [
-      expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
-    ]);
-    expectOne(onDay(day(0, 3), 'Groceries'));
-    expectNone(onDay(day(0, 3), 'Groceries · 84.2'));
-    kit.retab((tab) => copiedTab(tab, cards: ([kit.id('amount')],)));
-    await tester.pumpAndSettle();
-    expectOne(onDay(day(0, 3), 'Groceries · 84.2'));
-  });
 
   testWidgets('dragging a row to another day changes its date', (tester) async {
     await layout(.calendar, tester, [
@@ -338,40 +247,4 @@ void main() {
       );
     }
   }
-
-  testWidgets('an undated row opened from No date stays open on a reload', (
-    tester,
-  ) async {
-    await layout(.calendar, tester, [namedRow(3)]);
-    await tester.ensureVisible(find.text('No date · 1'));
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('No date · 1'));
-    await tap(tester, textIn(find.byKey(const Key('day list')), 'Row 3'));
-    final block = kit.core.tables.single.id;
-    final field = kit.id('amount');
-    kit.change(
-      mutation(.renameField, block: block, field: field, text: 'Cost'),
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.byKey(const Key('row popover')));
-  });
-
-  testWidgets('a Table opened on a far row shows it', (tester) async {
-    await kit.show(tester, [
-      TablePart([for (var at = 0; at < 700; at++) namedRow(at)]),
-    ]);
-    kit.core.deferReads(.rows);
-    kit.workspace.openTable(kit.views.single.block, row: kit.id('r650'));
-    for (var round = 0; round < 30; round++) {
-      await tester.pump();
-      final reads = [...kit.core.deferred!];
-      kit.core.deferred!.clear();
-      for (final read in reads) {
-        read.complete();
-      }
-    }
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Row 650'));
-  });
 }

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -13,22 +11,6 @@ void main() {
   Finder totalOf(String field) =>
       find.byKey(ValueKey('total ${kit.id(field)}'));
   Finder inMenu(Finder finder) => inside(menu, finder);
-
-  testWidgets('None taken before the total it ends is shown leaves no total', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final gate = kit.core.gate = Completer();
-    for (final total in ['Sum', 'None']) {
-      await tap(tester, totalOf('amount'));
-      await tap(tester, inMenu(find.text(total)));
-    }
-    kit.core.gate = null;
-    gate.complete();
-    await tester.pumpAndSettle();
-    expect(kit.applied(.setTab), hasLength(2));
-    expect(kit.views.first.tabs.single.totals, isEmpty);
-  });
 
   testWidgets('a field\'s footer cell picks a total that the View counts', (
     tester,

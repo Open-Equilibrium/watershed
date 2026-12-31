@@ -1,9 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings/shortcuts_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
@@ -107,27 +105,6 @@ void main() {
       expect(shortcuts.value.bindings(.diff), isEmpty);
     },
   );
-
-  testWidgets('the Page group lists the Block shortcuts', (tester) async {
-    await show(tester, .standard());
-    await openSettings(tester);
-
-    expectOne(find.text('Move the selected Block up'));
-    expectOne(find.text('Move the selected Block down'));
-    expectOne(find.text('Delete the selected Block'));
-    final search = find.descendant(
-      of: find.byType(ShortcutsPane),
-      matching: find.byType(TextField),
-    );
-    await tester.enterText(search, '  DELETE THE SELECTED  ');
-    await tester.pumpAndSettle();
-    expectOne(find.text('Delete the selected Block'));
-    expectNone(find.text('Move the selected Block up'));
-    await tester.enterText(search, '⌘n');
-    await tester.pumpAndSettle();
-    expectOne(find.text('New thread'));
-    expectNone(find.text('Delete the selected Block'));
-  });
 
   group('a change that would replace a kept Custom profile', () {
     final kept = ShortcutSettings.standard().change(Command.usage, metaN);

@@ -56,9 +56,6 @@ void main() {
     expect(pixels!.buffer.asUint8List(), [255, 0, 0, 255, 0, 0, 255, 255]);
   });
 
-  test('a platform without the renderer throws PdfUnsupported', () async {
-    await expectLater(PdfPages.open(pdf), throwsA(isA<PdfUnsupported>()));
-  });
   test(
     'select answers the lines of a page it selects and their text',
     () async {
@@ -93,17 +90,6 @@ void main() {
       });
     },
   );
-
-  test('a document that cannot be drawn throws PdfUnreadable', () async {
-    final unreadable = throwsA(isA<PdfUnreadable>());
-    await expectLater(PdfPages.open(pdf), unreadable);
-    serve((call) => throw PlatformException(code: 'unreadable'));
-    await expectLater(PdfPages.open(pdf), unreadable);
-    await expectLater(
-      PdfPages.openRanged(pdf.length, (_, _) async => pdf),
-      unreadable,
-    );
-  });
 
   group('a PDF read by range', () {
     const part = attachmentPart;

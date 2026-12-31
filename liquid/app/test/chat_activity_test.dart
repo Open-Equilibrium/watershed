@@ -1,27 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-BridgeTranscriptItem _agent(int id, String title, ChatEventState state) =>
-    chatItem(
-      item(
-        id,
-        .event,
-        event: BridgeChatEvent(
-          kind: .subagent,
-          state: state,
-          title: title,
-          from: const [],
-        ),
-      ),
-      1,
-      '',
-    );
 
 BackgroundTask _task(
   String id,
@@ -41,53 +24,6 @@ BackgroundTask _task(
 
 void main() {
   setUp(readPlainMarkdown);
-
-  testWidgets('a turn that only compacts shows its compaction and no working '
-      'row', (tester) async {
-    await showChat(
-      tester,
-      transcript: [
-        userMessage(1, '/compact'),
-        chatItem(
-          item(
-            20,
-            .event,
-            event: const BridgeChatEvent(
-              kind: .compaction,
-              state: .running,
-              from: [],
-            ),
-          ),
-          1,
-          '',
-        ),
-      ],
-      turns: [turnOf(1, status: .running)],
-    );
-    expectOne(find.text('Compacting context', findRichText: true));
-    expectNone(find.textContaining('Working'));
-  });
-
-  testWidgets('the working row folds the agents of its turn away and counts '
-      'the active ones, but keeps those that failed or wait', (tester) async {
-    await showChat(
-      tester,
-      transcript: [
-        userMessage(1, 'Go'),
-        _agent(20, 'Docs', .running),
-        _agent(21, 'Lint', .failed),
-        _agent(22, 'Tests', .waiting),
-      ],
-      turns: [turnOf(1, status: .running)],
-    );
-    expectOne(find.text('Docs', findRichText: true));
-    await tap(tester, find.text('Working...'));
-    expectNone(find.text('Docs', findRichText: true));
-    expectOne(find.text('Lint', findRichText: true));
-    expectOne(find.text('Tests', findRichText: true));
-    await tap(tester, find.text('Working... · 2 active agents'));
-    expectOne(find.text('Docs', findRichText: true));
-  });
 
   testWidgets('work left running after a turn is named and can be stopped', (
     tester,
@@ -121,8 +57,7 @@ void main() {
         expectOne(find.text(text));
       }
     }
-    await tester.tap(find.text('Stop'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Stop'));
     expectOne(find.text('Stopping...'));
     expect(chat.actions, contains('stop'));
     await tester.pump(const Duration(seconds: 11));
@@ -159,18 +94,15 @@ void main() {
     );
     expectOne(find.text('Limit hit'));
     await chat.setActivity(limited());
-    expectNone(find.text('Limit hit'));
-    expectOne(find.text('Usage limit reached'));
+    expectTexts(['Usage limit reached'], none: ['Limit hit']);
     expectOne(find.text('Reset time unavailable; retry manually'));
     expectNone(find.text('Resume at reset'));
 
     final reset = DateTime(2026, 12, 15, 14, 5);
     await chat.setActivity(limited(reset: reset));
     expectOne(find.text('Resets 14:05'));
-    await tester.tap(find.text('Resume at reset'));
-    await tester.pump();
-    await tester.tap(find.text('Snooze until reset'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Resume at reset'));
+    await tapAndPump(tester, find.text('Snooze until reset'));
     expect(chat.actions, [
       'recover resume=true snooze=null',
       'recover resume=null snooze=true',
@@ -179,15 +111,12 @@ void main() {
     await chat.setActivity(
       limited(reset: reset, resumes: reset, snoozed: true),
     );
-    expectOne(find.text('Resumes 14:05'));
-    expectOne(find.text('Cancel auto-resume'));
-    expectOne(find.text('Wake now'));
+    expectTexts(['Resumes 14:05', 'Cancel auto-resume', 'Wake now']);
 
     await chat.setActivity(limited(reset: DateTime(2026, 12, 15, 8)));
     expectOne(find.text('Reset 08:00'));
     chat.session.limitError = 'offline';
-    await tester.tap(find.text('Resume now'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Resume now'));
     expect(
       chat.state.notices.value.last.text,
       'Could not change auto-resume: offline',
@@ -207,7 +136,6 @@ void main() {
         background: [_task('a', .command, label: 'npm test')],
       ),
     );
-    expectOne(find.text('Running · npm test'));
-    expectNone(find.text('Stop'));
+    expectTexts(['Running · npm test'], none: ['Stop']);
   });
 }

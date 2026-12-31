@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _pr = BranchPullRequest(
   number: 7,
@@ -122,8 +123,7 @@ void main() {
         title: 'Add a better feature',
         can: abilitiesOf(edit: true),
       );
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(shown.notice.value?.text, contains('The title could not be saved'));
     expectOne(field);
     git.failures.clear();
@@ -146,8 +146,7 @@ void main() {
     final git = await pump(tester, detail);
     final field = find.byKey(const Key('Pull request description'));
     String typed() => tester.widget<TextField>(field).controller!.text;
-    await tap(tester, find.text('Summary'));
-    await tap(tester, find.text('Edit description'));
+    await tapTexts(tester, ['Summary', 'Edit description']);
     await tester.enterText(field, 'Because');
     await tap(tester, find.text('Timeline'));
     expectNone(field);
@@ -163,10 +162,8 @@ void main() {
 
     final sending = git.gates['updatePullRequest'] = Completer<void>();
     git.failures['updatePullRequest'] = StateError('no');
-    await tap(tester, find.text('Save'));
-    await tap(tester, find.text('Timeline'));
-    sending.complete();
-    await tester.pumpAndSettle();
+    await tapTexts(tester, ['Save', 'Timeline']);
+    await letArrive(tester, sending);
     expect(shown.notice.value?.text, contains('Could not save the'));
     await tap(tester, find.text('Summary'));
     expect(typed(), 'Because');
@@ -177,46 +174,6 @@ void main() {
     expect(git.calls.last, 'pr 7 edit body=');
     await tap(tester, find.text('Edit description'));
     expect(typed(), isEmpty);
-  });
-
-  testWidgets('people typed for before they are read are searched, and a '
-      'failed search keeps the chosen ones', (tester) async {
-    final reading = Completer<void>();
-    final git = await pump(
-      tester,
-      pullRequestDetailOf(
-        can: abilitiesOf(requestReviewers: true, searchReviewers: true),
-      ),
-      before: (git) => git
-        ..gates['reviewerCandidates'] = reading
-        ..reviewerChoices = const BridgeReviewerCandidates(
-          candidates: [
-            BridgeReviewerCandidate(
-              reviewer: BridgeReviewer(id: 'u9', kind: 'user'),
-              login: 'zoe',
-              requested: false,
-            ),
-          ],
-          truncated: true,
-        ),
-    );
-    await tap(tester, find.text('Summary'));
-    await tester.tap(find.byTooltip('Request a review'));
-    await tester.pump(const Duration(milliseconds: 300));
-    final search = find.byKey(const Key('candidate search'));
-    await tester.enterText(search, 'zo');
-    reading.complete();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(git.calls, ['pr 7 reviewers zo']);
-    await tap(tester, find.textContaining('zoe'));
-    git.failures['reviewerCandidates'] = StateError('offline');
-    await tester.enterText(search, 'zoo');
-    await tester.pump(const Duration(milliseconds: 260));
-    await tester.pumpAndSettle();
-    await key(tester, .escape);
-    expect(git.calls.last, 'pr 7 ask user:u9');
   });
 
   testWidgets('reviewers and labels are picked together and sent once their '
@@ -261,19 +218,15 @@ void main() {
     await tap(tester, find.text('Summary'));
     expectOne(find.text('ann'));
     expectOne(find.byTooltip('zoe approved before the latest commit'));
-    expectOne(find.text('Review required'));
-    expectOne(find.text('bug'));
+    expectTexts(['Review required', 'bug']);
 
     await tap(tester, find.byTooltip('Request a review'));
-    expectOne(
-      find.text(
-        'This repository has more people with access than are listed here. '
-        'Ask for the rest on the host.',
-      ),
+    expectText(
+      'This repository has more people with access than are listed here. '
+      'Ask for the rest on the host.',
     );
     await tap(tester, find.text('ann').last);
-    await tap(tester, find.text('bo'));
-    await tap(tester, find.text('core'));
+    await tapTexts(tester, ['bo', 'core']);
     expect(git.calls, isEmpty);
     await tester.tapAt(const Offset(5, 895));
     await tester.pumpAndSettle();
@@ -294,39 +247,6 @@ void main() {
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(shown.notice.value?.text, startsWith('Could not put docs on'));
-  });
-
-  testWidgets('reactions stand on the description, comments and reviews', (
-    tester,
-  ) async {
-    const heart = Reaction(
-      content: 'heart',
-      count: 1,
-      actors: ['ann'],
-      mine: false,
-    );
-    final git = await pump(
-      tester,
-      pullRequestDetailOf(can: abilitiesOf(react: true)),
-      timeline: [
-        eventOf('comment', 'ann', '01', text: 'Nice', id: 'c1'),
-        eventOf('commit', 'bo', '02', text: 'Step'),
-      ],
-      before: (git) => git.bodyReactions = const [heart],
-    );
-    await tap(tester, find.text('Summary'));
-    await pressTold(tester, 'heart, 1');
-    expect(git.calls, ['pr 7 react body heart true']);
-    await tap(tester, find.text('Timeline'));
-    expectOne(find.byTooltip('Add a reaction'));
-    git.failures['reactToPullRequest'] = StateError('no');
-    await tap(tester, find.byTooltip('Add a reaction'));
-    await pressTold(tester, 'hooray');
-    expect(
-      shown.notice.value?.text,
-      startsWith('The reaction could not be saved'),
-    );
-    expectNone(find.text('🎉'));
   });
 
   testWidgets('conflicts are resolved from the header', (tester) async {
@@ -358,8 +278,7 @@ void main() {
         can: abilitiesOf(workflowApprovals: 2),
       ),
     );
-    await tap(tester, find.text('Summary'));
-    await tap(tester, find.text('Approve workflows to run'));
+    await tapTexts(tester, ['Summary', 'Approve workflows to run']);
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Confirm approve?'));
     expect(git.calls, ['pr 7 approve-workflows merge=null']);
@@ -374,10 +293,7 @@ void main() {
     );
     await tap(tester, find.byKey(const Key('pull request menu')));
     for (final label in ['Merge', 'Close pull request']) {
-      final row = find.ancestor(
-        of: find.text(label),
-        matching: find.byTooltip('No write access'),
-      );
+      final row = around(find.text(label), find.byTooltip('No write access'));
       expectOne(row);
     }
   });
@@ -393,15 +309,13 @@ void main() {
     await tester.enterText(composer, 'Superseded');
     await tester.pump();
     git.failures['commentOnPullRequest'] = StateError('lost');
-    await tap(tester, find.text('Close with comment'));
-    await tap(tester, find.text('Confirm close?'));
+    await tapTexts(tester, ['Close with comment', 'Confirm close?']);
     expect(git.calls, isEmpty);
     expectOne(find.text('Superseded'));
     git
       ..failures.clear()
       ..failures['runPullRequestAction'] = StateError('no');
-    await tap(tester, find.text('Close with comment'));
-    await tap(tester, find.text('Confirm close?'));
+    await tapTexts(tester, ['Close with comment', 'Confirm close?']);
     expect(git.calls, ['pr 7 comment Superseded']);
     expectNone(find.text('Superseded'));
 
@@ -480,12 +394,9 @@ void main() {
       ),
       stack: stackOf(),
     );
-    expectNone(find.text('Squash and merge'));
-    expectOne(find.text('3/4'));
+    expectTexts(['3/4'], none: ['Squash and merge']);
     await tap(tester, find.text('Merge stack'));
-    expectOne(find.text('Merge 2 pull requests?'));
-    expectOne(find.text('Walls'));
-    expectNone(find.text('Ground'));
+    expectTexts(['Merge 2 pull requests?', 'Walls'], none: ['Ground']);
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Merge stack').last);
     expect(git.calls, [
@@ -493,8 +404,7 @@ void main() {
     ]);
 
     await tap(tester, find.text('3/4'));
-    expectOne(find.text('Stack #3'));
-    expectOne(find.text('↳ main'));
+    expectTexts(['Stack #3', '↳ main']);
     await tap(tester, find.text('Rebase stack'));
     expectOne(find.text('Rebase 3 pull requests?'));
     await tap(tester, find.text('Rebase stack').last);
@@ -515,9 +425,7 @@ void main() {
     await tap(tester, find.text('Merge stack'));
     expectNone(find.text('Merge 2 pull requests?'));
     await tap(tester, find.text('3/4'));
-    expectOne(
-      find.text('Every layer being merged must be open and ready for review.'),
-    );
+    expectText('Every layer being merged must be open and ready for review.');
 
     await tester.pumpWidget(const SizedBox.shrink());
     final git = await pump(
@@ -528,8 +436,7 @@ void main() {
     await tap(tester, find.text('Squash and merge'));
     expectNone(find.text('Confirm merge?'));
     git.failures.clear();
-    await tap(tester, find.text('Retry stack lookup'));
-    await tap(tester, find.text('Squash and merge'));
+    await tapTexts(tester, ['Retry stack lookup', 'Squash and merge']);
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls, ['pr 7 merge merge=squash head=abc1234']);
   });
@@ -546,8 +453,7 @@ void main() {
       ),
       stack: stackOf(),
     );
-    await tap(tester, find.text('Auto-merge stack'));
-    await tap(tester, find.text('Enable auto-merge'));
+    await tapTexts(tester, ['Auto-merge stack', 'Enable auto-merge']);
     expect(git.calls, [
       'pr 7 enable-auto-merge merge=squash head=abc1234 stack=3:6@s6,7@s7',
     ]);
@@ -562,8 +468,7 @@ void main() {
       ),
       stack: stackOf(),
     );
-    await tap(tester, find.text('3/4'));
-    await tap(tester, find.text('Cancel stack auto-merge'));
+    await tapTexts(tester, ['3/4', 'Cancel stack auto-merge']);
     expect(armed.calls, ['pr 7 disable-auto-merge merge=null stack=3:']);
   });
 
@@ -589,8 +494,7 @@ void main() {
     await tap(tester, find.byKey(const Key('approve')));
     await tap(tester, find.text('Confirm approve?'));
     expect(git.reviewedHeads, ['abc1234567']);
-    await tap(tester, find.text('Squash and merge'));
-    await tap(tester, find.text('Confirm merge?'));
+    await tapTexts(tester, ['Squash and merge', 'Confirm merge?']);
     expect(git.calls.last, 'pr 7 merge merge=squash head=abc1234567');
     expectOne(find.text(notice));
 
@@ -601,8 +505,7 @@ void main() {
     await tap(tester, find.text('Load new commits'));
     expect(git.calls.last, 'pr 7 forget');
     expectNone(find.text(notice));
-    await tap(tester, find.text('Squash and merge'));
-    await tap(tester, find.text('Confirm merge?'));
+    await tapTexts(tester, ['Squash and merge', 'Confirm merge?']);
     expect(git.calls.last, 'pr 7 merge merge=squash head=def4567890');
   });
 

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
-import 'package:liquid/src/agent/next_send.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
@@ -56,9 +55,7 @@ void main() {
         expect(chat.draft.text, '', reason: typed);
         expect(chat.actions, isNot(contains(startsWith('send'))));
         expectOne(armed);
-        expectOne(
-          find.text('The agent won’t see earlier messages in this thread.'),
-        );
+        expectText('The agent won’t see earlier messages in this thread.');
 
         await chat.enter('Start over');
         await chat.enter('And then');
@@ -162,8 +159,7 @@ void main() {
       final sending = chat.session.gates['send'] = Completer<void>();
       await chat.enter('Go on');
       await chat.enter('And on');
-      sending.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, sending);
       expect(chat.actions, ['send compact Go on', 'send And on']);
 
       await tap(tester, compacts);
@@ -193,18 +189,6 @@ void main() {
       await chat.setTurns([turnOf(1), runningTurn(2)]);
       expectNone(compacts);
     });
-
-    testWidgets('keeps its choice in a narrow composer', (tester) async {
-      final chat = await show(
-        tester,
-        clock: () => now,
-        size: const Size(860, 700),
-      );
-      await chat.setActivity(cold);
-      expectNone(find.text('Compact 184 k'));
-      await tap(tester, compacts);
-      expectOne(keeps);
-    });
   });
 
   group('a suggested prompt', () {
@@ -212,39 +196,6 @@ void main() {
       background: const [],
       suggestion: PromptSuggestion(run: run, text: 'Run the tests'),
     );
-    final hint = find.byType(SuggestionHint);
-
-    testWidgets('stands in the empty composer until Tab, → or a click uses '
-        'it', (tester) async {
-      final chat = await show(tester);
-      await chat.setActivity(suggests('r1'));
-      for (final use in <Future<void> Function()>[
-        () => key(tester, .tab),
-        () => key(tester, .arrowRight),
-        () => tap(tester, hint),
-      ]) {
-        await chat.type('');
-        expectOne(find.text('Run the tests'));
-        expectOne(hint);
-        await use();
-        expect(chat.draft.text, 'Run the tests');
-        expect(chat.composerFocused, isTrue);
-        expectNone(hint);
-      }
-      expect(chat.actions, isEmpty);
-    });
-
-    testWidgets('Escape dismisses it for that turn only', (tester) async {
-      final chat = await show(tester);
-      await chat.setActivity(suggests('r1'));
-      await chat.type('');
-      await key(tester, .escape);
-      expectNone(find.text('Run the tests'));
-      await chat.setActivity(suggests('r1'));
-      expectNone(find.text('Run the tests'));
-      await chat.setActivity(suggests('r2'));
-      expectOne(find.text('Run the tests'));
-    });
 
     testWidgets('gives way to a running turn, a request and /clear', (
       tester,

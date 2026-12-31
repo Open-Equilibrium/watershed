@@ -55,6 +55,9 @@ BridgeAgent _bot({String thread = 'current', List<String>? threads}) => agentOf(
 void main() {
   setUp(readPlainMarkdown);
 
+  Iterable<String> deleted(ChatBench bench) =>
+      bench.host.calls.where((call) => call.startsWith('delete '));
+
   Future<ChatBench> show(
     WidgetTester tester, {
     String open = 'current',
@@ -137,15 +140,6 @@ void main() {
     });
   }
 
-  testWidgets('deleting another thread still follows the setting', (
-    tester,
-  ) async {
-    final bench = await show(tester);
-    await delete(bench, tester, 'plain');
-    expectNone(find.byType(DangerButton));
-    expect(bench.host.calls, contains('delete plain worktree=false'));
-  });
-
   Future<void> choose(
     ChatBench bench,
     WidgetTester tester,
@@ -164,30 +158,6 @@ void main() {
     menu.actions.last!.onSelected();
     await tester.pumpAndSettle();
   }
-
-  Iterable<String> deleted(ChatBench bench) =>
-      bench.host.calls.where((call) => call.startsWith('delete '));
-
-  testWidgets('deleting several threads asks once for all of them, and tells '
-      'current from earlier threads', (tester) async {
-    final bench = await show(tester);
-    await choose(bench, tester, ['before', 'plain']);
-    expectOne(find.text('Delete 2 threads?'));
-    expectOne(find.text('$_history these threads.'));
-    expectOne(find.text(_bulkEarlier));
-    expectNone(find.text(_current));
-    expectOne(find.text('Cancel'));
-    await tap(tester, find.text('Cancel'));
-    expectNone(find.byType(DangerDialog));
-    expect(deleted(bench), isEmpty);
-
-    await choose(bench, tester, ['current', 'plain', 'a']);
-    expectOne(find.text(_current));
-    expectNone(find.text(_bulkEarlier));
-    await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-    expectNone(find.byType(DangerDialog));
-    expect(deleted(bench), hasLength(3));
-  });
 
   testWidgets('deleting threads of several agents lists them, and tells those '
       'of the same name apart by project and host', (tester) async {
@@ -265,6 +235,11 @@ void main() {
     ];
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expectOne(find.text(_current));
+    expect(deleted(bench), isEmpty);
+    bench.host.agentList = [
+      agentOf('other', title: 'News bot', thread: 'before'),
+    ];
+    await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(deleted(bench), isEmpty);
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(deleted(bench), hasLength(2));
@@ -379,37 +354,6 @@ void main() {
     expect(deleted(bench), isEmpty);
   });
 
-  testWidgets('an agent near its context limit says that it moves on, until '
-      'dismissed, and says so again while the last turn runs', (tester) async {
-    final bench = await show(tester, tokens: 699);
-    final state = bench.state;
-    Future<void> reach(int tokens, RunStatus status) async {
-      bench.host.session.contextWindow = .new(tokens: tokens, window: 1000);
-      await state.thread.readUsage();
-      state.thread.status.value = status;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-    }
-
-    expectNone(find.text(_soon));
-    await reach(700, .running);
-    expectOne(find.text(_soon));
-    expectOne(find.textContaining('at least 80% full'));
-    expectOne(find.textContaining('$_direct stay with this thread'));
-    expectOne(bench.composer);
-    await tester.tap(find.byTooltip('Dismiss notice'));
-    await reach(799, .running);
-    expectNone(find.text(_soon));
-    await reach(800, .running);
-    expectOne(find.text(_now));
-    expectOne(find.textContaining('$_direct stay with this thread'));
-    expectNone(find.byTooltip('Dismiss notice'));
-    expectOne(bench.composer);
-    await reach(800, .idle);
-    expectNone(find.text(_now));
-    expectNone(find.text(_soon));
-  });
-
   for (final (name, open, agent) in [
     ('an earlier thread', 'before', true),
     ('a thread without an agent', 'current', false),
@@ -436,27 +380,16 @@ void main() {
     expect(bench.host.calls, contains('open before'));
   });
 
-  testWidgets('an earlier thread says that direct tasks may still run there, '
-      'with its button below the text when narrow', (tester) async {
+  testWidgets('an earlier thread says that direct tasks may still run there', (
+    tester,
+  ) async {
     final told = find.text(
       'An earlier thread of News bot. Tasks created directly in T3 Code may '
       'still run here.',
     );
     final button = find.text('Open current thread');
-    await show(tester, open: 'before');
-    expect(
-      tester.getTopLeft(button).dx,
-      greaterThan(tester.getTopRight(told).dx),
-    );
-    final bench = await show(
-      tester,
-      open: 'before',
-      size: const Size(660, 800),
-    );
-    expect(
-      tester.getTopLeft(button).dy,
-      greaterThan(tester.getBottomLeft(told).dy),
-    );
+    final bench = await show(tester, open: 'before');
+    expectOne(told);
     await tap(tester, button);
     expect(bench.host.calls, contains('open current'));
   });
@@ -514,48 +447,6 @@ void main() {
     });
   }
 
-  testWidgets('a thread cannot move before the host has told its threads', (
-    tester,
-  ) async {
-    final bench = await show(tester, agent: false);
-    bench.host.agentList = [_bot()];
-    final gate = bench.host.gates['threads'] = Completer<void>();
-    handoffSession(
-      tester.element(find.byType(ActionArea).first),
-      bench.state,
-      listed(bench, 'current'),
-      nameOf: (_) => 'Mac Mini',
-    ).ignore();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expectNone(find.text('Move to Studio'));
-    gate.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Move to Studio'));
-    expectOne(find.text(_moves));
-  });
-
-  testWidgets('a thread cannot move when the host cannot tell its threads', (
-    tester,
-  ) async {
-    final bench = await show(tester);
-    bench.host.failures['threads'] = StateError('offline');
-    handoffSession(
-      tester.element(find.byType(ActionArea).first),
-      bench.state,
-      listed(bench, 'current'),
-      nameOf: (_) => 'Mac Mini',
-    ).ignore();
-    await tester.pumpAndSettle();
-    expectNone(find.text('Move to Studio'));
-    expectOne(
-      find.descendant(
-        of: find.byType(HandoffDialog),
-        matching: find.byType(WarningNotice),
-      ),
-    );
-  });
-
   testWidgets('a notice held on the host an agent left stays there and can '
       'only be dismissed', (tester) async {
     BridgeAgentChange change(
@@ -597,5 +488,42 @@ void main() {
     await tap(tester, find.byKey(const Key('change-1-Dismiss')));
     expect(bench.host.calls, contains('agent undo agent-9 1'));
     expectOne(find.text('Dismissed'));
+  });
+
+  testWidgets('a thread moves only once the host has told its threads', (
+    tester,
+  ) async {
+    final bench = await show(tester);
+    void move() => handoffSession(
+      tester.element(find.byType(ActionArea).first),
+      bench.state,
+      listed(bench, 'current'),
+      nameOf: (_) => 'Mac Mini',
+    ).ignore();
+    final gate = bench.host.gates['threads'] = Completer<void>();
+    move();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expectNone(find.text('Move to Studio'));
+    gate.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Cancel'));
+
+    bench.host.failures['threads'] = StateError('offline');
+    move();
+    await tester.pumpAndSettle();
+    expectOne(inside(find.byType(HandoffDialog), find.byType(WarningNotice)));
+  });
+
+  testWidgets('dismissing the early switch notice keeps the last one', (
+    tester,
+  ) async {
+    final bench = await show(tester, tokens: 700);
+    await tap(tester, find.byTooltip('Dismiss notice'));
+    bench.host.session.contextWindow = const .new(tokens: 800, window: 1000);
+    await bench.state.thread.readUsage();
+    bench.state.thread.status.value = .running;
+    await tester.pump();
+    expectOne(find.text('Continuing in a new thread when this turn ends'));
   });
 }

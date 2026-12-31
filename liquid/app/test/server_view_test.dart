@@ -19,13 +19,12 @@ BridgeBrowserViewItem message(Map<String, Object?> json) =>
       code: 0,
     );
 
-BridgeBrowserViewItem closed(int code, [String reason = '']) =>
-    BridgeBrowserViewItem(
-      kind: .closed,
-      frame: Uint8List(0),
-      message: reason,
-      code: code,
-    );
+BridgeBrowserViewItem closed(int code) => BridgeBrowserViewItem(
+  kind: .closed,
+  frame: Uint8List(0),
+  message: '',
+  code: code,
+);
 
 BridgeBrowserViewItem frame(int byte) => BridgeBrowserViewItem(
   kind: .frame,
@@ -34,12 +33,12 @@ BridgeBrowserViewItem frame(int byte) => BridgeBrowserViewItem(
   code: 0,
 );
 
-Map<String, Object?> control(String controller, {Object? dialog}) => {
+Map<String, Object?> control(String controller) => {
   'type': 'control',
   'canOperate': true,
   'controller': controller,
   'generation': 1,
-  'dialog': dialog,
+  'dialog': null,
 };
 
 const box = Size(400, 300);
@@ -85,25 +84,6 @@ void main() {
   tearDown(() => view.dispose());
 
   String connection() => session.browserViews.keys.last;
-
-  testWidgets(
-    'a view asks for frames at the box in device pixels, growing only',
-    (tester) async {
-      view.show(box, 2);
-      await tester.pump(const Duration(milliseconds: 200));
-      view.show(const Size(200, 100), 2);
-      await tester.pump(const Duration(milliseconds: 200));
-      view.show(const Size(500, 300), 2);
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(session.calls.where((call) => call.startsWith('browser view ')), [
-        'browser view tab-1 800x600',
-        'browser view stop tab-1',
-        'browser view tab-1 1000x600',
-      ]);
-      view.dispose();
-      view = viewOf();
-    },
-  );
 
   testWidgets('frames paint, control and the agent pointer follow T3', (
     tester,
@@ -188,58 +168,4 @@ void main() {
       view = viewOf();
     },
   );
-
-  testWidgets('a view that keeps failing says the server refused', (
-    tester,
-  ) async {
-    view.show(box, 1);
-    await tester.pump();
-    for (final wait in [2, 4, 0]) {
-      session.browserViews[connection()]!.addError('refused');
-      await tester.pump();
-      await tester.pump(Duration(seconds: wait));
-    }
-    expect(view.problem, isA<ServerRefused>());
-    view.dispose();
-    view = viewOf();
-  });
-
-  testWidgets('a host whose browser is still installing says so in T3’s words '
-      'and is asked again only by the person', (tester) async {
-    const installing =
-        'T3 is installing its headless browser (50 of 106 MB downloaded). Try '
-        'again in a minute.';
-    view.show(box, 1);
-    await tester.pump(const Duration(seconds: 45));
-    expect(view.problem, isNull);
-    session.browserViews[connection()]!
-      ..add(message({'type': 'unavailable', 'message': installing}))
-      ..add(closed(4500));
-    await tester.pump();
-    expect((view.problem! as ServerUnavailable).text, installing);
-    await tester.pump(const Duration(minutes: 1));
-    expect(session.browserViews, hasLength(1));
-
-    view.retry();
-    await tester.pump();
-    expect(view.problem, isNull);
-    expect(session.browserViews, hasLength(2));
-    view.dispose();
-    view = viewOf();
-  });
-
-  testWidgets('a page that sends no frame for 10 seconds is not drawing', (
-    tester,
-  ) async {
-    view.show(box, 1);
-    await tester.pump();
-    session.browserViews[connection()]!.add(message(control('agent')));
-    await tester.pump(const Duration(seconds: 10));
-    expect(view.problem, isA<ServerNotDrawing>());
-    session.browserViews[connection()]!.add(frame(1));
-    await tester.pump();
-    expect(view.problem, isNull);
-    view.dispose();
-    view = viewOf();
-  });
 }

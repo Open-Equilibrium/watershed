@@ -112,8 +112,7 @@ void main() {
   testWidgets('names that are cut, stand twice or are read as a row are told', (
     tester,
   ) async {
-    Finder told(String text) =>
-        find.descendant(of: message, matching: find.textContaining(text));
+    Finder told(String text) => inside(message, find.textContaining(text));
     await kit.show(tester, [
       TablePart(expenseRows, name: 'Expenses', fields: expenseFields),
     ]);
@@ -195,17 +194,12 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.showKeyboard(find.byType(EditableText).last);
     kit.core.holds.remove('import_tables');
-    hold.complete();
-    await tester.pumpAndSettle();
-    expectOne(
-      find.text('Imported “may.csv”: 3 rows added, 2 values changed in 1 row'),
-    );
-    expectOne(
-      find.text(
-        '3 rows have the same first value as rows already in “Expenses”: '
-        '“Groceries”, “Electricity” and more. They were added as new rows.',
-      ),
-    );
+    await letArrive(tester, hold);
+    expectTexts([
+      'Imported “may.csv”: 3 rows added, 2 values changed in 1 row',
+      '3 rows have the same first value as rows already in “Expenses”: '
+          '“Groceries”, “Electricity” and more. They were added as new rows.',
+    ]);
     final after = rowsOf(table());
     expect(after, hasLength(6));
     expect(after.take(2), before.take(2));
@@ -215,8 +209,7 @@ void main() {
       await tester.pumpAndSettle();
       expectOne(message);
     }
-    await key(tester, .tab);
-    await key(tester, .enter);
+    await pressKeys(tester, [.tab, .enter]);
     expectNone(message);
     expect(asked, isEmpty);
     expect(rowsOf(table()), after);
@@ -242,8 +235,7 @@ void main() {
     );
     await tester.pump();
     kit.core.holds.remove('import_tables');
-    hold.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, hold);
     await renamed;
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('import undo')));
@@ -306,16 +298,7 @@ void main() {
       TablePart(
         [
           for (final id in ['t1', 't2'])
-            BridgeRow(
-              id: id,
-              cells: [
-                BridgeFieldCell(
-                  field: 'person',
-                  value: cell(.text, text: 'Twin'),
-                ),
-              ],
-              computed: const [],
-            ),
+            rowWith(id, {'person': cell(.text, text: 'Twin')}),
         ],
         name: 'Clients',
         hidden: 'clients',
@@ -456,12 +439,10 @@ void main() {
     picks({'may.csv': 'Article,Total\nRent,980\n'});
     await importRows(tester);
     expect(rowsOf(table()), before);
-    expectOne(find.text('Nothing was imported from “may.csv”'));
-    expectOne(
-      find.text(
-        'No column of “may.csv” has the name of a field in “Expenses”.',
-      ),
-    );
+    expectTexts([
+      'Nothing was imported from “may.csv”',
+      'No column of “may.csv” has the name of a field in “Expenses”.',
+    ]);
     expectOne(find.textContaining('provider sees what is in it'));
     expectOne(find.textContaining('an agent on another one cannot open it'));
     expect(asked, isEmpty);
@@ -476,10 +457,8 @@ void main() {
     final hold = kit.core.holds['import_tables'] = Completer<void>();
     await importHere(tester);
     await tester.pump(const Duration(seconds: 2));
-    await tester.tap(find.byKey(const Key('status cancel')));
-    await tester.pump();
-    hold.complete();
-    await tester.pumpAndSettle();
+    await tapAndPump(tester, find.byKey(const Key('status cancel')));
+    await letArrive(tester, hold);
     expect(kit.core.tables, isEmpty);
     expectOne(find.text('Import canceled. Nothing was added.'));
     await tester.pump(noticeFade);
@@ -494,11 +473,9 @@ void main() {
     });
     await importHere(tester);
     expect(kit.core.tables, isEmpty);
-    expectOne(
-      find.text(
-        '“log.csv” has 20,001 rows. Liquid imports up to 20,000 at once. '
-        'Nothing was added.',
-      ),
+    expectText(
+      '“log.csv” has 20,001 rows. Liquid imports up to 20,000 at once. '
+      'Nothing was added.',
     );
     await tester.pump(noticeFade);
   });
@@ -507,10 +484,8 @@ void main() {
     await kit.show(tester, const [TextPart('October')]);
     picks({'Budget.xlsx': 'PK'});
     await importHere(tester);
-    expectOne(
-      find.text(
-        'Liquid reads .csv. Save “Budget.xlsx” as .csv, then import again.',
-      ),
+    expectText(
+      'Liquid reads .csv. Save “Budget.xlsx” as .csv, then import again.',
     );
     await tester.pump(noticeFade);
   });
@@ -561,11 +536,9 @@ void main() {
       'june.csv': 'ID,Amount\nEX-3,990\n',
     });
     await importRows(tester);
-    expectOne(
-      find.text(
-        'june.csv: “Rent” has other values in an earlier file. The ones in '
-        'this file count.',
-      ),
+    expectText(
+      'june.csv: “Rent” has other values in an earlier file. The ones in '
+      'this file count.',
     );
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
@@ -604,8 +577,7 @@ void main() {
       throw 'No Downloads folder was found.';
     };
     await tap(tester, find.byKey(const Key('view actions')));
-    await tap(tester, find.text('Export…'));
-    await tap(tester, find.text('The whole Table'));
+    await tapTexts(tester, ['Export…', 'The whole Table']);
     await tester.tap(find.byKey(const Key('export table')));
     final told = find.textContaining('Liquid did not export');
     await answer(tester, 'The report', () => told.evaluate().isNotEmpty);

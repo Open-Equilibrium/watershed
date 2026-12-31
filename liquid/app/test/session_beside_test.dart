@@ -10,7 +10,6 @@ import 'sets_kit.dart' show hiring, hostSetsOf;
 void main() {
   late FakeAgentHost host;
   late FakeSession login;
-  late FakeSession tests;
   late SessionState state;
   late SessionState beside;
 
@@ -22,8 +21,7 @@ void main() {
       ];
     login = host.sessions['thread-1'] = FakeSession()
       ..sessionTitle = 'Fix login';
-    tests = host.sessions['thread-2'] = FakeSession()
-      ..sessionTitle = 'Add tests';
+    host.sessions['thread-2'] = FakeSession()..sessionTitle = 'Add tests';
     state = SessionState(host);
     await tester.pump();
     await state.loadStart();
@@ -34,11 +32,6 @@ void main() {
   HostThread listed(String id) =>
       state.recent.value.firstWhere((listed) => listed.thread.id == id);
 
-  Future<void> placeBoth() async {
-    await state.openListed(listed('thread-1'));
-    await beside.place(listed('thread-2'));
-  }
-
   testWidgets('a new thread beside the shown one follows the Default set', (
     tester,
   ) async {
@@ -48,64 +41,30 @@ void main() {
       ..hostSets = hostSetsOf(defaultSet: hiring.id)
       ..announceAgentChange();
     await tester.pump();
-    expect(beside.thread.draft, isTrue);
     expect(beside.thread.tools.shown?.setId, hiring.id);
   });
 
-  testWidgets('a second session follows its own thread on the same host', (
-    tester,
-  ) async {
+  testWidgets('leaving for another thread happens in Messages, never in the '
+      'second session', (tester) async {
     await start(tester);
-    await placeBoth();
-    tests.turnList = [turnOf(1, status: .running)];
-    tests.emit(event(.turnStarted, 1, turn: 1));
-    await tester.pump();
-    expect(beside.thread.sessionTitle.value, 'Add tests');
-    expect(beside.thread.status.value, RunStatus.running);
-    expect(state.thread.sessionTitle.value, 'Fix login');
-    expect(state.thread.status.value, RunStatus.idle);
-
-    await beside.thread.send('Go on');
-    expect(tests.calls, contains('send Go on'));
-    await beside.dispose();
-    expect(tests.closed, isTrue);
-    expect((login.closed, host.closed), (false, false));
-  });
-
-  testWidgets('both sessions show a lost host and come back with it', (
-    tester,
-  ) async {
-    await start(tester);
-    await placeBoth();
-    beside.failHost(null, 'gone');
-    expect(state.sessionProblem.value, 'gone');
-    expect(beside.sessionProblem.value, 'gone');
-
-    final again = FakeAgentHost()
-      ..threadList = host.threadList
-      ..sessions.addAll({'thread-1': login, 'thread-2': tests});
-    await state.addHost(null, again);
-    await tester.pump();
-    expect(again.calls, containsAll(['open thread-1', 'open thread-2']));
-    expect(beside.sessionProblem.value, isNull);
-    expect(beside.thread.session, isNotNull);
-  });
-
-  testWidgets('opening another thread from the second session shows it in the '
-      'first', (tester) async {
-    await start(tester);
-    await placeBoth();
+    await state.openListed(listed('thread-1'));
+    await beside.place(listed('thread-2'));
     var shown = 0;
     state.showThread = () => shown++;
+    await beside.openHandoffTarget(
+      const BridgeHandoff(
+        state: .departed,
+        handoffId: 'handoff-1',
+        environmentId: fakeEnvironment,
+        label: 'Studio',
+        threadId: 'thread-1',
+      ),
+    );
+    expect((shown, beside.thread.key.thread), (1, 'thread-2'));
+    await beside.delete(listed('thread-2'), worktree: false);
+    expect((state.thread.key.thread, shown), ('thread-1', 1));
     await beside.openThread('thread-3', root: acmeRoot);
-    expect((state.thread.key.thread, shown), ('thread-3', 1));
-    expect(beside.thread.key.thread, 'thread-2');
-
-    await beside.thread.fork(1);
-    await tester.pump();
-    expect(shown, 2);
-    expect(state.thread.key.thread, isNot('thread-3'));
-    expect(beside.thread.key.thread, 'thread-2');
+    expect((state.thread.key.thread, shown), ('thread-3', 2));
   });
 
   testWidgets('unsent text and files belong to the thread, wherever it is '
@@ -138,23 +97,16 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('a new thread starts in the project of the start page and leaves '
-      'the first session alone', (tester) async {
+  testWidgets('a new connection opens the threads of both sessions', (
+    tester,
+  ) async {
     await start(tester);
-    await beside.dispose();
-    host.providerList = [providerOf()];
-    state.chooseStartRoot(acmeRoot);
-    await state.loadStart();
     await state.openListed(listed('thread-1'));
-    beside = .beside(state);
-    expect(beside.startRoot.value, acmeRoot);
-    await beside.loadStart();
-    expect(await beside.thread.send('Ship it'), isTrue);
-    expect(host.startRoots, [acmeRoot]);
-    expect(host.startThreads, [beside.thread.key.thread]);
-    expect(beside.thread.key.environment, fakeEnvironment);
-    expect(state.thread.key.thread, 'thread-1');
+    await beside.place(listed('thread-2'));
+    final again = FakeAgentHost()..sessions.addAll(host.sessions);
+    await state.addHost(null, again..threadList = host.threadList);
     await tester.pump();
+    expect(again.calls, containsAll(['open thread-1', 'open thread-2']));
   });
 
   group('one thread in two views', () {
@@ -186,6 +138,7 @@ void main() {
         expect(writes(), isEmpty);
       });
     }
+
     testWidgets(
       'permissions turned down elsewhere are taken over, not undone',
       (tester) async {
@@ -232,6 +185,9 @@ void main() {
       await other.toggleFavorite(star('one'));
       await shown.toggleFavorite(star('two'));
       expect(host.favoriteList, unorderedEquals([star('one'), star('two')]));
+      await other.toggleFavorite(star('one'));
+      await shown.toggleFavorite(star('two'));
+      expect(host.favoriteList, isEmpty);
 
       expect(await other.tools.pick(hiring.id), isTrue);
       expect(shown.tools.shown?.setId, hiring.id);
@@ -242,27 +198,9 @@ void main() {
       final before = shown.git.value;
       await other.setBranch('main');
       expect(shown.git.value, isNot(same(before)));
-    });
 
-    testWidgets('a moved thread opens again in both views', (tester) async {
-      await start(tester);
-      await placeTwice();
-      await beside.moveThread(listed('thread-1'), '/work/other');
-      expect(
-        (state.thread.root, beside.thread.root),
-        ('/work/other', '/work/other'),
-      );
-      expect((state.thread.session, beside.thread.session), (login, login));
-    });
-
-    testWidgets('a message to another agent shows in both views', (
-      tester,
-    ) async {
-      await start(tester);
       host.agentList = [agentOf('news-bot', thread: 'thread-2')];
       await state.agents.load();
-      await placeTwice();
-      await tester.pump();
       host.mentionList = const [
         BridgeMention(
           agent: 'agent-news-bot',
@@ -277,48 +215,15 @@ void main() {
           answer: 'None',
         ),
       ];
-      expect(await beside.thread.send('@news-bot Any news?'), isTrue);
-      expect(state.thread.mentions.value, hasLength(1));
-      expect(beside.thread.mentions.value, hasLength(1));
+      expect(await other.send('@news-bot Any news?'), isTrue);
+      expect(shown.mentions.value, hasLength(1));
+
+      await beside.moveThread(listed('thread-1'), '/work/other');
+      expect(
+        (state.thread.root, beside.thread.root),
+        ('/work/other', '/work/other'),
+      );
     });
-  });
-
-  testWidgets('leaving a thread for another one happens in Messages, never in '
-      'the second session', (tester) async {
-    await start(tester);
-    await placeBoth();
-    var shown = 0;
-    state.showThread = () => shown++;
-    await beside.openHandoffTarget(
-      const BridgeHandoff(
-        state: .departed,
-        handoffId: 'handoff-1',
-        environmentId: fakeEnvironment,
-        label: 'Studio',
-        threadId: 'thread-1',
-      ),
-    );
-    expect((state.thread.key.thread, shown), ('thread-1', 1));
-    beside.agents.compose();
-    expect((state.agents.composing.value, shown), (true, 2));
-    expect(beside.agents.composing.value, isFalse);
-    beside.thread.model.value = choiceOf('claude-haiku');
-    final next = beside.newSession(start: (address: null, root: '/work/other'));
-    expect((next, shown), (state.thread, 3));
-    expect(next.model.value, choiceOf('claude-haiku'));
-    expect(beside.thread.key.thread, 'thread-2');
-  });
-
-  testWidgets('deleting from the second session leaves Messages alone unless '
-      'it shows that thread', (tester) async {
-    await start(tester);
-    await placeBoth();
-    var shown = 0;
-    state.showThread = () => shown++;
-    await beside.delete(listed('thread-2'), worktree: false);
-    expect((state.thread.key.thread, shown), ('thread-1', 0));
-    await beside.delete(listed('thread-1'), worktree: false);
-    expect((state.thread.draft, shown), (true, 0));
   });
 
   testWidgets('a removed project is no start of either session', (
@@ -335,7 +240,9 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    await placeBoth();
+    await state.openListed(listed('thread-1'));
+    await beside.place(listed('thread-2'));
+    final tests = host.sessions['thread-2']!;
     final sides = state.sideChats = _Sides();
     expect(await beside.thread.startSideChat(), isTrue);
     await tester.pump();

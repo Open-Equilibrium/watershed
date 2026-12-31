@@ -18,6 +18,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 import 'usage_kit.dart';
 
 String _day(int ago) => DateFormat(
@@ -25,11 +26,7 @@ String _day(int ago) => DateFormat(
   'en_US',
 ).format(.now().subtract(Duration(days: ago)));
 
-BridgeUsageSummary _twoProviders({
-  bool refreshing = false,
-  String? accessProblem,
-}) => summaryOf(
-  accessProblem: accessProblem,
+BridgeUsageSummary _twoProviders({bool refreshing = false}) => summaryOf(
   sources: [
     sourceOf(sessions: 4, refreshing: refreshing),
     sourceOf(provider: 'codex', path: '/home/.codex'),
@@ -110,11 +107,7 @@ void main() {
       ],
     );
     expect(limitCalls(host), ['limits false']);
-    expectOne(find.text('Claude Code'));
-    expectOne(find.text('5-hour'));
-    expectOne(find.text('60%'));
-    expectOne(find.text('left'));
-    expectOne(find.text('↻ 1h 30m'));
+    expectTexts(['Claude Code', '5-hour', '60%', 'left', '↻ 1h 30m']);
     expectOne(find.text('Cursor: This account has no subscription limits.'));
     expectNone(find.text('30 days'));
     await tap(tester, find.byTooltip('Refresh limits'));
@@ -147,15 +140,12 @@ void main() {
       ],
     );
     expectOne(question());
-    expectNone(find.text('5-hour'));
-    expectOne(find.text('Claude Code'));
-    expectOne(find.text('Session history and sign-in'));
-    expectOne(find.text('Codex Work'));
+    expectTexts(['Claude Code'], none: ['5-hour']);
+    expectTexts(['Session history and sign-in', 'Codex Work']);
     expectOne(find.text('Session history'));
     await tap(tester, find.text('Cost'));
     expectOne(question());
-    await key(tester, .enter);
-    await key(tester, .escape);
+    await pressKeys(tester, [.enter, .escape]);
     expectOne(question());
     expect(answers(host), isEmpty);
     host.usageSummary = summaryOf(accessProblem: 'busy');
@@ -218,8 +208,7 @@ void main() {
     final said = state.notices.value.single.text;
     expect(said, contains('already answered for Claude Code and stays'));
     host.usageSummary = before;
-    old.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, old);
     expectNone(question());
   });
 
@@ -251,9 +240,7 @@ void main() {
         limitsOf(windows: [_window(resetsIn: -60000)]),
       ],
     );
-    expectOne(find.text('40%'));
-    expectOne(find.text('used'));
-    expectOne(find.text('resets now'));
+    expectTexts(['40%', 'used', 'resets now']);
   });
 
   testWidgets('a failed limits read says why it failed', (tester) async {
@@ -269,10 +256,8 @@ void main() {
     tester,
   ) async {
     await pumpPage(tester);
-    expectOne(
-      find.text(
-        'No provider on the selected agent hosts reports subscription limits.',
-      ),
+    expectText(
+      'No provider on the selected agent hosts reports subscription limits.',
     );
   });
 
@@ -292,8 +277,7 @@ void main() {
     await tap(tester, find.text('Cancel'));
     expect(limitCalls(host), ['limits false']);
     await tap(tester, segment);
-    await tap(tester, find.text('Use reset'));
-    await tap(tester, find.text('Use credit'));
+    await tapTexts(tester, ['Use reset', 'Use credit']);
     expect(limitCalls(host).skip(1), ['use reset claude null', 'limits true']);
     expectOne(find.textContaining('Reset applied.'));
   });
@@ -345,14 +329,12 @@ void main() {
 
   Future<void> spend(WidgetTester tester) async {
     await tap(tester, banked().first);
-    await tap(tester, find.text('Use reset'));
-    await tap(tester, find.text('Use credit'));
+    await tapTexts(tester, ['Use reset', 'Use credit']);
   }
 
   Future<void> expectBusy(WidgetTester tester) async {
     await tap(tester, banked().last);
-    expectNone(find.text('Use reset'));
-    expectOne(find.text('Using…'));
+    expectTexts(['Using…'], none: ['Use reset']);
     await key(tester, .escape);
   }
 
@@ -362,16 +344,14 @@ void main() {
     final gate = host.gates['useResetCredit'] = Completer<void>();
     await spend(tester);
     await expectBusy(tester);
-    await tap(tester, find.text('Cost'));
-    await tap(tester, find.text('Limits'));
+    await tapTexts(tester, ['Cost', 'Limits']);
     expectOne(find.textContaining('Using reset credit…'));
     await expectBusy(tester);
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpApp(tester, page());
     await expectBusy(tester);
     host.limitsList = credited(credits: 1);
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expectOne(find.textContaining('Reset applied.'));
     expect(host.calls.where((call) => call.startsWith('use ')), hasLength(1));
     expect(host.calls.where((call) => call == 'limits true'), hasLength(1));
@@ -389,11 +369,9 @@ void main() {
     final read = host.gates['usageLimits'] = Completer<void>();
     await tap(tester, find.byTooltip('Refresh limits'));
     host.limitsList = credited(credits: 1);
-    use.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, use);
     host.limitsList = credited();
-    read.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, read);
     expectOne(find.bySemanticsLabel(RegExp('1 reset credit banked')).first);
     expectNone(find.bySemanticsLabel(RegExp('2 reset credits banked')));
   });
@@ -413,8 +391,7 @@ void main() {
     studio.limitsList = credited(email: 'a@b.c', checkedAt: 3);
     await tap(tester, find.byTooltip('Refresh limits'));
     await expectBusy(tester);
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
   });
 
   Future<void> expectOffer(WidgetTester tester, {required bool open}) async {
@@ -452,10 +429,7 @@ void main() {
     await tester.pumpAndSettle();
     Future<void> toggle(String name) async {
       await tap(tester, find.byType(GhostButton).first);
-      await tap(
-        tester,
-        find.descendant(of: find.byType(Menu), matching: find.text(name)),
-      );
+      await tap(tester, inside(find.byType(Menu), find.text(name)));
       await key(tester, .escape);
     }
 
@@ -467,10 +441,8 @@ void main() {
     await expectBusy(tester);
     await toggle('This Mac');
     host.failures['usageLimits'] = StateError('the connection closed');
-    gate.complete();
-    await tester.pumpAndSettle();
-    slow.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
+    await letArrive(tester, slow);
     await tap(tester, find.byTooltip('Refresh limits'));
     await expectOffer(tester, open: false);
     await toggle('This Mac');
@@ -526,8 +498,7 @@ void main() {
     host.failures['usage'] = StateError('offline');
     await tap(tester, find.byTooltip('Refresh usage'));
     await tap(tester, find.text('All agent hosts'));
-    expectOne(find.text('Unavailable'));
-    expectNone(find.text('Ready'));
+    expectTexts(['Unavailable'], none: ['Ready']);
   });
 
   testWidgets('Cost dates old prices when a refresh fails', (tester) async {
@@ -614,23 +585,14 @@ void main() {
   testWidgets('a hidden provider leaves the totals, and the choices are there '
       'when Usage opens again', (tester) async {
     await pumpPage(tester, summary: _twoProviders());
-    await tap(tester, find.text('Cost'));
-    await tap(tester, find.text('7 days'));
-    await tap(tester, find.text('All providers'));
-    await tap(
-      tester,
-      find.descendant(
-        of: find.byType(Menu),
-        matching: find.text('Claude Code'),
-      ),
-    );
+    await tapTexts(tester, ['Cost', '7 days', 'All providers']);
+    await tap(tester, inside(find.byType(Menu), find.text('Claude Code')));
     await key(tester, .escape);
     expectOne(find.text('1 session · API estimate'));
     await tester.pumpWidget(const SizedBox.shrink());
     final host = await pumpPage(tester, summary: _twoProviders());
     expect(host.calls, ['usage 7 provisional']);
-    expectOne(find.text('1 session · API estimate'));
-    expectOne(find.text('7 providers'));
+    expectTexts(['1 session · API estimate', '7 providers']);
   });
 
   testWidgets('a window without usage says so, and a failed read says why', (
@@ -661,13 +623,10 @@ void main() {
           ],
         ),
       );
-      await tap(tester, find.text('Cost'));
-      await tap(tester, find.text(model));
-      expectOne(
-        find.text(
-          'The cost of 7 tokens is unknown. To set a price, run this on each '
-          'agent host that uses this model:',
-        ),
+      await tapTexts(tester, ['Cost', model]);
+      expectText(
+        'The cost of 7 tokens is unknown. To set a price, run this on each '
+        'agent host that uses this model:',
       );
       final command = 'meta price set $named --input USD --output USD';
       expectOne(find.text(command));
@@ -696,8 +655,7 @@ void main() {
           ],
         ),
       );
-      await tap(tester, find.text('Cost'));
-      await tap(tester, find.text(window));
+      await tapTexts(tester, ['Cost', window]);
       final label = tester
           .getSemantics(
             find.bySemanticsLabel(RegExp('^$interval cost by provider')),
@@ -714,9 +672,7 @@ void main() {
         limitsOf(name: 'Shared key', windows: [_window()], source: quotaOf()),
       ],
     );
-    expectOne(find.text('Quota page'));
-    expectOne(find.text('Shared key'));
-    expectOne(find.text('60% left · resets in 1h 30m'));
+    expectTexts(['Quota page', 'Shared key', '60% left · resets in 1h 30m']);
     expectNone(find.text('Claude Code'));
   });
 

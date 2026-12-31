@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
+import 'steps_kit.dart';
 
 LineageRow rowOf(
   String id, {
@@ -83,13 +84,8 @@ void main() {
       );
     await tester.binding.setSurfaceSize(const Size(800, 1000));
     final state = await pumpCard(tester, session: session, height: 900);
-    expect(find.text('Lineage · 1 running'), findsOneWidget);
-    expect(find.text('Side chats · 1 running'), findsOneWidget);
-    expect(find.text('Planner'), findsOneWidget);
-    expect(find.text('Scout'), findsOneWidget);
-    expect(find.text('Aside'), findsOneWidget);
-    expect(find.text('Previous agents'), findsOneWidget);
-    expect(find.text('1 failed'), findsOneWidget);
+    expectTexts(['Lineage · 1 running', 'Side chats · 1 running', 'Planner']);
+    expectTexts(['Scout', 'Aside', 'Previous agents', '1 failed']);
     expect(find.text('Old run'), findsNothing);
     await tester.tap(find.text('Previous agents'));
     await tester.pumpAndSettle();

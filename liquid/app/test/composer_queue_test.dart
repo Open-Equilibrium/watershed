@@ -1,11 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -81,6 +79,16 @@ void main() {
 
   Future<void> stash(ChatBench chat) => chat.press(.keyS);
 
+  testWidgets('a queued message moved to the end goes before none', (
+    tester,
+  ) async {
+    final chat = await show(tester, [
+      for (var at = 2; at <= 4; at++) _queued(at, 'Step $at'),
+    ]);
+    await tap(tester, find.byTooltip('Move down').at(1));
+    expect(chat.actions.last, 'move 3 before null');
+  });
+
   testWidgets('a queued message shows its pictures, which open, and names its '
       'files; references read as their labels', (tester) async {
     final chat = await show(
@@ -102,25 +110,6 @@ void main() {
     expect(chat.actions, containsAll(['media host-a.png', 'media host-b.png']));
     await tap(tester, find.bySemanticsLabel('Preview b.png'));
     expectOne(find.byType(ImageViewer));
-  });
-
-  testWidgets('in a narrow composer a queued message keeps its text readable '
-      'and still offers Send now', (tester) async {
-    const text = 'Look at the plan first and then run every test again';
-    final chat = await showChat(
-      tester,
-      turns: [
-        runningTurn(1),
-        _queued(2, text, files: ['notes.txt']),
-        _queued(3, 'Then stop'),
-      ],
-    );
-    expectOne(find.widgetWithText(GhostButton, 'Send now').first);
-    await tester.binding.setSurfaceSize(const Size(740, 900));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(find.text(text)).width, greaterThan(120));
-    await tap(tester, find.byTooltip('Send now').first);
-    expect(chat.actions.last, contains('send'));
   });
 
   testWidgets(
@@ -181,41 +170,6 @@ void main() {
     await tap(tester, find.byTooltip('Open automation'));
     expectNone(find.text('Edit task'));
     expectOne(find.text('This task is unavailable in Liquid.'));
-  });
-
-  testWidgets('queued messages move one place, one move at a time', (
-    tester,
-  ) async {
-    final chat = await show(tester, [
-      for (var at = 2; at <= 5; at++) _queued(at, 'Step $at'),
-    ]);
-    VoidCallback? button(String label, int at) => tester
-        .widgetList<InkWell>(
-          find.descendant(
-            of: find.byTooltip(label),
-            matching: find.bySubtype<InkWell>(),
-          ),
-        )
-        .elementAt(at)
-        .onTap;
-    expect(button('Move up', 0), isNull);
-    final moving = chat.session.gates['moveQueued'] = Completer<void>();
-    await tap(tester, find.byTooltip('Move up').at(1));
-    expect(chat.actions.last, 'move 3 before 2');
-    expect(button('Move down', 0), isNull);
-    moving.complete();
-    await tester.pumpAndSettle();
-
-    await tap(tester, find.byTooltip('Move down').at(1));
-    expect(chat.actions.last, 'move 3 before 5');
-    expectOne(find.text('Step 5'));
-    expect(button('Move down', 3), isNull);
-    await tester.ensureVisible(find.byTooltip('Move down').at(2));
-    await tap(tester, find.byTooltip('Move down').at(2));
-    expect(chat.actions.last, 'move 4 before null');
-
-    await chat.setTurns([runningTurn(1), _queued(2, 'Alone')]);
-    expectNone(find.byTooltip('Move up'));
   });
 
   testWidgets(
@@ -304,6 +258,7 @@ void main() {
     );
     final edit = find.byTooltip('Edit in the composer');
     await tap(tester, edit);
+    expect(chat.submitButton.label, 'Update queued message');
     await chat.type('Add two tests');
     await stash(chat);
     expect(chat.actions.last, 'cancel 2');

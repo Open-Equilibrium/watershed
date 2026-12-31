@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/several_values.dart';
@@ -28,18 +27,10 @@ const _labels = BridgeField(
   several: true,
 );
 
-BridgeRow _ticket(String id, String name, List<String> labels) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(
-      field: 'name',
-      value: cell(.text, text: name),
-    ),
-    if (labels.isNotEmpty)
-      BridgeFieldCell(field: 'labels', value: optionsValue(labels)),
-  ],
-  computed: const [],
-);
+BridgeRow _ticket(String id, String name, List<String> labels) => rowWith(id, {
+  'name': cell(.text, text: name),
+  if (labels.isNotEmpty) 'labels': optionsValue(labels),
+});
 
 final _tickets = [
   _ticket('t1', 'Slow export', ['customer', 'export']),
@@ -55,11 +46,10 @@ void main() {
   Future<void> show(
     WidgetTester tester, {
     BridgeLayout layout = .table,
-    BridgeField labels = _labels,
     List<BridgeRow>? rows,
   }) async {
     await kit.show(tester, [
-      TablePart(rows ?? _tickets, fields: [expenseFields.first, labels]),
+      TablePart(rows ?? _tickets, fields: [expenseFields.first, _labels]),
     ]);
     if (layout == .table) return;
     kit.retab((tab) => copiedTab(tab, layout: layout));
@@ -88,16 +78,11 @@ void main() {
   Future<void> openLabels(WidgetTester tester) => tap(
     tester,
     inside(
-      find
-          .ancestor(
-            of: inside(
-              find.byKey(const Key('table columns')),
-              find.text('Labels'),
-            ),
-            matching: find.byType(Row),
-          )
-          .first,
-      find.byKey(const Key('column menu')),
+      around(
+        inside(keyed('table columns'), find.text('Labels')),
+        find.byType(Row),
+      ).first,
+      keyed('column menu'),
     ),
   );
 
@@ -157,22 +142,8 @@ void main() {
   testWidgets('⌫ in the empty field takes the last value back', (tester) async {
     await show(tester);
     await tap(tester, cellOf('t1', 'labels'));
-    await key(tester, .enter);
-    await key(tester, .backspace);
+    await pressKeys(tester, [.enter, .backspace]);
     expect(held('t1'), ['customer']);
-    expectOne(picker);
-  });
-
-  testWidgets('a new value typed into the picker joins the others', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, cellOf('t2', 'labels'));
-    await key(tester, .enter);
-    await typeInto(tester, inPicker(find.byType(TextField)), 'Billing');
-    await key(tester, .enter);
-    expect(held('t2'), hasLength(2));
-    expectOne(inside(cellOf('t2', 'labels'), find.text('Billing')));
     expectOne(picker);
   });
 
@@ -213,19 +184,6 @@ void main() {
     expect(held('t2'), isEmpty);
   });
 
-  testWidgets('a filter keeps every value picked for it', (tester) async {
-    await show(tester);
-    final menu = find.byKey(const Key('table query menu'));
-    await tap(tester, find.byKey(const Key('table filter')));
-    await tap(tester, inside(menu, find.text('Add a filter')));
-    await tap(tester, find.byKey(const Key('filter field')));
-    for (final choice in ['Labels', 'Customer', 'Safari']) {
-      await tap(tester, inside(menu, find.text(choice)));
-    }
-    final picked = view().tabs.first.filters.single.value!.options;
-    expect(picked.map(kit.nameOf), ['customer', 'safari']);
-  });
-
   testWidgets('the editor opens in the line of a grouped row it was asked in', (
     tester,
   ) async {
@@ -238,19 +196,6 @@ void main() {
     expectOne(inside(line, find.byKey(const Key('cell editor'))));
   });
 
-  testWidgets('a card names its other columns on hover and opens where it was '
-      'tapped', (tester) async {
-    await show(tester, layout: .board);
-    expectOne(
-      find.descendant(
-        of: card('Export', 'Slow export'),
-        matching: find.byTooltip('Also in Customer'),
-      ),
-    );
-    await tap(tester, card('Export', 'Slow export'));
-    expectOne(find.byKey(const Key('row popover')));
-  });
-
   testWidgets('back to one value names the rows that have several and keeps '
       'the others in a text field', (tester) async {
     await show(tester);
@@ -260,10 +205,7 @@ void main() {
     final dialog = find.byType(Dialog);
     expectOne(inside(dialog, find.text('Slow export')));
     expectNone(inside(dialog, find.text('Broken icon')));
-    expect(
-      inside(dialog, find.textContaining('1 row has several labels')),
-      findsOneWidget,
-    );
+    expectOne(inside(dialog, find.textContaining('1 row has several labels')));
     await tap(tester, find.text('Keep one value'));
     final set = kit.applied(.setFieldSeveral).single;
     expect((set.on_, set.text), (false, 'More labels'));
@@ -301,20 +243,18 @@ void main() {
     final told = await kit.workspace.read(
       query(.surplus, block: table, field: kit.id('labels'), limit: 5),
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: OneValueDialog(
-          data: TableData(
-            PageViews(kit.workspace, kit.page),
-            table,
-            database: const BridgeDatabase(name: 'Tickets', fields: [parent]),
-            numbers: NumberFormat(),
-            days: 'yyyy-MM-dd',
-          ),
-          field: parent,
-          told: told,
+    await showAlone(
+      tester,
+      OneValueDialog(
+        data: TableData(
+          PageViews(kit.workspace, kit.page),
+          table,
+          database: const BridgeDatabase(name: 'Tickets', fields: [parent]),
+          numbers: NumberFormat(),
+          days: 'yyyy-MM-dd',
         ),
+        field: parent,
+        told: told,
       ),
     );
     expectOne(find.byKey(ValueKey('surplus ${kit.id('t1')}')));

@@ -82,10 +82,8 @@ void main() {
     expectOne(find.byTooltip('Attach files'));
     chat.state.attachPaths.value = [Directory.systemTemp.path];
     await tester.pumpAndSettle();
-    expectOne(
-      find.text(
-        'Folders can only be referenced on a server running on this computer',
-      ),
+    expectText(
+      'Folders can only be referenced on a server running on this computer',
     );
     expect(chat.draft.text, isEmpty);
   });

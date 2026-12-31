@@ -15,14 +15,12 @@ import 'focus_kit.dart';
 core.PullRequestArtifact artifactOf(
   int number,
   String name, {
-  String? markdown,
   String? htmlUpdated,
 }) => core.PullRequestArtifact(
   number: number,
   name: name,
   author: 'ann',
   commit: 'abc1234def',
-  markdown: markdown,
   htmlUpdated: htmlUpdated,
 );
 
@@ -42,9 +40,8 @@ void main() {
 
   Future<FakeGit> show(
     WidgetTester tester,
-    List<core.PullRequestArtifacts> pages, {
-    bool offered = true,
-  }) async {
+    List<core.PullRequestArtifacts> pages,
+  ) async {
     final git = FakeGit()..artifacts = pages;
     final state = SessionState(FakeAgentHost(git: git))
       ..chooseStartRoot(acmeRoot);
@@ -58,7 +55,7 @@ void main() {
           environment: fakeEnvironment,
           onRefresh: () async {},
           pr: pullRequestOf(),
-          detail: pullRequestDetailOf(can: abilitiesOf(artifacts: offered)),
+          detail: pullRequestDetailOf(can: abilitiesOf(artifacts: true)),
         ),
       ),
       size: const Size(420, 900),

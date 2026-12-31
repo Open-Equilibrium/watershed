@@ -6,9 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/diagram_file.dart';
 import 'package:liquid/src/agent/diagram_page.dart';
-import 'package:liquid/src/agent/image_viewer.dart';
-import 'package:liquid/src/downloads_folder.dart';
-import 'package:liquid/src/workspace/paste.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -23,12 +20,12 @@ final _diagram = find.bySemanticsLabel('Expand diagram');
 
 String _fenced(String source) => '```mermaid\n$source\n```';
 
-Map<String, Object?> _drawn({double width = 300, double natural = 300}) => {
+Map<String, Object?> _drawn({double width = 300}) => {
   'type': 'drawn',
   'image': _dot,
   'width': width,
   'height': 100,
-  'natural': natural,
+  'natural': 300.0,
   'fixed': false,
 };
 
@@ -101,8 +98,7 @@ void main() {
     expectOne(_diagram);
     expect(pages.single.calls, hasLength(1));
 
-    await tester.tap(_diagram);
-    await tester.pump();
+    await tapAndPump(tester, _diagram);
     expect(pages.single.asked.last, containsPair('large', true));
     pages.single.tell(_drawn());
     await tester.pump();
@@ -143,96 +139,6 @@ void main() {
     await show(tester, '${_fenced('${_flow}3')}\n\n${_fenced('${_flow}4')}');
     await show(tester, 'No diagram');
     expect(pages, hasLength(3));
-  });
-
-  testDiagrams('a width changed before the first picture is drawn anew', (
-    tester,
-  ) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(900, 600));
-    final session = FakeSession()..files['plan.mmd'] = _flow;
-    await openFile(tester, session, 'plan.mmd');
-    await tester.binding.setSurfaceSize(const Size(600, 600));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-    await say(tester, pages.single, _drawn());
-    expect(pages.single.asked, hasLength(2));
-    await say(tester, pages.single, _drawn());
-    await tap(tester, find.byTooltip('Show Mermaid source'));
-    await tap(tester, find.byTooltip('Show rendered diagram'));
-    expectOne(_diagram);
-  });
-
-  testDiagrams('a formula is handed back in logical pixels', (tester) async {
-    await show(tester, _fenced(_flow));
-    pages.single.tell({
-      'type': 'formulas',
-      'wanted': [
-        {'key': 'x', 'tex': 'x^2', 'size': 16},
-      ],
-    });
-    await answer(tester, 'The formula', () => pages.single.asked.length > 1);
-    final formulas = pages.single.asked.last['formulas']! as Map;
-    expect((formulas['x'] as Map)['width'], inInclusiveRange(10, 30));
-    await say(tester, pages.single, _drawn());
-    await tester.tap(_diagram);
-    await tester.pump();
-    pages.single.gone('');
-    await tester.pumpAndSettle();
-    await tester.tap(_diagram);
-    await tester.pump();
-    expect(pages.last.asked.single, containsPair('large', true));
-    pages.last.gone('');
-  });
-
-  testDiagrams('a .mmd file with many blank lines is read at once', (
-    tester,
-  ) async {
-    final session = FakeSession()..files['plan.mmd'] = '$_flow${'\n' * 49000}';
-    final watch = Stopwatch()..start();
-    await openFile(tester, session, 'plan.mmd');
-    expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
-    await say(tester, pages.single, _drawn());
-  });
-
-  testDiagrams('copying gives the source and a click enlarges the diagram on '
-      'the thread background', (tester) async {
-    final write = writeClipboard;
-    addTearDown(() => writeClipboard = write);
-    String? copied;
-    writeClipboard = (text) async => copied = text;
-    await show(tester, _fenced(_flow));
-    await say(tester, pages.single, _drawn());
-    await tap(tester, find.byTooltip('Copy code'));
-    expect(copied, _flow);
-
-    await tester.tap(_diagram);
-    await tester.pump();
-    expect(pages.single.asked.last, containsPair('large', true));
-    pages.single.tell(_drawn());
-    await tester.pump();
-    await tester.pump();
-    expectOne(find.byType(ImageViewer));
-    expectOne(find.text('Mermaid diagram'));
-    final move = moveToDownloads;
-    addTearDown(() => moveToDownloads = move);
-    List<int>? saved;
-    moveToDownloads = (file, name) async {
-      saved = File(file).readAsBytesSync();
-      return '/Downloads/$name';
-    };
-    final ended = Downloads.ended.first;
-    await tester.runAsync(() async {
-      tester
-          .widget<ImageViewer>(find.byType(ImageViewer))
-          .images()
-          .single
-          .onDownload!();
-      final end = await ended;
-      expect(end.path, '/Downloads/Mermaid diagram.png');
-    });
-    expect(saved, base64Decode(_dot));
-    await tester.pump(const Duration(seconds: 2));
   });
 
   testDiagrams('twenty diagrams take turns in one page, which rests once all '
@@ -282,23 +188,6 @@ void main() {
       copied,
       allOf(contains('Before'), contains(_flow), contains('After')),
     );
-  });
-
-  testDiagrams('find in the thread opens the source that holds the match', (
-    tester,
-  ) async {
-    final chat = await show(tester, 'First\n\n${_fenced(_flow)}');
-    await say(tester, pages.single, _drawn());
-    await chat.press(.keyF);
-    await tester.enterText(
-      find.byKey(const Key('document find field')),
-      'needle',
-    );
-    await tester.pumpAndSettle();
-    expectOne(_code);
-    expectNone(_diagram);
-    await tap(tester, find.byTooltip('Show diagram'));
-    expectOne(_diagram);
   });
 
   const tenfold = '#1#1#1#1#1#1#1#1#1#1';

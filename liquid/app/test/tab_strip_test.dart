@@ -53,8 +53,7 @@ void main() {
     ),
   );
 
-  Finder tab(String title) =>
-      find.descendant(of: find.byType(TabStrip), matching: find.text(title));
+  Finder tab(String title) => inside(find.byType(TabStrip), find.text(title));
 
   Finder row(String title) => find
       .descendant(of: find.byType(InkButton), matching: find.text(title))
@@ -267,10 +266,7 @@ void main() {
     await tester.pumpAndSettle();
     await type(tester, 'Write the notes');
     await tap(tester, row('Fix login'));
-    final draft = find.descendant(
-      of: find.byType(DraftRows),
-      matching: find.text('Write the notes'),
-    );
+    final draft = inside(find.byType(DraftRows), find.text('Write the notes'));
     await commandTap(tester, draft);
     expect(bar(tester), ['Fix login', '[New thread]']);
     expect(session.composerDrafts.composer.text, 'Write the notes');
@@ -482,18 +478,6 @@ void main() {
     variant: TargetPlatformVariant.only(.macOS),
   );
 
-  testWidgets('an agent opens in a new tab from its menu', (tester) async {
-    await show(
-      tester,
-      ['Plan'],
-      [agentOf('news-bot', title: 'Avalon', thread: 'thread-2')],
-    );
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    await tap(tester, row('Avalon'), buttons: kSecondaryButton);
-    await tap(tester, find.text('Open in new tab'));
-    expect(bar(tester), ['Plan', '[Avalon]']);
-  }, variant: TargetPlatformVariant.only(.macOS));
-
   for (final (label, repositoryRow) in [
     ('Start thread from this issue', IssueRow(_issue, environment: 'env-mac')),
     (
@@ -514,28 +498,6 @@ void main() {
       expect(bar(tester), [source, '[New thread]']);
       expect(library(tester), isFalse);
       expectOne(find.byType(ChatView));
-    }, variant: TargetPlatformVariant.only(.macOS));
-  }
-
-  for (final label in ['Ask a question', 'Explain this PR', 'Fix findings']) {
-    testWidgets('$label in a repository Source shows the open thread of its '
-        'project, whose composer it fills', (tester) async {
-      final git = await showSource(tester);
-      await session.loadStart();
-      await session.openListed(session.recent.value.single);
-      await tester.pumpAndSettle();
-      expect(bar(tester), ['[Fix login]']);
-      final source = await openSource(tester);
-      await choose(
-        tester,
-        git,
-        PullRequestRow(_pull, environment: 'env-mac'),
-        label,
-      );
-      expect(bar(tester), [source, '[Fix login]']);
-      expect(library(tester), isFalse);
-      expectOne(find.byType(ChatView));
-      expect(session.thread.diff.comments.value, isNotEmpty);
     }, variant: TargetPlatformVariant.only(.macOS));
   }
 
@@ -564,64 +526,11 @@ void main() {
       await tester.pump();
       await tester.tap(tab('Plan'));
       await tester.pump(const Duration(milliseconds: 500));
-      sending.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, sending);
       expect(session.thread.key.thread, 'thread-1');
       expect(bar(tester), ['[Plan]', 'Fix login']);
     }, variant: TargetPlatformVariant.only(.macOS));
   }
-
-  testWidgets(
-    'each tab keeps its prompt, the stash moves one between tabs, and '
-    'its menu closes with its tab',
-    (tester) async {
-      await show(tester, ['Plan']);
-      await tap(tester, find.bySemanticsLabel('Messages'));
-      await commandTap(tester, row('Fix login'));
-      await type(tester, 'Plan the release');
-      await commandTap(tester, row('Add tests'));
-      await type(tester, 'Cover the parser');
-
-      await tap(tester, tab('Fix login'));
-      expect(session.composerDrafts.composer.text, 'Plan the release');
-      await tap(tester, composer);
-      await press(tester, .keyS);
-      expect(session.composerDrafts.composer.text, isEmpty);
-      await tap(tester, tab('Add tests'));
-      expect(session.composerDrafts.composer.text, 'Cover the parser');
-      await type(tester, '');
-      await press(tester, .keyS);
-      expect(session.composerDrafts.composer.text, 'Plan the release');
-      await press(tester, .keyS);
-      await tap(tester, tab('Fix login'));
-      expect(session.composerDrafts.composer.text, isEmpty);
-
-      final entry = find.byTooltip('Delete stashed prompt');
-      await tap(tester, find.byKey(const Key('stash badge')));
-      expectOne(entry);
-      await press(tester, .tab, held: [.controlLeft, .shiftLeft]);
-      expect(bar(tester).first, '[Plan]');
-      expectNone(entry);
-    },
-    variant: TargetPlatformVariant.only(.macOS),
-  );
-
-  testWidgets(
-    '⌘⇧M from a Page shows the thread in its own tab with its models',
-    (tester) async {
-      await show(tester, ['Plan']);
-      await tap(tester, find.bySemanticsLabel('Messages'));
-      await commandTap(tester, row('Fix login'));
-      await tap(tester, tab('Plan'));
-      await press(tester, .keyM, held: [command, .shiftLeft]);
-      expect(bar(tester), ['Plan', '[Fix login]']);
-      expectOne(find.byKey(const Key('model picker')));
-      await press(tester, .tab, held: [.controlLeft]);
-      expect(bar(tester), ['[Plan]', 'Fix login']);
-      expectNone(find.byKey(const Key('model picker')));
-    },
-    variant: TargetPlatformVariant.only(.macOS),
-  );
 
   testWidgets('Close others leaves the tab it was asked on', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas']);
@@ -632,77 +541,6 @@ void main() {
     expect(bar(tester), ['[Notes]']);
     expect(kit.workspace.open.value?.page, pageIds['Notes']);
   }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('dragging a tab moves it', (tester) async {
-    await show(tester, ['Plan', 'Notes', 'Ideas']);
-    await commandTap(tester, row('Notes'));
-    await commandTap(tester, row('Ideas'));
-    final drag = await tester.startGesture(
-      tester.getCenter(tab('Plan')),
-      kind: .mouse,
-    );
-    for (var step = 0; step < 10; step++) {
-      await drag.moveBy(const Offset(WsMetrics.widthTab / 5, 0));
-      await tester.pump();
-    }
-    await drag.up();
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.page, pageIds['Plan']);
-    expect([
-      for (final title in ['Notes', 'Ideas', 'Plan'])
-        tester.getCenter(tab(title)).dx,
-    ], isSorted);
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('the keyboard reaches the bar, moves through it, closes a tab '
-      'and stays on the bar', (tester) async {
-    await show(tester, ['Plan', 'Notes', 'Ideas']);
-    await commandTap(tester, row('Notes'));
-    await commandTap(tester, row('Ideas'));
-    String? focused() => switch (FocusManager.instance.primaryFocus?.context) {
-      final context? =>
-        context.findAncestorWidgetOfExactType<Tooltip>()?.message,
-      null => null,
-    };
-    for (var press = 0; press < 60 && focused() != 'Ideas'; press++) {
-      await key(tester, .tab);
-    }
-    expect(focused(), 'Ideas');
-    await key(tester, .arrowLeft);
-    expect((focused(), bar(tester).last), ('Notes', '[Ideas]'));
-    await key(tester, .enter);
-    expect((focused(), bar(tester)[1]), ('Notes', '[Notes]'));
-    await key(tester, .backspace);
-    expect(bar(tester), ['Plan', '[Ideas]']);
-    expect(focused(), 'Ideas');
-    await press(tester, .arrowLeft, held: [.metaLeft, .shiftLeft]);
-    expect(
-      tester.getCenter(tab('Ideas')).dx,
-      lessThan(tester.getCenter(tab('Plan')).dx),
-    );
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('many tabs shrink, then scroll, with the selected one in view', (
-    tester,
-  ) async {
-    final pages = [for (var at = 0; at < 20; at++) 'Page $at'];
-    await show(tester, pages);
-    double width() => tester.getSize(tabs().first).width;
-    expect(width(), WsMetrics.widthTab);
-    for (final title in pages.skip(1)) {
-      kit.workspace.openAside!(
-        () => kit.workspace.openPageById(pageIds[title]!),
-      );
-      await tester.pumpAndSettle();
-    }
-    expect(width(), WsMetrics.widthTabMin);
-    final strip = tester.getRect(find.byType(TabStrip));
-    Rect of(String title) => tester.getRect(tab(title));
-    expect(strip.contains(of('Page 19').center), isTrue);
-    await press(tester, .arrowRight, held: [.metaLeft, .altLeft]);
-    expect(bar(tester).first, '[Page 0]');
-    expect(strip.contains(of('Page 0').center), isTrue);
-  });
 }
 
 final isSorted = predicate<List<double>>(

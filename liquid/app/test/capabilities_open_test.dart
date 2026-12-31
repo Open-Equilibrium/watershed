@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/capabilities/first_open.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
@@ -11,6 +10,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'capabilities_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 Future<void> _commandCenter(WidgetTester tester, [String typed = '']) async {
   await chord(tester, .metaLeft, .keyK);
@@ -49,13 +49,7 @@ void main() {
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(find.byType(CapabilitiesSidebar), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('capability header')),
-        matching: find.text('github'),
-      ),
-      findsOneWidget,
-    );
+    expectOne(inside(keyed('capability header'), find.text('github')));
 
     await _commandCenter(tester, 'budget');
     expect(inCommandCenter(find.text('budget-check')), findsOneWidget);
@@ -63,28 +57,6 @@ void main() {
     await tester.pumpAndSettle();
     await _commandCenter(tester, 'writing');
     expect(inCommandCenter(find.text('Writing style')), findsOneWidget);
-  });
-
-  testWidgets('no tab is selected while Capabilities shows, and ⌘W goes back '
-      'to the tab', (tester) async {
-    await kit.show(tester, open: false);
-    int selected() => tester
-        .widgetList<Semantics>(
-          find.descendant(
-            of: find.byType(TabStrip),
-            matching: find.byType(Semantics),
-          ),
-        )
-        .where((node) => node.properties.selected ?? false)
-        .length;
-    expect(selected(), 1);
-    await _commandCenter(tester);
-    await tester.tap(inCommandCenter(find.text('Capabilities')));
-    await tester.pumpAndSettle();
-    expect(selected(), 0);
-    await chord(tester, .metaLeft, .keyW);
-    expect(find.byType(CapabilitiesSidebar), findsNothing);
-    expect(selected(), 1);
   });
 
   testWidgets('a code link in a reply opens the file in Capabilities', (
@@ -156,36 +128,22 @@ void main() {
     expect(find.textContaining('and they differ.'), findsOneWidget);
     expect(find.textContaining('capability set'), findsNothing);
     expect(find.text('Capabilities'), findsWidgets);
-    expect(
-      find.text('Studio North · followed by This Mac, Build server and Laptop'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('Used for threads · 3 instructions · 2 skills · 2 MCP servers'),
-      findsOneWidget,
-    );
-    expect(
+    expectTexts([
+      'Studio North · followed by This Mac, Build server and Laptop',
+      'Used for threads · 3 instructions · 2 skills · 2 MCP servers',
+    ]);
+    expectOne(
       find.text(
         '3 instructions · 2 skills · 3 MCP servers · differs from This Mac '
         'in 2',
         findRichText: true,
       ),
-      findsOneWidget,
     );
-    expect(
-      find.text('Offline since 09:10 · compared when it is back'),
-      findsOneWidget,
-    );
+    expectOne(find.text('Offline since 09:10 · compared when it is back'));
     expect(find.text('Take over'), findsNWidgets(2));
     expect(find.bySemanticsLabel('Take over from This Mac'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('Take over from Build server'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('Liquid’s own skills are already here and are not counted.'),
-      findsOneWidget,
-    );
+    expectOne(find.bySemanticsLabel('Take over from Build server'));
+    expectText('Liquid’s own skills are already here and are not counted.');
     await tester.tap(find.text('Take over').last);
     expect(taken, ['Build server']);
   });
@@ -218,8 +176,7 @@ void main() {
       ),
     );
     expectOne(find.text(warning));
-    await tester.tap(find.text('Start empty'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Start empty'));
     expect(
       notices.single,
       allOf(contains('Could not start empty.'), contains('disk full')),

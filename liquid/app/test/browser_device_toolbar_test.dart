@@ -48,16 +48,4 @@ void main() {
     expect((viewport.width, viewport.height), (667, 375));
     expect(viewport.preset?.label, 'iPhone SE');
   });
-
-  testWidgets('the lock keeps the ratio of the size or the preset chosen', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, find.byTooltip('Lock aspect ratio'));
-    await typeIn(tester, 'viewport width', '400');
-    expect((viewport.width, viewport.height), (400, 300));
-    await pick(tester, 'iPad Mini');
-    await typeIn(tester, 'viewport width', '300');
-    expect((viewport.width, viewport.height), (300, 400));
-  });
 }

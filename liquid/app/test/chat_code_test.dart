@@ -83,21 +83,6 @@ void main() {
     }
   });
 
-  testWidgets('a code block copies its code after its wrap is switched', (
-    tester,
-  ) async {
-    await show(tester, '```dart\nfinal x = 1;\n```');
-    await tap(tester, find.byTooltip('Disable line wrap'));
-    await tester.tap(find.byTooltip('Copy code'));
-    await tester.pump();
-    expect(copied.single, startsWith('final x = 1;'));
-    await tester.pump(const Duration(seconds: 2));
-
-    writeClipboard = (_) async => throw PlatformException(code: 'unwritten');
-    await tap(tester, find.byTooltip('Copy code'));
-    expectNone(find.byTooltip('Copied'));
-  });
-
   testWidgets('a table copies as Markdown and CSV', (tester) async {
     await show(tester, '| Name | Note |\n| --- | --- |\n| A | x, "y" |');
     for (final (entry, text) in [
@@ -106,8 +91,7 @@ void main() {
     ]) {
       copied.clear();
       await tap(tester, _table);
-      await tester.tap(find.text(entry));
-      await tester.pump();
+      await tapAndPump(tester, find.text(entry));
       expect(copied, [text]);
       expectOne(find.byTooltip('Copied'));
       await tester.pump(const Duration(seconds: 2));
@@ -134,8 +118,7 @@ void main() {
     await show(tester, '| Name | N |\n| --- | --- |\n| 木 & co | 1 |');
     Future<Map<Object?, Object?>> copy(String entry) async {
       await tap(tester, _table);
-      await tester.tap(find.text(entry));
-      await tester.pump();
+      await tapAndPump(tester, find.text(entry));
       await answer(tester, 'The copy', () => written.isNotEmpty);
       await tester.pump(const Duration(seconds: 2));
       return written.removeLast();

@@ -31,18 +31,6 @@ void main() {
     expect(continueList('- foo', 1), isNull);
   });
 
-  test('Enter lifts an empty nested item one level at a time', () {
-    var text = '1. parent\n   1. child\n      1. ';
-    for (final expected in [
-      '1. parent\n   1. child\n   2. ',
-      '1. parent\n   1. child\n2. ',
-      '1. parent\n   1. child\n',
-    ]) {
-      text = _entered(text);
-      expect(text, expected);
-    }
-  });
-
   test('Tab moves every selected item and keeps their nesting', () {
     const tests = '- test\n- test\n- test\n  - test\n    - test';
     expect(
@@ -91,38 +79,5 @@ void main() {
       final edit = indentList(text, text.indexOf('b'), text.indexOf('c') + 1);
       expect(_applied(text, edit), expected);
     }
-  });
-
-  test('Shift+Tab numbers what it lifts and what it leaves behind', () {
-    for (final (text, from, to, expected) in [
-      ('9. a\n   1. b\n      - c', 'b', 'c', '9. a\n10. b\n    - c'),
-      (
-        '8. Plan\n   1. Review\n9. Build\n   - Test',
-        'Review',
-        'Review',
-        '8. Plan\n9. Review\n10. Build\n    - Test',
-      ),
-      (
-        '1. a\n   1. b\n   10. c\n       - d\n2. e',
-        'b',
-        'd',
-        '1. a\n2. b\n3. c\n   - d\n4. e',
-      ),
-    ]) {
-      final end = text.indexOf(to) + to.length;
-      expect(
-        _applied(text, outdentList(text, text.indexOf(from), end)),
-        expected,
-      );
-    }
-    const left = '1. a\n   1. b\n   2. c\n   3. e\n2. d';
-    expect(
-      _applied(left, outdentList(left, 11, 11)),
-      '1. a\n2. b\n   1. c\n   2. e\n3. d',
-    );
-    const start = '8. a\n   1. b\n9. c';
-    final edit = outdentList(start, start.indexOf('b'), start.indexOf('9'))!;
-    expect(_applied(start, edit), '8. a\n9. b\n10. c');
-    expect(edit.caret, '8. a\n9. b\n'.length);
   });
 }

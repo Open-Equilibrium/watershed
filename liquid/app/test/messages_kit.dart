@@ -1,4 +1,3 @@
-import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
@@ -48,14 +47,4 @@ Future<void> closeMenu(WidgetTester tester) async {
   while (find.byType(Menu).evaluate().isNotEmpty) {
     await key(tester, .escape);
   }
-}
-
-List<String> shownRows(WidgetTester tester, List<PullRequestSummary> pulls) {
-  double top(PullRequestSummary pull) =>
-      tester.getTopLeft(find.text(pull.title)).dy;
-  final shown = [
-    for (final pull in pulls)
-      if (find.text(pull.title).evaluate().isNotEmpty) pull,
-  ]..sort((a, b) => top(a).compareTo(top(b)));
-  return [for (final pull in shown) pull.title];
 }

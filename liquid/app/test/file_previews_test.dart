@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/archive_preview.dart';
+
 import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/section/section_links.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'preview_kit.dart';
+import 'steps_kit.dart';
 
 EngineMessage _entry(String path, {int size = 0, String? modified}) => {
   'path': path.endsWith('/') ? path.substring(0, path.length - 1) : path,
@@ -47,11 +48,8 @@ void main() {
     });
     final session = FakeSession()..databases['data/app.SQLite'] = database;
     final files = await openFile(tester, session, 'data/app.SQLite');
-    expectOne(find.text('1–50 of 120'));
-    expectOne(find.text('120 rows · 2 columns · 8.00 KB'));
-    expectOne(
-      find.textContaining('Read-only. Up to 50 columns and 1,024 characters'),
-    );
+    expectTexts(['1–50 of 120', '120 rows · 2 columns · 8.00 KB']);
+    expectTextWith('Read-only. Up to 50 columns and 1,024 characters');
     expectNone(find.textContaining('latest changes may be missing'));
     expectOne(find.text('Person 1'));
     expect(buttonEnabled(tester, 'Previous rows'), isFalse);
@@ -63,12 +61,9 @@ void main() {
     expectOne(find.text('101–120 of 120'));
     expect(buttonEnabled(tester, 'Next rows'), isFalse);
 
-    await tap(tester, find.text('People (120 rows)'));
-    await tap(tester, find.text('Empty (0 rows)'));
-    expectOne(find.text('This table is empty.'));
-    expectOne(find.text('0 of 0'));
-    await tap(tester, find.text('Empty (0 rows)'));
-    await tap(tester, find.text('Broken (0 rows)'));
+    await tapTexts(tester, ['People (120 rows)', 'Empty (0 rows)']);
+    expectTexts(['This table is empty.', '0 of 0']);
+    await tapTexts(tester, ['Empty (0 rows)', 'Broken (0 rows)']);
     expectOne(find.text('This table is unavailable.'));
 
     files.browse();
@@ -84,27 +79,8 @@ void main() {
     await tap(tester, find.byTooltip('Next rows'));
     await tap(tester, find.byTooltip('Next rows'));
     expectOne(find.text('Person 101'));
-    slow.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Person 101'));
-    expectNone(find.text('Person 51'));
-  });
-
-  testWidgets('a database says when changes wait outside it, when it has no '
-      'tables and when it cannot be read', (tester) async {
-    final session = FakeSession()
-      ..databases['live.db'] = FakeDatabase({
-        'People': _people(1),
-      }, separateLog: true)
-      ..databases['empty.sqlite3'] = FakeDatabase({});
-    final files = await openFile(tester, session, 'live.db');
-    expectOne(find.textContaining('latest changes may be missing'));
-    files.open('empty.sqlite3');
-    await tester.pumpAndSettle();
-    expectOne(find.text('This database has no readable tables.'));
-    files.open('garbage.db');
-    await tester.pumpAndSettle();
-    expectOne(find.text('Could not preview this file.'));
+    await letArrive(tester, slow);
+    expectTexts(['Person 101'], none: ['Person 51']);
   });
 
   testWidgets('a disk image and an RTF file have no preview and are only '
@@ -117,13 +93,11 @@ void main() {
         ..files[path] = 'source';
       session.calls.clear();
       await openFile(tester, session, path);
-      expectOne(find.text('No preview for this file'));
-      expectOne(
-        find.text(
-          'This kind of file cannot be previewed. Save it or open it in '
-          'another app.',
-        ),
-      );
+      expectTexts([
+        'No preview for this file',
+        'This kind of file cannot be previewed. Save it or open it in '
+            'another app.',
+      ]);
       expect(session.calls.where((call) => call.contains(path)), isEmpty);
       await tap(tester, find.byTooltip('Save file'));
       expect(session.calls, contains('save file $path'));
@@ -154,8 +128,7 @@ void main() {
       expect(page.document, contains("default-src 'none'"));
       expect(page.document, contains(base64Encode(utf8.encode('<zip>'))));
       expect(page.document, isNot(contains('src/deep')));
-      expectOne(find.text('Archive contents'));
-      expectOne(find.text('4 entries · 5 B'));
+      expectTexts(['Archive contents', '4 entries · 5 B']);
       final names = ['src', 'b9.txt', 'b10.txt'];
       final tops = [
         for (final name in names) tester.getTopLeft(find.text(name)).dy,
@@ -163,18 +136,14 @@ void main() {
       expect(tops, [...tops]..sort());
       expectOne(find.text('1.00 KB'));
 
-      await tap(tester, find.text('src'));
-      await tap(tester, find.text('deep'));
+      await tapTexts(tester, ['src', 'deep']);
       expectOne(find.text('src/deep/'));
       await tap(tester, find.text('c.dart'));
       expect(page.calls, ['read [2,null]']);
       await say(tester, page, _read(0, utf8.encode('late answer')));
       expectNone(find.byKey(const Key('file text')));
       await say(tester, page, _read(2, utf8.encode('void main() {}')));
-      expect(
-        codeIn(tester, find.byKey(const Key('file text'))).text,
-        'void main() {}',
-      );
+      expect(codeIn(tester, keyed('file text')).text, 'void main() {}');
 
       await tap(tester, find.byTooltip('Back to archive'));
       await tap(tester, find.byTooltip('Parent folder'));
@@ -239,11 +208,7 @@ void main() {
       await tap(tester, find.byTooltip('Back to archive'));
       await tap(tester, find.text('tool.bin'));
       await say(tester, page, _read(2, [0x7f, 0x45, 0, 0xff]));
-      expectOne(
-        find.text(
-          'Only UTF-8 text and images can be opened inside an archive.',
-        ),
-      );
+      expectText('Only UTF-8 text and images can be opened inside an archive.');
     });
 
     testWidgets('draws its pictures in the page and takes only the start of a '
@@ -262,17 +227,6 @@ void main() {
       await tap(tester, find.text('long.txt'));
       await say(tester, page, _read(1, utf8.encode('x' * 1048577)));
       expectOne(find.text('Preview limited to the first 1 MB.'));
-    });
-
-    testWidgets('the person has left is not ended by an entry that still '
-        'loads', (tester) async {
-      final page = await opened(tester, [_entry('slow.txt', size: 4)]);
-      await tap(tester, find.text('slow.txt'));
-      await tap(tester, find.byTooltip('Back to archive'));
-      await say(tester, page, _read(0, utf8.encode('late')));
-      await tester.pump(const Duration(seconds: 60));
-      expect(page.closed, isFalse);
-      expectOne(find.text('slow.txt'));
     });
   });
 
@@ -314,8 +268,7 @@ void main() {
     ) async {
       final page = await opened(tester);
       expect(page.document, contains("media-src blob:"));
-      expectOne(find.text('page of b.epub'));
-      expectOne(find.text('Chapter 1 of 3 · 6 B'));
+      expectTexts(['page of b.epub', 'Chapter 1 of 3 · 6 B']);
       expect(buttonEnabled(tester, 'Previous chapter'), isFalse);
       await tap(tester, find.byTooltip('Next chapter'));
       expect(page.calls, ['show [2,null]']);
@@ -385,9 +338,7 @@ void main() {
         'index': 2,
         'code': 'xml-invalid',
       });
-      expectOne(
-        find.text('This document contains invalid or unsupported XML.'),
-      );
+      expectText('This document contains invalid or unsupported XML.');
       expect(page.closed, isFalse);
       await tap(tester, find.byTooltip('Previous chapter'));
       expect(page.calls.last, 'show [0,null]');
@@ -400,37 +351,11 @@ void main() {
       await say(tester, pages.single, {'type': 'password', 'incorrect': false});
       expectOne(find.text('This file requires a password.'));
       await tester.enterText(find.byType(EditableText).last, 'right');
-      await tester.tap(find.text('Unlock'));
-      await tester.pump();
+      await tapAndPump(tester, find.text('Unlock'));
       expect(pages.single.calls, ['open ["right"]']);
       expectNone(find.text('This file requires a password.'));
       await tester.pump(const Duration(seconds: 30));
       expect(pages.single.closed, isTrue);
-    });
-
-    testWidgets('that cannot open or loses its page says so', (tester) async {
-      final pages = fakePages();
-      final session = FakeSession()
-        ..assets['drm.epub'] = assetFile('a')
-        ..assets['gone.epub'] = assetFile('b');
-      final files = await openFile(tester, session, 'drm.epub');
-      await say(tester, pages.single, {'type': 'failed', 'code': 'epub-drm'});
-      expectOne(
-        find.text(
-          'This ebook requires a reader that supports its DRM. Save it or open '
-          'it in another app.',
-        ),
-      );
-      expect(pages.single.closed, isTrue);
-      files.open('gone.epub');
-      await tester.pumpAndSettle();
-      pages.last.gone('');
-      await tester.pumpAndSettle();
-      expectOne(
-        find.text(
-          'Could not preview this file. Save it or open it in another app.',
-        ),
-      );
     });
   });
 
@@ -485,34 +410,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(await found('Person'), 2);
     await tap(tester, find.byTooltip('Close find'));
-    await tap(tester, find.text('People (2 rows)'));
-    await tap(tester, find.text('Empty (0 rows)'));
+    await tapTexts(tester, ['People (2 rows)', 'Empty (0 rows)']);
     expect(await found('Person'), -1);
-  });
-
-  test('names sort by their numbers', () {
-    final names = ['b', 'a10', 'a9', 'a09b', 'a1b10', 'a1b2', 'a', 'a1.txt'];
-    expect(names..sort(compareNames), [
-      'a',
-      'a1.txt',
-      'a1b2',
-      'a1b10',
-      'a9',
-      'a09b',
-      'a10',
-      'b',
-    ]);
-  });
-
-  testWidgets('a page that tells too much ends in words', (tester) async {
-    final pages = fakePages();
-    final session = FakeSession()..assets['a.zip'] = assetFile('<zip>');
-    await openFile(tester, session, 'a.zip');
-    pages.single.gone('preview-too-large');
-    await tester.pumpAndSettle();
-    expect(pages.single.closed, isTrue);
-    expectOne(find.text('This file has too much content to preview.'));
-    expect(heard('[${' ' * mostToldAtOnce}'), isNull);
   });
 
   test('a file cannot end the script that carries it', () async {

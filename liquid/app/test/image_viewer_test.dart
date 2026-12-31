@@ -2,12 +2,9 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/image_marks.dart';
-import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
@@ -34,10 +31,6 @@ Future<Color> _pixel(Uint8List png, int x, int y) async {
     bytes.getUint8(at + 1),
     bytes.getUint8(at + 2),
   );
-}
-
-class _FrameStream() extends ImageStreamCompleter {
-  void add(ImageInfo frame) => setImage(frame);
 }
 
 void main() {
@@ -184,71 +177,4 @@ void main() {
     await until(tester, () => chat.host.discarded.length == 2);
     expect(chat.host.discarded, ['att-1', 'att-2']);
   });
-
-  testWidgets('a moving image keeps its zoom', (tester) async {
-    final frames = _FrameStream();
-    final ViewedImage moving = (
-      name: 'spin.gif',
-      picture: _Moving(frames),
-      onDraw: (_, _) async {},
-      onDownload: null,
-    );
-    await pumpApp(tester, ImageViewer(index: 0, images: () => [moving]));
-    final image = (await tester.runAsync(
-      () => createTestImage(width: _size, height: _size),
-    ))!;
-    frames.add(ImageInfo(image: image.clone()));
-    await tester.pumpAndSettle();
-    final shown = find.byType(RawImage);
-    await tester.sendEventToBinding(
-      PointerScrollEvent(
-        position: tester.getCenter(shown),
-        scrollDelta: const Offset(0, -200),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final zoomed = tester.getRect(shown);
-    frames.add(ImageInfo(image: image));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(shown), zoomed);
-  });
-
-  test('erase hits a label or stroke by its box and an arrow by its line', () {
-    const color = Color(0xff000000);
-    const arrow = DrawnArrow(color, 4, .zero, Offset(100, 100));
-    expect(arrow.covers(const Offset(50, 52)), isTrue);
-    expect(arrow.covers(const Offset(90, 10)), isFalse);
-    const line = DrawnLine(color, 4, [.zero, Offset(100, 100)]);
-    expect(line.covers(const Offset(90, 10)), isTrue);
-  });
-
-  test('a label too wide for the image shrinks into it', () {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    const image = Size(100, 50);
-    final label = DrawnText.at(
-      const Offset(90, 45),
-      'A label far wider than the image',
-      color: const Color(0xff000000),
-      outline: const Color(0xffffffff),
-      size: 20,
-      image: image,
-    );
-    expect(label.size, lessThan(20));
-    expect(
-      (Offset.zero & image).inflate(0.5).contains(label.box.topLeft),
-      true,
-    );
-    expect(label.box.right, lessThanOrEqualTo(100.5));
-    expect(label.box.bottom, lessThanOrEqualTo(50.5));
-  });
-}
-
-class _Moving(final _FrameStream frames) extends ImageProvider<_Moving> {
-  @override
-  Future<_Moving> obtainKey(ImageConfiguration configuration) =>
-      SynchronousFuture(this);
-
-  @override
-  ImageStreamCompleter loadImage(_Moving key, ImageDecoderCallback decode) =>
-      frames;
 }

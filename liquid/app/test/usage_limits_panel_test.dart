@@ -174,25 +174,6 @@ void main() {
     expect(chat.state.composerDrafts.composer.text, isEmpty);
   });
 
-  testWidgets('an account with its own usage page links to it beside its '
-      'limits', (tester) async {
-    await show(
-      tester,
-      limits: [
-        limitsOf(
-          windows: [_window],
-          external: const ExternalUsage(
-            label: 'Claude',
-            url: 'https://example.com/usage',
-          ),
-        ),
-      ],
-    );
-    await send(tester);
-    expectOne(shows('25% left'));
-    expectOne(inPanel(find.text('Manage usage')));
-  });
-
   Future<void> spend(WidgetTester tester) async {
     await tap(tester, inPanel(find.text('Use reset')));
     expectOne(find.text('Use a reset credit?'));
@@ -240,12 +221,13 @@ void main() {
     await tester.pump();
     expectOffer(tester, open: false);
     expectOne(inPanel(find.text('Using…')));
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expectOffer(tester, open: true);
   });
 
-  testWidgets('an account of a usage hub names its hub', (tester) async {
+  testWidgets('an account names its hub and links to its own usage page', (
+    tester,
+  ) async {
     await show(
       tester,
       limits: [
@@ -256,12 +238,20 @@ void main() {
           windows: [_window],
           source: hubOf(),
         ),
-        _claude(credits: 0, email: 'own@b.c'),
+        limitsOf(
+          email: 'own@b.c',
+          windows: [_window],
+          external: const ExternalUsage(
+            label: 'Claude',
+            url: 'https://example.com/usage',
+          ),
+        ),
       ],
     );
     await send(tester);
     expectOne(shows('Team hub · Research'));
     expect(shows('25% left'), findsNWidgets(2));
+    expectOne(inPanel(find.text('Manage usage')));
   });
 
   testWidgets('a hub that does not answer still opens the panel and says so', (

@@ -2,8 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/delimited_text.dart';
 
 void main() {
-  List<List<String>> rows(String text, [String delimiter = ',']) =>
-      readDelimited(text, delimiter).rows;
+  List<List<String>> rows(String text) => readDelimited(text, ',').rows;
 
   test('quoted cells keep separators, quotes and line breaks', () {
     expect(rows('\u{FEFF}a,"b, c","d ""e"""\r\n"f\ng",,h'), [

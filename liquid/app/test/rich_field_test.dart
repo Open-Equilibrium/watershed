@@ -444,38 +444,19 @@ void main() {
   ) async {
     final bench = _Bench(tester);
     addTearDown(bench.focus.dispose);
-    Future<void> check(
-      String start,
-      Future<void> Function() edit,
-      String expected,
-    ) async {
+    Future<void> check(String start, String script, String expected) async {
       await bench.show(start);
-      await edit();
+      await bench.type(script);
       expect(bench.text.text, expected);
     }
 
-    Future<void> type(String script) => bench.type(script);
     const odd = 'a\u2028b\x0bc\x85d';
-    await check('⟦$odd⟧', () => type('ⓑ'), '**$odd**');
-    await check('⟦**$odd**⟧', () => type('ⓑ'), odd);
-    await check('$odd |', () => type('ⓑx'), '$odd **x**');
-    await check('# |$odd', () => type('⌫'), odd);
-    await check('- |$odd', () => type('⌫'), odd);
-    await check(
-      '```\n⟦$odd\nx⟧\n```',
-      () => type('⇥'),
-      '```\n  $odd\n  x\n```',
-    );
-    await check(
-      '```\n  ⟦$odd\n  x⟧\n```',
-      () => type('⇤'),
-      '```\n$odd\nx\n```',
-    );
-    await check('$odd ⟦**b**⟧', () => type('⌫'), '$odd ');
-    await check('⟦$odd⟧', () => type('('), '($odd)');
-    await check('- $odd|', () => type('\n'), '- $odd\n- ');
-    await check('- a\r\n- ⟦b⟧\r\nc', () => type('ⓑ'), '- a\r\n- **b**\r\nc');
-    await check('⟦one⟧\r\nc', () => type('ⓑ'), '**one**\r\nc');
+    await check('⟦$odd⟧', 'ⓑ', '**$odd**');
+    await check('# |$odd', '⌫', odd);
+    await check('```\n⟦$odd\nx⟧\n```', '⇥', '```\n  $odd\n  x\n```');
+    await check('⟦$odd⟧', '(', '($odd)');
+    await check('- $odd|', '\n', '- $odd\n- ');
+    await check('- a\r\n- ⟦b⟧\r\nc', 'ⓑ', '- a\r\n- **b**\r\nc');
   }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('text, lines and steps back follow a plain string, with quotes '

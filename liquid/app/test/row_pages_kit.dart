@@ -27,26 +27,13 @@ BridgeField _field(
   several: kind == .link,
 );
 
-BridgeRow _row(String id, String title, {String? due}) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(
-      field: 'title',
-      value: cell(.text, text: title),
-    ),
-    if (due != null) ...[
-      BridgeFieldCell(
-        field: 'status',
-        value: cell(.select, text: 'open'),
-      ),
-      BridgeFieldCell(
-        field: 'due',
-        value: cell(.date, text: due),
-      ),
-    ],
-  ],
-  computed: const [],
-);
+BridgeRow _row(String id, String title, {String? due}) => rowWith(id, {
+  'title': cell(.text, text: title),
+  if (due != null) ...{
+    'status': cell(.select, text: 'open'),
+    'due': cell(.date, text: due),
+  },
+});
 
 class TicketKit() extends CoreKit {
   this : super(statusBar: true);
@@ -135,10 +122,8 @@ class TicketKit() extends CoreKit {
     await tester.pumpAndSettle();
   }
 
-  String titleShown(WidgetTester tester) => tester
-      .widget<TextField>(find.byKey(const Key('page-title')))
-      .controller!
-      .text;
+  String titleShown(WidgetTester tester) =>
+      tester.widget<TextField>(keyed('page-title')).controller!.text;
 
   Finder gridCell(String row, String field) =>
       find.byKey(ValueKey('cell ${id(row)} ${id(field)}'));

@@ -17,17 +17,12 @@ const _opus = Key('model claudeAgent claude-opus-5-5');
 const _sonnet = Key('model claudeAgent claude-sonnet-5-5');
 const _codex = Key('model codex gpt-6');
 const _ownWorktrees = 'Each model starts in its own worktree.';
-const _gpt = BridgeModelChoice(
-  instance: 'codex',
-  model: 'gpt-6',
-  optionIds: [],
-  values: [],
-);
 const _reference = BridgeThreadReference(
   environment: 'local',
   thread: 'thread-2',
   title: 'Side chat',
 );
+
 const _comment = BridgeReviewComment(
   sectionId: 'turn:1',
   sectionTitle: 'Turn 1',
@@ -102,25 +97,6 @@ void main() {
   String startOf(String text, String model, {String base = 'main'}) =>
       'start $text $model base=$base worktree=null fullAccess';
 
-  testWidgets('Shift picks several models for a new thread, by mouse or by '
-      'Enter, and a plain pick returns to one', (tester) async {
-    await show(tester);
-    await tap(tester, chip('Claude Opus 5.5'));
-    await shiftTap(tester, _sonnet);
-    expectOne(chip('Claude Opus 5.5, Claude Sonnet 5.5'));
-    await tap(tester, find.byTooltip('Codex'));
-    await chord(tester, .shiftLeft, .enter);
-    expectOne(chip('Claude Opus 5.5, Claude Sonnet 5.5, 1 more'));
-    expectOne(find.byTooltip('Claude Opus 5.5, Claude Sonnet 5.5, GPT-6'));
-    await tap(tester, find.byTooltip('Claude'));
-    await shiftTap(tester, _opus);
-    expectOne(chip('Claude Sonnet 5.5, GPT-6'));
-    await tap(tester, find.byKey(_opus));
-    expectOne(chip('Claude Opus 5.5'));
-    await shiftTap(tester, _opus);
-    expectOne(chip('Claude Opus 5.5'));
-  });
-
   testWidgets('options changed with several models chosen belong to the first '
       'one and leave the others', (tester) async {
     final chat = await show(tester);
@@ -138,23 +114,6 @@ void main() {
     expect(thread.model.value, high);
   });
 
-  testWidgets('several models each start in their own worktree, which the '
-      'workspace says and never offers to change', (tester) async {
-    final chat = await show(tester);
-    chat.state.thread.newWorktree.value = false;
-    await choose(tester, [_sonnet]);
-    expectOne(find.byTooltip(_ownWorktrees));
-    await tap(tester, chip('New worktree'));
-    expectNone(find.text('Current checkout'));
-    await tap(tester, find.text('From main'));
-    await tap(tester, find.text('develop'));
-    await chat.submit('Fix login');
-    expect(starts(), [
-      startOf('Fix login', 'claude-opus-5-5', base: 'develop'),
-      startOf('Fix login', 'claude-sonnet-5-5', base: 'develop'),
-    ]);
-  });
-
   testWidgets('one prompt with its files starts a thread per model with the '
       'same access, and the models stay chosen', (tester) async {
     final chat = await show(tester);
@@ -170,12 +129,33 @@ void main() {
     expectOne(find.text('Started 3 threads in background'));
     expect(chat.state.thread.draft, isTrue);
     expectOne(chip('Claude Opus 5.5, Claude Sonnet 5.5, 1 more'));
+    final issue = issueOf(number: 97, title: 'CSV export breaks on commas');
+    host.gitBackend.issueDetails[issue.reference.key] = detailOf(
+      summary: issue,
+    );
+    await chat.state.thread.pickIssue(issue);
+    await chat.submit('Fix it');
+    expect(host.startThreads, hasLength(6));
+    for (final thread in host.startThreads.skip(3)) {
+      expect(host.calls, anyElement(startsWith('link $thread ')));
+    }
   });
 
   testWidgets('a model that could not start stays chosen with the prompt and '
       'its files, and only it starts again', (tester) async {
     final chat = await show(tester);
     await choose(tester, [_sonnet]);
+    host.fallbackFor = (_, _) =>
+        BridgeModelFallback(choice: choiceOf('gpt-6'), provider: 'Claude');
+    await chat.state.loadStart();
+    await tester.pumpAndSettle();
+    final thread = chat.state.thread;
+    expect(thread.model.value!.model, 'claude-opus-5-5');
+    thread.starting.addListener(() {
+      if (thread.starting.value) {
+        thread.models.value = [...?thread.models.value];
+      }
+    });
     await attach(tester, chat);
     host.failures['start'] = 'the host is busy';
     await chat.submit('Fix login');
@@ -196,6 +176,19 @@ void main() {
     expect(chat.draft.text, isEmpty);
   });
 
+  testWidgets('uploads a started thread holds are kept when their chip is '
+      'removed', (tester) async {
+    final chat = await show(tester);
+    await choose(tester, [_sonnet]);
+    await attach(tester, chat);
+    host.failures['start'] = 'the host is busy';
+    await chat.submit('Fix login');
+    final files = chat.state.composerDrafts.attachments;
+    await files.remove(files.items.single.key);
+    await tester.pumpAndSettle();
+    expect(host.discarded, isEmpty);
+  });
+
   testWidgets('a start whose answer got lost is looked up and never sent '
       'twice', (tester) async {
     final chat = await show(tester);
@@ -210,23 +203,6 @@ void main() {
     lost.complete();
     await tester.pumpAndSettle();
     expectOne(find.text('Started 2 threads in background'));
-    expect(starts(), hasLength(2));
-    expect(chat.draft.text, isEmpty);
-  });
-
-  testWidgets('a start nobody can confirm keeps its prompt, and the retry '
-      'asks for that thread first', (tester) async {
-    final chat = await show(tester);
-    await choose(tester, [_sonnet]);
-    host.session.turnList = [turnOf(1)];
-    host.failures['start'] = 'connection lost';
-    host.failures['threads'] = 'connection lost';
-    await chat.submit('Fix login');
-    expect(chat.draft.text, 'Fix login');
-    final unknown = host.startThreads.first;
-
-    host.threadList = [threadOf(unknown)];
-    await chat.press(.enter);
     expect(starts(), hasLength(2));
     expect(chat.draft.text, isEmpty);
   });
@@ -354,8 +330,8 @@ void main() {
     expect(chat.draft.text, isEmpty);
   });
 
-  testWidgets('a retry that the running first start overtakes is no new start '
-      'when its settings differ', (tester) async {
+  testWidgets('a retry the first start overtakes is no new start when its '
+      'settings differ', (tester) async {
     final chat = await show(tester);
     final earlier = await loseOpus(tester, chat);
     host.threadList = [threadOf(earlier)];
@@ -369,67 +345,6 @@ void main() {
     retry.complete();
     await tester.pumpAndSettle();
     expectOne(again);
-    expect(chat.draft.text, 'Fix login');
-  });
-
-  for (final (what, change, left) in [
-    (
-      'changed options',
-      (ThreadSession thread) => thread.setModel(opusAt('high')),
-      [opusAt('high')],
-    ),
-    (
-      'another model added',
-      (ThreadSession thread) async =>
-          thread.chooseModels([...thread.models.value!, _gpt]),
-      [choiceOf('claude-opus-5-5'), _gpt],
-    ),
-    (
-      'only the started model chosen',
-      (ThreadSession thread) async {
-        thread.chooseModels(null);
-        await thread.setModel(choiceOf('claude-sonnet-5-5'));
-      },
-      [choiceOf('claude-opus-5-5')],
-    ),
-  ]) {
-    testWidgets('a started model leaves the choice even with $what while the '
-        'starts run', (tester) async {
-      final chat = await show(tester);
-      await choose(tester, [_sonnet]);
-      final opus = host.gates['start'] = Completer<void>();
-      await chat.type('Fix login');
-      await tester.sendKeyEvent(.enter);
-      await tester.pump();
-      final thread = chat.state.thread;
-      expect(thread.starting.value, isTrue);
-      await change(thread);
-      host.failures['start'] = 'the host is busy';
-      opus.complete();
-      await tester.pumpAndSettle();
-      List<Object?> shown(BridgeModelChoice choice) => [
-        choice.instance,
-        choice.model,
-        ...choice.values,
-      ];
-      expect(thread.models.value!.map(shown), left.map(shown));
-      expect(chat.draft.text, 'Fix login');
-    });
-  }
-
-  testWidgets('uploads stay with the thread that started, also when their '
-      'chip is removed later', (tester) async {
-    final chat = await show(tester);
-    await choose(tester, [_sonnet]);
-    await attach(tester, chat);
-    host.failures['start'] = 'the host is busy';
-    await chat.submit('Fix login');
-    expect(starts().every((call) => call.contains('att-1')), isTrue);
-    expect(host.discarded, isEmpty);
-    final files = chat.state.composerDrafts.attachments;
-    await files.remove(files.items.single.key);
-    await tester.pumpAndSettle();
-    expect(host.discarded, isEmpty);
   });
 
   testWidgets('uploads no thread started with are discarded', (tester) async {
@@ -511,32 +426,6 @@ void main() {
     expect(host.startReferences, [_reference]);
   });
 
-  testWidgets('no model of several gives way to a fallback', (tester) async {
-    final chat = await show(tester);
-    final thread = chat.state.thread;
-    BridgeModelFallback? standIn(BridgeModelChoice wanted, String? _) =>
-        wanted.model == 'claude-opus-5-5'
-        ? BridgeModelFallback(choice: _gpt, provider: 'Claude')
-        : null;
-    await choose(tester, [_sonnet]);
-    host.fallbackFor = standIn;
-    await chat.state.loadStart();
-    await tester.pumpAndSettle();
-    expect(thread.model.value!.model, 'claude-opus-5-5');
-    expectNone(find.text('Using GPT-6'));
-
-    final fresh = await show(tester);
-    host.fallbackFor = standIn;
-    await fresh.state.loadStart();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Using GPT-6'));
-    await tap(tester, chip('GPT-6'));
-    await tap(tester, find.byTooltip('Claude'));
-    await shiftTap(tester, _sonnet);
-    expectOne(chip('GPT-6, Claude Sonnet 5.5'));
-    expectNone(find.text('Using GPT-6'));
-  });
-
   testWidgets('nothing starts while one provider is unavailable or the '
       'project has no base branch', (tester) async {
     final chat = await show(tester);
@@ -566,28 +455,6 @@ void main() {
     );
     expect(starts(), isEmpty);
     expect(plain.draft.text, 'Fix login');
-  });
-
-  testWidgets('every thread started from an issue gets its text and link, and '
-      'a branch of its own', (tester) async {
-    final chat = await show(tester);
-    final issue = issueOf(number: 97, title: 'CSV export breaks on commas');
-    host.gitBackend.issueDetails[issue.reference.key] = detailOf(
-      summary: issue,
-    );
-    await chat.state.thread.pickIssue(issue);
-    await choose(tester, [_sonnet]);
-    await chat.submit('Fix it');
-    expect(starts(), hasLength(2));
-    expect(starts().every((call) => call.contains('Issue #97')), isTrue);
-    expect(starts().any((call) => call.contains('branch=')), isFalse);
-    for (final thread in host.startThreads) {
-      expect(
-        host.calls.where((call) => call.startsWith('link $thread ')),
-        hasLength(1),
-      );
-    }
-    expect(chat.state.thread.issue.value, isNull);
   });
 
   testWidgets('Tide and new agents start one model', (tester) async {

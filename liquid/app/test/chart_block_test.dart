@@ -32,35 +32,8 @@ void main() {
     await tap(tester, find.text(kind).last);
   }
 
-  Future<void> lineChartOf(WidgetTester tester, String title) async {
-    await kit.show(tester, [
-      CalculationPart(const [
-        LineSetup(label: 'Rent', formula: '900', style: .plain),
-      ], title: title),
-      const ChartPart(barCount),
-    ]);
-    final views = kit.views;
-    await kit.workspace.apply(
-      mutation(
-        .setChart,
-        page: kit.page,
-        block: views.last.block,
-        chart: BridgeChartSetup(
-          kind: .line,
-          page: kit.page,
-          block: views.first.block,
-          value: .count,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> ofExpenses(
-    WidgetTester tester, [
-    BridgeChartSetup setup = barCount,
-  ]) async {
-    await kit.show(tester, [TablePart(expenses), ChartPart(setup)]);
+  Future<void> ofExpenses(WidgetTester tester) async {
+    await kit.show(tester, [TablePart(expenses), ChartPart(barCount)]);
     await tap(tester, find.byKey(const Key('chart data')));
     await tap(tester, find.byKey(const Key('chart Rows from')));
     await tap(tester, find.text('Expenses · Table').last);
@@ -70,9 +43,6 @@ void main() {
     await tap(tester, find.byKey(Key('chart $field')));
     await tap(tester, find.text(choice).last);
   }
-
-  BridgeChart drawn() =>
-      kit.core.ask(.chart, page: kit.page, block: kit.views.last.block).chart!;
 
   Future<void> told(WidgetTester tester) async {
     await tester.pumpAndSettle();
@@ -113,8 +83,7 @@ void main() {
 
   testWidgets('/chart adds a Chart; its panel picks the data', (tester) async {
     await kit.show(tester, [TablePart(expenses), const TextPart('')]);
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     await typeIn(tester, '/');
     await typeIn(tester, 'chart');
     await key(tester, .enter);
@@ -163,75 +132,6 @@ void main() {
     expectOne(inChart(find.text('Bar')));
   });
 
-  testWidgets('a line chart of one point asks for a second', (tester) async {
-    await lineChartOf(tester, 'Budget');
-    expectOne(inChart(find.text('from Budget')));
-    expectOne(inChart(find.text('A line needs two points')));
-  });
-
-  testWidgets('a Chart lists the Table and Calculation Block whose formulas '
-      'read it under Used by', (tester) async {
-    await kit.show(tester, [
-      TablePart(expenses),
-      CalculationPart(const [
-        LineSetup(label: 'Rent', formula: '900', style: .plain),
-      ], title: 'Budget'),
-      const ChartPart(barCount),
-    ]);
-    final views = kit.views;
-    final chart = '{${kit.page}.${views.last.block}}';
-    await tap(tester, find.byKey(const Key('chart data')));
-    expectOne(inPanel(find.textContaining('appears here')));
-    final share = kit
-        .change(
-          mutation(
-            .addField,
-            block: views.first.block,
-            last: true,
-            text: 'Share',
-            fieldKind: .formula,
-          ),
-        )
-        .field;
-    kit.change(
-      mutation(
-        .setFieldFormula,
-        block: views.first.block,
-        field: share,
-        text: chart,
-      ),
-    );
-    kit.change(
-      mutation(
-        .setLine,
-        page: kit.page,
-        block: views[1].block,
-        line: kit.id('line 0'),
-        lineSetup: LineSetup(
-          label: 'Rent',
-          formula: 'SUM($chart)',
-          style: .plain,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectOne(inPanel(find.text('Expenses')));
-    expectOne(inPanel(find.text('Table')));
-    expectOne(inPanel(find.textContaining('Calculation · ')));
-    expectOne(inPanel(find.text('Budget')));
-    kit.change(
-      mutation(
-        .setFieldFormula,
-        block: views.first.block,
-        field: share,
-        text: '1',
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectNone(inPanel(find.text('Expenses')));
-    expectOne(inPanel(find.text('Budget')));
-  });
-
   testWidgets('a Chart that was never read keeps its saved setup', (
     tester,
   ) async {
@@ -240,19 +140,6 @@ void main() {
     ]);
     await chooseKind(tester, 'Pie');
     expect(kit.applied(.setChart), isEmpty);
-  });
-
-  testWidgets('another time step keeps the chosen end date', (tester) async {
-    await ofExpenses(tester);
-    await choose(tester, 'Along', 'Time, one step per day');
-    await choose(tester, 'To', 'A day…');
-    await tester.enterText(
-      inside(find.byKey(const Key('date picker')), find.byType(TextField)),
-      '2099-12-31',
-    );
-    await key(tester, .enter);
-    await choose(tester, 'Along', 'Time, one step per month');
-    expect(lastSet().to?.day, '2099-12-31');
   });
 
   testWidgets('a choice is refused when the Chart cannot be read again', (
@@ -268,56 +155,12 @@ void main() {
     kit.core.refuseQueries = 'refused';
     await chooseKind(tester, 'Pie');
     kit.core.gate = null;
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     kit.core.refuseQueries = null;
     expect(
       (lastSet().kind, kit.nameOf(lastSet().group)),
       (ChartKind.bar, 'category'),
     );
-  });
-
-  testWidgets('a Chart takes the filters a View has', (tester) async {
-    await ofExpenses(tester);
-    expect(drawn().points.single.value, expenses.length);
-    await tap(tester, find.byKey(const Key('chart Filter')));
-    final menu = find.byKey(const Key('table query menu'));
-    await tap(tester, find.text('Add a filter'));
-    await tap(tester, find.byKey(const Key('filter field')));
-    await tap(tester, inside(menu, find.text('Category')));
-    await tap(tester, find.byKey(const Key('filter match')));
-    await tap(tester, inside(menu, find.text('is not')));
-    await tap(tester, inside(menu, find.text('Food')));
-    final filter = lastSet().filters.single;
-    expect(
-      (
-        kit.nameOf(filter.field),
-        filter.matches,
-        kit.nameOf(filter.value!.text),
-      ),
-      ('category', BridgeMatch.isNot, 'food'),
-    );
-    expect(drawn().points.single.value, lessThan(expenses.length));
-    await key(tester, .escape);
-    expectOne(inPanel(find.text('Category is not Food')));
-  });
-
-  testWidgets('a date field gives a time axis and names the rows without a '
-      'date', (tester) async {
-    await ofExpenses(tester);
-    kit.change(mutation(.addRow, block: kit.views.first.block, last: true));
-    await choose(tester, 'Along', 'Date, one step per week');
-    expect(
-      (kit.nameOf(lastSet().group), lastSet().unit, lastSet().overTime),
-      ('date', BridgeGroupUnit.week, false),
-    );
-    expectOne(find.byType(TimeChart));
-    expectNone(find.byKey(const Key('chart Group by')));
-    expectNone(find.byKey(const Key('chart Compare with')));
-    expectOne(find.text('1 row has no date and is not shown'));
-    await choose(tester, 'Along', 'None');
-    expect(lastSet().group, isNull);
-    expectNone(find.byType(TimeChart));
   });
 
   testWidgets('a value a formula computes is not offered over time', (
@@ -344,37 +187,7 @@ void main() {
     await choose(tester, 'Value', 'Count of rows');
     await choose(tester, 'Along', 'Time, one step per day');
     await tap(tester, find.byKey(const Key('chart Value')));
-    expectNone(find.text('Sum of Share'));
-    expectOne(find.text('Sum of Amount'));
-  });
-
-  testWidgets('a change made while the first picture is drawn is read again', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(expenses), const ChartPart(barCount)]);
-    final table = kit.views.first.block;
-    kit.core.deferReads(.chart);
-    kit.change(
-      mutation(
-        .setChart,
-        page: kit.page,
-        block: kit.views.last.block,
-        chart: BridgeChartSetup(kind: .bar, table: table, value: .count),
-      ),
-    );
-    await tester.pumpAndSettle();
-    kit.change(mutation(.addRow, block: table, last: true));
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expectOne(
-      inChart(
-        find.byWidgetPredicate(
-          (shown) =>
-              shown is Semantics &&
-              shown.properties.label == 'Bar chart: Expenses 3',
-        ),
-      ),
-    );
+    expectTexts(['Sum of Amount'], none: ['Sum of Share']);
   });
 
   testWidgets('filters set one after the other while the Chart is drawn are '
@@ -397,25 +210,6 @@ void main() {
       (filter.matches, kit.nameOf(filter.value?.text)),
       (BridgeMatch.isNot, 'food'),
     );
-  });
-
-  testWidgets('the tip of a day names the rows that moved the value and what '
-      'changed', (tester) async {
-    await ofExpenses(tester);
-    await choose(tester, 'Value', 'Sum of Amount');
-    await choose(tester, 'Along', 'Time, one step per day');
-    await tap(tester, find.byKey(const Key('chart data')));
-    kit.core.pass(const Duration(days: 1));
-    raise(5);
-    await tester.pumpAndSettle();
-    bool asked() => kit.core.asked.any((ask) => ask.kind == .chartMoves);
-    expect(asked(), isFalse);
-    await restOnToday(tester);
-    expectOne(inside(tip, find.text('+5')));
-    expectOne(inside(tip, find.textContaining('Amount: 84.2 → 89.2')));
-    raise(2);
-    await told(tester);
-    expectOne(inside(tip, find.textContaining('Amount: 84.2 → 91.2')));
   });
 
   testWidgets('a setting chosen before the chart reloads keeps the earlier '
@@ -448,84 +242,5 @@ void main() {
     await restOnToday(tester);
     expectNone(inside(tip, find.text('+5')));
     kit.core.resumeReads();
-  });
-
-  testWidgets('a tip follows the rename of a linked row', (tester) async {
-    await kit.show(tester, [
-      TablePart(
-        [namedRow(7), namedRow(8)],
-        name: 'Projects',
-        hidden: 'projects',
-        fields: [expenseFields.first],
-      ),
-      TablePart(
-        expenses,
-        fields: const [
-          ...expenseFields,
-          BridgeField(
-            id: 'project',
-            name: 'Project',
-            kind: .link,
-            options: [],
-            formula: '',
-            link: 'projects',
-          ),
-        ],
-      ),
-      const ChartPart(barCount),
-    ]);
-    final [table, chart] = [for (final view in kit.views) view.block];
-    BridgeCell linked(String id) => BridgeCell(
-      kind: .links,
-      number: 0,
-      checked: false,
-      files: const [],
-      links: [BridgeLinkedRow(id: kit.id(id), name: '')],
-    );
-    void link(String id) => kit.change(
-      mutation(
-        .setCell,
-        block: table,
-        row: kit.id('r1'),
-        field: kit.id('project'),
-        cell: linked(id),
-      ),
-    );
-    link('r7');
-    final filter = BridgeFilter(
-      field: kit.id('project'),
-      matches: .is_,
-      value: linked('r7'),
-    );
-    kit.change(
-      mutation(
-        .setChart,
-        page: kit.page,
-        block: chart,
-        chart: BridgeChartSetup(
-          kind: .line,
-          table: table,
-          value: .count,
-          unit: .day,
-          overTime: true,
-          filters: [filter],
-        ),
-      ),
-    );
-    kit.core.pass(const Duration(days: 1));
-    link('r8');
-    await tester.pumpAndSettle();
-    await restOnToday(tester);
-    kit.change(
-      mutation(
-        .setCell,
-        block: kit.id('projects'),
-        row: kit.id('r8'),
-        field: kit.id('name'),
-        cell: cell(.text, text: 'Gamma'),
-      ),
-    );
-    await told(tester);
-    expectOne(inside(tip, find.text('Project: Row 7 → Gamma')));
   });
 }

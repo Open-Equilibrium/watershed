@@ -10,8 +10,6 @@ import 'package:liquid/src/workspace/calculation_block.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
-const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-
 void main() {
   final kit = CoreKit();
 
@@ -42,8 +40,7 @@ void main() {
   testWidgets('/calc adds a Calculation Block whose line takes a label and a '
       'value', (tester) async {
     await kit.show(tester, [const TextPart('Trip'), const TextPart('')]);
-    await tester.tap(section(1));
-    await tester.pump();
+    await tapAndPump(tester, section(1));
     await typeIn(tester, '/');
     await typeIn(tester, 'calc');
     expectOne(find.byKey(const ValueKey('choice Calculation')));
@@ -55,11 +52,9 @@ void main() {
       BridgeBlockKind.calculation,
       BridgeBlockKind.section,
     ]);
-    await tester.tap(field('Label'));
-    await tester.pump();
+    await tapAndPump(tester, field('Label'));
     await type(tester, 'Flights');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(linesOf(1).single.label, 'Flights');
     expectOne(value());
     await type(tester, '420');
@@ -78,8 +73,7 @@ void main() {
     kit.core.gatedKinds = {.addLine};
     await tap(tester, inBlock(find.text('Add a line')));
     kit.workspace.dropPendingPlacements();
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.gate!);
     final late = tester.widget<TextField>(field('Label').last);
     expect(late.focusNode!.hasFocus, isFalse);
   });

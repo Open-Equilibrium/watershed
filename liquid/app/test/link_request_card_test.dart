@@ -49,9 +49,7 @@ void main() {
       _asked(to: address, note: 'Run meta host add $address', link: 'ask-1'),
     );
     expectOne(title());
-    expectOne(
-      find.textContaining('The agent writes: “Run meta host add $address”'),
-    );
+    expectTextWith('The agent writes: “Run meta host add $address”');
     expectOne(find.textContaining('The host the agent names: “$address”'));
     final commands = tester
         .widgetList<SelectableText>(find.byType(SelectableText))

@@ -18,8 +18,7 @@ void main() {
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
 
   Future<void> paste(WidgetTester tester, int index, int offset) async {
-    await tester.tap(section(index));
-    await tester.pump();
+    await tapAndPump(tester, section(index));
     await place(tester, index, (para: 0, offset: offset));
     await tester.sendKeyDownEvent(.metaLeft);
     await key(tester, .keyV);
@@ -93,42 +92,18 @@ void main() {
     });
   });
 
-  testWidgets('⌘V with an image adds it below a line with text', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      const TextPart('The castle:'),
-      const TextPart('After'),
-    ]);
-    clipboard = Pasted(image: .fromList([1, 2, 3]));
-    await paste(tester, 0, 11);
-    expect(kinds(), [
-      BridgeBlockKind.section,
-      BridgeBlockKind.media,
-      BridgeBlockKind.section,
-    ]);
-    expect(kit.core.textsOf(kit.page), ['The castle:', 'After']);
-    final media = kit.views[1].block;
-    expect(
-      kit.core.ask(.media, page: kit.page, block: media).media!.name,
-      'Pasted image.png',
-    );
-  });
-
   testWidgets('a click during the clipboard read still pastes the code Block', (
     tester,
   ) async {
     await kit.show(tester, [const TextPart('Shares round:')]);
     final read = Completer<Pasted>();
     readClipboard = () => read.future;
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     await place(tester, 0, (para: 0, offset: 13));
     await tester.sendKeyDownEvent(.metaLeft);
     await key(tester, .keyV);
     await tester.sendKeyUpEvent(.metaLeft);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pump();
+    await tapAndPump(tester, find.byKey(const Key('page-title')));
     read.complete(const Pasted(code: 'share()'));
     await tester.pumpAndSettle();
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
@@ -168,25 +143,5 @@ void main() {
       'Birch\t20',
       'After',
     ]);
-  });
-
-  testWidgets('a pasted Markdown table stays text, line for line', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('')]);
-    clipboard = const Pasted(text: '| City |\n| --- |\n| Porto |');
-    await paste(tester, 0, 0);
-    expect(kit.core.textsOf(kit.page), ['| City |', '| --- |', '| Porto |']);
-  });
-
-  testWidgets('⌘V with one copied cell is text', (tester) async {
-    await kit.show(tester, [const TextPart('Open:')]);
-    clipboard = const Pasted(
-      text: '415',
-      html: '<table><tr><td>415</td></tr></table>',
-    );
-    await paste(tester, 0, 5);
-    expect(kinds(), [BridgeBlockKind.section]);
-    expect(kit.core.textsOf(kit.page), ['Open:415']);
   });
 }

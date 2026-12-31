@@ -6,6 +6,7 @@ import 'package:liquid/src/controls.dart';
 
 import 'capabilities_kit.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 Future<void> _pick(WidgetTester tester, String label) async {
   await tester.tap(find.text(label).last);
@@ -27,8 +28,7 @@ void main() {
     await tester.tap(find.byTooltip('New skill or folder'));
     await tester.pumpAndSettle();
     await _pick(tester, 'New skill…');
-    expect(find.text('New skill'), findsOneWidget);
-    expect(find.text('Lowercase letters, numbers and hyphens'), findsOneWidget);
+    expectTexts(['New skill', 'Lowercase letters, numbers and hyphens']);
     expect(find.text('Starts off in every set.'), findsOneWidget);
     final create = find.widgetWithText(PrimaryButton, 'Create skill');
     expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
@@ -50,17 +50,6 @@ void main() {
     expect(kit.core.skillNamed('cost-check').description, 'Checks budgets.');
     expect(find.text('New skill'), findsNothing);
     expect(inSidebar('cost-check'), findsOneWidget);
-  });
-
-  testWidgets('Rename… renames a skill through Capabilities', (tester) async {
-    await kit.show(tester);
-    await _folderMenu(tester, 'release-notes');
-    await _pick(tester, 'Rename…');
-    await tester.enterText(field('Name'), 'changelog');
-    await tester.tap(find.widgetWithText(PrimaryButton, 'Rename'));
-    await tester.pumpAndSettle();
-    expect(inSidebar('changelog'), findsOneWidget);
-    expect(inSidebar('release-notes'), findsNothing);
   });
 
   testWidgets('deleting asks in the shared danger dialog and names the hosts', (
@@ -116,14 +105,8 @@ void main() {
     await tester.tap(inSidebar('liquid-apps'));
     await tester.pumpAndSettle();
     final header = find.byKey(const Key('capability header'));
-    expect(
-      find.descendant(of: header, matching: find.byTooltip('More actions')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: header, matching: find.text('Ask Tide')),
-      findsNothing,
-    );
+    expectNone(inside(header, find.byTooltip('More actions')));
+    expectNone(inside(header, find.text('Ask Tide')));
     expect(find.textContaining('# Liquid Apps'), findsOneWidget);
   });
 

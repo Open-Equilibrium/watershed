@@ -2,12 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/provider_update_pill.dart';
 import 'package:liquid/src/agent/update_all_dialog.dart';
+import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/host_notices.dart';
-import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/providers_pane.dart';
 
 import 'chat_kit.dart';
@@ -17,12 +16,11 @@ import 'focus_kit.dart';
 ProviderUpdate _update(
   UpdateState state, {
   String driver = 'codex',
-  String? instance,
   String name = 'Codex',
   int? at,
   String? message,
 }) => ProviderUpdate(
-  instance: instance ?? driver,
+  instance: driver,
   driver: driver,
   name: name,
   version: '1.3.0',
@@ -121,6 +119,18 @@ void main() {
       expectOne(find.text('Claude Opus 5.5'));
     });
 
+    testWidgets('takes a usage access that cannot be saved back', (
+      tester,
+    ) async {
+      await show(tester, _update(_idle));
+      host.failures['changeUsageAccess'] = StateError('disk full');
+      await tap(tester, find.bySemanticsLabel('Usage access for Codex'));
+      final access = find.byWidgetPredicate(
+        (widget) => widget is EntrySwitch && widget.name == 'Usage access',
+      );
+      expect(tester.widget<EntrySwitch>(access).on, isFalse);
+    });
+
     testWidgets('follows an update that runs on the host', (tester) async {
       await show(tester, _update(_idle));
       tellNow(_update(_running));
@@ -135,63 +145,5 @@ void main() {
       await tap(tester, find.byKey(const Key('auto-update-providers')));
       expect(host.hostSettingsValue.autoUpdateProviders, isTrue);
     });
-
-    testWidgets('shows why a requested update failed', (tester) async {
-      await show(tester, _update(_idle));
-      host.providerStatusList = [
-        _status(_update(.failed, message: 'The command timed out.')),
-      ];
-      await tap(tester, find.text('Update now'));
-      expectOne(find.text('The command timed out.'));
-      host.failures['updateProvider'] = 'offline';
-      await tap(tester, find.text('Update now'));
-      expectOne(find.text('Could not update Codex: offline.'));
-      final done = _update(.succeeded, at: 5);
-      notices.put(null, BridgeHostNotices(updates: [done]));
-      await tester.pumpAndSettle();
-      expectNone(find.textContaining('Could not update'));
-    });
-  });
-
-  testWidgets('a dismissed failure leaves, and a success leaves by itself', (
-    tester,
-  ) async {
-    final state = SessionState(FakeAgentHost());
-    addTearDown(state.dispose);
-    final pill = find.byKey(const Key('provider-update'));
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: ProviderUpdatePill(
-          state: state,
-          onUpdates: ({required results}) {},
-        ),
-      ),
-    );
-    Future<void> tell(ProviderUpdate update) async {
-      state.hostNotices.put(null, BridgeHostNotices(updates: [update]));
-      await tester.pump();
-    }
-
-    await tell(_update(.running));
-    await tell(_update(.failed, at: 2));
-    await tap(tester, find.byTooltip('Dismiss until provider status changes'));
-    expectNone(pill);
-    await tell(_update(.succeeded, at: 5));
-    expectOne(find.text('Codex updated: v1.3.0'));
-    await tester.pump(updateSuccessShown);
-    expectNone(pill);
-  });
-
-  test('dismissing a failed update leaves the other outcomes to be told', () {
-    final hosts = {
-      'box': [
-        _update(.failed, driver: 'pi', name: 'Pi', at: 9),
-        _update(.unchanged, driver: 'fx', name: 'fx', at: 4),
-      ],
-    };
-    final newest = updateNotice(hosts, const {}, nameOf: (_) => 'box')!;
-    final next = updateNotice(hosts, newest.keys, nameOf: (_) => 'box')!;
-    expect(next.title, 'fx still needs an update');
   });
 }

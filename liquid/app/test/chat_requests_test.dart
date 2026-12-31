@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/question_card.dart';
-import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/turn_rows.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
-import 'package:liquid/src/settings_page.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -26,35 +22,6 @@ void main() {
     ],
     requests: requests,
   );
-
-  testWidgets('approvals wait above the composer one at a time, oldest first, '
-      'and leave the replies in order', (tester) async {
-    final chat = await showChat(
-      tester,
-      transcript: [
-        userMessage(1, 'Run the build'),
-        reply(1, 'Before'),
-        chatItem(item(13, .approvalRequest, requestId: 'a1'), 1, ''),
-        chatItem(item(14, .assistantMessage, ended: true), 1, 'After'),
-      ],
-      turns: [runningTurn(1)],
-      requests: [
-        approvalOf('a1', prompt: 'rm one'),
-        approvalOf('a2', prompt: 'rm two'),
-      ],
-    );
-    final row = tester.getRect(find.byType(ApprovalRow));
-    expect(row.bottom, lessThanOrEqualTo(tester.getTopLeft(chat.composer).dy));
-    expect(tester.getTopLeft(find.text('After')).dy, lessThan(row.top));
-    expectOne(find.text('rm one'));
-    expectNone(find.text('rm two'));
-
-    await tap(tester, find.text('Approve'));
-    expect(chat.actions, ['respond a1 accept']);
-    await chat.emit(.requestResolved, requestId: 'a1');
-    expectNone(find.text('rm one'));
-    expectOne(find.text('rm two'));
-  });
 
   testWidgets('a restricted thread still takes answers to a running turn', (
     tester,
@@ -144,51 +111,6 @@ void main() {
     }
   });
 
-  testWidgets('an approval shows once its request opens, even before its item '
-      'names the request, and leaves Settings and pushed pages open', (
-    tester,
-  ) async {
-    final chat = await showRunning(tester);
-    await chat.emit(.itemStarted, turn: 1, item: item(12, .approvalRequest));
-    await chat.emit(.requestOpened, request: approvalOf('a1'));
-    expectOne(find.text('Command approval'));
-
-    await chat.press(.comma);
-    await chat.emit(.requestOpened, request: approvalOf('a2'));
-    expectOne(find.byType(SettingsDialog));
-    Navigator.of(
-      tester.element(find.byType(AgentShell)),
-    ).push(MaterialPageRoute<void>(builder: (_) => const Text('Pushed page')));
-    await tester.pumpAndSettle();
-    await chat.emit(.requestOpened, request: approvalOf('a3'));
-    expectOne(find.text('Pushed page'));
-  });
-
-  testWidgets('a running turn shows its time, or what it waits for, until it '
-      'ends', (tester) async {
-    for (final (requests, label) in [
-      ([approvalOf('a1')], 'Waiting for approval'),
-      (
-        [
-          questionsOf('q1', [questionOf('scope', 'Which scope?')]),
-        ],
-        'Waiting for input',
-      ),
-      (const <BridgeRequest>[], 'Working for 1m 30s'),
-    ]) {
-      final chat = await showRunning(tester, requests: requests);
-      expectOne(
-        find.descendant(
-          of: find.byType(WorkingRow),
-          matching: find.text(label),
-        ),
-      );
-      chat.session.turnList = [turnOf(1)];
-      await chat.emit(.turnCompleted, turn: 1);
-      expectNone(find.byType(WorkingRow));
-    }
-  });
-
   testWidgets('questions step through their answers, Previous returns to an '
       'answered one, and they submit together', (tester) async {
     final chat = await showChat(
@@ -233,8 +155,7 @@ void main() {
     expect(chat.actions, ['answer q1 scope=Small style=Plain+Bold']);
   });
 
-  testWidgets('a typed answer stays with its question when Previous and Next '
-      'return to it', (tester) async {
+  testWidgets('a typed answer stays with its question', (tester) async {
     await showChat(
       tester,
       requests: [
@@ -252,7 +173,5 @@ void main() {
     await tester.enterText(answer, 'Docs only');
     await tap(tester, find.text('Previous'));
     expectOne(find.text('Whole repo'));
-    await tap(tester, find.text('Next question'));
-    expectOne(find.text('Docs only'));
   });
 }

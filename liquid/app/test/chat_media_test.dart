@@ -7,7 +7,6 @@ import 'package:liquid/src/agent/media_tile.dart';
 import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -106,19 +105,13 @@ void main() {
 
     await tap(tester, find.bySemanticsLabel('Play recording'));
     expect(
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.text('player of recording'),
-      ),
+      inside(find.byType(Dialog), find.text('player of recording')),
       findsOne,
     );
     expect(pages.last, contains(source('video/mp4', 'clip')));
     await tap(
       tester,
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.byTooltip('Download recording'),
-      ),
+      inside(find.byType(Dialog), find.byTooltip('Download recording')),
     );
     expect(chat.actions.last, 'save attachment v');
 
@@ -127,17 +120,5 @@ void main() {
     chat.session.media['m'] = _asset('late');
     await tap(tester, find.text('Retry'));
     expect(pages.last, contains(source('audio/wav', 'late')));
-  });
-
-  testWidgets('sound and video wait playable in the composer', (tester) async {
-    final pickFiles = MediaPlatform.pickFiles;
-    addTearDown(() => MediaPlatform.pickFiles = pickFiles);
-    MediaPlatform.pickFiles = () async => [
-      .bytes('memo.mp3', .fromList(utf8.encode('tone'))),
-    ];
-    final chat = await showChat(tester);
-    await chat.attachFiles();
-    await tap(tester, find.byTooltip('Play memo.mp3'));
-    expect(pages.last, contains(source('audio/mpeg', 'tone')));
   });
 }

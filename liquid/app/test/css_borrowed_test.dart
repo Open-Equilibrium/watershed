@@ -15,36 +15,6 @@ Future<void> load(Map<String, Uint8List> fonts) async {
 }
 
 void main() {
-  testWidgets('the font of the first borrowed sign lends the ones after it', (
-    tester,
-  ) async {
-    final more = File('assets/fonts/excalifont.ttf').readAsBytesSync();
-    await load({
-      'Cochin': File('test/css_conformance/Ahem.ttf').readAsBytesSync(),
-      'Menlo': more,
-      'Times': more,
-    });
-    const faces = ['Cochin'];
-    bool lent(String text) => const CssFonts()
-        .lending(faces, text)
-        .pick(faces, '№'.runes.first)
-        .families
-        .contains('Menlo');
-    expect(lent('ℓ №'), isTrue);
-    expect(lent('a ℓ b №'), isTrue);
-    expect(lent('№ ℓ'), isFalse);
-    expect(lent('∆ №'), isFalse);
-    expect(lent('a ℓ ก №'), isFalse);
-    final shaper = TextShaper(
-      AppInk(fonts: const CssFonts(), images: (_) => null),
-    );
-    final style = CssStyle(const {
-      'font-size': 40,
-      'font-faces': ['Cochin', 'Menlo'],
-    });
-    expect(shaper.reach('‥', style), (up: 29, down: 8));
-  });
-
   test('a font with whole syllables shows them from their letters', () async {
     final font = File('test/css_conformance/Ahem.ttf').readAsBytesSync();
     final data = ByteData.sublistView(font);

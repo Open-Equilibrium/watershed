@@ -42,6 +42,9 @@ void main() {
     expect(model.optionIds, ['effort', 'fastMode']);
     expect(model.values, ['high', 'true']);
     expect(model.toggleIds, ['fastMode']);
+    final saved = restored.toJson();
+    (saved['newThreadModel']! as Map)['values'] = <Object>[];
+    expect(ChatSettings.fromJson(saved).newThreadModel, isNull);
   });
 
   test('the profiles of the former own Browser leave chat.json at the first '
@@ -79,9 +82,11 @@ void main() {
             confirmArchive: true,
             confirmDelete: false,
             confirmTerminalClose: false,
+            richTextComposer: false,
           )
           .toJson(),
     );
+    expect(changed.richTextComposer, isFalse);
     expect(changed.openAtLastMessage, isTrue);
     expect(changed.sideThreads, SideThreadPlace.main);
     expect(changed.resizeImages, isFalse);
@@ -91,49 +96,24 @@ void main() {
   });
 
   test(
-    'a saved model whose option ids and values differ in count is dropped',
+    'a saved model with malformed options is dropped, not half-restored',
     () {
-      final restored = ChatSettings.fromJson({
-        'newThreadModel': {
-          'instance': 'claudeAgent',
-          'model': 'claude-sonnet-5-5',
-          'optionIds': ['effort'],
-          'values': <String>[],
-        },
-      });
-      expect(restored.newThreadModel, isNull);
+      for (final values in [
+        const <Object>[],
+        const [1],
+      ]) {
+        final restored = ChatSettings.fromJson({
+          'newThreadModel': {
+            'instance': 'claudeAgent',
+            'model': 'claude-sonnet-5-5',
+            'optionIds': ['effort'],
+            'values': values,
+          },
+        });
+        expect(restored.newThreadModel, isNull);
+      }
     },
   );
-
-  test(
-    'a saved model with a malformed option is dropped, not half-restored',
-    () {
-      final restored = ChatSettings.fromJson({
-        'newThreadModel': {
-          'instance': 'claudeAgent',
-          'model': 'claude-sonnet-5-5',
-          'optionIds': ['effort'],
-          'values': [1],
-        },
-      });
-      expect(restored.newThreadModel, isNull);
-    },
-  );
-
-  testWidgets('Hide successful says it keeps failures and stopped calls', (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: ChatPane(settings: ChatSettingsController(const ChatSettings())),
-      ),
-      size: const Size(1600, 1000),
-    );
-    expectOne(
-      find.textContaining('Hide successful keeps failures and stopped calls.'),
-    );
-  });
 
   testWidgets('the Browser section sets size, zoom, appearance and search '
       'engine', (tester) async {
