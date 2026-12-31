@@ -39,9 +39,9 @@ usage: meta <command>
   config approve NUMBER     approve a proposal; new harness sessions use the new revision
   config reject NUMBER      reject a proposal; approve and reject are not for agents
   config log                print the append-only configuration log
-  config mcp set-env SERVER KEY | set-header SERVER KEY
-                            for a person only, read a value from standard input into this
-                            host's T3 secret store. Empty input clears it. Repeat on each host.
+  config mcp set-env SERVER KEY [--clear] | set-header SERVER KEY [--clear]
+                            for a person only, enter one hidden line or pipe a value to this
+                            host's T3 secret store. Empty input fails. Use --clear to remove it.
   remote on [--port N]      listen for other hosts and devices on the Tailscale addresses
                             (port 3774 by default); it stays on across restarts
   remote off                stop listening there
@@ -333,13 +333,23 @@ async fn config(host: &remote::Host, args: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["log"] => print(&host.log().await?),
-        ["mcp", verb @ ("set-env" | "set-header"), server, key] => {
+        [
+            "mcp",
+            verb @ ("set-env" | "set-header"),
+            server,
+            key,
+            flags @ ..,
+        ] => {
             let kind = if *verb == "set-env" {
                 ValueKind::Env
             } else {
                 ValueKind::Header
             };
-            let value = value_from(std::io::stdin().lock())?;
+            let value = match flags {
+                [] => pairing::value().await?,
+                ["--clear"] => String::new(),
+                _ => return Err(format!("unknown config command\n{USAGE}")),
+            };
             let action = if value.is_empty() { "Cleared" } else { "Set" };
             host.set_value(server, kind, key, Secret::from(value))
                 .await?;
@@ -350,13 +360,16 @@ async fn config(host: &remote::Host, args: &[&str]) -> Result<(), String> {
     }
 }
 
-fn value_from(input: impl std::io::Read) -> Result<String, String> {
-    use std::io::Read as _;
+fn value_from(input: impl std::io::BufRead, terminal: bool) -> Result<String, String> {
+    use std::io::{BufRead as _, Read as _};
     let mut bytes = Vec::new();
-    input
-        .take(64 * 1024)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("Could not read the value from standard input: {e}"))?;
+    let mut input = input.take(64 * 1024);
+    if terminal {
+        input.read_until(b'\n', &mut bytes)
+    } else {
+        input.read_to_end(&mut bytes)
+    }
+    .map_err(|e| format!("Could not read the value from standard input: {e}"))?;
     let mut value =
         String::from_utf8(bytes).map_err(|_| "The value is not UTF-8 text.".to_owned())?;
     if value.ends_with('\n') {
@@ -364,6 +377,9 @@ fn value_from(input: impl std::io::Read) -> Result<String, String> {
         if value.ends_with('\r') {
             value.pop();
         }
+    }
+    if value.is_empty() {
+        return Err("No value was given. Use --clear to remove it.".into());
     }
     Ok(value)
 }

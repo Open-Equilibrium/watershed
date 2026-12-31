@@ -52,6 +52,8 @@ meta attach THREAD
 
 Leave out `--model` to see which models this host offers. Permissions start at `approval-required`. [Agents cannot use these commands](../SECURITY.md#meta-harness-service-and-configuration), nor `meta config approve`, `reject` and `mcp`.
 
+Set an MCP value on each host with `meta config mcp set-env SERVER KEY` or `meta config mcp set-header SERVER KEY`. Type one hidden line and press Enter, or pipe one value. The command removes one final line break. Empty input changes nothing and returns an error. Append `--clear` to remove the value.
+
 ## Remote access and host links
 
 Update both hosts together for matching API versions. T3 publishes peer links over [Tailscale Serve](meta-harness-core/src/t3/server.rs) HTTPS. Without Tailscale, T3 serves only on loopback. If the service's environment sets `T3CODE_TAILSCALE_SERVE`, T3 follows it. With `false` or an empty value T3 does not publish itself, so other hosts and webhooks from other computers cannot reach it, while `meta remote on` still listens for Liquid. An address left after a crash stays until you remove it (`tailscale serve status`). T3 does not start on a value it cannot read. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
