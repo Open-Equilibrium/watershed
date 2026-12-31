@@ -28,6 +28,7 @@ import '../rust/api/replica.dart' show LiquidWorkspace;
 import '../rust/api/workspace.dart';
 import '../rust/api/table_files.dart' show BridgeNamedRange;
 import '../search_menu.dart';
+import '../told.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -324,7 +325,11 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
 
   void _point(VoidCallback change) => super.setState(change);
 
-  void _cellsChanged() => _cells.movedOnly ? _follow(_point) : _changed();
+  void _cellsChanged() {
+    if (!_cells.movedOnly) return _changed();
+    _follow(_point);
+    _announceLater();
+  }
 
   void _changed() => _follow(_update);
 
@@ -731,62 +736,79 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                       includeSemantics: false,
                       child: CompositedTransformTarget(
                         link: _marginAnchor,
-                        child: ClipRRect(
-                          borderRadius: .circular(WsMetrics.radius),
-                          child: Container(
-                            foregroundDecoration: roundedBox(
-                              null,
-                              border: ws.border,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: .stretch,
-                              children: [
-                                if (fields.isEmpty)
-                                  Container(
-                                    height: _headerHeight,
-                                    color: ws.subtle,
-                                    alignment: .centerRight,
-                                    child: SizedBox(
-                                      width: _addWidth,
-                                      child: AddField(
-                                        onTap: () => unawaited(_addField()),
+                        child: FocusRing(
+                          shown: _cells.entered,
+                          shape: roundedShape,
+                          child: ClipRRect(
+                            borderRadius: .circular(WsMetrics.radius),
+                            child: Container(
+                              foregroundDecoration: roundedBox(
+                                null,
+                                border: ws.border,
+                              ),
+                              child: OneStop(
+                                child: Column(
+                                  crossAxisAlignment: .stretch,
+                                  children: [
+                                    if (fields.isEmpty)
+                                      Container(
+                                        height: _headerHeight,
+                                        color: ws.subtle,
+                                        alignment: .centerRight,
+                                        child: SizedBox(
+                                          width: _addWidth,
+                                          child: AddField(
+                                            onTap: () => unawaited(_addField()),
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      LayoutBuilder(
+                                        builder: (context, constraints) =>
+                                            _grid(
+                                              data!,
+                                              fields,
+                                              constraints.maxWidth,
+                                              footer:
+                                                  held > 0 ||
+                                                  filters.isNotEmpty,
+                                              counted: _rowCount(
+                                                numberFormat,
+                                                held,
+                                                filters,
+                                              ),
+                                            ),
                                       ),
-                                    ),
-                                  )
-                                else
-                                  LayoutBuilder(
-                                    builder: (context, constraints) => _grid(
-                                      data!,
-                                      fields,
-                                      constraints.maxWidth,
-                                      footer: held > 0 || filters.isNotEmpty,
-                                      counted: _rowCount(
-                                        numberFormat,
-                                        held,
-                                        filters,
+                                    if (fields.isEmpty)
+                                      _NewRow(
+                                        onTap: () => unawaited(_addRow()),
                                       ),
-                                    ),
-                                  ),
-                                if (fields.isEmpty)
-                                  _NewRow(onTap: () => unawaited(_addRow())),
-                                if (fields.isEmpty &&
-                                    (held > 0 || filters.isNotEmpty))
-                                  Container(
-                                    height: _footerHeight,
-                                    color: ws.subtle,
-                                    padding: const .symmetric(horizontal: 10),
-                                    alignment: .centerLeft,
-                                    child: Text(
-                                      _rowCount(numberFormat, held, filters),
-                                      style: compactStyle(ws.textFaint),
-                                    ),
-                                  ),
-                                for (final table
-                                    in _overTables
-                                        ? widget.view.tables
-                                        : [_block])
-                                  ReviewRemoved(table: table),
-                              ],
+                                    if (fields.isEmpty &&
+                                        (held > 0 || filters.isNotEmpty))
+                                      Container(
+                                        height: _footerHeight,
+                                        color: ws.subtle,
+                                        padding: const .symmetric(
+                                          horizontal: 10,
+                                        ),
+                                        alignment: .centerLeft,
+                                        child: Text(
+                                          _rowCount(
+                                            numberFormat,
+                                            held,
+                                            filters,
+                                          ),
+                                          style: compactStyle(ws.textFaint),
+                                        ),
+                                      ),
+                                    for (final table
+                                        in _overTables
+                                            ? widget.view.tables
+                                            : [_block])
+                                      ReviewRemoved(table: table),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),

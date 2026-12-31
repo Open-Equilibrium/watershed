@@ -367,9 +367,10 @@ void main() {
       await tabTo(
         tester,
         find
-            .ancestor(of: inSidebar('Budget'), matching: find.byType(InkButton))
+            .ancestor(of: inSidebar('Trip'), matching: find.byType(InkButton))
             .first,
       );
+      await key(tester, .arrowDown);
       await chord(tester, .shiftLeft, .f10);
       await tap(tester, find.text('Move after…'));
       await tap(

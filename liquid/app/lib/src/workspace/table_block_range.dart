@@ -475,17 +475,12 @@ extension _TableBlockRange on _TableBlockState {
 
   void _announceLater() {
     _announcing?.cancel();
-    if (!SemanticsBinding.instance.semanticsEnabled || !_range.several) return;
-    _announcing = Timer(const Duration(milliseconds: 600), () {
-      final text = _rangeName();
-      if (!mounted || text == null) return;
-      unawaited(
-        SemanticsService.sendAnnouncement(
-          View.of(context),
-          text,
-          Directionality.of(context),
-        ),
-      );
+    if (!SemanticsBinding.instance.semanticsEnabled) return;
+    _announcing = Timer(Duration(milliseconds: _range.several ? 600 : 150), () {
+      final text = _cells.entered
+          ? titled(_database?.name ?? widget.view.title)
+          : _rangeName();
+      if (mounted && text != null) announce(context, text);
     });
   }
 
@@ -500,7 +495,13 @@ extension _TableBlockRange on _TableBlockState {
       null => 'row ${row + 1}',
     };
     return [
-      counted(range.height * range.width, 'cell'),
+      if (!range.single)
+        counted(range.height * range.width, 'cell')
+      else if (_cells.target case (_, final field, final cell?)
+          when cell.kind != .empty)
+        _heldText(field, cell)
+      else
+        'Empty',
       both(titled(_fields[range.left].name), titled(_fields[range.right].name)),
       both(named(range.top), named(range.bottom)),
     ].join(', ');

@@ -551,6 +551,28 @@ void main() {
     expect(status(tester), startsWith('8 cells'));
   });
 
+  testWidgets('without a mouse the arrows enter the cells, tell each one and '
+      'Tab never gets caught', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final heard = heardAnnouncements();
+    await show(tester);
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .tab);
+    expect(Focus.of(tester.element(grid)).hasPrimaryFocus, isFalse);
+    await chord(tester, .shiftLeft, .tab);
+    heard.clear();
+    await key(tester, .arrowDown);
+    await key(tester, .arrowRight);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(
+      heard.single,
+      allOf(contains('Amount'), contains('Aster'), contains('10')),
+    );
+    await key(tester, .enter);
+    expectOne(keyed('cell editor'));
+    semantics.dispose();
+  });
+
   testWidgets('a screen reader hears a range once it rests', (tester) async {
     final semantics = tester.ensureSemantics();
     final heard = heardAnnouncements();

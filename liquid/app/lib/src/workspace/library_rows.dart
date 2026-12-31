@@ -194,6 +194,7 @@ class const _Disclosure(
         ? InkButton(
             label: expanded ? 'Collapse' : 'Expand',
             key: Key(source ? 'source disclosure' : 'disclosure'),
+            canRequestFocus: false,
             onTap: toggle,
             borderRadius: .circular(WsMetrics.radius),
             child: Align(
