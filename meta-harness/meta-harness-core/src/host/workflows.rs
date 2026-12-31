@@ -3,117 +3,102 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Host, each};
-use crate::git::{optional, shown, text};
+use super::Host;
 use crate::t3::Client;
+use crate::t3::answer::{Answer, answers, each, optional, text};
 use crate::{ShownName, ShownText};
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowRunSummary {
-    pub run_id: String,
-    pub workflow: ShownName,
-    pub title: ShownText,
-    pub status: ShownName,
-    pub detail: Option<ShownText>,
-    pub started: ShownName,
-    pub updated: ShownName,
-    pub ended: Option<ShownName>,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowRunSummary {
+        pub run_id: String = "runId",
+        pub workflow: ShownName,
+        pub title: ShownText,
+        pub status: ShownName,
+        pub detail: Option<ShownText>,
+        pub started: ShownName = "startedAt",
+        pub updated: ShownName = "updatedAt",
+        pub ended: Option<ShownName> = "endedAt",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowStepEntry {
+        pub name: ShownText,
+        pub kind: ShownName,
+        pub status: ShownName,
+        pub attempts: u32,
+        pub detail: Option<ShownText>,
+        pub ahead: Option<u32>,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowChoice {
+        pub value: String = "value" required,
+        pub description: Option<String>,
+        pub require_reason: bool = "requireReason",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowQuestion {
+        pub run_id: String = "runId",
+        pub name: String,
+        pub title: String => title_of,
+        pub choices: Vec<WorkflowChoice> = "request.choices",
+        pub asked: String = "askedAt",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowInbox of "workflows.subscribe" {
+        pub runs: Vec<WorkflowRunSummary>,
+        pub questions: Vec<WorkflowQuestion>,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowRunDetail {
+        pub run: WorkflowRunSummary,
+        pub steps: Vec<WorkflowStepEntry>,
+        pub questions: Vec<WorkflowQuestion>,
+        pub resumes_at: Option<String> = "run.resumesAt",
+        pub retired: bool = "run.retired",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowProblem {
+        pub message: ShownText,
+        pub line: Option<u32> = "line" => |line| line.as_u64()?.try_into().ok(),
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowWrite {
+        pub changed: bool,
+        pub problems: Vec<WorkflowProblem>,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowFile {
+        pub name: String,
+        pub source: String,
+        pub workflows: Vec<String>,
+        pub problems: Vec<WorkflowProblem>,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WorkflowDefinitions {
+        pub directory: String,
+        pub single: bool,
+        pub files: Vec<WorkflowFile>,
+        pub problems: Vec<WorkflowProblem>,
+    }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowStepEntry {
-    pub name: ShownText,
-    pub kind: ShownName,
-    pub status: ShownName,
-    pub attempts: u32,
-    pub detail: Option<ShownText>,
-    pub ahead: Option<u32>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowChoice {
-    pub value: String,
-    pub description: Option<String>,
-    pub require_reason: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowQuestion {
-    pub run_id: String,
-    pub name: String,
-    pub title: String,
-    pub choices: Vec<WorkflowChoice>,
-    pub asked: String,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowInbox {
-    pub runs: Vec<WorkflowRunSummary>,
-    pub questions: Vec<WorkflowQuestion>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowRunDetail {
-    pub run: WorkflowRunSummary,
-    pub steps: Vec<WorkflowStepEntry>,
-    pub questions: Vec<WorkflowQuestion>,
-    pub resumes_at: Option<String>,
-    pub retired: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowProblem {
-    pub message: ShownText,
-    pub line: Option<u32>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowWrite {
-    pub changed: bool,
-    pub problems: Vec<WorkflowProblem>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowFile {
-    pub name: String,
-    pub source: String,
-    pub workflows: Vec<String>,
-    pub problems: Vec<WorkflowProblem>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WorkflowDefinitions {
-    pub directory: String,
-    pub single: bool,
-    pub files: Vec<WorkflowFile>,
-    pub problems: Vec<WorkflowProblem>,
+fn title_of(question: &Value) -> String {
+    optional(&question["request"]["title"]).unwrap_or_else(|| text(&question["name"]))
 }
 
 impl Host {
     pub async fn workflow_runs(&self) -> Result<WorkflowInbox, String> {
-        let snapshot = self
-            .client
-            .first("workflows.subscribe")
-            .await?
-            .ok_or("T3 sent no workflows.")?;
-        Ok(WorkflowInbox {
-            runs: each(&snapshot["runs"]).map(run_of).collect(),
-            questions: questions_of(&snapshot["questions"]),
-        })
-    }
-
-    pub async fn workflow_run(&self, run_id: &str) -> Result<WorkflowRunDetail, String> {
-        let detail = self
-            .client
-            .call("workflows.get", json!({"runId": run_id}))
-            .await?;
-        Ok(WorkflowRunDetail {
-            run: run_of(&detail["run"]),
-            steps: each(&detail["steps"]).map(step_of).collect(),
-            questions: questions_of(&detail["questions"]),
-            resumes_at: optional(&detail["run"]["resumesAt"]),
-            retired: detail["run"]["retired"] == true,
-        })
+        let sent = self.client.first("workflows.subscribe").await?;
+        Ok(WorkflowInbox::of(&sent.ok_or("T3 sent no workflows.")?))
     }
 
     pub async fn answer_workflow(
@@ -127,126 +112,8 @@ impl Host {
         if let Some(reason) = reason.map(str::trim).filter(|r| !r.is_empty()) {
             payload["reason"] = json!(reason);
         }
-        self.client.tell("workflows.answer", payload).await
+        self.ask("workflows.answer", payload).await.map(drop)
     }
-
-    pub async fn resume_workflow(&self, run_id: &str) -> Result<(), String> {
-        self.client
-            .tell("workflows.resume", json!({"runId": run_id}))
-            .await
-    }
-
-    pub async fn cancel_workflow(&self, run_id: &str) -> Result<(), String> {
-        self.client
-            .tell("workflows.cancel", json!({"runId": run_id}))
-            .await
-    }
-
-    pub async fn workflow_definitions(&self) -> Result<WorkflowDefinitions, String> {
-        let read = self
-            .client
-            .call("workflows.getDefinition", json!({}))
-            .await?;
-        Ok(WorkflowDefinitions {
-            directory: text(&read["directory"]),
-            single: read["single"] == true,
-            files: each(&read["files"])
-                .map(|file| WorkflowFile {
-                    name: text(&file["name"]),
-                    source: text(&file["source"]),
-                    workflows: each(&file["workflows"])
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect(),
-                    problems: problems_of(&file["problems"]),
-                })
-                .collect(),
-            problems: problems_of(&read["problems"]),
-        })
-    }
-
-    pub async fn save_workflow_definition(
-        &self,
-        name: &str,
-        source: &str,
-    ) -> Result<WorkflowWrite, String> {
-        let saved = self
-            .client
-            .call(
-                "workflows.saveDefinition",
-                json!({"name": name, "source": source}),
-            )
-            .await?;
-        Ok(write_of(&saved))
-    }
-
-    pub async fn delete_workflow_definition(&self, name: &str) -> Result<WorkflowWrite, String> {
-        let deleted = self
-            .client
-            .call("workflows.deleteDefinition", json!({"name": name}))
-            .await?;
-        Ok(write_of(&deleted))
-    }
-}
-
-fn run_of(value: &Value) -> WorkflowRunSummary {
-    WorkflowRunSummary {
-        run_id: text(&value["runId"]),
-        workflow: shown(&value["workflow"]),
-        title: shown(&value["title"]),
-        status: shown(&value["status"]),
-        detail: optional(&value["detail"]),
-        started: shown(&value["startedAt"]),
-        updated: shown(&value["updatedAt"]),
-        ended: optional(&value["endedAt"]),
-    }
-}
-
-fn step_of(value: &Value) -> WorkflowStepEntry {
-    WorkflowStepEntry {
-        name: shown(&value["name"]),
-        kind: shown(&value["kind"]),
-        status: shown(&value["status"]),
-        attempts: u32::try_from(value["attempts"].as_u64().unwrap_or_default()).unwrap_or(u32::MAX),
-        detail: optional(&value["detail"]),
-        ahead: value["ahead"]
-            .as_u64()
-            .map(|n| u32::try_from(n).unwrap_or(u32::MAX)),
-    }
-}
-
-fn question_of(value: &Value) -> WorkflowQuestion {
-    let request = &value["request"];
-    WorkflowQuestion {
-        run_id: text(&value["runId"]),
-        name: text(&value["name"]),
-        title: request["title"]
-            .as_str()
-            .map_or_else(|| text(&value["name"]), str::to_owned),
-        choices: each(&request["choices"])
-            .filter_map(|choice| {
-                Some(WorkflowChoice {
-                    value: choice["value"].as_str()?.to_owned(),
-                    description: optional(&choice["description"]),
-                    require_reason: choice["requireReason"] == true,
-                })
-            })
-            .collect(),
-        asked: text(&value["askedAt"]),
-    }
-}
-
-fn questions_of(value: &Value) -> Vec<WorkflowQuestion> {
-    each(value).map(question_of).collect()
-}
-
-fn problems_of(value: &Value) -> Vec<WorkflowProblem> {
-    each(value)
-        .map(|problem| WorkflowProblem {
-            message: shown(&problem["message"]),
-            line: problem["line"].as_u64().and_then(|n| u32::try_from(n).ok()),
-        })
-        .collect()
 }
 
 pub(crate) async fn threads(
@@ -268,11 +135,4 @@ pub(crate) async fn threads(
         run = optional(&detail["run"]["parentRunId"]);
     }
     Ok(threads)
-}
-
-fn write_of(value: &Value) -> WorkflowWrite {
-    WorkflowWrite {
-        changed: value["changed"] == true,
-        problems: problems_of(&value["problems"]),
-    }
 }

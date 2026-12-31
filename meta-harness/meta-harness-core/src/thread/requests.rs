@@ -2,8 +2,8 @@ use super::{Thread, record::turn_of};
 use crate::event::{
     ApprovalOption, PendingRequest, Question, Request, RequestId, SecretField, SecretRequest,
 };
-use crate::git::{optional, text};
 use crate::t3::Projection;
+use crate::t3::answer::{optional, text};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -198,11 +198,6 @@ impl Thread {
             let secrets: Vec<&str> = values.iter().map(|(_, value)| *value).collect();
             crate::util::without_echo(error, &secrets, "T3 refused the answer.")
         })
-    }
-
-    pub async fn decline_secret(&self, request: &RequestId) -> Result<(), String> {
-        self.answer_request(request, json!({"type": "decline"}))
-            .await
     }
 
     async fn answer_request(&self, request: &RequestId, answer: Value) -> Result<(), String> {

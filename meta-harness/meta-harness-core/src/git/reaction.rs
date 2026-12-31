@@ -1,26 +1,21 @@
-use crate::shown::ShownName;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::read::{count, strings, text};
-use crate::host::each;
+use crate::shown::ShownName;
+use crate::t3::answer::{Answer, answers};
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct Reaction {
-    pub content: String,
-    pub count: u32,
-    pub actors: Vec<ShownName>,
-    pub mine: bool,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct Reaction {
+        pub content: String,
+        pub count: u32,
+        pub actors: Vec<ShownName>,
+        pub mine: bool = "viewerHasReacted",
+    }
 }
 
 pub(super) fn reactions_of(value: &Value) -> Vec<Reaction> {
-    each(value)
-        .filter(|reaction| count(&reaction["count"]) > 0)
-        .map(|reaction| Reaction {
-            content: text(&reaction["content"]),
-            count: count(&reaction["count"]),
-            actors: strings(&reaction["actors"]),
-            mine: reaction["viewerHasReacted"] == true,
-        })
-        .collect()
+    let mut reactions: Vec<Reaction> = Answer::of(value);
+    reactions.retain(|reaction| reaction.count > 0);
+    reactions
 }

@@ -9,9 +9,10 @@ use super::State;
 use super::activity::{root_failure, session_error};
 use super::setup::{HeldSetup, WorktreeSetup};
 use super::stream::refresh;
-use crate::git::text;
 use crate::shown::ShownLines;
-use crate::t3::{Client, Pause, Projection, millis};
+use crate::t3::answer::text;
+use crate::t3::{Client, Projection, millis};
+use crate::util::Pause;
 use crate::util::lock;
 
 const LARGE_HISTORY: u64 = 200_000;
@@ -237,10 +238,10 @@ fn compacts_idle(config: &Value, instance: &str) -> bool {
         .or_else(|| settings["idleCompaction"].as_str())
         .or_else(|| settings["compactIdleThreads"].as_str());
     mode != Some("off")
-        && crate::host::each(&config["providers"]).any(|provider| {
+        && crate::t3::answer::each(&config["providers"]).any(|provider| {
             provider["instanceId"] == instance
                 && provider["driver"] == "claudeAgent"
-                && crate::host::each(&provider["slashCommands"])
+                && crate::t3::answer::each(&provider["slashCommands"])
                     .any(|command| command["name"] == "compact")
         })
 }
@@ -300,7 +301,7 @@ async fn read_config(client: Client, state: Arc<Mutex<State>>) {
         let asked = compactable.borrow_and_update().clone();
         failed = false;
         let Some((instance, _)) = asked else { continue };
-        let Ok(config) = client.call("server.getConfig", json!({})).await else {
+        let Ok(config) = client.config().await else {
             failed = true;
             continue;
         };

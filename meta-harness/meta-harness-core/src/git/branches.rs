@@ -2,26 +2,30 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use super::read::{list, number, optional, searched, text, with};
+use super::read::{searched, with};
 use super::{Git, PullRequestQuery, PullRequestSummary, ReadProblem};
+use crate::t3::answer::{Answer, answers, text};
 
 const BRANCH_PULL_REQUEST_PAGES: usize = 10;
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct Ref {
-    pub name: String,
-    pub remote: Option<String>,
-    pub current: bool,
-    pub default: bool,
-    pub worktree: Option<PathBuf>,
-    pub upstream: Option<String>,
-}
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct Ref {
+        pub name: String,
+        pub remote: Option<String>
+            => |found| (found["isRemote"] == true).then(|| text(&found["remoteName"])),
+        pub current: bool,
+        pub default: bool = "isDefault",
+        pub worktree: Option<PathBuf> = "worktreePath",
+        pub upstream: Option<String> = "upstreamRef",
+    }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct Refs {
-    pub refs: Vec<Ref>,
-    pub next: Option<u64>,
-    pub total: u64,
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct Refs of "vcs.listRefs" {
+        pub refs: Vec<Ref>,
+        pub next: Option<u64> = "nextCursor",
+        pub total: u64 = "totalCount",
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -146,34 +150,7 @@ impl Git {
     ) -> Result<Refs, String> {
         let page = json!({"cursor": cursor, "limit": limit, "query": searched(Some(query))});
         let result = self.call("vcs.listRefs", with(page, kind)).await?;
-        Ok(Refs {
-            refs: list(&result["refs"], |r| Ref {
-                name: text(&r["name"]),
-                remote: (r["isRemote"] == true).then(|| text(&r["remoteName"])),
-                current: r["current"] == true,
-                default: r["isDefault"] == true,
-                worktree: r["worktreePath"].as_str().map(PathBuf::from),
-                upstream: optional(&r["upstreamRef"]),
-            }),
-            next: result["nextCursor"].as_u64(),
-            total: number(&result["totalCount"]),
-        })
-    }
-
-    pub async fn switch(&self, name: &str) -> Result<(), String> {
-        let fields = json!({"refName": name});
-        self.call("vcs.switchRef", fields).await.map(drop)
-    }
-
-    pub async fn create_branch(&self, name: &str) -> Result<(), String> {
-        let fields = json!({"refName": name, "switchRef": true});
-        self.call("vcs.createRef", fields).await.map(drop)
-    }
-
-    pub async fn init(&self) -> Result<(), String> {
-        self.call("vcs.init", json!({"kind": "git"}))
-            .await
-            .map(drop)
+        Ok(Refs::of(&result))
     }
 
     pub async fn pull(&self) -> Result<(String, String), String> {
@@ -187,18 +164,5 @@ impl Git {
             ("Already up to date", detail)
         };
         Ok((title.to_owned(), detail))
-    }
-
-    pub async fn publish(
-        &self,
-        provider: &str,
-        repository: &str,
-        public: bool,
-    ) -> Result<(), String> {
-        let visibility = if public { "public" } else { "private" };
-        let fields =
-            json!({"provider": provider, "repository": repository, "visibility": visibility});
-        let tag = "sourceControl.publishRepository";
-        self.call(tag, fields).await.map(drop)
     }
 }

@@ -395,7 +395,8 @@ async fn a_sign_in_page_opens_over_https_only() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_way_to_sign_in_with_a_password_or_key_is_not_offered() {
     let fake = host_showing(auth("idle", Value::Null)).await;
-    let (host, liquid) = (fake.host().await, here("liquid"));
+    let host = fake.host().await;
+    let liquid = here("liquid");
     let setup = host.provider_setup("codex", &liquid).await.unwrap();
     let methods = setup.current().sign_in.unwrap().methods;
     assert_eq!(methods.len(), 1);
@@ -432,7 +433,8 @@ async fn only_the_client_that_started_a_sign_in_sees_and_steers_it() {
         browser(page, json!({"requiresConsent": true})),
     ))
     .await;
-    let (host, liquid) = (fake.host().await, here("liquid"));
+    let host = fake.host().await;
+    let liquid = here("liquid");
     host.sign_ins.claim("codex", &liquid);
     for other in [here("other"), away("liquid")] {
         let shown = host.provider_setup("codex", &other).await.unwrap();
@@ -535,18 +537,17 @@ async fn a_started_sign_in_belongs_to_the_client_that_started_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sign_out_waits_for_the_sign_in_of_another_client() {
     let fake = host_showing(auth("waiting", Value::Null)).await;
-    let (host, liquid) = (fake.host().await, here("liquid"));
+    let host = fake.host().await;
+    let liquid = here("liquid");
     host.sign_ins.claim("codex", &liquid);
     let refused = host.sign_out("codex", &here("other")).await;
     assert!(refused.unwrap_err().contains("another client"));
     assert!(fake.payloads("provider.auth.logout").is_empty());
     host.sign_out("codex", &liquid).await.unwrap();
     let idle = host_showing(auth("idle", Value::Null)).await;
-    idle.host()
-        .await
-        .sign_out("codex", &away("ipad"))
-        .await
-        .unwrap();
+    let host = idle.host().await;
+    host.sign_ins.claim("codex", &liquid);
+    host.sign_out("codex", &away("ipad")).await.unwrap();
     for fake in [fake, idle] {
         assert_eq!(
             fake.payloads("provider.auth.logout"),

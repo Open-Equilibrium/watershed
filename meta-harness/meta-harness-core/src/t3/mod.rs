@@ -1,19 +1,22 @@
 #[cfg(target_os = "linux")]
 pub(crate) mod agent_slice;
+pub(crate) mod answer;
 mod cli;
 mod client;
+pub(crate) mod config;
 mod http;
 mod instances;
 pub(crate) mod left_behind;
 mod live;
 mod projection;
+pub(crate) mod projects;
 pub(crate) mod server;
 mod shell;
 
 pub use live::Watch;
 
 pub(crate) use cli::{Cli, LINK_PAIRING_LABEL, Verified, migrate, verified};
-pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
+pub(crate) use client::{Client, Failure, LOST_CALL, Subscription, thread_id_taken};
 pub use client::{FIRST_WAIT, in_time};
 pub(crate) use http::Socket;
 pub(crate) use instances::Using;

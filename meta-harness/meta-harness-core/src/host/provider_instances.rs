@@ -3,8 +3,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Host, each};
-use crate::t3::Client;
+use super::Host;
+use crate::t3::answer::each;
+use crate::t3::config::provider_of;
 
 const TEXT_GENERATION: &str = "textGenerationModelSelection";
 const REGISTRY: &str = "acpRegistry";
@@ -40,13 +41,90 @@ impl Host {
         prepare: impl FnOnce(&mut Value) -> Result<(), String>,
     ) -> Result<(), String> {
         let _edit = self.provider_edits.lock().await;
-        change(&self.client, instance, wanted, prepare).await?;
+        self.save_change(instance, wanted, prepare).await?;
         for _ in 0..LISTING_READS {
             match self.config().await {
                 Ok(config) if !listed(&config, instance, wanted) => {
                     tokio::time::sleep(BETWEEN_READS).await;
                 }
                 _ => break,
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn save_change(
+        &self,
+        instance: &str,
+        wanted: &InstanceChange,
+        prepare: impl FnOnce(&mut Value) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let config = self.config().await?;
+        let settings = &config["settings"];
+        let (operation, entry) = match wanted {
+            InstanceChange::Add(new) => {
+                let mut entry = new_entry(&config, instance, new)?;
+                prepare(&mut entry)?;
+                ("create", Some(entry))
+            }
+            InstanceChange::Remove => {
+                if !removable(&settings["providerInstances"][instance], instance) {
+                    return Err(format!("The provider {instance} cannot be removed here."));
+                }
+                ("remove", None)
+            }
+            InstanceChange::Enable(on) => {
+                let mut entry = stored_instance(&config, instance)?;
+                entry["enabled"] = json!(on);
+                if let Some(own) = entry.get_mut("config").and_then(Value::as_object_mut) {
+                    own.remove("enabled");
+                }
+                ("upsert", Some(entry))
+            }
+            InstanceChange::AddModel(model) => {
+                let mut entry = stored_instance(&config, instance)?;
+                let model = new_model(&config, instance, &entry, model)?;
+                let mut models = entry["config"]["customModels"].take();
+                match models.as_array_mut() {
+                    Some(models) => models.push(json!(model)),
+                    None => models = json!([model]),
+                }
+                entry["config"]["customModels"] = models;
+                ("upsert", Some(entry))
+            }
+            InstanceChange::RemoveModel(model) => {
+                let mut entry = stored_instance(&config, instance)?;
+                if let Some(models) = entry
+                    .pointer_mut("/config/customModels")
+                    .and_then(Value::as_array_mut)
+                {
+                    models.retain(|entry| slug_of(entry) != Some(model));
+                }
+                ("upsert", Some(entry))
+            }
+            InstanceChange::UnusedHomeRead => return Ok(()),
+        };
+        let freed = matches!(
+            wanted,
+            InstanceChange::Remove | InstanceChange::Enable(false)
+        );
+        let mut patch = json!({});
+        for choice in [
+            "fallbackModelSelection",
+            "sourceControlWriterModelSelection",
+        ] {
+            if freed && names(&config, choice, instance) {
+                patch[choice] = Value::Null;
+            }
+        }
+        self.client
+            .change_instance(patch, operation, instance, entry)
+            .await?;
+        if freed && names(&config, TEXT_GENERATION, instance) {
+            let config = self.config().await?;
+            if !names(&config, TEXT_GENERATION, instance) {
+                let next = &config["settings"][TEXT_GENERATION];
+                self.update_settings(json!({TEXT_GENERATION: next})).await?;
             }
         }
         Ok(())
@@ -67,10 +145,6 @@ fn listed(config: &Value, instance: &str, wanted: &InstanceChange) -> bool {
     }
 }
 
-pub(super) fn provider_of<'a>(config: &'a Value, instance: &str) -> Option<&'a Value> {
-    each(&config["providers"]).find(|provider| provider["instanceId"] == instance)
-}
-
 pub(super) fn stored_instance(config: &Value, instance: &str) -> Result<Value, String> {
     let stored = &config["settings"]["providerInstances"][instance];
     if stored.is_object() {
@@ -79,25 +153,6 @@ pub(super) fn stored_instance(config: &Value, instance: &str) -> Result<Value, S
     let provider = provider_of(config, instance)
         .ok_or_else(|| format!("The agent host has no provider {instance} any more."))?;
     Ok(json!({"driver": provider["driver"]}))
-}
-
-pub(crate) async fn save_instance(
-    client: &Client,
-    patch: Value,
-    operation: &str,
-    instance: &str,
-    entry: Option<Value>,
-) -> Result<(), String> {
-    let mut mutation = json!({"operation": operation, "instanceId": instance});
-    if let Some(entry) = entry {
-        mutation["instance"] = entry;
-    }
-    client
-        .tell(
-            "server.updateSettings",
-            json!({"patch": patch, "providerInstanceMutation": mutation}),
-        )
-        .await
 }
 
 pub(super) fn removable(stored: &Value, instance: &str) -> bool {
@@ -116,86 +171,6 @@ pub(super) fn custom_models(stored: &Value) -> impl Iterator<Item = &str> {
 fn slug_of(entry: &Value) -> Option<&str> {
     let slug = entry.as_str().or_else(|| entry["slug"].as_str())?.trim();
     (!slug.is_empty()).then_some(slug)
-}
-
-pub(crate) async fn change(
-    client: &Client,
-    instance: &str,
-    wanted: &InstanceChange,
-    prepare: impl FnOnce(&mut Value) -> Result<(), String>,
-) -> Result<(), String> {
-    let config = client.call("server.getConfig", json!({})).await?;
-    let settings = &config["settings"];
-    let (operation, entry) = match wanted {
-        InstanceChange::Add(new) => {
-            let mut entry = new_entry(&config, instance, new)?;
-            prepare(&mut entry)?;
-            ("create", Some(entry))
-        }
-        InstanceChange::Remove => {
-            if !removable(&settings["providerInstances"][instance], instance) {
-                return Err(format!("The provider {instance} cannot be removed here."));
-            }
-            ("remove", None)
-        }
-        InstanceChange::Enable(on) => {
-            let mut entry = stored_instance(&config, instance)?;
-            entry["enabled"] = json!(on);
-            if let Some(own) = entry.get_mut("config").and_then(Value::as_object_mut) {
-                own.remove("enabled");
-            }
-            ("upsert", Some(entry))
-        }
-        InstanceChange::AddModel(model) => {
-            let mut entry = stored_instance(&config, instance)?;
-            let model = new_model(&config, instance, &entry, model)?;
-            let mut models = entry["config"]["customModels"].take();
-            match models.as_array_mut() {
-                Some(models) => models.push(json!(model)),
-                None => models = json!([model]),
-            }
-            entry["config"]["customModels"] = models;
-            ("upsert", Some(entry))
-        }
-        InstanceChange::RemoveModel(model) => {
-            let mut entry = stored_instance(&config, instance)?;
-            if let Some(models) = entry
-                .pointer_mut("/config/customModels")
-                .and_then(Value::as_array_mut)
-            {
-                models.retain(|entry| slug_of(entry) != Some(model));
-            }
-            ("upsert", Some(entry))
-        }
-        InstanceChange::UnusedHomeRead => return Ok(()),
-    };
-    let freed = matches!(
-        wanted,
-        InstanceChange::Remove | InstanceChange::Enable(false)
-    );
-    let mut patch = json!({});
-    for choice in [
-        "fallbackModelSelection",
-        "sourceControlWriterModelSelection",
-    ] {
-        if freed && names(&config, choice, instance) {
-            patch[choice] = Value::Null;
-        }
-    }
-    save_instance(client, patch, operation, instance, entry).await?;
-    if freed && names(&config, TEXT_GENERATION, instance) {
-        let config = client.call("server.getConfig", json!({})).await?;
-        if !names(&config, TEXT_GENERATION, instance) {
-            let next = &config["settings"][TEXT_GENERATION];
-            client
-                .call(
-                    "server.updateSettings",
-                    json!({"patch": {TEXT_GENERATION: next}}),
-                )
-                .await?;
-        }
-    }
-    Ok(())
 }
 
 fn names(config: &Value, choice: &str, instance: &str) -> bool {

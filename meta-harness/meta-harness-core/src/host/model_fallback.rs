@@ -1,7 +1,8 @@
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use super::{Host, ModelChoice, each};
-use crate::git::text;
+use super::{Host, ModelChoice, provider_name};
+use crate::t3::answer::{Answer, each};
+use crate::t3::config::provider_of;
 use crate::util::rfc3339_millis;
 
 const FULLY_USED_PERCENT: f64 = 100.0;
@@ -97,13 +98,10 @@ pub(crate) fn fallback_for(
     wanted: &ModelChoice,
     now_ms: i64,
 ) -> Option<ModelFallback> {
-    let choice = ModelChoice::from_t3(&config["settings"]["fallbackModelSelection"])?;
-    let provider = |instance: &str| {
-        each(&config["providers"]).find(|provider| provider["instanceId"] == instance)
-    };
-    let limited = provider(&wanted.instance)?;
+    let choice = ModelChoice::read(&config["settings"]["fallbackModelSelection"])?;
+    let limited = provider_of(config, &wanted.instance)?;
     let window = exhausted_window(limited, &wanted.model, now_ms)?;
-    let next = provider(&choice.instance)?;
+    let next = provider_of(config, &choice.instance)?;
     let usable = next["enabled"] == true
         && next["installed"] == true
         && next["auth"]["status"] != "unauthenticated"
@@ -113,9 +111,7 @@ pub(crate) fn fallback_for(
         && exhausted_window(next, &choice.model, now_ms).is_none();
     usable.then(|| ModelFallback {
         choice,
-        provider: limited["displayName"]
-            .as_str()
-            .map_or_else(|| text(&limited["instanceId"]), str::to_owned),
+        provider: provider_name(limited),
         resets_ms: resets_ms(window).and_then(|resets| u64::try_from(resets).ok()),
     })
 }
@@ -125,20 +121,6 @@ pub(crate) fn switched_off_in(settings: &Value, project: &str, instance: &str) -
 }
 
 impl Host {
-    pub async fn fallback_model(&self) -> Result<Option<ModelChoice>, String> {
-        let config = self.config().await?;
-        Ok(ModelChoice::from_t3(
-            &config["settings"]["fallbackModelSelection"],
-        ))
-    }
-
-    pub async fn set_fallback_model(&self, choice: Option<&ModelChoice>) -> Result<(), String> {
-        self.update_settings(json!({
-            "fallbackModelSelection": choice.map(ModelChoice::to_t3),
-        }))
-        .await
-    }
-
     pub async fn model_fallback(
         &self,
         wanted: &ModelChoice,
@@ -150,8 +132,8 @@ impl Host {
         let (Some(fallback), Some(root)) = (&found, root) else {
             return Ok(found);
         };
-        let off = match self.project_found(root).await? {
-            Some((project, ..)) => {
+        let off = match self.project_id_at(root).await? {
+            Some(project) => {
                 switched_off_in(&config["settings"], &project, &fallback.choice.instance)
             }
             None => false,

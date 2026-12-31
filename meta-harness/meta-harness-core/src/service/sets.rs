@@ -275,7 +275,7 @@ impl ThreadSets {
         let listed = crate::host::fresh_shell(client).await?;
         let kept: BTreeSet<String> = [&archived["threads"], &listed["snapshot"]["threads"]]
             .into_iter()
-            .flat_map(crate::host::each)
+            .flat_map(crate::t3::answer::each)
             .map(id_of)
             .collect();
         let mut threads = lock(&self.threads);
@@ -547,7 +547,7 @@ impl Threads {
     fn list(&mut self, snapshot: &Value) {
         self.sequence = sequence_of(&snapshot["snapshotSequence"]);
         let mut before = std::mem::take(&mut self.rows);
-        for thread in crate::host::each(&snapshot["threads"]) {
+        for thread in crate::t3::answer::each(&snapshot["threads"]) {
             let id = id_of(thread);
             let row = match before.remove(&id) {
                 Some(newer) if newer.sequence > self.sequence => newer,

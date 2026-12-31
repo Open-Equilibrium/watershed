@@ -8,8 +8,8 @@ use super::record::withdrawn;
 use super::setup::WorktreeSetup;
 use super::tool_use::unwrapped;
 use crate::event::ItemId;
-use crate::git::trimmed;
 use crate::shown::ShownName;
+use crate::t3::answer::trimmed;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]

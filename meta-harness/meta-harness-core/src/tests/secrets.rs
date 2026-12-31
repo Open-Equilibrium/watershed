@@ -7,7 +7,6 @@ use super::fake_t3::{Fake, fail, ok};
 use super::thread::{follow_answering, projection, run};
 use crate::api::{Call, HostCall, Pairing, T3Pairing, ThreadCall};
 use crate::event::{RequestId, Secret};
-use crate::host::pasted_key::store_pasted_key;
 use crate::remote::answer_lost;
 
 const ANSWER: &str = "secrets.answerRequest";
@@ -194,9 +193,10 @@ async fn a_pasted_key_is_kept_by_t3_and_shows_in_no_error() {
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let client = fake.client().await;
+    let host = fake.host().await;
     let store = async |value: &str| {
-        store_pasted_key(&client, "thread-1", &Secret::from(value.to_owned())).await
+        host.store_pasted_key("thread-1", &Secret::from(value.to_owned()))
+            .await
     };
     assert_eq!(store(value).await, Ok(None));
     assert!(fake.payloads(STORE).is_empty());

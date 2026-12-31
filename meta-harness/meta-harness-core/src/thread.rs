@@ -12,6 +12,7 @@ use crate::event::{
     AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
 };
 use crate::handoff::Handoff;
+use crate::t3::answer::Answer;
 use crate::t3::{Client, Projection, Subscription, Using, fresh_id};
 use crate::util::json_size;
 use crate::{Attachment, Outgoing};
@@ -22,7 +23,6 @@ mod command_output;
 pub(crate) mod details;
 mod earlier;
 pub(crate) mod files;
-mod forward;
 pub(crate) mod lineage;
 pub(crate) mod linked;
 mod mcp_sign_in;
@@ -45,11 +45,11 @@ pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadA
 pub(crate) use browser_files::Form;
 pub use browser_files::{BrowserDownload, BrowserFile, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES};
 pub use command_output::{CommandOutputFrame, CommandOutputKind};
+pub(crate) use details::routine;
 pub use details::{
     Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
     Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
-pub(crate) use details::{editor_ids, routine};
 pub use earlier::{EarlierItems, Reach};
 pub use lineage::{Lineage, LineageGroup, LineageRelation, LineageRow};
 pub use linked::{
@@ -488,20 +488,25 @@ impl Thread {
         })
     }
 
+    pub async fn handoff_options(&self) -> Result<Vec<crate::HandoffOption>, String> {
+        let mut offered = self.on_thread("threadHandoff.options", json!({})).await?;
+        decode(offered["options"].take())
+    }
+
     pub async fn handoff_start(
         &self,
         environment_id: &str,
         project_id: Option<&str>,
         request: Option<&str>,
     ) -> Result<Handoff, String> {
-        let mut payload = json!({"threadId": self.id, "environmentId": environment_id});
+        let mut payload = json!({"environmentId": environment_id});
         if let Some(project) = project_id {
             payload["projectId"] = json!(project);
         }
         if let Some(request) = request {
             payload["turnItemId"] = json!(request);
         }
-        decode(self.client.call("threadHandoff.start", payload).await?)
+        decode(self.on_thread("threadHandoff.start", payload).await?)
     }
 
     pub async fn send_with(
@@ -675,10 +680,6 @@ impl Thread {
             .await
     }
 
-    pub async fn stop(&self) -> Result<(), String> {
-        self.dispatch(json!({"type": "thread.stop"})).await
-    }
-
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {
         self.recollect(|thread| thread.prompt(turn)).await?;
         let (scope, checkpoint, prompt) = {
@@ -796,11 +797,6 @@ impl Thread {
         Ok(target)
     }
 
-    pub async fn set_permissions(&self, permissions: crate::Permissions) -> Result<(), String> {
-        self.dispatch(json!({"type": "thread.runtime-mode.set", "runtimeMode": permissions.mode()}))
-            .await
-    }
-
     pub async fn set_model(&self, model: &crate::ModelChoice) -> Result<(), String> {
         let using = self.client.using(&model.instance).await?;
         self.select(&using, model).await
@@ -842,9 +838,8 @@ impl Thread {
         let missing = tokio::sync::Notify::new();
         let shells = self.client.follow_shell(|shell| {
             let project = self.state().projection.thread["projectId"].clone();
-            let mut projects = crate::host::each(&shell["snapshot"]["projects"]);
-            let listed =
-                projects.any(|known| known["id"] == project && known["deletedAt"].is_null());
+            let mut projects = crate::t3::projects::live_projects(shell);
+            let listed = projects.any(|known| known["id"] == project);
             if !project.is_null() && !listed {
                 missing.notify_one();
             }
@@ -882,7 +877,7 @@ impl Thread {
     }
 
     pub fn model(&self) -> Option<crate::ModelChoice> {
-        crate::ModelChoice::from_t3(&self.state().projection.thread["modelSelection"])
+        crate::ModelChoice::read(&self.state().projection.thread["modelSelection"])
     }
 
     pub async fn send_queued_now(&self, turn: u64) -> Result<(), String> {
@@ -935,6 +930,24 @@ impl Thread {
 
     async fn dispatch(&self, command: Value) -> Result<(), String> {
         self.client.dispatch(self.own(command)).await
+    }
+
+    pub(crate) async fn ask(&self, tag: &str, fields: Value) -> Result<Value, String> {
+        self.client.call(tag, fields).await
+    }
+
+    pub(crate) async fn on_thread(&self, tag: &str, fields: Value) -> Result<Value, String> {
+        self.ask(tag, self.own(fields)).await
+    }
+
+    pub(crate) async fn in_folder(&self, tag: &str, mut fields: Value) -> Result<Value, String> {
+        fields["cwd"] = json!(self.folder());
+        self.ask(tag, fields).await
+    }
+
+    pub(crate) async fn command(&self, kind: &str, mut fields: Value) -> Result<Value, String> {
+        fields["type"] = json!(kind);
+        self.dispatch(fields).await.map(|()| Value::Null)
     }
 
     fn own(&self, mut command: Value) -> Value {

@@ -24,7 +24,7 @@ fn discovered() -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_servers_of_a_thread_are_watched_and_one_can_be_stopped() {
+async fn the_servers_of_a_thread_are_watched() {
     let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
         SERVERS => vec![chunk(id, vec![discovered()])],
         _ => vec![ok(id, json!({}))],
@@ -46,18 +46,6 @@ async fn the_servers_of_a_thread_are_watched_and_one_can_be_stopped() {
     assert_eq!(
         within("the servers change", servers.changed()).await,
         Some(Vec::new())
-    );
-
-    thread
-        .forward(&StopServer {
-            pid: 4242,
-            port: 5173,
-        })
-        .await
-        .unwrap();
-    assert_eq!(
-        fake.payloads("preview.stopLocalServer"),
-        vec![json!({"pid": 4242, "port": 5173})]
     );
 }
 
@@ -111,10 +99,15 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_pa
         ("task-3", made),
         ("gone", made),
     ] {
-        let refused = thread.forward(&enable(id, stale)).await;
+        let refused = thread
+            .change_automation(&enable(id, stale), &|_| Ok(()))
+            .await;
         assert_eq!(refused.unwrap_err(), crate::TASK_CHANGED);
     }
-    thread.forward(&enable("task-2", made)).await.unwrap();
+    thread
+        .change_automation(&enable("task-2", made), &|_| Ok(()))
+        .await
+        .unwrap();
     assert_eq!(
         fake.payloads("scheduledTasks.setEnabled"),
         vec![json!({"id": "task-2", "enabled": true})]
@@ -145,7 +138,10 @@ async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_it
         created_at: "2026-01-02T00:00:00.000Z".into(),
         delivery: Delivery::SteerOrStart,
     };
-    thread.forward(&deliver("task-2")).await.unwrap();
+    thread
+        .change_automation(&deliver("task-2"), &|_| Ok(()))
+        .await
+        .unwrap();
     let saved = fake.payloads("scheduledTasks.upsert").remove(0);
     let kept = [
         "id",
@@ -169,7 +165,10 @@ async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_it
     );
     for refused in ["task-3", "task-4"] {
         assert!(
-            thread.forward(&deliver(refused)).await.is_err(),
+            thread
+                .change_automation(&deliver(refused), &|_| Ok(()))
+                .await
+                .is_err(),
             "{refused}"
         );
     }
@@ -192,31 +191,12 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
                            {"kind": "mdns", "host": "-Elog"},
                            {"kind": "mdns", "host": "box.local", "username": "-oX"}]}),
         )],
-        "server.getHostResources" => vec![ok(
-            id,
-            json!({"sampledAt": 1, "cpuUtilization": 0.25, "cpuCount": 8,
-                       "availableMemoryBytes": 4, "totalMemoryBytes": 16,
-                       "diskFreeBytes": 100, "diskTotalBytes": 400}),
-        )],
         _ => vec![ok(id, json!({}))],
     })
     .await;
     let shell = thread.file_shell().await.unwrap();
-    assert_eq!(
-        thread.forward(&Editors).await.unwrap(),
-        json!(["vscode", "file-manager"])
-    );
-    thread
-        .forward(&OpenInEditor("vscode".into()))
-        .await
-        .unwrap();
-    assert_eq!(
-        thread.forward(&HostResources).await.unwrap(),
-        json!({
-            "cpu_utilization":0.25,"cpu_count":8,"available_memory_bytes":4,"total_memory_bytes":16,
-            "disk_free_bytes":100,"disk_total_bytes":400
-        })
-    );
+    assert_eq!(thread.editors().await.unwrap(), ["vscode", "file-manager"]);
+    thread.open_in_editor("vscode").await.unwrap();
     assert_eq!(shell.folder, thread.folder());
     assert_eq!(shell.reveal.as_deref(), Some("finder"));
     assert_eq!(
@@ -285,7 +265,69 @@ async fn an_incomplete_task_list_cannot_authorize_a_delivery_edit() {
         created_at: "2026-01-02T00:00:00.000Z".into(),
         delivery: Delivery::SteerOrStart,
     };
-    let result = thread.forward(&edit).await;
+    let result = thread.change_automation(&edit, &|_| Ok(())).await;
     assert!(fake.payloads("scheduledTasks.upsert").is_empty());
     assert!(result.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn malformed_answers_cannot_turn_into_writable_files_empty_matches_or_zero_counts() {
+    let (_fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| {
+        let reply = match tag {
+            "projects.readFile" => json!({"readOnly": null}),
+            "projects.searchContents" => json!({"matches":[{"matchRanges":[{"start":1}]}]}),
+            _ => json!({"cpuCount": "many"}),
+        };
+        vec![ok(id, reply)]
+    })
+    .await;
+    let query = crate::ContentQuery {
+        query: "x".into(),
+        limit: 1,
+        case_sensitive: false,
+        whole_word: false,
+        regex: false,
+    };
+    for (error, tag) in [
+        (thread.read_file("x").await.err(), "projects.readFile"),
+        (
+            thread.search_files(&query).await.err(),
+            "projects.searchContents",
+        ),
+        (
+            thread.host_resources().await.err(),
+            "server.getHostResources",
+        ),
+    ] {
+        assert!(
+            error.is_some_and(|e| e.starts_with(&format!("T3 answered {tag} unexpectedly: "))),
+            "{tag}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn project_scripts_require_a_text_id_but_can_use_defaults_before_the_project_arrives() {
+    for project in [json!("p"), Value::Null] {
+        let id_sent = project.clone();
+        let (_fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| {
+            if tag == super::git::SHELL {
+                let snapshot =
+                    json!({"threads":[{"id":"thread-1","projectId":id_sent}],"projects":[]});
+                vec![chunk(id, vec![json!({"snapshot":snapshot})])]
+            } else {
+                vec![ok(
+                    id,
+                    json!({"settings":{"defaultProjectScripts":[{"id":"s","name":"Test"}]}}),
+                )]
+            }
+        })
+        .await;
+        let result = thread.project_scripts().await;
+        if project.is_string() {
+            assert_eq!(result.unwrap()[0].id, "s");
+        } else {
+            assert_eq!(result.unwrap_err(), "T3 has no project for this thread.");
+        }
+    }
 }

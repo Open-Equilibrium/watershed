@@ -3,40 +3,49 @@ use serde_json::{Value, json};
 
 use crate::git::Git;
 use crate::git::reaction::{Reaction, reactions_of};
-use crate::git::read::{list, optional, optional_count, shown, text, with};
+use crate::git::read::with;
 use crate::git::review_guide::ReviewGuideState;
-use crate::host::each;
+use crate::t3::answer::{Answer, answers, each, optional, shown, text, unless_refused};
 
 const VIEWED_BATCH: usize = 500;
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct FileViewed {
-    pub path: String,
-    pub state: String,
-}
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct FileViewed of "pullRequests.filesViewed.files.[]" {
+        pub path: String,
+        pub state: String,
+    }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ThreadComment {
-    pub id: String,
-    pub author: Option<ShownName>,
-    pub body: ShownLines,
-    pub at: String,
-    pub can_edit: bool,
-    pub reactions: Vec<Reaction>,
-}
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ThreadComment {
+        pub id: String,
+        pub author: Option<ShownName> = "author.login",
+        pub body: ShownLines,
+        pub at: String = "createdAt",
+        pub can_edit: bool = "canEdit",
+        pub reactions: Vec<Reaction> = "reactions" => reactions_of,
+    }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ReviewThread {
-    pub id: String,
-    pub path: String,
-    pub line: Option<u32>,
-    pub side: String,
-    pub resolved: bool,
-    pub outdated: bool,
-    pub comments: Vec<ThreadComment>,
-    pub comment_count: u32,
-    pub more: Option<String>,
-    pub can_resolve: bool,
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ReviewThread {
+        pub id: String,
+        pub path: String,
+        pub line: Option<u32> = "line" => |line| line.as_u64().and_then(|line| line.try_into().ok()),
+        pub side: String,
+        pub resolved: bool = "isResolved",
+        pub outdated: bool = "isOutdated",
+        pub comments: Vec<ThreadComment>,
+        pub comment_count: u32 => comment_count,
+        pub more: Option<String> = "nextCommentsCursor",
+        pub can_resolve: bool = "canResolve" => unless_refused,
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+    pub struct PullRequestActivity {
+        pub events: Vec<TimelineEvent> => timeline_of,
+        pub reactions: Vec<Reaction> = "reactions" => reactions_of,
+        pub truncated: bool = "commentsTruncated",
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -74,13 +83,6 @@ pub struct TimelineEvent {
     pub reactions: Vec<Reaction>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct PullRequestActivity {
-    pub events: Vec<TimelineEvent>,
-    pub reactions: Vec<Reaction>,
-    pub truncated: bool,
-}
-
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReviewVerdict {
@@ -114,36 +116,9 @@ impl LineComment {
     }
 }
 
-impl ThreadComment {
-    fn of(comment: &Value) -> Self {
-        Self {
-            id: text(&comment["id"]),
-            author: optional(&comment["author"]["login"]),
-            body: shown(&comment["body"]),
-            at: text(&comment["createdAt"]),
-            can_edit: comment["canEdit"] == true,
-            reactions: reactions_of(&comment["reactions"]),
-        }
-    }
-}
-
-impl ReviewThread {
-    fn of(thread: &Value) -> Self {
-        let comments = list(&thread["comments"], ThreadComment::of);
-        let read = u32::try_from(comments.len()).unwrap_or(u32::MAX);
-        Self {
-            id: text(&thread["id"]),
-            path: text(&thread["path"]),
-            line: thread["line"].as_u64().and_then(|n| n.try_into().ok()),
-            side: text(&thread["side"]),
-            resolved: thread["isResolved"] == true,
-            outdated: thread["isOutdated"] == true,
-            comment_count: optional_count(&thread["commentCount"]).unwrap_or(read),
-            comments,
-            more: optional(&thread["nextCommentsCursor"]),
-            can_resolve: thread["canResolve"] != false,
-        }
-    }
+fn comment_count(thread: &Value) -> u32 {
+    let read = u32::try_from(each(&thread["comments"]).count()).unwrap_or(u32::MAX);
+    Answer::read(&thread["commentCount"]).unwrap_or(read)
 }
 
 pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
@@ -176,67 +151,12 @@ pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
 }
 
 impl Git {
-    pub async fn pull_request_activity(&self, number: u64) -> Result<PullRequestActivity, String> {
-        let activity = self.on_pull_request(number, "activity", json!({})).await?;
-        Ok(PullRequestActivity {
-            events: timeline_of(&activity),
-            reactions: reactions_of(&activity["reactions"]),
-            truncated: activity["commentsTruncated"] == true,
-        })
-    }
-
-    pub async fn pull_request_threads(&self, number: u64) -> Result<Vec<ReviewThread>, String> {
-        let activity = self.on_pull_request(number, "activity", json!({})).await?;
-        Ok(list(&activity["reviewThreads"], ReviewThread::of))
-    }
-
-    pub async fn pull_request_thread_comments(
-        &self,
-        number: u64,
-        thread: &str,
-        cursor: &str,
-    ) -> Result<(Vec<ThreadComment>, Option<String>), String> {
-        let fields = json!({"threadId": thread, "cursor": cursor});
-        let page = self
-            .on_pull_request(number, "threadComments", fields)
-            .await?;
-        let comments = list(&page["comments"], ThreadComment::of);
-        Ok((comments, optional(&page["nextCursor"])))
-    }
-
-    pub async fn reply_to_thread(
-        &self,
-        number: u64,
-        thread: &str,
-        body: &str,
-    ) -> Result<(), String> {
-        let fields = json!({"threadId": thread, "body": body});
-        self.act_on_pull_request(number, "replyToThread", fields)
-            .await
-    }
-
-    pub async fn resolve_thread(
-        &self,
-        number: u64,
-        thread: &str,
-        resolved: bool,
-    ) -> Result<(), String> {
-        let fields = json!({"threadId": thread, "resolved": resolved});
-        self.act_on_pull_request(number, "setThreadResolution", fields)
-            .await
-    }
-
     pub async fn pull_request_viewed(&self, number: u64) -> Result<Vec<FileViewed>, String> {
-        let result = self
-            .on_pull_request(number, "filesViewed", json!({}))
-            .await?;
-        Ok(each(&result["files"])
-            .filter(|file| file["state"] != "unviewed")
-            .map(|file| FileViewed {
-                path: text(&file["path"]),
-                state: text(&file["state"]),
-            })
-            .collect())
+        let tag = "pullRequests.filesViewed";
+        let read = self.on_pull_request(number, tag, json!({})).await?;
+        let mut files: Vec<FileViewed> = Answer::of(&read["files"]);
+        files.retain(|file| file.state != "unviewed");
+        Ok(files)
     }
 
     pub async fn set_pull_request_viewed(
@@ -268,36 +188,14 @@ impl Git {
         let comments: Value = comments.iter().map(LineComment::to_t3).collect();
         let fields = json!({"verdict": verdict, "body": body, "comments": comments,
             "expectedHeadSha": expected_head_sha});
-        self.act_on_pull_request(number, "submitReview", fields)
-            .await
-    }
-
-    pub async fn comment_on_pull_request(&self, number: u64, body: &str) -> Result<(), String> {
-        self.act_on_pull_request(number, "comment", json!({"body": body}))
-            .await
-    }
-
-    pub async fn update_comment(
-        &self,
-        number: u64,
-        comment: &str,
-        body: &str,
-    ) -> Result<(), String> {
-        let fields = json!({"commentId": comment, "kind": "review-comment", "body": body});
-        self.act_on_pull_request(number, "updateComment", fields)
-            .await
+        let tag = "pullRequests.submitReview";
+        self.on_pull_request(number, tag, fields).await.map(drop)
     }
 
     pub async fn review_guide(&self, number: u64) -> Result<ReviewGuideState, String> {
-        let state = self
-            .on_pull_request(number, "reviewGuide", json!({}))
-            .await?;
+        let tag = "pullRequests.reviewGuide";
+        let state = self.on_pull_request(number, tag, json!({})).await?;
         serde_json::from_value(state)
             .map_err(|error| format!("T3 sent a review guide Meta-Harness cannot read: {error}"))
-    }
-
-    pub async fn generate_review_guide(&self, number: u64) -> Result<(), String> {
-        self.act_on_pull_request(number, "generateReviewGuide", json!({}))
-            .await
     }
 }

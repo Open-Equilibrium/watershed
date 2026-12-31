@@ -1,4 +1,4 @@
-use crate::host::each;
+use crate::t3::answer::each;
 use crate::util::lock;
 use std::future::Future;
 use std::sync::Arc;
@@ -19,6 +19,7 @@ use crate::remote;
 use crate::routines;
 use crate::thread::Thread;
 use crate::unfinished_moves::{self, Departed, State, UnfinishedMove};
+use crate::util::Pause;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tries {
@@ -130,7 +131,6 @@ pub(super) fn detach<T: Send + 'static>(
     task
 }
 
-const FIRST_RETRY: Duration = Duration::from_secs(1);
 pub(super) const LAST_RETRY: Duration = Duration::from_secs(300);
 
 pub(super) async fn keep_unfinished(shared: Arc<Shared>) {
@@ -355,7 +355,7 @@ fn answered(error: String) -> Failure {
 
 async fn carry(shared: &Arc<Shared>, departed: &Departed, mut tries: Tries) -> Result<(), String> {
     let mut stopping = shared.stopping.clone();
-    let mut wait = FIRST_RETRY;
+    let mut pause = Pause::up_to(LAST_RETRY);
     loop {
         match deliver(shared, departed, tries).await {
             Ok(delivered) => {
@@ -389,11 +389,10 @@ async fn carry(shared: &Arc<Shared>, departed: &Departed, mut tries: Tries) -> R
             }
         }
         tokio::select! {
-            () = tokio::time::sleep(wait) => {}
+            () = pause.wait() => {}
             () = asked_again(&shared.agents, &departed.handoff) => {}
             _ = stopping.wait_for(|stop| *stop) => return Ok(()),
         }
-        wait = (wait * 2).min(LAST_RETRY);
     }
 }
 

@@ -126,6 +126,32 @@ fn measured(value: &impl serde::Serialize, limit: usize) -> Option<usize> {
     Some(limit - left.0)
 }
 
+pub(crate) const PAUSE_MOST: Duration = Duration::from_secs(60);
+
+pub(crate) struct Pause {
+    next: Duration,
+    most: Duration,
+}
+
+impl Default for Pause {
+    fn default() -> Self {
+        Self::up_to(PAUSE_MOST)
+    }
+}
+
+impl Pause {
+    pub(crate) fn up_to(most: Duration) -> Self {
+        let next = Duration::from_secs(1);
+        Self { next, most }
+    }
+
+    pub(crate) async fn wait(&mut self) {
+        let now = self.next;
+        self.next = (now * 2).min(self.most);
+        tokio::time::sleep(now).await;
+    }
+}
+
 pub(crate) async fn accept_each<F, Fut>(listener: TcpListener, serve: F)
 where
     F: Fn(TcpStream) -> Fut,

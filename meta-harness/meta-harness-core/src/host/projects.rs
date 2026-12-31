@@ -1,5 +1,3 @@
-use crate::git::optional;
-use crate::host::each;
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
@@ -7,15 +5,19 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::{Host, Project, text};
+use super::{Host, Project};
 use crate::store::now_ms;
+use crate::t3::answer::{Answer, answers, each, text};
+use crate::t3::projects::live_projects;
 use crate::t3::{Client, RESOLVED, fresh_id, iso};
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct HostProject {
-    pub root: String,
-    pub title: String,
-    pub remote_url: Option<String>,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct HostProject of "orchestration.subscribeShell.snapshot.projects.[]" {
+        pub root: String = "workspaceRoot",
+        pub title: String,
+        pub remote_url: Option<String> = "repositoryIdentity.locator.remoteUrl",
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -45,7 +47,9 @@ impl Host {
     }
 
     pub async fn git_projects(&self) -> Result<Vec<HostProject>, String> {
-        git_projects(&self.client).await
+        let mut projects = projects_of(&*super::shell_snapshot(&self.client).await?);
+        projects.retain(|project| project.remote_url.is_some());
+        Ok(projects)
     }
 
     pub async fn add_project(&self, root: &str) -> Result<HostProject, String> {
@@ -107,12 +111,6 @@ async fn projects(client: &Client, remote: Remote<'_>) -> Result<Vec<HostProject
     }
 }
 
-pub(crate) async fn git_projects(client: &Client) -> Result<Vec<HostProject>, String> {
-    let mut projects = projects_of(&*super::shell_snapshot(client).await?);
-    projects.retain(|project| project.remote_url.is_some());
-    Ok(projects)
-}
-
 async fn listed(
     client: &Client,
     remote: Remote<'_>,
@@ -125,14 +123,7 @@ async fn listed(
 }
 
 fn projects_of(shell: &Value) -> Vec<HostProject> {
-    each(&shell["snapshot"]["projects"])
-        .filter(|project| project["deletedAt"].is_null())
-        .map(|project| HostProject {
-            root: text(&project["workspaceRoot"]),
-            title: text(&project["title"]),
-            remote_url: optional(&project["repositoryIdentity"]["locator"]["remoteUrl"]),
-        })
-        .collect()
+    live_projects(shell).map(HostProject::of).collect()
 }
 
 async fn await_clone(client: &Client, id: &str) -> Result<(), String> {

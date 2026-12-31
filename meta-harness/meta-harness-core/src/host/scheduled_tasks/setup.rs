@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::webhook::{SignatureEdit, WebhookFilter};
-use crate::git::shown;
-use crate::host::{Host, each, text};
+use crate::host::Host;
+use crate::t3::answer::{Answer, answers, later};
+use crate::t3::projects::live_projects;
 use crate::{Delivery, ModelChoice, Permissions, Schedule, ShownName};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +84,7 @@ pub(super) fn setup(task: &Value) -> Option<TaskSetup> {
         project: task["projectId"].as_str()?.to_owned(),
         destination: TaskDestination::of(task)?,
         workspace: TaskWorkspace::from_t3(&task["workspaceStrategy"])?,
-        model: ModelChoice::from_t3(&task["modelSelection"])?,
+        model: ModelChoice::read(&task["modelSelection"])?,
         permissions: Permissions::from_mode(task["runtimeMode"].as_str()?)?,
     })
 }
@@ -126,32 +127,30 @@ impl NewTask {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct TaskProject {
-    pub id: String,
-    pub root: String,
-    pub title: ShownName,
-    pub switched_off: Vec<String>,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct TaskProject of "orchestration.subscribeShell.snapshot.projects.[]" {
+        pub id: String = "id" required,
+        pub root: String = "workspaceRoot",
+        pub title: ShownName,
+        pub switched_off: Vec<String> => later,
+    }
 }
 
 pub(crate) fn projects(shell: &Value, settings: &Value) -> Vec<TaskProject> {
-    each(&shell["snapshot"]["projects"])
-        .filter(|project| project["deletedAt"].is_null() && project["archivedAt"].is_null())
-        .filter_map(|project| {
-            let id = project["id"].as_str()?;
-            let providers = &settings["projectSettingsOverrides"][id]["providerInstances"];
-            Some(TaskProject {
-                id: id.to_owned(),
-                root: text(&project["workspaceRoot"]),
-                title: shown(&project["title"]),
-                switched_off: providers
-                    .as_object()
-                    .into_iter()
-                    .flatten()
+    live_projects(shell)
+        .filter(|project| project["archivedAt"].is_null())
+        .filter_map(TaskProject::read)
+        .map(|project| {
+            let providers = &settings["projectSettingsOverrides"][&project.id]["providerInstances"];
+            let switched_off = providers.as_object().into_iter().flatten();
+            TaskProject {
+                switched_off: switched_off
                     .filter(|(_, provider)| provider["enabled"] == false)
                     .map(|(instance, _)| instance.clone())
                     .collect(),
-            })
+                ..project
+            }
         })
         .collect()
 }

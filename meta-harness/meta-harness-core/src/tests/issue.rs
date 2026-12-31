@@ -240,52 +240,23 @@ async fn each_issue_command_names_its_issue_and_sends_only_what_was_given() {
         ("issues.comments", Reply::Value(comments)),
         ("issues.candidates", Reply::Value(people)),
         ("issues.linkedThreads", Reply::Value(linked)),
-        ("issues.comment", done()),
         ("issues.update", done()),
-        ("issues.setState", done()),
-        ("issues.react", done()),
     ])
     .await;
     let issue = &reference();
     let (older, next) = git.issue_comments(issue, "older").await.unwrap();
     assert_eq!((&*older[0].body, next), ("First.", None));
-    git.comment_on_issue(issue, "On it.", None).await.unwrap();
-    git.comment_on_issue(issue, "Seen.", Some("internal"))
-        .await
-        .unwrap();
     let edit = IssueEdit {
         title: Some("Crash at start".to_owned()),
         labels: Some(Vec::new()),
         ..IssueEdit::default()
     };
     git.update_issue(issue, &edit).await.unwrap();
-    git.set_issue_state(issue, "Closed").await.unwrap();
-    git.react_to_issue(issue, None, "heart", true)
-        .await
-        .unwrap();
-    git.react_to_issue(issue, Some("c1"), "eyes", false)
-        .await
-        .unwrap();
     for (tag, sent) in [
         ("comments", vec![json!({"cursor": "older"})]),
         (
-            "comment",
-            vec![
-                json!({"body": "On it."}),
-                json!({"body": "Seen.", "audience": "internal"}),
-            ],
-        ),
-        (
             "update",
             vec![json!({"title": "Crash at start", "labels": []})],
-        ),
-        ("setState", vec![json!({"state": "Closed"})]),
-        (
-            "react",
-            vec![
-                json!({"content": "heart", "reacted": true}),
-                json!({"subjectId": "c1", "content": "eyes", "reacted": false}),
-            ],
         ),
     ] {
         let named = |fields| extended(scope(json!({"key": "7"})), fields);

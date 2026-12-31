@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use crate::host::limit_sources::{LimitSourceKind, NewLimitSource};
-use crate::host::usage::{ProviderLimits, read_limits};
+use crate::host::usage::ProviderLimits;
 use crate::t3::iso;
 
 const NOW: u64 = 1_796_644_800_000;
@@ -75,7 +75,7 @@ async fn the_accounts_of_usage_limit_sources_follow_the_hosts_own_with_what_went
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let mut limits = read_limits(&fake.client().await, true, NOW).await.unwrap();
+    let mut limits = fake.host().await.limits_at(true, NOW).await.unwrap();
     assert_own(&limits.remove(0));
     let shown: Vec<_> = limits
         .iter()
@@ -171,7 +171,7 @@ async fn usage_limit_sources_that_do_not_answer_show_as_failed_beside_the_hosts_
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let mut limits = read_limits(&fake.client().await, true, NOW).await.unwrap();
+    let mut limits = fake.host().await.limits_at(true, NOW).await.unwrap();
     assert_own(&limits.remove(0));
     let shown: Vec<_> = limits
         .iter()
@@ -251,7 +251,7 @@ async fn a_usage_limit_source_is_saved_once_per_address_and_its_key_is_never_sho
     assert_eq!(known[0].id, "cliproxy-hub.example-8318");
     assert_eq!(known[0].label.as_deref(), Some("Old"));
     assert!(!known[0].enabled);
-    read_limits(&host.client, false, NOW).await.unwrap();
+    host.limits_at(false, NOW).await.unwrap();
     assert!(fake.payloads("subscribeServerConfig").is_empty());
 
     host.add_limit_source(&hub(" https://hub.example:8318 ", " key "))

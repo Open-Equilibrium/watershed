@@ -277,13 +277,13 @@ fn a_webhook_address_and_what_was_sent_to_it_stay_out_of_debug_output() {
 
     let request = request(&json!({
         "id": "d1", "receivedAt": "2026-12-22T09:00:00.000Z", "method": "POST",
-        "outcome": "filtered", "signatureVerified": true, "missingFields": ["body.id"],
+        "outcome": "filtered", "signatureVerified": true, "missingFields": ["body.id", null],
         "error": "No filter matched", "query": "key=private", "headers": {"x-event": "private"},
         "body": "private", "bodyTruncated": true, "renderedPrompt": "private",
     }))
     .unwrap();
     assert_eq!(request.delivery.outcome, "filtered");
-    assert_eq!(request.delivery.missing, ["body.id"]);
+    assert_eq!(request.delivery.missing, ["body.id", ""]);
     assert_eq!(request.headers, [("x-event".into(), "private".into())]);
     assert!(request.truncated);
     assert!(!format!("{request:?}").contains("private"));
