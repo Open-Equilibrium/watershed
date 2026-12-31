@@ -421,7 +421,9 @@ final class WebEmbedTests: XCTestCase {
     final class Receiver: NSView {
       override var acceptsFirstResponder: Bool { true }
       var received: [UInt16] = []
+      var chosen: [String] = []
       override func keyDown(with event: NSEvent) { received.append(event.keyCode) }
+      @objc func choose(_ item: NSMenuItem) { chosen.append(item.keyEquivalent) }
     }
     let receiver = Receiver(frame: embed.frame)
     window.contentView = receiver
@@ -446,6 +448,31 @@ final class WebEmbedTests: XCTestCase {
       XCTAssertTrue(window.firstResponder === receiver)
     }
     XCTAssertEqual(receiver.received, [40, 48, 48])
+    let menu = NSApp.mainMenu
+    defer { NSApp.mainMenu = menu }
+    let commands = NSMenu()
+    for key in ["w", "u"] {
+      commands.addItem(
+        withTitle: key, action: #selector(Receiver.choose), keyEquivalent: key
+      ).target = receiver
+    }
+    let bar = NSMenu()
+    bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = commands
+    NSApp.mainMenu = bar
+    call("focus", ["id": Int64(1)])
+    XCTAssertEqual(answer("keeps = true; seen = 0; return ''", embed), "")
+    for (text, code) in [("w", UInt16(13)), ("u", UInt16(32))] {
+      let event = try XCTUnwrap(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: .command,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false,
+          keyCode: code))
+      XCTAssertTrue(window.performKeyEquivalent(with: event))
+    }
+    spin("the page keeps its own shortcuts", until: { answer("return String(seen)", embed) == "1" })
+    XCTAssertEqual(receiver.chosen, ["w"])
+    XCTAssertEqual(answer("keeps = false; seen = 0; return ''", embed), "")
     call("focus", ["id": Int64(1)])
     let escape = { (after: TimeInterval) in
       let key = NSEvent.keyEvent(
