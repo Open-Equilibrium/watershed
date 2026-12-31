@@ -482,7 +482,8 @@ void Web::open_app(int64_t id, const std::string& script, Done done) {
   auto features = webkit_settings_get_all_features();
   for (guint i = 0; i < webkit_feature_list_get_length(features); ++i) {
     auto feature = webkit_feature_list_get(features, i);
-    if (!g_strcmp0(webkit_feature_get_identifier(feature), "VerticalFormControls"))
+    const auto name = webkit_feature_get_identifier(feature);
+    if (!g_strcmp0(name, "VerticalFormControls") || !g_strcmp0(name, "SubpixelInlineLayout"))
       webkit_settings_set_feature_enabled(settings, feature, TRUE);
   }
   webkit_feature_list_unref(features);
