@@ -67,6 +67,41 @@ void main() {
     return (app, page);
   }
 
+  testWidgets(
+    'Find reveals drawn text across styles and restores focus',
+    variant: TargetPlatformVariant.only(.macOS),
+    (tester) async {
+      final (app, page) = await open(
+        tester,
+        '$_go<p>Vienna</p><p style={{display:"none"}}>Vienna</p>'
+        '<p style={{visibility:"hidden"}}>Vienna</p><details><summary>Places</summary>Vienna</details>'
+        '<div style={{overflow:"clip",height:0}}>Vienna</div>'
+        '<p style={{opacity:0}}>Vienna</p><input type="password" defaultValue="Vienna" />'
+        '${_in("area", 2000, '<div style={{height:900}}/><p style={{userSelect:"none"}}>Vie<b>nna</b></p>')}',
+      );
+      final focus = primaryFocus;
+      await tester.sendKeyDownEvent(.metaLeft);
+      await tester.sendKeyEvent(.keyF);
+      await tester.sendKeyUpEvent(.metaLeft);
+      await app.rest();
+      final field = find.byKey(const Key('document find field'));
+      expect(field, findsOneWidget);
+      await tester.enterText(field, 'vienna');
+      await app.rest();
+      expect(find.text('1/2'), findsOneWidget);
+      expect(page.offset, 0);
+      await tester.tap(find.byKey(const Key('document find next')));
+      await app.rest();
+      expect(find.text('2/2'), findsOneWidget);
+      expect(page.offset, greaterThan(1400));
+      expect(app.box('area').scroll.dy, greaterThan(650));
+      await tester.sendKeyEvent(.escape);
+      await app.rest();
+      expect(field, findsNothing);
+      expect(primaryFocus, focus);
+    },
+  );
+
   for (final (name, view, end) in [
     ('a visible element stays', _to(1360), [800]),
     ('a visible field stays', _field(1360, 'text'), [800]),

@@ -120,13 +120,13 @@ final class CssAsks({
     }
   }
 
-  void land(Box box) {
+  void land(Box box, [Rect? match]) {
     if (elements.scene.relayout) {
       return SchedulerBinding.instance.addPostFrameCallback((_) {
         if (input.focusOf(box).hasFocus) input.land(input.now(box));
       });
     }
-    var (from, seen) = elements.shape(box);
+    var (from, seen) = match == null ? elements.shape(box) : (box, match);
     for (Box? up = from; up != null; up = up.anchor) {
       if (keepsUp(up)) return;
       if (!up.clips || identical(up, from)) continue;
