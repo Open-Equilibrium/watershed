@@ -91,8 +91,7 @@ void main() {
     expect(kit.core.changes, isEmpty);
 
     await deleteInstruction();
-    await tester.tap(find.widgetWithText(DangerButton, 'Delete'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(kit.core.changes, ['capabilities_delete']);
     expect(inSidebar('Writing style'), findsNothing);
   });

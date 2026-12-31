@@ -156,10 +156,11 @@ class const UnopenedWorkspace({
   }
 
   Future<void> _confirmDelete(BuildContext context) async {
-    final confirmed = await confirmLoss(
+    final confirmed = await confirmDanger(
       context,
       title: 'Delete the Workspace “$name”?',
       action: 'Delete Workspace',
+      irreversible: true,
       text:
           'Its files on this device are deleted, and so is its key in the '
           '$keyStoreName, unless another Workspace may still need the key. '

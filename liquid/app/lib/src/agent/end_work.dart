@@ -42,6 +42,7 @@ class const _EndWork(final ThreadQueues queues) extends StatelessWidget {
     final text = DangerDialog.text(context);
     final (:read, :unread) = queues;
     final messages = read.fold(0, (sum, queue) => sum + queue.messages.length);
+    final losesResults = read.any((queue) => queue.results.isNotEmpty);
     final label = endingLabel(read.length, messages, alone: unread.isEmpty);
     final one = read.length == 1;
     Widget row(ThreadAt at, String state) => Row(
@@ -54,6 +55,7 @@ class const _EndWork(final ThreadQueues queues) extends StatelessWidget {
     return DangerDialog(
       title: read.isEmpty ? 'Nothing can be stopped now' : '$label?',
       action: read.isEmpty ? null : label,
+      irreversible: messages > 0 || losesResults,
       children: [
         for (final (:at, messages: queued, results: _) in read)
           row(
@@ -76,7 +78,7 @@ class const _EndWork(final ThreadQueues queues) extends StatelessWidget {
                   'open question. ${one ? 'It has' : 'They have'} only '
                   '${one ? 'its' : 'their'} new tools afterwards.',
               if (messages > 0) 'Deleted messages cannot be restored.',
-              if (read.any((queue) => queue.results.isNotEmpty))
+              if (losesResults)
                 'Results of background tasks that wait in the queue are lost '
                     'too.',
             ].join(' '),

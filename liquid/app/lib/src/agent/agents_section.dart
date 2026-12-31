@@ -329,6 +329,7 @@ Future<void> confirmRemoveAgent(
   builder: (context) => DangerDialog(
     title: 'Remove agent “${hosted.name}”?',
     action: 'Remove agent',
+    irreversible: true,
     onConfirm: () => unawaited(state.agents.remove(hosted)),
     children: [
       Text(

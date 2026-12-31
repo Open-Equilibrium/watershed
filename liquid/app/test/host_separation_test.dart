@@ -66,6 +66,13 @@ class const _Action(
     await chat.tester.pumpAndSettle();
     await chat.tester.pump(const Duration(milliseconds: 500));
     await open?.call(chat);
+    if (find
+        .ancestor(of: button, matching: find.byType(FocusableButtons))
+        .evaluate()
+        .isNotEmpty) {
+      await chat.tester.pump(answerStands);
+      expectOne(button.hitTestable());
+    }
   }
 
   int reached(FakeAgentHost host) => [

@@ -10,6 +10,30 @@ import 'package:liquid/src/theme/theme.dart';
 import 'focus_kit.dart';
 
 void main() {
+  testWidgets('a long Workspace name leaves both actions in view', (
+    tester,
+  ) async {
+    final title = 'Delete the Workspace “${'Household ' * 80}”?';
+    await pumpApp(
+      tester,
+      DangerDialog(
+        title: title,
+        action: 'Delete Workspace',
+        irreversible: true,
+        children: const [Text('This cannot be undone.')],
+      ),
+      size: const Size(400, 360),
+    );
+    await tester.pump(answerStands);
+    expectOne(find.text(title));
+    expectOne(find.text('Cancel').hitTestable());
+    expectOne(find.text('Delete Workspace').hitTestable());
+    final warning = find.text('This cannot be undone.');
+    await tester.ensureVisible(warning);
+    await tester.pumpAndSettle();
+    expectOne(warning.hitTestable());
+  });
+
   testWidgets(
     'holding the reveal key shows Enter on the main action of a dialog, and '
     'releasing hides it',

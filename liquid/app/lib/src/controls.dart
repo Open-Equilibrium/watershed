@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
+import 'after_build.dart';
 import 'app_locale.dart';
 import 'editing/line_field.dart' show inTextField;
 import 'shortcuts/keymap.dart';
@@ -596,6 +597,7 @@ class const DangerDialog({
   required final String title,
   required final List<Widget> children,
   final String? action,
+  final bool irreversible = false,
   final VoidCallback? onConfirm,
 }) extends StatelessWidget {
   static TextStyle text(BuildContext context) => TextStyle(
@@ -608,6 +610,7 @@ class const DangerDialog({
   Widget build(BuildContext context) => ActionDialog(
     title: title,
     cancelled: false,
+    irreversible: irreversible,
     actions: [
       if (action case final label?)
         DangerButton(
@@ -632,11 +635,12 @@ class const ActionDialog({
   final bool dismissible = true,
   final String? dismissReason,
   final FocusNode? dismissFocus,
+  final bool irreversible = false,
   final bool primaryDismiss = false,
   final double width = 520,
 }) extends StatelessWidget {
   VoidCallback? get _main => switch (actions.firstOrNull) {
-    _ when dismissFocus != null => null,
+    _ when irreversible || dismissFocus != null => null,
     PrimaryButton(:final onPressed) ||
     DangerButton(:final onPressed) => onPressed,
     _ => null,
@@ -660,6 +664,38 @@ class const ActionDialog({
     return .handled;
   }
 
+  Widget _buttons(BuildContext context, FocusNode? focus) => OverflowBar(
+    alignment: .end,
+    spacing: WsMetrics.space3,
+    overflowSpacing: WsMetrics.space3,
+    overflowDirection: .up,
+    children: [
+      if (primaryDismiss && dismissible)
+        PrimaryButton(
+          label: dismiss ?? 'Cancel',
+          focusNode: focus,
+          focusable: true,
+          onPressed: () => Navigator.of(context).pop(cancelled),
+        )
+      else
+        SecondaryButton(
+          label: dismiss ?? (actions.isEmpty ? 'Close' : 'Cancel'),
+          shortcut: 'esc',
+          onPressed: dismissible
+              ? () => Navigator.of(context).pop(cancelled)
+              : null,
+          disabledReason: dismissReason,
+          focusNode: focus,
+        ),
+      for (final action in actions.reversed)
+        ShortcutReveal.shown(context) &&
+                _main != null &&
+                identical(action, actions.first)
+            ? BadgedAction(hint: '⏎', child: action)
+            : action,
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
@@ -670,7 +706,7 @@ class const ActionDialog({
     child: PopScope(
       canPop: dismissible,
       child: Focus(
-        autofocus: dismissFocus == null,
+        autofocus: !irreversible && dismissFocus == null,
         onKeyEvent: (_, event) => _enter(event),
         child: Dialog(
           backgroundColor: Colors.transparent,
@@ -685,53 +721,27 @@ class const ActionDialog({
                 crossAxisAlignment: .stretch,
                 spacing: WsMetrics.space4,
                 children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleSmall
-                        ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-                  ),
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
                         mainAxisSize: .min,
                         crossAxisAlignment: .stretch,
                         spacing: WsMetrics.space4,
-                        children: children,
+                        children: [
+                          Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+                          ),
+                          ...children,
+                        ],
                       ),
                     ),
                   ),
-                  OverflowBar(
-                    alignment: .end,
-                    spacing: WsMetrics.space3,
-                    overflowSpacing: WsMetrics.space3,
-                    overflowDirection: .up,
-                    children: [
-                      if (primaryDismiss && dismissible)
-                        PrimaryButton(
-                          label: dismiss ?? 'Cancel',
-                          focusNode: dismissFocus,
-                          focusable: true,
-                          onPressed: () => Navigator.of(context).pop(cancelled),
-                        )
-                      else
-                        SecondaryButton(
-                          label:
-                              dismiss ?? (actions.isEmpty ? 'Close' : 'Cancel'),
-                          shortcut: 'esc',
-                          onPressed: dismissible
-                              ? () => Navigator.of(context).pop(cancelled)
-                              : null,
-                          disabledReason: dismissReason,
-                          focusNode: dismissFocus,
-                        ),
-                      for (final action in actions.reversed)
-                        ShortcutReveal.shown(context) &&
-                                _main != null &&
-                                identical(action, actions.first)
-                            ? BadgedAction(hint: '⏎', child: action)
-                            : action,
-                    ],
-                  ),
+                  if (irreversible)
+                    _CancelFirst(this)
+                  else
+                    _buttons(context, dismissFocus),
                 ],
               ),
             ),
@@ -740,6 +750,20 @@ class const ActionDialog({
       ),
     ),
   );
+}
+
+class const _CancelFirst(final ActionDialog dialog) extends StatefulWidget {
+  @override
+  State<_CancelFirst> createState() => _CancelFirstState();
+}
+
+class _CancelFirstState() extends State<_CancelFirst> with FocusOnOpen {
+  @override
+  final initialFocus = FocusNode(debugLabel: 'Cancel deletion');
+
+  @override
+  Widget build(BuildContext context) =>
+      FocusableButtons(child: widget.dialog._buttons(context, initialFocus));
 }
 
 class const LargeDialog({

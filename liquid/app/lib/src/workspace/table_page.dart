@@ -154,6 +154,7 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
       context,
       title: 'Delete the earlier versions of “$name”?',
       action: 'Delete earlier versions',
+      irreversible: true,
       text:
           'The Table stays as it is now. Its earlier versions, and the '
           'rows, their Pages and the values only they still hold, leave '

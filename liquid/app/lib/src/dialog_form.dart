@@ -160,6 +160,7 @@ Future<bool> deletionConfirmed(
     builder: (context) => DangerDialog(
       title: title,
       action: 'Delete',
+      irreversible: true,
       children: [
         Column(
           crossAxisAlignment: .start,

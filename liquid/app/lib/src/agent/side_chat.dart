@@ -170,6 +170,7 @@ class _SideChatPaneState() extends State<SideChatPane> with Listening {
         builder: (context) => DangerDialog(
           title: 'Delete side chat "${sideChatTitle(listed)}"?',
           action: 'Delete',
+          irreversible: true,
           onConfirm: () =>
               unawaited(_side.main.delete(listed, worktree: false)),
           children: [

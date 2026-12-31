@@ -350,6 +350,10 @@ void main() {
       expectNone(find.text('Delete thread'));
       expect(deletes(), isEmpty);
 
+      await chat.choose('Fix login', ['Delete…']);
+      await key(tester, .enter);
+      expectNone(find.text('Delete thread'));
+      expect(deletes(), isEmpty);
       await chat.choose('Fix login', ['Delete…', 'Delete thread']);
       expect(deletes(), ['delete thread-2 worktree=false']);
       await chat.choose('Fix login', [

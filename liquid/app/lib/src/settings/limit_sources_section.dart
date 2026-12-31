@@ -59,6 +59,7 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
       builder: (context) => DangerDialog(
         title: 'Remove $name?',
         action: 'Remove',
+        irreversible: true,
         children: [
           Text(
             'The saved connection and its credentials are removed from this '

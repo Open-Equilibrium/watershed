@@ -213,6 +213,7 @@ Future<List<HostThread>?> confirmDeleteThreads(
         builder: (context) => DangerDialog(
           title: 'Delete ${plural(threads.length, 'thread')}?',
           action: 'Delete',
+          irreversible: true,
           children: [
             Text(
               'This permanently clears conversation history for these threads.',
@@ -319,6 +320,7 @@ class _DeleteThreadDialogState() extends State<_DeleteThreadDialog> {
     final only = _onlyInWorktree;
     return ActionDialog(
       title: 'Delete thread “${thread.title}”?',
+      irreversible: true,
       actions: [
         DangerButton(
           label: 'Delete thread',
