@@ -127,6 +127,7 @@ pub struct BridgePullRequestListing {
 pub struct BridgeGitStatus {
     pub repository: bool,
     pub branch: Option<String>,
+    pub head_sha: Option<String>,
     pub default_branch: bool,
     pub remote: bool,
     pub provider: Option<String>,
@@ -441,8 +442,13 @@ impl GitCheckout {
         }
     }
 
-    pub fn status(&self) -> Result<BridgeGitStatus, String> {
-        run(self.git.status()).map(convert::git_status)
+    pub fn status(&self, local_only: bool) -> Result<BridgeGitStatus, String> {
+        if local_only {
+            run(self.git.local_status())
+        } else {
+            run(self.git.status())
+        }
+        .map(convert::git_status)
     }
 
     pub fn watch(&self, sink: StreamSink<BridgeGitStatus>) -> Result<(), String> {
@@ -524,13 +530,21 @@ impl GitCheckout {
     pub fn run(
         &self,
         action: GitAction,
+        expected_branch: Option<String>,
         message: Option<String>,
         files: Option<Vec<String>>,
         feature_branch: bool,
         sink: StreamSink<BridgeGitProgress>,
     ) -> Result<(), String> {
         attach_results(sink, |deliver| {
-            self.run_with(action, message, files, feature_branch, deliver)
+            self.run_with(
+                action,
+                expected_branch,
+                message,
+                files,
+                feature_branch,
+                deliver,
+            )
         })
     }
 
@@ -538,6 +552,7 @@ impl GitCheckout {
     pub fn run_with(
         &self,
         action: GitAction,
+        expected_branch: Option<String>,
         message: Option<String>,
         files: Option<Vec<String>>,
         feature_branch: bool,
@@ -545,6 +560,7 @@ impl GitCheckout {
     ) -> Result<(), String> {
         let mut progress = run(self.git.run(GitActionRequest {
             action: action.mirror(),
+            expected_branch,
             message,
             files,
             feature_branch,

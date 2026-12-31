@@ -991,7 +991,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     );
     git.switch("main".to_owned()).expect("switched");
     assert_eq!(
-        git.status().expect("status").branch.as_deref(),
+        git.status(false).expect("status").branch.as_deref(),
         Some("main")
     );
     std::fs::write(repo.join("README.md"), "bridge\nchanged\n").expect("change");
@@ -1014,8 +1014,9 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     let (sender, receiver) = mpsc::channel();
     git.run_with(
         GitAction::CommitPush,
+        Some("main".to_owned()),
         Some("Change the readme".to_owned()),
-        None,
+        Some(vec!["README.md".to_owned()]),
         false,
         move |step| sender.send(step).is_ok(),
     )
@@ -1036,12 +1037,13 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
         Some(BridgeGitProgressKind::Finished),
         "{steps:?}"
     );
-    let pushed = git.status().expect("status");
+    let pushed = git.status(false).expect("status");
     assert!(pushed.upstream && pushed.ahead == 0 && pushed.changes.is_empty());
 
     let (sender, receiver) = mpsc::channel();
     git.run_with(
         GitAction::CreatePullRequest,
+        Some("main".to_owned()),
         None,
         None,
         false,
@@ -1075,9 +1077,9 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     std::fs::create_dir(&plain).expect("folder");
     let root = plain.to_string_lossy().into_owned();
     let plain = host.git(root.clone()).expect("the folder's Git");
-    assert!(!plain.status().expect("status").repository);
+    assert!(!plain.status(false).expect("status").repository);
     plain.init().expect("initialized");
-    assert!(plain.status().expect("status").repository);
+    assert!(plain.status(false).expect("status").repository);
     assert!(
         !host
             .host_projects()

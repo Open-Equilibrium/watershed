@@ -12,11 +12,13 @@ pub enum GitAction {
     CreatePullRequest,
     CommitPush,
     CommitPushPullRequest,
+    FinishOperation,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct GitActionRequest {
     pub action: GitAction,
+    pub expected_branch: Option<String>,
     pub message: Option<String>,
     pub files: Option<Vec<String>>,
     pub feature_branch: bool,
@@ -38,7 +40,7 @@ pub enum GitProgress {
 impl GitAction {
     fn t3(self) -> &'static str {
         match self {
-            Self::Commit => "commit",
+            Self::Commit | Self::FinishOperation => "commit",
             Self::Push => "push",
             Self::CreatePullRequest => "create_pr",
             Self::CommitPush => "commit_push",
@@ -84,7 +86,26 @@ impl Git {
         &self,
         request: GitActionRequest,
     ) -> Result<mpsc::Receiver<GitProgress>, String> {
+        if matches!(
+            request.action,
+            GitAction::Commit | GitAction::CommitPush | GitAction::CommitPushPullRequest
+        ) && request.files.as_ref().is_none_or(Vec::is_empty)
+        {
+            return Err("Choose at least one file to commit.".to_owned());
+        }
+        if request.action == GitAction::FinishOperation
+            && (request.files.is_some() || request.feature_branch)
+        {
+            return Err("Finish the operation with all changes on the current branch.".to_owned());
+        }
+        if request.expected_branch.is_none() {
+            let status = self.local_status().await?;
+            if !status.repository || status.branch.is_some() {
+                return Err("HEAD is no longer detached. Review the checkout again.".to_owned());
+            }
+        }
         let payload = self.payload(json!({
+            "expectedBranch": request.expected_branch,
             "actionId": fresh_id("action"),
             "action": request.action.t3(),
             "commitMessage": request.message.filter(|message| !message.trim().is_empty()),

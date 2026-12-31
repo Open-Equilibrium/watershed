@@ -622,6 +622,7 @@ enum GitAction {
   createPullRequest,
   commitPush,
   commitPushPullRequest,
+  finishOperation,
 }
 
 class GitHubAccountHost {

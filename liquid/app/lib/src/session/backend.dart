@@ -1094,7 +1094,8 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
 
   Future<GitCheckout> get _git => _live.use;
 
-  Future<BridgeGitStatus> status() async => (await _git).status();
+  Future<BridgeGitStatus> status({bool localOnly = false}) async =>
+      (await _git).status(localOnly: localOnly);
   Stream<BridgeGitStatus> watch() {
     final git = _git;
     return stopOnCancel(
@@ -1131,12 +1132,14 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
 
   Stream<BridgeGitProgress> run(
     GitAction action, {
+    required String? expectedBranch,
     String? message,
     List<String>? files,
     bool featureBranch = false,
   }) => Stream.fromFuture(_git).asyncExpand(
     (git) => git.run(
       action: action,
+      expectedBranch: expectedBranch,
       message: message,
       files: files,
       featureBranch: featureBranch,

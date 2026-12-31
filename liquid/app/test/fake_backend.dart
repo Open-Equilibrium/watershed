@@ -2572,6 +2572,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   List<BridgeRef> refList = [refOf('main', current: true, isDefault: true)];
   List<BridgeFileChange> changes = [];
   Map<String, String> patches = {};
+  String? expectedBranch;
   List<BridgeGitProgress> steps = [progressOf(.finished, 'Done')];
   Object? refError;
   List<BridgeFileChange> branchFiles = [];
@@ -2600,8 +2601,13 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
     statuses.add(next);
   }
 
+  bool? localRefresh;
+
   @override
-  Future<BridgeGitStatus> status() async => current;
+  Future<BridgeGitStatus> status({bool localOnly = false}) async {
+    localRefresh = localOnly;
+    return current;
+  }
 
   @override
   Stream<BridgeGitStatus> watch() =>
@@ -2703,10 +2709,12 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   @override
   Stream<BridgeGitProgress> run(
     GitAction action, {
+    required String? expectedBranch,
     String? message,
     List<String>? files,
     bool featureBranch = false,
   }) {
+    this.expectedBranch = expectedBranch;
     calls.add(
       'run ${action.name} message=$message files=${files?.join(',')} feature=$featureBranch',
     );
@@ -3664,6 +3672,7 @@ BridgeFileChange fileOf(
 );
 
 BridgeGitStatus gitStatusOf({
+  String? headSha,
   bool repository = true,
   String? branch = 'main',
   bool defaultBranch = true,
@@ -3681,6 +3690,7 @@ BridgeGitStatus gitStatusOf({
   int? aheadOfDefault,
   BranchPullRequest? pullRequest,
 }) => BridgeGitStatus(
+  headSha: headSha,
   repository: repository,
   branch: branch,
   defaultBranch: defaultBranch,

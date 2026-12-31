@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
-import '../waits.dart';
 import 'checkout_pull_request.dart';
+import 'failures.dart';
 import 'pull_request_prompts.dart';
 
 class const PullRequestCheckOut({
@@ -22,24 +23,43 @@ class const PullRequestCheckOut({
   State<PullRequestCheckOut> createState() => _PullRequestCheckOutState();
 }
 
-class _PullRequestCheckOutState()
-    extends State<PullRequestCheckOut>
-    with Waits {
+class _PullRequestCheckOutState() extends State<PullRequestCheckOut> {
+  bool _busy = false;
+  late Future<BridgeGitStatus?> _shown;
+  late PullRequestCheckOut _source;
+
+  bool get _current =>
+      mounted &&
+      widget.git == _source.git &&
+      widget.start == _source.start &&
+      widget.url == _source.url;
+
   Future<void> _checkOut({required bool worktree}) async {
-    final PullRequestCheckOut(:state, :git, :url, :start) = widget;
-    if (waiting || (!worktree && refusedLocalCheckout(state, start))) {
+    final PullRequestCheckOut(:state, :git, :url, :start) = _source;
+    if (_busy ||
+        !_current ||
+        (!worktree && refusedLocalCheckout(state, start))) {
       return;
     }
-    await waitFor(
-      () => draftFromPullRequest(
+    setState(() => _busy = true);
+    try {
+      if (!worktree) {
+        await checkCheckout(git, await _shown);
+        if (!_current || refusedLocalCheckout(state, start)) return;
+      }
+      await draftFromPullRequest(
         state,
         git,
         url,
         start: start,
         worktree: worktree,
         fill: (_) {},
-      ),
-    );
+      );
+    } on Object catch (error) {
+      state.failed('Could not check out the pull request', error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -51,8 +71,14 @@ class _PullRequestCheckOutState()
       message: 'Check out this pull request',
       child: SecondaryButton(
         icon: LucideIcons.gitBranch,
-        label: waiting ? 'Checking out...' : 'Check out',
-        onPressed: waiting ? () {} : open,
+        label: _busy ? 'Checking out...' : 'Check out',
+        onPressed: _busy || open == null
+            ? () {}
+            : () {
+                _source = widget;
+                _shown = localCheckoutStatus(widget.git);
+                open();
+              },
       ),
     ),
     entries: (choose) => [

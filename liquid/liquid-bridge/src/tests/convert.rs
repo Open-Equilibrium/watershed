@@ -337,6 +337,7 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
         BridgeGitStatus {
             repository: true,
             branch: Some("feat".to_owned()),
+            head_sha: None,
             default_branch: false,
             remote: true,
             provider: Some("GitHub".to_owned()),

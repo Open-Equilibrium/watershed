@@ -68,7 +68,7 @@ pub(super) fn extended(mut value: Value, fields: Value) -> Value {
 
 fn local(file: &str) -> Value {
     json!({
-        "isRepo": true, "hasPrimaryRemote": true, "isDefaultRef": true, "refName": "main",
+        "isRepo": true, "hasPrimaryRemote": true, "isDefaultRef": true, "refName": "main", "headSha":"abc",
         "sourceControlProvider": {"name": "GitHub"},
         "workingTree": {"files": [{"path": file, "insertions": 2, "deletions": 1}],
             "insertions": 5, "deletions": 3},
@@ -93,7 +93,7 @@ async fn status_is_read_whole_and_watched_part_by_part_until_the_watcher_leaves(
     assert_eq!(
         json!(git.status().await.unwrap()),
         json!({
-            "repository": true, "branch": "main", "default_branch": true, "remote": true,
+            "repository": true, "branch": "main", "head_sha":"abc", "default_branch": true, "remote": true,
             "provider": "GitHub",
             "changes": [{"path": "README.md", "added": 2, "removed": 1}],
             "working_tree_lines": {"added": 5, "removed": 3},
@@ -188,8 +188,12 @@ async fn acting() -> (Fake, Git) {
 fn request(action: GitAction) -> GitActionRequest {
     GitActionRequest {
         action,
+        expected_branch: Some("feature".to_owned()),
         message: None,
-        files: None,
+        files: match action {
+            GitAction::Push | GitAction::CreatePullRequest => None,
+            _ => Some(vec!["README.md".to_owned()]),
+        },
         feature_branch: false,
     }
 }
@@ -203,6 +207,20 @@ async fn progress(mut receiver: Receiver<GitProgress>) -> Vec<GitProgress> {
         all
     })
     .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn checking_detached_head_before_a_commit_needs_no_remote_refresh() {
+    let (fake, git) = checkout(vec![("vcs.refreshStatus", Reply::Value(local("a")))]).await;
+    let mut asked = request(GitAction::Commit);
+    asked.expected_branch = None;
+    assert!(
+        git.run(asked)
+            .await
+            .unwrap_err()
+            .contains("no longer detached")
+    );
+    assert_eq!(fake.payloads("vcs.refreshStatus")[0]["localOnly"], true);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -221,6 +239,7 @@ async fn each_stacked_action_is_sent_under_its_t3_name_and_stops_with_its_listen
         let receiver = git.run(request(action)).await.unwrap();
         fake.received(RUN, sent + 1).await;
         assert_eq!(fake.payloads(RUN)[sent]["action"], name);
+        assert_eq!(fake.payloads(RUN)[sent]["expectedBranch"], "feature");
         let id = fake.request_id(RUN);
         drop(receiver);
         fake.interrupted(&id).await;
@@ -243,7 +262,7 @@ async fn a_stacked_action_reports_its_phases_hooks_and_how_it_ended() {
     assert_eq!(
         sent,
         json!({"actionId": null, "cwd": "/repo", "action": "commit_push_pr",
-            "filePaths": ["README.md"], "featureBranch": true, "threadId": "thread-1"})
+            "filePaths": ["README.md"], "expectedBranch":"feature", "featureBranch": true, "threadId": "thread-1"})
     );
     let finished = json!({"toast": {"title": "Committed 3f2a91c", "description": "to feature"},
         "pr": {"url": "https://example.test/1"}});
@@ -422,4 +441,54 @@ async fn branch_links_need_no_ref_scan_or_head_repository_for_a_unique_name() {
         assert!(fake.payloads("pullRequests.detail").is_empty());
         assert!(fake.payloads("vcs.listRefs").is_empty());
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_push_is_refused_when_the_reviewed_branch_has_moved() {
+    let fake = Fake::start(|tag, sent, id| {
+        assert_eq!(tag, RUN);
+        let event = if sent["expectedBranch"] == "feature" {
+            json!({"kind":"action_failed","message":"feature is no longer checked out"})
+        } else {
+            json!({"kind":"action_finished","result":{"toast":{"title":"Pushed main"}}})
+        };
+        vec![chunk(id, vec![event])]
+    })
+    .await;
+    let git = Git::new(fake.client().await, "/repo".to_owned(), None);
+    let steps = progress(git.run(request(GitAction::Push)).await.unwrap()).await;
+    assert!(
+        matches!(steps.as_slice(), [GitProgress::Failed(why)] if why.contains("feature")),
+        "{steps:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_empty_commit_selection_never_stages_the_whole_checkout() {
+    let (fake, git) = acting().await;
+    for files in [None, Some(Vec::new())] {
+        let asked = GitActionRequest {
+            files,
+            ..request(GitAction::Commit)
+        };
+        assert!(git.run(asked).await.is_err());
+    }
+    assert!(fake.payloads(RUN).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn finishing_an_operation_commits_the_whole_index_without_a_pathspec() {
+    let (fake, git) = acting().await;
+    let asked = serde_json::from_value(json!({
+        "action": "FinishOperation", "expected_branch": "feature", "message": "Resolve",
+        "feature_branch": false
+    }))
+    .unwrap();
+    let _stream = git.run(asked).await.unwrap();
+    fake.received(RUN, 1).await;
+    let sent = &fake.payloads(RUN)[0];
+    assert_eq!(sent["action"], "commit");
+    assert_eq!(sent["expectedBranch"], "feature");
+    assert_eq!(sent["commitMessage"], "Resolve");
+    assert!(sent.get("filePaths").is_none());
 }

@@ -4,6 +4,7 @@ import '../controls.dart';
 import '../dialog_form.dart';
 import '../owned_subtree.dart';
 import '../pasted_keys/key_pastes.dart';
+import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -15,6 +16,7 @@ Future<void> showPublishDialog(
   BuildContext context,
   SessionState state,
   GitBackend git,
+  BridgeGitStatus shown,
 ) async {
   final repository = TextEditingController();
   var public = false;
@@ -30,6 +32,8 @@ Future<void> showPublishDialog(
       missing: () =>
           _named(named()) ? null : 'Name the repository as owner/repo',
       send: () async {
+        await checkCheckout(git, shown, checkFiles: false, checkRemote: true);
+        if (!context.mounted) throw StateError('The project closed.');
         await git.publish('github', named(), public: public);
         return named();
       },

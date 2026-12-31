@@ -465,6 +465,18 @@ impl Thread {
         self.state().edge.is_recalled()
     }
 
+    pub async fn turns(&self) -> Result<Vec<super::Turn>, String> {
+        loop {
+            {
+                let state = self.state();
+                if state.edge.is_recalled() {
+                    return Ok(super::record::turns(&state.projection));
+                }
+            }
+            recall(&self.client, &self.id, &self.state).await?;
+        }
+    }
+
     pub(super) async fn recollect<T>(
         &self,
         known: impl Fn(&Self) -> Option<T>,

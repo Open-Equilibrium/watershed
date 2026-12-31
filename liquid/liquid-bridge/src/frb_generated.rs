@@ -16532,6 +16532,7 @@ fn wire__crate__api__git__GitCheckout_run_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>,
             >>::sse_decode(&mut deserializer);
             let api_action = <meta_harness_core::GitAction>::sse_decode(&mut deserializer);
+            let api_expected_branch = <Option<String>>::sse_decode(&mut deserializer);
             let api_message = <Option<String>>::sse_decode(&mut deserializer);
             let api_files = <Option<Vec<String>>>::sse_decode(&mut deserializer);
             let api_feature_branch = <bool>::sse_decode(&mut deserializer);
@@ -16559,6 +16560,7 @@ fn wire__crate__api__git__GitCheckout_run_impl(
                     let output_ok = crate::api::git::GitCheckout::run(
                         &*api_that_guard,
                         api_action,
+                        api_expected_branch,
                         api_message,
                         api_files,
                         api_feature_branch,
@@ -16882,6 +16884,7 @@ fn wire__crate__api__git__GitCheckout_status_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>,
             >>::sse_decode(&mut deserializer);
+            let api_local_only = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -16899,7 +16902,8 @@ fn wire__crate__api__git__GitCheckout_status_impl(
                         }
                     }
                     let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::git::GitCheckout::status(&*api_that_guard)?;
+                    let output_ok =
+                        crate::api::git::GitCheckout::status(&*api_that_guard, api_local_only)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -34253,6 +34257,7 @@ impl SseDecode for crate::api::git::BridgeGitStatus {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_repository = <bool>::sse_decode(deserializer);
         let mut var_branch = <Option<String>>::sse_decode(deserializer);
+        let mut var_headSha = <Option<String>>::sse_decode(deserializer);
         let mut var_defaultBranch = <bool>::sse_decode(deserializer);
         let mut var_remote = <bool>::sse_decode(deserializer);
         let mut var_provider = <Option<String>>::sse_decode(deserializer);
@@ -34271,6 +34276,7 @@ impl SseDecode for crate::api::git::BridgeGitStatus {
         return crate::api::git::BridgeGitStatus {
             repository: var_repository,
             branch: var_branch,
+            head_sha: var_headSha,
             default_branch: var_defaultBranch,
             remote: var_remote,
             provider: var_provider,
@@ -41610,6 +41616,7 @@ impl SseDecode for meta_harness_core::GitAction {
             2 => meta_harness_core::GitAction::CreatePullRequest,
             3 => meta_harness_core::GitAction::CommitPush,
             4 => meta_harness_core::GitAction::CommitPushPullRequest,
+            5 => meta_harness_core::GitAction::FinishOperation,
             _ => unreachable!("Invalid variant for GitAction: {}", inner),
         };
     }
@@ -57959,6 +57966,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::git::BridgeGitStatus {
         [
             self.repository.into_into_dart().into_dart(),
             self.branch.into_into_dart().into_dart(),
+            self.head_sha.into_into_dart().into_dart(),
             self.default_branch.into_into_dart().into_dart(),
             self.remote.into_into_dart().into_dart(),
             self.provider.into_into_dart().into_dart(),
@@ -67601,6 +67609,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<meta_harness_core::GitAction> 
             meta_harness_core::GitAction::CreatePullRequest => 2.into_dart(),
             meta_harness_core::GitAction::CommitPush => 3.into_dart(),
             meta_harness_core::GitAction::CommitPushPullRequest => 4.into_dart(),
+            meta_harness_core::GitAction::FinishOperation => 5.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -73703,6 +73712,7 @@ impl SseEncode for crate::api::git::BridgeGitStatus {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.repository, serializer);
         <Option<String>>::sse_encode(self.branch, serializer);
+        <Option<String>>::sse_encode(self.head_sha, serializer);
         <bool>::sse_encode(self.default_branch, serializer);
         <bool>::sse_encode(self.remote, serializer);
         <Option<String>>::sse_encode(self.provider, serializer);
@@ -78958,6 +78968,7 @@ impl SseEncode for meta_harness_core::GitAction {
                 meta_harness_core::GitAction::CreatePullRequest => 2,
                 meta_harness_core::GitAction::CommitPush => 3,
                 meta_harness_core::GitAction::CommitPushPullRequest => 4,
+                meta_harness_core::GitAction::FinishOperation => 5,
                 _ => {
                     unimplemented!("");
                 }

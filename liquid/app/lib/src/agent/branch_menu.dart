@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../confirm.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
@@ -141,46 +140,115 @@ Future<void> showBranchMenu(BuildContext context, SessionState state) async {
   final git = thread.git.value;
   final status = git.status.value;
   if (status == null) return;
+  (String, AsyncCallback)? carry;
+  var checking = false;
+  String? failure;
   final run = await showOwnedDialog<AsyncCallback>(
     context: context,
     barrierColor: Colors.transparent,
-    builder: (dialog) => Stack(
-      children: [
-        Positioned(
-          top: 76,
-          right: WsMetrics.space7,
-          width: 360,
-          child: FloatingPanel(
-            constraints: const BoxConstraints(maxHeight: 420),
-            child: ValueListenableBuilder(
-              valueListenable: thread.status,
-              builder: (_, running, _) => _refs(
-                context,
-                state,
-                git,
-                status,
-                running: running != .idle,
-                choose: Navigator.of(dialog).pop,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, update) {
+        Future<void> choose(AsyncCallback? action, String? branch) async {
+          if (checking) return;
+          if (action == null) return Navigator.of(dialog).pop();
+          update(() => checking = true);
+          try {
+            final now = await checkCheckout(
+              git.backend,
+              status,
+              checkFiles: false,
+            );
+            if (!dialog.mounted || ModalRoute.isCurrentOf(dialog) != true) {
+              return;
+            }
+            if (branch != null && now.changes.isNotEmpty && carry == null) {
+              update(() {
+                checking = false;
+                carry = (branch, action);
+                failure = null;
+              });
+              return;
+            }
+            Navigator.of(dialog).pop(action);
+          } on Object catch (error) {
+            if (!dialog.mounted) return;
+            update(() {
+              checking = false;
+              failure = '$error';
+            });
+          }
+        }
+
+        if (carry case (final name, final action)) {
+          return ActionDialog(
+            title: 'Switch to $name?',
+            dismissible: !checking,
+            dismissReason: 'Checking the checkout…',
+            actions: [
+              PrimaryButton(
+                label: 'Switch branch',
+                onPressed: checking ? null : () => choose(action, null),
+                disabledReason: 'Checking the checkout…',
+              ),
+            ],
+            children: [
+              if (failure case final error?) WarningNotice(error, danger: true),
+              Text(
+                'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
+                style: DangerDialog.text(dialog),
+              ),
+            ],
+          );
+        }
+        return Stack(
+          children: [
+            Positioned(
+              top: 76,
+              right: WsMetrics.space7,
+              width: 360,
+              child: FloatingPanel(
+                constraints: const BoxConstraints(maxHeight: 420),
+                child: ValueListenableBuilder(
+                  valueListenable: thread.status,
+                  builder: (menu, running, _) => _refs(
+                    menu,
+                    state,
+                    thread,
+                    git,
+                    status,
+                    running: running != .idle,
+                    choose: choose,
+                    owner: context,
+                    failure: failure,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     ),
   );
-  if (!context.mounted || run == null) return;
+  if (!context.mounted ||
+      run == null ||
+      state.thread != thread ||
+      thread.git.value != git) {
+    return;
+  }
   if (!refusedWhileRunning(state, thread)) await run();
 }
 
 SearchMenu _refs(
   BuildContext context,
   SessionState state,
+  ThreadSession thread,
   GitState git,
   BridgeGitStatus status, {
+  required BuildContext owner,
   required bool running,
-  required ValueChanged<AsyncCallback?> choose,
+  required void Function(AsyncCallback?, String?) choose,
+  String? failure,
 }) {
-  final thread = state.thread;
   final ws = context.ws;
   MenuRow row(
     String name,
@@ -188,6 +256,7 @@ SearchMenu _refs(
     IconData? icon,
     String? detail,
     BridgeRef? ref,
+    String? branch,
   }) => .custom(
     label: name,
     leading: icon == null ? null : SmallIcon(icon, ws.textMuted),
@@ -195,7 +264,7 @@ SearchMenu _refs(
         ? null
         : Flexible(child: OneLine(detail, smallStyle(ws.textFaint))),
     checked: ref?.current ?? false,
-    onTap: running ? null : () => choose(run),
+    onTap: running ? null : () => choose(run, branch),
     onMenu: ref == null
         ? null
         : (at) => unawaited(_copyName(context, state, ref.name, at)),
@@ -203,7 +272,8 @@ SearchMenu _refs(
   );
   MenuRow known(BridgeRef ref) => row(
     ref.shown,
-    ref.current ? null : () => _switchTo(context, state, thread, git, ref),
+    ref.current ? null : () => _switchTo(state, thread, git, ref),
+    branch: ref.worktree == null ? _branch(ref) : null,
     detail: switch ((ref.current, ref.worktree, ref.remote, ref.default_)) {
       (true, _, _, _) => 'current',
       (_, _?, _, _) => 'worktree',
@@ -215,6 +285,7 @@ SearchMenu _refs(
   );
   Found found(String typed) {
     final warning = [
+      if (failure != null) MenuWidget(WarningNotice(failure, danger: true)),
       if (running) const MenuWidget(WarningNotice(stopFirstNotice)),
     ];
     final checkout = [
@@ -222,7 +293,7 @@ SearchMenu _refs(
         row(
           'Checkout ${terminologyFor(status).singular}',
           () => showCheckoutPullRequestDialog(
-            context,
+            owner,
             state,
             status,
             thread: thread,
@@ -246,7 +317,11 @@ SearchMenu _refs(
             if (name.isNotEmpty && all.refs.every((ref) => ref.name != name))
               row(
                 'Create new ref “$name”',
-                () => _create(context, state, thread, git, name),
+                () => state.reported(
+                  'Failed to create and switch ref',
+                  () => git.backend.createBranch(name),
+                ),
+                branch: name,
                 icon: LucideIcons.gitBranch,
               ),
           ],
@@ -263,13 +338,16 @@ SearchMenu _refs(
     searchKey: const Key('branch-search'),
     hint: 'Search refs…',
     failed: (error) => 'Could not list the refs: $error',
-    again: running,
+    again: (running, failure),
     find: found,
   );
 }
 
+String _branch(BridgeRef ref) => ref.remote == null
+    ? ref.name
+    : ref.name.substring(ref.name.indexOf('/') + 1);
+
 Future<void> _switchTo(
-  BuildContext context,
   SessionState state,
   ThreadSession thread,
   GitState git,
@@ -280,39 +358,6 @@ Future<void> _switchTo(
       await thread.setBranch(ref.name, worktree: worktree);
       return;
     }
-    final branch = ref.remote == null
-        ? ref.name
-        : ref.name.substring(ref.name.indexOf('/') + 1);
-    if (!await _carryChanges(context, git, branch)) return;
-    if (refusedWhileRunning(state, thread)) return;
-    await git.backend.switchTo(branch);
+    await git.backend.switchTo(_branch(ref));
   });
-}
-
-Future<void> _create(
-  BuildContext context,
-  SessionState state,
-  ThreadSession thread,
-  GitState git,
-  String name,
-) async {
-  await state.reported('Failed to create and switch ref', () async {
-    if (!await _carryChanges(context, git, name)) return;
-    if (refusedWhileRunning(state, thread)) return;
-    await git.backend.createBranch(name);
-  });
-}
-
-Future<bool> _carryChanges(
-  BuildContext context,
-  GitState git,
-  String branch,
-) async {
-  if (git.status.value?.changes.isEmpty ?? true) return true;
-  return confirmAction(
-    context,
-    title: 'Switch to $branch?',
-    action: 'Switch branch',
-    text: 'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
-  );
 }

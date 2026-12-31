@@ -10,8 +10,9 @@ async fn commit_and_push(git: &remote::Git, message: &str) -> GitProgress {
     let mut progress = git
         .run(GitActionRequest {
             action: GitAction::CommitPush,
+            expected_branch: Some("feature".to_owned()),
             message: Some(message.to_owned()),
-            files: None,
+            files: Some(vec!["README.md".to_owned()]),
             feature_branch: false,
         })
         .await

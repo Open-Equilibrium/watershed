@@ -525,7 +525,7 @@ async fn snapshot(agent: &Agent, thread: &Thread) -> Result<Snapshot, String> {
 
 pub(super) fn last_turn(thread: &Thread) -> Option<u64> {
     thread
-        .turns()
+        .known_turns()
         .iter()
         .filter(|turn| !matches!(turn.status, TurnStatus::Queued | TurnStatus::Running))
         .map(|turn| turn.number)

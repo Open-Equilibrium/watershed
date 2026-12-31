@@ -1768,6 +1768,7 @@ abstract class RustLibApi extends BaseApi {
   Stream<BridgeGitProgress> crateApiGitGitCheckoutRun({
     required GitCheckout that,
     required GitAction action,
+    String? expectedBranch,
     String? message,
     List<String>? files,
     required bool featureBranch,
@@ -1810,6 +1811,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<BridgeGitStatus> crateApiGitGitCheckoutStatus({
     required GitCheckout that,
+    required bool localOnly,
   });
 
   Future<void> crateApiGitGitCheckoutSubmitPullRequestReview({
@@ -15223,6 +15225,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Stream<BridgeGitProgress> crateApiGitGitCheckoutRun({
     required GitCheckout that,
     required GitAction action,
+    String? expectedBranch,
     String? message,
     List<String>? files,
     required bool featureBranch,
@@ -15238,6 +15241,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               serializer,
             );
             sse_encode_git_action(action, serializer);
+            sse_encode_opt_String(expectedBranch, serializer);
             sse_encode_opt_String(message, serializer);
             sse_encode_opt_list_String(files, serializer);
             sse_encode_bool(featureBranch, serializer);
@@ -15254,7 +15258,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeErrorData: sse_decode_String,
           ),
           constMeta: kCrateApiGitGitCheckoutRunConstMeta,
-          argValues: [that, action, message, files, featureBranch, sink],
+          argValues: [
+            that,
+            action,
+            expectedBranch,
+            message,
+            files,
+            featureBranch,
+            sink,
+          ],
           apiImpl: this,
         ),
       ),
@@ -15264,7 +15276,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiGitGitCheckoutRunConstMeta => const TaskConstMeta(
     debugName: "GitCheckout_run",
-    argNames: ["that", "action", "message", "files", "featureBranch", "sink"],
+    argNames: [
+      "that",
+      "action",
+      "expectedBranch",
+      "message",
+      "files",
+      "featureBranch",
+      "sink",
+    ],
   );
 
   @override
@@ -15496,6 +15516,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<BridgeGitStatus> crateApiGitGitCheckoutStatus({
     required GitCheckout that,
+    required bool localOnly,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -15505,6 +15526,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_bool(localOnly, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -15517,14 +15539,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiGitGitCheckoutStatusConstMeta,
-        argValues: [that],
+        argValues: [that, localOnly],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiGitGitCheckoutStatusConstMeta =>
-      const TaskConstMeta(debugName: "GitCheckout_status", argNames: ["that"]);
+      const TaskConstMeta(
+        debugName: "GitCheckout_status",
+        argNames: ["that", "localOnly"],
+      );
 
   @override
   Future<void> crateApiGitGitCheckoutSubmitPullRequestReview({
@@ -29443,25 +29468,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeGitStatus dco_decode_bridge_git_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 16)
-      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return BridgeGitStatus(
       repository: dco_decode_bool(arr[0]),
       branch: dco_decode_opt_String(arr[1]),
-      defaultBranch: dco_decode_bool(arr[2]),
-      remote: dco_decode_bool(arr[3]),
-      provider: dco_decode_opt_String(arr[4]),
-      changes: dco_decode_list_bridge_file_change(arr[5]),
-      workingAdded: dco_decode_CastedPrimitive_i_64(arr[6]),
-      workingRemoved: dco_decode_CastedPrimitive_i_64(arr[7]),
-      branchBase: dco_decode_opt_String(arr[8]),
-      branchAdded: dco_decode_CastedPrimitive_i_64(arr[9]),
-      branchRemoved: dco_decode_CastedPrimitive_i_64(arr[10]),
-      upstream: dco_decode_bool(arr[11]),
-      ahead: dco_decode_CastedPrimitive_i_64(arr[12]),
-      behind: dco_decode_CastedPrimitive_i_64(arr[13]),
-      aheadOfDefault: dco_decode_opt_CastedPrimitive_i_64(arr[14]),
-      pullRequest: dco_decode_opt_box_autoadd_branch_pull_request(arr[15]),
+      headSha: dco_decode_opt_String(arr[2]),
+      defaultBranch: dco_decode_bool(arr[3]),
+      remote: dco_decode_bool(arr[4]),
+      provider: dco_decode_opt_String(arr[5]),
+      changes: dco_decode_list_bridge_file_change(arr[6]),
+      workingAdded: dco_decode_CastedPrimitive_i_64(arr[7]),
+      workingRemoved: dco_decode_CastedPrimitive_i_64(arr[8]),
+      branchBase: dco_decode_opt_String(arr[9]),
+      branchAdded: dco_decode_CastedPrimitive_i_64(arr[10]),
+      branchRemoved: dco_decode_CastedPrimitive_i_64(arr[11]),
+      upstream: dco_decode_bool(arr[12]),
+      ahead: dco_decode_CastedPrimitive_i_64(arr[13]),
+      behind: dco_decode_CastedPrimitive_i_64(arr[14]),
+      aheadOfDefault: dco_decode_opt_CastedPrimitive_i_64(arr[15]),
+      pullRequest: dco_decode_opt_box_autoadd_branch_pull_request(arr[16]),
     );
   }
 
@@ -45484,6 +45510,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_repository = sse_decode_bool(deserializer);
     var var_branch = sse_decode_opt_String(deserializer);
+    var var_headSha = sse_decode_opt_String(deserializer);
     var var_defaultBranch = sse_decode_bool(deserializer);
     var var_remote = sse_decode_bool(deserializer);
     var var_provider = sse_decode_opt_String(deserializer);
@@ -45503,6 +45530,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeGitStatus(
       repository: var_repository,
       branch: var_branch,
+      headSha: var_headSha,
       defaultBranch: var_defaultBranch,
       remote: var_remote,
       provider: var_provider,
@@ -65841,6 +65869,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.repository, serializer);
     sse_encode_opt_String(self.branch, serializer);
+    sse_encode_opt_String(self.headSha, serializer);
     sse_encode_bool(self.defaultBranch, serializer);
     sse_encode_bool(self.remote, serializer);
     sse_encode_opt_String(self.provider, serializer);
@@ -80922,12 +80951,14 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
 
   Stream<BridgeGitProgress> run({
     required GitAction action,
+    String? expectedBranch,
     String? message,
     List<String>? files,
     required bool featureBranch,
   }) => RustLib.instance.api.crateApiGitGitCheckoutRun(
     that: this,
     action: action,
+    expectedBranch: expectedBranch,
     message: message,
     files: files,
     featureBranch: featureBranch,
@@ -80988,8 +81019,10 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
     changes: changes,
   );
 
-  Future<BridgeGitStatus> status() =>
-      RustLib.instance.api.crateApiGitGitCheckoutStatus(that: this);
+  Future<BridgeGitStatus> status({required bool localOnly}) => RustLib
+      .instance
+      .api
+      .crateApiGitGitCheckoutStatus(that: this, localOnly: localOnly);
 
   Future<void> submitPullRequestReview({
     required int number,

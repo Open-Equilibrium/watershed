@@ -885,7 +885,7 @@ pub(super) async fn arrive(
     carried: CarriedTools,
     adopting: bool,
 ) -> Result<Option<String>, String> {
-    let (id, turn) = (thread.id(), thread.turns().len() as u64);
+    let (id, turn) = (thread.id(), thread.known_turns().len() as u64);
     begun(shared, thread, id).await?;
     let bound = shared.store.arrive(id, turn, carried, adopting)?;
     shared.thread_sets.wake();

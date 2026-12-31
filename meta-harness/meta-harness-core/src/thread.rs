@@ -464,7 +464,7 @@ impl Thread {
         requests(&self.state().projection)
     }
 
-    pub fn turns(&self) -> Vec<Turn> {
+    pub(crate) fn known_turns(&self) -> Vec<Turn> {
         turns(&self.state().projection)
     }
 

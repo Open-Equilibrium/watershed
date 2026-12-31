@@ -438,14 +438,14 @@ void main() {
     _Action(
       'Push to main',
       checkout(gitStatusOf(ahead: 1)),
-      'run commitPush message=null files=null feature=false',
+      'run push message=null files=null feature=false',
       find.text('Push to main'),
       open: (chat) => tap(chat.tester, find.text('Push')),
     ),
     _Action(
       'Commit',
       checkout(onFeature(changes: [fileOf('a.dart')])),
-      'run commit message=null files=null feature=false',
+      'run commit message=null files=a.dart feature=false',
       find.widgetWithText(PrimaryButton, 'Commit'),
       open: (chat) async {
         await tap(chat.tester, find.byTooltip('Git action options'));
