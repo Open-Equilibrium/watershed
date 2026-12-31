@@ -16,7 +16,7 @@ i{display:block;width:12px;height:12px;background:#d33}
     if scene.startswith('t'):
         fields='<div style={{height:'+str(int(scene[1:])-140)+'}} /><strong>LAST '+scene[1:]+'</strong>'
     if scene=='controls':
-        fields='<label>Week<input type="week" /></label><input type="range" min="0" max="100" defaultValue="20" style={{writingMode:"vertical-lr"}} />'
+        fields='<label>Week<input type="week" defaultValue="2026-W15" /></label><input type="range" min="0" max="100" defaultValue="20" style={{writingMode:"vertical-lr",direction:"rtl",width:28,height:130}} />'
     (d/'app.ts').write_text('import { app } from "liquid:app";\nexport default app({ tables: {}, queries: {}, actions: {} });\n')
     (d/'scene.css').write_text(css+'\n')
     (d/'ui.tsx').write_text('''import { useState } from "liquid:app";

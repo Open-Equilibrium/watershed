@@ -40,18 +40,32 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
       ..addListener(_changed);
   }
 
+  AppSurface? _placed;
+  bool _queued = false;
+
   void _moved() {
+    if (Platform.isMacOS || _queued) return;
+    _queued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _queued = false;
+      if (mounted) _move();
+    });
+  }
+
+  void _move() {
     final h = _app.height ?? 0;
-    if (h <= 2048 || !(Platform.isWindows || Platform.isAndroid)) return;
+    if (!_app.drawn || !_app.live) return;
     final sight = _sight();
     if (sight == null) return;
-    final next = (sight.$1 - 512).clamp(0.0, h - 2048).roundToDouble();
-    if (next == _slice) return;
+    final next = (sight.$1 - 512).clamp(0.0, (h - 2048).clamp(0.0, double.infinity)).roundToDouble();
+    if (next == _slice && _placed == _app.surface) return;
+    _placed = _app.surface;
     _app.tell('slice', {'top': next});
     setState(() => _slice = next);
   }
 
   void _changed() {
+    _moved();
     if (mounted) setState(() {});
   }
 
@@ -174,7 +188,7 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
             fit: .expand,
             children: [
               if (_app.showsLive)
-                if ((Platform.isWindows || Platform.isAndroid) && size.maxHeight > 2048)
+                if (!Platform.isMacOS && size.maxHeight > 2048)
                   Positioned(top: _slice, left: 0, right: 0, height: 2048, child: ExcludeFocus(child: _app.surface!.view()))
                 else ExcludeFocus(child: _app.surface!.view()),
               if (_app.picture case final still? when _app.showsPicture)

@@ -71,14 +71,6 @@ struct Areas {
     for (auto& [id, area] : areas) {
       auto view = GTK_WIDGET(web->pages.at(id));
       auto box = area.page;
-      if (id < 0 && box.height > 4096 && area.hole.height > 0) {
-        int top = std::clamp(area.hole.y - box.y - 1024, 0, box.height - 4096);
-        box.y += top;
-        box.height = 4096;
-        auto move = "window.scrollTo(0," + std::to_string(top) + ")";
-        webkit_web_view_evaluate_javascript(WEBKIT_WEB_VIEW(view), move.c_str(), -1, nullptr, nullptr,
-                                            nullptr, nullptr, nullptr);
-      }
       gtk_widget_set_size_request(view, box.width, box.height);
       gtk_layout_move(layout, view, box.x, box.y);
       gtk_widget_set_visible(view, area.hole.width > 0 && area.hole.height > 0);
@@ -166,7 +158,9 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     } else if (id < 0 && method == "appSize") {
       int width = fl_value_get_int(fl_value_lookup_string(args, "width"));
       int height = fl_value_get_int(fl_value_lookup_string(args, "height"));
-      gtk_widget_set_size_request(GTK_WIDGET(view), width, std::min(height, 4096));
+      gtk_widget_set_size_request(GTK_WIDGET(view), width, std::min(height, 2048));
+    } else if (id < 0 && method == "endRenderer") {
+      webkit_web_view_terminate_web_process(view);
     } else if (id < 0 && method == "appBlur") {
       gtk_widget_grab_focus(self->flutter);
     } else if (id < 0 && method != "focus") {

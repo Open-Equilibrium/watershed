@@ -35,7 +35,7 @@ final class LinuxEngine() implements AppEngine {
   Future<AppSurface> open(String script, void Function(Json) said) async {
     final id = _next--;
     final ready = Completer<void>();
-    final surface = _LinuxSurface(id, () => _pages.remove(id));
+    final surface = LinuxSurface(id, () => _pages.remove(id));
     _pages[id] = (message) {
       if (message['type'] == 'loaded') {
         if (!ready.isCompleted) ready.complete();
@@ -61,7 +61,7 @@ final class LinuxEngine() implements AppEngine {
   }
 }
 
-final class _LinuxSurface(final int id, final VoidCallback forget)
+final class LinuxSurface(final int id, final VoidCallback forget)
     implements AppSurface {
   Future<void> call(String method, [Json args = const {}]) =>
       _channel.invokeMethod<void>(method, {'id': id, ...args});

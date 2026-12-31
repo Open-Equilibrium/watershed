@@ -1,6 +1,22 @@
 const filled = (style, one, two, ...margins) => CSS.supports("width", "stretch") ? "stretch" : `calc(100% - ${[style[one], style[two], ...margins].join(" - ")})`;
 function dressControls(root) {
   mendSheets();
+  for (const field of root.querySelectorAll('input[type="week"]')) {
+    if (field.offsetWidth < 90) field.style.minWidth = "12ch";
+  }
+  for (const field of root.querySelectorAll('input[type="range"]')) {
+    const style = getComputedStyle(field);
+    if (!style.writingMode.startsWith("vertical") || style.appearance === "none" && field.dataset.vertical === undefined) continue;
+    if (field.dataset.vertical === undefined) {
+      field.dataset.vertical = "";
+      field.style.appearance = "none";
+      field.style.backgroundSize = "5px 100%";
+      field.style.backgroundRepeat = "no-repeat";
+      field.style.backgroundPosition = "center";
+      field.addEventListener("input", paintRail);
+    }
+    paintRail.call(field);
+  }
   for (const control of root.querySelectorAll('select:not([multiple]):not([data-own]), input:is([type="checkbox"], [type="radio"]):not([data-seen])')) {
     const style = getComputedStyle(control);
     if (control.localName === "input") {
@@ -22,4 +38,11 @@ function dressControls(root) {
       control.style.paddingBlock = `${top + 1}px ${bottom + 1}px`;
     }
   }
+}
+
+function paintRail() {
+  const low = Number(this.min || 0);
+  const fraction = (this.valueAsNumber - low) / (Number(this.max || 100) - low);
+  const side = getComputedStyle(this).direction === "rtl" ? "top" : "bottom";
+  this.style.backgroundImage = `linear-gradient(to ${side}, #146ad4 ${fraction*100}%, #acb6c1 0%)`;
 }

@@ -243,6 +243,13 @@ class _StageState() extends State<_Stage> {
       case 'state':
         return {
           'runtime': HostedEngine.runtime,
+          'ids': [
+            for (final app in _apps)
+              switch (app.held?.surface) {
+                LinuxSurface(:final id) || AndroidSurface(:final id) || HostedSurface(:final id) => id,
+                _ => null,
+              },
+          ],
           'tall': {for (final app in _apps) app.folder: app.held?.height},
           'scroll': _scroll.hasClients ? _scroll.offset : 0,
           'most': _scroll.hasClients ? _scroll.position.maxScrollExtent : 0,
@@ -270,6 +277,17 @@ class _StageState() extends State<_Stage> {
           'times': TrialApp.surfaces?.times,
           'wakes': TrialApp.surfaces?.wakes,
         };
+      case 'endRenderer':
+        final surface = _apps.first.held?.surface;
+        if (surface is LinuxSurface) {
+          await surface.call('endRenderer');
+        } else if (surface is AndroidSurface) {
+          surface.input({'op':'kill'});
+        } else if (surface is HostedSurface) {
+          surface.input({'op':'kill'});
+        } else {
+          throw StateError('No live renderer');
+        }
       case 'focus':
         (asked['at'] == 'after' ? _after : _before).requestFocus();
       case 'dialog':
