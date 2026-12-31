@@ -54,14 +54,12 @@ class AppView(
   required final void Function(String message) refused,
   final Set<VoidCallback>? recent,
 }) extends ChangeNotifier {
-  this : view = _opened++;
-
   static int _opened = 0;
 
-  final int view;
+  int view = _opened++;
 
   Map<String, Object?>? tree;
-  final _sent = AppTree();
+  var _sent = AppTree();
   String? error;
   StreamSubscription<BridgeAppView>? _stream;
   int _received = 0;
@@ -81,6 +79,19 @@ class AppView(
     _stream ??= _workspace
         .openAppView(view: view, page: page, block: block)
         .listen(_arrived, onError: _failed);
+  }
+
+  void startAgain() {
+    unawaited(_stream?.cancel());
+    unawaited(_workspace.closeAppView(view: view));
+    view = _opened++;
+    _stream = null;
+    _received = 0;
+    _sent = AppTree();
+    opening = AppOpening(this);
+    tree = pictured = error = null;
+    notifyListeners();
+    open();
   }
 
   void _arrived(BridgeAppView event) {

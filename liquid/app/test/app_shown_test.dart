@@ -118,6 +118,19 @@ void main() {
     );
   });
 
+  testWidgets('an App that could not run starts again in place', (
+    tester,
+  ) async {
+    final kit = await _shown(tester);
+    await tap(tester, find.bySemanticsLabel('Break'));
+    await kit.appShows(tester, find.text('Start again'));
+
+    await tap(tester, find.text('Start again'));
+    await kit.appShows(tester, _total);
+
+    expect(find.text('This App could not run.'), findsNothing);
+  });
+
   testWidgets('a crash after a tree replaces the App in place', (tester) async {
     final kit = await _shown(tester);
 

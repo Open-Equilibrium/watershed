@@ -239,7 +239,9 @@ class _AppPageState() extends State<AppPage> {
 
   Widget _tree(double height) {
     if (_app.tree != null) return CssView(app: _app, height: height);
-    if (_app.error case final error?) return AppErrorView(message: error);
+    if (_app.error case final error?) {
+      return AppErrorView(message: error, onAgain: _app.startAgain);
+    }
     return const LoadingRow();
   }
 }

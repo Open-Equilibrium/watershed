@@ -180,7 +180,9 @@ class _AppBlockState() extends State<AppBlock> with Owns {
   }
 
   Widget _body() {
-    if (_app.error case final error?) return AppErrorView(message: error);
+    if (_app.error case final error?) {
+      return AppErrorView(message: error, onAgain: _app.startAgain);
+    }
     return CssView(app: _app, loading: const LoadingRow());
   }
 }
