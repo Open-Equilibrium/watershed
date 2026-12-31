@@ -642,3 +642,48 @@ fn no_more_than_1000_rows_at_once() {
     assert_eq!(b.edit(&edit).unwrap_err(), Error::TooMany);
     assert_eq!(b.w.held_in_rows(&b.table, &many), Err(Error::TooMany));
 }
+
+#[test]
+fn carrying_picked_cards_preserves_each_time() {
+    let mut b = Board::new(2);
+    let date = field(&mut b.w, &b.table, "Due", Kind::Date);
+    let times = ["T14:30[Europe/Vienna]", "T09:00[Europe/London]"];
+    for (row, time) in times.iter().enumerate() {
+        b.set(row, &date, Date(format!("2026-07-14{time}")));
+    }
+    let mut edit = b.change(
+        &[0, 1],
+        Regroup {
+            field: date.clone(),
+            value: Date("2026-07-15".into()),
+            from: None,
+        },
+    );
+    edit.carried = true;
+    b.edit(&edit).unwrap();
+    assert_eq!(b.held(&date), times.map(|t| Date(format!("2026-07-15{t}"))));
+}
+
+#[test]
+fn carrying_into_a_week_leaves_its_own_days_alone() {
+    let mut b = Board::new(2);
+    b.w.begin_weeks(6);
+    let date = field(&mut b.w, &b.table, "Due", Kind::Date);
+    let held = Date("2026-08-22T09:00[Europe/London]".into());
+    let sunday = Date("2026-08-16".into());
+    b.set(0, &date, Date("2026-08-15".into()));
+    b.set(1, &date, held.clone());
+    let mut edit = b.change(
+        &[0, 1],
+        Regroup {
+            field: date.clone(),
+            value: sunday.clone(),
+            from: None,
+        },
+    );
+    edit.carried = true;
+    let mut shown = everything();
+    shown.query.unit = liquid_core::GroupUnit::Week;
+    b.act_on(RowsDeed::Edit(edit), &shown, None).unwrap();
+    assert_eq!(b.held(&date), [sunday, held]);
+}

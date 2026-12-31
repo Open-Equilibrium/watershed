@@ -248,6 +248,7 @@ extension _BoardPicks on _BoardLayoutState {
         block: data.block,
         page: data.onPage,
         view: data.view,
+        groupUnit: groupUnitOf(tab),
         sorts: tab.sorts,
         filters: tab.filters,
         search: widget.search,

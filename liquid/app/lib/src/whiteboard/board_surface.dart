@@ -113,9 +113,16 @@ class BoardSurfaceState() extends State<BoardSurface> {
     _watchPlace();
   });
 
+  late final VoidCallback _finished;
+
   @override
   void initState() {
     super.initState();
+    _finished = board.views.state.finishing.add(() {
+      if (_pointer != null) _endDrag();
+      _settleLoop();
+      _endText();
+    });
     tools.addListener(_toolsChanged);
     _typing.addListener(() {
       if (_typing.hasFocus) return;
@@ -140,6 +147,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
 
   @override
   void dispose() {
+    _finished();
     tools.removeListener(_toolsChanged);
     _hold?.cancel();
     _loopTimer?.cancel();
@@ -274,11 +282,15 @@ class BoardSurfaceState() extends State<BoardSurface> {
 
   void _up(PointerEvent event) {
     if (event.pointer != _pointer) return;
+    if (event.buttons & kSecondaryMouseButton == 0) _rightDown = false;
+    _endDrag();
+  }
+
+  void _endDrag() {
     _pointer = null;
     _hold?.cancel();
     final drag = _drag;
     _drag = _Drag.none;
-    if (event.buttons & kSecondaryMouseButton == 0) _rightDown = false;
     switch (drag) {
       case _Drag.ink:
         _endInk();

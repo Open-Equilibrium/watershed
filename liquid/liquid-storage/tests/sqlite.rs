@@ -727,6 +727,7 @@ fn found_beside(hidden: &str) -> String {
             panic!("an Area")
         };
         let import = Mutation::ImportMarkdown {
+            roots: Vec::new(),
             area: area.clone(),
             parent: None,
             files,

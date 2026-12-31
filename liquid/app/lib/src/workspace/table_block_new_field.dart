@@ -152,14 +152,19 @@ extension _TableBlockNewField on _TableBlockState {
     );
   }
 
-  Future<int> _filledIn(String block, String field) async => (await _state.read(
+  Future<BridgeAnswer> _fieldValues(
+    String field, {
+    bool filled = true,
+    String? block,
+  }) => _state.read(
     query(
       .rows,
-      block: block,
+      block: block ?? _block,
       limit: 0,
-      filters: [BridgeFilter(field: field, matches: .notEmpty)],
+      field: field,
+      filters: [if (filled) BridgeFilter(field: field, matches: .notEmpty)],
     ),
-  )).count;
+  );
 
   Future<void> _chooseKind(String id, ShownKind shown) async {
     final field = _database?.fields.byId(id);
@@ -172,40 +177,47 @@ extension _TableBlockNewField on _TableBlockState {
         if (mounted) unawaited(_read());
         return;
       }
-      final empties =
-          shown != field.shown && (field.kind == .file || !shown.converts);
-      for (var agreed = 0; ;) {
-        final filled = await _state.inTurn('Changing…', (write) async {
-          final filled = empties ? await _filledIn(block, id) : 0;
-          if (filled > agreed) return filled;
-          await write(
-            (workspace) => workspace.chooseFoundKind(
-              table: block,
-              field: id,
-              kind: shown.kind,
-              address: shown.address,
-              region: region,
-            ),
-            (applied) => applied,
-          );
-          return 0;
-        });
-        if (filled == 0) break;
-        if (!mounted) return;
-        _fieldMenus.close();
-        final confirmed = await confirmDanger(
-          context,
-          title: 'Make “${titled(field.name)}” a ${shown.label}?',
-          action: 'Empty and change',
-          text: filled == 1
-              ? 'It cannot hold the value of 1 row, which goes away.'
-              : 'It cannot hold the values of ${grouped(filled)} rows, '
-                    'which go away.',
+      final empties = field.kind == .file || !shown.converts;
+      BridgeAnswer? preview;
+      if (shown != field.shown && empties) {
+        preview = await _state.turn<BridgeAnswer>(
+          () => _fieldValues(id, block: block),
         );
-        if (!confirmed) return;
-        agreed = filled;
+        final filled = preview.count;
+        if (!mounted || block != _block) return;
+        if (filled > 0) {
+          _fieldMenus.close();
+          final confirmed = await confirmDanger(
+            context,
+            title: 'Make “${titled(field.name)}” a ${shown.label}?',
+            action: 'Empty and change',
+            text: filled == 1
+                ? 'It cannot hold the value of 1 row, which goes away.'
+                : 'It cannot hold the values of ${grouped(filled)} rows, '
+                      'which go away.',
+          );
+          if (!confirmed || !mounted || block != _block) return;
+        }
       }
-      if (mounted) unawaited(_read());
+      final applied = await _state.direct(
+        (workspace) => workspace.chooseFoundKind(
+          preview: preview?.text,
+          table: block,
+          field: id,
+          kind: shown.kind,
+          address: shown.address,
+          region: region,
+        ),
+        (applied) => applied,
+      );
+      if (mounted) await _readToEnd();
+      if (mounted &&
+          _block == block &&
+          preview != null &&
+          applied.action.isEmpty &&
+          _database?.fields.byId(id)?.found == true) {
+        await _chooseKind(id, shown);
+      }
     } on Object catch (error) {
       _state.report('Liquid did not change the kind: $error');
     }
@@ -234,9 +246,15 @@ extension _TableBlockNewField on _TableBlockState {
               field: numbers,
             ),
           );
-          if (await _filledIn(table.block, field.id) == 0) {
-            await ask(table.change(.removeField, field: field.id))
-                .then((_) {}, onError: (Object error) => _state.refused(error));
+          final preview = await _fieldValues(field.id, block: table.block);
+          if (preview.count == 0) {
+            await ask(
+              table.change(
+                .removeField,
+                field: field.id,
+                named: [preview.text!],
+              ),
+            ).then((_) {}, onError: (Object error) => _state.refused(error));
           }
         });
         if (mounted) unawaited(_read());

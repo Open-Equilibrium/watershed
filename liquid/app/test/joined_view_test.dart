@@ -217,6 +217,31 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a joined View rereads its native NOW formula', (tester) async {
+    await showBoth(
+      tester,
+      secondFields: [
+        ...requestFields,
+        const BridgeField(
+          id: 'clock',
+          name: 'Clock',
+          kind: .formula,
+          options: [],
+          formula: 'NOW()',
+        ),
+      ],
+    );
+    kit.core.asked.clear();
+    kit.core.pass(const Duration(minutes: 1));
+    final left = 60000 - DateTime.now().millisecondsSinceEpoch % 60000;
+    await tester.pump(Duration(milliseconds: left + 100));
+    await tester.pumpAndSettle();
+    expect(
+      kit.core.asked.where((q) => q.kind == .rows && q.view == view().id),
+      hasLength(1),
+    );
+  });
+
   Finder column(String name) => find.ancestor(
     of: inside(find.byKey(const Key('column header')), find.text(name)),
     matching: find.byKey(const Key('board column')),

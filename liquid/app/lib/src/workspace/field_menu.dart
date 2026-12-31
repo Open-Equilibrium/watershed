@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../finishing.dart';
 import '../confirm.dart';
 import '../controls.dart';
 import '../menu.dart';
@@ -333,6 +334,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
           Padding(
             padding: const .all(WsMetrics.space1),
             child: FormulaField(
+              finishing: formula.finishing,
               key: ValueKey(widget.field.formula),
               formula: widget.field.formula,
               names: formula.names,
@@ -427,13 +429,15 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
 
 Future<bool> confirmRemoveOption(
   BuildContext context,
-  BridgeOption option,
-) => confirmDanger(
+  BridgeOption option, {
+  required bool changed,
+}) => confirmDanger(
   context,
   title: 'Remove the option “${option.name}”?',
-  action: 'Remove option',
-  text:
-      'Its values go empty in all rows, and Automations that use it turn off.',
+  action: changed ? 'Remove anyway' : 'Remove option',
+  text: changed
+      ? 'Values or settings in this field changed since you confirmed. Removing the option also clears new uses of it and turns off Automations that use it.'
+      : 'Its values go empty in all rows, and Automations that use it turn off.',
 );
 
 Future<bool> confirmDeleteField(
@@ -443,11 +447,12 @@ Future<bool> confirmDeleteField(
 ) => confirmDanger(
   context,
   title: 'Delete the field “${field.name}”?',
-  action: 'Delete field',
+  action: rows == null ? 'Delete anyway' : 'Delete field',
   text: switch (rows) {
+    null when field.kind == .id => 'Values or settings in this field changed since you confirmed. Every row keeps its number.',
+    null => 'Values or settings in this field changed since you confirmed. Deleting it removes all values, including new ones.',
     _ when field.kind == .id =>
       'Every row keeps its number. Add an ID field again to show them.',
-    null => 'Its values in all rows go with it.',
     0 => 'It holds no values yet.',
     1 => 'Its value in 1 row goes with it.',
     _ => 'Its values in all $rows rows go with it.',
@@ -455,6 +460,7 @@ Future<bool> confirmDeleteField(
 );
 
 class const FieldFormula({
+  required final Finishing finishing,
   required final List<String?> names,
   required final List<Suggestion> Function() known,
   required final List<Suggestion> Function(String field) linked,
@@ -462,6 +468,7 @@ class const FieldFormula({
 });
 
 class FieldMenus({
+  required final Finishing finishing,
   required final void Function(String field) select,
   required final NewId? Function(BridgeField field) ids,
   required final BridgeField? Function(String? id) fieldOf,
@@ -477,14 +484,15 @@ class FieldMenus({
     int color,
   )
   option,
-  required final Future<void> Function(String field, BridgeOption option)
-  removeOption,
   required final void Function(String field, ShownKind kind) kind,
   required final void Function(String field, BridgeNumberFormat format) format,
   required final Future<void> Function(String field, String prefix) prefix,
   required final void Function(BridgeField field, bool several) several,
-  required final Future<void> Function(String field) remove,
-  required final Future<bool> Function(BridgeField field) confirm,
+  required final Future<bool> Function(
+    BridgeField field, [
+    BridgeOption? option,
+  ])
+  remove,
   final Widget Function(BridgeField field)? custom,
 }) extends ChangeNotifier {
   String? open;
@@ -544,14 +552,12 @@ class FieldMenus({
     }
     close(drop: true);
     if (field == null) return;
-    final confirmed = await confirm(field);
+    final confirmed = await remove(field);
     final asked = _asking;
     _asking = null;
     if (!confirmed) {
       if (asked case (final id, final kept) when !_disposed) rename(id, kept);
-      return;
     }
-    if (!_disposed) await remove(field.id);
   }
 
   void read() {
@@ -573,12 +579,13 @@ class FieldMenus({
       onSelect: () => selectOpen(field),
       onOption: (option, name, color) =>
           this.option(field.id, option.id, name, color),
-      onRemoveOption: (option) => unawaited(removeOption(field.id, option)),
+      onRemoveOption: (option) => unawaited(remove(field, option)),
       onKind: (kind) => this.kind(field.id, kind),
       onFormat: (format) => this.format(field.id, format),
       onPrefix: (prefix) => this.prefix(field.id, prefix),
       onSeveral: (several) => this.several(field, several),
       formula: FieldFormula(
+        finishing: finishing,
         names: tokenNames(field.formula, (ids, link) {
           final (id, name) = table();
           if (link case [final source]) {

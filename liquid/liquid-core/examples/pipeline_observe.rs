@@ -96,6 +96,7 @@ fn import() {
     let start = Instant::now();
     let applied = workspace
         .apply(request(Mutation::ImportMarkdown {
+            roots: Vec::new(),
             area,
             parent: None,
             files,

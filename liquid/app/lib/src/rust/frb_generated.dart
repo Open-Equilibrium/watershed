@@ -2248,6 +2248,7 @@ abstract class RustLibApi extends BaseApi {
     required FieldKind kind,
     AddressKind? address,
     required BridgeRegion region,
+    String? preview,
   });
 
   Future<void> crateApiReplicaLiquidWorkspaceChoosePairing({
@@ -18575,6 +18576,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required FieldKind kind,
     AddressKind? address,
     required BridgeRegion region,
+    String? preview,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -18589,6 +18591,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_field_kind(kind, serializer);
           sse_encode_opt_box_autoadd_address_kind(address, serializer);
           sse_encode_box_autoadd_bridge_region(region, serializer);
+          sse_encode_opt_String(preview, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -18601,7 +18604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceChooseFoundKindConstMeta,
-        argValues: [that, table, field, kind, address, region],
+        argValues: [that, table, field, kind, address, region, preview],
         apiImpl: this,
       ),
     );
@@ -18610,7 +18613,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceChooseFoundKindConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_choose_found_kind",
-        argNames: ["that", "table", "field", "kind", "address", "region"],
+        argNames: [
+          "that",
+          "table",
+          "field",
+          "kind",
+          "address",
+          "region",
+          "preview",
+        ],
       );
 
   @override
@@ -81760,6 +81771,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     required FieldKind kind,
     AddressKind? address,
     required BridgeRegion region,
+    String? preview,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceChooseFoundKind(
     that: this,
     table: table,
@@ -81767,6 +81779,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     kind: kind,
     address: address,
     region: region,
+    preview: preview,
   );
 
   Future<void> choosePairing({required String automation}) =>

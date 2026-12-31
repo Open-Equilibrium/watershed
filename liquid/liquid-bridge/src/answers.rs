@@ -464,7 +464,11 @@ impl<'a> Asked<'a> {
             }
             Kind::Surplus => {
                 let field: FieldId = given(&self.query.field, "field")?;
-                let found = workspace.surplus(&self.block()?, &field, self.start, self.limit)?;
+                let table = self.block()?;
+                let found = workspace.surplus(&table, &field, self.start, self.limit)?;
+                if self.start == 0 {
+                    answer.text = Some(workspace.field_mark(&table, &field, true)?);
+                }
                 answer.conversion = Some(BridgeConversion {
                     values: found.rows.mirror(),
                     fitting: (found.rows - found.count).mirror(),
@@ -484,6 +488,10 @@ impl<'a> Asked<'a> {
             }
             Kind::Rows => {
                 let table = self.block()?;
+                if let Some(field) = &self.query.field {
+                    answer.text =
+                        Some(workspace.field_mark(&table, &given(field, "field")?, false)?);
+                }
                 let rows = match self.row()? {
                     Some(row) => workspace.one_row(&table, &row)?,
                     None => {

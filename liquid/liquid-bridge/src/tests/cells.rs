@@ -192,7 +192,7 @@ fn a_call_about_cells_ends_typing_first() {
         &[("chosen kind", &|| {
             let kind = FieldKind::Text;
             let chosen =
-                space.choose_found_kind(table.clone(), found.clone(), kind, phone, region());
+                space.choose_found_kind(table.clone(), found.clone(), kind, phone, region(), None);
             chosen.unwrap();
         })],
     );

@@ -23,6 +23,7 @@ class const TableWriter(final PageViews views, final String block) {
 
   BridgeMutation change(
     BridgeMutationKind kind, {
+    List<String>? named,
     String? row,
     String? field,
     BridgeCell? cell,
@@ -43,6 +44,7 @@ class const TableWriter(final PageViews views, final String block) {
   }) => mutation(
     kind,
     page: views.page,
+    named: named,
     block: block,
     at: at,
     row: row,
@@ -199,6 +201,22 @@ class TableData(
         final field? => cellOf(row, field.id),
         null => null,
       };
+
+  BridgeCell onDay(BridgeRow row, BridgeField field, String day) {
+    final held = valueIn(row, field)?.text ?? '';
+    return textValue(.date, held.length > 10 ? day + held.substring(10) : day);
+  }
+
+  Regrouping intoGroup(
+    BridgeRow row,
+    BridgeField field,
+    BridgeCell from,
+    BridgeCell value,
+  ) => (
+    field: field,
+    value: value.kind == .date ? onDay(row, field, value.text!) : value,
+    from: field.several ? from : null,
+  );
 
   BridgeCell? groupIn(BridgeRow row, BridgeField column) =>
       valueIn(row, column);

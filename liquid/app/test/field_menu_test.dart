@@ -99,6 +99,53 @@ void main() {
     expect((cells[0].number, cells[1].number), (1234.5, 1234.0));
   });
 
+  for (final option in [true, false]) {
+    testWidgets('a stale removal keeps new field values (option $option)', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'Category');
+      if (option) {
+        await tap(tester, inMenu(find.text('Options')));
+        await tap(tester, inMenu(find.text('Home')));
+        await tap(
+          tester,
+          inMenu(find.byKey(Key('option remove ${kit.id('home')}'))),
+        );
+      } else {
+        await tap(tester, inMenu(find.text('Delete field…')));
+      }
+      final table = kit.views.single.block;
+      void addValue() {
+        final added = kit
+            .change(mutation(.addRow, block: table, last: true))
+            .row!;
+        kit.change(
+          mutation(
+            .setCell,
+            block: table,
+            row: added,
+            field: kit.id('category'),
+            cell: textValue(.select, kit.id('home')),
+          ),
+        );
+      }
+
+      addValue();
+      await key(tester, .enter);
+      final row = kit.core.rowsOf(table).last;
+      expect(cellOf(row, kit.id('category'))?.text, kit.id('home'));
+      expectOne(dialog);
+      addValue();
+      await tap(tester, find.text(option ? 'Remove anyway' : 'Delete anyway'));
+      expectNone(dialog);
+      expect(
+        cellOf(kit.core.rowsOf(table).last, kit.id('category'))?.text,
+        isNull,
+      );
+    });
+  }
+
   testWidgets('Delete field asks first; ⏎ deletes the field', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');

@@ -152,6 +152,8 @@ extension _TableBlockGrid on _TableBlockState {
     final formula = set.firstOrNull?.formula ?? '';
     return FormulaField(
       key: ValueKey('footer formula ${field.id}'),
+      finishing: _state.finishing,
+      saveOnDispose: true,
       formula: formula,
       names: _footerNames(formula),
       known: _footerSuggestions,

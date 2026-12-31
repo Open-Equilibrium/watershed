@@ -173,7 +173,19 @@ impl<S: Store> Workspace<S> {
         action: &str,
         args: Value,
     ) -> Result<ActionRun, Error> {
-        let (value, pending) = self.act(page, block, call, action, args)?;
+        self.run_action_from(page, block, call, action, args, None)
+    }
+
+    pub fn run_action_from(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        call: &AppCall,
+        action: &str,
+        args: Value,
+        shown: Option<&AppBlock>,
+    ) -> Result<ActionRun, Error> {
+        let (value, pending) = self.act(page, block, call, action, args, shown)?;
         if pending.held {
             self.rollback();
             let applied = self.propose_staged(
@@ -199,9 +211,13 @@ impl<S: Store> Workspace<S> {
         call: &AppCall,
         action: &str,
         args: Value,
+        shown: Option<&AppBlock>,
     ) -> Result<(Value, Pending), Error> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
+        if shown.is_some_and(|shown| *shown != app) {
+            return Err(Error::App("the App changed before the action ran".into()));
+        }
         let area = self.app_area(block)?;
         self.hosting(block, &app, |workspace, hosted| {
             let declared = hosted
@@ -406,7 +422,7 @@ impl Workspace<MemoryStore> {
         action: &str,
         args: Value,
     ) -> Result<Value, Error> {
-        let (value, pending) = self.act(page, block, call, action, args)?;
+        let (value, pending) = self.act(page, block, call, action, args, None)?;
         self.commit_app_action(call, block, action, pending, None)?;
         Ok(value)
     }

@@ -558,6 +558,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   final _linkedFields = <String, List<Suggestion>>{};
 
   late final _fieldMenus = FieldMenus(
+    finishing: _state.finishing,
     select: _selectColumn,
     ids: _newId,
     custom: _overTables ? _columnMenu : null,
@@ -593,14 +594,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     ),
     prefix: (field, prefix) =>
         _table.ask(_table.change(.setPrefix, field: field, prefix: prefix)),
-    remove: (field) => _writeField(_table.change(.removeField, field: field)),
-    confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
-    removeOption: (field, option) async {
-      if (!await confirmRemoveOption(context, option)) return;
-      await _writeField(
-        _table.change(.removeOption, field: field, option: option.id),
-      );
-    },
+    remove: _removeField,
   )..addListener(_menusChanged);
 
   @override

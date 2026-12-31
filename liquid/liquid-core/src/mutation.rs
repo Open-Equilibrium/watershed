@@ -382,6 +382,8 @@ mutations! {
         ImportMarkdown {
             parent: Option<PageId>,
             files: Vec<crate::MarkdownFile>,
+            #[serde(skip)]
+            roots: Vec<usize>,
             images: Vec<crate::MarkdownImage>,
         }
         CreatePageFrom {
@@ -1221,7 +1223,9 @@ impl Mutation {
                 parent,
                 files,
                 images,
+                ..
             } => Self::ImportMarkdown {
+                roots: Vec::new(),
                 area,
                 parent,
                 files: files

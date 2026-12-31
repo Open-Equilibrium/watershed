@@ -196,6 +196,25 @@ void main() {
     expectOne(inside(line, find.byKey(const Key('cell editor'))));
   });
 
+  testWidgets('narrowing asks again for a new surplus row', (tester) async {
+    await show(tester);
+    await openLabels(tester);
+    await tap(tester, find.text('One value'));
+    await tap(tester, keyed('keep others'));
+    kit.change(
+      mutation(
+        .setCell,
+        block: view().block,
+        row: kit.id('t2'),
+        field: kit.id('labels'),
+        cell: optionsValue([kit.id('export'), kit.id('safari')]),
+      ),
+    );
+    await tap(tester, find.text('Keep one value'));
+    expect(held('t2'), ['export', 'safari']);
+    expectOne(inside(find.byType(Dialog), find.text('Broken icon')));
+  });
+
   testWidgets('back to one value names the rows that have several and keeps '
       'the others in a text field', (tester) async {
     await show(tester);

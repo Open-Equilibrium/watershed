@@ -370,6 +370,7 @@ class _LineState() extends State<_Line> with Owns {
               if (widget.editing)
                 Expanded(
                   child: FormulaField(
+                    finishing: widget.finishing,
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,

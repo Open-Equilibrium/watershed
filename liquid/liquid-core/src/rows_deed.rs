@@ -164,6 +164,7 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         let named = deed.rows().iter().map(|rows| rows.len()).sum();
         within(named)?;
+        let unit = shown.query.unit;
         let shown: HashSet<RowId> = self
             .rows_in_view(deed.table(), shown)?
             .into_iter()
@@ -196,7 +197,7 @@ impl<S: Store> Workspace<S> {
                     (done.ran, reached) = w.press_rows(&table, &rows, &field)?;
                 }
                 deed => {
-                    done.applied = match w.apply_rows(actor.clone(), origin, deed) {
+                    done.applied = match w.apply_rows(actor.clone(), origin, deed, unit) {
                         Err(Error::NoChange) => None,
                         applied => Some(applied?),
                     }
@@ -236,9 +237,10 @@ impl<S: Store> Workspace<S> {
         actor: Actor,
         origin: Origin,
         deed: RowsDeed,
+        unit: crate::GroupUnit,
     ) -> Result<Applied, Error> {
         match deed {
-            RowsDeed::Edit(edit) => self.edit_rows(actor, origin, &edit),
+            RowsDeed::Edit(edit) => self.edit_rows(actor, origin, &edit, unit),
             RowsDeed::Press { .. } => Err(Error::WrongKind),
             RowsDeed::Remove { table, rows, named } => {
                 let change = TableChange {

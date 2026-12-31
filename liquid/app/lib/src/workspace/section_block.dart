@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../finishing.dart';
 import '../owns.dart';
 import '../menu.dart';
 import '../rust/api/cells.dart' show cellsForTable;
@@ -1057,6 +1058,7 @@ class SectionBlockState()
             left: edit.rect.left,
             top: edit.rect.bottom + 4,
             child: _FormulaCard(
+              finishing: _state.finishing,
               edit: edit,
               references: _formulaRefs,
               onCommit: _commitFormula,
@@ -1107,6 +1109,7 @@ class const _FormulaEdit({
 });
 
 class const _FormulaCard({
+  required final Finishing finishing,
   required final _FormulaEdit edit,
   required final FormulaReferences? references,
   required final void Function(String formula) onCommit,
@@ -1124,6 +1127,7 @@ class const _FormulaCard({
       padding: const .all(WsMetrics.space2),
       decoration: roundedBox(ws.card, border: ws.border),
       child: FormulaField(
+        finishing: finishing,
         key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
         formula: formula,
         names: tokenNames(

@@ -231,3 +231,57 @@ fn copied_text_comes_back_as_markdown_and_pasted_text_as_its_kinds() {
     };
     assert_eq!(markdown_of(vec![spent]).unwrap().0, "Spent: 1284.5\n");
 }
+
+#[test]
+fn each_chosen_document_imports_its_own_neighbouring_picture() {
+    let space = Space::new("markdown-neighbours");
+    let paths = ["A", "B"].map(|name| {
+        space.file(&format!("{name}/plot.png"), name);
+        space.file(&format!("{name}/{name}.md"), "![Photo](plot.png)")
+    });
+    space
+        .import_markdown(space.area.clone(), None, paths.into())
+        .unwrap();
+    for title in ["A", "B"] {
+        let pages = space.pages();
+        let page = &pages.iter().find(|p| p.title == title).unwrap().id;
+        let views = space.find(query!(Views, page = page)).views;
+        let media = space.find(query!(Media, page = page, block = &views[0].block));
+        assert_eq!(
+            space
+                .read_attachment(media.media.unwrap().attachment)
+                .unwrap(),
+            title.as_bytes()
+        );
+    }
+}
+
+#[test]
+fn picked_links_prefer_siblings_and_fall_back_to_the_first_file() {
+    let space = Space::new("markdown-linked-neighbours");
+    let paths = ["A", "B", "C"]
+        .into_iter()
+        .flat_map(|name| {
+            let index = space.file(
+                &format!("{name}/index.md"),
+                format!("# {name}\n\n[notes](notes.md)"),
+            );
+            let notes = (name != "C")
+                .then(|| space.file(&format!("{name}/notes.md"), format!("# Notes {name}")));
+            [Some(index), notes].into_iter().flatten()
+        })
+        .collect();
+    space
+        .import_markdown(space.area.clone(), None, paths)
+        .unwrap();
+    let pages = space.pages();
+    for (name, target) in [("A", "A"), ("B", "B"), ("C", "A")] {
+        let page = pages.iter().find(|p| p.title == name).unwrap();
+        let exported = space.export_markdown(page.id.clone(), false).unwrap();
+        let text = &exported.files[0].text;
+        assert!(
+            text.contains(&format!("(Notes%20{target}.md)")),
+            "{name}: {text}"
+        );
+    }
+}

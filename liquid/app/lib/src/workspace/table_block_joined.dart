@@ -152,7 +152,7 @@ extension _TableBlockJoined on _TableBlockState {
   }
 
   BridgeCell _heldBy(BridgeRow row, BridgeField? field, BridgeCell shown) =>
-      field == null || field.several
+      field == null || field.several || field.kind == .date
       ? shown
       : _dataNow.groupIn(row, field) ?? emptyValue;
 
@@ -174,7 +174,7 @@ extension _TableBlockJoined on _TableBlockState {
         if (field != null && from != null && value != null)
           if (!(inside && sameGroup(from, value)) &&
               !sameGroup(_heldBy(dragged, field, from), value))
-            (field: field, value: value, from: field.several ? from : null),
+            _dataNow.intoGroup(dragged, field, from, value),
     ];
   }
 

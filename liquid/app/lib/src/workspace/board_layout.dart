@@ -299,7 +299,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     ])
       if (field != null && from != null && value != null)
         if (!sameGroup(from, value))
-          (field: field, value: value, from: field.several ? from : null),
+          widget.data.intoGroup(carried.row, field, from, value),
   ];
 
   String? _refusal(_Carried carried, _Cell onto) =>

@@ -20983,6 +20983,7 @@ fn wire__crate__api__replica__LiquidWorkspace_choose_found_kind_impl(
             let api_kind = <liquid_core::FieldKind>::sse_decode(&mut deserializer);
             let api_address = <Option<liquid_core::AddressKind>>::sse_decode(&mut deserializer);
             let api_region = <crate::api::cells::BridgeRegion>::sse_decode(&mut deserializer);
+            let api_preview = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -21007,6 +21008,7 @@ fn wire__crate__api__replica__LiquidWorkspace_choose_found_kind_impl(
                         api_kind,
                         api_address,
                         api_region,
+                        api_preview,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

@@ -61,12 +61,13 @@ void main() {
   Future<void> show(
     WidgetTester tester, {
     int more = 0,
+    List<BridgeRow>? rows,
     BridgeLayout? layout,
     List<BridgeField> fields = expenseFields,
   }) async {
     await kit.show(tester, [
       TablePart([
-        ...expenseRows,
+        ...(rows ?? expenseRows),
         for (var number = 4; number < 4 + more; number++) namedRow(number),
       ], fields: fields),
     ]);
@@ -361,6 +362,41 @@ void main() {
     expectOne(bar);
     expectNone(box('r5'));
   }, variant: _mac);
+
+  for (final (unit, first) in [
+    (BridgeGroupUnit.month, '2026-08-01'),
+    (BridgeGroupUnit.week, '2026-08-17'),
+  ]) {
+    testWidgets('a picked card already in the target $unit stays on its day', (
+      tester,
+    ) async {
+      const time = 'T14:30[Europe/Vienna]';
+      await show(
+        tester,
+        layout: .board,
+        rows: [
+          expenseRow('r1', 'Lunch', '2026-07-14$time', 'food', 1, true),
+          expenseRow('r2', 'Rent', '2026-08-20$time', 'home', 80, true),
+        ],
+      );
+      kit.retab(
+        (tab) => copiedTab(tab, group: (kit.id('date'),), groupUnit: unit),
+      );
+      await tester.pumpAndSettle();
+      await hover(tester, card('Lunch'));
+      await tap(tester, box('r1'));
+      await tap(tester, box('r2'));
+      final drag = await tester.startGesture(tester.getCenter(card('Lunch')));
+      await drag.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await drag.moveTo(tester.getCenter(card('Rent')));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(held('r1', 'date')?.text, '$first$time');
+      expect(held('r2', 'date')?.text, '2026-08-20$time');
+    }, variant: _mac);
+  }
 
   testWidgets('a picked card carries all picked cards into a column in one '
       'step', (tester) async {

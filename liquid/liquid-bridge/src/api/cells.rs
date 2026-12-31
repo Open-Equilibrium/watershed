@@ -378,15 +378,22 @@ impl LiquidWorkspace {
         kind: FieldKind,
         address: Option<AddressKind>,
         region: BridgeRegion,
+        preview: Option<String>,
     ) -> Result<BridgeApplied, String> {
         let (table, field) = (given(&table, "table")?, given(&field, "field")?);
         let region = region.mirror();
-        self.change(|workspace, owner| {
+        self.change_maybe(|workspace, owner| {
+            if let Some(mark) = preview
+                && workspace.field_mark(&table, &field, false)? != mark
+            {
+                return Ok(None);
+            }
             let (actor, kind) = (owner.clone(), (kind, address));
-            workspace.choose_found_kind(actor, Origin::Ui, &table, &field, kind, &region)
+            workspace
+                .choose_found_kind(actor, Origin::Ui, &table, &field, kind, &region)
+                .map(Some)
         })
-        .map(Mirror::mirror)
-        .map_err(message)
+        .map(told)
     }
 
     pub fn convert_field(

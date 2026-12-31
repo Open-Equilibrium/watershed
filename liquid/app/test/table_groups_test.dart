@@ -22,8 +22,8 @@ void main() {
 
   late TestGesture mouse;
 
-  Future<void> show(WidgetTester tester) async {
-    await kit.show(tester, [TablePart(expenseRows)]);
+  Future<void> show(WidgetTester tester, [TablePart? table]) async {
+    await kit.show(tester, [table ?? TablePart(expenseRows)]);
     mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: const Offset(1300, 850));
     addTearDown(mouse.removePointer);
@@ -42,6 +42,32 @@ void main() {
 
   List<BridgeMutation> applied(BridgeMutationKind kind) =>
       kit.applied(kind).toList();
+
+  testWidgets('a Table day move keeps the dragged time and zone', (
+    tester,
+  ) async {
+    const time = 'T14:30[Europe/Vienna]';
+    await show(
+      tester,
+      TablePart([
+        expenseRow('r1', 'Lunch', '2026-07-14$time', 'food', 1, true),
+        expenseRow(
+          'r2',
+          'Rent',
+          '2026-07-15T09:00[Europe/London]',
+          'home',
+          80,
+          true,
+        ),
+      ]),
+    );
+    kit.retab(
+      (tab) => copiedTab(tab, group: (kit.id('date'),), groupUnit: .day),
+    );
+    await tester.pumpAndSettle();
+    await dragRowOnto(tester, 'r1', cell('r2'));
+    expect(applied(.setCell).single.cell?.text, '2026-07-15$time');
+  });
 
   testWidgets('a row dropped on a row of another group takes its value and '
       'moves there', (tester) async {

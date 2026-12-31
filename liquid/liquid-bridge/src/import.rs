@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -346,7 +346,7 @@ impl Door {
             .and_then(|()| out.flush())
             .map_err(|error| Failure::new("failed", error.to_string()))?;
         let images = self.gathered(|images| self.receive_images(reader, &wanted, room, images))?;
-        let applied = self.import(who, Origin::Cli, under, files, images)?;
+        let applied = self.import(who, Origin::Cli, under, files, images, Vec::new())?;
         Ok(json!({"page": imported(&applied), "action": applied.action.mirror()}))
     }
 
@@ -474,6 +474,7 @@ impl Door {
         (area, parent): Under,
         files: Vec<MarkdownFile>,
         images: Vec<MarkdownImage>,
+        roots: Vec<usize>,
     ) -> Result<Applied, Failure> {
         let copied = copies(&images);
         let import = Mutation::ImportMarkdown {
@@ -481,6 +482,7 @@ impl Door {
             parent,
             files,
             images,
+            roots,
         };
         self.apply(who, origin, import)
             .inspect_err(|_| self.forget(copied))
@@ -515,8 +517,9 @@ impl LiquidWorkspace {
         let found = chosen(paths)?;
         let mut left = MAX_IMPORT_TEXT;
         let mut files = Vec::new();
-        let mut wanted = Vec::new();
-        let mut seen = HashSet::new();
+        let mut wanted = BTreeMap::new();
+        let mut bases = BTreeMap::new();
+        let mut roots = Vec::new();
         for file in found {
             let failed = |error: std::io::Error| format!("{}: {error}", file.disk.display());
             let size = std::fs::metadata(&file.disk).map_err(failed)?.len();
@@ -526,35 +529,41 @@ impl LiquidWorkspace {
                 .and_then(|opened| opened.take(size).read_to_end(&mut bytes))
                 .map_err(failed)?;
             let text = String::from_utf8_lossy(&bytes).into_owned();
+            let mut seen = HashSet::new();
             for target in markdown_images(&text) {
                 if let Some(path) = resolve_markdown_path(&file.path, &target)
                     && seen.insert(path.clone())
                     && let Some((disk, size)) = inside(&file.base.join(&path), &file.root)
                 {
-                    wanted.push((path, disk, size));
+                    let (_, paths) = wanted.entry(disk).or_insert_with(|| (size, Vec::new()));
+                    paths.push(MarkdownImage::in_file(files.len(), &path));
                 }
             }
+            roots.push(*bases.entry(file.base).or_insert(files.len()));
             files.push(MarkdownFile {
                 path: file.path,
                 text,
             });
         }
         let mut room = MAX_IMPORT_IMAGES;
-        for (_, _, size) in &wanted {
+        for (size, _) in wanted.values() {
             spend(&mut room, *size, over_images).map_err(|over| over.error)?;
         }
         let door = self.door();
         let images = door.gathered(|images| {
-            for (path, disk, size) in wanted {
+            for (disk, (size, paths)) in wanted {
                 let failed = |error: std::io::Error| format!("{}: {error}", disk.display());
                 let mut source = std::fs::File::open(&disk).map_err(failed)?;
                 let media = door.image(&disk, size, &mut source)?;
-                images.push(MarkdownImage { path, media });
+                images.extend(paths.into_iter().map(|path| MarkdownImage {
+                    path,
+                    media: media.clone(),
+                }));
             }
             Ok::<_, String>(())
         })?;
         let owner = |inner: &mut Inner| Ok(inner.owner());
-        door.import(&owner, Origin::Ui, under, files, images)
+        door.import(&owner, Origin::Ui, under, files, images, roots)
             .map_err(|failure| failure.error)
     }
 }

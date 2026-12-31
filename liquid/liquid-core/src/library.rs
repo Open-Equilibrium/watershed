@@ -199,6 +199,39 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn apply_named(&mut self, request: Request, named: &[String]) -> Result<Applied, Error> {
+        match &request.mutation {
+            Mutation::SetFieldSeveral {
+                block,
+                field,
+                several: false,
+                ..
+            }
+            | Mutation::RemoveOption { block, field, .. }
+            | Mutation::RemoveField { block, field } => {
+                let narrowing = matches!(request.mutation, Mutation::SetFieldSeveral { .. });
+                let confirmed = match named {
+                    [mark] => *mark == self.field_mark(block, field, narrowing)?,
+                    [id, name] if !narrowing => {
+                        let database = self.database(block)?.ok_or(Error::NotFound)?;
+                        let known = database.field(field)?;
+                        if let Mutation::RemoveOption { option, .. } = &request.mutation {
+                            option.as_str() == id
+                                && known
+                                    .options
+                                    .iter()
+                                    .any(|o| o.id == *option && o.name == *name)
+                        } else {
+                            field.as_str() == id && known.name == *name
+                        }
+                    }
+                    _ => false,
+                };
+                if !confirmed {
+                    return Err(Error::NoChange);
+                }
+            }
+            _ => {}
+        }
         let mut taken = Vec::new();
         if let Mutation::DeletePage { page } = &request.mutation {
             let area = self.area_of(page)?;

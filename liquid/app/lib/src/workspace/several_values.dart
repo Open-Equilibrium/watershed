@@ -16,7 +16,7 @@ import 'table_cells.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
 
-typedef KeptValues = ({String? field});
+typedef KeptValues = ({String? field, String mark});
 
 const _shownAtFirst = 2;
 
@@ -67,7 +67,10 @@ Future<KeptValues?> askOneValue(
     onError: data.views.state.readFailed,
     load: _surplus(data, field, _shownAtFirst),
     settle: (told) => switch (told.conversion) {
-      final counted? when counted.fitting == counted.values => (field: null),
+      final counted? when counted.fitting == counted.values => (
+        field: null,
+        mark: told.text!,
+      ),
       _ => null,
     },
     builder: (_, told) => OneValueDialog(data: data, field: field, told: told),
@@ -134,7 +137,9 @@ class _OneValueDialogState() extends State<OneValueDialog> with OwnsText {
   void _keep() {
     final name = input.text.trim();
     if (_keeps && name.isEmpty) return;
-    Navigator.of(context).pop<KeptValues>((field: _keeps ? name : null));
+    Navigator.of(
+      context,
+    ).pop<KeptValues>((field: _keeps ? name : null, mark: widget.told.text!));
   }
 
   Widget _values(BridgeCell cell, {bool first = false}) {

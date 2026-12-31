@@ -40,6 +40,25 @@ void main() {
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
 
+  testWidgets('a Board day move keeps the time and zone', (tester) async {
+    const time = 'T14:30[Europe/Vienna]';
+    await layout(.board, tester, [
+      expenseRow('r1', 'Lunch', '2026-07-14$time', 'food', 1, true),
+      expenseRow('r2', 'Rent', '2026-07-15', 'home', 80, true),
+    ]);
+    kit.retab(
+      (tab) => copiedTab(tab, group: (kit.id('date'),), groupUnit: .day),
+    );
+    await tester.pumpAndSettle();
+    await tester.timedDrag(
+      card('Lunch'),
+      tester.getCenter(card('Rent')) - tester.getCenter(card('Lunch')),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(cellsSet().single.cell!.text, '2026-07-15$time');
+  });
+
   testWidgets('dragging a card to another column sets its '
       'value', (tester) async {
     await layout(.board, tester, rows);

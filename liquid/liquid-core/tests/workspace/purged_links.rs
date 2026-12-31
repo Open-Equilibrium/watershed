@@ -147,6 +147,7 @@ fn a_subpage_comes_back_once_all_it_read_or_showed_was_deleted_for_good() {
 fn what_only_the_purged_document_held_leaves_no_action_that_can_be_reverted() {
     let (mut w, area, trip) = private_page("Trip");
     let import = Mutation::ImportMarkdown {
+        roots: Vec::new(),
         area,
         parent: Some(trip),
         files: vec![liquid_core::MarkdownFile {

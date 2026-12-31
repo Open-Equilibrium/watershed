@@ -33,19 +33,19 @@ class _NameEditorState() extends State<NameEditor> with Owns {
     ),
   );
   late final _focus = own(
-    FocusNode(debugLabel: 'Name', onKeyEvent: (_, event) => _key(event)),
+    SaveOnBlur(
+      debugLabel: 'Name',
+      onKeyEvent: (_, event) => _key(event),
+      finishing: widget.finishing,
+      save: _close,
+    ),
   );
-  late final VoidCallback _finished;
   late String _kept = widget.name;
   var _open = true;
 
   @override
   void initState() {
     super.initState();
-    _finished = widget.finishing.add(_keep);
-    listen(_focus, () {
-      if (!_focus.hasFocus) _close();
-    });
     afterBuild(_focus.requestFocus);
   }
 
@@ -60,7 +60,7 @@ class _NameEditorState() extends State<NameEditor> with Owns {
 
   void _close({bool keep = true, bool byKey = false}) {
     if (keep) _keep();
-    if (!_open) return;
+    if (!_open || !byKey && _focus.hasFocus) return;
     _open = false;
     widget.onClose(byKey: byKey);
   }
@@ -74,7 +74,6 @@ class _NameEditorState() extends State<NameEditor> with Owns {
 
   @override
   void dispose() {
-    _finished();
     if (_typed case final name?) scheduleMicrotask(() => widget.onName(name));
     super.dispose();
   }

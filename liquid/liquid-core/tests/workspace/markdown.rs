@@ -16,6 +16,7 @@ fn import(workspace: &mut Workspace, area: &AreaId, files: &[(&str, &str)]) -> P
         })
         .collect();
     let import = Mutation::ImportMarkdown {
+        roots: Vec::new(),
         area: area.clone(),
         parent: None,
         files,
@@ -58,6 +59,7 @@ fn imported_pages_follow_the_ones_under_the_same_parent_in_the_order_of_their_pa
         .collect();
     for parent in [Some(trips), None] {
         let import = Mutation::ImportMarkdown {
+            roots: Vec::new(),
             area: home.clone(),
             parent,
             files: files.clone(),
@@ -88,6 +90,7 @@ fn imported_pages_follow_the_ones_under_the_same_parent_in_the_order_of_their_pa
 fn an_imported_table_announces_each_change_to_it() {
     let mut workspace = workspace();
     let import = Mutation::ImportMarkdown {
+        roots: Vec::new(),
         area: area(&mut workspace, "Private"),
         parent: None,
         files: vec![MarkdownFile {
@@ -574,4 +577,45 @@ fn pasted_markdown_with_code_splits_the_section_it_lands_in() {
             "{text:?} in {before:?}"
         );
     }
+}
+
+#[test]
+fn reserved_names_keep_their_links_on_export_and_reimport() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let source = [
+        (
+            "Trip.md",
+            "[plan](Trip/b.md) [other](Trip/a%3Fb%3Ac.md#here)",
+        ),
+        ("Trip/Plan.md", ""),
+        ("Trip/b.md", "# Plan#2 %20"),
+        ("Trip/a?b:c.md", "# Other"),
+    ];
+    let root = import(&mut w, &home, &source);
+    let files = w.export_markdown(&root, true).unwrap().files;
+    let links = &files[0].text;
+    let expected = "(Trip/Plan%232%20%2520.md) [other](Trip/Other.md)";
+    assert!(links.contains(expected), "{links}");
+    let paths = files
+        .iter()
+        .map(|f| (f.path.as_str(), f.text.as_str()))
+        .collect::<Vec<_>>();
+    let again = import(&mut w, &home, &paths);
+    let alone = w.export_markdown(&again, false).unwrap();
+    assert!(alone.files[0].text.contains("(Plan%232%20%2520.md)"));
+}
+
+#[test]
+fn exact_markdown_extensions_win_over_the_shared_stem() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let files = [
+        ("A.md", "[one](Guide.md) [two](Guide.markdown)"),
+        ("Guide.md", "# Short"),
+        ("Guide.markdown", "# Long"),
+    ];
+    let index = import(&mut w, &home, &files);
+    let links = &w.export_markdown(&index, false).unwrap().files[0].text;
+    assert!(links.contains("[one](Short.md) [two](Long.md)"), "{links}");
 }
