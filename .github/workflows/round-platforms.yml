@@ -1,0 +1,62 @@
+name: Round platform surfaces
+on:
+  push:
+    branches: ['trial/own-engine-platforms']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends acl
+          curl -fsSL --retry 3 https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.47.9-stable.tar.xz -o "$RUNNER_TEMP/sdk.tar.xz"
+          echo "25ed8c3c29d51a7353f2a944310b478af8214920639524b19c50a19e6c044c5a  $RUNNER_TEMP/sdk.tar.xz" | sha256sum -c
+          tar xf "$RUNNER_TEMP/sdk.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: bash draw/android.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: android-round
+          path: |
+            android-*.png
+            android-*.txt
+          retention-days: 7
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        if: runner.os == 'Windows'
+        run: |
+          curl.exe -fsSL --retry 3 https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.47.9-stable.zip -o C:\sdk.zip
+          if ((Get-FileHash C:\sdk.zip).Hash -ne 'd8e2b5977e09082c6440f89dc1aa887b94c8fbcc3b39222797046295a3f68a9e') { throw 'SDK' }
+          7z x C:\sdk.zip -oC:\ -bso0
+          'C:\flutter\bin' >> $env:GITHUB_PATH
+      - shell: pwsh
+        run: |
+          flutter create --platforms windows --empty round_test
+          Copy-Item draw/platforms.dart round_test/lib/main.dart
+          Set-Location round_test
+          flutter build windows --profile
+          $app=Start-Process -FilePath build/windows/x64/runner/Profile/round_test.exe -WorkingDirectory (Get-Location).Path -PassThru -Wait
+          if ($app.ExitCode -ne 0) { throw "fixture failed" }
+          Get-Content result.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-round
+          path: |
+            round_test/result.txt
+            round_test/sample-*.png
+          retention-days: 7
