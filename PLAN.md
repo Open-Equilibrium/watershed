@@ -16,7 +16,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 Follow ADR-0350 for Liquid's agent surface.
 
 - **Right panel.** The Devices tab.
-- **Voice and files.** Add T3's microphone and speech models to the composer. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
+- **Voice and files.** Add T3's microphone and speech models to the composer. Database previews come to Linux with [Apps](#m3b--apps-and-agent-actions) and to Windows with its [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Remote transfer.** Measure it again now that a thread opens as a thread window, then decide on compression: before, it would have cut a typical hour from 1.28 MB to 0.34 MB, but 94 % of those bytes were opening one long thread and the first thread list, and it needs a dependency and leaves message sizes as a signal.
@@ -126,7 +126,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### M3b — Apps and agent actions
 
-1. Confine workers with Linux and Windows clients.
+1. Start Apps on Linux with the [confined worker](SECURITY.md#liquid-app-runtime): ship it beside Liquid and check fonts, drawing and database previews there. Confine the worker on Windows.
 
 **Done when** Liquid AI builds an interactive App over connected data without user build or deployment work. Users can inspect and restore versions, permit selected CLI/API actions and share within a Workspace once M3c adds human Roles. All paths share permission, mutation and History checks.
 

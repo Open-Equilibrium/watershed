@@ -18,7 +18,7 @@ use liquid_core::{
     Write,
 };
 
-pub use worker::{confinement, worker_program};
+pub use worker::worker_program;
 
 macro_rules! id_of {
     ($kind:ident, $created:expr) => {
@@ -263,7 +263,7 @@ pub fn app_workspace() -> (Workspace, AreaId, PageId) {
 pub fn run_apps(workspace: &mut Workspace) {
     workspace.set_app_runtime(AppRuntime {
         program: worker_program(),
-        confinement: confinement(),
+        confinement: liquid_app_runtime::Confinement::SYSTEM,
     });
 }
 

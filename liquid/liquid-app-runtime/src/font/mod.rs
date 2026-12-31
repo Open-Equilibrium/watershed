@@ -33,15 +33,19 @@ fn rebuilt(bytes: &[u8]) -> Outcome<(Verdict, Vec<u8>)> {
     Ok((Verdict::Rebuilt { dropped, measures }, font))
 }
 
+pub(crate) fn answer(verdict: &Verdict, font: &[u8]) -> Result<Vec<u8>, crate::AppError> {
+    let mut answer = frame(verdict, crate::MAX_FONT_VERDICT_BYTES)?;
+    answer.extend(frame_bytes(font));
+    Ok(answer)
+}
+
 pub(crate) fn serve(input: &mut impl Read, output: &mut impl Write) -> Result<(), crate::AppError> {
     memory::cap(FONT_MEMORY_LIMIT_BYTES, None);
     let bytes = read_frame(input, MAX_FONT_BYTES)?.unwrap_or_default();
     let refused = |reason| (Verdict::Refused { reason }, Vec::new());
     let (verdict, font) = rebuilt(&bytes).unwrap_or_else(refused);
-    let mut answer = frame(&verdict, crate::MAX_FONT_VERDICT_BYTES)?;
-    answer.extend(frame_bytes(&font));
     output
-        .write_all(&answer)
+        .write_all(&answer(&verdict, &font)?)
         .and_then(|()| output.flush())
         .map_err(|error| crate::error::worker(format!("the App channel failed: {error}")))
 }

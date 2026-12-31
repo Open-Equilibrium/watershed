@@ -57,14 +57,9 @@ fn app_runtime() -> Result<AppRuntime, Error> {
 }
 
 fn app_runtime_at(program: PathBuf) -> AppRuntime {
-    let confinement = if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    };
     AppRuntime {
         program,
-        confinement,
+        confinement: Confinement::SYSTEM,
     }
 }
 

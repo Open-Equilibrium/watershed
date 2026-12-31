@@ -18,16 +18,8 @@ const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
 const AHEM: &[u8] = include_bytes!("../../../app/test/css_conformance/Ahem.ttf");
 const EXCALIFONT: &[u8] = include_bytes!("../../../app/assets/fonts/excalifont.ttf");
 
-fn confinement() -> Confinement {
-    if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    }
-}
-
 fn check(font: &[u8]) -> Result<RebuiltFont, AppError> {
-    rebuild_font(Path::new(WORKER), confinement(), font)
+    rebuild_font(Path::new(WORKER), Confinement::SYSTEM, font)
 }
 
 fn changed(tag: &[u8; 4], table: Vec<u8>) -> Vec<u8> {
@@ -233,7 +225,7 @@ fn a_font_that_needs_too_much_memory_ends_its_own_process() {
 fn a_font_over_the_size_limit_never_starts_a_check() {
     let error = rebuild_font(
         Path::new("/nowhere"),
-        confinement(),
+        Confinement::SYSTEM,
         &vec![0; MAX_FONT_BYTES + 1],
     );
     assert_eq!(error.unwrap_err().kind(), AppErrorKind::Limit);
@@ -354,7 +346,7 @@ mod hostile_worker {
 
     #[test]
     fn a_check_without_confinement_or_worker_gives_no_font() {
-        assert!(rebuild_font(Path::new("/nowhere"), confinement(), AHEM).is_err());
+        assert!(rebuild_font(Path::new("/nowhere"), Confinement::SYSTEM, AHEM).is_err());
         let bare = std::process::Command::new(WORKER).arg("--font").output();
         assert_eq!(bare.unwrap().status.code(), Some(2));
     }
@@ -409,17 +401,10 @@ fn damaged_copies_of_a_font_are_refused_or_come_back_readable() {
                 for run in (part..runs).step_by(4) {
                     let font = fonts[run as usize / 4 % 2];
                     let copy = Damage((run + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15)).copy(font);
-                    counts[match rebuild_font(
-                        Path::new(WORKER),
-                        Confinement::UnconfinedForTests,
-                        &copy,
-                    ) {
+                    counts[match rebuild_font(Path::new(WORKER), Confinement::SYSTEM, &copy) {
                         Ok(kept) => {
-                            let again = rebuild_font(
-                                Path::new(WORKER),
-                                Confinement::UnconfinedForTests,
-                                &kept.bytes,
-                            );
+                            let again =
+                                rebuild_font(Path::new(WORKER), Confinement::SYSTEM, &kept.bytes);
                             assert!(again.is_ok(), "run {run}: {again:?}");
                             0
                         }

@@ -222,7 +222,7 @@ fn copying_or_binding_requires_read_on_the_source() {
     let (_, view) = table(w, &page, "Public");
     w.set_app_runtime(liquid_core::AppRuntime {
         program: worker_program(),
-        confinement: confinement(),
+        confinement: liquid_app_runtime::Confinement::SYSTEM,
     });
     let (app, _) = create_app(
         w,
