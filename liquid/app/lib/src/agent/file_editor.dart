@@ -59,7 +59,7 @@ class const FileEditor({
   required final int? line,
   required final int opens,
   final Future<FileWrite> Function(String text, String baseline)? write,
-  final ValueNotifier<bool>? unsaved,
+  final ValueChanged<bool>? unsaved,
   final ValueChanged<OpenEditor>? register,
   final ValueChanged<OpenEditor>? unregister,
   required final FileFind find,
@@ -107,9 +107,7 @@ class _FileEditorState() extends State<FileEditor> with Owns {
     widget.register?.call(_open);
     _jumpLater();
     if (widget.edit != null) {
-      afterBuild(
-        () => widget.unsaved?.value = _changedOnDisk || _text.text != _saved,
-      );
+      afterBuild(_report);
       _timer = Timer(_saveAfter, _flush);
     }
   }
@@ -181,6 +179,9 @@ class _FileEditorState() extends State<FileEditor> with Owns {
     if (!listEquals(found, comments.value)) comments.value = found;
   }
 
+  void _report() =>
+      widget.unsaved?.call(_changedOnDisk || _text.text != _saved);
+
   void _changed() {
     final text = _text.text;
     if (text == _seen) return;
@@ -207,7 +208,7 @@ class _FileEditorState() extends State<FileEditor> with Owns {
     }
     _seen = text;
     widget.find.read([text]);
-    widget.unsaved?.value = _changedOnDisk || text != _saved;
+    _report();
     _timer?.cancel();
     _timer = Timer(_saveAfter, _flush);
   }
@@ -227,9 +228,7 @@ class _FileEditorState() extends State<FileEditor> with Owns {
         } else if (result == .failed && _sent == text) {
           _sent = null;
         }
-        if (mounted) {
-          widget.unsaved?.value = _changedOnDisk || _text.text != _saved;
-        }
+        if (mounted) _report();
       }),
     );
   }

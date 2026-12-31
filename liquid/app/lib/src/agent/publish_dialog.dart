@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../dialog_form.dart';
 import '../owned_subtree.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -40,17 +41,21 @@ Future<void> showPublishDialog(
           style: DangerDialog.text(context),
         ),
         const DialogLabel('Repository'),
-        TextField(
-          controller: repository,
-          autofocus: true,
-          enabled: !form.waiting,
-          style: monoStyle(context),
-          onSubmitted: (_) => form.submit(),
-          decoration: InputDecoration(
-            isDense: true,
-            prefixText: 'github.com/',
-            prefixStyle: monoStyle(context, color: context.ws.textMuted),
-            hintText: 'owner/repo',
+        WithoutKeys(
+          builder: (keys) => TextField(
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
+            controller: repository,
+            autofocus: true,
+            enabled: !form.waiting,
+            style: monoStyle(context),
+            onSubmitted: (_) => form.submit(),
+            decoration: InputDecoration(
+              isDense: true,
+              prefixText: 'github.com/',
+              prefixStyle: monoStyle(context, color: context.ws.textMuted),
+              hintText: 'owner/repo',
+            ),
           ),
         ),
         const DialogLabel('Visibility'),

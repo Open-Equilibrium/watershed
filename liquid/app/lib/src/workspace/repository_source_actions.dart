@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../confirm.dart';
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/github_remote.dart';
@@ -150,13 +151,17 @@ class _ChangeRepositoryDialogState()
         ),
       ],
       children: [
-        TextField(
-          controller: _query,
-          autofocus: true,
-          onChanged: model.setQuery,
-          decoration: const InputDecoration(
-            labelText: 'Repository',
-            hintText: 'owner/name',
+        WithoutKeys(
+          builder: (keys) => TextField(
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
+            controller: _query,
+            autofocus: true,
+            onChanged: model.setQuery,
+            decoration: const InputDecoration(
+              labelText: 'Repository',
+              hintText: 'owner/name',
+            ),
           ),
         ),
         if (model.searching)

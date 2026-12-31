@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/task_setup.dart';
 import '../settings/setting_menu.dart';
@@ -194,10 +195,14 @@ class const TaskSetupFields(final TaskSetupDraft draft, {super.key})
     if (draft.place == .worktree)
       DialogField(
         'Checkout path',
-        child: TextField(
-          key: const Key('task-checkout'),
-          controller: draft.path,
-          decoration: const InputDecoration(isDense: true),
+        child: WithoutKeys(
+          builder: (keys) => TextField(
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
+            key: const Key('task-checkout'),
+            controller: draft.path,
+            decoration: const InputDecoration(isDense: true),
+          ),
         ),
       ),
     DialogField(

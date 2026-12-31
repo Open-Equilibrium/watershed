@@ -231,6 +231,8 @@ impl<S: Store> Workspace<S> {
                 id: key.clone(),
                 value: Some(serde_json::json!(clock).to_string()),
             };
+            let mut course = crate::automation::Course::default();
+            let mut stopped = Default::default();
             for (time, row, written) in due {
                 day = day.max(written);
                 if matches!(trigger, Trigger::TimeComes(..)) {
@@ -248,9 +250,14 @@ impl<S: Store> Workspace<S> {
                 let mut results = self.run_triggered(
                     std::slice::from_ref(&automation),
                     &row,
-                    None,
-                    &mut Default::default(),
+                    &course,
+                    &mut stopped,
                 );
+                if course.scheduled.is_none()
+                    && let Some(Ok(Some(id))) = results.last().map(|run| &run.outcome)
+                {
+                    course.scheduled = Some(id.clone());
+                }
                 if results.last().is_none_or(|run| run.outcome.is_err()) {
                     self.pending.retain(|w| {
                         !matches!(
