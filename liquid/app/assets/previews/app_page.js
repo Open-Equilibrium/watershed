@@ -74,7 +74,10 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
       (wanted ? wanted === answers[what] : answers[what] !== 'no-preference') ? '(min-width: 0px)' : '(max-width: -1px)');
   };
   const high_ = text => text.split(/(@(?:media|container|supports)[^{]*\{)/).map((part, at) => at % 2 ? part
-    : part.replace(/(?<![\w#.-])([\d.]+)[sld]?vh\b/g, 'calc($1 * var(--liquid-vh))').replace(/(?<![\w#.-])([\d.]+)[sld]?(vmin|vmax)\b/g, (_, count, side) => `calc(${count} * ${side.slice(1)}(1vw, var(--liquid-vh)))`)).join('');
+    : part.replace(/(?<![\w#.-])([+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?)[sld]?(vh|vmin|vmax)\b/gi, (_, count, side) => {
+      const by = side.toLowerCase();
+      return by === 'vh' ? `calc(${count} * var(--liquid-vh))` : `calc(${count} * ${by.slice(1)}(1vw, var(--liquid-vh)))`;
+    })).join('');
 
   function dress(given) {
     if (given) sheets = given;
