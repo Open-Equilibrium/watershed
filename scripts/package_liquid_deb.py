@@ -16,7 +16,7 @@ Version: {version}
 Architecture: amd64
 Maintainer: Watershed contributors <https://github.com/Open-Equilibrium/watershed>
 Installed-Size: {size}
-Depends: libc6 (>= {glibc}), libstdc++6, libgtk-3-0, libepoxy0, libfontconfig1, libegl1, libgles2, xdg-utils
+Depends: libc6 (>= {glibc}), libstdc++6, libgtk-3-0, libwebkit2gtk-4.1-0, bubblewrap, libepoxy0, libfontconfig1, libegl1, libgles2, xdg-utils
 Recommends: gnome-keyring | libpam-kwallet5
 Section: utils
 Priority: optional
@@ -62,10 +62,17 @@ def package(bundle, version, output):
         command = stage / "usr/bin/liquid"
         command.parent.mkdir()
         command.symlink_to("/opt/liquid/liquid")
+        profile = stage / "usr/share/liquid/opt.liquid.liquid"
+        profile.parent.mkdir(parents=True)
+        shutil.copy(APP / "linux/package" / profile.name, profile)
         size = sum(path.lstat().st_size for path in stage.rglob("*")) // 1024
         control = stage / "DEBIAN/control"
         control.parent.mkdir()
         control.write_text(CONTROL.format(version=version, size=size, glibc=glibc_of(bundle)))
+        for name in ("postinst", "prerm"):
+            script = control.parent / name
+            shutil.copy(APP / "linux/package" / name, script)
+            script.chmod(0o755)
         subprocess.run(["chmod", "-R", "u=rwX,go=rX", stage], check=True)
         subprocess.run(["dpkg-deb", "--root-owner-group", "--build", stage, output], check=True)
 

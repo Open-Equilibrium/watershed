@@ -383,6 +383,14 @@ impl<'a> Asked<'a> {
                     .conversation(&self.page()?, &self.block()?)?
                     .mirror()
             }
+            Kind::Embed => {
+                if let Some((embed, entered_here)) =
+                    workspace.embed(&self.page()?, &self.block()?)?
+                {
+                    answer.embed = Some(embed.mirror());
+                    answer.entered_here = entered_here;
+                }
+            }
             Kind::Database => answer.database = workspace.database(&self.block()?)?.mirror(),
             Kind::JoinedTables => {
                 let (page, view) = (self.page()?, self.view()?.ok_or("view is missing")?);
@@ -699,6 +707,8 @@ fn nothing() -> BridgeAnswer {
         totals: Vec::new(),
         chart: None,
         conversation: None,
+        embed: None,
+        entered_here: false,
         follows: Vec::new(),
         drawn_from: Vec::new(),
         moves: None,

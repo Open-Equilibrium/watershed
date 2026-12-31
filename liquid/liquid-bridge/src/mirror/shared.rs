@@ -37,7 +37,7 @@ as_is! {
 as_is! {
     AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CapabilityFolder, ChartKind,
     ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
-    DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkedAgentHost,
+    DrawnAt, Embed, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkedAgentHost,
     LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow, OutsideState, Pen, RowTurn,
     SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
 }

@@ -157,6 +157,8 @@ impl BridgeMutation {
             }
             FollowConversationTitle { page, block, title = text }
             SetConversationHeight { page, block, height: height()? }
+            AddEmbed { page, after, id, embed: needed(&self.embed, "embed")?.clone().mirror() }
+            SetEmbed { page, block, embed: needed(&self.embed, "embed")?.clone().mirror() }
             AddDatabaseBlock { page, after, name = text, layout: self.layout.mirror(), id }
             CreateTable { area, name = text, id }
             DuplicateTable { page, after, table = block, name = text, tabs: tabs()?, id }

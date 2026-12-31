@@ -6,6 +6,8 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+GtkWidget* web_areas(FlView* view);
+
 static void answer_shown_file(GObject* bus, GAsyncResult* result, gpointer data) {
   g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
   g_autoptr(GError) error = nullptr;
@@ -147,7 +149,7 @@ static void open_window(GApplication* application, gpointer) {
   if (!software) prepare_background(view);
   gtk_widget_set_size_request(GTK_WIDGET(view), 940, 640);
   gtk_widget_show(GTK_WIDGET(view));
-  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+  gtk_container_add(GTK_CONTAINER(window), web_areas(view));
   g_signal_connect(view, "first-frame", G_CALLBACK(show_first_frame), window);
   gtk_widget_realize(GTK_WIDGET(view));
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));

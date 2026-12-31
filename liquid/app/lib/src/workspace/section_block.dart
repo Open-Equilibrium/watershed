@@ -13,6 +13,8 @@ import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'web/web_embed_view.dart';
+import 'web/web_engine.dart';
 import 'app_picker.dart';
 import 'block_insert.dart';
 import 'explorer.dart' show untitled;
@@ -105,6 +107,7 @@ class SectionBlockState()
     widget.views.state.pendingPlacementsDropped.addListener(_forgetPending);
     widget.views.ready.addListener(_readied);
     _loads.addListener(_placeAfterLoad);
+    _state.webEmbeds.addListener(_redraw);
     _focus.addListener(_focusChanged);
     afterBuild(_takeCaret);
   }
@@ -155,6 +158,7 @@ class SectionBlockState()
     _pause?.cancel();
     _changes?.dispose();
     _files.dispose();
+    _state.webEmbeds.removeListener(_redraw);
     _kept?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
@@ -528,6 +532,8 @@ class SectionBlockState()
     };
   }
 
+  void _redraw() => setState(() {});
+
   void _edited() => widget.views.blockRange.value = null;
 
   void _extend(int by) {
@@ -680,6 +686,10 @@ class SectionBlockState()
           (after) =>
               views.addBlock(addedBlocks[choice.block]!, after, id: added),
         );
+      case .embed:
+        final link = await pickLink(context, embed: true);
+        if (link == null || !mounted) return;
+        return _insert(para, (after) => views.addEmbed(link, after));
       case .chart || .calculation:
         return _insert(
           para,
@@ -704,6 +714,31 @@ class SectionBlockState()
         views.seekTo(Caret(added.view!, 0), window: window);
       }
     });
+  }
+
+  LinkChoice _linkOf(LinkRun run) => (
+    title: model.paras[run.para].text.substring(run.start, run.end),
+    url: run.url,
+  );
+
+  void _openHere(LinkRun run, String paragraph) => unawaited(
+    _state.webEmbeds.openHere(_page, _block!, paragraph, _linkOf(run)),
+  );
+
+  void _showAsEmbed(LinkRun run) {
+    final link = _linkOf(run);
+    if (!canEmbed(embed: embedOf(link))) return _state.report(cannotEmbed);
+    if (link.title == model.paras[run.para].text.trim()) {
+      model.delete((para: run.para, offset: 0), model.end(run.para));
+    }
+    _insert(_emptyAt(run.para), (after) => widget.views.addEmbed(link, after));
+  }
+
+  Widget? _under(String paragraph) {
+    final embed = _state.webEmbeds.under(_page, paragraph);
+    return embed == null
+        ? null
+        : WebEmbedView(embeds: _state.webEmbeds, embed: embed);
   }
 
   Future<List<MediaSource>> _pickFiles() async {
@@ -1003,6 +1038,9 @@ class SectionBlockState()
       onReport: _state.report,
       onExtend: _extend,
       onDragOut: _dragged,
+      onOpenHere: WebEngine.here ? _openHere : null,
+      onShowAsEmbed: _showAsEmbed,
+      under: _under,
     );
     editor = OverlayPortal(
       controller: _formulaCard,

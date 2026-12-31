@@ -932,7 +932,8 @@ impl<S: Store> Workspace<S> {
                 | Mutation::AddWhiteboardBlock { page: on, .. }
                 | Mutation::AddCalculationBlock { page: on, .. }
                 | Mutation::AddChartBlock { page: on, .. }
-                | Mutation::AddConversationBlock { page: on, .. } => {
+                | Mutation::AddConversationBlock { page: on, .. }
+                | Mutation::AddEmbed { page: on, .. } => {
                     format!("Added a Block to {}", page(on))
                 }
                 Mutation::FollowConversationTitle { page: on, .. } => {
@@ -940,6 +941,7 @@ impl<S: Store> Workspace<S> {
                 }
                 Mutation::SetChart { page: on, .. }
                 | Mutation::SetConversation { page: on, .. }
+                | Mutation::SetEmbed { page: on, .. }
                 | Mutation::SetConversationHeight { page: on, .. }
                 | Mutation::AddLine { page: on, .. }
                 | Mutation::SetLine { page: on, .. }
