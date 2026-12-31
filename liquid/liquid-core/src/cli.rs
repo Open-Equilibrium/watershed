@@ -374,6 +374,7 @@ impl<S: Store> Workspace<S> {
             "templates" => self.templates_listed(call),
             "code read" => self.code_read(call),
             "code set" => self.code_set(call),
+            "areas" => self.areas_listed(call),
             "tables" => self.tables_listed(call),
             "sources" => self.sources_listed(call),
             "table new" => self.table_new(call),
