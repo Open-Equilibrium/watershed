@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::{Shared, sets, to};
 use crate::SetupClient;
 use crate::api::ConfigCall;
+use crate::config::kept::answered;
 use crate::config::versions::Registry;
 use crate::config::{
     ApplyReport, BlockKind, BlockState, Blocks, Homes, Person, Proposed, ValueKind,
@@ -40,6 +41,7 @@ pub(crate) struct Outcome {
     pub failure: Option<String>,
     pub homes: Option<String>,
     pub refused: BTreeMap<String, String>,
+    pub skills: BTreeMap<String, String>,
 }
 
 impl Tools {
@@ -100,6 +102,7 @@ impl Tools {
             Ok(settings) => {
                 let placed = self.place_homes(store, homes, t3, &settings).await;
                 pushed.homes = placed.err();
+                pushed.skills = homes.refused_skills();
                 if asked {
                     match place(store, t3, &settings).await {
                         Ok(refused) => {
@@ -118,6 +121,7 @@ impl Tools {
         let mut outcome = lock(&self.outcome);
         outcome.homes = pushed.homes.clone();
         outcome.refused = pushed.refused.clone();
+        outcome.skills = pushed.skills.clone();
         if pushed.failure.is_some() || outcome.asked == pushed.asked {
             outcome.failure = pushed.failure.clone();
         }
@@ -290,8 +294,12 @@ impl Outcome {
                     .refused
                     .get(&entry.block.name)
                     .or(self.failure.as_ref()),
-                BlockKind::Skill if sets => self.homes.as_ref().or(self.failure.as_ref()),
-                BlockKind::Skill | BlockKind::Instruction => self.homes.as_ref(),
+                BlockKind::Skill => self
+                    .skills
+                    .get(&entry.block.name)
+                    .or(self.homes.as_ref())
+                    .or(self.failure.as_ref().filter(|_| sets)),
+                BlockKind::Instruction => self.homes.as_ref(),
             };
             if let Some(reason) = reason
                 && entry.state == BlockState::Applied
@@ -302,7 +310,7 @@ impl Outcome {
         report
     }
 
-    fn landed(&self, done: &str, concerns: impl Fn(&str) -> bool) -> Result<(), String> {
+    fn landed(&self, done: &str, before: &Self) -> Result<(), String> {
         if let Some(error) = &self.failure {
             return Err(format!(
                 "{done}, but T3 has not taken it yet, so Meta-Harness tries again: {error}"
@@ -314,10 +322,15 @@ impl Outcome {
                  {error}"
             ));
         }
-        match self.refused.iter().find(|(name, _)| concerns(name)) {
-            Some((_, reason)) => Err(format!("{done}, but one MCP server is off. {reason}")),
-            None => Ok(()),
+        for (what, now, before) in [
+            ("MCP server", &self.refused, &before.refused),
+            ("skill", &self.skills, &before.skills),
+        ] {
+            if let Some((_, reason)) = now.iter().find(|(name, _)| !before.contains_key(*name)) {
+                return Err(format!("{done}, but one {what} is off. {reason}"));
+            }
         }
+        Ok(())
     }
 }
 
@@ -341,6 +354,12 @@ impl Shared {
         let applied = self.tools.apply(&self.store, homes, client, record).await?;
         self.thread_sets.wake();
         Ok(applied)
+    }
+
+    fn reported(&self, mut report: ApplyReport) -> Result<ApplyReport, String> {
+        let blocks = self.store.current()?.blocks;
+        self.homes.report_written(&mut report, &blocks);
+        Ok(report)
     }
 
     pub(super) async fn settle_threads(&self) {
@@ -407,7 +426,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::Pending => to(store.pending()?),
         ConfigCall::Approve(number) => {
             let _edits = shared.host.provider_edits().await;
-            let known = shared.tools.outcome().refused;
+            let before = shared.tools.outcome();
             store.approve(client, number, write)?;
             let done = format!("Proposal {number} is approved");
             let outcome = shared
@@ -415,7 +434,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
                 .push(store, &shared.homes, &shared.host.client)
                 .await;
             shared.thread_sets.wake();
-            outcome.landed(&done, |name| !known.contains_key(name))?;
+            outcome.landed(&done, &before)?;
             to(store.current()?)
         }
         ConfigCall::Reject(number) => to(store.reject(client, number)?),
@@ -435,9 +454,12 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             workspace,
             blocks,
             sets,
-            choices,
+            mut choices,
         } => {
             let taken = sets.as_deref();
+            let answers = shared
+                .homes
+                .take_answers(&mut choices, &store.current()?.blocks);
             let (report, outcome) = shared
                 .apply_tools(|settings| {
                     store.apply_placed(&workspace, &blocks, taken, &choices, write, settings)
@@ -446,7 +468,8 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             if sets.is_some() {
                 shared.settle_threads().await;
             }
-            to(outcome.mark(report, store.takes_sets()?))
+            answered(&answers);
+            to(shared.reported(outcome.mark(report, store.takes_sets()?))?)
         }
         ConfigCall::Sets => to(store.sets()?),
         ConfigCall::Versions => to(store.versions()?),
@@ -457,7 +480,8 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             let _edits = shared.host.provider_edits().await;
             let settings = read_settings(&shared.host.client).await?;
             let report = store.compare(&workspace, &blocks, Some(&settings))?;
-            to(shared.tools.outcome().mark(report, store.takes_sets()?))
+            let report = shared.tools.outcome().mark(report, store.takes_sets()?);
+            to(shared.reported(report)?)
         }
         ConfigCall::Check {
             file,

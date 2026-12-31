@@ -245,7 +245,8 @@ impl Service {
         let tools = config::Tools::new(host.sign_ins.clone()).for_person(person.clone());
         let pushed = tools.push(&store, &homes, &host.client).await;
         let failures = pushed.failure.iter().chain(&pushed.homes);
-        for error in failures.chain(pushed.refused.values()) {
+        let refused = pushed.refused.values().chain(pushed.skills.values());
+        for error in failures.chain(refused) {
             eprintln!("meta: {error}");
         }
         let instances = provider_instances(
