@@ -113,7 +113,9 @@ impl<S: Store> Workspace<S> {
             for patch in doc.diff(heads, &now) {
                 if let PatchAction::PutMap { key, .. } = &patch.action
                     && fields.contains(values::field_of(key))
-                    && matches!(patch.path.last(), Some((_, Prop::Map(map))) if map == database::CELLS)
+                    && let Some((row, Prop::Map(map))) = patch.path.last()
+                    && map == database::CELLS
+                    && !model::is_undone(doc, row)
                     && inverse::held(doc, &patch.obj, key, Some(heads))
                         != inverse::held(doc, &patch.obj, key, None)
                 {

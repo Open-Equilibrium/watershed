@@ -265,6 +265,32 @@ fn error_values_and_days_that_read_two_ways_are_said() {
 }
 
 #[test]
+fn two_drops_without_ids_can_be_undone_in_turn() {
+    let files = [("Items.csv", "Name,Price\nTea,5\n")];
+    let mut desk = desk(&files);
+    desk.choices = desk.import.by_name(None);
+    let table = desk.import().tables[0].table.clone();
+    desk.drop_on(&table, &files);
+    assert_eq!(desk.import().tables[0].added, 1);
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(desk.texts(&table, "Name"), ["Tea"]);
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(table_id_of(&mut desk.w, "Items"), None);
+}
+
+#[test]
+fn undoing_an_import_protects_a_row_added_by_an_agent() {
+    let mut desk = desk(&[("Items.csv", "Name,Price\nTea,5\n")]);
+    let agent = scribe(&mut desk.w, liquid_core::Template::CanEdit);
+    let table = desk.import().tables[0].table.clone();
+    let price = desk.field(&table, "Price");
+    let row = new_row(&table, vec![(price, Cell::Number(7.0))]);
+    apply_as(&mut desk.w, &agent, row).unwrap();
+    assert_eq!(desk.w.undo(&owner()), Err(Error::Conflict));
+    assert_eq!(desk.column_of(&table, "Price")[1], Some(Cell::Number(7.0)));
+}
+
+#[test]
 fn undoing_an_import_refuses_to_hide_new_values_in_its_fields() {
     let (mut desk, table) = invoices();
     desk.aim(&table, "No.;Note\nINV-201;Check\n");

@@ -415,6 +415,9 @@ impl<S: Store> Workspace<S> {
         let Some((table, at)) = first_fill(automation) else {
             return Ok(None);
         };
+        if self.broken(automation)?.is_some() {
+            return Ok(None);
+        }
         self.permitted(automation, table)?;
         let empty = known(self.empty_row(automation, table, row.clone(), at))?.flatten();
         empty

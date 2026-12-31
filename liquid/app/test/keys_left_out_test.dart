@@ -15,6 +15,7 @@ import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/settings/projects_pane.dart';
 import 'package:liquid/src/workspace/task_field.dart';
 
 import 'capabilities_kit.dart';
@@ -105,6 +106,11 @@ final _leavesKeysOut = <String, _Open>{
   for (final MapEntry(key: name, value: open) in commentFields.entries)
     name: (tester) async => (await open(tester)).field,
   ...issueFields,
+  'branch name': (tester) async {
+    await showChat(tester);
+    await tap(tester, _key('branch-chevron'));
+    return _key('branch-search');
+  },
   'commit message': (tester) async {
     await openCommit(tester, [fileOf('a.dart')]);
     return find.byType(TextField);
@@ -195,6 +201,12 @@ final _leavesKeysOut = <String, _Open>{
     drawing.choose(.text);
     await tap(tester, _key('drawing surface'));
     return _key('drawing label');
+  },
+  'project action command': (tester) async {
+    final host = FakeAgentHost()..projectList = const [acmeGitProject];
+    await pumpApp(tester, Scaffold(body: ProjectsPane(host: host)));
+    await tap(tester, find.text('Add action'));
+    return _key('action-command');
   },
   'instructions in Settings': _shown(
     find.byType(TextField),
