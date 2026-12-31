@@ -193,7 +193,7 @@ def measure():
             keys('key','Tab','0','5','Tab','1','4','Tab','2','0','2','6','Tab','1','0','Tab','2','4')
             pause(.5)
             shot('dates')
-        ask('focus',at='before')
+        ask('focus',at='outside' if phone else 'before')
         pause(.4)
         ask('scroll',to=ask('state')['most'])
         pause(2)
@@ -293,3 +293,13 @@ with socket.socket() as listener:
         if phone: adb('shell','am','force-stop','com.example.drawtrial')
         else:child.wait(timeout=10)
         log(done=True,errors=errors)
+    if phone and 'B' in ways:
+        scene='afterRestart'
+        adb('shell','am','start','-W','-n','com.example.drawtrial/.MainActivity')
+        with listener.accept()[0] as pipe, pipe.makefile('rwb',buffering=0) as file:
+            pipe.settimeout(55)
+            assert file.readline().strip()==b'ready'
+            counts=ask('profiles')
+            log(profileCleanup=counts)
+            assert counts['remaining']==0
+        adb('shell','am','force-stop','com.example.drawtrial')

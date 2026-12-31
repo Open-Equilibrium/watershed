@@ -299,7 +299,15 @@ class _StageState() extends State<_Stage> {
         } else {
           throw StateError('No live renderer');
         }
+      case 'profiles':
+        if (Platform.isAndroid) return AndroidEngine.tell<Object>({'op': 'profiles'});
       case 'focus':
+        if (asked['at'] == 'outside') {
+          FocusManager.instance.primaryFocus?.unfocus();
+          await WidgetsBinding.instance.endOfFrame;
+          await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+          return null;
+        }
         (asked['at'] == 'after' ? _after : _before).requestFocus();
       case 'dialog':
         unawaited(
