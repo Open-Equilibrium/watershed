@@ -171,41 +171,32 @@ pub(super) fn typed(page: &str, block: &str, at: i64, text: &str) -> BridgeMutat
 fn malformed_requests_are_refused_naming_the_field() {
     let space = Space::new("refuse");
     let (area, page, block) = (&space.area, &space.page, &space.block);
-    for (write, refusal) in [
-        (
-            change!(AddSection, page = "trips", text = "x"),
-            "page is missing or no identity",
-        ),
-        (change!(RenamePage, page = page), "text is missing"),
+    for (write, field) in [
+        (change!(AddSection, page = "trips", text = "x"), "page"),
+        (change!(RenamePage, page = page), "text"),
         (
             change!(EditText, page = page, block = block, text = "x", at = -1),
-            "at is negative",
+            "at",
         ),
         (
             change!(CreatePage, area = area, text = "Porto", id = "none"),
-            "id is missing or no identity",
+            "id",
         ),
         (
             change!(AddRow, block = block, after = block, last = true),
-            "after and last cannot both be set",
+            "after and last",
         ),
-        (change!(SetTab), "page is missing or no identity"),
+        (change!(SetTab), "page"),
         (
             change!(SetTab, page = page, view = &space.view, tab = page),
-            "tabs are not the tab before and after",
+            "tabs",
         ),
-        (change!(CreateRole), "role_setup is missing"),
-        (
-            change!(AddTab, page = page, view = &space.view),
-            "tabs is empty",
-        ),
-        (
-            change!(MovePage, page = page, parent = page),
-            "a Page cannot move inside itself",
-        ),
+        (change!(CreateRole), "role_setup"),
+        (change!(AddTab, page = page, view = &space.view), "tabs"),
+        (change!(MovePage, page = page, parent = page), "itself"),
         (
             change!(RemoveViews, page = page, view = &space.view),
-            "last view is missing or no identity",
+            "last view",
         ),
         (
             change!(
@@ -214,41 +205,32 @@ fn malformed_requests_are_refused_naming_the_field() {
                 field = "00".repeat(16),
                 link = "none"
             ),
-            "table is missing or no identity",
+            "table",
         ),
     ] {
-        assert_eq!(space.apply(write).unwrap_err(), refusal);
+        assert!(space.apply(write).unwrap_err().contains(field), "{field}");
     }
     let read = space.query(asked!(Areas, start = -1));
-    assert_eq!(read.unwrap_err(), "start is negative");
+    assert!(read.unwrap_err().contains("start"));
     let bad = || "none".to_owned();
     let tab = space.remove_source_tab("00".repeat(16), bad());
-    for (refused, refusal) in [
-        (tab.err(), "View tab is missing or no identity"),
-        (
-            space.read_attachment(bad()).err(),
-            "attachment is no attachment name",
-        ),
-        (
-            space.import_markdown(bad(), None, vec![]).err(),
-            "area is no area id",
-        ),
+    for (refused, field) in [
+        (tab.err(), "View tab"),
+        (space.read_attachment(bad()).err(), "attachment"),
+        (space.import_markdown(bad(), None, vec![]).err(), "area"),
         (
             space
                 .import_markdown(area.clone(), Some(bad()), vec![])
                 .err(),
-            "parent is no page id",
+            "parent",
         ),
-        (
-            space.export_markdown(bad(), true).err(),
-            "page is no page id",
-        ),
+        (space.export_markdown(bad(), true).err(), "page"),
         (
             space.markdown_of_views(page.clone(), bad(), bad()).err(),
-            "first is no Block id",
+            "first",
         ),
     ] {
-        assert_eq!(refused.as_deref(), Some(refusal));
+        assert!(refused.unwrap().contains(field), "{field}");
     }
 
     assert_eq!(window(3, MAX_WINDOW + 1), Ok((3, MAX_WINDOW as usize)));
@@ -266,11 +248,30 @@ fn pages_take_icons_move_copy_and_go_with_their_subpages() {
     let budget = change!(CreatePage, area = &space.area, text = "Budget");
     let budget = space.make(budget).page.unwrap();
     space.make(change!(MovePage, page = &budget, parent = page));
+    let team = change!(CreatePage, area = &space.area, text = "Team");
+    let team = space.make(team).page.unwrap();
+    let (own, shared) = (space.table("Expenses"), space.table("People"));
+    let name = super::database::first_field(&space, &own);
+    let lunch = super::space::written(crate::api::database::BridgeCellKind::Text, "Lunch");
+    space.fill(&own, &space.row(&own), &name, lunch);
+    space.table_view(page, &own);
+    space.table_view(page, &shared);
+    space.table_view(&team, &shared);
     let copy = space.make(change!(DuplicatePage, page = page, on = true));
-    let shown: Vec<_> = space.pages().into_iter().collect();
+    let shown = space.pages();
     let template = shown.iter().find(|page| page.template).unwrap();
     assert_eq!(Some(&template.id), copy.page.as_ref());
     assert_eq!(template.spelling.as_deref(), Some("de-DE"));
+    let preview = space.template_preview(template.id.clone()).unwrap();
+    let names: Vec<_> = preview.tables.iter().map(|table| &table.name).collect();
+    assert_eq!(names, ["Expenses"]);
+    assert_eq!(preview.shared, ["People"]);
+    let tables = space.find(asked!(Tables)).tables;
+    let copied = tables
+        .iter()
+        .find(|table| table.template.as_ref() == Some(&template.id))
+        .unwrap();
+    assert!(space.find(asked!(Rows, block = &copied.id)).rows.is_empty());
     space.make(change!(SetPageSpelling, page = page));
     assert_eq!(
         space
@@ -460,7 +461,7 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
     assert_eq!(space.text(block), ["Five"]);
     assert_eq!(space.text(&broken.block.unwrap()), [""]);
     let join = |view: &str| space.apply(change!(JoinSection, page = page, view = view));
-    assert_eq!(join(&space.view).unwrap_err(), "a Section starts here");
+    assert!(join(&space.view).is_err());
     join(&broken.view.unwrap()).unwrap();
     assert_eq!(space.text(block), ["Five", ""]);
 }

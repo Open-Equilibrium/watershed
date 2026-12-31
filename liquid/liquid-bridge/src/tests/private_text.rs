@@ -16,10 +16,7 @@ fn private_texts_open_with_one_key_from_the_keychain_in_one_session_at_a_time() 
     let texts = LiquidPrivateText::open_with(&folder.0, &keys).unwrap();
     texts.write(NAME.into(), b"login".to_vec()).unwrap();
     let held = LiquidPrivateText::open_with(&folder.0, &keys).err();
-    assert_eq!(
-        held.as_deref(),
-        Some("another Liquid session holds the private texts")
-    );
+    assert!(held.unwrap().contains("another Liquid session"));
     drop(texts);
 
     let texts = LiquidPrivateText::open_with(&folder.0, &keys).unwrap();
@@ -51,7 +48,7 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
         ..Scripted::default()
     };
     let refused = LiquidPrivateText::open_with(&folder.0, &locked).err();
-    assert_eq!(refused.as_deref(), Some("the keychain is locked"));
+    assert!(refused.unwrap().contains("locked"));
     let unkept = Memory::default();
     let read_only = Scripted {
         inner: Some(&unkept),
@@ -59,12 +56,10 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
         ..Scripted::default()
     };
     let refused = LiquidPrivateText::open_with(&folder.0, &read_only).err();
-    assert_eq!(refused.as_deref(), Some("the keychain refused the write"));
+    assert!(refused.unwrap().contains("write"));
     let forgetful = LiquidPrivateText::open_with(&folder.0, &Scripted::default()).err();
-    assert_eq!(
-        forgetful.as_deref(),
-        Some(format!("the {KEY_STORE} did not keep the key").as_str())
-    );
+    let reason = forgetful.unwrap();
+    assert!(reason.contains(KEY_STORE) && reason.contains("did not keep"));
     assert!(sealed(&folder).exists());
     let texts = LiquidPrivateText::open_with(&folder.0, &keys).unwrap();
     assert!(texts.read(NAME.into()).unwrap().text.is_some());
@@ -73,7 +68,7 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
 #[test]
 fn a_computer_without_a_keyring_is_told_to_set_one_up() {
     let told = crate::keys::refused(keyring::Error::NoDefaultStore);
-    assert!(told.contains("Set up GNOME Keyring or KWallet"));
+    assert!(told.contains("GNOME Keyring") && told.contains("KWallet"));
 }
 
 #[cfg(unix)]

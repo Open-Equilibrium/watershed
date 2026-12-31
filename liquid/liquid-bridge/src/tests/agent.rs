@@ -871,10 +871,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
     until(|| edited.turns().expect("the turns")[0].status == TurnStatus::Aborted);
 
     let sent = queued_behind_a_running_turn(&project, "append now");
-    assert_eq!(
-        sent.send_queued_now(9).unwrap_err(),
-        "Turn 9 is not queued."
-    );
+    assert_refused(sent.send_queued_now(9), "not queued");
     sent.stop().expect("stopped");
     assert!(
         sent.context().expect("the context").is_none(),
@@ -1223,19 +1220,12 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
         host.cancel_sign_in(instance(), code.flow.clone()),
         host.finish_sign_in(instance(), code),
     ] {
-        assert_eq!(
-            result.unwrap_err(),
-            "Sign-in is in progress in another client."
-        );
+        assert_refused(result, "another client");
     }
     host.provider_setup_stop(instance());
-    const GONE: &str = "This provider instance is no longer available.";
-    assert_eq!(follow("gone").err().as_deref(), Some(GONE));
+    assert_refused(follow("gone"), "no longer available");
     assert!(host.install_provider("gone".to_owned()).is_err());
-    assert_eq!(
-        host.sign_out("gone".to_owned()).err().as_deref(),
-        Some(GONE)
-    );
+    assert_refused(host.sign_out("gone".to_owned()), "no longer available");
     host.provider_setup_stop("never followed".to_owned());
     until(|| locked(&host.provider_setups).is_empty());
     let watch = || {

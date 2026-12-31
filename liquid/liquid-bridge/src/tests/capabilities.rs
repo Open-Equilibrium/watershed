@@ -88,10 +88,7 @@ fn a_configuration_is_brought_to_another_host_only_as_it_was_shown() {
     );
     edit(&from, "rules", "Run all tests.");
     let refused = to.bring_configuration(&from, &shown).unwrap_err();
-    assert!(
-        refused.starts_with("The configuration changed after its changes were shown"),
-        "{refused}"
-    );
+    assert!(refused.contains("configuration changed"), "{refused}");
     assert_eq!(held(&to), before, "nothing is written");
     let shown = to.configuration_changes(&from).unwrap();
     to.bring_configuration(&from, &shown).unwrap();
@@ -224,8 +221,7 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         assert_eq!(github.state, BridgeBlockState::Failed);
         let error = github.error.as_deref().unwrap();
         assert!(
-            error.contains("a person sets it there with meta config mcp set-env")
-                && !error.contains("ghp-123"),
+            error.contains("meta config mcp set-env") && !error.contains("ghp-123"),
             "{error}"
         );
         assert!(

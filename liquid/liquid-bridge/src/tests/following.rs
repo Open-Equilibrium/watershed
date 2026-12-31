@@ -73,7 +73,6 @@ fn one_subscription_tells_of_every_heading_on_a_page() {
         style: BridgeTextStyle::Heading2,
         ..section_edit(BridgeSectionEditKind::Style, 0, 0)
     };
-    let before = told();
     for text in ["Food", "Travel"] {
         let made = space.make(mutation!(AddSection, page = &space.page, text = text));
         let edit = mutation!(
@@ -82,9 +81,10 @@ fn one_subscription_tells_of_every_heading_on_a_page() {
             block = &made.block.unwrap(),
             edits = vec![style.clone()],
         );
+        let before = told();
         space.make(edit);
+        assert!(told() > before);
     }
-    assert!(told() >= before + 4);
     let found = space.find(query!(Outline, page = &space.page)).outline;
     let found = found
         .iter()

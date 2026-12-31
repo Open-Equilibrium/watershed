@@ -1,11 +1,13 @@
 use liquid_core::FieldKind;
 
-use super::automation::{new_thread, step, when};
+use super::automation::assign_when;
 use super::space::{
-    Space, all_of, every_entry, filter, links_to, mutation, number, query, written,
+    Space, all_of, cell, every_entry, filter, links_to, mutation, number, query, written,
 };
-use crate::api::automation::{BridgeStartState, BridgeStep, BridgeStepKind, BridgeTriggerKind};
-use crate::api::database::{BridgeCellKind, BridgeMatch, BridgeRegroup};
+use crate::api::automation::{BridgeStartState, BridgeTriggerKind};
+use crate::api::database::{
+    BridgeCellKind, BridgeFieldCell, BridgeMatch, BridgeRegroup, BridgeSubGrouping,
+};
 use crate::api::moving::{BridgeFieldMove, BridgeMoveHow};
 use crate::api::several_rows::{
     BridgeAgentsAnswer, BridgeNamedStart, BridgeRowsChange, BridgeRowsEdit, BridgeRowsMove,
@@ -29,26 +31,89 @@ pub(super) fn asks(agreed: Option<Vec<BridgeNamedStart>>, confirmed: i64) -> Bri
 }
 
 #[test]
-fn several_rows_change_together_and_tell_what_they_hold() {
+fn rows_move_between_sub_groups_alone_and_together() {
     let space = Space::new("several-rows");
     let epics = space.table("Epics");
-    let epic = space.row(&epics);
-    let title = space.find(query!(Database, block = &epics)).database;
-    let title = title.unwrap().fields[0].id.clone();
-    space.fill(
-        &epics,
-        &epic,
-        &title,
-        written(BridgeCellKind::Text, "Import"),
-    );
+    let title = super::database::first_field(&space, &epics);
+    let [import, login] = ["Import", "Sign-in"].map(|name| {
+        let row = space.row(&epics);
+        space.fill(&epics, &row, &title, written(BridgeCellKind::Text, name));
+        row
+    });
     let table = space.table("Tickets");
     let part = space.linked_field(&table, "Epic", &epics);
-    let rows = [(); 3].map(|()| space.row(&table));
-    let linked = links_to(&epic);
+    let status = space.field(&table, "Status", FieldKind::Select);
+    let option = mutation!(AddOption, block = &table, field = &status, text = "Doing");
+    let doing = written(BridgeCellKind::Select, &space.make(option).option.unwrap());
+    let ticket = space.row(&table);
+    space.fill(&table, &ticket, &part, links_to(&import));
+    let lane = |folded, name: &str, rows| {
+        let sub = BridgeSubGrouping {
+            field: part.clone(),
+            folded,
+            hidden: vec![],
+            most: 1,
+        };
+        let asked = query!(
+            Groups,
+            block = &table,
+            field = &status,
+            limit = 5,
+            sub = sub
+        );
+        let found = space.find(asked);
+        assert_eq!((found.count, found.subs.len()), (0, 1));
+        let sub = &found.subs[0];
+        let linked = &sub.group.value.links[0];
+        assert_eq!(
+            (linked.table.as_ref(), linked.name.as_str()),
+            (Some(&epics), name)
+        );
+        let cell = &sub.cells[0];
+        assert_eq!(
+            (sub.group.count, cell.count, cell.at, cell.rows.len()),
+            (1, 1, 0, rows)
+        );
+    };
+    let regroup = |to: &str, from: &str| BridgeRegroup {
+        field: part.clone(),
+        value: links_to(to),
+        from: Some(links_to(from)),
+    };
+    lane(vec![], "Import", 1);
+    space.make(mutation!(
+        MoveRow,
+        block = &table,
+        row = &ticket,
+        last = true,
+        field = &status,
+        cell = doing,
+        sub = regroup(&login, &import)
+    ));
+    lane(vec![], "Sign-in", 1);
+    let none = BridgeFieldCell {
+        field: status.clone(),
+        value: cell(BridgeCellKind::Empty),
+    };
+    space.make(mutation!(
+        ChangeValues,
+        block = &table,
+        row = &ticket,
+        cells = vec![none],
+        sub = regroup(&import, &login)
+    ));
+    lane(vec![], "Import", 1);
+    lane(vec![links_to(&import)], "Import", 0);
+
+    let first = space.make(mutation!(AddRow, block = &table)).row.unwrap();
+    let second = space.row(&table);
+    space.fill(&table, &ticket, &part, links_to(&login));
+    let picked = vec![second.clone(), first.clone()];
+    let linked = links_to(&import);
     let edit = BridgeRowsEdit {
         table: table.clone(),
         rows: vec![BridgeRowsChange {
-            rows: vec![rows[2].clone(), rows[0].clone()],
+            rows: picked.clone(),
             changes: vec![BridgeRegroup {
                 field: part.clone(),
                 value: linked,
@@ -63,26 +128,18 @@ fn several_rows_change_together_and_tell_what_they_hold() {
     assert_eq!((done.applied.is_some(), done.asked), (true, None));
     let shown = space.find(query!(Rows, block = &table)).rows;
     let order: Vec<&str> = shown.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!(order, [&rows[2], &rows[0], &rows[1]]);
-    let held = space
-        .workspace
-        .held_in_rows(table, vec![rows[2].clone(), rows[0].clone()]);
+    assert_eq!(order, [&second, &first, &ticket]);
+    let left = shown[2]
+        .cells
+        .iter()
+        .find(|cell| cell.field == part)
+        .unwrap();
+    assert_eq!(left.value.links[0].id, login);
+    let held = space.held_in_rows(table, picked);
     let held = held.unwrap().fields;
     let held = held.iter().find(|held| held.field == part).unwrap();
     assert_eq!((held.values, held.parts[0].rows), (1, 2));
     assert_eq!(held.same.as_ref().unwrap().links[0].name, "Import");
-}
-
-fn assign_when(space: &Space, kind: BridgeTriggerKind, table: &str, field: Option<&str>) -> String {
-    let assign = BridgeStep {
-        assign: Some(new_thread(space)),
-        ..step(BridgeStepKind::Assign)
-    };
-    let setup = when(kind, table, field, vec![assign]);
-    let create = mutation!(CreateAutomation, automation_setup = setup);
-    let automation = space.make(create).automation.unwrap();
-    space.turn_on(&automation);
-    automation
 }
 
 #[test]
