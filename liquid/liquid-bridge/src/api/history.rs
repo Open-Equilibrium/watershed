@@ -192,8 +192,9 @@ pub struct BridgeVersion {
     pub newest: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLeft {
+    pub notices: Vec<String>,
     pub cells: u32,
     pub texts: u32,
     pub blocks: u32,

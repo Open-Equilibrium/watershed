@@ -1408,6 +1408,7 @@ impl Applied {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Left {
+    pub notices: Vec<String>,
     pub cells: usize,
     pub texts: usize,
     pub blocks: usize,

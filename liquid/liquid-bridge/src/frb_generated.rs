@@ -35621,6 +35621,7 @@ impl SseDecode for crate::api::database::BridgeLayout {
 impl SseDecode for crate::api::history::BridgeLeft {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_notices = <Vec<String>>::sse_decode(deserializer);
         let mut var_cells = <u32>::sse_decode(deserializer);
         let mut var_texts = <u32>::sse_decode(deserializer);
         let mut var_blocks = <u32>::sse_decode(deserializer);
@@ -35630,6 +35631,7 @@ impl SseDecode for crate::api::history::BridgeLeft {
         let mut var_purged = <u32>::sse_decode(deserializer);
         let mut var_unnamed = <bool>::sse_decode(deserializer);
         return crate::api::history::BridgeLeft {
+            notices: var_notices,
             cells: var_cells,
             texts: var_texts,
             blocks: var_blocks,
@@ -59620,6 +59622,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::database::BridgeLayout>
 impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeLeft {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.notices.into_into_dart().into_dart(),
             self.cells.into_into_dart().into_dart(),
             self.texts.into_into_dart().into_dart(),
             self.blocks.into_into_dart().into_dart(),
@@ -74681,6 +74684,7 @@ impl SseEncode for crate::api::database::BridgeLayout {
 impl SseEncode for crate::api::history::BridgeLeft {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<String>>::sse_encode(self.notices, serializer);
         <u32>::sse_encode(self.cells, serializer);
         <u32>::sse_encode(self.texts, serializer);
         <u32>::sse_encode(self.blocks, serializer);

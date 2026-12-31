@@ -30536,17 +30536,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeLeft dco_decode_bridge_left(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return BridgeLeft(
-      cells: dco_decode_u_32(arr[0]),
-      texts: dco_decode_u_32(arr[1]),
-      blocks: dco_decode_u_32(arr[2]),
-      hidden: dco_decode_u_32(arr[3]),
-      views: dco_decode_u_32(arr[4]),
-      appViews: dco_decode_u_32(arr[5]),
-      purged: dco_decode_u_32(arr[6]),
-      unnamed: dco_decode_bool(arr[7]),
+      notices: dco_decode_list_String(arr[0]),
+      cells: dco_decode_u_32(arr[1]),
+      texts: dco_decode_u_32(arr[2]),
+      blocks: dco_decode_u_32(arr[3]),
+      hidden: dco_decode_u_32(arr[4]),
+      views: dco_decode_u_32(arr[5]),
+      appViews: dco_decode_u_32(arr[6]),
+      purged: dco_decode_u_32(arr[7]),
+      unnamed: dco_decode_bool(arr[8]),
     );
   }
 
@@ -46816,6 +46817,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   BridgeLeft sse_decode_bridge_left(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_notices = sse_decode_list_String(deserializer);
     var var_cells = sse_decode_u_32(deserializer);
     var var_texts = sse_decode_u_32(deserializer);
     var var_blocks = sse_decode_u_32(deserializer);
@@ -46825,6 +46827,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_purged = sse_decode_u_32(deserializer);
     var var_unnamed = sse_decode_bool(deserializer);
     return BridgeLeft(
+      notices: var_notices,
       cells: var_cells,
       texts: var_texts,
       blocks: var_blocks,
@@ -66889,6 +66892,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_bridge_left(BridgeLeft self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_String(self.notices, serializer);
     sse_encode_u_32(self.cells, serializer);
     sse_encode_u_32(self.texts, serializer);
     sse_encode_u_32(self.blocks, serializer);

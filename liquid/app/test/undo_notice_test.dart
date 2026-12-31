@@ -5,6 +5,7 @@ import 'package:liquid/src/workspace/undo_notice.dart';
 import 'core_kit.dart';
 
 BridgeLeft left({
+  List<String> notices = const [],
   int cells = 0,
   int texts = 0,
   int blocks = 0,
@@ -14,6 +15,7 @@ BridgeLeft left({
   int purged = 0,
   bool unnamed = false,
 }) => BridgeLeft(
+  notices: notices,
   cells: cells,
   texts: texts,
   blocks: blocks,
@@ -29,6 +31,7 @@ void main() {
     expect(undoNotice(left()), isNull);
     expect(
       [
+        left(notices: ['Later Role settings stay.']),
         left(cells: 1),
         left(cells: 3),
         left(texts: 2),
@@ -45,6 +48,7 @@ void main() {
         left(cells: 1, hidden: 1),
       ].map((left) => undoNotice(left)),
       [
+        'Later Role settings stay.',
         '1 value was changed since and stays.',
         '3 values were changed since and stay.',
         'Text that was rewritten since stays.',

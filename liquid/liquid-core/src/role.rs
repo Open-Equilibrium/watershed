@@ -16,8 +16,8 @@ use crate::{
 };
 
 pub(crate) const ROLES: &str = "roles";
-const GRANTS: &str = "grants";
-const SENSITIVE: &str = "sensitive";
+pub(crate) const GRANTS: &str = "grants";
+pub(crate) const SENSITIVE: &str = "sensitive";
 pub(crate) const PROTECTED: &str = "protected";
 
 pub const MAX_ROLES: usize = 100;

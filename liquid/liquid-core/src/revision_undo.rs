@@ -1189,10 +1189,18 @@ impl<S: Store> Workspace<S> {
             all.copied.extend(taken.copied);
             all.changed |= taken.changed;
             all.noted.extend(taken.noted);
+            all.roles_stay |= taken.roles_stay;
+            all.lifts |= taken.lifts;
+            all.left.notices.extend(taken.left.notices);
             all.left.cells += taken.left.cells;
             all.left.texts += taken.left.texts;
             all.left.blocks += taken.left.blocks;
         }
+        if all.roles_stay && all.lifts {
+            return Err(Error::Conflict);
+        }
+        all.left.notices.sort();
+        all.left.notices.dedup();
         self.relink(&tables, &mut touched)?;
         Ok(Ok((touched, all)))
     }
