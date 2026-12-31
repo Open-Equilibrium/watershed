@@ -10,7 +10,7 @@ use crate::SetupClient;
 use crate::api::ConfigCall;
 use crate::config::versions::Registry;
 use crate::config::{
-    ApplyReport, BlockKind, BlockState, Blocks, Catalog, Homes, Managed, Person, Proposed,
+    ApplyReport, BlockKind, BlockState, Blocks, Homes, Person, Proposed, ValueKind,
 };
 use crate::host::provider_setup::{self, SignIns};
 use crate::store::Store;
@@ -76,24 +76,27 @@ impl Tools {
         store: &Store,
         homes: &Homes,
         t3: &Client,
-        record: impl FnOnce(&dyn Fn(&Catalog) -> Managed) -> Result<ApplyReport, String>,
+        record: impl FnOnce(Option<&Value>) -> Result<ApplyReport, String>,
     ) -> Result<(ApplyReport, Outcome), String> {
-        let settings = t3.call("server.getSettings", json!({})).await;
-        let report = record(&|catalog| match &settings {
-            Ok(settings) => {
-                let placement = catalog.placed_in(settings);
-                catalog.held_until_taken(&placement.managed)
-            }
-            Err(_) => catalog.managed.clone(),
-        })?;
-        Ok((report, self.push(store, homes, t3).await))
+        let settings = read_settings(t3).await.ok();
+        if settings.is_none() && !store.current()?.values.is_empty() {
+            return Err(UNAVAILABLE.to_owned());
+        }
+        let mut report = record(settings.as_ref())?;
+        let outcome = self.push(store, homes, t3).await;
+        if outcome.failure.is_none() {
+            report.values = store.current()?.values;
+        } else if !report.values.is_empty() {
+            report.values = store.current_in(&read_settings(t3).await?)?.values;
+        }
+        Ok((report, outcome))
     }
 
     pub async fn look(&self, store: &Store, homes: &Homes, t3: &Client) -> Outcome {
         let _serial = self.serial.lock().await;
         let mut pushed = self.outcome();
         let asked = pushed.failure.is_some();
-        match t3.call("server.getSettings", json!({})).await {
+        match read_settings(t3).await {
             Ok(settings) => {
                 let placed = self.place_homes(store, homes, t3, &settings).await;
                 pushed.homes = placed.err();
@@ -189,6 +192,77 @@ impl Tools {
     }
 }
 
+const UNAVAILABLE: &str = "Cannot read T3 settings on this host to check the MCP values.";
+const UNKNOWN: &str =
+    "T3 did not confirm the MCP settings. Check the configuration before trying again.";
+
+async fn read_settings(t3: &Client) -> Result<Value, String> {
+    t3.call("server.getSettings", json!({}))
+        .await
+        .map_err(|_| UNAVAILABLE.to_owned())
+}
+
+async fn save(store: &Store, t3: &Client, patch: Value, only: Option<&str>) -> Result<(), String> {
+    let saved = t3
+        .call("server.updateSettings", json!({"patch": patch}))
+        .await
+        .map_err(|error| match error.as_str() {
+            crate::t3::config::WRITE_DENIED => crate::t3::config::WRITE_DENIED.to_owned(),
+            _ => UNKNOWN.to_owned(),
+        })?;
+    store.confirm_values(&saved, only)
+}
+
+pub(crate) async fn set_value(
+    store: &Store,
+    t3: &Client,
+    server: &str,
+    kind: ValueKind,
+    key: &str,
+    value: &str,
+) -> Result<(), String> {
+    crate::config::check_value(kind, value)?;
+    let mut held = read_settings(t3).await?;
+    let mut catalog = store.catalog()?;
+    if catalog.values.renamed().next().is_some() {
+        place(store, t3, &held).await.map_err(|_| {
+            "T3 has not finished an MCP server rename. Retry after it completes.".to_owned()
+        })?;
+        held = read_settings(t3).await?;
+        catalog = store.catalog()?;
+    }
+    let mut placed = catalog.placed_in(&held);
+    if let Some(reason) = placed.refused.remove(server) {
+        return Err(reason);
+    }
+    if !catalog.managed.servers.contains(server) || !placed.managed.servers.contains(server) {
+        return Err(format!(
+            "Apply the MCP server {server} on this host before setting {key}."
+        ));
+    }
+    store.remember_key(server, kind, key)?;
+    let mut entry = placed.patch["mcpServers"][server].take();
+    let variables = entry["transport"][kind.field()]
+        .as_array_mut()
+        .ok_or(UNAVAILABLE)?;
+    variables.retain(|v| v["name"] != key);
+    if !value.is_empty() {
+        variables.push(json!({"name":key,"value":value,"sensitive":true}));
+    }
+    save(
+        store,
+        t3,
+        json!({"mcpServers":{(server):entry}}),
+        Some(server),
+    )
+    .await?;
+    let present = store.catalog()?.values.source(server, kind, key).is_some();
+    if present == value.is_empty() {
+        return Err(UNKNOWN.to_owned());
+    }
+    Ok(())
+}
+
 async fn place(
     store: &Store,
     t3: &Client,
@@ -198,9 +272,7 @@ async fn place(
     let placement = catalog.placed_in(settings);
     if !placement.patch.is_empty() {
         store.hold(&catalog.held_until_taken(&placement.managed))?;
-        t3.change_settings(Value::Object(placement.patch))
-            .await
-            .map_err(|error| catalog.values.hide_in(error))?;
+        save(store, t3, Value::Object(placement.patch), None).await?;
     }
     store.hold(&placement.managed)?;
     Ok(placement.refused)
@@ -262,7 +334,7 @@ impl Shared {
 
     async fn apply_tools(
         &self,
-        record: impl FnOnce(&dyn Fn(&Catalog) -> Managed) -> Result<ApplyReport, String>,
+        record: impl FnOnce(Option<&Value>) -> Result<ApplyReport, String>,
     ) -> Result<(ApplyReport, Outcome), String> {
         let _edits = self.host.provider_edits().await;
         let (homes, client) = (&self.homes, &self.host.client);
@@ -320,7 +392,10 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
     let store = &shared.store;
     let write = |blocks: &Blocks| shared.homes.write(blocks, &shared.tools.person().codex);
     match call {
-        ConfigCall::Current => to(store.current()?),
+        ConfigCall::Current => {
+            let _edits = shared.host.provider_edits().await;
+            to(store.current_in(&read_settings(&shared.host.client).await?)?)
+        }
         ConfigCall::Propose { summary, changes } => {
             to(store.propose(client, &summary, Proposed::Changes(changes))?)
         }
@@ -331,14 +406,17 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         )?),
         ConfigCall::Pending => to(store.pending()?),
         ConfigCall::Approve(number) => {
+            let _edits = shared.host.provider_edits().await;
             let known = shared.tools.outcome().refused;
-            let current = store.approve(client, number, write)?;
+            store.approve(client, number, write)?;
             let done = format!("Proposal {number} is approved");
-            shared
-                .push_tools()
-                .await
-                .landed(&done, |name| !known.contains_key(name))?;
-            to(current)
+            let outcome = shared
+                .tools
+                .push(store, &shared.homes, &shared.host.client)
+                .await;
+            shared.thread_sets.wake();
+            outcome.landed(&done, |name| !known.contains_key(name))?;
+            to(store.current()?)
         }
         ConfigCall::Reject(number) => to(store.reject(client, number)?),
         ConfigCall::Log => to(store.log()?),
@@ -348,12 +426,8 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             key,
             value,
         } => {
-            store.set_value(&server, kind, &key, &value)?;
-            let done = format!("The value for {key} is stored");
-            to(shared
-                .push_tools()
-                .await
-                .landed(&done, |name| name == server)?)
+            let _edits = shared.host.provider_edits().await;
+            to(set_value(store, &shared.host.client, &server, kind, &key, &value).await?)
         }
         ConfigCall::Follows => to(store.follows()?),
         ConfigCall::Follow(follows) => to(store.follow(&follows)?),
@@ -365,8 +439,8 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         } => {
             let taken = sets.as_deref();
             let (report, outcome) = shared
-                .apply_tools(|placed| {
-                    store.apply_placed(&workspace, &blocks, taken, &choices, write, placed)
+                .apply_tools(|settings| {
+                    store.apply_placed(&workspace, &blocks, taken, &choices, write, settings)
                 })
                 .await?;
             if sets.is_some() {
@@ -380,7 +454,9 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::FixVersion(server) => to(Registry::of(&shared.home).fix(store, server).await?),
         ConfigCall::SetThreads => to(sets::counted(shared).await?),
         ConfigCall::Compare { workspace, blocks } => {
-            let report = store.compare(&workspace, &blocks)?;
+            let _edits = shared.host.provider_edits().await;
+            let settings = read_settings(&shared.host.client).await?;
+            let report = store.compare(&workspace, &blocks, Some(&settings))?;
             to(shared.tools.outcome().mark(report, store.takes_sets()?))
         }
         ConfigCall::Check {

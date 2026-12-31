@@ -11,11 +11,11 @@ use super::fake_t3::{Fake, fail, ok as answer};
 use super::until;
 use crate::config::tools::LIQUID_SKILLS;
 use crate::config::{BlockState, Blocks, Change, Follows, Homes, McpServer, Sets, ValueKind};
-use crate::service::config::Tools;
+use crate::service::config::{Tools, set_value};
 
 const SECRET: &str = "s3cret \"value\"";
 
-struct T3 {
+pub(super) struct T3 {
     fake: Fake,
     settings: Arc<Mutex<Value>>,
     refuses: Arc<AtomicBool>,
@@ -32,7 +32,7 @@ impl T3 {
                 return vec![answer(id, held.clone())];
             }
             if refusing.load(Ordering::SeqCst) {
-                let message = format!("Cannot save {payload}");
+                let message = format!("Cannot save {payload} with {SECRET}");
                 return vec![fail(
                     id,
                     json!({"_tag": "Fail", "error": {"message": message}}),
@@ -50,7 +50,22 @@ impl T3 {
                     held[key] = patch[key].clone();
                 }
             }
-            vec![answer(id, json!({}))]
+            for server in held["mcpServers"].as_object_mut().unwrap().values_mut() {
+                for field in ["env", "headers"] {
+                    if let Some(vars) = server["transport"]
+                        .get_mut(field)
+                        .and_then(Value::as_array_mut)
+                    {
+                        for var in vars {
+                            if var["sensitive"] == true && var["value"] != "" {
+                                var["value"] = json!("");
+                                var["valueRedacted"] = json!(true);
+                            }
+                        }
+                    }
+                }
+            }
+            vec![answer(id, held.clone())]
         })
         .await;
         Self {
@@ -71,6 +86,17 @@ impl T3 {
     fn held(&self) -> Value {
         self.settings.lock().unwrap().clone()
     }
+}
+
+pub(super) async fn set_token(fixture: &Fixture, value: &str) -> (T3, crate::t3::Client) {
+    let t3 = T3::empty().await;
+    let client = t3.fake.client().await;
+    let store = &fixture.store;
+    push(fixture, &client).await;
+    set_value(store, &client, "docs", ValueKind::Env, "DOCS_TOKEN", value)
+        .await
+        .unwrap();
+    (t3, client)
 }
 
 fn homes(fixture: &Fixture) -> Homes {
@@ -121,27 +147,34 @@ async fn entries_are_on_for_every_thread_until_sets_arrive_and_off_from_then_on(
             skill("liquid-apps"),
         ],
     );
-    store
-        .set_value("docs", ValueKind::Env, "TOKEN", SECRET)
-        .unwrap();
-    store
-        .set_value("m", ValueKind::Header, "Authorization", "Bearer abc")
-        .unwrap();
     let own = json!({"enabled": true, "transport": {"type": "http", "url": "https://own"}});
     let t3 = T3::start(json!({"mcpServers": {"own": own}, "disabledSkills": ["mine"]})).await;
     let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
 
     let pushed = tools.push(store, &homes, &client).await;
     assert_eq!((pushed.failure, pushed.refused.len()), (None, 0));
+    set_value(store, &client, "docs", ValueKind::Env, "TOKEN", SECRET)
+        .await
+        .unwrap();
+    set_value(
+        store,
+        &client,
+        "m",
+        ValueKind::Header,
+        "Authorization",
+        "Bearer abc",
+    )
+    .await
+    .unwrap();
     let servers = |on: bool| {
         json!({
             "own": own,
             "docs": {"enabled": on, "transport": {
                 "type": "stdio", "command": "docs-mcp", "args": ["--stdio"],
-                "env": [{"name": "TOKEN", "value": SECRET, "sensitive": true}]}},
+                "env": [{"name": "TOKEN", "value": "", "sensitive": true, "valueRedacted":true}]}},
             "m": {"enabled": on, "transport": {
                 "type": "http", "url": "https://mcp.example.com/",
-                "headers": [{"name": "Authorization", "value": "Bearer abc", "sensitive": true}]}},
+                "headers": [{"name": "Authorization", "value": "", "sensitive": true, "valueRedacted":true}]}},
         })
     };
     let held = t3.held();
@@ -153,6 +186,13 @@ async fn entries_are_on_for_every_thread_until_sets_arrive_and_off_from_then_on(
     tools.push(store, &homes, &client).await;
     let held = t3.held();
     assert_eq!(held["mcpServers"], servers(false));
+    t3.settings.lock().unwrap()["mcpServers"]["docs"]["transport"]["env"] = json!([]);
+    assert_eq!(tools.push(store, &homes, &client).await.failure, None);
+    assert!(!store.current().unwrap().values.contains_key("docs"));
+    assert_eq!(
+        t3.held()["mcpServers"]["docs"]["transport"]["env"],
+        json!([])
+    );
     assert_eq!(
         held["disabledSkills"],
         json!(["mine", "liquid-apps-x", "review", "review-x"])
@@ -174,10 +214,11 @@ async fn t3_keeps_a_stored_value_for_a_new_version_of_the_same_package_only() {
     let t3 = T3::empty().await;
     let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
     approve(store, vec![pinned("docs-mcp@1.2.3")]);
-    store
-        .set_value("docs", ValueKind::Env, "TOKEN", SECRET)
+    assert_eq!(tools.push(store, &homes, &client).await.failure, None);
+    set_value(store, &client, "docs", ValueKind::Env, "TOKEN", SECRET)
+        .await
         .unwrap();
-    let secret = json!([{"name": "TOKEN", "value": SECRET, "sensitive": true}]);
+    let secret = json!([{"name": "TOKEN", "value": "", "sensitive": true, "valueRedacted":true}]);
     for (package, env) in [("docs-mcp@1.3.0", secret), ("other-mcp@1.3.0", json!([]))] {
         approve(store, vec![pinned(package)]);
         assert_eq!(tools.push(store, &homes, &client).await.failure, None);
@@ -258,13 +299,15 @@ async fn a_push_t3_refuses_reports_failed_without_a_value_and_is_tried_again() {
     let docs = command_server("docs", "docs-mcp", &["TOKEN"]);
     let blocks = blocks(vec![docs, skill("review")]);
     let report = take(&fixture, &blocks, Some(&Sets::default()));
-    store
-        .set_value("docs", ValueKind::Env, "TOKEN", SECRET)
-        .unwrap();
     let t3 = T3::empty().await;
-    t3.refuse(true);
     let (client, tools) = (t3.fake.client().await, Tools::default());
 
+    assert_eq!(tools.push(store, &homes, &client).await.failure, None);
+    t3.refuse(true);
+    let error = set_value(store, &client, "docs", ValueKind::Env, "TOKEN", SECRET)
+        .await
+        .unwrap_err();
+    assert!(!error.contains("s3cret"));
     let marked = tools
         .push(store, &homes, &client)
         .await
@@ -305,4 +348,146 @@ fn the_skills_liquid_installs_are_the_ones_no_set_turns_off() {
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     assert_eq!(keys(&LIQUID_SKILLS), shipped);
+}
+
+async fn bound_docs() -> (Fixture, T3, crate::t3::Client) {
+    let fixture = Fixture::new();
+    take(&fixture, &docs("docs"), Some(&identified("docs")));
+    let (t3, client) = set_token(&fixture, SECRET).await;
+    (fixture, t3, client)
+}
+
+fn docs(name: &str) -> Blocks {
+    blocks(vec![command_server(name, "docs-mcp", &["DOCS_TOKEN"])])
+}
+
+fn identified(name: &str) -> Sets {
+    Sets {
+        server_ids: [(name.to_owned(), "stable".to_owned())].into(),
+        ..Sets::default()
+    }
+}
+
+async fn push(fixture: &Fixture, client: &crate::t3::Client) {
+    let outcome = Tools::default()
+        .push(&fixture.store, &homes(fixture), client)
+        .await;
+    assert_eq!(outcome.failure, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_set_never_rebinds_the_previous_targets_value() {
+    let (fixture, t3, client) = bound_docs().await;
+    let store = &fixture.store;
+    t3.refuse(true);
+    approve(
+        store,
+        vec![command_server("docs", "other", &["DOCS_TOKEN"])],
+    );
+    let refused = Tools::default()
+        .push(store, &homes(&fixture), &client)
+        .await;
+    assert!(refused.failure.is_some());
+    set_value(store, &client, "docs", ValueKind::Env, "DOCS_TOKEN", "new")
+        .await
+        .unwrap_err();
+    assert!(store.current_in(&t3.held()).unwrap().values.is_empty());
+    t3.refuse(false);
+    push(&fixture, &client).await;
+    assert_eq!(
+        t3.held()["mcpServers"]["docs"]["transport"]["env"],
+        json!([])
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pending_rename_cannot_replace_a_new_value_on_retry() {
+    let (fixture, t3, client) = bound_docs().await;
+    let store = &fixture.store;
+    let tools = Tools::default();
+    let wiki = docs("wiki");
+    let sets = identified("wiki");
+    let choices = crate::config::Choices::default();
+    let north = super::thread_sets::north();
+    t3.refuse(true);
+    let (_, outcome) = tools
+        .apply(store, &homes(&fixture), &client, |settings| {
+            store.apply_placed(&north, &wiki, Some(&sets), &choices, ok, settings)
+        })
+        .await
+        .unwrap();
+    assert!(outcome.failure.is_some());
+    t3.refuse(false);
+    set_value(store, &client, "wiki", ValueKind::Env, "DOCS_TOKEN", "new")
+        .await
+        .unwrap();
+    push(&fixture, &client).await;
+    let held = t3.held();
+    let var = &held["mcpServers"]["wiki"]["transport"]["env"][0];
+    assert!(var["storedAs"].is_null());
+    assert_eq!(var["valueRedacted"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_empty_settings_read_cannot_erase_a_binding() {
+    let (fixture, t3, client) = bound_docs().await;
+    let empty = fixture.store.current_in(&json!({"mcpServers":{}})).unwrap();
+    assert!(empty.values.is_empty());
+    let restored = fixture.store.current_in(&t3.held()).unwrap();
+    assert!(restored.values.contains_key("docs"));
+    push(&fixture, &client).await;
+    assert_eq!(
+        t3.held()["mcpServers"]["docs"]["transport"]["env"][0]["valueRedacted"],
+        true
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn first_push_after_upgrade_rejects_a_marker_for_another_target() {
+    let (fixture, t3, client) = bound_docs().await;
+    super::capabilities::legacy_values(&fixture);
+    t3.settings.lock().unwrap()["mcpServers"]["docs"]["transport"]["args"] = json!(["--other"]);
+    let store = fixture.reopen();
+    let outcome = Tools::default()
+        .push(&store, &homes(&fixture), &client)
+        .await;
+    assert_eq!(outcome.failure, None);
+    assert_eq!(
+        t3.held()["mcpServers"]["docs"]["transport"]["env"],
+        json!([])
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rename_to_a_name_t3_refuses_keeps_the_value() {
+    let (fixture, t3, client) = bound_docs().await;
+    let store = &fixture.store;
+    t3.settings.lock().unwrap()["mcpServers"]["wiki"] =
+        json!({"enabled": true, "transport": {"type": "stdio", "command": "mine", "env": []}});
+    let before = t3.held();
+    let north = Follows {
+        workspace: "w1".to_owned(),
+        name: "North".to_owned(),
+    };
+    for name in ["wiki", "Wiki", "notes"] {
+        let (wanted, sets) = (docs(name), identified(name));
+        let applied = Tools::default()
+            .apply(store, &homes(&fixture), &client, |settings| {
+                let choices = crate::config::Choices::default();
+                store.apply_placed(&north, &wanted, Some(&sets), &choices, ok, settings)
+            })
+            .await;
+        if name == "notes" {
+            assert!(
+                store
+                    .current_in(&t3.held())
+                    .unwrap()
+                    .values
+                    .contains_key("notes")
+            );
+        } else {
+            assert!(applied.is_err(), "{name}");
+            assert_eq!(t3.held(), before, "{name}");
+        }
+    }
 }

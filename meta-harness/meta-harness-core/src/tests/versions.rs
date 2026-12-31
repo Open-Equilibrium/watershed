@@ -376,9 +376,7 @@ fn stored_values_survive_only_a_new_version_of_the_same_package() {
         let store = Fixture::new();
         let store = &store.store;
         approve(store, vec![from]);
-        store
-            .set_value("s", ValueKind::Env, "TOKEN", "fake")
-            .unwrap();
+        store.remember_key("s", ValueKind::Env, "TOKEN").unwrap();
         approve(store, vec![to]);
         let held = |store: &crate::store::Store| !store.current().unwrap().values.is_empty();
         let kept = held(store);

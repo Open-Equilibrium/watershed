@@ -507,6 +507,7 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     let stored = &json_file(&settings)["mcpServers"]["wiki"]["transport"];
     assert_eq!(stored["url"], "https://other.example.com/");
     assert_eq!(stored["headers"][0]["valueRedacted"], true);
+    assert!(host.config().await.unwrap().values.is_empty());
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&said("servers").await).unwrap(),
         json!({"docs": ["other", {"DOCS_TOKEN": "s3cret-value"}]}),
@@ -518,7 +519,10 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
         ["Upper", "taken"]
     );
     let saved = json_file(&settings);
-    assert_eq!(saved["mcpServers"], held(false));
+    let mut restored = held(false);
+    restored["docs"]["transport"]["env"] = json!([]);
+    restored["wiki"]["transport"]["headers"] = json!([]);
+    assert_eq!(saved["mcpServers"], restored);
     assert_eq!(saved["disabledSkills"], json!(["mine", "review"]));
     assert!(!saved.to_string().contains("s3cret"));
 
@@ -574,5 +578,100 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     let compared = host.compare("w1", current.blocks).await.unwrap();
     assert!(matches!(compared.blocks[0].state, BlockState::Failed(_)));
     assert!(host.status().await.unwrap().reconciled);
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_values_survive_reapply_restart_and_rename_only_on_their_host() {
+    let (dir, first, home, service, host) = served_repo().await;
+    let second = dir.path().join("second");
+    seed_repo(&second);
+    let north = Follows {
+        workspace: "w".into(),
+        name: "North".into(),
+    };
+    let apply = async |host: &remote::Host, name: &str, command: &str| {
+        let server = McpServer::Command {
+            command: command.into(),
+            args: vec![],
+            env: ["DOCS_TOKEN".into()].into(),
+        };
+        let blocks = Blocks {
+            mcp_servers: [(name.into(), server)].into(),
+            ..Blocks::default()
+        };
+        let sets = Sets {
+            server_ids: [(name.into(), "stable".into())].into(),
+            default: Some("one".into()),
+            sets: vec![CapabilitySet {
+                id: "one".into(),
+                name: "One".into(),
+                servers: [name.into()].into(),
+                ..CapabilitySet::default()
+            }],
+            ..Sets::default()
+        };
+        let report = host
+            .apply(north.clone(), blocks, Some(&sets), Choices::default())
+            .await
+            .unwrap();
+        assert!(
+            report
+                .blocks
+                .iter()
+                .all(|block| block.state == BlockState::Applied)
+        );
+        report.values.contains_key(name)
+    };
+    let set = async |host: &remote::Host, value: &str| {
+        host.set_value(
+            "docs",
+            ValueKind::Env,
+            "DOCS_TOKEN",
+            Secret::from(value.to_owned()),
+        )
+        .await
+        .unwrap();
+    };
+    let marker = "synthetic-contract-marker";
+    assert!(!apply(&host, "docs", "docs-mcp").await);
+    set(&host, marker).await;
+    for _ in 0..3 {
+        assert!(apply(&host, "docs", "docs-mcp").await);
+    }
+    drop(host);
+    service.stop().await;
+    let db = std::fs::read(home.join("meta-harness.sqlite")).unwrap();
+    assert!(
+        !db.windows(marker.len())
+            .any(|part| part == marker.as_bytes())
+    );
+    let (service, host) = start_service(&home).await;
+    assert!(apply(&host, "renamed", "docs-mcp").await);
+    for repo in [first, second] {
+        let project = host.project(&repo).await.unwrap();
+        let thread = started_with_full_access(&project, "servers", Workspace::Checkout).await;
+        let done = |s: &Snapshot| s.turns.iter().any(|t| t.status == TurnStatus::Completed);
+        let reply = wait(&thread, done).await;
+        let servers: serde_json::Value = serde_json::from_str(secrets::reply(&reply)).unwrap();
+        assert_eq!(servers["renamed"][1], true);
+    }
+    assert!(apply(&host, "docs", "docs-mcp").await);
+    let env = || {
+        json_file(&home.join("t3/userdata/settings.json"))["mcpServers"]["docs"]["transport"]["env"]
+            .clone()
+    };
+    assert_eq!(env()[0]["valueRedacted"], true);
+    set(&host, "").await;
+    assert_eq!(env(), json!([]));
+    assert!(host.config().await.unwrap().values.is_empty());
+    set(&host, marker).await;
+    assert!(!apply(&host, "docs", "different").await);
+    assert_eq!(env(), json!([]));
+    assert!(!apply(&host, "docs", "docs-mcp").await);
+    set(&host, marker).await;
+    let (other, destination) = start_service(&dir.path().join("other")).await;
+    assert!(!apply(&destination, "docs", "docs-mcp").await);
+    other.stop().await;
     service.stop().await;
 }

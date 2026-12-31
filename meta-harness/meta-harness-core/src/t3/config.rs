@@ -3,6 +3,9 @@ use serde_json::{Value, json};
 use super::Client;
 use super::answer::each;
 
+pub(crate) const WRITE_DENIED: &str =
+    "T3 cannot write settings (EACCES). Check file and folder permissions.";
+
 impl Client {
     pub(crate) async fn config(&self) -> Result<Value, String> {
         self.call("server.getConfig", json!({})).await

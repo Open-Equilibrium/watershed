@@ -12,7 +12,7 @@ use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{event, follow_answering, projection};
 use super::{Dir, until};
 use crate::config::sets::{load as load_sets, save as save_sets};
-use crate::config::{Catalog, Choices, Homes, Managed};
+use crate::config::{Choices, Homes, Managed};
 use crate::host::{HostThread, thread_summary};
 use crate::service::config::Tools;
 use crate::service::sets::ThreadSets;
@@ -205,15 +205,15 @@ pub(super) fn north() -> Follows {
 
 pub(super) fn apply(store: &Store, sets: &Sets) {
     let (north, blocks) = (north(), Blocks::default());
-    let (written, placed) = (|_: &Blocks| Ok(()), |_: &Catalog| managed(sets));
+    store.hold(&managed(sets)).unwrap();
     store
         .apply_placed(
             &north,
             &blocks,
             Some(sets),
             &Choices::default(),
-            written,
-            placed,
+            |_| Ok(()),
+            None,
         )
         .unwrap();
 }

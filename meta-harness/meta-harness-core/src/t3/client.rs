@@ -523,6 +523,14 @@ fn reason_of(cause: &Value) -> (String, Value) {
     reasons
         .clone()
         .find_map(|reason| {
+            if reason["_tag"] == "ServerSettingsError"
+                && reason["operation"] == "write-file"
+                && reason["cause"]["cause"]["message"]
+                    .as_str()
+                    .is_some_and(|message| message.starts_with("EACCES:"))
+            {
+                return Some((super::config::WRITE_DENIED.to_owned(), reason.clone()));
+            }
             let taken = (reason["threadIdTaken"] == true).then_some(THREAD_ID_TAKEN);
             let setup = (reason["_tag"] == "ProviderSetupError").then_some(&reason["detail"]);
             let text = taken

@@ -190,10 +190,13 @@ def prompt(mid, sid, script):
         say(sid, "Redirected.")
     elif script == "servers":
         def variables(server):
+            if server["name"] == "renamed":
+                return any(e["name"] == "DOCS_TOKEN" and e["value"] == "synthetic-contract-marker"
+                           for e in server.get("env", []))
             return {e["name"]: e["value"] if e["name"] == "DOCS_TOKEN" else None for e in server.get("env", [])}
 
         say(sid, json.dumps({s["name"]: [s.get("command"), variables(s)]
-                             for s in servers[sid] if s["name"] == "docs"}))
+                             for s in servers[sid] if s["name"] in ("docs", "renamed")}))
     elif script == "tools":
         say(sid, record_tools(sid))
     elif script == "spawn":

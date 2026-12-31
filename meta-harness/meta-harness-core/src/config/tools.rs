@@ -68,6 +68,7 @@ impl Catalog {
             (held.get(name).is_some() && !self.managed.servers.contains(name))
                 || projects.any(|project| project["mcpServers"][name]["transport"].is_object())
         };
+        let present = self.values.present(&self.blocks, &self.managed, settings);
         let mut patch = Map::new();
         for (name, server) in &self.blocks.mcp_servers {
             let refusal = refusal(name, server).or_else(|| {
@@ -79,7 +80,7 @@ impl Catalog {
                 placement.refused.insert(name.clone(), reason);
                 continue;
             }
-            let transport = transport(name, server, &self.values);
+            let transport = transport(name, server, &present);
             patch.insert(
                 name.clone(),
                 json!({"enabled": !self.sets, "transport": transport}),
@@ -202,7 +203,7 @@ fn transport(name: &str, server: &McpServer, values: &HostValues) -> Value {
     }
 }
 
-pub(crate) fn filled(
+fn filled(
     server: &str,
     kind: ValueKind,
     keys: &BTreeSet<String>,
@@ -210,8 +211,12 @@ pub(crate) fn filled(
 ) -> Vec<Value> {
     keys.iter()
         .filter_map(|key| {
-            let value = values.get(server, kind, key)?;
-            Some(json!({"name": key, "value": value, "sensitive": !value.is_empty()}))
+            let source = values.source(server, kind, key)?;
+            let mut variable = json!({"name":key,"value":"","sensitive":true,"valueRedacted":true});
+            if source != server {
+                variable["storedAs"] = json!({"server":source,"variable":key});
+            }
+            Some(variable)
         })
         .collect()
 }

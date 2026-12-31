@@ -82,7 +82,6 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### Liquid agent surface — early slice
 
-- **MCP credentials (approved 2026-12-26).** Only T3's secret tool takes and keeps them; `meta config mcp set-env` and `set-header` stop storing values.
 - **Tide (approved 2026-12-15).** A first conversation that sets up the app, a memory, a name the person can change, Ask Tide beside the Page (⌘L), in object menus and on a selection, and the icon “Phase”. Draw it anew first; whether it opens as a panel or a tab is open.
 - **Harness manager (approved 2026-12-16, ADR-0360).** An agent that changes other agents' configuration, except what applies to itself or widens a capability. Security review first.
 - Clarify Diff coverage using T3 wording. Show remote stream end reasons (ADR-0327). Android follows host links.

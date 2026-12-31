@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, skill};
 use crate::config::{
-    ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Catalog, Change, Choices,
-    Follows, McpServer, Sent, SentBlock, Sets, ValueKeys, ValueKind,
+    ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Change, Choices, Follows,
+    McpServer, Sent, SentBlock, Sets, ValueKeys, ValueKind,
 };
 use crate::store::Store;
 
@@ -18,14 +18,13 @@ impl Store {
         choices: [&[Block]; 2],
         write: impl Fn(&Blocks) -> Result<(), String>,
     ) -> Result<ApplyReport, String> {
-        let kept = |catalog: &Catalog| catalog.managed.clone();
         let [overwrite, leave] = choices.map(<[Block]>::to_vec);
         let choices = Choices {
             overwrite,
             leave,
             ..Choices::default()
         };
-        self.apply_placed(workspace, wanted, sets, &choices, write, kept)
+        self.apply_placed(workspace, wanted, sets, &choices, write, None)
     }
 }
 
@@ -89,7 +88,9 @@ fn a_host_follows_one_workspace_and_a_failed_write_leaves_it_as_it_was() {
         store
             .apply(&home, &rules("y"), None, [&[], &[]], ok)
             .unwrap_err(),
-        store.compare(&home.workspace, &rules("y")).unwrap_err(),
+        store
+            .compare(&home.workspace, &rules("y"), None)
+            .unwrap_err(),
     ] {
         assert!(error.contains("Studio North"), "{error}");
     }
@@ -147,8 +148,7 @@ fn what_a_person_saw_is_replaced_only_while_all_of_it_still_stands() {
             seen,
             ..Choices::default()
         };
-        let kept = |catalog: &Catalog| catalog.managed.clone();
-        store.apply_placed(&north(), &rules("y"), None, &choices, ok, kept)
+        store.apply_placed(&north(), &rules("y"), None, &choices, ok, None)
     };
     let seen = vec![instruction("rules", None), instruction("tone", Some("dry"))];
 
@@ -202,7 +202,7 @@ fn the_values_a_replace_deletes_are_named_and_part_of_what_was_seen() {
     for [edited, lost] in cases {
         let fixture = Fixture::new();
         let store = &fixture.store;
-        let set = |key: &str| store.set_value("docs", ValueKind::Env, key, "own").unwrap();
+        let set = |key: &str| store.remember_key("docs", ValueKind::Env, key).unwrap();
         let ask = || {
             store
                 .apply(&north(), &wanted, None, [&[], &[]], ok)
@@ -215,7 +215,7 @@ fn the_values_a_replace_deletes_are_named_and_part_of_what_was_seen() {
         assert_eq!(shown, named(&lost[..lost.len() / 2]));
         set("B");
         assert_eq!(ask().deletes, named(lost));
-        let compared = store.compare(&north().workspace, &wanted).unwrap();
+        let compared = store.compare(&north().workspace, &wanted, None).unwrap();
         assert_eq!(compared.deletes, named(lost));
 
         let replace = |deletes: BTreeMap<String, ValueKeys>| {
@@ -224,8 +224,7 @@ fn the_values_a_replace_deletes_are_named_and_part_of_what_was_seen() {
                 deletes,
                 ..Choices::default()
             };
-            let kept = |catalog: &Catalog| catalog.managed.clone();
-            store.apply_placed(&north(), &wanted, None, &choices, ok, kept)
+            store.apply_placed(&north(), &wanted, None, &choices, ok, None)
         };
         let before = store.current().unwrap();
         if !lost.is_empty() {
@@ -320,7 +319,7 @@ fn a_block_the_workspace_deleted_is_told_so_until_the_question_is_answered() {
     assert_eq!(apply(&rules("x"), [&[], &[]]), []);
     for _ in 0..3 {
         assert_eq!(apply(&none, [&[], &rule]), rule);
-        let compared = store.compare(&north().workspace, &none).unwrap();
+        let compared = store.compare(&north().workspace, &none, None).unwrap();
         assert_eq!(compared.newer, rule);
     }
 
@@ -401,13 +400,13 @@ fn an_mcp_value_is_dropped_when_the_workspace_changes_its_servers_target() {
         store
             .apply(&north(), &github(before, "x"), None, [&[], &[]], ok)
             .unwrap();
-        store.set_value("github", kind, key, "the owner's").unwrap();
+        store.remember_key("github", kind, key).unwrap();
         store
             .apply(&north(), &github(after.clone(), "y"), None, [&[], &[]], ok)
             .unwrap();
-        let expected = kept.then_some("the owner's");
+        let expected = kept.then_some("github");
         let values = store.catalog().unwrap().values;
-        assert_eq!(values.get("github", kind, key), expected, "{after:?}");
+        assert_eq!(values.source("github", kind, key), expected, "{after:?}");
     }
 }
 

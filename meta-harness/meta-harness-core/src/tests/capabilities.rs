@@ -21,17 +21,15 @@ pub(super) fn approve(store: &Store, changes: Vec<Change>) {
     store.approve("cli", number, ok).unwrap();
 }
 
-#[test]
-fn an_mcp_value_stays_on_the_host_and_shows_only_as_a_key_that_has_one() {
+#[tokio::test(flavor = "multi_thread")]
+async fn an_mcp_value_stays_on_the_host_and_shows_only_as_a_key_that_has_one() {
     let fixture = Fixture::new();
     let store = &fixture.store;
     approve(
         store,
         vec![command_server("docs", "docs-mcp", &["DOCS_TOKEN"])],
     );
-    store
-        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET)
-        .unwrap();
+    super::tools::set_token(&fixture, SECRET).await;
     let current = store.current().unwrap();
     assert_eq!(current.values["docs"].env, keys(&["DOCS_TOKEN"]));
     let raw = fixture.raw();
@@ -58,8 +56,12 @@ fn an_mcp_value_stays_on_the_host_and_shows_only_as_a_key_that_has_one() {
         assert!(!text.contains(SECRET), "{text}");
     }
 
-    let kept = store.catalog().unwrap().values;
-    assert_eq!(kept.get("docs", ValueKind::Env, "DOCS_TOKEN"), Some(SECRET));
+    let file = std::fs::read(fixture.dir().join("meta-harness.sqlite")).unwrap();
+    assert!(
+        !file
+            .windows(SECRET.len())
+            .any(|part| part == SECRET.as_bytes())
+    );
 }
 
 #[test]
@@ -75,12 +77,12 @@ fn a_value_is_set_only_for_a_key_the_configuration_names_and_leaves_with_its_key
         ("docs", ValueKind::Header, "DOCS_TOKEN"),
         ("wiki", ValueKind::Env, "DOCS_TOKEN"),
     ] {
-        let error = store.set_value(server, kind, key, SECRET).unwrap_err();
+        let error = store.remember_key(server, kind, key).unwrap_err();
         assert!(!error.contains(SECRET), "{error}");
         assert!(error.contains(key) && error.contains(server), "{error}");
     }
     store
-        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET)
+        .remember_key("docs", ValueKind::Env, "DOCS_TOKEN")
         .unwrap();
     approve(store, vec![command_server("docs", "docs-mcp", &[])]);
     approve(
@@ -125,14 +127,10 @@ fn reopening_keeps_agents_and_only_values_bound_to_current_servers() {
         &fixture.store,
         vec![docs, command_server("gone", "g", &["KEY"])],
     );
-    for (name, key, value) in [
-        ("docs", "TOKEN", "older-value"),
-        ("gone", "KEY", "gone-value"),
-        ("docs", "TOKEN", "newest-value"),
-    ] {
+    for (name, key) in [("docs", "TOKEN"), ("gone", "KEY"), ("docs", "TOKEN")] {
         fixture
             .store
-            .set_value(name, ValueKind::Env, key, value)
+            .remember_key(name, ValueKind::Env, key)
             .unwrap();
     }
     approve(
@@ -153,12 +151,11 @@ fn reopening_keeps_agents_and_only_values_bound_to_current_servers() {
     );
     let bound = |store: &Store, server: &str, key: &str| {
         let values = store.catalog().unwrap().values;
-        values.get(server, ValueKind::Env, key).map(str::to_owned)
+        values
+            .source(server, ValueKind::Env, key)
+            .map(str::to_owned)
     };
-    assert_eq!(
-        bound(&store, "docs", "TOKEN").as_deref(),
-        Some("newest-value")
-    );
+    assert_eq!(bound(&store, "docs", "TOKEN").as_deref(), Some("docs"));
     assert_eq!(bound(&store, "gone", "KEY"), None);
     let history = "SELECT (SELECT group_concat(blocks) FROM revision)
         || (SELECT group_concat(proposed) FROM proposal)";
@@ -171,24 +168,48 @@ fn reopening_keeps_agents_and_only_values_bound_to_current_servers() {
     assert_eq!(bound(&store, "extra", "KEY"), None);
     store.approve("cli", number, ok).unwrap();
     assert_eq!(bound(&store, "extra", "KEY"), None);
-    store
-        .set_value("extra", ValueKind::Env, "KEY", "pending-value")
-        .unwrap();
+    store.remember_key("extra", ValueKind::Env, "KEY").unwrap();
     let store = fixture.reopen();
-    assert_eq!(
-        bound(&store, "extra", "KEY").as_deref(),
-        Some("pending-value")
-    );
+    assert_eq!(bound(&store, "extra", "KEY").as_deref(), Some("extra"));
 
     approve(&store, vec![command_server("docs", "changed", &["TOKEN"])]);
     let store = fixture.reopen();
     assert_eq!(bound(&store, "docs", "TOKEN"), None);
-    store
-        .set_value("docs", ValueKind::Env, "TOKEN", SECRET)
-        .unwrap();
+    store.remember_key("docs", ValueKind::Env, "TOKEN").unwrap();
     let store = fixture.reopen();
-    assert_eq!(bound(&store, "docs", "TOKEN").as_deref(), Some(SECRET));
+    assert_eq!(bound(&store, "docs", "TOKEN").as_deref(), Some("docs"));
     for change in ["UPDATE revision SET blocks = '{}'", "DELETE FROM proposal"] {
         assert!(raw.execute(change, []).is_err(), "{change}");
     }
+}
+
+pub(super) fn legacy_values(fixture: &Fixture) {
+    let raw = fixture.raw();
+    raw.execute_batch(
+        "PRAGMA secure_delete = OFF;
+         DROP TABLE mcp_value;
+         CREATE TABLE mcp_value (
+           server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+           target TEXT NOT NULL, PRIMARY KEY (server, kind, key));
+         INSERT INTO mcp_value VALUES ('old','env','A','old-marker' || zeroblob(12000),'{}');
+         DELETE FROM mcp_value;
+         INSERT INTO mcp_value VALUES ('docs','env','DOCS_TOKEN','live-marker','{\"command\":\"docs-mcp\",\"args\":[\"--stdio\"]}');",
+    )
+    .unwrap();
+}
+
+#[test]
+fn opening_a_legacy_store_removes_even_previously_deleted_values() {
+    let fixture = Fixture::new();
+    legacy_values(&fixture);
+    let path = fixture.dir().join("meta-harness.sqlite");
+    let contains = |needle: &str| {
+        std::fs::read(&path)
+            .unwrap()
+            .windows(needle.len())
+            .any(|part| part == needle.as_bytes())
+    };
+    assert!(contains("old-marker") && contains("live-marker"));
+    let _store = fixture.reopen();
+    assert!(!contains("old-marker") && !contains("live-marker"));
 }
