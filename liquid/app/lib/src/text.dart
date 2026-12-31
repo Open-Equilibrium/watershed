@@ -11,7 +11,6 @@ String get thisMacName =>
     : 'This Mac';
 
 const notOnLinux = 'Liquid cannot show this on Linux yet.';
-const noPdfOnLinux = 'Liquid cannot show PDFs on Linux yet.';
 
 const waylandRequired = 'This preview needs Wayland. It cannot run under X11.';
 

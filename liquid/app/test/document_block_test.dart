@@ -44,6 +44,8 @@ void main() {
   Future<void> showPdf(
     WidgetTester tester, {
     List<BridgeElement> ink = const [],
+    bool longPage = false,
+    VoidCallback? closed,
     void Function(String path, List<Map<String, Object?>> notes)? saved,
     Future<List<PdfMatch>> Function(String query)? found,
     List<int> bytes = const [37, 80, 68, 70],
@@ -65,7 +67,7 @@ void main() {
         rendered.add((index, width));
         return page.clone();
       },
-      () async {},
+      () async => closed?.call(),
       saveCopy: saved == null
           ? null
           : (path, notes) async => saved(path, notes),
@@ -78,6 +80,7 @@ void main() {
       const TextPart('The flat, signed:'),
       MediaPart('Rental agreement.pdf', bytes),
       const TextPart('Key handover at 15:00.'),
+      if (longPage) TextPart('Line\n' * 180),
     ], pdfRenderer: true);
     if (ink.isNotEmpty) addInk(ink);
     await tester.pumpAndSettle();
@@ -146,6 +149,34 @@ void main() {
     expectOne(find.text('2 / 3'));
     await key(tester, .arrowDown);
     expectOne(find.text('3 / 3'));
+  });
+
+  testWidgets('scrolling away keeps the PDF position, zoom and picture', (
+    tester,
+  ) async {
+    var closed = false;
+    await showPdf(tester, longPage: true, closed: () => closed = true);
+    final open = PdfPages.opener!;
+    final ready = Completer<void>();
+    PdfPages.opener = (bytes) => ready.future.then((_) => open(bytes));
+    final scroll = Scrollable.of(tester.element(keyed('document'))).position;
+    board(tester).zoom = .7;
+    await scrollBoard(tester, 1800);
+    final origin = board(tester).origin;
+    rendered.clear();
+    scroll.jumpTo(3000);
+    await tester.pumpAndSettle();
+    expect(keyed('document'), findsNothing);
+    expect(closed, isTrue);
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expectOne(keyed('document'));
+    expect(board(tester).origin, origin);
+    ready.complete();
+    await tester.pumpAndSettle();
+    expect(board(tester).origin, origin);
+    expect(board(tester).zoom, .7);
+    expect(rendered, isEmpty);
   });
 
   testWidgets('Save as writes the notes into a copy of the PDF', (

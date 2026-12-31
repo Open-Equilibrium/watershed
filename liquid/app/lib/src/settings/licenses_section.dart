@@ -22,6 +22,7 @@ const _bundled = {
   'hexane': ['licenses/LICENSE-hexane'],
   'Liquid Serif': ['fonts/LICENSE-liquid-serif'],
   'Lucide': ['fonts/LICENSE-lucide'],
+  'PDF.js': ['licenses/LICENSE-pdfjs'],
   'pele': ['licenses/LICENSE-pele'],
   'rough.js': ['licenses/LICENSE-roughjs'],
 };

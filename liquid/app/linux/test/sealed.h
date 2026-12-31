@@ -126,33 +126,37 @@ static void check_sealed(Web& web, const std::string& test) {
   auto page = sealed(web);
   std::string html = "<!doctype html><body><script>const away='http://127.0.0.1:" + std::to_string(port) +
                      "/';const report=s=>LiquidPreview.postMessage(s);";
-  if (test == "office" || test == "book" || test == "diagram") {
-    std::string sources = test == "office" ? " blob: 'wasm-unsafe-eval'" : "";
+  bool packed = test == "office" || test == "pdf";
+  if (packed || test == "book" || test == "diagram") {
+    std::string sources = packed ? " blob: 'wasm-unsafe-eval'" : "";
     html = "<!doctype html><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; "
            "script-src 'nonce-YWJj'" + sources + "; style-src 'unsafe-inline'; img-src blob: data:; "
-           "font-src blob: data:; worker-src " + (test == "office" ? "blob:" : "'none'") +
+           "font-src blob: data:; worker-src " + (packed ? "blob:" : "'none'") +
            "; base-uri 'none'; form-action 'none'\"><body><script nonce=YWJj>const report=s=>LiquidPreview.postMessage(s);";
     std::string files = test == "office"
                             ? "crypt xml external_url workbook word_parts office_lock office_archive office"
+                        : test == "pdf"  ? "office pdf"
                         : test == "book" ? "image_size epub_media epub reader"
                                          : "pele mermaid";
     std::istringstream names("seal unpack " + files);
     for (std::string name; names >> name;) html += read_file("../assets/previews/" + name + ".js") + "\n";
-    if (test != "diagram") {
+    if (test == "pdf") {
+      html += "const port=" + std::to_string(port) + ";";
+    } else if (test != "diagram") {
       gtk_widget_set_size_request(GTK_WIDGET(page), 640, 480);
       gtk_widget_show(GTK_WIDGET(page));
       html += "const bytes=fromBase64('" + read_file(std::string(g_get_home_dir()) + "/file") + "');";
     }
     html += "sealPage(\"" + sources + "\");" + read_file("test/" + test + ".js");
     load(page, html + "</script>");
-    if (test == "office") {
+    if (packed) {
       size_t at = 0;
       WAIT(([&] {
         while (at < events.size()) {
           auto event = events[at++];
           if (event.find("said part:") != 0) continue;
           auto path = event.substr(10);
-          g_assert(std::regex_match(
+          g_assert(test == "pdf" ? path == "previews/pdf.pack" : std::regex_match(
               path, std::regex("(viewer/[a-z_]+\\.js|engine/docx\\.pack|fonts/"
                                "[a-zA-Z0-9_-]+\\.[ot]tf\\.zst|previews/(external_url|image_size)\\.js)")));
           auto bytes = read_file("../assets/" + (path.find("previews/") == 0 ? path : "office/" + path));
@@ -162,7 +166,7 @@ static void check_sealed(Web& web, const std::string& test) {
           webkit_web_view_evaluate_javascript(page, call.c_str(), -1, nullptr, nullptr, nullptr, nullptr,
                                               nullptr);
         }
-        return saw("said pages:1");
+        return saw(test == "pdf" ? "said read" : "said pages:1");
       })());
     } else if (test == "book") {
       WAIT(saw("said clean") && saw("may about:blank#link-0"));

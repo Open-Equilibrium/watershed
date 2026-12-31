@@ -1,4 +1,5 @@
 import base64
+import gzip
 import hashlib
 import io
 import json
@@ -58,8 +59,11 @@ REASONS = {"forged": "failed SHA-512 verification", "gone": "404", "offline": "d
 
 
 SCOPED = ("docx", "xlsx", "pptx", "fonts", "fonts-latin", "fonts-cjk")
-PACKAGES = {**{name: f"@betteroffice/{name}" for name in SCOPED}, "pele": "pele"}
+PACKAGES = {**{name: f"@betteroffice/{name}" for name in SCOPED}, "pele": "pele", "pdfjs-dist": "pdfjs-dist"}
 PACKED = {
+    "pdfjs-dist": ("build/pdf.min.mjs", "build/pdf.worker.min.mjs", "build/pdf.sandbox.min.mjs",
+                   "cmaps/A.bcmap", "standard_fonts/FoxitSerif.pfb", "standard_fonts/LiberationSans-Regular.ttf", "wasm/qcms_bg.wasm", "wasm/jbig2.wasm",
+                   "wasm/openjpeg.wasm", "wasm/quickjs-eval.wasm"),
     "docx": ("dist/generated/edit/docx_edit_bg.wasm",), "xlsx": ("dist/generated/xlsx_wasm_lean_bg.wasm",),
     "pptx": ("dist/generated/pptx_wasm_lean_bg.wasm", "dist/generated/metafile_svg_wasm_bg.wasm"),
     "fonts": ("dist/decoder/fontpack.wasm",), "pele": ("dist/pele.global.js",)}
@@ -265,12 +269,18 @@ class OfficeViewer(unittest.TestCase):
         office, _, install, files = self.installer()
         self.assertEqual(install(), (0, ""))
         whole = files()
-        self.assertEqual(set(whole), {"engine/LICENSE", "engine/installed.txt", "engine/docx.pack", "engine/xlsx.pack", "engine/pptx.pack",
+        self.assertEqual(set(whole), {"engine/LICENSE", "engine/installed.txt", "../previews/pdf.pack", "engine/docx.pack", "engine/xlsx.pack", "engine/pptx.pack",
                                       "fonts/LICENSE", "fonts/fonts.zst", "fonts/fonts-latin.zst", "fonts/fonts-cjk.zst", "../previews/pele.js"})
+        packed = gzip.decompress(whole["../previews/pdf.pack"])
+        self.assertIn(b"pdf.worker.min.mjs", packed)
+        self.assertNotIn(b"sandbox", packed)
+        self.assertNotIn(b"quickjs", packed)
+        self.assertNotIn(b"LiberationSans", packed)
+        self.assertIn(b"FoxitSerif.pfb", packed)
         self.assertEqual(whole["../previews/pele.js"], b"pele/dist/pele.global.js")
         self.assertEqual(install("offline"), (0, ""))
         inputs_only = b"".join(whole["engine/installed.txt"].splitlines(keepends=True)[:2])
-        for damage in ({"fonts/fonts-cjk.zst": None}, {"engine/xlsx.pack": b"changed"},
+        for damage in ({"../previews/pdf.pack": None}, {"fonts/fonts-cjk.zst": None}, {"engine/xlsx.pack": b"changed"},
                        {"../previews/pele.js": None}, {"../previews/pele.js": b"changed"},
                        {"engine/installed.txt": inputs_only},
                        {path: inputs_only if path.endswith(".txt") else None for path in whole if not path.endswith("LICENSE")}):

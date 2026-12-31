@@ -116,6 +116,10 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - License text and every copyright notice: `liquid/app/assets/office/fonts/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
 - Upstream/source: `openooxml/betteroffice`; each font's own project is named in that file.
 
+## PDF.js
+
+Linux PDF previews use the main module, worker, character maps, standard fonts and image codecs of [Mozilla PDF.js](https://github.com/mozilla/pdf.js), unchanged from `pdfjs-dist` 6.5.438 (Apache-2.0). The Foxit Fixed and Serif families, Dingbats and Symbol use the PDFium BSD-3-Clause license. Adobe character maps use BSD-3-Clause. [License texts and notices](liquid/app/assets/licenses/LICENSE-pdfjs), including the bundled fonts and codecs, appear in Settings → General → Licenses.
+
 ## pele
 
 - Purpose: draws Mermaid diagrams (ADR-0384): `dist/pele.global.js` of `pele` 1.8.0, unchanged, installed by `scripts/install-viewers.mjs`.
