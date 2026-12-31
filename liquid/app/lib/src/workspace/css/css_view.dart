@@ -38,6 +38,7 @@ const _mostPasses = 5;
 class const CssView({
   super.key,
   required final AppView app,
+  final Widget? loading,
   final double? height,
   final bool full = false,
 }) extends StatelessWidget {
@@ -46,6 +47,7 @@ class const CssView({
     listenable: app,
     builder: (_, _) {
       final now = app.opening;
+      final placeholder = app.tree == null ? loading : null;
       if (now.shown) app.pictured = now;
       final before = now.shown ? null : app.pictured;
       return Stack(
@@ -62,8 +64,13 @@ class const CssView({
                   child: Semantics(
                     container: true,
                     explicitChildNodes: true,
-                    label: 'App',
-                    child: CssOpening(opening, height: height, full: full),
+                    label: placeholder == null ? 'App' : null,
+                    child: CssOpening(
+                      opening,
+                      loading: placeholder,
+                      height: height,
+                      full: full,
+                    ),
                   ),
                 ),
               ),
@@ -77,6 +84,7 @@ class const CssView({
 class const CssOpening(
   final AppOpening opening, {
   super.key,
+  required final Widget? loading,
   required final double? height,
   required final bool full,
 }) extends StatefulWidget {
@@ -495,7 +503,7 @@ class CssViewState()
   }
 
   void _restyle() {
-    if (_awaiting) {
+    if (_awaiting || (widget.loading != null && widget.app.tree == null)) {
       _restyleAgain = true;
       return;
     }
@@ -655,6 +663,7 @@ class CssViewState()
   Widget _build(BuildContext context, BoxConstraints constraints) {
     _sized(constraints.maxWidth);
     if (_shown && _format()) _guarded(() => _update(_tree!));
+    if (widget.loading case final loading?) return loading;
     if (scene.root == null) return const SizedBox(height: 40);
     var parts = const <Widget>[];
     if (!_guarded(() => parts = _parts.build())) return const SizedBox();
