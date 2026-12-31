@@ -5,10 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use common::*;
 use liquid_core::{
     Action, ActionId, Actor, AppCall, AppRuntime, Applied, AreaId, BlockId, BlockKind, Cell,
-    ChartSource, ChartValue, CommentId, Created, Document, EntryQuery, Error, FieldId, FieldKind,
-    Found, Left, LineSetup, LineStyle, MemoryStore, Mutation, Operation, Origin, PageId,
-    Permission, Place, Purge, Request, RowId, SectionEdit, SourceId, Store, Template, TextMark,
-    Used, ViewId,
+    ChartSource, ChartValue, CommentId, Created, Document, Error, FieldId, FieldKind, Found, Left,
+    LineSetup, LineStyle, MemoryStore, Mutation, Operation, Origin, PageId, Permission, Place,
+    Purge, RowId, SectionEdit, SourceId, Store, Template, TextMark, Used, ViewId,
 };
 use serde_json::json;
 
@@ -699,11 +698,7 @@ impl Model {
     fn act(&mut self, what: &'static str, by: &Actor, mutation: Mutation) -> Applied {
         self.say(what, format!("{mutation:?}"));
         let agent = *by != owner();
-        let request = Request {
-            actor: by.clone(),
-            origin: if agent { Origin::Cli } else { Origin::Ui },
-            mutation,
-        };
+        let request = request_by(by, if agent { Origin::Cli } else { Origin::Ui }, mutation);
         let ended = self.ended(&request.mutation);
         let (named, target) = (format!("{:?}", request.mutation), target(&request.mutation));
         let applied = self.w.apply(request).unwrap();
@@ -1476,16 +1471,7 @@ impl Model {
     }
 
     fn revert(&mut self) {
-        let query = EntryQuery {
-            page: None,
-            actor: None,
-            origin: None,
-            before: None,
-            block: None,
-            agents: false,
-            to_review: false,
-            limit: 1_000,
-        };
+        let query = newest(1_000);
         let undone = self.undone();
         let mut offered = Vec::new();
         for entry in self.w.entries(&query).unwrap().entries {
@@ -1712,11 +1698,7 @@ impl Model {
             let key = Key::Value(page.to_string(), view.to_string(), formula.clone());
             let mut deltas = self.acts.iter().flat_map(|act| &act.delta);
             if !deltas.any(|(known, ..)| *known == key) {
-                let spaces = SectionEdit::Splice {
-                    at,
-                    delete: 0,
-                    insert: "  ".into(),
-                };
+                let spaces = letters(at, 0, "  ");
                 let at = at + 1;
                 let edits = vec![spaces, SectionEdit::Value { at, formula }];
                 let edit = Mutation::EditSection { page, block, edits };
@@ -1772,9 +1754,7 @@ impl Model {
                     table: None,
                 };
                 let applied = self.act("create page", &by, create);
-                let Some(Created::Page(page)) = applied.created else {
-                    panic!("a Page")
-                };
+                let page = id_of!(Page, applied.created.unwrap());
                 self.tokens.last_mut().unwrap().1 = page.to_string();
             }
             (4, Some(page)) => {
@@ -1812,9 +1792,7 @@ impl Model {
                 name,
             };
             let applied = self.act("create table", &owner(), create);
-            let Some(Created::Table(table)) = applied.created else {
-                panic!("a Table")
-            };
+            let table = id_of!(Table, applied.created.unwrap());
             self.tokens.last_mut().unwrap().1 = table.to_string();
             return;
         };
@@ -1881,16 +1859,9 @@ impl Model {
                     name,
                     kind,
                 };
-                let Some(Created::Field(field)) = self.act("add field", &owner(), add).created
-                else {
-                    panic!("a field")
-                };
+                let field = id_of!(Field, self.act("add field", &owner(), add).created.unwrap());
                 if !texts && let Some(formula) = self.formula() {
-                    let set = Mutation::SetFieldFormula {
-                        block: table,
-                        field,
-                        formula,
-                    };
+                    let set = formula_change(&table, &field, &formula);
                     self.act("set formula", &owner(), set);
                 }
             }
@@ -1899,13 +1870,7 @@ impl Model {
                 let Some(page) = self.dice.pick(&pages) else {
                     return;
                 };
-                let view = Mutation::AddTableView {
-                    page,
-                    after: None,
-                    table,
-                    title: String::new(),
-                    tabs: Vec::new(),
-                };
+                let view = show_table(&page, &table);
                 self.act("add view", &by, view);
             }
             (6, Some(row)) => {
@@ -1914,21 +1879,12 @@ impl Model {
             }
             (7..=10, Some(row)) => {
                 let text = self.token(table.as_str());
-                let set = Mutation::SetCell {
-                    block: table,
-                    row,
-                    field,
-                    value: Cell::Text(text),
-                };
+                let set = cell_change(&table, &row, &field, Cell::Text(text));
                 self.act("set cell", &by, set);
             }
             (11.., _) | (_, None) => {
                 let text = self.token(table.as_str());
-                let add = Mutation::AddRow {
-                    block: table,
-                    place: Place::Last,
-                    cells: vec![(name, Cell::Text(text))],
-                };
+                let add = new_row(&table, vec![(name, Cell::Text(text))]);
                 self.act("add row", &by, add);
             }
             _ => {}
@@ -2002,28 +1958,14 @@ impl Model {
                     panic!("a Block")
                 };
                 let lines = self.w.calculation(&page, &block).unwrap().unwrap().lines;
-                let set = Mutation::SetLine {
-                    page,
-                    block,
-                    line: lines[0].id.clone(),
-                    setup: LineSetup {
-                        label: "Sum".into(),
-                        formula,
-                        style: LineStyle::Plain,
-                    },
-                };
+                let set = line_change(&page, &block, &lines[0].id, plain_line("Sum", &formula));
                 self.act("set line", &by, set);
             }
             5 => self.write_line(&by),
             6 => {
                 let charts = self.views(|kind| kind == "Chart");
                 if let Some((source, view, _)) = self.dice.pick(&charts) {
-                    let copy = Mutation::CopyBlock {
-                        page,
-                        after: None,
-                        source,
-                        view,
-                    };
+                    let copy = copy_block(&page, &source, &view);
                     self.act("copy chart", &by, copy);
                 }
             }
@@ -2056,12 +1998,7 @@ impl Model {
                 self.act("remove line", &owner(), remove);
             }
             (1, Some(line)) if lines.iter().all(|known| known.formula != setup.formula) => {
-                let set = Mutation::SetLine {
-                    page,
-                    block,
-                    line,
-                    setup,
-                };
+                let set = line_change(&page, &block, &line, setup);
                 self.act("set line", by, set);
             }
             (2.., after) if lines.len() < 4 => {
@@ -2719,17 +2656,7 @@ impl Model {
         for page in self.any_pages() {
             text.push_str(&format!("{:?}", self.w.versions(&page).unwrap()));
         }
-        let query = EntryQuery {
-            page: None,
-            actor: None,
-            origin: None,
-            before: None,
-            block: None,
-            agents: false,
-            to_review: false,
-            limit: 10_000,
-        };
-        text.push_str(&format!("{:?}", self.w.entries(&query).unwrap()));
+        text.push_str(&format!("{:?}", self.w.entries(&newest(10_000)).unwrap()));
         for token in &self.dead {
             let found = text.split_once(token.as_str());
             let around = found.map(|(before, after)| {

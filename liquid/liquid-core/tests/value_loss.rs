@@ -3,8 +3,8 @@ use crate::common;
 use common::*;
 use liquid_core::{
     Actor, Applied, AreaId, BlockId, Cell, Created, Error, FieldChange, FieldId, FieldKind, Loss,
-    Mutation, NewOption, NumberFormat, OptionId, Origin, Permission, Proposal, Request, RowChange,
-    RowId, Sensitive, TableChange, Template,
+    Mutation, NewOption, OptionId, Permission, Proposal, RowChange, RowId, Sensitive, TableChange,
+    Template,
 };
 
 struct Desk {
@@ -17,11 +17,9 @@ struct Desk {
 impl Desk {
     fn new(rows: &[&str]) -> Self {
         let (mut w, area, _) = private_page("Launch");
-        let table = table_in_area(&mut w, &area, "Tasks");
-        let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+        let (table, name) = titled_table(&mut w, &area, "Tasks");
         for title in rows {
-            let added = row(&mut w, &table);
-            set_cell(&mut w, &table, &added, &name, Cell::Text((*title).into()));
+            filled_row(&mut w, &table, &name, Cell::Text((*title).into()));
         }
         let agent = scribe(&mut w, Template::CanEdit);
         Self {
@@ -48,12 +46,7 @@ impl Desk {
     }
 
     fn kind(&self, field: &FieldId, kind: FieldKind) -> Mutation {
-        Mutation::SetFieldKind {
-            block: self.table.clone(),
-            field: field.clone(),
-            kind,
-            several: false,
-        }
+        kind_change(&self.table, field, kind)
     }
 
     fn several(&self, field: &FieldId) -> Mutation {
@@ -83,11 +76,7 @@ impl Desk {
     }
 
     fn ask(&mut self, mutation: Mutation) -> Result<Applied, Error> {
-        self.w.apply(Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        })
+        apply_as(&mut self.w, &self.agent, mutation)
     }
 
     fn applies(&mut self, mutation: Mutation) {
@@ -138,15 +127,10 @@ impl Desk {
     }
 
     fn owners(&mut self, people: &[&str], held: &[&[usize]]) -> (BlockId, FieldId, Vec<RowId>) {
-        let table = table_in_area(&mut self.w, &self.area, "People");
-        let title = self.w.database(&table).unwrap().unwrap().fields[0]
-            .id
-            .clone();
-        let named = people.iter().map(|name| {
-            let added = row(&mut self.w, &table);
-            set_cell(&mut self.w, &table, &added, &title, text(name));
-            added
-        });
+        let (table, title) = titled_table(&mut self.w, &self.area, "People");
+        let named = people
+            .iter()
+            .map(|name| filled_row(&mut self.w, &table, &title, text(name)));
         let named: Vec<RowId> = named.collect();
         let owners = field(&mut self.w, &self.table, "Owners", FieldKind::Link);
         let link = self.pointed_at(&owners, Some(&table));
@@ -170,13 +154,7 @@ impl Desk {
 
     fn labels(&mut self, held: &[&[usize]]) -> (FieldId, [Cell; 3]) {
         let labels = field(&mut self.w, &self.table, "Labels", FieldKind::Select);
-        let several = Mutation::SetFieldSeveral {
-            block: self.table.clone(),
-            field: labels.clone(),
-            several: true,
-            rest: None,
-        };
-        apply(&mut self.w, several).unwrap();
+        apply(&mut self.w, several_change(&self.table, &labels, true)).unwrap();
         let names = ["Print", "Urgent", "Website"]
             .map(|name| option(&mut self.w, &self.table, &labels, name));
         let rows = self.w.rows(&self.table, &all()).unwrap().rows;
@@ -399,11 +377,7 @@ fn a_link_field_pointed_elsewhere_waits_while_it_shows_linked_rows() {
             .unwrap();
     }
     for gone in named {
-        let gone = Mutation::RemoveRow {
-            block: people.clone(),
-            row: gone,
-        };
-        apply(&mut desk.w, gone).unwrap();
+        apply(&mut desk.w, row_removal(&people, &gone)).unwrap();
     }
     desk.applies(desk.pointed_at(&owners, Some(&places)));
 }
@@ -485,17 +459,7 @@ fn values_are_neither_stored_in_the_proposal_nor_kept_after_the_table_is_gone() 
 }
 
 fn turned(field: &FieldId, kind: FieldKind) -> FieldChange {
-    FieldChange {
-        field: field.clone(),
-        added: false,
-        name: "Labels".into(),
-        kind,
-        several: false,
-        format: NumberFormat::default(),
-        link: None,
-        formula: String::new(),
-        found: true,
-    }
+    field_change(field, "Labels", kind)
 }
 
 impl Desk {

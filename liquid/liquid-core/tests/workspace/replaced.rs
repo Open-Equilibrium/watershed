@@ -1,9 +1,8 @@
 use std::fmt::Write;
 
 use liquid_core::{
-    Actor, AreaId, AutomationId, AutomationSetup, BlockId, Cell, Created, FieldId, FieldKind,
-    Layout, Left, Mutation, Origin, PageId, Request, RowId, Sort, Step, Tab, Template, Trigger,
-    ValueChange, ViewId,
+    Actor, AreaId, AutomationId, AutomationSetup, BlockId, Cell, FieldId, FieldKind, Layout, Left,
+    Mutation, PageId, RowId, Tab, Template, Trigger, ValueChange, ViewId,
 };
 
 use crate::common::*;
@@ -38,22 +37,11 @@ impl Kept {
         let place = field(&mut w, &table, "Place", FieldKind::Text);
         let labels = field(&mut w, &table, "Labels", FieldKind::Select);
         let options = ["Paid", "Late", "Shared"].map(|name| option(&mut w, &table, &labels, name));
-        let several = Mutation::SetFieldSeveral {
-            block: table.clone(),
-            field: labels.clone(),
-            several: true,
-            rest: None,
-        };
-        apply(&mut w, several).unwrap();
+        apply(&mut w, several_change(&table, &labels, true)).unwrap();
         let rows = [(); 2].map(|()| row(&mut w, &table));
         set_cell(&mut w, &table, &rows[0], &title, Cell::Text("12".into()));
         set_cell(&mut w, &table, &rows[1], &place, Cell::Text("Quay".into()));
-        let create = Mutation::CreateAutomation {
-            setup: Box::new(notifying(&table, "Zero")),
-        };
-        let Created::Automation(automation) = created(&mut w, create) else {
-            panic!("an Automation")
-        };
+        let automation = automate(&mut w, notifying(&table, "Zero"));
         let shown = w.view(&page, &view).unwrap().unwrap();
         Self {
             tab: shown.tabs[0].clone(),
@@ -74,12 +62,7 @@ impl Kept {
     }
 
     fn cell(&self, field: &FieldId, value: Cell) -> Mutation {
-        Mutation::SetCell {
-            block: self.table.clone(),
-            row: self.rows[0].clone(),
-            field: field.clone(),
-            value,
-        }
+        cell_change(&self.table, &self.rows[0], field, value)
     }
 
     fn changes(&self) -> Vec<(&'static str, [Mutation; 3])> {
@@ -127,13 +110,7 @@ impl Kept {
                     ],
                 }),
             ),
-            (
-                "Page title",
-                names.map(|name| Mutation::RenamePage {
-                    page: page.clone(),
-                    title: name.into(),
-                }),
-            ),
+            ("Page title", names.map(|name| rename_page(page, name))),
             (
                 "Table name",
                 names.map(|name| Mutation::RenameDatabase {
@@ -143,22 +120,12 @@ impl Kept {
             ),
             (
                 "field name",
-                names.map(|name| Mutation::RenameField {
-                    block: block.clone(),
-                    field: self.title.clone(),
-                    name: name.into(),
-                }),
+                names.map(|name| rename_field(block, &self.title, name)),
             ),
             (
                 "field kind",
-                [FieldKind::Number, FieldKind::Checkbox, FieldKind::Date].map(|kind| {
-                    Mutation::SetFieldKind {
-                        block: block.clone(),
-                        field: self.title.clone(),
-                        kind,
-                        several: false,
-                    }
-                }),
+                [FieldKind::Number, FieldKind::Checkbox, FieldKind::Date]
+                    .map(|kind| kind_change(block, &self.title, kind)),
             ),
             (
                 "View title",
@@ -188,12 +155,7 @@ impl Kept {
                     page: page.clone(),
                     view: view.clone(),
                     tab: tab.clone(),
-                    change: tab_change(|it| {
-                        it.sorts = Some(vec![Sort {
-                            field: field.clone(),
-                            descending,
-                        }])
-                    }),
+                    change: tab_change(|it| it.sorts = Some(vec![sorted_by(field, descending)])),
                 }),
             ),
             (
@@ -209,7 +171,7 @@ impl Kept {
                 "Automation step",
                 names.map(|name| Mutation::SetAutomation {
                     automation: self.automation.clone(),
-                    setup: Box::new(notifying(block, name)),
+                    setup: notifying(block, name),
                 }),
             ),
         ]
@@ -239,28 +201,13 @@ impl Kept {
             field: self.place.clone(),
             value: Cell::Text("Harbour".into()),
         };
-        let request = Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        self.w.apply(request).unwrap();
+        apply_as(&mut self.w, &self.agent, mutation).unwrap();
     }
 }
 
-fn notifying(table: &BlockId, message: &str) -> AutomationSetup {
-    AutomationSetup {
-        name: "Tell".into(),
-        trigger: Some(Trigger::RowAdded(table.clone())),
-        outside: false,
-        conditions: Vec::new(),
-        steps: vec![
-            Step::Notify {
-                message: message.into(),
-            }
-            .into(),
-        ],
-    }
+fn notifying(table: &BlockId, message: &str) -> Box<AutomationSetup> {
+    let added = Trigger::RowAdded(table.clone());
+    rule("Tell", added, vec![notify(message)])
 }
 
 #[test]

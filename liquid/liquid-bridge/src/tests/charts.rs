@@ -5,14 +5,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use liquid_core::{Actor, BlockId, PageId, Purge};
 
 use super::database::first_field;
-use super::space::{Space, all_of, cell, mutation, query, written};
+use super::space::{Space, all_of, cell, filter, links_to, mutation, query, written};
 use crate::api::chart::{
     BridgeChart, BridgeChartEdge, BridgeChartKind, BridgeChartSetup, BridgeChartValue,
     BridgeRowTurn,
 };
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeGroupUnit, BridgeLinkedRow,
-    BridgeMatch,
+    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeGroupUnit, BridgeMatch,
 };
 use crate::api::workspace::{BridgeAnswer, BridgeResource, BridgeResourceKind};
 
@@ -66,13 +65,7 @@ impl Board {
             group: None,
             value: BridgeChartValue::Sum,
             field: Some(self.points.clone()),
-            filters: vec![BridgeFilter {
-                field: self.points.clone(),
-                matches: BridgeMatch::Above,
-                value: Some(number(4.0)),
-                until: None,
-                moving: None,
-            }],
+            filters: vec![filter(&self.points, BridgeMatch::Above, Some(number(4.0)))],
             unit: Some(BridgeGroupUnit::Month),
             from: None,
             to: None,
@@ -107,12 +100,7 @@ impl Board {
     fn draw(&self, setup: &BridgeChartSetup) -> BridgeChart {
         let (page, block) = (&self.space.page, &self.chart);
         let chart = setup.clone();
-        self.space.make(mutation!(
-            SetChart,
-            page = page,
-            block = block,
-            chart = chart
-        ));
+        self.space.draw_chart(page, block, chart);
         let drawn = self.read();
         assert_eq!(drawn.setup, *setup);
         drawn
@@ -250,39 +238,16 @@ fn a_chart_tip_tells_the_state_of_a_table_it_names() {
     let space = &board.space;
     let projects = space.table("Projects");
     let [alpha, beta] = [(); 2].map(|()| space.row(&projects));
-    let link = space.field(&board.table, "Project", BridgeFieldKind::Link);
-    space.make(mutation!(
-        SetFieldLink,
-        block = &board.table,
-        field = &link,
-        link = &projects
-    ));
-    let linked = |row: &str| BridgeCell {
-        links: vec![BridgeLinkedRow {
-            id: row.into(),
-            name: String::new(),
-            shown_id: None,
-            page: false,
-            table: None,
-            moved: None,
-        }],
-        ..cell(BridgeCellKind::Links)
-    };
+    let link = space.linked_field(&board.table, "Project", &projects);
     let ticket = space.row(&board.table);
-    space.fill(&board.table, &ticket, &link, linked(&alpha));
+    space.fill(&board.table, &ticket, &link, links_to(&alpha));
     let next = after_a_second();
-    space.fill(&board.table, &ticket, &link, linked(&beta));
+    space.fill(&board.table, &ticket, &link, links_to(&beta));
     split_days_at(space, next);
     let setup = BridgeChartSetup {
         value: BridgeChartValue::Count,
         field: None,
-        filters: vec![BridgeFilter {
-            field: link.clone(),
-            matches: BridgeMatch::Is,
-            value: Some(linked(&alpha)),
-            until: None,
-            moving: None,
-        }],
+        filters: vec![filter(&link, BridgeMatch::Is, Some(links_to(&alpha)))],
         ..board.days()
     };
     let last = board.draw(&setup).axis.unwrap().steps.pop().unwrap();

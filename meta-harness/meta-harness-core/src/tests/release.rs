@@ -2,6 +2,7 @@ use aws_lc_rs::signature::Ed25519KeyPair;
 use serde_json::{Value, json};
 use sha2::Digest;
 
+use super::assert_refused;
 use crate::release::testing::{Keys, key, public, recovery, signed};
 use crate::release::{ReleaseKeys, ReleaseStatement, Version};
 use crate::util::hex;
@@ -78,11 +79,9 @@ fn a_statement_changed_after_signing_is_refused() {
     let sent = String::from_utf8(signed(&statement("1.4.0"), &keys.release)).unwrap();
     let changed = sent.replace("1.4.0", "1.5.0");
     assert_ne!(sent, changed);
-    assert!(
-        keys.built_in()
-            .release_statement(changed.as_bytes(), None)
-            .unwrap_err()
-            .contains("not signed")
+    assert_refused(
+        keys.built_in().release_statement(changed.as_bytes(), None),
+        "not signed",
     );
     for broken in ["", "{}", &sent[..sent.len() - 1]] {
         assert_eq!(
@@ -111,12 +110,7 @@ fn a_statement_for_something_else_is_refused_despite_its_signature() {
         "The release statement is for liquid, not for Meta-Harness."
     );
     let notice = signed(&recovery(1, &keys.release), &keys.release);
-    assert!(
-        keys.built_in()
-            .release_statement(&notice, None)
-            .unwrap_err()
-            .contains("a form")
-    );
+    assert_refused(keys.built_in().release_statement(&notice, None), "a form");
 }
 
 #[test]

@@ -2,8 +2,8 @@ use super::brought_templates::page;
 use super::*;
 use automerge::AutoCommit;
 use liquid_core::{
-    AutomationSetup, Document, JoinedRow, MemoryStore, Permission, Place, Step, Store, TabId,
-    TabSetup, ViewRow, Write,
+    Document, JoinedRow, MemoryStore, Permission, Place, Step, Store, TabId, TabSetup, ViewRow,
+    Write,
 };
 
 type Orders = Vec<(&'static str, Vec<String>)>;
@@ -112,22 +112,12 @@ impl Sheet {
         option(w, &self.table, &self.status, name);
         self.tab(w, &tab, name);
         self.line(w, &line, name);
-        let setup = Box::new(AutomationSetup {
-            outside: false,
-            name: name.into(),
-            trigger: Some(Trigger::RowAdded(self.table.clone())),
-            conditions: Vec::new(),
-            steps: vec![
-                Step::AddRow {
-                    table: self.table.clone(),
-                    cells: Vec::new(),
-                }
-                .into(),
-            ],
-        });
-        let Created::Automation(automation) = created(w, CreateAutomation { setup }) else {
-            panic!("an Automation")
+        let adds = Step::AddRow {
+            table: self.table.clone(),
+            cells: Vec::new(),
         };
+        let added = Trigger::RowAdded(self.table.clone());
+        let automation = automate(w, rule(name, added, vec![adds]));
         let on = false;
         let _ = apply(w, SetAutomationOn { automation, on });
         vec![page(w, &self.area, Some(&self.page), name)]
@@ -304,16 +294,8 @@ fn rows_two_devices_put_at_one_place_among_several_tables_keep_their_order_in_a_
             set_cell(&mut b.w, table, row, &title, name);
         }
     }
-    let remove = RemoveView {
-        page: board.clone(),
-        view: second,
-    };
-    apply(&mut b.w, remove).unwrap();
-    let join = SetViewTables {
-        page: board.clone(),
-        view: view.clone(),
-        tables: vec![tickets.clone(), twin.clone()],
-    };
+    apply(&mut b.w, remove_view(&board, &second)).unwrap();
+    let join = view_tables(&board, &view, vec![tickets.clone(), twin.clone()]);
     apply(&mut b.w, join).unwrap();
     let put = |w: &mut Workspace, table: &BlockId, row: &RowId, after: (&BlockId, &RowId)| {
         let after = ViewRow {

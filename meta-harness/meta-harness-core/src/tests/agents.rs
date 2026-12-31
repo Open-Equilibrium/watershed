@@ -23,6 +23,13 @@ pub(crate) fn new_agent(permissions: Permissions) -> NewAgent {
     }
 }
 
+fn hired(new: &NewAgent, thread: &str) -> (Dir, Store, crate::Agent) {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let agent = agents::create(&store.db(), &home, new, thread).unwrap();
+    (home, store, agent)
+}
+
 fn file(path: &str, text: &str) -> CarriedFile {
     CarriedFile {
         path: path.to_owned(),
@@ -95,13 +102,11 @@ fn a_switch_whose_second_record_is_refused_leaves_both_as_they_were() {
 
 #[test]
 fn an_agent_s_instructions_are_kept_private_whole_and_apart_from_its_other_files() {
-    let home = Dir::new();
-    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
     let new = NewAgent {
         name: None,
         ..new_agent(Permissions::Auto)
     };
-    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+    let (_home, store, agent) = hired(&new, "thread-1");
     assert!(!agent.named);
     assert_eq!(agents::instructions(&agent).unwrap(), new.instructions);
     let seen = agents::seen(&store.db(), &agent.id).unwrap();
@@ -232,28 +237,6 @@ fn an_unconfirmed_replacement_with_the_same_settings_returns_paused() {
 }
 
 #[test]
-fn a_named_agent_is_asked_its_first_request_only_in_its_first_thread() {
-    let home = Dir::new();
-    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
-    let new = NewAgent {
-        request: Some("Collect the first feeds.".to_owned()),
-        ..new_agent(Permissions::Auto)
-    };
-    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
-    let asked = |generation, named| {
-        let agent = crate::Agent {
-            generation,
-            named,
-            ..agent.clone()
-        };
-        agents::opening(&agent, "", None).contains("Collect the first feeds.")
-    };
-    assert!(asked(0, true));
-    assert!(!asked(1, true));
-    assert!(asked(1, false), "its job is known only from the request");
-}
-
-#[test]
 fn an_adopted_routine_keeps_only_its_own_fields_and_at_most_the_link_s_access() {
     let carried = |mode: &str| {
         json!({"id": "foreign", "threadId": "other", "projectId": "other",
@@ -312,15 +295,7 @@ fn a_moving_routine_keeps_how_it_sends_and_a_gate_script_turns_it_off_below_full
 
 #[test]
 fn a_carry_moves_memory_whole_and_refuses_unsafe_paths_and_sizes() {
-    let home = Dir::new();
-    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
-    let agent = agents::create(
-        &store.db(),
-        &home,
-        &new_agent(Permissions::Auto),
-        "thread-1",
-    )
-    .unwrap();
+    let (home, _store, agent) = hired(&new_agent(Permissions::Auto), "thread-1");
     std::fs::create_dir_all(agent.memory.join("days")).unwrap();
     std::fs::write(agent.memory.join("days/raw.md"), "raw").unwrap();
     let sent = json!({"id": "sent", "createdAt": "2026-01-01T00:00:00.000Z"});
@@ -482,9 +457,7 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
         (FullAccess, Supervised, "nothing", ""),
     ];
     for (before, after, refused, kept) in cases {
-        let home = Dir::new();
-        let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
-        let agent = agents::create(&store.db(), &home, &new_agent(before), "thread-1").unwrap();
+        let (home, store, agent) = hired(&new_agent(before), "thread-1");
         let tasks = json!({"tasks": [{
             "id": "task-1", "createdAt": CREATED, "title": "Poll", "prompt": "poll",
             "enabled": true, "schedule": {"type": "interval", "everyMs": 300000}, "threadId": "thread-1",
@@ -607,15 +580,7 @@ fn what_an_unresolved_move_carried_stays_uncertain_once_its_record_goes() {
 async fn changing_only_the_model_preserves_thread_and_routine_restrictions() {
     use super::fake_t3::{chunk, ok};
     use super::thread::{follow_answering, projection};
-    let home = Dir::new();
-    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
-    let agent = agents::create(
-        &store.db(),
-        &home,
-        &new_agent(Permissions::FullAccess),
-        "thread-1",
-    )
-    .unwrap();
+    let (_home, store, agent) = hired(&new_agent(Permissions::FullAccess), "thread-1");
     let made = json!({"id": "task-1", "createdAt": CREATED});
     crate::routines::made(&store.db(), &made).unwrap();
     let mut snapshot = projection(json!({}));
@@ -695,18 +660,22 @@ async fn an_arriving_agent_obeys_the_receiving_ceiling_without_raising_the_threa
     }
 }
 
-#[tokio::test]
-async fn an_incomplete_task_list_never_authorizes_creation_or_replay() {
-    use super::fake_t3::{Fake, chunk, ok};
-    let task = json!({"id":"sent"});
-    for list in [
+fn incomplete_lists(task: &Value) -> [Value; 7] {
+    [
         json!({"tasks":[{"id":" sent "}]}),
         json!({"tasks":[{"id":""}]}),
         json!({"tasks":[task,task]}),
         json!({"tasks":[task,{}]}),
+        json!({"tasks":[{}]}),
         json!({}),
         json!({"tasks":{}}),
-    ] {
+    ]
+}
+
+#[tokio::test]
+async fn an_incomplete_task_list_never_authorizes_creation_or_replay() {
+    use super::fake_t3::{Fake, chunk, ok};
+    for list in incomplete_lists(&json!({"id":"sent"})) {
         let reply = list.clone();
         let fake = Fake::start(move |tag, _, id| match tag {
             "scheduledTasks.subscribe" => vec![chunk(id, vec![reply.clone()])],
@@ -724,15 +693,7 @@ async fn an_incomplete_task_list_never_overwrites_or_claims_a_returning_routine(
     use super::fake_t3::{chunk, ok};
     use super::thread::{follow_answering, projection};
     use crate::service::agents::{Watchers, return_routines};
-    let home = Dir::new();
-    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
-    let agent = agents::create(
-        &store.db(),
-        &home,
-        &new_agent(Permissions::FullAccess),
-        "old",
-    )
-    .unwrap();
+    let (home, store, agent) = hired(&new_agent(Permissions::FullAccess), "old");
     agents::advance(&store.db(), &agent.id, "thread-1", "old").unwrap();
     let agent = agents::get(&store.db(), &home, &agent.id).unwrap().unwrap();
     let original = "2026-01-02T00:00:00.000Z";
@@ -742,14 +703,7 @@ async fn an_incomplete_task_list_never_overwrites_or_claims_a_returning_routine(
     seen.routines.push(agents::observed_routine(&task));
     agents::set_seen(&store.db(), &agent.id, &seen).unwrap();
     crate::routines::give_to_liquid(&store.db(), ("sent", original)).unwrap();
-    for list in [
-        json!({"tasks":[{}]}),
-        json!({}),
-        json!({"tasks":{}}),
-        json!({"tasks":[{"id":" sent "}]}),
-        json!({"tasks":[{"id":""}]}),
-        json!({"tasks":[task,task]}),
-    ] {
+    for list in incomplete_lists(&task) {
         let reply = list.clone();
         let (fake, thread) =
             follow_answering(

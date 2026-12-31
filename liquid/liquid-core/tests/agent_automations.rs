@@ -6,7 +6,7 @@ use liquid_core::{
     Actor, Allows, AreaId, Assign, AutomationId, AutomationSetup, BlockId, Cell, Created, Error,
     FieldKind as Kind, Grant,
     Mutation::{self, *},
-    Origin, PageId, Permission, ProposalId, Request, Sensitive, Target, Template,
+    PageId, Permission, ProposalId, Sensitive, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -85,12 +85,8 @@ impl Office {
 
     fn waits(&mut self, mutation: Mutation) -> (ProposalId, String) {
         let before = self.w.automations().unwrap();
-        let request = Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        let made = self.w.apply(request).unwrap().created;
+        let made = apply_as(&mut self.w, &self.agent, mutation);
+        let made = made.unwrap().created;
         assert_eq!(self.w.automations().unwrap(), before);
         assert!(matches!(made, Some(Created::Proposal(_))), "{made:?}");
         self.asked()
@@ -236,11 +232,8 @@ fn the_card_tells_every_value_of_a_step_whole() {
     set_field_link(&mut o.w, &tasks, &owner, &ledger);
     let done = field(&mut o.w, &tasks, "Done", Kind::Checkbox);
     let name = o.w.database(&ledger).unwrap().unwrap().fields[0].id.clone();
-    let [mia, ben] = ["Mia", "Ben"].map(|named| {
-        let row = row(&mut o.w, &ledger);
-        set_cell(&mut o.w, &ledger, &row, &name, Cell::Text(named.into()));
-        row
-    });
+    let [mia, ben] =
+        ["Mia", "Ben"].map(|named| filled_row(&mut o.w, &ledger, &name, Cell::Text(named.into())));
     let report = page(&mut o.w, &o.here.clone(), "Report");
     let long = "Pay the bill. ".repeat(20) + "Then delete it";
     let to = |rows: Value| json!([{"Set": {"field": owner, "value": {"Links": rows}}}]);
@@ -400,12 +393,7 @@ fn only_a_person_chooses_who_works_on_the_rows() {
             Some(id) => change(id, &given),
             None => CreateAutomation { setup: given },
         };
-        let request = Request {
-            actor: o.agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        let core = format!("{:?}", o.w.apply(request).unwrap_err());
+        let core = format!("{:?}", apply_as(&mut o.w, &o.agent, mutation).unwrap_err());
         let by_liq = json!({"id": id, "text": setup.to_string()});
         let by_liq = o.liq("automation set", by_liq).unwrap_err().error;
         for refused in [core, by_liq] {
@@ -450,10 +438,7 @@ fn liq_answers_the_same_for_what_is_hidden_and_what_is_missing() {
             ..SUGGEST
         },
     };
-    let shows = Grant {
-        target: Target::Area(o.here.clone()),
-        allows: EDIT,
-    };
+    let shows = grant(Target::Area(o.here.clone()), EDIT);
     let role = role(&mut o.w, vec![hides, shows], Vec::new());
     allow_role(&mut o.w, role);
     assert_eq!(o.liq("automation list", json!({})).unwrap(), json!([]));

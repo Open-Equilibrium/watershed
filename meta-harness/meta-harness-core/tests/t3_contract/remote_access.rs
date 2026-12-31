@@ -6,8 +6,7 @@ async fn connects(url: &str, token: &str, name: &str) -> bool {
 
 #[tokio::test]
 async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_busy_port_frees() {
-    let (_dir, _repo, home) = fixture();
-    let (service, local) = start_service(&home).await;
+    let (_dir, _repo, home, service, local) = served_repo().await;
     assert!(local.remote_on(0).await.is_err());
     assert!(local.remote_status().await.unwrap().is_none());
     let port = free_port();
@@ -15,20 +14,14 @@ async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_b
     let url = format!("ws://127.0.0.1:{port}");
     assert_eq!(status.addresses, [url.as_str()]);
 
-    let code = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
+    let code = invite(&local, ClientKind::Device, Access::Auto).await;
     let token = remote::pair(&url, &code, "ph\tone").await.unwrap().token;
     assert_eq!(local.hosts().await.unwrap().clients[0].name, "phone");
     let used = remote::pair(&url, &code, "tablet").await.unwrap_err();
     assert_eq!(used, "That pairing code is wrong, already used or expired.");
     let wrong = remote::pair(&url, "AAAA-AAAA", "tablet").await.unwrap_err();
     assert_eq!(wrong, used);
-    let second = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
+    let second = invite(&local, ClientKind::Device, Access::Auto).await;
     let refused = remote::pair(&url, &second, "phone").await.unwrap_err();
     assert_eq!(
         refused,

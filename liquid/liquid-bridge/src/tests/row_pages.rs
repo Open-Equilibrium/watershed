@@ -1,9 +1,7 @@
 use super::automation::{step, when};
-use super::space::{Space, all_of, cell, every_entry, mutation, query, written};
+use super::space::{Space, all_of, every_entry, filter, links_to, mutation, query, written};
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
-use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
-};
+use crate::api::database::{BridgeCell, BridgeCellKind, BridgeMatch};
 use crate::api::history::{BridgeEntryQuery, BridgeRowVersion};
 use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind, BridgeRowPage};
 
@@ -26,9 +24,7 @@ fn epics(name: &str) -> Epics {
     let (epics, tickets) = (space.table("Epics"), space.table("Tickets"));
     let database = space.find(query!(Database, block = &epics)).database;
     let name = database.unwrap().fields.remove(0).id;
-    let epic = space.field(&tickets, "Epic", BridgeFieldKind::Link);
-    let to = mutation!(SetFieldLink, block = &tickets, field = &epic, link = &epics);
-    space.make(to);
+    let epic = space.linked_field(&tickets, "Epic", &epics);
     let exports = space.row(&epics);
     space.fill(&epics, &exports, &name, reliable());
     let place = space.find(query!(RowPage, block = &epics, row = &exports));
@@ -90,22 +86,11 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
     let ordinary = e.space.find(query!(RowPage, page = &e.space.page));
     assert_eq!(ordinary.row_page, None);
 
-    let link = |epic: &str| BridgeCell {
-        links: vec![BridgeLinkedRow {
-            id: epic.into(),
-            name: String::new(),
-            page: false,
-            shown_id: None,
-            table: None,
-            moved: None,
-        }],
-        ..cell(BridgeCellKind::Links)
-    };
     let linking = e.space.row(&e.tickets);
     let billing = e.space.row(&e.epics);
     let elsewhere = e.space.row(&e.tickets);
     for (ticket, epic) in [(&linking, &e.exports), (&elsewhere, &billing)] {
-        e.space.fill(&e.tickets, ticket, &e.epic, link(epic));
+        e.space.fill(&e.tickets, ticket, &e.epic, links_to(epic));
     }
     e.space.row(&e.tickets);
     let text = "Customers cannot open the file";
@@ -121,13 +106,7 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
     assert_eq!(one.rows.len(), 1);
     assert!(one.rows[0].page);
 
-    let filter = BridgeFilter {
-        field: e.epic.clone(),
-        matches: BridgeMatch::ThisRow,
-        value: None,
-        until: None,
-        moving: None,
-    };
+    let filter = filter(&e.epic, BridgeMatch::ThisRow, None);
     let related = query!(
         Rows,
         block = &e.tickets,

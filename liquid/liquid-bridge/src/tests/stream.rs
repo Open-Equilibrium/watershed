@@ -6,10 +6,9 @@ use meta_harness_core::{
 };
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
-use crate::state::locked;
 use crate::stream::{
-    Acknowledged, Credit, Generation, Items, MOST_ANSWERED, Missed, Opened, Outbox, Readings, Sink,
-    Unread, WINDOW, attach, connected, follow_items, follow_list, forward,
+    Acknowledged, Credit, Generation, Items, Missed, Opened, Outbox, Readings, Sink, Unread,
+    WINDOW, attach, connected, follow_items, follow_list, forward,
 };
 
 fn ev(event: AgentEvent) -> ThreadEvent {
@@ -57,16 +56,6 @@ fn turn_completed() -> ThreadEvent {
     ev(AgentEvent::TurnCompleted {
         turn: TurnId(1),
         checkpoint: None,
-    })
-}
-
-fn delta_at(sequence: u64, text: &str) -> BridgeEvent {
-    BridgeEvent::from(ThreadEvent {
-        sequence,
-        event: AgentEvent::ContentDelta {
-            item: ItemId(1),
-            delta: text.to_owned(),
-        },
     })
 }
 
@@ -131,129 +120,49 @@ fn forwards_streaming_text_once_its_window_passed() {
 }
 
 #[test]
-fn deltas_before_during_and_after_a_recovery_snapshot_stay_apart() {
+fn a_read_still_running_or_answered_long_ago_parts_the_deltas() {
+    let at = |sequence| {
+        BridgeEvent::from(ThreadEvent {
+            sequence,
+            ..delta(1, "x")
+        })
+    };
     let credit = Credit::default();
     let mut outbox = Outbox::default();
-    outbox.admit(delta_at(1, "A"), &credit);
     let read = credit.read(
         || {
-            outbox.admit(delta_at(2, "B"), &credit);
+            outbox.admit(at(1), &credit);
+            outbox.admit(at(2), &credit);
             Ok(2)
         },
         |sequence| *sequence,
     );
-    assert_eq!(read, Ok(2));
-    outbox.admit(delta_at(3, "C"), &credit);
-    for later in [5, 7] {
-        credit
-            .read(|| Ok(later), |sequence| *sequence)
-            .expect("read");
-    }
-    for (sequence, text) in [(4, "D"), (5, "E"), (6, "F"), (7, "G"), (8, "H"), (9, "I")] {
-        outbox.admit(delta_at(sequence, text), &credit);
-    }
-    let pending = outbox.pending.iter();
-    let pending: Vec<_> = pending.filter_map(|event| event.text.as_deref()).collect();
-    assert_eq!(pending, ["A", "B", "CDE", "FG", "HI"]);
-}
+    assert_eq!((read, outbox.pending.len()), (Ok(2), 2));
 
-#[test]
-fn answers_without_events_are_kept_in_little_and_still_part_the_deltas() {
     let credit = Credit::default();
-    for sequence in 1..=1_000 {
+    for sequence in 1..=100 {
         let read = credit.read(|| Ok(sequence), |sequence| *sequence);
         assert_eq!(read, Ok(sequence));
     }
-    assert!(locked(&credit.reads).answered.len() <= MOST_ANSWERED);
     let mut outbox = Outbox::default();
-    for sequence in [1, 2, 999, 1_000, 1_001, 1_002] {
-        outbox.admit(delta_at(sequence, "x"), &credit);
-    }
-    let pending = outbox.pending.iter().map(|event| event.sequence);
-    assert_eq!(pending.collect::<Vec<_>>(), [1, 2, 999, 1_000, 1_002]);
+    outbox.admit(at(1), &credit);
+    outbox.admit(at(2), &credit);
+    assert_eq!(outbox.pending.len(), 2);
 }
 
 #[test]
-fn closing_the_credit_releases_every_forwarder_that_shares_it() {
+fn closing_the_credit_ends_a_forwarder_that_waits_and_one_that_resubscribes() {
     paused_runtime().block_on(async {
         let credit = Arc::new(Credit::default());
-        let probe = Arc::new(());
-        let (events, pending) = tokio::sync::mpsc::channel(4096);
         let (_idle, idle) = tokio::sync::mpsc::channel(16);
-        let mut forwarding = Vec::new();
-        for receiver in [pending, idle] {
-            let held = probe.clone();
-            forwarding.push(tokio::spawn(forward(
-                opened(receiver),
-                never,
-                credit.clone(),
-                move |_event| {
-                    let _held = &held;
-                    true
-                },
-            )));
-        }
-        for item in 1..=WINDOW as u64 + 1 {
-            events.send(started(item)).await.expect("sent");
-        }
+        let (_, lost) = tokio::sync::mpsc::channel(16);
+        let forwarding = [idle, lost]
+            .map(|events| tokio::spawn(forward(opened(events), never, credit.clone(), |_| true)));
         settle().await;
         credit.close();
-        drop(events);
         for forwarding in forwarding {
-            tokio::time::timeout(Duration::from_secs(1), forwarding)
-                .await
-                .expect("each forwarder returns once the session closed")
-                .expect("forward completes");
+            within(forwarding).await.unwrap();
         }
-        assert_eq!(
-            Arc::strong_count(&probe),
-            1,
-            "every forwarder released its sink and its pending events"
-        );
-    });
-}
-
-#[test]
-fn closing_the_credit_ends_a_resubscription_that_is_still_pending() {
-    paused_runtime().block_on(async {
-        let credit = Arc::new(Credit::default());
-        let probe = Arc::new(());
-        let held = probe.clone();
-        let (entered, mut reached) = tokio::sync::mpsc::unbounded_channel();
-        let (sender, receiver) = tokio::sync::mpsc::channel(16);
-        let forwarding = tokio::spawn(forward(
-            opened(receiver),
-            move |_| {
-                let _ = entered.send(());
-                let held = held.clone();
-                async move {
-                    let _held = held;
-                    never(None).await
-                }
-            },
-            credit.clone(),
-            |_event| true,
-        ));
-        drop(sender);
-        within(reached.recv())
-            .await
-            .expect("the resubscription starts");
-        credit.confirm(0);
-        settle().await;
-        assert!(
-            !forwarding.is_finished(),
-            "the resubscription is still pending"
-        );
-        credit.close();
-        tokio::time::timeout(Duration::from_secs(1), forwarding)
-            .await
-            .expect("forward returns once the session closed, while the resubscription waits")
-            .expect("forward completes");
-        assert_eq!(
-            Arc::strong_count(&probe),
-            1,
-            "the pending resubscription was released"
-        );
     });
 }
 

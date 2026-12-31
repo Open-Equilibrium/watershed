@@ -6,7 +6,10 @@ use liquid_core::{Actor, AgentProfileId, Mutation, Origin, PageId, PersonId, Req
 use super::opening::Memory;
 use super::workspace::{Folder, open_keyed};
 use crate::api::cells::BridgeRegion;
-use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
+use crate::api::chart::BridgeChartSetup;
+use crate::api::database::{
+    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
+};
 use crate::api::history::{BridgeEntry, BridgeEntryQuery, BridgeVersion};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{
@@ -230,6 +233,32 @@ impl LiquidWorkspace {
         self.make(field).field.unwrap()
     }
 
+    pub(super) fn link(&self, table: &str, field: &str, to: &str) {
+        let link = mutation!(SetFieldLink, block = table, field = field, link = to);
+        self.make(link);
+    }
+
+    pub(super) fn linked_field(&self, table: &str, name: &str, to: &str) -> String {
+        let field = self.field(table, name, BridgeFieldKind::Link);
+        self.link(table, &field, to);
+        field
+    }
+
+    pub(super) fn table_view(&self, page: &str, table: &str) -> String {
+        let view = mutation!(AddTableView, page = page, block = table, text = "All");
+        self.make(view).view.unwrap()
+    }
+
+    pub(super) fn turn_on(&self, automation: &str) {
+        let on = mutation!(SetAutomationOn, automation = automation, on = true);
+        self.make(on);
+    }
+
+    pub(super) fn draw_chart(&self, page: &str, block: &str, chart: BridgeChartSetup) {
+        let drawn = mutation!(SetChart, page = page, block = block, chart = chart);
+        self.make(drawn);
+    }
+
     pub(super) fn row(&self, table: &str) -> String {
         let row = mutation!(AddRow, block = table, last = true);
         self.make(row).row.unwrap()
@@ -307,6 +336,30 @@ pub(super) fn written(kind: BridgeCellKind, text: &str) -> BridgeCell {
     BridgeCell {
         text: Some(text.into()),
         ..cell(kind)
+    }
+}
+
+pub(super) fn filter(field: &str, matches: BridgeMatch, value: Option<BridgeCell>) -> BridgeFilter {
+    BridgeFilter {
+        field: field.into(),
+        matches,
+        value,
+        until: None,
+        moving: None,
+    }
+}
+
+pub(super) fn links_to(row: &str) -> BridgeCell {
+    BridgeCell {
+        links: vec![BridgeLinkedRow {
+            id: row.into(),
+            name: String::new(),
+            page: false,
+            shown_id: None,
+            table: None,
+            moved: None,
+        }],
+        ..cell(BridgeCellKind::Links)
     }
 }
 

@@ -2,18 +2,13 @@ use super::*;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_threads_files_and_terminals_are_those_of_its_checkout() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
+    let (_dir, ref repo, ref home, _service, ref host) = served_repo().await;
     let pixel = include_bytes!("../fixtures/pixel.png");
     std::fs::write(repo.join("pixel.png"), pixel).unwrap();
-    git(&repo, &["add", "pixel.png"]);
-    git(&repo, &["commit", "-qm", "Add an image"]);
-    let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("List the files", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
+    git(repo, &["add", "pixel.png"]);
+    git(repo, &["commit", "-qm", "Add an image"]);
+    let project = host.project(repo).await.unwrap();
+    let thread = ran_with_full_access(&project, "List the files", worktree()).await;
     let checkout = thread.worktree().await.unwrap().unwrap();
 
     let listing = thread.list_files(None).await.unwrap();
@@ -101,5 +96,5 @@ async fn a_threads_files_and_terminals_are_those_of_its_checkout() {
     );
     super::terminal::check(&thread).await;
     super::terminal::command_output(&thread).await;
-    super::terminal::page(&thread, &home).await;
+    super::terminal::page(&thread, home).await;
 }

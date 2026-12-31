@@ -44,35 +44,16 @@ pub(super) fn role(workspace: &mut Workspace<Flaky>, targets: Vec<Target>) -> Ro
             .collect(),
         sensitive: Vec::new(),
     };
-    let Created::Role(role) = created(workspace, Mutation::CreateRole { setup }) else {
-        panic!("a Role")
-    };
-    role
+    id_of!(Role, created(workspace, Mutation::CreateRole { setup }))
 }
 
 pub(super) fn page_in(workspace: &mut Workspace<Flaky>, area: &AreaId, title: &str) -> PageId {
-    let create = Mutation::CreatePage {
-        table: None,
-        id: None,
-        area: area.clone(),
-        parent: None,
-        title: title.into(),
-    };
-    let Created::Page(page) = created(workspace, create) else {
-        panic!("a Page")
-    };
-    page
+    let create = create_page(area, None, title);
+    id_of!(Page, created(workspace, create))
 }
 
-pub(super) fn table_on(workspace: &mut Workspace<Flaky>, page: &PageId, name: &str) -> BlockId {
-    let add = Mutation::AddDatabaseBlock {
-        id: None,
-        page: page.clone(),
-        after: None,
-        name: name.into(),
-        layout: Layout::Table,
-    };
-    let Created::Block { block, .. } = created(workspace, add) else {
+pub(super) fn table_on<S: Store>(w: &mut Workspace<S>, page: &PageId, name: &str) -> BlockId {
+    let Created::Block { block, .. } = created(w, table_block(page, name)) else {
         panic!("a Table")
     };
     block
@@ -92,18 +73,10 @@ fn reads(
 
 #[test]
 fn describing_a_table_reads_only_the_pages_that_show_it() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, page) = new_page(&mut workspace);
+    let (mut workspace, area, page) = started::<Flaky>();
     let table = table_on(&mut workspace, &page, "Costs");
     let other = page_in(&mut workspace, &area, "Porto");
-    let show = Mutation::AddTableView {
-        page: other.clone(),
-        after: None,
-        table: table.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
-    created(&mut workspace, show);
+    created(&mut workspace, show_table(&other, &table));
     for at in 0..20 {
         page_in(&mut workspace, &area, &format!("Notes {at}"));
     }
@@ -140,8 +113,7 @@ fn describing_a_table_reads_only_the_pages_that_show_it() {
 
 #[test]
 fn describing_a_table_asks_once_for_the_rights_to_a_page_that_shows_it_often() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (mut workspace, _, page) = started::<Flaky>();
     let (_, hidden) = new_page(&mut workspace);
     let table = table_on(&mut workspace, &page, "Costs");
     let only = role(&mut workspace, vec![Target::Table(table.clone())]);
@@ -158,14 +130,7 @@ fn describing_a_table_asks_once_for_the_rights_to_a_page_that_shows_it_often() {
         (views, workspace.uses - before - listing)
     };
     let show = |workspace: &mut Workspace<Flaky>| {
-        let show = Mutation::AddTableView {
-            page: hidden.clone(),
-            after: None,
-            table: table.clone(),
-            title: String::new(),
-            tabs: Vec::new(),
-        };
-        created(workspace, show);
+        created(workspace, show_table(&hidden, &table));
     };
     show(&mut workspace);
     let (_, once) = asked(&mut workspace);
@@ -240,8 +205,7 @@ fn listing_pages_asks_for_each_right_as_reading_one_page_does() {
 
 #[test]
 fn a_command_finds_the_table_of_the_command_before_it_still_loaded() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (mut workspace, _, page) = started::<Flaky>();
     let table = table_on(&mut workspace, &page, "Costs");
     let scribe = agent(&mut workspace, Template::CanEdit.id());
     let add = |workspace: &mut Workspace<Flaky>| {
@@ -266,8 +230,7 @@ fn a_command_finds_the_table_of_the_command_before_it_still_loaded() {
 fn the_table_used_last_stays_above_the_limit_until_nothing_reads_it_for_a_minute() {
     let now = 1_800_000_000;
     fixed::set(now);
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (mut workspace, _, page) = started::<Flaky>();
     let [costs, bills] = ["Costs", "Bills"].map(|name| table_on(&mut workspace, &page, name));
     workspace.set_resting_bytes(0);
     let nothing = |_: &Document| false;
@@ -300,8 +263,7 @@ fn the_table_used_last_stays_above_the_limit_until_nothing_reads_it_for_a_minute
 
 #[test]
 fn documents_rest_within_a_limit_that_counts_the_open_ones() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, open) = new_page(&mut workspace);
+    let (mut workspace, area, open) = started::<Flaky>();
     let [first, second, third] = ["1", "2", "3"].map(|title| page_in(&mut workspace, &area, title));
     for page in [&open, &first, &second, &third] {
         add_text(&mut workspace, page, None, "Five days");
@@ -336,8 +298,7 @@ fn documents_rest_within_a_limit_that_counts_the_open_ones() {
 
 #[test]
 fn a_resting_document_counts_the_size_of_its_values() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (mut workspace, _, page) = started::<Flaky>();
     let table = table_on(&mut workspace, &page, "Costs");
     let field = workspace.database(&table).unwrap().unwrap().fields[0].clone();
     let add = Mutation::AddWhiteboardBlock {
@@ -390,8 +351,7 @@ fn a_resting_document_counts_the_size_of_its_values() {
 
 #[test]
 fn a_resting_document_answers_with_the_rights_and_the_content_of_now() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, page) = new_page(&mut workspace);
+    let (mut workspace, area, page) = started::<Flaky>();
     add_text(&mut workspace, &page, None, "Five days");
     let table = table_on(&mut workspace, &page, "Costs");
     let scribe = agent(&mut workspace, Template::CanEdit.id());
@@ -469,8 +429,7 @@ fn a_resting_document_answers_with_the_rights_and_the_content_of_now() {
 fn a_table_nothing_read_for_a_minute_makes_room_like_any_other_document() {
     let now = 1_800_000_000;
     fixed::set(now);
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, page) = new_page(&mut workspace);
+    let (mut workspace, area, page) = started::<Flaky>();
     let table = table_on(&mut workspace, &page, "Costs");
     let newer = page_in(&mut workspace, &area, "Porto");
     let nothing = |_: &Document| false;

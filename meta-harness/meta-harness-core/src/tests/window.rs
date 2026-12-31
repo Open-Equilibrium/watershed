@@ -8,7 +8,7 @@ use tokio::task::JoinHandle;
 use super::fake_t3::chunk;
 use super::linked_model::Chance;
 use super::thread::{SUBSCRIBE, attach};
-use super::{until, within};
+use super::{assert_refused, until, within};
 use crate::backlog;
 use crate::event::{AgentEvent, PendingRequest};
 use crate::harness::run;
@@ -40,6 +40,13 @@ impl Host {
         let t3 = Staged::start(there).await;
         let thread = attach(&t3.fake).await;
         Self { t3, thread }
+    }
+
+    async fn paged(there: There) -> (Self, mpsc::UnboundedReceiver<Asked>) {
+        let t3 = Staged::start(there).await;
+        let pages = t3.hold_pages();
+        let thread = attach(&t3.fake).await;
+        (Self { t3, thread }, pages)
     }
 
     async fn settled(&self) {
@@ -720,10 +727,7 @@ async fn what_is_written_while_an_older_message_is_read_belongs_to_it() {
     for _ in 0..WINDOW {
         there.command(0, "completed");
     }
-    let t3 = Staged::start(there).await;
-    let mut pages = t3.hold_pages();
-    let thread = attach(&t3.fake).await;
-    let host = Host { t3, thread };
+    let (host, mut pages) = Host::paged(there).await;
     let mut asked = within("the page", pages.recv()).await.unwrap();
     host.read(&mut asked);
     host.change(|there| there.write("two "));
@@ -756,10 +760,7 @@ async fn a_page_from_an_old_cursor_hides_nothing_between_it_and_the_window() {
     for _ in 0..WINDOW {
         there.command(2, "completed");
     }
-    let t3 = Staged::start(there).await;
-    let mut pages = t3.hold_pages();
-    let thread = attach(&t3.fake).await;
-    let host = Host { t3, thread };
+    let (host, mut pages) = Host::paged(there).await;
     let recall = within("the first page", pages.recv()).await.unwrap();
     let old = async {
         let asked = within("the old page", pages.recv()).await.unwrap();
@@ -786,10 +787,7 @@ async fn a_broken_page_ends_a_read_and_never_the_thread() {
     for _ in 0..WINDOW {
         there.command(2, "completed");
     }
-    let t3 = Staged::start(there).await;
-    let mut pages = t3.hold_pages();
-    let thread = attach(&t3.fake).await;
-    let host = Host { t3, thread };
+    let (host, mut pages) = Host::paged(there).await;
     let recall = within("the first page", pages.recv()).await.unwrap();
     host.change(|there| there.write("two "));
     host.send(usize::MAX);
@@ -804,8 +802,7 @@ async fn a_broken_page_ends_a_read_and_never_the_thread() {
     let read = reads(Reach::Start);
     let asked = within("a page", pages.recv()).await.unwrap();
     asked.answer.send(broken(None)).unwrap();
-    let error = read.await.unwrap().unwrap_err();
-    assert!(error.contains("cursor"), "{error}");
+    assert_refused(read.await.unwrap(), "cursor");
     let mut read = reads(Reach::Start);
     let circle = async {
         for next in ["1500", "1400", "1300"].iter().cycle() {

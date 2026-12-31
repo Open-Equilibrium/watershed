@@ -1,6 +1,6 @@
 use liquid_core::{
-    ActionId, Actor, BlockId, Cell, Created, FieldId, FieldKind, Mutation, OptionId, Origin,
-    PageId, Place, Request, RowId, Template,
+    ActionId, Actor, BlockId, Cell, Created, FieldId, FieldKind, Mutation, OptionId, PageId, Place,
+    RowId, Template,
 };
 
 use super::*;
@@ -19,11 +19,8 @@ impl Desk {
         let (mut w, _, page) = private_page("Launch");
         let (table, _) = table(&mut w, &page, "Tasks");
         let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
-        let rows = ["Press kit", "Pricing", "Beta"].map(|title| {
-            let added = row(&mut w, &table);
-            set_cell(&mut w, &table, &added, &name, text(title));
-            added
-        });
+        let rows = ["Press kit", "Pricing", "Beta"]
+            .map(|title| filled_row(&mut w, &table, &name, text(title)));
         let agent = scribe(&mut w, Template::CanEdit);
         Self {
             w,
@@ -36,12 +33,7 @@ impl Desk {
     }
 
     pub fn act(&mut self, mutation: Mutation) -> (ActionId, Option<Created>) {
-        let applied = self.w.apply(Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        });
-        let applied = applied.unwrap();
+        let applied = apply_as(&mut self.w, &self.agent, mutation).unwrap();
         (applied.action, applied.created)
     }
 

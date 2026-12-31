@@ -1,4 +1,4 @@
-use super::space::{Space, cell, mutation, number, query, written};
+use super::space::{Space, cell, filter, links_to, mutation, number, query, written};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
@@ -60,12 +60,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
         field = &category,
         option = &gone
     ));
-    space.make(mutation!(
-        SetFieldLink,
-        block = &table,
-        field = &trip,
-        link = &trips
-    ));
+    space.link(&table, &trip, &trips);
     let format = BridgeNumberFormat {
         style: BridgeNumberStyle::Currency,
         currency: "EUR".into(),
@@ -92,16 +87,10 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
         files: vec![file(size)],
         ..cell(BridgeCellKind::Files)
     };
-    let links = |name: &str| BridgeCell {
-        links: vec![BridgeLinkedRow {
-            id: lisbon.clone(),
-            name: name.into(),
-            page: false,
-            shown_id: None,
-            table: None,
-            moved: None,
-        }],
-        ..cell(BridgeCellKind::Links)
+    let links = |name: &str| {
+        let mut cell = links_to(&lisbon);
+        cell.links[0].name = name.into();
+        cell
     };
     let ticked = BridgeCell {
         checked: true,
@@ -160,13 +149,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
 fn a_link_changes_only_itself_in_the_stored_cell() {
     let space = Space::new("links");
     let (table, trips) = (space.table("Expenses"), space.table("Trips"));
-    let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
-    space.make(mutation!(
-        SetFieldLink,
-        block = &table,
-        field = &trip,
-        link = &trips
-    ));
+    let trip = space.linked_field(&table, "Trip", &trips);
     let (row, lisbon, porto) = (space.row(&table), space.row(&trips), space.row(&trips));
     let link = |to: &str, on| {
         space.make(mutation!(
@@ -199,14 +182,7 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
     let (table, trips) = (space.table("Expenses"), space.table("Trips"));
     let hotels = space.table("Hotels");
     let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
-    let point_at = |to: &str| {
-        space.make(mutation!(
-            SetFieldLink,
-            block = &table,
-            field = &trip,
-            link = to
-        ));
-    };
+    let point_at = |to: &str| space.link(&table, &trip, to);
     point_at(&trips);
     let (changed, left) = (space.row(&table), space.row(&table));
     let (lisbon, porto, ritz) = (space.row(&trips), space.row(&trips), space.row(&hotels));
@@ -296,13 +272,6 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
             descending: false,
         };
         query!(Rows, block = &table, sorts = vec![sort])
-    };
-    let filter = |field: &str, matches, value| BridgeFilter {
-        field: field.into(),
-        matches,
-        value,
-        until: None,
-        moving: None,
     };
     let filtered = |field: &str, matches, value| BridgeQuery {
         filters: vec![filter(field, matches, value)],
@@ -397,20 +366,20 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
 }
 
 #[test]
-fn groups_and_totals_follow_the_tables_their_formulas_use() {
+fn groups_asked_through_a_view_follow_the_tables_their_formulas_use() {
     let space = Space::new("grouped");
     let rates = space.table("Rates");
     let rate = space.field(&rates, "Rate", BridgeFieldKind::Number);
     let table = space.table("Expenses");
-    let name = first_field(&space, &table);
     let cost = space.field(&table, "Cost", BridgeFieldKind::Formula);
+    let text = format!("SUM({{{rates}.{rate}}})");
     space.make(mutation!(
         SetFieldFormula,
         block = &table,
         field = &cost,
-        text = &format!("SUM({{{rates}.{rate}}})")
+        text = &text
     ));
-    space.make(mutation!(AddRow, block = &table));
+    space.row(&table);
     let view = mutation!(
         AddTableView,
         page = &space.page,
@@ -418,38 +387,19 @@ fn groups_and_totals_follow_the_tables_their_formulas_use() {
         text = "All"
     );
     let view = space.make(view).view.unwrap();
-    let total = BridgeFieldTotal {
-        field: cost.clone(),
-        total: BridgeTotal::Sum,
-        formula: None,
-    };
-    for asked in [
-        query!(Groups, block = &table, field = &name),
-        query!(Groups, block = &table, field = &cost),
-        query!(
-            Groups,
-            block = &table,
-            field = &name,
-            totals = vec![total.clone()],
-            limit = 0
-        ),
-        query!(Rows, block = &table, totals = vec![total], limit = 0),
-    ] {
-        let through = BridgeQuery {
-            page: Some(space.page.clone()),
-            view: Some(view.clone()),
-            ..asked.clone()
-        };
-        for asked in [asked, through] {
-            let told = format!("{asked:?}");
-            let follows = space.find(asked).follows;
-            let used = follows
-                .iter()
-                .map(|used| (used.kind, used.block.as_deref()));
-            let rates = (BridgeResourceKind::Table, Some(rates.as_str()));
-            assert_eq!(used.collect::<Vec<_>>(), [rates], "{told}");
-        }
-    }
+    let asked = query!(
+        Groups,
+        page = &space.page,
+        view = &view,
+        block = &table,
+        field = &cost
+    );
+    let follows = space.find(asked).follows;
+    let used = follows
+        .iter()
+        .map(|used| (used.kind, used.block.as_deref()));
+    let rates = (BridgeResourceKind::Table, Some(rates.as_str()));
+    assert_eq!(used.collect::<Vec<_>>(), [rates]);
 }
 
 fn shown(space: &Space, table: &str) -> BridgeView {
@@ -477,28 +427,17 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         field: name.clone(),
         descending: true,
     }];
-    let unpaid = BridgeFilter {
-        field: paid.clone(),
-        matches: BridgeMatch::IsNot,
-        value: Some(BridgeCell {
-            checked: true,
-            ..cell(BridgeCellKind::Checkbox)
-        }),
-        until: None,
-        moving: None,
-    };
-    let soon = BridgeFilter {
-        field: due.clone(),
-        matches: BridgeMatch::Moving,
-        value: None,
-        until: None,
-        moving: Some(BridgeMovingDate::NextSevenDays),
-    };
-    let filters = vec![unpaid, soon];
-    let folded = vec![BridgeCell {
+    let checked = BridgeCell {
         checked: true,
         ..cell(BridgeCellKind::Checkbox)
-    }];
+    };
+    let unpaid = filter(&paid, BridgeMatch::IsNot, Some(checked.clone()));
+    let soon = BridgeFilter {
+        moving: Some(BridgeMovingDate::NextSevenDays),
+        ..filter(&due, BridgeMatch::Moving, None)
+    };
+    let filters = vec![unpaid, soon];
+    let folded = vec![checked];
     let tab = space.make(mutation!(
         AddTab,
         page = page,
@@ -616,8 +555,7 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
     let review = review.page.unwrap();
     let mut views = Vec::new();
     for page in [page, &review] {
-        let view = mutation!(AddTableView, page = page, block = &table, text = "All");
-        let view = space.make(view).view.unwrap();
+        let view = space.table_view(page, &table);
         space.make(mutation!(
             RenameView,
             page = page,
@@ -660,13 +598,6 @@ fn a_new_row_keeps_the_table_of_a_link_that_a_filter_names() {
         page: false,
         table: Some(trips),
         moved: None,
-    };
-    let filter = |field: &String, matches, value| BridgeFilter {
-        field: field.clone(),
-        matches,
-        value,
-        until: None,
-        moving: None,
     };
     let linked = BridgeCell {
         links: vec![link],

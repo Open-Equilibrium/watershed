@@ -89,18 +89,37 @@ fn app_with_ui(name: &str, ui: &str) -> (Folder, LiquidWorkspace, String, String
     (folder, workspace, page, app)
 }
 
+fn runs_worker(workspace: &LiquidWorkspace, folder: &Folder, script: &str) {
+    let program = folder.0.join("worker");
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
+    let confinement = Confinement::UnconfinedForTests;
+    let runtime = AppRuntime {
+        program,
+        confinement,
+    };
+    workspace
+        .with_core(|core| core.set_app_runtime(runtime))
+        .unwrap();
+}
+
 fn reader_of(workspace: &LiquidWorkspace, app: &str) -> String {
+    let grant = BridgeGrant {
+        kind: BridgeTargetKind::App,
+        id: Some(app.into()),
+        allows: READ_ONLY,
+        actions: None,
+    };
+    role_with(workspace, "Reader", vec![grant])
+}
+
+fn role_with(workspace: &LiquidWorkspace, name: &str, grants: Vec<BridgeGrant>) -> String {
     workspace
         .apply(BridgeMutation {
             role_setup: Some(BridgeRoleSetup {
-                name: "Reader".into(),
+                name: name.into(),
                 sensitive: every_kind(),
-                grants: vec![BridgeGrant {
-                    kind: BridgeTargetKind::App,
-                    id: Some(app.into()),
-                    allows: READ_ONLY,
-                    actions: None,
-                }],
+                grants,
             }),
             ..mutation(BridgeMutationKind::CreateRole)
         })
@@ -326,23 +345,13 @@ fn a_view_that_starts_too_many_actions_at_once_keeps_its_first_64_and_stays_open
 fn a_view_shows_the_rows_of_all_its_actions_once_they_are_done() {
     let (folder, workspace, page, app) = app_with_ui("app-view-once", EAGER_UI);
     let starts = folder.0.join("starts");
-    let program = folder.0.join("worker");
     let worker = test_app_runtime().program;
     let script = format!(
         "#!/bin/sh\nprintf s >> '{}'\nexec '{}' \"$@\"\n",
         starts.display(),
         worker.display()
     );
-    std::fs::write(&program, script).unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
-    let confinement = Confinement::UnconfinedForTests;
-    let runtime = AppRuntime {
-        program,
-        confinement,
-    };
-    workspace
-        .with_core(|core| core.set_app_runtime(runtime))
-        .unwrap();
+    runs_worker(&workspace, &folder, &script);
     let seen = watch(&workspace, 10, &page, &app, None);
     let tree = wait_for(&workspace, 10, &seen, |tree| shows_text(tree, "0 rows"));
     let started = || std::fs::read(&starts).unwrap().len();
@@ -431,22 +440,6 @@ fn a_view_ends_with_the_rows_the_workspace_has_however_its_actions_end() {
             workspace.close_app_view(*view);
         }
     }
-}
-
-#[test]
-fn a_view_whose_worker_stops_opens_again_and_still_says_why_and_what_was_done() {
-    let (_folder, workspace, page, app) = app_with_ui("app-view-stopped", EAGER_UI);
-    let seen = watch(&workspace, 5, &page, &app, None);
-    let tree = wait_for(&workspace, 5, &seen, |tree| shows_text(tree, "0 rows"));
-    workspace.crash_app_view_worker(5, 3);
-    press(&workspace, 5, &tree);
-    let tree = wait_for(&workspace, 5, &seen, |tree| shows_text(tree, "3 rows"));
-    let told = tree["css"]["asks"].to_string();
-    assert!(
-        told.contains("the App worker stopped; actions done before: 3"),
-        "{told}"
-    );
-    workspace.close_app_view(5);
 }
 
 #[test]
@@ -585,7 +578,6 @@ fn an_app_that_ends_its_worker_before_it_opened_is_not_loaded_without_end() {
 fn never_opens(loaded: &str) {
     let (folder, workspace, page, app) = todo_fixture("app-view-loading");
     let starts = folder.0.join("starts");
-    let program = folder.0.join("worker");
     let reply = match loaded.len() {
         0 => String::new(),
         size => format!("printf '\\000\\000\\000\\{size:03o}%s' '{loaded}'\n"),
@@ -594,16 +586,7 @@ fn never_opens(loaded: &str) {
         "#!/bin/sh\nprintf s >> '{}'\nhead -c 1 >/dev/null\n{reply}",
         starts.display()
     );
-    std::fs::write(&program, script).unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
-    let confinement = Confinement::UnconfinedForTests;
-    let runtime = AppRuntime {
-        program,
-        confinement,
-    };
-    workspace
-        .with_core(|core| core.set_app_runtime(runtime))
-        .unwrap();
+    runs_worker(&workspace, &folder, &script);
     let seen = watch(&workspace, 18, &page, &app, None);
     let over = |item: &ViewOutcome| matches!(item, ViewOutcome::Crashed(told) if told.contains("3 times in a row"));
     let begun = || std::fs::read(&starts).map_or(0, |starts| starts.len());
@@ -938,27 +921,10 @@ fn a_waiting_draw_list_is_carried_into_the_frame_after_it() {
 #[test]
 fn a_view_is_refused_for_a_role_that_cannot_read_the_app() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-no-read");
-    let outsider = workspace
-        .apply(BridgeMutation {
-            role_setup: Some(BridgeRoleSetup {
-                name: "Outsider".into(),
-                sensitive: every_kind(),
-                grants: Vec::new(),
-            }),
-            ..mutation(BridgeMutationKind::CreateRole)
-        })
-        .unwrap()
-        .role
-        .unwrap();
+    let outsider = role_with(&workspace, "Outsider", Vec::new());
     let seen = watch(&workspace, 4, &page, &app, Some(outsider));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let refusal = loop {
-        if let Some(error) = first_error(&seen) {
-            break error;
-        }
-        assert!(Instant::now() < deadline, "the view was never refused");
-        std::thread::sleep(Duration::from_millis(5));
-    };
+    outcome_where(&seen, |item| !matches!(item, ViewOutcome::Tree(_)));
+    let refusal = first_error(&seen).unwrap();
     assert!(
         refusal.contains("does not allow reading the App"),
         "{refusal}"

@@ -1,9 +1,6 @@
 use super::rows::links;
 use super::*;
-use liquid_core::{
-    AgentProfileId, AppCall, AutomationSetup, Document, Origin, Permission, Request, Step,
-    Template as Role,
-};
+use liquid_core::{AgentProfileId, AppCall, Document, Origin, Permission, Template as Role};
 use serde_json::json;
 
 pub(super) const HABITS: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -54,13 +51,7 @@ fn an_app_comes_along_with_tables_of_its_own() {
         if at == 1 {
             add(&mut w, &template, &held, "Swim");
         }
-        let from = CreatePageFrom {
-            title: None,
-            id: None,
-            area: area.clone(),
-            parent: None,
-            template: template.clone(),
-        };
+        let from = page_from(&area, &template);
         let made = page_of(created(&mut w, from));
         assert_eq!(names(&mut w, &made), brought);
         let own = shown(&mut w, &made);
@@ -86,21 +77,9 @@ fn a_copied_block_brings_no_template_an_agent_may_not_read() {
     };
     apply(&mut w, show).unwrap();
     let hidden = as_template(&mut w, &draft);
-    let step = Step::CreatePage {
-        template: hidden,
-        area: here.clone(),
-        parent: None,
-        title: None,
-        row: true,
-    };
-    let setup = Box::new(AutomationSetup {
-        outside: false,
-        name: "Begin the report".into(),
-        trigger: Some(Trigger::RowAdded(habits)),
-        conditions: Vec::new(),
-        steps: vec![step.into()],
-    });
-    apply(&mut w, CreateAutomation { setup }).unwrap();
+    let step = page_step(&hidden, &here, true);
+    let added = Trigger::RowAdded(habits);
+    automate(&mut w, rule("Begin the report", added, vec![step]));
     allow_grant(&mut w, "t", Role::CanEdit, Some(here.clone()), None);
     let profile = AgentProfileId::new("scribe");
     let agent = w
@@ -108,18 +87,8 @@ fn a_copied_block_brings_no_template_an_agent_may_not_read() {
         .unwrap();
     let to = common::page(&mut w, &here, "Notes");
     for actor in [agent, owner()] {
-        let copy = CopyBlock {
-            page: to.clone(),
-            after: None,
-            source: page.clone(),
-            view: view.clone(),
-        };
-        let request = Request {
-            actor,
-            origin: Origin::Ui,
-            mutation: copy,
-        };
-        w.apply(request).unwrap();
+        let copy = copy_block(&to, &page, &view);
+        w.apply(request_by(&actor, Origin::Ui, copy)).unwrap();
         let titles = w.pages(&here).unwrap().into_iter().map(|entry| entry.title);
         assert_eq!(titles.collect::<Vec<_>>(), ["Habits", "Notes"]);
     }
@@ -140,21 +109,9 @@ fn an_app_on_a_template_and_on_one_below_it_belongs_to_the_outer_one() {
     apply(&mut w, show).unwrap();
     let report = as_template(&mut w, &draft);
     apply(&mut w, DeletePage { page: draft }).unwrap();
-    let step = Step::CreatePage {
-        template: report,
-        area: here.clone(),
-        parent: None,
-        title: None,
-        row: true,
-    };
-    let setup = Box::new(AutomationSetup {
-        outside: false,
-        name: "Begin the report".into(),
-        trigger: Some(Trigger::RowAdded(habits)),
-        conditions: Vec::new(),
-        steps: vec![step.into()],
-    });
-    apply(&mut w, CreateAutomation { setup }).unwrap();
+    let step = page_step(&report, &here, true);
+    let added = Trigger::RowAdded(habits);
+    automate(&mut w, rule("Begin the report", added, vec![step]));
     let template = as_template(&mut w, &page);
     let own = shown(&mut w, &template);
     let pages = w.pages(&here).unwrap();
@@ -230,21 +187,8 @@ fn show_app(w: &mut Workspace, page: &PageId, app: &BlockId) {
 }
 
 fn on_new_row(w: &mut Workspace, table: BlockId, template: &PageId, area: &AreaId) {
-    let step = Step::CreatePage {
-        template: template.clone(),
-        area: area.clone(),
-        parent: None,
-        title: None,
-        row: false,
-    };
-    let setup = Box::new(AutomationSetup {
-        outside: false,
-        name: "Begin".into(),
-        trigger: Some(Trigger::RowAdded(table)),
-        conditions: Vec::new(),
-        steps: vec![step.into()],
-    });
-    apply(w, CreateAutomation { setup }).unwrap();
+    let step = page_step(template, area, false);
+    automate(w, rule("Begin", Trigger::RowAdded(table), vec![step]));
 }
 
 fn titled(w: &mut Workspace, area: &AreaId, title: &str) -> PageId {
@@ -264,13 +208,7 @@ fn a_template_that_shows_the_first_app_comes_along_with_the_copy() {
     let report = as_template(&mut w, &draft);
     let own = own_table(&mut w, &template, "Tasks");
     on_new_row(&mut w, own, &report, &here);
-    let from = CreatePageFrom {
-        title: None,
-        id: None,
-        area: here.clone(),
-        parent: None,
-        template,
-    };
+    let from = page_from(&here, &template);
     let made = page_of(created(&mut w, from));
     let brought = titled(&mut w, &here, "Report 2");
     assert_eq!(app_on(&mut w, &brought), app_on(&mut w, &made));
@@ -282,13 +220,7 @@ fn two_copies(
 ) -> (Workspace, PageId, PageId) {
     let (mut w, here, board) = app_workspace();
     let (tasks, _) = table(&mut w, &board, "Tasks");
-    let below = CreatePage {
-        table: None,
-        id: None,
-        area: here.clone(),
-        parent: Some(board.clone()),
-        title: "Daily".into(),
-    };
+    let below = new_page(&here, Some(&board), "Daily");
     let daily = page_of(created(&mut w, below));
     let (app, _) = create_app(&mut w, &daily, HABITS);
     let (moods, _) = table(&mut w, &daily, "Moods");
@@ -385,14 +317,7 @@ fn a_template_that_links_to_a_row_a_template_inside_copied_comes_along() {
     super::link_to(&mut w, &weekly, &row);
     let weekly = as_template(&mut w, &weekly);
     on_new_row(&mut w, own, &weekly, &here);
-    let create = CreatePageFrom {
-        area: here.clone(),
-        parent: None,
-        template,
-        title: None,
-        id: None,
-    };
-    created(&mut w, create);
+    created(&mut w, page_from(&here, &template));
     let weekly = titled(&mut w, &here, "Weekly 2");
     let report = titled(&mut w, &here, "Report 2");
     let moods = own_table(&mut w, &report, "Moods");
@@ -426,12 +351,6 @@ fn a_table_that_comes_along_in_another_template_is_not_shown_elsewhere() {
     on_new_row(&mut w, steps, &weekly, &here);
     let own = own_table(&mut w, &template, "Tasks");
     on_new_row(&mut w, own, &weekly, &here);
-    let create = CreatePageFrom {
-        area: here,
-        parent: None,
-        template: inside,
-        title: None,
-        id: None,
-    };
+    let create = page_from(&here, &inside);
     assert_eq!(apply(&mut w, create).unwrap_err(), Error::NotAllowed);
 }

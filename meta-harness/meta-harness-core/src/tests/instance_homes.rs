@@ -152,6 +152,22 @@ impl Host {
         self.settings.lock().unwrap()["providerInstances"][instance].clone()
     }
 
+    fn home(&self, instance: &str) -> Value {
+        self.entry(instance)["config"]["homePath"].clone()
+    }
+
+    fn tells(&self, instance: &str, text: &str) {
+        let told = self.homes.left_by(instance).expect("the person is told");
+        assert!(told.contains(text), "{told}");
+    }
+
+    async fn saves(&self, instance: &str) {
+        until(format!("{instance} is saved"), || {
+            self.saved().contains(&instance.to_owned())
+        })
+        .await;
+    }
+
     fn set(&self, instance: &str, entry: Value) {
         self.settings.lock().unwrap()["providerInstances"][instance] = entry;
         if self.rebuilds.load(Ordering::SeqCst) {
@@ -326,26 +342,23 @@ async fn blocks_count_as_applied_once_every_account_has_them() {
     let error = host.push().await.expect("a home is missing");
     assert!(error.contains("codex-stuck"), "{error}");
     holds(&host.managed("codex-good"), "AGENTS.md", "Test first.");
-    assert_eq!(
-        host.entry("stuck")["config"]["homePath"],
-        json!(host.own("b"))
-    );
-    for state in states(&host.tools.outcome().mark(report.clone(), false)) {
-        assert!(matches!(state, BlockState::Failed(reason) if reason == error));
-    }
+    assert_eq!(host.home("stuck"), json!(host.own("b")));
+    let all_failed = |error: &str| {
+        for state in states(&host.tools.outcome().mark(report.clone(), false)) {
+            assert!(matches!(state, BlockState::Failed(reason) if reason == error));
+        }
+    };
+    all_failed(&error);
 
     std::fs::remove_dir_all(host.managed("codex-stuck")).unwrap();
-    let home = || host.entry("stuck")["config"]["homePath"].clone();
     host.refuses.store(true, Ordering::SeqCst);
     let error = host.push().await.expect("T3 refuses the home");
     assert!(error.contains("Cannot save"), "{error}");
-    assert_eq!(home(), json!(host.own("b")));
-    for state in states(&host.tools.outcome().mark(report.clone(), false)) {
-        assert!(matches!(state, BlockState::Failed(reason) if reason == error));
-    }
+    assert_eq!(host.home("stuck"), json!(host.own("b")));
+    all_failed(&error);
     host.refuses.store(false, Ordering::SeqCst);
     assert_eq!(host.push().await, None);
-    assert_eq!(home(), json!(host.managed("codex-stuck")));
+    assert_eq!(host.home("stuck"), json!(host.managed("codex-stuck")));
     holds(&host.managed("codex-stuck"), "AGENTS.md", "Test first.");
     let marked = host.tools.outcome().mark(report.clone(), false);
     assert_eq!(states(&marked), applied);
@@ -520,10 +533,7 @@ async fn an_account_t3_keeps_secret_stays_as_it_is_until_its_folder_can_be_read(
     assert_eq!(after, before);
     assert!(!host.managed("codex-one").exists() && !host.managed("claude-two").exists());
     assert!(!host.own(".claude").exists());
-    assert_eq!(
-        host.entry("named")["config"]["homePath"],
-        json!(host.managed("codex-named"))
-    );
+    assert_eq!(host.home("named"), json!(host.managed("codex-named")));
 
     for (instance, name) in [
         ("one", "CODEX_HOME"),
@@ -621,10 +631,7 @@ async fn a_home_inside_meta_harness_means_the_account_it_belongs_to() {
     point("ghost", "codex", host.managed("codex-work"));
     let error = host.push().await.expect("nobody knows that login");
     assert!(error.contains("ghost"), "{error}");
-    assert_eq!(
-        host.entry("ghost")["config"]["homePath"],
-        json!(host.managed("codex-work"))
-    );
+    assert_eq!(host.home("ghost"), json!(host.managed("codex-work")));
 }
 
 #[cfg(unix)]
@@ -637,7 +644,7 @@ async fn threads_and_logins_found_in_a_managed_home_are_never_removed() {
     std::fs::create_dir_all(work.join("archived_sessions")).unwrap();
     let error = host.push().await.expect("threads are in the way");
     assert!(error.contains("codex-work/sessions"), "{error}");
-    assert_eq!(host.entry("work")["config"]["homePath"], "~/a/");
+    assert_eq!(host.home("work"), "~/a/");
 
     let mine = host.managed("claude-mine");
     put(mine.join(".credentials.json"), "signed in here");
@@ -656,9 +663,8 @@ async fn threads_and_logins_found_in_a_managed_home_are_never_removed() {
             ("work", &work, "sessions"),
             ("mine", &mine, ".credentials.json"),
         ] {
-            let told = host.homes.left_by(instance).expect("the person is told");
             let holds = format!("{} still holds {name}.", home.display());
-            assert!(told.contains(&holds), "{told}");
+            host.tells(instance, &holds);
         }
     }
     assert_eq!(read(&work.join("sessions/2027/only.jsonl")), "only here");
@@ -757,17 +763,11 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
     }
     assert_eq!(host.push().await, None);
     assert!(unknown.iter().all(|file| read(file) == "nobody knows"));
-    let told = host.homes.left_by("work").unwrap();
     let holds = "still holds attachments, log, memories, rules, shell_snapshots, \
                  state_5.sqlite.mine, state_of_work.sqlite.";
-    assert!(told.contains(holds), "{told}");
-    let told = host.homes.left_by("mine").unwrap();
-    assert!(
-        told.contains(
-            "still holds agent-memory, cache, debug, history.md, session-env, usage-data."
-        ),
-        "{told}"
-    );
+    host.tells("work", holds);
+    let holds = "still holds agent-memory, cache, debug, history.md, session-env, usage-data.";
+    host.tells("mine", holds);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -806,14 +806,9 @@ async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
     for file in files {
         assert_eq!(read(&person.join(file)), "{}", "{file}");
     }
-    let told = host.homes.left_by("work").unwrap();
-    assert!(
-        told.contains("still holds cache, skills, state_5.sqlite."),
-        "{told}"
-    );
-    let told = host.homes.left_by("mine").unwrap();
+    host.tells("work", "still holds cache, skills, state_5.sqlite.");
     let holds = "still holds backups, debug, history.jsonl, plugins.";
-    assert!(told.contains(holds), "{told}");
+    host.tells("mine", holds);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -829,62 +824,28 @@ async fn claude_state_with_a_sign_in_or_servers_stays_with_its_backups() {
         "projects": {"/p": {"history": [{"display": "a prompt"}], "mcpServers": {},
             "allowedTools": [], "hasTrustDialogAccepted": true}}});
     let server = json!({"docs": {"command": "private-command"}});
-    let state = mine.join(".claude.json");
-    let backup = mine.join("backups/.claude.json.backup.7");
+    let (state, backup) = (
+        mine.join(".claude.json"),
+        mine.join("backups/.claude.json.backup.7"),
+    );
     host.drop_entry("mine");
-    for (now, before, stays) in [
-        (account.to_string(), account.to_string(), false),
-        (
-            json!({"primaryApiKey": "private-key"}).to_string(),
-            account.to_string(),
-            true,
-        ),
-        (
-            account.to_string(),
-            json!({"primaryApiKey": "private-key"}).to_string(),
-            true,
-        ),
-        (
-            json!({"mcpServers": server}).to_string(),
-            account.to_string(),
-            true,
-        ),
-        (
-            json!({"projects": {"/p": {"mcpServers": server}}}).to_string(),
-            account.to_string(),
-            true,
-        ),
-        (
-            json!({"new": [{"refreshToken": "private-token"}]}).to_string(),
-            account.to_string(),
-            true,
-        ),
-        (
-            json!({"env": {"ANTHROPIC_API_KEY": "private-key"}}).to_string(),
-            account.to_string(),
-            true,
-        ),
-        (
-            account.to_string(),
-            json!({"notes": "private-word"}).to_string(),
-            true,
-        ),
-        (
-            json!({"projects": {"/p": {"notes": "private-word"}}}).to_string(),
-            account.to_string(),
-            true,
-        ),
-        (
-            json!({"userID": "1".repeat(5 * 1024 * 1024)}).to_string(),
-            account.to_string(),
-            true,
-        ),
-        (
-            "{\"primaryApiKey\": \"private-".to_owned(),
-            account.to_string(),
-            true,
-        ),
-    ] {
+    let account = account.to_string();
+    let key = json!({"primaryApiKey": "private-key"}).to_string();
+    let notes = json!({"notes": "private-word"}).to_string();
+    let stays = [
+        json!({"mcpServers": server}).to_string(),
+        json!({"projects": {"/p": {"mcpServers": server}}}).to_string(),
+        json!({"new": [{"refreshToken": "private-token"}]}).to_string(),
+        json!({"env": {"ANTHROPIC_API_KEY": "private-key"}}).to_string(),
+        json!({"projects": {"/p": {"notes": "private-word"}}}).to_string(),
+        json!({"userID": "1".repeat(5 * 1024 * 1024)}).to_string(),
+        "{\"primaryApiKey\": \"private-".to_owned(),
+        key.clone(),
+    ];
+    let mut cases = vec![(account.clone(), account.clone(), false)];
+    cases.extend(stays.map(|now| (now, account.clone(), true)));
+    cases.extend([key, notes].map(|before| (account.clone(), before, true)));
+    for (now, before, stays) in cases {
         put(&state, &now);
         put(&backup, &before);
         assert_eq!(host.push().await, None);
@@ -937,21 +898,13 @@ async fn a_home_another_provider_may_still_use_is_not_swept_and_says_why() {
     host.set("other", json!({"driver": "codex", "environment": hidden}));
     assert!(host.push().await.unwrap().contains("CODEX_HOME"));
     assert!(untouched());
-    let told = host.homes.left_by("work").unwrap();
-    assert!(
-        told.contains("keeps CODEX_HOME of the provider other secret"),
-        "{told}"
-    );
+    host.tells("work", "keeps CODEX_HOME of the provider other secret");
 
     let named = json!([{"name": "MY_CODEX", "value": work.join("deeper"), "sensitive": false}]);
     host.set("other", json!({"driver": "cursor", "environment": named}));
     assert_eq!(host.push().await, None);
     assert!(untouched());
-    let told = host.homes.left_by("work").unwrap();
-    assert!(
-        told.contains("because the provider other uses it"),
-        "{told}"
-    );
+    host.tells("work", "because the provider other uses it");
 
     lead_to(&host.own("mine"), &work);
     host.set(
@@ -1034,12 +987,9 @@ async fn an_account_counts_as_moved_once_t3_runs_it_from_its_new_home() {
     host.rebuilds.store(false, Ordering::SeqCst);
     let store = &host.fixture.store;
     let mut look = std::pin::pin!(host.tools.look(store, &host.homes, &host.client));
-    let saved = until("the new home is saved".to_owned(), || {
-        host.saved().contains(&"plain".to_owned())
-    });
     tokio::select! {
         _ = &mut look => panic!("T3 still runs the account from its old home"),
-        () = saved => {}
+        () = host.saves("plain") => {}
     }
     let early = tokio::time::timeout(Duration::from_millis(200), &mut look).await;
     assert!(
@@ -1089,22 +1039,16 @@ async fn an_account_at_work_moves_once_its_thread_ends_while_another_still_moves
     *host.threads.lock().unwrap() = json!([thread(json!("r"))]);
     let store = &host.fixture.store;
     let look = || host.tools.look(store, &host.homes, &host.client);
-    let saved = async |instance: &str| {
-        until(format!("{instance} is saved"), || {
-            host.saved().contains(&instance.to_owned())
-        })
-        .await;
-    };
     let told = tokio::sync::Notify::new();
     let ended = async {
         host.tools.look_soon();
-        saved("second").await;
+        host.saves("second").await;
         *host.threads.lock().unwrap() = json!([thread(Value::Null)]);
         let news = json!({"sequence": 2, "thread": thread(Value::Null)});
         host.fake.push(SHELL, vec![news]);
         told.notified().await;
         host.rebuilt();
-        saved("plain").await;
+        host.saves("plain").await;
     };
     let rests = |shell: &Value| !crate::thread_state::works_on(shell, "plain");
     tokio::select! {
@@ -1134,12 +1078,9 @@ async fn a_t3_that_comes_back_during_a_move_frees_the_calls_behind_it() {
     host.rebuilds.store(false, Ordering::SeqCst);
     let store = &host.fixture.store;
     let mut look = std::pin::pin!(host.tools.look(store, &host.homes, &host.client));
-    let saved = until("the new home is saved".to_owned(), || {
-        host.saved().contains(&"plain".to_owned())
-    });
     tokio::select! {
         _ = &mut look => panic!("T3 still runs the account from its old home"),
-        () = saved => {}
+        () = host.saves("plain") => {}
     }
     let mut call = std::pin::pin!(host.client.using("plain"));
     assert!(call.as_mut().now_or_never().is_none());

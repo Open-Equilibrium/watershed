@@ -61,6 +61,13 @@ pub(super) async fn parent(
     (fake, thread)
 }
 
+async fn hi() -> (Fake, Thread) {
+    parent(|tag, _, id| {
+        (tag == LINKED).then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
+    })
+    .await
+}
+
 fn open(thread: &Thread, through: Option<&str>) -> LinkedThreadFrames {
     open_keeping(LIMITS.bytes, thread, through)
 }
@@ -130,10 +137,7 @@ fn texts(view: &LinkedThreadView) -> Vec<&str> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_subagent_on_a_linked_host_is_read_through_the_threads_host_while_it_is_open() {
-    let (fake, thread) = parent(|tag, _, id| {
-        (tag == LINKED).then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
-    })
-    .await;
+    let (fake, thread) = hi().await;
     for (environment, there) in [("studio", "other"), ("elsewhere", "there")] {
         assert!(thread.linked_thread(environment, there, None).is_err());
     }
@@ -356,11 +360,7 @@ async fn a_thread_with_more_than_fits_that_must_stay_ends_the_read_and_says_so()
         })
         .collect::<Vec<_>>();
     for updates in [one, many] {
-        let (fake, thread) = parent(|tag, _, id| {
-            (tag == LINKED)
-                .then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
-        })
-        .await;
+        let (fake, thread) = hi().await;
         let mut frames = open_keeping(KEPT, &thread, None);
         view(&mut frames).await;
         let request = fake.request_id(LINKED);
@@ -481,10 +481,7 @@ async fn a_viewer_that_does_not_read_is_kept_little_for() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reader_that_ended_is_replaced_while_an_old_view_of_it_is_open() {
-    let (fake, thread) = parent(|tag, _, id| {
-        (tag == LINKED).then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
-    })
-    .await;
+    let (fake, thread) = hi().await;
     let mut old = open(&thread, None);
     view(&mut old).await;
     fake.close();

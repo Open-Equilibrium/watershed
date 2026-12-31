@@ -1,9 +1,7 @@
-use super::typing::{letters, recovered, typed_on};
+use super::changes::{letters, new_row};
+use super::typing::{recovered, typed_on};
 use super::{Flaky, add_text, apply, commands, created, new_page, row_query, text_of};
-use crate::{
-    BlockId, Created, Document, Error, FieldMove, Mutation, PageId, PersonId, Place, RowId,
-    Workspace,
-};
+use crate::{BlockId, Document, Error, FieldMove, Mutation, PageId, PersonId, RowId, Workspace};
 
 struct Closed {
     page: PageId,
@@ -29,14 +27,7 @@ impl Mover {
         let (_, far) = new_page(w);
         let tables = [(&near, "Tickets"), (&near, "Requests"), (&far, "Ideas")]
             .map(|(page, name)| commands::table_on(w, page, name));
-        let add = Mutation::AddRow {
-            block: tables[0].clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        };
-        let Created::Row(row) = created(w, add) else {
-            panic!("a row")
-        };
+        let row = id_of!(Row, created(w, new_row(&tables[0], Vec::new())));
         let page = w.row_page(&tables[0], &row).unwrap();
         let (block, _) = add_text(w, &page, None, "");
         Self {
@@ -65,9 +56,7 @@ impl Mover {
             fields: Vec::<(_, FieldMove)>::new(),
             apart,
         };
-        let Some(Created::Rows(rows)) = apply(w, moving)?.created else {
-            panic!("a moved row")
-        };
+        let rows = id_of!(Rows, apply(w, moving)?.created.unwrap());
         (w.store.read_fails_in, w.store.writes_left) = (None, None);
         (self.at, self.row) = (to, rows[0].clone());
         let page = w.row_page(&self.tables[to], &self.row).unwrap();

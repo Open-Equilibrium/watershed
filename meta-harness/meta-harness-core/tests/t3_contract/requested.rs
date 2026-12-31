@@ -1,6 +1,6 @@
 use super::deleted::*;
 use super::handoff::{
-    depart, departing_bot, hold, left, move_lost_once, moved_once, point_at, store,
+    depart, departing_bot_in_new_dir, hold, left, move_lost_once, moved_once, point_at, store,
 };
 use super::*;
 use meta_harness_core::harness::mutation::{self, Loss};
@@ -64,8 +64,7 @@ fn once_at(id: &str, at: String) -> NewRoutine {
 
 impl Asker {
     async fn new() -> Self {
-        let (_dir, repo, home) = fixture();
-        let (service, host) = start_service(&home).await;
+        let (_dir, repo, home, service, host) = served_repo().await;
         let agent = host.agent_create(news_bot(&repo)).await.unwrap();
         let project = host.project(&repo).await.unwrap();
         opened(&project, &agent.thread).await;
@@ -131,8 +130,7 @@ struct Leaving {
 
 impl Leaving {
     async fn new() -> Self {
-        let dir = tempdir::Dir::new();
-        let (link, thread) = departing_bot(dir.path()).await;
+        let (dir, link, thread) = departing_bot_in_new_dir().await;
         Self {
             liquid: link.a.1.clone().for_liquid(),
             link,

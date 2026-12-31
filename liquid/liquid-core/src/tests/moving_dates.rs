@@ -25,23 +25,14 @@ fn now(day: &str, hour: i64) {
 }
 
 fn moving(field: &FieldId, moving: MovingDate) -> Filter {
-    Filter {
-        field: field.clone(),
-        matches: Match::Moving(moving),
-    }
+    filter(field, Match::Moving(moving))
 }
 
 fn asking(filters: Vec<Filter>) -> RowQuery {
     RowQuery {
-        sorts: Vec::new(),
         filters,
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..row_query()
     }
 }
 
@@ -53,11 +44,7 @@ impl Plans {
         let due = add_field(&mut shown, "Due", FieldKind::Date);
         let hours = add_field(&mut shown, "Hours", FieldKind::Number);
         let twice = add_field(&mut shown, "Twice", FieldKind::Formula);
-        let formula = Mutation::SetFieldFormula {
-            block: table,
-            field: twice.clone(),
-            formula: format!("{{{hours}}} * 2"),
-        };
+        let formula = formula_change(&table, &twice, &format!("{{{hours}}} * 2"));
         apply(&mut shown.workspace, formula).unwrap();
         let days = (20..=31).map(|day| format!("2026-12-{day}"));
         let days = days.chain((1..=31).map(|day| format!("2027-01-{day:02}")));
@@ -171,12 +158,7 @@ impl Plans {
 }
 
 fn add_field(shown: &mut Shown, name: &str, kind: FieldKind) -> FieldId {
-    let add = Mutation::AddField {
-        block: shown.tables[0].clone(),
-        place: Place::Last,
-        name: name.into(),
-        kind,
-    };
+    let add = new_field(&shown.tables[0], name, kind);
     match created(&mut shown.workspace, add) {
         Created::Field(field) => field,
         other => panic!("a field, not {other:?}"),
@@ -184,11 +166,7 @@ fn add_field(shown: &mut Shown, name: &str, kind: FieldKind) -> FieldId {
 }
 
 fn add_row(shown: &mut Shown, cells: Vec<(FieldId, Cell)>) -> RowId {
-    let add = Mutation::AddRow {
-        block: shown.tables[0].clone(),
-        place: Place::Last,
-        cells,
-    };
+    let add = new_row(&shown.tables[0], cells);
     match created(&mut shown.workspace, add) {
         Created::Row(row) => row,
         other => panic!("a row, not {other:?}"),
@@ -504,10 +482,7 @@ fn one_read_stays_on_the_day_it_began_although_midnight_passes_meanwhile() {
 fn a_change_of_many_rows_judges_the_view_by_one_day() {
     now("2027-01-01", 0);
     let mut plans = Plans::new();
-    let dated = Filter {
-        field: plans.due.clone(),
-        matches: Match::NotEmpty,
-    };
+    let dated = filter(&plans.due, Match::NotEmpty);
     let shown = RowsShown {
         query: asking(vec![moving(&plans.due, MovingDate::Today)]),
         groups: vec![GroupsShown {
@@ -603,10 +578,7 @@ fn a_new_row_gets_the_value_that_every_filter_of_a_field_accepts() {
         week_begins: 0,
     };
     let given = |asked: &[Match]| {
-        let filters = asked.iter().map(|matches| Filter {
-            field: due.clone(),
-            matches: matches.clone(),
-        });
+        let filters = asked.iter().map(|matches| filter(&due, matches.clone()));
         let mut found = values_on(today, &filters.collect::<Vec<_>>());
         assert!(found.len() < 2);
         found.pop().map_or_else(Vec::new, |(_, cells)| cells)
@@ -755,10 +727,7 @@ fn an_automation_judges_a_date_by_the_day_it_runs() {
     let mut plans = Plans::new();
     let (table, due) = (plans.table(), plans.due.clone());
     let button = add_field(&mut plans.shown, "Go", FieldKind::Button);
-    let filter = |matches: Match| Filter {
-        field: due.clone(),
-        matches,
-    };
+    let filter = |matches: Match| filter(&due, matches);
     let near = Match::Between("2026-12-31".into(), "2027-01-02".into());
     let step = AutomationStep {
         act: Step::Notify {

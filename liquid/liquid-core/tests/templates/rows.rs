@@ -1,5 +1,5 @@
 use super::*;
-use liquid_core::{AutomationSetup, Found, Step};
+use liquid_core::Found;
 
 impl Board {
     fn written_ticket(&mut self, tickets: &BlockId) -> (RowId, PageId) {
@@ -109,22 +109,9 @@ fn a_step_that_makes_a_page_marks_the_rows_that_have_one() {
     let elsewhere = area(&mut b.w, "Sales");
     let customers = table_in_area(&mut b.w, &elsewhere, "Customers");
     show(&mut b.w, &about, &customers);
-    let step = Step::CreatePage {
-        template,
-        area: b.area.clone(),
-        parent: None,
-        title: None,
-        row: false,
-    };
-    let setup = Box::new(AutomationSetup {
-        name: "Next board".into(),
-        trigger: Some(Trigger::RowAdded(b.epics.clone())),
-        conditions: Vec::new(),
-        steps: vec![step.into()],
-        outside: false,
-    });
-    created(&mut b.w, CreateAutomation { setup });
-    let on = b.w.automations().unwrap()[0].id.clone();
+    let step = page_step(&template, &b.area, false);
+    let added = Trigger::RowAdded(b.epics.clone());
+    let on = automate(&mut b.w, rule("Next board", added, vec![step]));
     let run = |b: &mut Board| b.w.test(&owner(), &on).unwrap().outcome;
     run(&mut b).unwrap();
     let made = b.w.tables().unwrap();

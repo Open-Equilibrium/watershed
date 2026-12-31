@@ -1,21 +1,7 @@
-use super::space::{Space, cell, mutation, query, written};
+use super::space::{Space, cell, links_to, mutation, query, written};
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeLinkedRow, BridgeRegroup, BridgeSubGrouping,
+    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeRegroup, BridgeSubGrouping,
 };
-
-fn link(row: &str) -> BridgeCell {
-    BridgeCell {
-        links: vec![BridgeLinkedRow {
-            id: row.into(),
-            name: String::new(),
-            page: false,
-            shown_id: None,
-            table: None,
-            moved: None,
-        }],
-        ..cell(BridgeCellKind::Links)
-    }
-}
 
 struct Board {
     space: Space,
@@ -43,15 +29,9 @@ fn board(name: &str) -> Board {
     let status = space.field(&table, "Status", BridgeFieldKind::Select);
     let doing = mutation!(AddOption, block = &table, field = &status, text = "Doing");
     let doing = space.make(doing).option.unwrap();
-    let epic = space.field(&table, "Epic", BridgeFieldKind::Link);
-    space.make(mutation!(
-        SetFieldLink,
-        block = &table,
-        field = &epic,
-        link = &epics
-    ));
+    let epic = space.linked_field(&table, "Epic", &epics);
     let ticket = space.row(&table);
-    space.fill(&table, &ticket, &epic, link(&themes[0]));
+    space.fill(&table, &ticket, &epic, links_to(&themes[0]));
     Board {
         doing: written(BridgeCellKind::Select, &doing),
         space,
@@ -99,8 +79,8 @@ fn a_drop_across_a_sub_group_changes_both_fields_with_and_without_a_place() {
     assert_eq!(board.lanes(Vec::new()), lane("Import", 0, 1));
     let to = |theme: usize, from: usize| BridgeRegroup {
         field: board.epic.clone(),
-        value: link(&board.themes[theme]),
-        from: Some(link(&board.themes[from])),
+        value: links_to(&board.themes[theme]),
+        from: Some(links_to(&board.themes[from])),
     };
     board.space.make(mutation!(
         MoveRow,
@@ -124,6 +104,6 @@ fn a_drop_across_a_sub_group_changes_both_fields_with_and_without_a_place() {
         sub = to(0, 1)
     ));
     assert_eq!(board.lanes(Vec::new()), lane("Import", 0, 1));
-    let folded = vec![link(&board.themes[0])];
+    let folded = vec![links_to(&board.themes[0])];
     assert_eq!(board.lanes(folded), lane("Import", 0, 0));
 }

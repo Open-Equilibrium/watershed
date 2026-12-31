@@ -21,13 +21,7 @@ export default app({
 
 impl Board {
     fn show(&mut self, page: &PageId, table: &BlockId) -> Result<Applied, Error> {
-        let show = AddTableView {
-            page: page.clone(),
-            after: None,
-            table: table.clone(),
-            title: String::new(),
-            tabs: Vec::new(),
-        };
+        let show = show_table(page, table);
         apply(&mut self.w, show)
     }
 
@@ -41,13 +35,7 @@ impl Board {
     }
 
     fn within(&mut self, parent: &PageId, title: &str) -> PageId {
-        let create = CreatePage {
-            table: None,
-            id: None,
-            area: self.area.clone(),
-            parent: Some(parent.clone()),
-            title: title.into(),
-        };
+        let create = new_page(&self.area, Some(parent), title);
         page_of(created(&mut self.w, create))
     }
 
@@ -60,12 +48,7 @@ impl Board {
     fn copy_view(&mut self, from: &PageId, kind: BlockKind, to: &PageId) -> Result<Applied, Error> {
         let views = self.w.views(from, 0, usize::MAX).unwrap();
         let view = views.into_iter().find(|view| view.kind == kind).unwrap();
-        let copy = CopyBlock {
-            page: to.clone(),
-            after: None,
-            source: from.clone(),
-            view: view.id,
-        };
+        let copy = copy_block(to, from, &view.id);
         apply(&mut self.w, copy)
     }
 }
@@ -97,14 +80,7 @@ fn a_chart_or_a_copy_of_a_table_does_not_carry_a_template_out() {
         b.copy_view(&template, kind, &template).unwrap();
     }
     let own = b.shown(&template, BlockKind::Database);
-    let duplicate = |page: &PageId| DuplicateTable {
-        page: page.clone(),
-        after: None,
-        table: own.clone(),
-        name: "Tickets".into(),
-        tabs: Vec::new(),
-        id: None,
-    };
+    let duplicate = |page: &PageId| duplicate_table(page, &own, "Tickets");
     let refused = apply(&mut b.w, duplicate(&notes)).unwrap_err();
     assert_eq!(refused, Error::NotAllowed);
     apply(&mut b.w, duplicate(&template)).unwrap();
@@ -173,12 +149,7 @@ fn an_app_shown_in_and_outside_a_template_stays_off_the_tables_of_it() {
         app: app.clone(),
         title: String::new(),
     };
-    let bind = |page: &PageId, app: &BlockId| BindAppConnection {
-        page: page.clone(),
-        block: app.clone(),
-        alias: "tickets".into(),
-        table: own.clone(),
-    };
+    let bind = |page: &PageId, app: &BlockId| bind_app(page, app, "tickets", &own);
     let (both, _) = create_app(&mut b.w, &notes, PLAIN);
     apply(&mut b.w, shown(&template, &both)).unwrap();
     let refused = apply(&mut b.w, bind(&template, &both)).unwrap_err();

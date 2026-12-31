@@ -35,9 +35,7 @@ pub fn views(repeated: &mut Repeated) {
         let setup = TabSetup::of(Layout::Table);
         on("AddTab", &view, json!({ "after": after, "setup": setup }))
     };
-    let Created::Tab(last) = created(&mut w, new_tab(Some(&tab))) else {
-        panic!("a Tab")
-    };
+    let last = id_of!(Tab, created(&mut w, new_tab(Some(&tab))));
     let chosen = |at: usize| json!({ "Select": options[at % 2] });
     let even = |at: usize| at.is_multiple_of(2);
     let turns = vec![

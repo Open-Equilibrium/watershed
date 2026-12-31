@@ -3,8 +3,7 @@ use crate::common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, BlockId, Cell, FieldKind, Grant, ImportedFile, TableImport, Target,
-    Template,
+    Actor, AgentProfileId, BlockId, Cell, FieldKind, ImportedFile, TableImport, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -16,12 +15,10 @@ struct Desk {
 
 fn desk() -> Desk {
     let (mut w, area, _) = private_page("Office");
-    let costs = table_in_area(&mut w, &area, "Costs");
-    let name = w.database(&costs).unwrap().unwrap().fields[0].id.clone();
+    let (costs, name) = titled_table(&mut w, &area, "Costs");
     let amount = field(&mut w, &costs, "Amount", FieldKind::Number);
     for (text, number) in [("Rent", 950.0), ("Power", 96.0)] {
-        let row = row(&mut w, &costs);
-        set_cell(&mut w, &costs, &row, &name, Cell::Text(text.into()));
+        let row = filled_row(&mut w, &costs, &name, Cell::Text(text.into()));
         set_cell(&mut w, &costs, &row, &amount, Cell::Number(number));
     }
     let agent = scribe(&mut w, Template::CanEdit);
@@ -55,10 +52,8 @@ impl Desk {
     }
 
     fn narrow(&mut self, grants: &[&BlockId], allows: liquid_core::Allows) {
-        let grants = grants.iter().map(|table| Grant {
-            target: Target::Table((*table).clone()),
-            allows,
-        });
+        let tables = grants.iter().map(|table| Target::Table((*table).clone()));
+        let grants = tables.map(|table| grant(table, allows));
         let role = role(&mut self.w, grants.collect(), Vec::new());
         allow_role(&mut self.w, role);
         let profile = AgentProfileId::new("scribe");
@@ -193,18 +188,8 @@ fn an_agent_neither_imports_nor_exports_what_its_role_does_not_let_it_read() {
     let mut desk = desk();
     let costs = desk.costs.clone();
     let area = desk.w.areas().unwrap()[0].id.clone();
-    let salaries = table_in_area(&mut desk.w, &area, "Salaries");
-    let first = desk.w.database(&salaries).unwrap().unwrap().fields[0]
-        .id
-        .clone();
-    let secret = row(&mut desk.w, &salaries);
-    set_cell(
-        &mut desk.w,
-        &salaries,
-        &secret,
-        &first,
-        Cell::Text("Board".into()),
-    );
+    let (salaries, first) = titled_table(&mut desk.w, &area, "Salaries");
+    let secret = filled_row(&mut desk.w, &salaries, &first, Cell::Text("Board".into()));
     let paid = field(&mut desk.w, &costs, "Paid from", FieldKind::Link);
     set_field_link(&mut desk.w, &costs, &paid, &salaries);
     let owned = desk.w.rows(&costs, &all()).unwrap().rows[0].id.clone();

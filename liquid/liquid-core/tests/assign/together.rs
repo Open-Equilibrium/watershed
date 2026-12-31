@@ -18,8 +18,7 @@ impl Group {
         let mut all = vec![t.row.clone()];
         for at in 2..=rows {
             let (table, title) = (t.table.clone(), t.title.clone());
-            let row = row(&mut t.w, &table);
-            set_cell(&mut t.w, &table, &row, &title, Text(format!("Ticket {at}")));
+            let row = filled_row(&mut t.w, &table, &title, Text(format!("Ticket {at}")));
             all.push(row);
         }
         let mut group = Self { t, rows: all };
@@ -31,13 +30,7 @@ impl Group {
 
     fn setup(&self) -> AutomationSetup {
         let mut setup = self.t.setup();
-        let Step::Assign(assign) = &mut setup.steps[0].act else {
-            panic!("an assignment")
-        };
-        let Assignee::Thread(thread) = &mut assign.to else {
-            panic!("a thread")
-        };
-        thread.together = true;
+        thread_of(&mut setup).together = true;
         setup
     }
 
@@ -118,11 +111,7 @@ impl Group {
     }
 
     fn remove(&mut self, at: usize) {
-        let remove = RemoveRow {
-            block: self.t.table.clone(),
-            row: self.rows[at].clone(),
-        };
-        apply(&mut self.t.w, remove).unwrap();
+        apply(&mut self.t.w, row_removal(&self.t.table, &self.rows[at])).unwrap();
     }
 
     fn shared(&mut self) -> SharedThreads {

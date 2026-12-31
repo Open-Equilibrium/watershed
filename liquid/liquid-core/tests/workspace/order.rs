@@ -1,9 +1,8 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    ActionId, Actor, Applied, AreaId, BlockId, Created, Document, Error, FieldId, FieldKind,
-    Layout, Left, LineId, LineSetup, LineStyle, Mutation, Origin, PageId, Place, Request, RowId,
-    TabId, TabSetup, Template, ViewId,
+    ActionId, AreaId, BlockId, Created, Document, FieldId, FieldKind, Layout, Left, LineId,
+    LineSetup, Mutation, PageId, Place, RowId, TabId, TabSetup, Template, ViewId,
 };
 
 use crate::common::*;
@@ -41,11 +40,7 @@ fn place<T>(after: Option<&str>, id: impl Fn(&str) -> T) -> Place<T> {
 }
 
 fn line(label: &str) -> LineSetup {
-    LineSetup {
-        label: label.into(),
-        formula: "1".into(),
-        style: LineStyle::Plain,
-    }
+    plain_line(label, "1")
 }
 
 impl Lists {
@@ -72,13 +67,7 @@ impl Lists {
                 after: after.map(|id| ViewId::parse(id).unwrap()),
                 text: "Pack".into(),
             },
-            List::Pages => Mutation::CreatePage {
-                area: self.area.clone(),
-                parent: None,
-                title: "Packing".into(),
-                id: None,
-                table: None,
-            },
+            List::Pages => new_page(&self.area, None, "Packing"),
             List::Rows => Mutation::AddRow {
                 block,
                 place: place(after, |id| RowId::parse(id).unwrap()),
@@ -138,14 +127,7 @@ impl Lists {
                 parent: None,
                 place: place(after, page),
             },
-            _ => Mutation::MoveRow {
-                block: self.table.clone(),
-                row: row(id),
-                place: place(after, row),
-                group: None,
-                from: None,
-                sub: None,
-            },
+            _ => place_row(&self.table, &row(id), place(after, row)),
         };
         apply(&mut self.w, moved).unwrap();
     }
@@ -299,17 +281,10 @@ fn a_copied_page_keeps_the_order_of_equals() {
         for (id, text) in [(one, "one"), (two, "two")] {
             let views = lists.w.views(&lists.page, 0, usize::MAX).unwrap();
             let view = views.iter().find(|view| view.id.to_string() == id).unwrap();
-            let edit = splice(&lists.page, &view.block, 1, 0, text);
-            apply(&mut lists.w, edit).unwrap();
+            apply(&mut lists.w, splice(&lists.page, &view.block, 1, 0, text)).unwrap();
         }
-        let copy = Mutation::DuplicatePage {
-            page: lists.page.clone(),
-            template: false,
-            id: None,
-        };
-        let Created::Page(copy) = created(&mut lists.w, copy) else {
-            panic!("a Page")
-        };
+        let copy = duplicate_page(&lists.page, false);
+        let copy = id_of!(Page, created(&mut lists.w, copy));
         let page = lists.page.clone();
         assert_eq!(named(&mut lists, &copy), named(&mut lists, &page));
     }
@@ -328,7 +303,7 @@ fn adding_between_equals_changes_nothing_of_another_author() {
             lists.shift(list, &own, Some(&last));
             let moved = lists.w.history(None, 1).unwrap()[0].id.clone();
             let theirs = lists.adding(list, Some(&first));
-            let theirs = by(&mut lists.w, &agent, theirs).unwrap();
+            let theirs = apply_as(&mut lists.w, &agent, theirs).unwrap();
             lists.revert(&moved);
             let marks = lists.w.review_marks(&lists.page).unwrap();
             let shown = lists.shown(list);
@@ -359,18 +334,10 @@ fn an_agent_that_may_edit_adds_between_two_equals() {
         let agent = scribe(&mut lists.w, Template::CanEdit);
         let [_, one, two, last] = lists.tied(list);
         let between = lists.adding(list, Some(&one));
-        by(&mut lists.w, &agent, between).unwrap();
+        apply_as(&mut lists.w, &agent, between).unwrap();
         let shown = lists.shown(list);
         assert_eq!([&shown[1], &shown[3], &shown[4]], [&one, &two, &last]);
         let pending = lists.w.to_review().unwrap();
         assert_eq!(pending.len(), 1, "{list:?}");
     }
-}
-
-fn by(w: &mut Workspace, actor: &Actor, mutation: Mutation) -> Result<Applied, Error> {
-    w.apply(Request {
-        actor: actor.clone(),
-        origin: Origin::Cli,
-        mutation,
-    })
 }

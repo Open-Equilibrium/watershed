@@ -1,8 +1,8 @@
 use super::deleted::{are, starting};
 use super::handoff::{
-    LARGE, answer_lost, depart, depart_by_t3, departed, departing_bot, destination_at, finished,
-    gives_all, gone, hiring_thread, in_t3, moved_once, point_at, store, tried, unfinished,
-    without_sets,
+    ARRIVAL, LARGE, allow, answer_lost, depart, depart_by_t3, departing_bot_in_new_dir,
+    destination_at, finished, gives_all, gone, hiring_thread, in_t3, link_address, moved_once,
+    opened, point_at, refuse, store, tried, unfinished, without_sets,
 };
 use super::leftover::{signal, t3_pid};
 use super::*;
@@ -114,6 +114,13 @@ impl Place {
         thread
     }
 
+    async fn hires(&self) -> String {
+        let created = self.host.agent_create(hiring_bot(&self.repo)).await;
+        let thread = created.unwrap().thread;
+        wait(&self.open(&thread).await, completed(1)).await;
+        thread
+    }
+
     async fn delete(&self, thread: &str) {
         let project = self.host.project(&self.repo).await.unwrap();
         let threads = project.threads().await.unwrap();
@@ -185,14 +192,14 @@ async fn moved_by_t3(from: &Place, to: &Place, thread: &str) -> String {
     let opened = from.open(thread).await;
     let payload = json!({"threadId": thread, "environmentId": to.environment});
     t3_call(&from.home, "threadHandoff.start", payload).await;
-    departed(&wait(&opened, |s| departed(s).is_some()).await).unwrap()
+    gone(&opened).await
 }
 
 async fn moved(from: &Place, to: &Place, thread: &str) -> Result<String, String> {
     let opened = from.open(thread).await;
     let started = opened.handoff_start(&to.environment, None, None).await;
     started.map(drop)?;
-    Ok(departed(&wait(&opened, |s| departed(s).is_some()).await).unwrap())
+    Ok(gone(&opened).await)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -221,38 +228,10 @@ async fn limits_travel_on_from_a_host_that_uses_no_sets() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn what_arrives_for_a_thread_that_moved_on_goes_after_it() {
-    let dir = tempdir::Dir::new();
-    let [sets, empty, open] = &three(dir.path()).await;
-    let created = sets.host.agent_create(hiring_bot(&sets.repo)).await;
-    let thread = created.unwrap().thread;
-    wait(&sets.open(&thread).await, completed(1)).await;
-    empty.refuse_agents(true);
-    let there = moved(sets, empty, &thread).await.unwrap();
-    unfinished(&sets.host, &thread).await;
-    apply_sets(&open.host, "w1", both_sets()).await;
-    let last = moved_by_t3(empty, open, &there).await;
-    empty.refuse_agents(false);
-    sets.host.finish_move(&thread).await.unwrap();
-    settle("the agent is where its thread is", async || {
-        let agents = open.host.agents().await.unwrap();
-        (agents.first()?.thread == last).then_some(())
-    })
-    .await;
-    for place in [sets, empty, open] {
-        finished(&place.host).await;
-    }
-    assert!(sets.host.agents().await.unwrap().is_empty());
-    assert!(empty.host.agents().await.unwrap().is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_thread_that_came_back_is_another_one_and_its_agent_and_set_follow_it() {
     let dir = tempdir::Dir::new();
     let [sets, empty, open] = &three(dir.path()).await;
-    let created = sets.host.agent_create(hiring_bot(&sets.repo)).await;
-    let thread = created.unwrap().thread;
-    wait(&sets.open(&thread).await, completed(1)).await;
+    let thread = sets.hires().await;
     for place in [empty, open] {
         apply_sets(&place.host, "w1", both_sets()).await;
     }
@@ -272,16 +251,20 @@ async fn a_thread_that_came_back_is_another_one_and_its_agent_and_set_follow_it(
     assert_eq!(left.arrived_as, there);
     empty.refuse_agents(false);
     sets.host.finish_move(&thread).await.unwrap();
+    only_the_last_has_the_agent([sets, empty, open], &last).await;
+    let hiring = ThreadSet::Id("hiring".to_owned());
+    on_set(&open.open(&last).await, hiring, &["beta"]).await;
+}
+
+async fn only_the_last_has_the_agent([sets, empty, open]: [&Place; 3], thread: &str) {
     settle("the agent is where its thread is", async || {
         let agents = open.host.agents().await.unwrap();
-        (agents.first()?.thread == last).then_some(())
+        (agents.first()?.thread == thread).then_some(())
     })
     .await;
     for place in [sets, empty, open] {
         finished(&place.host).await;
     }
-    let hiring = ThreadSet::Id("hiring".to_owned());
-    on_set(&open.open(&last).await, hiring, &["beta"]).await;
     assert!(sets.host.agents().await.unwrap().is_empty());
     assert!(empty.host.agents().await.unwrap().is_empty());
 }
@@ -297,28 +280,8 @@ async fn trying(host: &remote::Host, thread: &str) -> UnfinishedMove {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_move_that_waits_for_the_other_host_is_told_until_it_arrives() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
-    let a = &link.a.1;
-    let address: String = store(dir.path(), "a")
-        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
-        .unwrap();
-    point_at(dir.path(), NOWHERE);
-    let id = depart_by_t3(dir.path(), &link, &thread).await;
-    let waits = trying(a, thread.id()).await;
-    assert_eq!(waits.agent.as_deref(), Some("news-bot"));
-    let removed = a.agent_remove("news-bot").await;
-    assert_refused(removed, "news-bot is moving to ");
-    point_at(dir.path(), &address);
-    moved_once(a, &link.b.1, &id).await;
-    finished(a).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn try_again_ends_the_pause_of_a_move_that_waits() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let a = &link.a.1;
     let mut tries = destination_at(dir.path(), true).await;
     depart_by_t3(dir.path(), &link, &thread).await;
@@ -335,21 +298,16 @@ async fn try_again_ends_the_pause_of_a_move_that_waits() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_try_whose_answer_is_lost_is_told_until_the_agent_arrived() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let (a, b) = (&link.a.1, &link.b.1);
     let there = store(dir.path(), "b");
-    let refuse = "CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile
-         BEGIN SELECT RAISE(ABORT, 'refused'); END;";
-    there.execute_batch(refuse).unwrap();
+    refuse(&there, ARRIVAL, "refused");
     let id = depart(&link, &thread).await;
     unfinished(a, thread.id()).await;
-    there.execute_batch("DROP TRIGGER refuse_agent").unwrap();
+    allow(&there, ARRIVAL);
     let notes = a.agents().await.unwrap()[0].memory.join("notes.md");
     std::fs::write(&notes, "x".repeat(LARGE)).unwrap();
-    let address: String = store(dir.path(), "a")
-        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
-        .unwrap();
+    let address = link_address(dir.path());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let lossy = format!("ws://{}", listener.local_addr().unwrap());
     point_at(dir.path(), &lossy);
@@ -370,12 +328,9 @@ async fn a_try_whose_answer_is_lost_is_told_until_the_agent_arrived() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_removed_after_its_move_failed_leaves_no_unfinished_move() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let a = &link.a.1;
-    let refuse = "CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile
-         BEGIN SELECT RAISE(ABORT, 'refused'); END;";
-    store(dir.path(), "b").execute_batch(refuse).unwrap();
+    refuse(&store(dir.path(), "b"), ARRIVAL, "refused");
     depart(&link, &thread).await;
     unfinished(a, thread.id()).await;
     a.agent_remove("news-bot").await.unwrap();
@@ -402,8 +357,7 @@ fn end_t3_while_an_agent_arrives(home: &Path) -> tokio::task::JoinHandle<()> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_that_arrived_is_not_refused_when_t3_ended_meanwhile() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let ends = end_t3_while_an_agent_arrives(&dir.path().join("b"));
     depart(&link, &thread).await;
     ends.await.unwrap();
@@ -438,13 +392,13 @@ async fn a_thread_that_left_a_host_without_sets_is_not_told_once_it_uses_them() 
     let thread = open.started_in_t3().await;
     empty.reach(open, NOWHERE);
     moved_by_t3(open, empty, &thread).await;
-    let seen = "SELECT count(*) FROM thread_move WHERE thread = ?1";
-    let seen = || {
-        open.store()
-            .query_row(seen, [&thread], |row| row.get::<_, i64>(0))
-    };
+    let sql = "SELECT count(*) FROM thread_move WHERE thread = ?1";
     settle("the host saw it leave", async || {
-        (seen().unwrap() == 1).then_some(())
+        let seen: i64 = open
+            .store()
+            .query_row(sql, [&thread], |row| row.get(0))
+            .unwrap();
+        (seen == 1).then_some(())
     })
     .await;
     apply_sets(&open.host, "w1", both_sets()).await;
@@ -480,9 +434,7 @@ async fn limits_still_arrive_once_the_departed_thread_is_deleted() {
 async fn limits_go_after_the_thread_when_its_agent_stays_once_the_departed_one_is_deleted() {
     let dir = tempdir::Dir::new();
     let [sets, empty] = &places(dir.path(), [SETS, EMPTY]).await;
-    let created = sets.host.agent_create(hiring_bot(&sets.repo)).await;
-    let thread = created.unwrap().thread;
-    wait(&sets.open(&thread).await, completed(1)).await;
+    let thread = sets.hires().await;
     empty.refuse_agents(true);
     apply_sets(&empty.host, "w1", both_sets()).await;
     let there = moved(sets, empty, &thread).await.unwrap();
@@ -498,41 +450,6 @@ async fn limits_go_after_the_thread_when_its_agent_stays_once_the_departed_one_i
     .await;
     on_set(&sets.open(&next).await, hiring(), &["beta"]).await;
     assert!(empty.host.agents().await.unwrap().is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn limits_hold_on_a_host_without_sets_that_gets_tools_later() {
-    let dir = tempdir::Dir::new();
-    let [sets, empty] = &places(dir.path(), [SETS, EMPTY]).await;
-    let project = sets.host.project(&sets.repo).await.unwrap();
-    let thread = hiring_thread(&project).await;
-    let there = moved(sets, empty, thread.id()).await.unwrap();
-    finished(&sets.host).await;
-    let own = empty.started_in_t3().await;
-    let text = "---\nname: draw\ndescription: Draws.\n---\n".to_owned();
-    let files = [("SKILL.md".to_owned(), text)];
-    let blocks = Blocks {
-        mcp_servers: alpha_and_beta().into(),
-        skills: [("draw".to_owned(), files.into())].into(),
-        ..Default::default()
-    };
-    gives_all(&empty.host, blocks).await;
-    let arrived = empty.open(&there).await;
-    let switched = async || arrived.record().await.unwrap()["thread"]["toolOverrides"].clone();
-    settle("the limits hold", async || {
-        let off = json!({"mcpServers": {"alpha": false, "beta": false}, "skills": {"draw": false}});
-        (switched().await == off).then_some(())
-    })
-    .await;
-    assert_eq!(empty.on(&there).await, [""; 0]);
-    assert_eq!(empty.on(&own).await, ["alpha", "beta"]);
-    tell(&arrived, "offered").await;
-    let offered = |s: &Snapshot| {
-        let mut texts = s.transcript.iter().map(|item| item.text.clone());
-        texts.find(|text| text.starts_with("offered: "))
-    };
-    let said = offered(&wait(&arrived, |s| offered(s).is_some()).await).unwrap();
-    assert_eq!(said, "offered: ");
 }
 
 struct Dice(u64);
@@ -677,9 +594,7 @@ impl Moves {
     }
 
     async fn rests(&self) {
-        let busy = |status| matches!(status, TurnStatus::Queued | TurnStatus::Running);
-        let thread = self.places[self.at].open(&self.thread).await;
-        wait(&thread, |s| !s.turns.iter().any(|t| busy(t.status))).await;
+        rests(&self.places[self.at].open(&self.thread).await).await;
     }
 
     fn goes(&mut self, to: usize, thread: String) {
@@ -893,6 +808,41 @@ fn from_env(name: &str, otherwise: u64) -> u64 {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn limits_hold_on_a_host_without_sets_that_gets_tools_later() {
+    let dir = tempdir::Dir::new();
+    let [sets, empty] = &places(dir.path(), [SETS, EMPTY]).await;
+    let project = sets.host.project(&sets.repo).await.unwrap();
+    let thread = hiring_thread(&project).await;
+    let there = moved(sets, empty, thread.id()).await.unwrap();
+    finished(&sets.host).await;
+    let own = empty.started_in_t3().await;
+    let text = "---\nname: draw\ndescription: Draws.\n---\n".to_owned();
+    let files = [("SKILL.md".to_owned(), text)];
+    let blocks = Blocks {
+        mcp_servers: alpha_and_beta().into(),
+        skills: [("draw".to_owned(), files.into())].into(),
+        ..Default::default()
+    };
+    gives_all(&empty.host, blocks).await;
+    let arrived = empty.open(&there).await;
+    let switched = async || arrived.record().await.unwrap()["thread"]["toolOverrides"].clone();
+    settle("the limits hold", async || {
+        let off = json!({"mcpServers": {"alpha": false, "beta": false}, "skills": {"draw": false}});
+        (switched().await == off).then_some(())
+    })
+    .await;
+    assert_eq!(empty.on(&there).await, [""; 0]);
+    assert_eq!(empty.on(&own).await, ["alpha", "beta"]);
+    tell(&arrived, "offered").await;
+    let offered = |s: &Snapshot| {
+        let mut texts = s.transcript.iter().map(|item| item.text.clone());
+        texts.find(|text| text.starts_with("offered: "))
+    };
+    let said = offered(&wait(&arrived, |s| offered(s).is_some()).await).unwrap();
+    assert_eq!(said, "offered: ");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn any_order_of_moves_keeps_one_agent_and_the_limits_or_says_what_is_left() {
     let steps = usize::try_from(from_env("MOVES_STEPS", 8)).unwrap();
     any_moves(from_env("MOVES_SEED", 7), steps).await;
@@ -900,27 +850,18 @@ async fn any_order_of_moves_keeps_one_agent_and_the_limits_or_says_what_is_left(
 
 async fn transferring_agent(first: &Place, middle: &Place) -> Agent {
     apply_sets(&middle.host, "w1", both_sets()).await;
-    let agent = first
-        .host
-        .agent_create(news_bot(&first.repo))
-        .await
-        .unwrap();
-    wait(&first.open(&agent.thread).await, completed(1)).await;
-    first
-        .host
-        .agent_routine_add("news-bot", every_hour("Inherited", "Read."))
-        .await
-        .unwrap();
+    let agent = employed(&first.host, &first.repo).await.0;
+    added_hourly(&first.host, "Inherited", "Read.").await;
     agent
 }
 
+async fn rests(thread: &remote::Thread) {
+    let busy = |status| matches!(status, TurnStatus::Queued | TurnStatus::Running);
+    wait(thread, |s| !s.turns.iter().any(|t| busy(t.status))).await;
+}
+
 async fn wait_for_arrival_tools(thread: &remote::Thread) {
-    wait(thread, |s| {
-        !s.turns
-            .iter()
-            .any(|turn| matches!(turn.status, TurnStatus::Queued | TurnStatus::Running))
-    })
-    .await;
+    rests(thread).await;
     on_set(thread, ThreadSet::None, &[]).await;
 }
 
@@ -929,10 +870,7 @@ async fn a_second_move_from_liquid_takes_along_what_still_waits_for_a_person() {
     let dir = tempdir::Dir::new();
     let [last, middle, first] = &three(dir.path()).await;
     let agent = transferring_agent(first, middle).await;
-    let chosen = first
-        .host
-        .agent_routine_add("news-bot", every_hour("Chosen", "Read."));
-    chosen.await.unwrap();
+    added_hourly(&first.host, "Chosen", "Read.").await;
     let there = moved(first, middle, &agent.thread).await.unwrap();
     handoff::left(&first.host).await;
     are(&middle.host, &[("Chosen", false), ("Inherited", false)]).await;
@@ -954,8 +892,7 @@ async fn a_second_move_from_liquid_takes_along_what_still_waits_for_a_person() {
     })
     .await;
     last.refuse_agents(true);
-    let project = liquid.project(&middle.repo).await.unwrap();
-    let leaving = project.open(&there).await.unwrap();
+    let leaving = opened(&liquid, &middle.repo, &there).await;
     let started = leaving.handoff_start(&last.environment, None, None).await;
     started.unwrap();
     gone(&leaving).await;
@@ -995,19 +932,13 @@ async fn a_move_from_liquid_before_the_profile_arrived_forwards_its_routines_swi
     let there = moved(first, middle, &agent.thread).await.unwrap();
     unfinished(&first.host, &agent.thread).await;
     let liquid = middle.host.clone().for_liquid();
-    let thread = liquid
-        .project(&middle.repo)
-        .await
-        .unwrap()
-        .open(&there)
-        .await
-        .unwrap();
+    let thread = opened(&liquid, &middle.repo, &there).await;
     wait_for_arrival_tools(&thread).await;
     thread
         .handoff_start(&last.environment, None, None)
         .await
         .unwrap();
-    wait(&thread, |s| departed(s).is_some()).await;
+    gone(&thread).await;
     middle.refuse_agents(false);
     first.host.finish_move(&agent.thread).await.unwrap();
     settle("the late profile arrives", async || {

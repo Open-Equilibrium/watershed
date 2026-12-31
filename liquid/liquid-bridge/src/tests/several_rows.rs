@@ -1,10 +1,9 @@
 use super::automation::{new_thread, step, when};
-use super::space::{Space, all_of, cell, every_entry, mutation, number, query, written};
-use crate::api::automation::{BridgeStartState, BridgeStep, BridgeStepKind, BridgeTriggerKind};
-use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
-    BridgeRegroup,
+use super::space::{
+    Space, all_of, every_entry, filter, links_to, mutation, number, query, written,
 };
+use crate::api::automation::{BridgeStartState, BridgeStep, BridgeStepKind, BridgeTriggerKind};
+use crate::api::database::{BridgeCellKind, BridgeFieldKind, BridgeMatch, BridgeRegroup};
 use crate::api::moving::{BridgeFieldMove, BridgeMoveHow};
 use crate::api::several_rows::{
     BridgeAgentsAnswer, BridgeNamedStart, BridgeRowsChange, BridgeRowsEdit, BridgeRowsMove,
@@ -41,25 +40,9 @@ fn several_rows_change_together_and_tell_what_they_hold() {
         written(BridgeCellKind::Text, "Import"),
     );
     let table = space.table("Tickets");
-    let part = space.field(&table, "Epic", BridgeFieldKind::Link);
-    space.make(mutation!(
-        SetFieldLink,
-        block = &table,
-        field = &part,
-        link = &epics
-    ));
+    let part = space.linked_field(&table, "Epic", &epics);
     let rows = [(); 3].map(|()| space.row(&table));
-    let linked = BridgeCell {
-        links: vec![BridgeLinkedRow {
-            id: epic.clone(),
-            name: String::new(),
-            page: false,
-            shown_id: None,
-            table: None,
-            moved: None,
-        }],
-        ..cell(BridgeCellKind::Links)
-    };
+    let linked = links_to(&epic);
     let edit = BridgeRowsEdit {
         table: table.clone(),
         rows: vec![BridgeRowsChange {
@@ -96,11 +79,7 @@ fn assign_when(space: &Space, kind: BridgeTriggerKind, table: &str, field: Optio
     let setup = when(kind, table, field, vec![assign]);
     let create = mutation!(CreateAutomation, automation_setup = setup);
     let automation = space.make(create).automation.unwrap();
-    space.make(mutation!(
-        SetAutomationOn,
-        automation = &automation,
-        on = true
-    ));
+    space.turn_on(&automation);
     automation
 }
 
@@ -160,13 +139,8 @@ fn move_picked_asks_for_visible_rows_before_assigning_them_at_the_destination() 
     });
     let automation = assign_when(&space, BridgeTriggerKind::RowAdded, &to, None);
     let mut shown = every(&table);
-    shown.query.filters.push(BridgeFilter {
-        field: points.clone(),
-        matches: BridgeMatch::Above,
-        value: Some(number(2.0)),
-        until: None,
-        moving: None,
-    });
+    let above = filter(&points, BridgeMatch::Above, Some(number(2.0)));
+    shown.query.filters.push(above);
     let moved = BridgeRowsMove {
         table: table.clone(),
         rows: rows.to_vec(),

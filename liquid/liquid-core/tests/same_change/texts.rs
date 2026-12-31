@@ -16,17 +16,12 @@ pub fn texts(repeated: &mut Repeated) {
         true => SectionEdit::Mark { start, end, mark },
         false => SectionEdit::Unmark { start, end, mark },
     };
-    let splice = |at, delete, insert: &str| SectionEdit::Splice {
-        at,
-        delete,
-        insert: insert.into(),
-    };
     let todo = |at: usize| TextStyle::Todo {
         done: at.is_multiple_of(2),
     };
     let turns: Vec<(&str, Turn)> = vec![
         ("the same words typed and removed", {
-            Box::new(|at, _| on(one_of(at, [splice(1, 0, "very "), splice(1, 5, "")])))
+            Box::new(|at, _| on(one_of(at, [letters(1, 0, "very "), letters(1, 5, "")])))
         }),
         ("the same to-do ticked", {
             Box::new(|at, _| {
@@ -49,7 +44,7 @@ pub fn texts(repeated: &mut Repeated) {
             Box::new(move |at, _| {
                 on(one_of(
                     at,
-                    [SectionEdit::Split { at: 4, style }, splice(4, 1, "")],
+                    [SectionEdit::Split { at: 4, style }, letters(4, 1, "")],
                 ))
             })
         }),

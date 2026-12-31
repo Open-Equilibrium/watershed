@@ -122,6 +122,12 @@ impl Drop for Dir {
     }
 }
 
+#[track_caller]
+pub(super) fn assert_refused<T>(result: Result<T, impl std::fmt::Display>, text: &str) {
+    let error = result.err().expect("the call is refused").to_string();
+    assert!(error.contains(text), "{error}");
+}
+
 pub(super) fn put(path: impl AsRef<Path>, text: impl AsRef<[u8]>) {
     let path = path.as_ref();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

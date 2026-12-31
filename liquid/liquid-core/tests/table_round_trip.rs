@@ -164,12 +164,7 @@ impl Model {
                 apply(&mut self.w, set).unwrap();
             }
             FieldKind::Link => {
-                let link = Mutation::SetFieldLink {
-                    block,
-                    field: id.clone(),
-                    table: Some(self.people.clone()),
-                };
-                apply(&mut self.w, link).unwrap();
+                set_field_link(&mut self.w, &block, &id, &self.people);
                 several = true;
             }
             FieldKind::Select => several = true,
@@ -177,12 +172,7 @@ impl Model {
         }
         if several {
             several = self.dice.below(2) == 0;
-            let set = Mutation::SetFieldSeveral {
-                block: self.table.clone(),
-                field: id.clone(),
-                several,
-                rest: None,
-            };
+            let set = several_change(&self.table, &id, several);
             match apply(&mut self.w, set) {
                 Ok(_) | Err(Error::NoChange) => {}
                 Err(error) => panic!("{error:?}"),

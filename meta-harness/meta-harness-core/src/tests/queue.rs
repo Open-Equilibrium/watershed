@@ -37,17 +37,14 @@ async fn a_queued_message_is_listed_only_once_its_text_is_known_and_holds_the_th
     .await;
     assert!(thread.idle());
     let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![event(2, "run.created", waiting("r2", 2, None))],
-    );
+    fake.send_events(vec![event(2, "run.created", waiting("r2", 2, None))]);
     until_sequence(&fake, &mut events, 3).await;
     assert_eq!(order(&thread), [1]);
     assert!(!thread.idle());
 
     let message = json!({"id": "m-r2", "text": "next", "createdBy": "agent",
         "scheduledTaskId": "task-1"});
-    fake.push(SUBSCRIBE, vec![event(4, "message.updated", message)]);
+    fake.send_events(vec![event(4, "message.updated", message)]);
     let told = until_sequence(&fake, &mut events, 5).await;
     let shown = AgentEvent::TurnsChanged {
         turns: vec![thread.turns().remove(1)],

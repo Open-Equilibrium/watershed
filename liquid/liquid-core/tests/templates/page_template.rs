@@ -1,8 +1,7 @@
 use super::brought_templates::page;
 use super::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Document, Grant, MemoryStore, Origin, Request, Store, Target,
-    Write,
+    Actor, AgentProfileId, Allows, Document, Grant, MemoryStore, Store, Target, Write,
 };
 use serde_json::json;
 
@@ -88,11 +87,7 @@ impl Customers {
     }
 
     fn asks(&mut self, agent: &Actor, mutation: Mutation) -> Result<Applied, Error> {
-        self.w.apply(Request {
-            actor: agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        })
+        apply_as(&mut self.w, agent, mutation)
     }
 
     fn devices(self) -> [Self; 2] {

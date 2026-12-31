@@ -3,11 +3,9 @@ use meta_harness_core::{AttachmentKind, Outgoing, QueuedSource, Revertible};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn queued_messages_show_their_files_and_can_be_reordered() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let waiting = start("wait", Workspace::Checkout, Permissions::FullAccess);
-    let thread = project.start(waiting).await.unwrap();
+    let (_dir, ref repo, _home, _service, ref host) = served_repo().await;
+    let project = host.project(repo).await.unwrap();
+    let thread = started_with_full_access(&project, "wait", Workspace::Checkout).await;
     until_running(&thread).await;
     let bytes = b"\x89PNG\r\n\x1a\nqueued";
     let image = host
@@ -55,12 +53,9 @@ async fn queued_messages_show_their_files_and_can_be_reordered() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_that_left_the_queue_does_not_stop_the_next_turn_from_being_reverted() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let first = start("append first", worktree(), Permissions::FullAccess);
-    let thread = project.start(first).await.unwrap();
-    wait(&thread, completed(1)).await;
+    let (_dir, ref repo, _home, _service, ref host) = served_repo().await;
+    let project = host.project(repo).await.unwrap();
+    let thread = ran_with_full_access(&project, "append first", worktree()).await;
     let file = thread.worktree().await.unwrap().unwrap();
     let file = file.join("contract.txt");
 
@@ -120,56 +115,4 @@ async fn a_message_that_left_the_queue_does_not_stop_the_next_turn_from_being_re
         (std::fs::read_to_string(&file).unwrap() == kept).then_some(())
     })
     .await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn queued_assignment_keeps_its_model_across_reconnect_and_manual_selection() {
-    let (_dir, repo, home) = fixture();
-    let mut config = service_config(&home);
-    config.acp_agents[0].args.push("--models".into());
-    config.acp_agents[0]
-        .models
-        .extend(["manual".into(), "assigned".into()]);
-    let (_service, host) = start_with(config, &home).await;
-    let project = host.project(&repo).await.unwrap();
-    let waiting = start("paragraphs 1", Workspace::Checkout, Permissions::FullAccess);
-    let thread = project.start(waiting).await.unwrap();
-    until_running(&thread).await;
-    let mut assignment = model();
-    assignment.model = "assigned".into();
-    let outgoing = Outgoing {
-        model: Some(Box::new(assignment)),
-        ..Default::default()
-    };
-    thread
-        .send_with("append current-model", false, outgoing)
-        .await
-        .unwrap();
-    wait(&thread, |s| s.turns.iter().any(|t| t.queued.is_some())).await;
-    let id = thread.id().to_owned();
-    drop(thread);
-    drop(project);
-    drop(host);
-    let reconnected = remote::Host::connect(&home, "reconnected").await.unwrap();
-    let project = reconnected.project(&repo).await.unwrap();
-    let thread = project.open(&id).await.unwrap();
-    let mut manual = model();
-    manual.model = "manual".into();
-    thread.set_model(&manual).await.unwrap();
-    settle("manual selection", async || {
-        (thread.model().await.unwrap() == Some(manual.clone())).then_some(())
-    })
-    .await;
-    std::fs::write(repo.join(".git/seen-1"), "").unwrap();
-    let result = wait(&thread, |s| {
-        s.turns.get(1).is_some_and(|t| t.ended_ms.is_some())
-    })
-    .await;
-    assert_eq!(
-        std::fs::read_to_string(repo.join("contract.txt"))
-            .unwrap()
-            .trim(),
-        "assigned"
-    );
-    assert_eq!(result.turns[1].status, TurnStatus::Completed);
 }

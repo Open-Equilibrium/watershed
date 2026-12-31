@@ -2,15 +2,14 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, AutomationStep, BlockId,
+    Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId,
     Cell::{self, *},
-    CellChange, CellInput, ChangeRows, Created, Error, FieldChange, FieldId, FieldKind as Kind,
-    Filter, Grant, MAX_CHANGED_ROWS,
+    CellChange, CellInput, ChangeRows, Error, FieldChange, FieldId, FieldKind as Kind, Filter,
+    Grant, MAX_CHANGED_ROWS,
     Match::{self, Is, IsNot, ThisRow},
     MovedCell,
     Mutation::{self, *},
-    OptionId, Origin, OutsideState, PlannedStep, Ran, Request, RowId, Step, TableChange, Target,
-    Template, Trigger,
+    OptionId, OutsideState, PlannedStep, Ran, RowId, Step, TableChange, Target, Template, Trigger,
 };
 
 struct Plans {
@@ -41,12 +40,7 @@ fn links(rows: &[&RowId]) -> Cell {
 
 fn link(w: &mut Workspace, table: &BlockId, name: &str, to: &BlockId) -> FieldId {
     let made = field(w, table, name, Kind::Link);
-    let target = SetFieldLink {
-        block: table.clone(),
-        field: made.clone(),
-        table: Some(to.clone()),
-    };
-    apply(w, target).unwrap();
+    set_field_link(w, table, &made, to);
     made
 }
 
@@ -64,13 +58,7 @@ impl Plans {
         let trips = table_in_area(&mut w, &area, "Trips");
         let name = first_field(&mut w, &trips);
         let next = link(&mut w, &trips, "Next", &trips);
-        let one = SetFieldSeveral {
-            block: trips.clone(),
-            field: next.clone(),
-            several: false,
-            rest: None,
-        };
-        let _ = apply(&mut w, one);
+        let _ = apply(&mut w, several_change(&trips, &next, false));
         let close = field(&mut w, &trips, "Close", Kind::Button);
         let tasks = table_in_area(&mut w, &area, "Tasks");
         let title = first_field(&mut w, &tasks);
@@ -126,11 +114,8 @@ impl Plans {
     }
 
     fn asks(&self, matches: Vec<(&FieldId, Match)>) -> Vec<Filter> {
-        let filters = matches.into_iter().map(|(field, matches)| Filter {
-            field: field.clone(),
-            matches,
-        });
-        filters.collect()
+        let filters = matches.into_iter();
+        filters.map(|(field, is)| filter(field, is)).collect()
     }
 
     fn open_ones(&self) -> Vec<Filter> {
@@ -158,13 +143,8 @@ impl Plans {
     }
 
     fn setup(&self, steps: Vec<Step>) -> AutomationSetup {
-        AutomationSetup {
-            name: "Close a trip".into(),
-            trigger: Some(Trigger::Clicked(self.trips.clone(), self.close.clone())),
-            conditions: Vec::new(),
-            steps: steps.into_iter().map(AutomationStep::from).collect(),
-            outside: false,
-        }
+        let clicked = Trigger::Clicked(self.trips.clone(), self.close.clone());
+        *rule("Close a trip", clicked, steps)
     }
 
     fn save(&mut self, steps: Vec<Step>) -> Result<(), Error> {
@@ -173,9 +153,7 @@ impl Plans {
             return apply(&mut self.w, SetAutomation { automation, setup }).map(drop);
         }
         let made = apply(&mut self.w, CreateAutomation { setup })?.created;
-        let Some(Created::Automation(id)) = made else {
-            panic!("an Automation")
-        };
+        let id = id_of!(Automation, made.unwrap());
         self.automation = Some(id);
         Ok(())
     }
@@ -188,10 +166,7 @@ impl Plans {
 
     fn switch_on(&mut self) -> Result<(), Error> {
         let automation = self.automation.clone().unwrap();
-        let on = SetAutomationOn {
-            automation,
-            on: true,
-        };
+        let on = switch_on(&automation);
         apply(&mut self.w, on).map(drop)
     }
 
@@ -298,16 +273,8 @@ fn every_row_that_matches_changes_in_one_action_that_one_undo_takes_back() {
     let skis = p.task("Skis", &oslo, &open);
     let tasks = [&visa, &hotel, &flight, &skis];
     let trip = p.trip.clone();
-    let ours = p.setup(vec![Step::Notify {
-        message: "never".into(),
-    }]);
-    let follow = AutomationSetup {
-        name: "Follow".into(),
-        trigger: Some(Trigger::FieldChanged(p.tasks.clone(), trip.clone())),
-        ..ours
-    };
-    let follow = Box::new(follow);
-    apply(&mut p.w, CreateAutomation { setup: follow }).unwrap();
+    let changed = Trigger::FieldChanged(p.tasks.clone(), trip.clone());
+    automate(&mut p.w, rule("Follow", changed, vec![notify("never")]));
     p.save(vec![p.carries_over()]).unwrap();
 
     let before = entries(&mut p.w).remove(0);
@@ -372,11 +339,7 @@ fn more_rows_than_allowed_change_nothing_and_the_run_says_so() {
     let told = "it would change more than 1,000 rows at once";
     assert_eq!(refusal(p.press()), told);
     assert_eq!(p.cell(&extra, &status), Empty);
-    let gone = RemoveRow {
-        block: p.tasks.clone(),
-        row: extra,
-    };
-    apply(&mut p.w, gone).unwrap();
+    apply(&mut p.w, row_removal(&p.tasks, &extra)).unwrap();
     p.press().outcome.unwrap();
     let last = p.w.automations().unwrap().remove(0).last.unwrap();
     assert_eq!(last.changed, MAX_CHANGED_ROWS);
@@ -427,12 +390,7 @@ impl Plans {
     }
 
     fn retypes(&mut self, table: &BlockId, field: &FieldId) -> Applied {
-        let kind = SetFieldKind {
-            block: table.clone(),
-            field: field.clone(),
-            kind: Kind::Text,
-            several: false,
-        };
+        let kind = kind_change(table, field, Kind::Text);
         apply(&mut self.w, kind).unwrap()
     }
 
@@ -490,15 +448,8 @@ fn a_field_retyped_together_with_its_rows_turns_the_step_off_too() {
     let mut p = Plans::new();
     p.save(vec![p.finishes(p.open_ones())]).unwrap();
     let status = FieldChange {
-        field: p.status.clone(),
-        added: false,
-        name: "Status".into(),
-        kind: Kind::Text,
-        several: false,
-        format: Default::default(),
-        link: None,
-        formula: String::new(),
         found: false,
+        ..field_change(&p.status, "Status", Kind::Text)
     };
     let change = TableChange {
         fields: vec![status],
@@ -563,10 +514,7 @@ fn a_run_needs_read_and_change_rights_on_the_other_table() {
     let visa = p.task("Visa", &rome, &open);
     let status = p.status.clone();
     p.save(vec![p.finishes(p.open_ones())]).unwrap();
-    let on = |table: &BlockId, allows| Grant {
-        target: Target::Table(table.clone()),
-        allows,
-    };
+    let on = |table: &BlockId, allows| grant(Target::Table(table.clone()), allows);
     let (trips, tasks) = (p.trips.clone(), p.tasks.clone());
     for grants in [
         vec![on(&trips, EDIT)],
@@ -592,10 +540,7 @@ fn a_filter_on_a_field_the_role_may_not_read_stops_the_run() {
     let client = link(&mut p.w, &p.tasks.clone(), "Client", &clients);
     let filters = p.asks(vec![(&client, Match::Empty)]);
     p.save(vec![p.finishes(filters)]).unwrap();
-    let here = Grant {
-        target: Target::Area(p.area.clone()),
-        allows: EDIT,
-    };
+    let here = grant(Target::Area(p.area.clone()), EDIT);
     p.runs_as(vec![here]);
     let told = "step 1 uses “Client”, which its Role may not read";
     assert_eq!(refusal(p.press()), told);
@@ -612,13 +557,7 @@ fn a_test_names_a_row_by_the_option_its_first_field_holds() {
     let (rome, open) = (p.rome.clone(), p.open.clone());
     p.task("Visa", &rome, &open);
     let (tasks, title, status) = (p.tasks.clone(), p.title.clone(), p.status.clone());
-    let kind = SetFieldKind {
-        block: tasks.clone(),
-        field: title.clone(),
-        kind: Kind::Select,
-        several: false,
-    };
-    apply(&mut p.w, kind).unwrap();
+    apply(&mut p.w, kind_change(&tasks, &title, Kind::Select)).unwrap();
     let paid = option(&mut p.w, &tasks, &title, "Paid");
     let named = CellChange::Set(CellInput::Value(Select(paid)));
     let done = CellChange::Set(CellInput::Value(Select(p.done.clone())));
@@ -662,19 +601,10 @@ fn an_agent_cannot_save_a_step_over_what_it_may_not_read_nor_start_one() {
             ..Allows::default()
         },
     };
-    let here = Grant {
-        target: Target::Area(p.area.clone()),
-        allows: EDIT,
-    };
+    let here = grant(Target::Area(p.area.clone()), EDIT);
     let narrow = role(&mut p.w, vec![whole, here], vec![]);
     set_agent_role(&mut p.w, narrow);
-    let mut by_agent = |mutation: Mutation| {
-        p.w.apply(Request {
-            actor: scribe.clone(),
-            origin: Origin::Cli,
-            mutation,
-        })
-    };
+    let mut by_agent = |mutation: Mutation| apply_as(&mut p.w, &scribe, mutation);
     let create = |setup: AutomationSetup| CreateAutomation {
         setup: Box::new(setup),
     };
@@ -682,12 +612,7 @@ fn an_agent_cannot_save_a_step_over_what_it_may_not_read_nor_start_one() {
         assert!(matches!(by_agent(create(setup)), Err(Error::Denied { .. })));
     }
     by_agent(create(started)).unwrap();
-    let rename = SetCell {
-        block: p.trips.clone(),
-        row: rome.clone(),
-        field: p.name.clone(),
-        value: Text("Roma".into()),
-    };
+    let rename = cell_change(&p.trips, &rome, &p.name, Text("Roma".into()));
     by_agent(rename).unwrap();
     let status = p.status.clone();
     assert_eq!(p.cell(&visa, &status), Select(open));
@@ -810,10 +735,7 @@ fn a_test_keeps_back_what_the_role_of_the_automation_may_not_read() {
     };
     let open = "Client: Empty → Acme, Status: Open → Done";
     assert_eq!(plan(&mut p), told(open));
-    let here = Grant {
-        target: Target::Area(p.area.clone()),
-        allows: EDIT,
-    };
+    let here = grant(Target::Area(p.area.clone()), EDIT);
     p.runs_as(vec![here]);
     assert_eq!(plan(&mut p), told("Status: Open → Done, Client: hidden"));
 }

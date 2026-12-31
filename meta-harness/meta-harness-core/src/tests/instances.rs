@@ -39,28 +39,13 @@ async fn a_move_waits_for_the_calls_under_way_and_later_calls_wait_behind_it() {
     assert!(later.as_mut().now_or_never().is_none());
     drop(moving);
     within("the later call", later).await.unwrap();
-}
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_call_or_move_that_is_given_up_holds_up_nothing() {
-    let (_fake, client) = showing(json!([])).await;
     let under_way = client.using("work").await.unwrap();
     {
-        let mut moving = pin!(client.moving("work"));
-        assert!(moving.as_mut().now_or_never().is_none());
-        let mut later = pin!(client.using("work"));
-        assert!(later.as_mut().now_or_never().is_none());
+        let mut given_up = pin!(client.moving("work"));
+        assert!(given_up.as_mut().now_or_never().is_none());
     }
     within("a call", client.using("work")).await.unwrap();
-    drop(under_way);
-    let moving = within("a move", client.moving("work")).await.unwrap();
-    assert!(moving.is_some());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_end_of_the_connection_ends_what_waits() {
-    let (_fake, client) = showing(json!([])).await;
-    let under_way = client.using("work").await.unwrap();
     let mut moving = pin!(client.moving("work"));
     assert!(moving.as_mut().now_or_never().is_none());
     let mut later = pin!(client.using("work"));

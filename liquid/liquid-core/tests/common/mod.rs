@@ -9,13 +9,26 @@ use std::path::PathBuf;
 
 use liquid_core::{
     ActionId, Actor, AgentProfileId, AgentsAnswer, Allows, AppAsset, AppRuntime, Applied, AreaId,
-    BlockId, Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery,
-    Error, FieldId, FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId,
-    Origin, PageId, PersonId, Place, Ran, Region, Request, RoleId, RoleSetup, RowId, RowQuery,
-    RowsDeed, RowsShown, SectionEdit, Sensitive, Store, TabChange, Template, ViewId, Write,
+    Assign, Assignee, AutomationId, AutomationSetup, AutomationStep, BlockId, Cell, ChartSetup,
+    ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error, FieldChange, FieldId,
+    FieldKind, Filter, Grant, GroupUnit, Layout, LineId, LineSetup, LineStyle, Match, MemoryStore,
+    ModelPick, Mutation, NewThread, NumberFormat, OptionId, Origin, PageId, PersonId, Place, Ran,
+    Region, Request, RoleId, RoleSetup, RowId, RowQuery, RowsDeed, RowsShown, SectionEdit,
+    Sensitive, Sort, Step, Store, TabChange, Target, Template, ThreadPermissions, Trigger, ViewId,
+    Write,
 };
 
 pub use worker::{confinement, worker_program};
+
+macro_rules! id_of {
+    ($kind:ident, $created:expr) => {
+        match $created {
+            liquid_core::Created::$kind(id) => id,
+            other => panic!("{other:?}"),
+        }
+    };
+}
+pub(crate) use id_of;
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
 
@@ -34,6 +47,17 @@ pub fn region() -> Region {
     }
 }
 
+pub fn german() -> Region {
+    Region {
+        decimal: ',',
+        group: '.',
+        day_first: true,
+        currency: "EUR".into(),
+        language: "de".into(),
+        months: Vec::new(),
+    }
+}
+
 pub fn workspace() -> Workspace {
     Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap()
 }
@@ -42,11 +66,15 @@ pub fn apply<S: Store>(
     workspace: &mut liquid_core::Workspace<S>,
     mutation: Mutation,
 ) -> Result<Applied, Error> {
-    workspace.apply(Request {
-        actor: owner(),
-        origin: Origin::Ui,
+    workspace.apply(request_by(&owner(), Origin::Ui, mutation))
+}
+
+pub fn request_by(actor: &Actor, origin: Origin, mutation: Mutation) -> Request {
+    Request {
+        actor: actor.clone(),
+        origin,
         mutation,
-    })
+    }
 }
 
 #[track_caller]
@@ -55,13 +83,7 @@ pub fn apply_as<S: Store>(
     actor: &Actor,
     mutation: Mutation,
 ) -> Result<Applied, Error> {
-    let actor = actor.clone();
-    let origin = Origin::Cli;
-    workspace.apply(Request {
-        actor,
-        origin,
-        mutation,
-    })
+    workspace.apply(request_by(actor, Origin::Cli, mutation))
 }
 
 #[track_caller]
@@ -72,14 +94,12 @@ pub fn delete_page(w: &mut Workspace, page: &PageId) -> ActionId {
 
 #[track_caller]
 pub fn delete_table(w: &mut Workspace, table: &BlockId) -> ActionId {
-    let block = table.clone();
-    apply(w, Mutation::DeleteTable { block }).unwrap().action
+    apply(w, table_deletion(table)).unwrap().action
 }
 
 #[track_caller]
 pub fn remove_row(w: &mut Workspace, table: &BlockId, row: &RowId) -> ActionId {
-    let (block, row) = (table.clone(), row.clone());
-    apply(w, Mutation::RemoveRow { block, row }).unwrap().action
+    apply(w, row_removal(table, row)).unwrap().action
 }
 
 #[track_caller]
@@ -138,6 +158,13 @@ pub fn all() -> RowQuery {
     }
 }
 
+pub fn filter(field: &FieldId, matches: Match) -> Filter {
+    Filter {
+        field: field.clone(),
+        matches,
+    }
+}
+
 pub fn press_rows(w: &mut Workspace, table: &BlockId, rows: &[RowId], field: &FieldId) -> Vec<Ran> {
     let press = RowsDeed::Press {
         table: table.clone(),
@@ -156,33 +183,53 @@ pub fn press_rows(w: &mut Workspace, table: &BlockId, rows: &[RowId], field: &Fi
     done.unwrap().ran
 }
 
+pub fn sorted_by(field: &FieldId, descending: bool) -> Sort {
+    Sort {
+        field: field.clone(),
+        descending,
+    }
+}
+
 pub fn area(workspace: &mut Workspace, name: &str) -> AreaId {
-    let Created::Area(area) = created(
-        workspace,
-        Mutation::CreateArea {
-            id: None,
-            name: name.into(),
-        },
-    ) else {
-        panic!("an Area")
+    let create = Mutation::CreateArea {
+        id: None,
+        name: name.into(),
     };
-    area
+    self::id_of!(Area, created(workspace, create))
+}
+
+pub fn new_page(area: &AreaId, parent: Option<&PageId>, title: &str) -> Mutation {
+    Mutation::CreatePage {
+        table: None,
+        id: None,
+        area: area.clone(),
+        parent: parent.cloned(),
+        title: title.into(),
+    }
 }
 
 pub fn page(workspace: &mut Workspace, area: &AreaId, title: &str) -> PageId {
-    let Created::Page(page) = created(
-        workspace,
-        Mutation::CreatePage {
-            table: None,
-            id: None,
-            area: area.clone(),
-            parent: None,
-            title: title.into(),
-        },
-    ) else {
-        panic!("a Page")
-    };
-    page
+    self::id_of!(Page, created(workspace, new_page(area, None, title)))
+}
+
+pub fn page_from(area: &AreaId, template: &PageId) -> Mutation {
+    Mutation::CreatePageFrom {
+        id: None,
+        area: area.clone(),
+        parent: None,
+        template: template.clone(),
+        title: None,
+    }
+}
+
+pub fn page_step(template: &PageId, area: &AreaId, row: bool) -> Step {
+    Step::CreatePage {
+        template: template.clone(),
+        area: area.clone(),
+        parent: None,
+        title: None,
+        row,
+    }
 }
 
 pub fn app_workspace() -> (Workspace, AreaId, PageId) {
@@ -198,6 +245,14 @@ pub fn run_apps(workspace: &mut Workspace) {
     });
 }
 
+pub fn duplicate_page(page: &PageId, template: bool) -> Mutation {
+    Mutation::DuplicatePage {
+        id: None,
+        page: page.clone(),
+        template,
+    }
+}
+
 pub fn private_page(title: &str) -> (Workspace, AreaId, PageId) {
     let mut workspace = workspace();
     let area = area(&mut workspace, "Private");
@@ -205,11 +260,27 @@ pub fn private_page(title: &str) -> (Workspace, AreaId, PageId) {
     (workspace, area, page)
 }
 
+pub fn rename_page(page: &PageId, title: &str) -> Mutation {
+    Mutation::RenamePage {
+        page: page.clone(),
+        title: title.into(),
+    }
+}
+
 pub fn block(workspace: &mut Workspace, mutation: Mutation) -> (BlockId, ViewId) {
     let Created::Block { block, view } = created(workspace, mutation) else {
         panic!("a Block")
     };
     (block, view)
+}
+
+pub fn new_section(page: &PageId, text: &str) -> Mutation {
+    Mutation::AddSection {
+        id: None,
+        page: page.clone(),
+        after: None,
+        text: text.into(),
+    }
 }
 
 pub fn table(workspace: &mut Workspace, page: &PageId, name: &str) -> (BlockId, ViewId) {
@@ -223,6 +294,16 @@ pub fn table(workspace: &mut Workspace, page: &PageId, name: &str) -> (BlockId, 
             layout: Layout::Table,
         },
     )
+}
+
+pub fn show_table(page: &PageId, table: &BlockId) -> Mutation {
+    Mutation::AddTableView {
+        page: page.clone(),
+        after: None,
+        table: table.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    }
 }
 
 pub fn section(
@@ -242,6 +323,13 @@ pub fn section(
     )
 }
 
+pub fn remove_view(page: &PageId, view: &ViewId) -> Mutation {
+    Mutation::RemoveView {
+        page: page.clone(),
+        view: view.clone(),
+    }
+}
+
 pub fn paragraphs<S: Store>(
     workspace: &mut liquid_core::Workspace<S>,
     page: &PageId,
@@ -256,70 +344,118 @@ pub fn paragraphs<S: Store>(
     )
 }
 
-pub fn splice(page: &PageId, block: &BlockId, at: usize, delete: usize, insert: &str) -> Mutation {
+pub fn section_edit(page: &PageId, block: &BlockId, edit: SectionEdit) -> Mutation {
     Mutation::EditSection {
         page: page.clone(),
         block: block.clone(),
-        edits: vec![SectionEdit::Splice {
-            at,
-            delete,
-            insert: insert.into(),
-        }],
+        edits: vec![edit],
+    }
+}
+
+pub fn letters(at: usize, delete: usize, insert: &str) -> SectionEdit {
+    SectionEdit::Splice {
+        at,
+        delete,
+        insert: insert.into(),
+    }
+}
+
+pub fn splice(page: &PageId, block: &BlockId, at: usize, delete: usize, insert: &str) -> Mutation {
+    section_edit(page, block, letters(at, delete, insert))
+}
+
+pub fn new_field(block: &BlockId, name: &str, kind: FieldKind) -> Mutation {
+    Mutation::AddField {
+        block: block.clone(),
+        place: Place::Last,
+        name: name.into(),
+        kind,
     }
 }
 
 pub fn field(workspace: &mut Workspace, table: &BlockId, name: &str, kind: FieldKind) -> FieldId {
-    let Created::Field(field) = created(
-        workspace,
-        Mutation::AddField {
-            block: table.clone(),
-            place: Place::Last,
-            name: name.into(),
-            kind,
-        },
-    ) else {
-        panic!("a field")
-    };
-    field
+    self::id_of!(Field, created(workspace, new_field(table, name, kind)))
+}
+
+pub fn remove_field(block: &BlockId, field: &FieldId) -> Mutation {
+    Mutation::RemoveField {
+        block: block.clone(),
+        field: field.clone(),
+    }
+}
+
+pub fn formula_change(block: &BlockId, field: &FieldId, formula: &str) -> Mutation {
+    Mutation::SetFieldFormula {
+        block: block.clone(),
+        field: field.clone(),
+        formula: formula.into(),
+    }
 }
 
 pub fn option(workspace: &mut Workspace, table: &BlockId, field: &FieldId, name: &str) -> OptionId {
-    let Created::Option(option) = created(
-        workspace,
-        Mutation::AddOption {
-            block: table.clone(),
-            field: field.clone(),
-            name: name.into(),
-            color: 0,
-        },
-    ) else {
-        panic!("an option")
+    let create = Mutation::AddOption {
+        block: table.clone(),
+        field: field.clone(),
+        name: name.into(),
+        color: 0,
     };
-    option
+    self::id_of!(Option, created(workspace, create))
+}
+
+pub fn rename_field(block: &BlockId, field: &FieldId, name: &str) -> Mutation {
+    Mutation::RenameField {
+        block: block.clone(),
+        field: field.clone(),
+        name: name.into(),
+    }
+}
+
+pub fn kind_change(block: &BlockId, field: &FieldId, kind: FieldKind) -> Mutation {
+    Mutation::SetFieldKind {
+        block: block.clone(),
+        field: field.clone(),
+        kind,
+        several: false,
+    }
+}
+
+pub fn field_change(field: &FieldId, name: &str, kind: FieldKind) -> FieldChange {
+    FieldChange {
+        field: field.clone(),
+        added: false,
+        name: name.into(),
+        kind,
+        several: false,
+        format: NumberFormat::default(),
+        link: None,
+        formula: String::new(),
+        found: true,
+    }
+}
+
+pub fn new_row(block: &BlockId, cells: Vec<(FieldId, Cell)>) -> Mutation {
+    Mutation::AddRow {
+        block: block.clone(),
+        place: Place::Last,
+        cells,
+    }
 }
 
 pub fn row(workspace: &mut Workspace, table: &BlockId) -> RowId {
-    let Created::Row(row) = created(
-        workspace,
-        Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        },
-    ) else {
-        panic!("a row")
-    };
-    row
+    self::id_of!(Row, created(workspace, new_row(table, Vec::new())))
 }
 
 #[track_caller]
 pub fn set_field_link(w: &mut Workspace, block: &BlockId, field: &FieldId, table: &BlockId) {
-    let link = Mutation::SetFieldLink {
+    apply(w, link_change(block, field, table)).unwrap();
+}
+
+pub fn link_change(block: &BlockId, field: &FieldId, table: &BlockId) -> Mutation {
+    Mutation::SetFieldLink {
         block: block.clone(),
         field: field.clone(),
         table: Some(table.clone()),
-    };
-    apply(w, link).unwrap();
+    }
 }
 
 pub fn set_cell(
@@ -332,12 +468,54 @@ pub fn set_cell(
     apply(workspace, cell_change(table, row, field, value)).unwrap();
 }
 
+pub fn filled_row(w: &mut Workspace, table: &BlockId, field: &FieldId, value: Cell) -> RowId {
+    let row = row(w, table);
+    set_cell(w, table, &row, field, value);
+    row
+}
+
 pub fn cell_change(table: &BlockId, row: &RowId, field: &FieldId, value: Cell) -> Mutation {
     Mutation::SetCell {
         block: table.clone(),
         row: row.clone(),
         field: field.clone(),
         value,
+    }
+}
+
+pub fn place_row(block: &BlockId, row: &RowId, place: Place<RowId>) -> Mutation {
+    Mutation::MoveRow {
+        block: block.clone(),
+        row: row.clone(),
+        place,
+        group: None,
+        from: None,
+        sub: None,
+    }
+}
+
+pub fn moved_rows(from: &BlockId, rows: Vec<RowId>, to: &BlockId) -> Mutation {
+    Mutation::MoveRows {
+        from: from.clone(),
+        rows,
+        to: to.clone(),
+        fields: Vec::new(),
+        apart: false,
+    }
+}
+
+pub fn row_removal(block: &BlockId, row: &RowId) -> Mutation {
+    Mutation::RemoveRow {
+        block: block.clone(),
+        row: row.clone(),
+    }
+}
+
+pub fn view_tables(page: &PageId, view: &ViewId, tables: Vec<BlockId>) -> Mutation {
+    Mutation::SetViewTables {
+        page: page.clone(),
+        view: view.clone(),
+        tables,
     }
 }
 
@@ -352,6 +530,24 @@ pub fn create_app(w: &mut Workspace, page: &PageId, source: &str) -> (BlockId, V
             files: std::collections::BTreeMap::from([("app.ts".into(), source.into())]),
         },
     )
+}
+
+pub fn bind_app(page: &PageId, block: &BlockId, alias: &str, table: &BlockId) -> Mutation {
+    Mutation::BindAppConnection {
+        page: page.clone(),
+        block: block.clone(),
+        alias: alias.into(),
+        table: table.clone(),
+    }
+}
+
+pub fn copy_block(page: &PageId, source: &PageId, view: &ViewId) -> Mutation {
+    Mutation::CopyBlock {
+        page: page.clone(),
+        after: None,
+        source: source.clone(),
+        view: view.clone(),
+    }
 }
 
 pub fn png(width: u32, height: u32, more: &[u8]) -> Vec<u8> {
@@ -384,6 +580,12 @@ impl Drop for Folder {
 
 const UNREAD: &[u8] = b"unreadable";
 
+pub fn table_deletion(block: &BlockId) -> Mutation {
+    Mutation::DeleteTable {
+        block: block.clone(),
+    }
+}
+
 pub fn unread(w: Workspace, area: &AreaId) -> (Workspace, Vec<u8>) {
     unread_document(w, &Document::Area(area.clone()))
 }
@@ -405,18 +607,34 @@ pub fn read_again(w: Workspace, area: &AreaId, whole: Vec<u8>) -> Workspace {
     Workspace::open(store).unwrap()
 }
 
+pub fn duplicate_table(page: &PageId, table: &BlockId, name: &str) -> Mutation {
+    Mutation::DuplicateTable {
+        id: None,
+        page: page.clone(),
+        after: None,
+        table: table.clone(),
+        name: name.into(),
+        tabs: Vec::new(),
+    }
+}
+
 pub fn table_in_area(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
-    let Created::Table(table) = created(
-        workspace,
-        Mutation::CreateTable {
-            id: None,
-            area: area.clone(),
-            name: name.into(),
-        },
-    ) else {
-        panic!("a Table")
+    let create = Mutation::CreateTable {
+        id: None,
+        area: area.clone(),
+        name: name.into(),
     };
-    table
+    self::id_of!(Table, created(workspace, create))
+}
+
+pub fn titled_table(w: &mut Workspace, area: &AreaId, name: &str) -> (BlockId, FieldId) {
+    let table = table_in_area(w, area, name);
+    let title = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    (table, title)
+}
+
+pub fn grant(target: Target, allows: Allows) -> Grant {
+    Grant { target, allows }
 }
 
 pub fn role(w: &mut Workspace, grants: Vec<Grant>, sensitive: Vec<Sensitive>) -> RoleId {
@@ -425,10 +643,7 @@ pub fn role(w: &mut Workspace, grants: Vec<Grant>, sensitive: Vec<Sensitive>) ->
         grants,
         sensitive,
     };
-    let Created::Role(role) = created(w, Mutation::CreateRole { setup }) else {
-        panic!()
-    };
-    role
+    self::id_of!(Role, created(w, Mutation::CreateRole { setup }))
 }
 
 pub fn set_agent_role(w: &mut Workspace, role: RoleId) {
@@ -495,6 +710,101 @@ pub fn scribe(w: &mut Workspace, template: Template) -> Actor {
     .unwrap()
 }
 
+pub fn notify(message: &str) -> Step {
+    let message = message.into();
+    Step::Notify { message }
+}
+
+pub fn rule(
+    name: &str,
+    trigger: Trigger,
+    steps: Vec<impl Into<AutomationStep>>,
+) -> Box<AutomationSetup> {
+    Box::new(AutomationSetup {
+        name: name.into(),
+        trigger: Some(trigger),
+        conditions: Vec::new(),
+        steps: steps.into_iter().map(Into::into).collect(),
+        outside: false,
+    })
+}
+
+pub fn automate(w: &mut Workspace, setup: Box<AutomationSetup>) -> AutomationId {
+    self::id_of!(Automation, created(w, Mutation::CreateAutomation { setup }))
+}
+
+pub fn switch_on(automation: &AutomationId) -> Mutation {
+    Mutation::SetAutomationOn {
+        automation: automation.clone(),
+        on: true,
+    }
+}
+
+pub fn role_change(automation: &AutomationId, role: RoleId) -> Mutation {
+    Mutation::SetAutomationRole {
+        automation: automation.clone(),
+        role,
+    }
+}
+
+pub fn new_thread() -> NewThread {
+    NewThread {
+        root: "/code/acme-api".into(),
+        project: "acme-api".into(),
+        model: ModelPick {
+            instance: "claude".into(),
+            model: "opus".into(),
+            options: Vec::new(),
+            toggles: Vec::new(),
+        },
+        permissions: ThreadPermissions::Supervised,
+        access: None,
+        ask_access: false,
+        together: false,
+    }
+}
+
+pub fn assign(computer: &str, task: &str) -> Step {
+    Step::Assign(Box::new(Assign {
+        host: "desk".into(),
+        host_name: computer.into(),
+        to: Assignee::Thread(Box::new(new_thread())),
+        task: task.into(),
+        field: None,
+    }))
+}
+
+pub fn assign_of(setup: &mut AutomationSetup) -> &mut Assign {
+    match &mut setup.steps[0].act {
+        Step::Assign(assign) => assign,
+        _ => panic!("an assignment"),
+    }
+}
+
+pub fn thread_of(setup: &mut AutomationSetup) -> &mut NewThread {
+    match &mut assign_of(setup).to {
+        Assignee::Thread(thread) => thread,
+        _ => panic!("a new thread"),
+    }
+}
+
+pub fn line_change(page: &PageId, block: &BlockId, line: &LineId, setup: LineSetup) -> Mutation {
+    Mutation::SetLine {
+        page: page.clone(),
+        block: block.clone(),
+        line: line.clone(),
+        setup,
+    }
+}
+
+pub fn plain_line(label: &str, formula: &str) -> LineSetup {
+    LineSetup {
+        label: label.into(),
+        formula: formula.into(),
+        style: LineStyle::Plain,
+    }
+}
+
 pub fn chart_block(w: &mut Workspace, page: &PageId) -> BlockId {
     block(
         w,
@@ -519,15 +829,20 @@ pub fn set_chart(
     source: ChartSource,
     value: ChartValue,
 ) -> Mutation {
+    let setup = ChartSetup {
+        kind: liquid_core::ChartKind::Bar,
+        source: Some(source),
+        value,
+        ..Default::default()
+    };
+    chart_change(page, block, setup)
+}
+
+pub fn chart_change(page: &PageId, block: &BlockId, setup: ChartSetup) -> Mutation {
     Mutation::SetChart {
         page: page.clone(),
         block: block.clone(),
-        setup: ChartSetup {
-            kind: liquid_core::ChartKind::Bar,
-            source: Some(source),
-            value,
-            ..Default::default()
-        },
+        setup,
     }
 }
 
@@ -578,8 +893,8 @@ pub fn table_id_of(w: &mut Workspace, name: &str) -> Option<BlockId> {
         .map(|table| table.id)
 }
 
-pub fn entries<S: Store>(w: &mut liquid_core::Workspace<S>) -> Vec<Entry> {
-    let query = EntryQuery {
+pub fn newest(limit: usize) -> EntryQuery {
+    EntryQuery {
         page: None,
         actor: None,
         origin: None,
@@ -587,9 +902,12 @@ pub fn entries<S: Store>(w: &mut liquid_core::Workspace<S>) -> Vec<Entry> {
         block: None,
         agents: false,
         to_review: false,
-        limit: 10,
-    };
-    w.entries(&query).unwrap().entries
+        limit,
+    }
+}
+
+pub fn entries<S: Store>(w: &mut liquid_core::Workspace<S>) -> Vec<Entry> {
+    w.entries(&newest(10)).unwrap().entries
 }
 
 pub fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
@@ -604,11 +922,17 @@ pub fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
         .collect()
 }
 
+pub fn several_change(block: &BlockId, field: &FieldId, several: bool) -> Mutation {
+    Mutation::SetFieldSeveral {
+        block: block.clone(),
+        field: field.clone(),
+        several,
+        rest: None,
+    }
+}
+
 pub fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
-    let Created::Field(field) = created(w, id_field(table, prefix)) else {
-        panic!("a field")
-    };
-    field
+    self::id_of!(Field, created(w, id_field(table, prefix)))
 }
 
 pub fn id_field(table: &BlockId, prefix: &str) -> Mutation {

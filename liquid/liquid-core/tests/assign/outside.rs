@@ -5,23 +5,12 @@ use std::collections::{BTreeMap, HashSet};
 use super::*;
 use liquid_core::{
     ActionId, Answer, Answers, Asking, BlockKind, CellChange, CellFill, CellInput, CellRange,
-    ChangeRows, Clipboard, FieldMove, Fill, Filter, Match, Origin, OutsideState, PageId, Paste,
-    PasteAnswer, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, Region, RowsDeed,
-    RowsShown, Start, StartFor, Unsure, cells_for_table,
+    ChangeRows, Clipboard, FieldMove, Fill, Match, Origin, OutsideState, PageId, Paste,
+    PasteAnswer, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, RowsDeed, RowsShown,
+    Start, StartFor, Unsure, cells_for_table,
 };
 
 const STRANGER: &str = "STRANGER";
-
-fn region() -> Region {
-    Region {
-        decimal: '.',
-        group: ',',
-        day_first: false,
-        currency: "USD".into(),
-        language: "en".into(),
-        months: Vec::new(),
-    }
-}
 
 fn assigns(together: bool) -> Step {
     let mut to = thread_in(None, Template::CanEdit.id());
@@ -89,23 +78,11 @@ impl Desk {
     }
 
     fn automation(&mut self, button: &FieldId, steps: Vec<Step>, outside: bool) {
-        let setup = AutomationSetup {
-            name: "Triage".into(),
-            trigger: Some(Trigger::Clicked(self.table.clone(), button.clone())),
-            conditions: Vec::new(),
-            steps: steps.into_iter().map(Into::into).collect(),
-            outside,
-        };
-        let setup = Box::new(setup);
-        let Created::Automation(automation) = created(&mut self.w, CreateAutomation { setup })
-        else {
-            panic!("an Automation")
-        };
-        let on = SetAutomationOn {
-            automation,
-            on: true,
-        };
-        let switched = apply(&mut self.w, on);
+        let clicked = Trigger::Clicked(self.table.clone(), button.clone());
+        let mut setup = rule("Triage", clicked, steps);
+        setup.outside = outside;
+        let automation = automate(&mut self.w, setup);
+        let switched = apply(&mut self.w, switch_on(&automation));
         assert!(matches!(switched, Ok(_) | Err(Error::NoChange)));
     }
 
@@ -113,19 +90,14 @@ impl Desk {
         let copies = CellChange::Set(CellInput::Trigger(self.notes.clone()));
         Step::ChangeRows(Box::new(ChangeRows {
             table: self.table.clone(),
-            filters: vec![Filter {
-                field: self.title.clone(),
-                matches: Match::Contains(onto.into()),
-            }],
+            filters: vec![filter(&self.title, Match::Contains(onto.into()))],
             cells: vec![(self.notes.clone(), copies)],
         }))
     }
 
     fn own(&mut self, title: &str) -> RowId {
         let (table, name) = (self.table.clone(), self.title.clone());
-        let row = row(&mut self.w, &table);
-        set_cell(&mut self.w, &table, &row, &name, Text(title.into()));
-        row
+        filled_row(&mut self.w, &table, &name, Text(title.into()))
     }
 
     fn write(&mut self, row: &RowId, notes: &str) {
@@ -354,12 +326,7 @@ fn every_way_liquid_copies_the_values_of_a_row_keeps_its_mark() {
             let area = d.area.clone();
             let other = table_in_area(&mut d.w, &area, "Customers");
             let link = field(&mut d.w, &d.table, "Customer", Kind::Link);
-            let to = SetFieldLink {
-                block: d.table.clone(),
-                field: link.clone(),
-                table: Some(other),
-            };
-            apply(&mut d.w, to).unwrap();
+            set_field_link(&mut d.w, &d.table, &link, &other);
             let range = d.range(&[from], &[&d.notes]);
             let clipboard = d.w.copy_cells(&range, None, &region()).unwrap();
             let target = PasteTarget {
@@ -392,25 +359,10 @@ fn every_way_liquid_copies_the_values_of_a_row_keeps_its_mark() {
             d.fill(from, &[own], 2);
         }),
         ("duplicate the Table", |d, _, _| {
-            let copy = DuplicateTable {
-                page: d.page.clone(),
-                after: None,
-                table: d.table.clone(),
-                name: "Copy".into(),
-                tabs: Vec::new(),
-                id: None,
-            };
-            apply(&mut d.w, copy).unwrap();
+            apply(&mut d.w, duplicate_table(&d.page, &d.table, "Copy")).unwrap();
         }),
         ("use a template", |d, from, _| {
-            let save = DuplicatePage {
-                page: d.page.clone(),
-                template: true,
-                id: None,
-            };
-            let Created::Page(template) = created(&mut d.w, save) else {
-                panic!("a template")
-            };
+            let template = id_of!(Page, created(&mut d.w, duplicate_page(&d.page, true)));
             let clipboard = d.copy(&[from]);
             let views = d.w.views(&template, 0, usize::MAX).unwrap();
             let own = views
@@ -420,14 +372,7 @@ fn every_way_liquid_copies_the_values_of_a_row_keeps_its_mark() {
             let target = d.onto(&[], 1);
             d.paste(clipboard, target);
             d.table = table;
-            let from = CreatePageFrom {
-                area: d.area.clone(),
-                parent: None,
-                template,
-                title: None,
-                id: None,
-            };
-            apply(&mut d.w, from).unwrap();
+            apply(&mut d.w, page_from(&d.area, &template)).unwrap();
         }),
         ("move the row", |d, from, _| {
             let area = d.area.clone();
@@ -775,12 +720,7 @@ impl Model {
                     0 => String::new(),
                     _ => format!("{} +", self.notes(&row)),
                 };
-                let set = SetCell {
-                    block: self.d.table.clone(),
-                    row,
-                    field: self.d.notes.clone(),
-                    value: Text(notes),
-                };
+                let set = cell_change(&self.d.table, &row, &self.d.notes, Text(notes));
                 let written = apply(&mut self.d.w, set);
                 match written {
                     Ok(_) => self.written += 1,

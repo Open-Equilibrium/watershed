@@ -82,13 +82,10 @@ struct Value {
 type Grid = Vec<Vec<Value>>;
 
 fn listed(w: &mut Workspace, area: &liquid_core::AreaId, name: &str, rows: &[&str]) -> Side {
-    let table = table_in_area(w, area, name);
-    let title = w.database(&table).unwrap().unwrap().fields[0].id.clone();
-    let rows = rows.iter().map(|text| {
-        let added = row(w, &table);
-        set_cell(w, &table, &added, &title, Cell::Text((*text).into()));
-        added
-    });
+    let (table, title) = titled_table(w, area, name);
+    let rows = rows
+        .iter()
+        .map(|text| filled_row(w, &table, &title, Cell::Text((*text).into())));
     Side {
         rows: rows.collect(),
         fields: vec![title],
@@ -167,27 +164,13 @@ impl Sheets {
                     ..NumberFormat::default()
                 },
             }),
-            FieldKind::Link => Some(Mutation::SetFieldLink {
-                block: block.clone(),
-                field: id.clone(),
-                table: Some(list.table.clone()),
-            }),
-            FieldKind::Formula => Some(Mutation::SetFieldFormula {
-                block: block.clone(),
-                field: id.clone(),
-                formula: "2*3".into(),
-            }),
+            FieldKind::Link => Some(link_change(&block, &id, &list.table)),
+            FieldKind::Formula => Some(formula_change(&block, &id, "2*3")),
             _ => None,
         };
         setup.map(|setup| apply(w, setup).unwrap());
         if several && kind == FieldKind::Select {
-            let several = Mutation::SetFieldSeveral {
-                block: block.clone(),
-                field: id.clone(),
-                several,
-                rest: None,
-            };
-            apply(w, several).unwrap();
+            apply(w, several_change(&block, &id, several)).unwrap();
         }
         for (at, row) in side.rows.iter().enumerate() {
             let cell = match kind {
@@ -1070,15 +1053,9 @@ impl Sheets {
         let several = matches!(kind, FieldKind::Select | FieldKind::Link) && random.below(2) == 0;
         let table = self.sides[0].table.clone();
         let mut change = FieldChange {
-            field: field.clone(),
             added: true,
-            name: "Found".into(),
-            kind,
             several,
-            format: NumberFormat::default(),
-            link: None,
-            formula: String::new(),
-            found: true,
+            ..field_change(field, "Found", kind)
         };
         let mut options = Vec::new();
         let mut number = None;

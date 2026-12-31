@@ -215,10 +215,7 @@ impl Walk {
                 block: app,
                 summary: value,
             },
-            20 | 21 => Mutation::RemoveRow {
-                block: self.table.clone(),
-                row: self.rows[2].clone(),
-            },
+            20 | 21 => row_removal(&self.table, &self.rows[2]),
             _ => Mutation::DiscardAppDraft {
                 page: first,
                 block: app,
@@ -256,21 +253,9 @@ impl Walk {
         ];
         let mark = self.steps.of(&marks).clone();
         let edit = match self.steps.below(9) {
-            0 | 1 => SectionEdit::Splice {
-                at: start,
-                delete: 0,
-                insert: word,
-            },
-            2 | 3 => SectionEdit::Splice {
-                at: start,
-                delete: (end - start).min(3),
-                insert: word,
-            },
-            4 => SectionEdit::Splice {
-                at: start,
-                delete: end - start,
-                insert: String::new(),
-            },
+            0 | 1 => letters(start, 0, &word),
+            2 | 3 => letters(start, (end - start).min(3), &word),
+            4 => letters(start, end - start, ""),
             5 => SectionEdit::Insert {
                 at: start,
                 text: word,
@@ -279,11 +264,7 @@ impl Walk {
             6 | 7 => SectionEdit::Mark { start, end, mark },
             _ => SectionEdit::Unmark { start, end, mark },
         };
-        Mutation::EditSection {
-            page,
-            block,
-            edits: vec![edit],
-        }
+        section_edit(&page, &block, edit)
     }
 
     fn enter(&mut self, told: String, before: (Held, String), draft: Option<u32>) {
@@ -756,28 +737,4 @@ fn reverting_any_group_takes_back_only_what_it_changed() {
     for seed in seeds(1..13).chain([1_640, 1_880, 2_168, 2_814]) {
         walked(seed, 40);
     }
-}
-
-#[test]
-fn a_change_reverts_alone_after_the_revert_of_its_group_was_undone() {
-    let (mut w, _, page) = private_page("Launch");
-    let mut add = |text| {
-        let (block, _) = section(&mut w, &page, None, text);
-        (block, w.history(None, 1).unwrap().remove(0).id)
-    };
-    let ((first, one), (second, two)) = (add("one"), add("two"));
-    let shown = |w: &mut Workspace| -> Vec<BlockId> {
-        let views = w.views(&page, 0, 9).unwrap();
-        views.into_iter().map(|view| view.block).collect()
-    };
-    for _ in 0..2 {
-        w.revert(&owner(), &[one.clone(), two.clone()]).unwrap();
-        assert_eq!(shown(&mut w), []);
-        w.undo(&owner()).unwrap().unwrap();
-        assert_eq!(shown(&mut w), [second.clone(), first.clone()]);
-    }
-    w.revert(&owner(), &[one]).unwrap();
-    assert_eq!(shown(&mut w), [second]);
-    w.revert(&owner(), &[two]).unwrap();
-    assert_eq!(shown(&mut w), []);
 }

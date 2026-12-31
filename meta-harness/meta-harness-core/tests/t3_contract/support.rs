@@ -26,6 +26,12 @@ pub(crate) async fn start_with(config: ServiceConfig, home: &Path) -> (Service, 
     (service, host)
 }
 
+pub(crate) async fn served_repo() -> (tempdir::Dir, PathBuf, PathBuf, Service, remote::Host) {
+    let (dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    (dir, repo, home, service, host)
+}
+
 pub(crate) fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -53,6 +59,25 @@ pub(crate) fn worktree() -> Workspace {
     }
 }
 
+pub(crate) async fn started_with_full_access(
+    project: &remote::Project,
+    text: &str,
+    workspace: Workspace,
+) -> remote::Thread {
+    let begun = start(text, workspace, Permissions::FullAccess);
+    project.start(begun).await.unwrap()
+}
+
+pub(crate) async fn ran_with_full_access(
+    project: &remote::Project,
+    text: &str,
+    workspace: Workspace,
+) -> remote::Thread {
+    let thread = started_with_full_access(project, text, workspace).await;
+    wait(&thread, completed(1)).await;
+    thread
+}
+
 pub(crate) async fn employed(host: &remote::Host, repo: &Path) -> (Agent, remote::Thread) {
     let agent = host.agent_create(news_bot(repo)).await.unwrap();
     let project = host.project(repo).await.unwrap();
@@ -72,6 +97,29 @@ pub(crate) async fn routine_added(
         ..every_hour(title, prompt)
     };
     host.agent_routine_add("news-bot", routine).await.unwrap()
+}
+
+pub(crate) async fn added_hourly(
+    host: &remote::Host,
+    title: &str,
+    prompt: &str,
+) -> meta_harness_core::AddedRoutine {
+    let routine = every_hour(title, prompt);
+    host.agent_routine_add("news-bot", routine).await.unwrap()
+}
+
+pub(crate) async fn permit(host: &remote::Host, mode: Permissions) -> Agent {
+    let update = host.agent_update("news-bot", None, None, None, Some(mode), None);
+    update.await.unwrap()
+}
+
+pub(crate) async fn permit_thread(thread: &remote::Thread, mode: Permissions) {
+    thread.set_permissions(mode).await.unwrap();
+}
+
+pub(crate) async fn connected_liquid(home: &Path) -> remote::Host {
+    let host = remote::Host::connect(home, "liquid").await.unwrap();
+    host.for_liquid()
 }
 
 pub(crate) async fn task_with(home: &Path, key: &str, value: &str) -> Option<serde_json::Value> {

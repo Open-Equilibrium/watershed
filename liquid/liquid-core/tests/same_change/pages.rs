@@ -30,9 +30,7 @@ pub fn pages(repeated: &mut Repeated) {
         let tab = json!({ "source": source, "list": "Issues", "name": name, "setup": setup });
         change("AddSourceTab", tab)
     };
-    let Created::SourceTab(tab) = created(&mut w, source_tab("Mine")) else {
-        panic!("a tab")
-    };
+    let tab = id_of!(SourceTab, created(&mut w, source_tab("Mine")));
     apply(&mut w, source_tab("Yours")).unwrap();
     let file = json!({ "area": area, "name": "Ledger", "kind": "File" });
     let file = made(&mut w, "AddSource", file);

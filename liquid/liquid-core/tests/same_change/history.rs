@@ -23,11 +23,7 @@ impl Typed {
         let (start, end) = (1, 5);
         typed.edit(SectionEdit::Mark { start, end, mark });
         for at in 0..times {
-            typed.edit(SectionEdit::Splice {
-                at: 30 + at,
-                delete: 0,
-                insert: "x".into(),
-            });
+            typed.edit(letters(30 + at, 0, "x"));
         }
         typed
     }

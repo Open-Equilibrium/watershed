@@ -82,11 +82,7 @@ async fn a_long_thread_opens_as_a_window_and_its_pages_hold_the_rest() {
     let repo = dir.path().join("repo");
     seed_repo(&repo);
     let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("append one", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
+    let thread = ran_with_full_access(&project, "append one", worktree()).await;
     tell(&thread, "append gone").await;
     wait(&thread, completed(2)).await;
     thread.revert(2, true).await.unwrap();

@@ -7,7 +7,7 @@ use crate::api::capabilities::{
 use crate::api::handoff::{BridgeConfigKind, BridgeDirection};
 use crate::api::session::{AgentHost, run};
 
-use super::t3::{Home, start, stop};
+use super::t3::{Home, assert_refused, start, stop};
 
 pub(super) fn text(name: &str, text: &str) -> BridgeCapabilityText {
     BridgeCapabilityText {
@@ -245,10 +245,9 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         workspace: "ws-home".to_owned(),
         name: "Home".to_owned(),
     };
-    assert!(
-        host.capabilities_apply(other.clone(), desired("x"), Vec::new(), Vec::new())
-            .unwrap_err()
-            .contains("Studio North")
+    assert_refused(
+        host.capabilities_apply(other.clone(), desired("x"), Vec::new(), Vec::new()),
+        "Studio North",
     );
     host.capabilities_follow(other.clone()).unwrap();
     assert_eq!(host.capabilities_follows().unwrap(), Some(other));

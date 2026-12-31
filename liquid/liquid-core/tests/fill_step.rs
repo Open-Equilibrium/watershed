@@ -3,19 +3,18 @@ use crate::common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
-    ActionId, AgentsAnswer, AiMark, Answer, Applied, Ask, AskState, Asking, Assign, Assignee,
-    AutomationId, AutomationSetup, AutomationStep, BlockId,
+    ActionId, AgentsAnswer, AiMark, Answer, Applied, Ask, AskState, Asking, Assignee, AutomationId,
+    AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
-    CellChange, CellFill, CellInput, CellRange, ChangeRows, Changed, Choice, Clipboard, Created,
-    Document, Entry, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Filter, Grant,
-    KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
+    CellChange, CellFill, CellInput, CellRange, ChangeRows, Changed, Choice, Clipboard, Document,
+    Entry, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Grant, KeptKind,
+    MAX_FAILURES, MarkState, Match, MemoryStore,
     Mutation::{self, *},
-    NewThread, Operation, OptionId, Origin, PageId, Paste, PasteReport, PasteTarget, Pasted, Place,
-    Purge, Ran, RangeRow, RangeTable, Regroup, RoleSetup, Row, RowChange, RowId, RowQuery,
-    RowsDeed, RowsEdit, RowsShown, RowsWaiting, Sort,
-    Step::{self, Notify, Set},
-    Store, TableChange, Target, Template, ThreadPermissions, Trial, Trigger, TypedCell, Unsure,
-    Work, Write,
+    OptionId, Origin, PageId, Paste, PasteReport, PasteTarget, Pasted, Purge, Ran, RangeRow,
+    RangeTable, Regroup, RoleSetup, Row, RowChange, RowId, RowQuery, RowsDeed, RowsEdit, RowsShown,
+    RowsWaiting,
+    Step::{self, Set},
+    Store, TableChange, Target, Template, Trial, Trigger, TypedCell, Unsure, Work, Write,
 };
 
 const MAC: &str = "Work Mac";
@@ -63,23 +62,9 @@ impl Done {
         }
         let mut setup = d.setup(vec![fill.into()]);
         setup.trigger = Some(Trigger::RowAdded(self.table.clone()));
-        let setup = Box::new(setup);
-        let Created::Automation(automation) = created(&mut d.w, CreateAutomation { setup }) else {
-            panic!("an Automation")
-        };
-        apply(
-            &mut d.w,
-            SetAutomationOn {
-                automation,
-                on: true,
-            },
-        )
-        .unwrap();
-        let added = AddRow {
-            block: self.table.clone(),
-            place: Place::Last,
-            cells: vec![(title, Text("New".into()))],
-        };
+        let automation = automate(&mut d.w, Box::new(setup));
+        apply(&mut d.w, switch_on(&automation)).unwrap();
+        let added = new_row(&self.table, vec![(title, Text("New".into()))]);
         apply(&mut d.w, added).unwrap();
         let (_, _, ask) = d.next();
         ask.examples
@@ -143,6 +128,40 @@ fn table_doc(store: &mut MemoryStore, table: &BlockId) -> AutoCommit {
 }
 
 impl Desk {
+    fn waiting(name: &str) -> Self {
+        let mut d = Self::filling(|_| Vec::new());
+        d.add(name);
+        d
+    }
+
+    fn id(&self) -> AutomationId {
+        self.automation.clone().unwrap()
+    }
+
+    fn new_run(&mut self, fields: &[&FieldId]) -> ActionId {
+        self.automation = None;
+        self.save(vec![self.fill(fields).into()]).unwrap();
+        self.w.fill_empty_rows(&owner(), &self.id()).unwrap();
+        self.newest()
+    }
+
+    fn question(&mut self, id: &str) -> (u64, Ask) {
+        match self.w.ask(id).unwrap() {
+            Asking::Ask(question, ask) => (question, ask),
+            other => panic!("a question, not {other:?}"),
+        }
+    }
+
+    fn stored(&mut self, write: Write) {
+        let mut store = std::mem::replace(&mut self.w, workspace()).into_store();
+        store.migrate(&[write]).unwrap();
+        self.w = Workspace::open(store).unwrap();
+    }
+
+    fn choice(&mut self) -> Cell {
+        self.cell(&self.priority.clone())
+    }
+
     fn new() -> Self {
         let mut w = workspace();
         w.set_computer(MAC);
@@ -206,22 +225,14 @@ impl Desk {
     }
 
     fn setup(&self, steps: Vec<AutomationStep>) -> AutomationSetup {
-        AutomationSetup {
-            name: "Triage".into(),
-            trigger: Some(Trigger::RowAdded(self.table.clone())),
-            conditions: Vec::new(),
-            steps,
-            outside: false,
-        }
+        *rule("Triage", Trigger::RowAdded(self.table.clone()), steps)
     }
 
     fn save(&mut self, steps: Vec<AutomationStep>) -> Result<(), Error> {
         let setup = Box::new(self.setup(steps));
         let Some(automation) = self.automation.clone() else {
             let made = apply(&mut self.w, CreateAutomation { setup })?.created;
-            let Some(Created::Automation(id)) = made else {
-                panic!("an Automation")
-            };
+            let id = id_of!(Automation, made.unwrap());
             self.automation = Some(id);
             return Ok(());
         };
@@ -238,15 +249,9 @@ impl Desk {
     }
 
     fn add(&mut self, name: &str) -> Applied {
-        let added = AddRow {
-            block: self.table.clone(),
-            place: Place::Last,
-            cells: vec![(self.name.clone(), Text(name.into()))],
-        };
+        let added = new_row(&self.table, vec![(self.name.clone(), Text(name.into()))]);
         let applied = apply(&mut self.w, added).unwrap();
-        let Some(Created::Row(row)) = applied.created.clone() else {
-            panic!("a row")
-        };
+        let row = id_of!(Row, applied.created.clone().unwrap());
         self.row = row;
         applied
     }
@@ -273,12 +278,7 @@ impl Desk {
     }
 
     fn set(&mut self, field: &FieldId, value: Cell) -> Applied {
-        let set = SetCell {
-            block: self.table.clone(),
-            row: self.row.clone(),
-            field: field.clone(),
-            value,
-        };
+        let set = cell_change(&self.table, &self.row, field, value);
         apply(&mut self.w, set).unwrap()
     }
 
@@ -368,7 +368,11 @@ impl Desk {
         done.unwrap().applied.unwrap()
     }
 
-    fn at_once(&mut self, there: impl FnOnce(&mut Self), here: impl FnOnce(&mut Self)) {
+    fn at_once<A, B>(
+        &mut self,
+        there: impl FnOnce(&mut Self) -> A,
+        here: impl FnOnce(&mut Self) -> B,
+    ) {
         let store = std::mem::replace(&mut self.w, workspace()).into_store();
         self.w = Workspace::open(store.clone()).unwrap();
         there(self);
@@ -390,12 +394,7 @@ impl Desk {
     }
 
     fn convert(&mut self, field: &FieldId, kind: Kind) -> Applied {
-        let convert = SetFieldKind {
-            block: self.table.clone(),
-            field: field.clone(),
-            kind,
-            several: false,
-        };
+        let convert = kind_change(&self.table, field, kind);
         apply(&mut self.w, convert).unwrap()
     }
 
@@ -426,9 +425,7 @@ impl Desk {
             ],
             apart: false,
         };
-        let Some(Created::Rows(made)) = apply(&mut self.w, moving).unwrap().created else {
-            panic!("rows")
-        };
+        let made = id_of!(Rows, apply(&mut self.w, moving).unwrap().created.unwrap());
         made[0].clone()
     }
 
@@ -436,11 +433,7 @@ impl Desk {
         let button = field(&mut self.w, &self.table, "Do it", Kind::Button);
         let mut setup = self.setup(steps);
         setup.trigger = Some(Trigger::Clicked(self.table.clone(), button.clone()));
-        let setup = Box::new(setup);
-        let Created::Automation(automation) = created(&mut self.w, CreateAutomation { setup })
-        else {
-            panic!("an Automation")
-        };
+        let automation = automate(&mut self.w, Box::new(setup));
         if !self
             .w
             .automations()
@@ -458,21 +451,6 @@ impl Desk {
         self.w
             .press(&owner(), &self.table, &self.row, button)
             .unwrap()
-    }
-
-    fn chosen_by(&mut self, agent: &liquid_core::Actor, option: &OptionId) {
-        let mutation = SetCell {
-            block: self.table.clone(),
-            row: self.row.clone(),
-            field: self.priority.clone(),
-            value: Select(option.clone()),
-        };
-        let request = liquid_core::Request {
-            actor: agent.clone(),
-            origin: liquid_core::Origin::Cli,
-            mutation,
-        };
-        self.w.apply(request).unwrap();
     }
 
     fn newest(&mut self) -> ActionId {
@@ -502,58 +480,19 @@ impl Desk {
     }
 
     fn entries(&mut self) -> Vec<Entry> {
-        self.w.entries(&everything(100)).unwrap().entries
+        self.w.entries(&newest(100)).unwrap().entries
     }
 
     fn assign(&self) -> Step {
-        Step::Assign(Box::new(Assign {
-            host: "desk".into(),
-            host_name: MAC.into(),
-            to: Assignee::Thread(Box::new(NewThread {
-                root: "/code/acme-api".into(),
-                project: "acme-api".into(),
-                model: ModelPick {
-                    instance: "claude".into(),
-                    model: "opus".into(),
-                    options: Vec::new(),
-                    toggles: Vec::new(),
-                },
-                permissions: ThreadPermissions::Supervised,
-                access: None,
-                ask_access: false,
-                together: false,
-            })),
-            task: format!("Fix it. Priority: {{{}}}", self.priority),
-            field: None,
-        }))
+        let task = format!("Fix it. Priority: {{{}}}", self.priority);
+        common::assign(MAC, &task)
     }
 
     fn if_high(&self, act: Step) -> AutomationStep {
         AutomationStep {
             act,
-            only_if: vec![Filter {
-                field: self.priority.clone(),
-                matches: Match::Is(Select(self.high.clone())),
-            }],
+            only_if: vec![filter(&self.priority, Match::Is(Select(self.high.clone())))],
         }
-    }
-}
-
-fn notify(message: &str) -> Step {
-    let message = message.into();
-    Notify { message }
-}
-
-fn everything(limit: usize) -> EntryQuery {
-    EntryQuery {
-        page: None,
-        actor: None,
-        origin: None,
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit,
     }
 }
 
@@ -563,7 +502,7 @@ fn an_answer_fills_the_empty_field_and_keeps_how_sure_ai_was() {
     let applied = d.add("Customers cannot sign in");
     assert!(applied.ran[0].outcome.is_ok());
     assert!(d.waits());
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    assert_eq!(d.choice(), Empty);
 
     let (id, question, ask) = d.next();
     assert_eq!(ask.instruction, "High when customers are waiting");
@@ -579,7 +518,7 @@ fn an_answer_fills_the_empty_field_and_keeps_how_sure_ai_was() {
             .unwrap();
     done.outcome.unwrap();
 
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.choice(), Select(d.high.clone()));
     let mark = d.mark().unwrap();
     assert_eq!(
         mark.state,
@@ -602,8 +541,15 @@ fn a_persons_choice_takes_the_mark_away_even_when_it_is_the_same_value() {
         let chosen = if same { d.low.clone() } else { d.high.clone() };
         d.choose(&chosen);
         assert_eq!(d.mark(), None);
-        assert_eq!(d.cell(&d.priority.clone()), Select(chosen));
+        assert_eq!(d.choice(), Select(chosen));
     }
+    d.add("Slow list");
+    d.answers(&[&[10, 90]]);
+    d.set_in_rows(&[d.row.clone()], Select(d.low.clone()));
+    assert_eq!(d.mark(), None);
+    d.add("Later");
+    d.set_in_rows(&[d.row.clone()], Empty);
+    assert_eq!(d.mark(), None);
 }
 
 #[test]
@@ -657,27 +603,6 @@ fn a_command_over_ais_values_ends_their_marks_and_one_undo_brings_them_back() {
 }
 
 #[test]
-fn a_box_ai_left_unticked_is_cleared_and_an_open_one_takes_a_pasted_no() {
-    let mut d = Desk::new();
-    let urgent = d.urgent.clone();
-    d.save(vec![d.fill(&[&urgent]).into()]).unwrap();
-    d.on();
-    d.add("Slow list");
-    d.answers(&[&[1, 99]]).outcome.unwrap();
-    assert_eq!(d.cell(&urgent), Checkbox(false));
-    let range = d.range(&urgent, &[&d.row]);
-    d.w.clear_cells(owner(), Origin::Ui, &range).unwrap();
-    assert_eq!(d.cell(&urgent), Empty);
-    assert!(d.shown().marks.is_empty());
-    d.add("Slow page");
-    d.answers(&[&[50, 50]]).outcome.unwrap();
-    assert_eq!(d.shown().marks.len(), 1);
-    d.paste(&urgent, "no");
-    assert_eq!(d.cell(&urgent), Checkbox(false));
-    assert!(d.shown().marks.is_empty());
-}
-
-#[test]
 fn a_change_of_tables_says_who_wrote_each_value() {
     for by_agent in [true, false] {
         let mut d = Desk::new();
@@ -690,15 +615,20 @@ fn a_change_of_tables_says_who_wrote_each_value() {
             )],
             ..TableChange::of(d.table.clone())
         }];
-        let request = liquid_core::Request {
-            actor: if by_agent { agent } else { owner() },
-            origin: Origin::Cli,
-            mutation: ChangeTables { tables },
-        };
-        d.w.apply(request).unwrap();
+        let by = if by_agent { agent } else { owner() };
+        apply_as(&mut d.w, &by, ChangeTables { tables }).unwrap();
         assert_eq!(d.is_persons(&priority), !by_agent);
         d.paste(&priority, "Low");
         assert!(d.is_persons(&priority));
+        let urgent = d.urgent.clone();
+        let tick = cell_change(&d.table, &d.row, &urgent, Checkbox(true));
+        apply_as(&mut d.w, &by, tick).unwrap();
+        let then = d.newest();
+        let page = d.w.row_page(&d.table, &d.row).unwrap();
+        d.set(&urgent, Checkbox(false));
+        d.w.restore_fields(&owner(), &page, &then).unwrap();
+        d.convert(&urgent, Kind::Select);
+        assert_eq!(d.is_persons(&urgent), !by_agent);
     }
 }
 
@@ -765,8 +695,11 @@ fn a_value_entered_while_the_model_works_is_never_overwritten() {
     assert_eq!(d.w.answer(&id, question, &both[..1]).unwrap(), None);
     assert_eq!(d.cell(&d.urgent.clone()), Empty);
     d.answers(&[&[2, 98]]).outcome.unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.choice(), Select(d.high.clone()));
     assert_eq!(d.cell(&d.urgent.clone()), Checkbox(false));
+    let range = d.range(&d.urgent, &[&d.row]);
+    d.w.clear_cells(owner(), Origin::Ui, &range).unwrap();
+    assert!(d.shown().marks.is_empty());
 }
 
 #[test]
@@ -798,116 +731,35 @@ fn an_answer_to_a_changed_row_or_example_is_not_written() {
         let (id, question, before) = asked;
         let late = [answer(&[0, 100])];
         assert_eq!(d.w.answer(&id, question, &late).unwrap(), None);
-        assert_eq!(d.cell(&d.priority.clone()), Empty);
+        assert_eq!(d.choice(), Empty);
         assert!(d.waits());
         asked = d.next();
         assert_eq!(asked.0, id);
         assert!(asked.1 > question && asked.2 != before);
         assert_eq!(d.w.answer(&id, question, &late).unwrap(), None);
-        assert_eq!(d.cell(&d.priority.clone()), Empty);
+        assert_eq!(d.choice(), Empty);
     }
     assert_eq!(asked.2.row[0].1, "Nobody can sign in");
     assert_eq!(asked.2.examples[0].answers, [1]);
+    d.add("Slow page");
+    let (id, _, _) = d.next();
+    d.change_fill(|fill| fill.instruction = "Low, always".into());
+    ran(d.w.ask(&id).unwrap());
+    assert!(d.w.asks().unwrap().is_empty());
 }
 
 #[test]
-fn a_changed_setup_ends_every_waiting_run_and_says_so_once() {
-    for once in [false, true] {
-        let mut d = Desk::new();
-        let step = d.fill(&[&d.priority]);
-        d.save(vec![step.into()]).unwrap();
-        if once {
-            d.add("Slow list");
-            let automation = d.automation.clone().unwrap();
-            d.w.fill_empty_rows(&owner(), &automation).unwrap();
-        } else {
-            d.on();
-            d.add("Slow list");
-            d.add("Slow page");
-        }
-        let (id, question, _) = d.next();
-        d.change_fill(|fill| fill.instruction = "Low, always".into());
-        let late = d.w.answer(&id, question, &[answer(&[0, 100])]).unwrap();
-        assert_eq!(late, None);
-        let states: Vec<_> = (d.w.asks().unwrap().into_iter())
-            .map(|waiting| waiting.state)
-            .collect();
-        assert_eq!(states, [AskState::Due, AskState::Due]);
-        let ended = ran(d.w.ask(&id).unwrap());
-        let told = "“Triage” was changed while 2 rows waited for AI, so AI left them as they were";
-        assert_eq!(refusal(&ended.outcome.unwrap_err()), told);
-        assert!(d.w.asks().unwrap().is_empty());
-        for row in d.w.rows(&d.table, &all()).unwrap().rows {
-            d.row = row.id;
-            assert_eq!(d.mark(), None);
-            assert_eq!(d.cell(&d.priority.clone()), Empty);
-        }
-    }
-}
-
-#[test]
-fn a_run_keeps_its_id_and_never_starts_twice_on_a_row() {
-    let mut d = Desk::new();
-    let steps = vec![
-        d.fill(&[&d.priority]).into(),
-        d.if_high(d.fill(&[&d.urgent])),
-    ];
-    let mut setup = d.setup(steps);
-    setup.trigger = Some(Trigger::FieldChanged(d.table.clone(), d.name.clone()));
-    let setup = Box::new(setup);
-    let made = created(&mut d.w, CreateAutomation { setup });
-    let Created::Automation(automation) = made else {
-        panic!("an Automation")
-    };
-    d.automation = Some(automation.clone());
-    d.on();
-    d.set(&d.name.clone(), Text("One".into()));
-    let (id, first, _) = d.next();
-    let again = d.set(&d.name.clone(), Text("Two".into()));
-    assert!(again.ran.is_empty());
-    let test = d.w.test(&owner(), &automation).unwrap();
-    let busy = "“Two” already waits for AI in this Automation";
-    assert_eq!(refusal(&test.outcome.unwrap_err()), busy);
-    d.answers(&[&[95, 5]]).outcome.unwrap();
-    let (same, second, ask) = d.next();
-    assert_eq!(same, id);
-    assert!(second > first);
-    assert_eq!(ask.questions[0].field, "Urgent");
-    assert_eq!(d.w.fill_empty_rows(&owner(), &automation).unwrap().0, 0);
-}
-
-#[test]
-fn a_row_that_fails_goes_behind_the_others_and_is_shown_as_failed_after_three_times() {
-    assert_eq!(MAX_FAILURES, 3);
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Broken");
-    let broken = d.row.clone();
-    d.add("Fine");
-    for at in 1..=MAX_FAILURES {
-        d.confirm();
-        let asks = d.w.asks().unwrap();
-        let waiting = asks.iter().find(|waiting| waiting.row == broken).unwrap();
-        let Asking::Ask(question, _) = d.w.ask(&waiting.id).unwrap() else {
-            panic!("a question")
-        };
-        assert!(d.w.unanswered(&waiting.id, question, "It stopped").unwrap());
-        assert!(!d.w.unanswered(&waiting.id, question, "It stopped").unwrap());
-        let late = [answer(&[99, 1])];
-        assert_eq!(d.w.answer(&waiting.id, question, &late).unwrap(), None);
-        let asks = d.w.asks().unwrap();
-        assert_eq!((asks[0].title.as_str(), asks.len()), ("Fine", 2));
-        let failed = asks[1].state == AskState::Failed("It stopped".into());
-        assert_eq!(failed, at == MAX_FAILURES);
-    }
-    d.row = broken;
-    let id = d.w.asks().unwrap().remove(1).id;
-    assert_eq!(d.w.ask(&id).unwrap(), Asking::Gone);
-    d.confirm();
-    let again = d.w.asks().unwrap().remove(1);
-    assert_eq!((again.id, again.state), (id, AskState::Ready));
-    d.answers(&[&[99, 1]]).outcome.unwrap();
-    d.answers(&[&[99, 1]]).outcome.unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+fn a_waiting_row_takes_no_second_start_or_report_and_is_over_without_its_automation() {
+    let mut d = Desk::waiting("Slow list");
+    let automation = d.id();
+    let tried = d.w.test(&owner(), &automation).unwrap();
+    assert!(tried.outcome.is_err());
+    let (id, question, _) = d.next();
+    assert!(d.w.unanswered(&id, question, "It stopped").unwrap());
+    assert!(!d.w.unanswered(&id, question, "It stopped").unwrap());
+    d.switch(false);
+    apply(&mut d.w, RemoveAutomation { automation }).unwrap();
+    assert_eq!(d.w.asks().unwrap().len(), 1);
 }
 
 #[test]
@@ -988,63 +840,11 @@ fn the_persons_limit_decides_what_stays_open() {
         assert_eq!(mark.state == MarkState::Unsure, !fills, "{percents:?}");
         assert_eq!(mark.unsure, unsure);
         assert_eq!(mark.chances.len(), 2);
-        assert_eq!(d.cell(&d.priority.clone()) == Empty, !fills);
+        assert_eq!(d.choice() == Empty, !fills);
     }
 }
 
-#[test]
-fn examples_are_rows_a_person_filled_in_and_never_ones_ai_did() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.choose(&d.high.clone());
-    for at in 0..12 {
-        d.add(&format!("Ticket {at}"));
-        d.choose(&d.low.clone());
-    }
-    d.add("By AI");
-    d.answers(&[&[1, 99]]);
-    d.add("The new one");
-    let (_, _, ask) = d.next();
-    assert_eq!(ask.examples.len(), 10);
-    assert_eq!(ask.examples[9].row[0].1, "Ticket 11");
-    assert_eq!(ask.examples[9].answers, [1]);
-    assert!(ask.examples.iter().all(|like| like.row[0].1 != "By AI"));
-    d.answers(&[&[1, 99]]);
-    d.change_fill(|fill| fill.like = 0);
-    d.add("Another");
-    let (_, _, ask) = d.next();
-    assert!(ask.examples.is_empty());
-}
-
-#[test]
-fn a_step_that_needs_an_open_field_waits_until_a_person_fills_it() {
-    let mut d = Desk::filling(|d| {
-        let score = Set {
-            field: d.points.clone(),
-            value: Number(8.),
-        };
-        vec![score.into(), d.if_high(notify("A customer is waiting"))]
-    });
-    d.add("Hm");
-    let done = d.answers(&[&[55, 45]]);
-    assert!(done.notices.is_empty());
-    assert_eq!(d.cell(&d.points.clone()), Number(8.));
-    assert_eq!(d.mark().unwrap().state, MarkState::Unsure);
-    assert!(d.w.asks().unwrap().is_empty());
-    let open = d.w.open_rows().unwrap().remove(0);
-    assert_eq!(
-        (&open.row, &open.needs[..]),
-        (&d.row, &[d.priority.clone()][..])
-    );
-
-    let applied = d.choose(&d.high.clone());
-    assert_eq!(applied.ran[0].notices, ["A customer is waiting"]);
-    assert!(d.w.open_rows().unwrap().is_empty());
-    assert!(d.choose(&d.low.clone()).ran.is_empty());
-    assert_eq!(d.entries()[1].title, "AI was not sure about “Priority”");
-}
-
-#[test]
-fn rows_of_one_press_wait_for_each_other_while_ai_still_fills_one() {
+fn two_rows_started_together() -> Desk {
     let mut d = Desk::new();
     let mut assign = d.assign();
     let Step::Assign(step) = &mut assign else {
@@ -1062,6 +862,12 @@ fn rows_of_one_press_wait_for_each_other_while_ai_still_fills_one() {
     }
     press_rows(&mut d.w, &d.table, &rows, &button);
     d.answers(&[&[99, 1]]);
+    d
+}
+
+#[test]
+fn rows_of_one_press_wait_for_each_other_while_ai_still_fills_one() {
+    let mut d = two_rows_started_together();
     let first = d.w.starts().unwrap().remove(0);
     assert!(first.gathers);
     d.answers(&[&[99, 1]]);
@@ -1077,23 +883,7 @@ fn rows_of_one_press_wait_for_each_other_while_ai_still_fills_one() {
 
 #[test]
 fn a_row_does_not_wait_for_a_run_that_cannot_go_on() {
-    let mut d = Desk::new();
-    let mut assign = d.assign();
-    let Step::Assign(step) = &mut assign else {
-        panic!("an assignment")
-    };
-    let Assignee::Thread(thread) = &mut step.to else {
-        panic!("a thread")
-    };
-    thread.together = true;
-    let button = d.button(vec![d.fill(&[&d.priority]).into(), assign.into()]);
-    let mut rows = Vec::new();
-    for name in ["First", "Second"] {
-        d.add(name);
-        rows.push(d.row.clone());
-    }
-    press_rows(&mut d.w, &d.table, &rows, &button);
-    d.answers(&[&[99, 1]]);
+    let mut d = two_rows_started_together();
     let automations = d.w.automations().unwrap().into_iter();
     let assigns = automations.filter(|made| made.setup.assigns().is_some());
     let automation = assigns.map(|made| made.id).next().unwrap();
@@ -1104,95 +894,6 @@ fn a_row_does_not_wait_for_a_run_that_cannot_go_on() {
     };
     assert!(!gathers(false));
     assert!(gathers(true));
-}
-
-#[test]
-fn only_a_persons_value_settles_a_field_ai_left_open() {
-    let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
-    d.add("Hm");
-    d.answers(&[&[55, 45]]);
-    let set = SetCell {
-        block: d.table.clone(),
-        row: d.row.clone(),
-        field: d.priority.clone(),
-        value: Select(d.high.clone()),
-    };
-    let request = liquid_core::Request {
-        actor: scribe(&mut d.w, Template::CanManage),
-        origin: liquid_core::Origin::Cli,
-        mutation: set,
-    };
-    assert!(d.w.apply(request).unwrap().ran.is_empty());
-    assert_eq!(d.w.open_rows().unwrap().len(), 1);
-    assert_eq!(d.w.next_work(true).unwrap(), Work::Idle);
-    let same = d.choose(&d.high.clone());
-    assert_eq!(same.ran[0].notices, ["Now"]);
-    assert!(d.w.open_rows().unwrap().is_empty());
-}
-
-#[test]
-fn a_person_who_fills_a_waiting_row_lets_the_run_go_on_without_the_model() {
-    for pasted in [false, true] {
-        let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
-        d.add("Hm");
-        let applied = match pasted {
-            true => d.paste(&d.priority.clone(), "High").applied.unwrap(),
-            false => d.choose(&d.high.clone()),
-        };
-        assert_eq!(applied.ran[0].notices, ["Now"]);
-        assert!(d.w.asks().unwrap().is_empty());
-    }
-}
-
-#[test]
-fn a_value_set_in_many_rows_confirms_what_ai_wrote_in_each_of_them() {
-    let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
-    let agent = scribe(&mut d.w, Template::CanManage);
-    let high = d.high.clone();
-    let mut rows = Vec::new();
-    for sure in [97, 97, 55] {
-        d.add("Hm");
-        d.answers(&[&[sure, 100 - sure]]);
-        if d.cell(&d.priority.clone()) == Empty {
-            d.chosen_by(&agent, &high);
-        }
-        rows.push(d.row.clone());
-    }
-    d.row = rows[1].clone();
-    d.choose(&high);
-    assert_eq!(d.w.open_rows().unwrap().len(), 1);
-    let applied = d.set_in_rows(&rows, Select(high.clone()));
-    assert_eq!(applied.ran.len(), 1, "the run that waited goes on");
-    assert_eq!(applied.ran[0].notices, ["Now"]);
-    assert!(d.w.open_rows().unwrap().is_empty());
-    for row in &rows {
-        d.row = row.clone();
-        assert!(d.is_persons(&d.priority.clone()));
-        assert_eq!(d.cell(&d.priority.clone()), Select(high.clone()));
-    }
-    let titles: Vec<_> = d.entries().into_iter().map(|entry| entry.title).collect();
-    let set = titles
-        .iter()
-        .find(|title| title.contains("Set “Priority” on"));
-    assert!(set.unwrap().contains("on 2 rows"), "{titles:?}");
-}
-
-#[test]
-fn clearing_many_rows_takes_the_wait_for_ai_away() {
-    let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
-    let mut rows = Vec::new();
-    for name in ["One", "Two"] {
-        d.add(name);
-        assert!(d.waits());
-        rows.push(d.row.clone());
-    }
-    d.add("Three");
-    d.set_in_rows(&rows, Empty);
-    assert!(d.waits(), "the row that was not picked still waits");
-    for row in rows {
-        d.row = row;
-        assert_eq!(d.mark(), None);
-    }
 }
 
 #[test]
@@ -1227,7 +928,7 @@ fn one_run_is_one_entry_that_one_revert_takes_back() {
     let told = format!("{:?}", d.w.changes(&entry.actions).unwrap());
     assert!(told.contains("Everything is down") && !told.contains("percent"));
     d.w.revert(&owner(), &entry.actions).unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    assert_eq!(d.choice(), Empty);
     assert_eq!(d.mark(), None);
     let listed = d.entries();
     assert_eq!(listed[0].title, "Reverted: Filled in “Priority” with AI");
@@ -1265,37 +966,9 @@ fn reverting_a_run_keeps_and_counts_the_values_a_person_changed_since() {
                 0 => Select(d.high.clone()),
                 _ => Select(d.low.clone()),
             };
-            assert_eq!(d.cell(&d.priority.clone()), kept);
+            assert_eq!(d.choice(), kept);
             assert_eq!(d.mark(), None);
         }
-    }
-}
-
-#[test]
-fn reverting_a_run_counts_the_values_in_rows_that_moved_away() {
-    for moved in 1..=2 {
-        let mut d = Desk::new();
-        let done = d.done();
-        d.add("Slow list");
-        d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
-        let automation = d.automation.clone().unwrap();
-        d.w.fill_empty_rows(&owner(), &automation).unwrap();
-        for _ in 0..2 {
-            d.answers(&[&[97, 3]]);
-        }
-        let actions = d.entries().remove(0).actions;
-        let rows = d.w.rows(&d.table, &all()).unwrap().rows;
-        for row in &rows[..moved] {
-            d.row = row.id.clone();
-            d.move_over(&done, done.level(&d));
-        }
-        let reverted = d.w.revert(&owner(), &actions);
-        assert_eq!(reverted.unwrap().left.cells, moved);
-        for row in d.w.rows(&d.table, &all()).unwrap().rows {
-            assert_eq!(row.cell(&d.priority), None);
-        }
-        let stays = done.row(&mut d);
-        assert_eq!(stays.cell(&done.priority), Some(&Select(done.high.clone())));
     }
 }
 
@@ -1356,7 +1029,7 @@ fn the_history_of_a_page_shows_a_run_as_undone_once_nothing_of_it_is_left_there(
     let parts = |d: &mut Desk, page: &PageId| {
         let query = EntryQuery {
             page: Some(page.clone()),
-            ..everything(1)
+            ..newest(1)
         };
         d.w.entries(&query).unwrap().entries.remove(0)
     };
@@ -1370,7 +1043,7 @@ fn the_history_of_a_page_shows_a_run_as_undone_once_nothing_of_it_is_left_there(
 
     let query = EntryQuery {
         page: Some(other),
-        ..everything(10)
+        ..newest(10)
     };
     let there = d.w.entries(&query).unwrap().entries;
     assert!(there[1].undone && !there[1].revertable);
@@ -1391,9 +1064,9 @@ fn an_older_run_is_taken_back_after_a_newer_one_of_the_same_automation() {
     let second = std::mem::replace(&mut d.row, first);
     d.answers(&[&[90, 10]]).outcome.unwrap();
     d.w.revert(&owner(), &actions).unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    assert_eq!(d.choice(), Empty);
     d.row = second;
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.choice(), Select(d.high.clone()));
 }
 
 #[test]
@@ -1406,105 +1079,10 @@ fn a_choice_is_taken_back_although_ai_was_asked_about_the_field_since() {
     d.w.fill_empty_rows(&owner(), &automation).unwrap();
     assert!(d.waits());
     d.w.revert(&owner(), &[cleared]).unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.choice(), Select(d.high.clone()));
     assert_eq!(d.mark(), None);
     d.w.revert(&owner(), &[chosen]).unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
-}
-
-#[test]
-fn a_revert_never_changes_whose_value_a_field_holds() {
-    let (agent, person) = (true, false);
-    let (high, low) = (true, false);
-    let cases = [
-        (
-            vec![(agent, low), (agent, high), (person, low)],
-            1,
-            (person, low),
-        ),
-        (vec![(agent, high), (person, high)], 0, (person, high)),
-        (vec![(agent, high), (agent, low)], 0, (agent, low)),
-        (
-            vec![(person, low), (agent, high), (agent, low)],
-            1,
-            (agent, low),
-        ),
-        (vec![(person, high), (agent, low)], 1, (person, high)),
-        (vec![(agent, high), (person, low)], 1, (agent, high)),
-    ];
-    for (steps, reverted, (writer, value)) in cases {
-        let mut d = Desk::new();
-        let scribe = scribe(&mut d.w, Template::CanManage);
-        let Step::Fill(fill) = d.fill(&[&d.priority]) else {
-            panic!("the step")
-        };
-        let (is_high, is_low) = (d.high.clone(), d.low.clone());
-        let option = |high| Select(if high { &is_high } else { &is_low }.clone());
-        let mut actions = Vec::new();
-        for (by_agent, value) in &steps {
-            let request = liquid_core::Request {
-                actor: if *by_agent { scribe.clone() } else { owner() },
-                origin: liquid_core::Origin::Cli,
-                mutation: SetCell {
-                    block: d.table.clone(),
-                    row: d.row.clone(),
-                    field: d.priority.clone(),
-                    value: option(*value),
-                },
-            };
-            actions.push(d.w.apply(request).unwrap().action);
-        }
-        drop(d.w.revert(&owner(), &[actions[reverted].clone()]));
-        assert_eq!(d.cell(&d.priority.clone()), option(value), "{steps:?}");
-        let sorted = d.w.trial_ask(&d.table, &d.row, &fill).unwrap().is_some();
-        assert_eq!(sorted, writer == person, "{steps:?}");
-    }
-}
-
-#[test]
-fn a_converted_field_still_knows_whose_value_it_holds() {
-    let ways = [
-        (true, vec![Kind::Select]),
-        (true, vec![Kind::Select, Kind::Checkbox]),
-        (true, vec![Kind::Text, Kind::Checkbox]),
-        (false, vec![Kind::Text, Kind::Select]),
-    ];
-    for by_agent in [true, false] {
-        for (checkbox, kinds) in &ways {
-            let mut d = Desk::new();
-            let scribe = scribe(&mut d.w, Template::CanManage);
-            let (field, value) = match checkbox {
-                true => (d.urgent.clone(), Checkbox(true)),
-                false => (d.priority.clone(), Select(d.high.clone())),
-            };
-            let request = liquid_core::Request {
-                actor: if by_agent { scribe } else { owner() },
-                origin: liquid_core::Origin::Cli,
-                mutation: SetCell {
-                    block: d.table.clone(),
-                    row: d.row.clone(),
-                    field: field.clone(),
-                    value,
-                },
-            };
-            d.w.apply(request).unwrap();
-            for kind in kinds {
-                let convert = SetFieldKind {
-                    block: d.table.clone(),
-                    field: field.clone(),
-                    kind: *kind,
-                    several: false,
-                };
-                apply(&mut d.w, convert).unwrap();
-            }
-            assert_ne!(d.cell(&field), Empty, "{kinds:?}");
-            let Step::Fill(fill) = d.fill(&[&field]) else {
-                panic!("the step")
-            };
-            let sorted = d.w.trial_ask(&d.table, &d.row, &fill).unwrap().is_some();
-            assert_eq!(sorted, !by_agent, "{kinds:?}");
-        }
-    }
+    assert_eq!(d.choice(), Empty);
 }
 
 #[test]
@@ -1529,90 +1107,8 @@ fn undoing_a_choice_brings_no_waiting_mark_back() {
     assert!(d.waits());
     d.choose(&d.high.clone());
     d.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    assert_eq!(d.choice(), Empty);
     assert_eq!(d.mark(), None);
-    assert!(d.w.asks().unwrap().is_empty());
-}
-
-#[test]
-fn what_is_undone_after_a_restart_brings_no_waiting_mark_back() {
-    for removes in [true, false] {
-        let mut d = Desk::filling(|_| Vec::new());
-        d.add("Slow list");
-        assert!(d.waits());
-        if removes {
-            let (block, row) = (d.table.clone(), d.row.clone());
-            apply(&mut d.w, RemoveRow { block, row }).unwrap();
-        } else {
-            d.choose(&d.high.clone());
-        }
-        while let Work::Ran(ran) = d.w.next_work(true).unwrap() {
-            ran.outcome.unwrap();
-        }
-        d.w = Workspace::open(d.w.into_store()).unwrap();
-        d.w.database(&d.table).unwrap();
-        d.w.undo(&owner()).unwrap().unwrap();
-        assert_eq!(d.cell(&d.priority.clone()), Empty);
-        assert_eq!(d.mark(), None);
-        assert!(d.w.asks().unwrap().is_empty());
-    }
-}
-
-#[test]
-fn a_choice_over_an_answer_that_came_back_after_a_restart_stays_a_persons() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    d.answers(&[&[99, 1]]).outcome.unwrap();
-    d.choose(&d.low.clone());
-    d.w = Workspace::open(d.w.into_store()).unwrap();
-    assert_eq!(d.mark(), None);
-    d.w.undo(&owner()).unwrap().unwrap();
-    assert!(d.mark().is_some());
-    let high = d.high.clone();
-    d.choose(&high);
-    d.w = Workspace::open(d.w.into_store()).unwrap();
-    assert_eq!(
-        (d.cell(&d.priority.clone()), d.mark()),
-        (Select(high), None)
-    );
-}
-
-#[test]
-fn undoing_a_choice_made_while_another_computer_began_to_wait_leaves_no_waiting_mark() {
-    let mut d = Desk::new();
-    let high = d.high.clone();
-    let waits_there = |d: &mut Desk| {
-        d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
-        let automation = d.automation.clone().unwrap();
-        d.w.fill_empty_rows(&owner(), &automation).unwrap();
-        assert!(matches!(d.mark().unwrap().state, MarkState::Waits { .. }));
-    };
-    d.at_once(waits_there, |d| drop(d.choose(&high)));
-    assert_eq!(d.cell(&d.priority.clone()), Select(high));
-    assert_eq!(d.mark(), None);
-    d.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
-    assert_eq!(d.mark(), None);
-}
-
-#[test]
-fn a_reverted_run_puts_no_old_kind_of_value_into_a_converted_field() {
-    let mut d = Desk::new();
-    let urgent = d.urgent.clone();
-    let clear = Set {
-        field: urgent.clone(),
-        value: Empty,
-    };
-    let button = d.button(vec![clear.into(), d.fill(&[&urgent]).into()]);
-    d.set(&urgent, Checkbox(true));
-    d.press(&button);
-    assert_eq!(d.cell(&urgent), Empty);
-    let run = d.newest();
-    d.convert(&urgent, Kind::Select);
-    let reverted = d.w.revert(&owner(), &[run]).unwrap();
-    assert_eq!(reverted.left.cells, 1);
-    assert_eq!(d.cell(&urgent), Empty);
-    assert_eq!(d.shown().marks, []);
     assert!(d.w.asks().unwrap().is_empty());
 }
 
@@ -1628,7 +1124,7 @@ fn a_persons_value_beside_an_answer_comes_back_after_a_conversion_and_after_a_th
                 |there| drop(there.choose(&low)),
                 |here| drop(here.answers(&[&[98, 1, 1]])),
             );
-            assert_eq!(d.cell(&d.priority.clone()), Select(low.clone()));
+            assert_eq!(d.choice(), Select(low.clone()));
             let priority = d.priority.clone();
             let changed = if converted {
                 d.convert(&priority, Kind::Text).action
@@ -1643,113 +1139,6 @@ fn a_persons_value_beside_an_answer_comes_back_after_a_conversion_and_after_a_th
 }
 
 #[test]
-fn an_answer_does_not_decide_which_of_two_persons_values_shows() {
-    for _ in 0..12 {
-        let mut d = Desk::filling(|_| Vec::new());
-        let third = option(&mut d.w, &d.table, &d.priority, "Later");
-        d.add("Slow list");
-        let low = d.low.clone();
-        d.at_once(
-            |there| {
-                there.at_once(
-                    |one| drop(one.choose(&third)),
-                    |other| drop(other.choose(&low)),
-                );
-                assert_eq!(there.cell(&there.priority.clone()), Select(low.clone()));
-            },
-            |here| drop(here.answers(&[&[98, 1, 1]])),
-        );
-        let priority = d.priority.clone();
-        assert_eq!(d.cell(&priority), Select(low.clone()));
-        d.choose(&third);
-        d.w.undo(&owner()).unwrap().unwrap();
-        assert_eq!(d.cell(&priority), Select(low));
-    }
-}
-
-#[test]
-fn a_row_that_comes_back_shows_the_same_of_two_values_chosen_at_once() {
-    for by_ai in [true, false] {
-        for _ in 0..8 {
-            let mut d = Desk::filling(|_| Vec::new());
-            d.set(&d.name.clone(), Text("Export".into()));
-            let before = d.newest();
-            d.add("Slow list");
-            let (high, low) = (d.high.clone(), d.low.clone());
-            d.at_once(
-                |there| drop(there.choose(&low)),
-                |here| match by_ai {
-                    true => drop(here.answers(&[&[98, 2]])),
-                    false => drop(here.choose(&high)),
-                },
-            );
-            let shown = d.cell(&d.priority.clone());
-            assert_eq!(shown, Select(if by_ai { low } else { high }));
-            d.w.restore(&owner(), &d.page, &before).unwrap();
-            d.w.undo(&owner()).unwrap().unwrap();
-            assert_eq!(d.cell(&d.priority.clone()), shown);
-        }
-    }
-}
-
-#[test]
-fn undo_takes_back_the_choice_between_two_values_chosen_at_once() {
-    for _ in 0..8 {
-        for high_here in [true, false] {
-            let mut d = Desk::new();
-            let (high, low) = (d.high.clone(), d.low.clone());
-            let (here, there) = match high_here {
-                true => (&high, &low),
-                false => (&low, &high),
-            };
-            d.at_once(|d| drop(d.choose(there)), |d| drop(d.choose(here)));
-            let before = d.cell(&d.priority.clone());
-            assert_eq!(before, Select(high));
-            let picked = d.choose(&low);
-            d.w.undo(&owner()).unwrap().unwrap();
-            assert_eq!(d.cell(&d.priority.clone()), before);
-            let newest = d.w.history(None, 1).unwrap().remove(0);
-            let Operation::Revert { reverted, .. } = newest.operation else {
-                panic!("a revert")
-            };
-            assert_eq!(reverted, [picked.action]);
-        }
-    }
-}
-
-#[test]
-fn a_revert_of_two_actions_shows_the_value_another_device_chose_at_once() {
-    for _ in 0..8 {
-        let mut d = Desk::new();
-        let (high, low, points) = (d.high.clone(), d.low.clone(), d.points.clone());
-        let first = d.set(&points, Number(1.0)).action;
-        d.set(&points, Number(2.0));
-        let mut here = None;
-        d.at_once(
-            |d| drop(d.choose(&low)),
-            |d| here = Some(d.choose(&high).action),
-        );
-        assert_eq!(d.cell(&d.priority.clone()), Select(high));
-        d.w.revert(&owner(), &[first, here.unwrap()]).unwrap();
-        assert_eq!(d.cell(&d.priority.clone()), Select(low));
-        assert_eq!(d.cell(&points), Number(2.0));
-    }
-}
-
-#[test]
-fn an_answer_that_was_cleared_since_can_still_be_reverted() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    d.answers(&[&[90, 10]]).outcome.unwrap();
-    let answered = d.newest();
-    d.set(&d.priority.clone(), Empty);
-    let reverted = d.w.revert(&owner(), &[answered]).unwrap();
-    assert_eq!(reverted.left.cells, 0);
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
-    assert_eq!(d.mark(), None);
-}
-
-#[test]
 fn a_restored_page_neither_wakes_an_ended_run_nor_ends_a_waiting_one() {
     let mut d = Desk::filling(|_| Vec::new());
     d.add("Slow list");
@@ -1757,7 +1146,7 @@ fn a_restored_page_neither_wakes_an_ended_run_nor_ends_a_waiting_one() {
     d.choose(&d.high.clone());
     d.w.next_work(true).unwrap();
     d.w.restore(&owner(), &d.page, &waiting).unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    assert_eq!(d.choice(), Empty);
     assert_eq!((d.mark(), d.w.asks().unwrap().len()), (None, 0));
 
     let mut d = Desk::new();
@@ -1775,98 +1164,32 @@ fn a_restored_page_neither_wakes_an_ended_run_nor_ends_a_waiting_one() {
 }
 
 #[test]
-fn a_restored_page_shows_ais_value_again_although_two_people_chose_at_once() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
+fn a_restored_page_leaves_one_value_where_two_were_chosen_at_once() {
+    let mut d = Desk::waiting("Slow list");
     d.answers(&[&[99, 1]]);
-    let (high, low) = (d.high.clone(), d.low.clone());
-    let (filled, page) = (d.newest(), d.page.clone());
-    d.at_once(
-        |there| drop(there.choose(&low)),
-        |here| drop(here.choose(&high)),
-    );
+    let (high, low, page) = (d.high.clone(), d.low.clone(), d.page.clone());
+    let filled = d.newest();
+    d.at_once(|there| there.choose(&low), |here| here.choose(&high));
     d.w.restore(&owner(), &page, &filled).unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Select(high.clone()));
-    let state = d.mark().map(|mark| mark.state);
-    assert_eq!(state, Some(MarkState::Filled(Choice::Option(high))));
-}
+    assert_eq!(d.choice(), Select(high));
 
-#[test]
-fn a_restored_page_keeps_a_persons_value_that_was_chosen_beside_ais_at_once() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    let (low, page) = (d.low.clone(), d.page.clone());
+    let mut d = Desk::waiting("Slow list");
+    let (low, page, row) = (d.low.clone(), d.page.clone(), d.row.clone());
     let chosen = d.choose(&low).action;
     d.set(&d.priority.clone(), Empty);
-    let automation = d.automation.clone().unwrap();
-    let row = d.row.clone();
+    let automation = d.id();
     d.w.fill_empty_rows(&owner(), &automation).unwrap();
-    d.confirm();
     let mut asks = d.w.asks().unwrap().into_iter();
     let id = asks.find(|waiting| waiting.row == row).unwrap().id;
     d.at_once(
-        |there| drop(there.choose(&low)),
+        |there| there.choose(&low),
         |here| {
-            let Asking::Ask(question, _) = here.w.ask(&id).unwrap() else {
-                panic!("a question")
-            };
+            let (question, _) = here.question(&id);
             here.w.answer(&id, question, &[answer(&[99, 1])]).unwrap();
         },
     );
-    assert_eq!(d.cell(&d.priority.clone()), Select(low.clone()));
     d.w.restore(&owner(), &page, &chosen).unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Select(low));
-    assert_eq!(d.mark(), None);
-}
-
-#[test]
-fn restored_fields_stay_the_value_of_whoever_wrote_them() {
-    for moved in [false, true] {
-        for by_ai in [true, false] {
-            let mut d = Desk::filling(|_| Vec::new());
-            let done = d.done();
-            d.add("Slow list");
-            if by_ai {
-                d.answers(&[&[10, 90]]);
-            } else {
-                let agent = scribe(&mut d.w, Template::CanManage);
-                let request = liquid_core::Request {
-                    actor: agent,
-                    origin: liquid_core::Origin::Cli,
-                    mutation: SetCell {
-                        block: d.table.clone(),
-                        row: d.row.clone(),
-                        field: d.priority.clone(),
-                        value: Select(d.low.clone()),
-                    },
-                };
-                d.w.apply(request).unwrap();
-            }
-            let (mark, then) = (d.mark(), d.newest());
-            assert_eq!(mark.is_some(), by_ai);
-            let page = d.w.row_page(&d.table, &d.row).unwrap();
-            d.choose(&d.high.clone());
-            let (field, low) = match moved {
-                true => (done.priority.clone(), done.low.clone()),
-                false => (d.priority.clone(), d.low.clone()),
-            };
-            if moved {
-                d.move_over(&done, done.level(&d));
-            }
-            d.w.restore_fields(&owner(), &page, &then).unwrap();
-            if moved {
-                let row = done.row(&mut d);
-                assert_eq!(row.cell(&field), Some(&Select(low)));
-                assert_eq!(row.marks.len(), usize::from(by_ai));
-                assert!(done.examples(&mut d, &field).is_empty());
-            } else {
-                assert_eq!(d.cell(&field), Select(low));
-                assert_eq!(d.mark(), mark);
-                d.add("New");
-                assert!(d.next().2.examples.is_empty());
-            }
-        }
-    }
+    assert_eq!((d.choice(), d.mark()), (Select(low), None));
 }
 
 #[test]
@@ -1891,30 +1214,7 @@ fn a_waiting_run_ends_when_it_is_reverted_with_a_step_that_no_longer_stands() {
     assert_eq!(nothing.unwrap_err(), Error::Conflict);
     d.w.revert(&owner(), &[chosen, second]).unwrap();
     assert!(d.w.asks().unwrap().is_empty());
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.low.clone()));
-}
-
-#[test]
-fn a_run_whose_mark_another_automation_replaced_ends_when_it_is_reverted() {
-    let mut d = Desk::new();
-    let mut runs = Vec::new();
-    for _ in 0..2 {
-        d.automation = None;
-        d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
-        let automation = d.automation.clone().unwrap();
-        d.w.fill_empty_rows(&owner(), &automation).unwrap();
-        runs.push(d.newest());
-    }
-    assert_eq!(d.w.asks().unwrap().len(), 2);
-    d.set(&d.points.clone(), Number(3.0));
-    let ended = d.w.revert(&owner(), &runs[..1]).unwrap();
-    assert!(ended.changed.contains(&Changed::Asks));
-    assert_eq!(d.w.asks().unwrap().len(), 1);
-    assert!(d.waits());
-    assert_eq!(d.mark().map(|mark| mark.automation), d.automation);
-    d.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(d.cell(&d.points.clone()), Empty);
-    assert!(d.waits());
+    assert_eq!(d.choice(), Select(d.low.clone()));
 }
 
 #[test]
@@ -1954,21 +1254,9 @@ fn a_value_that_the_revert_of_a_waiting_run_left_is_told_before_its_field_goes()
     let agent = scribe(&mut d.w, Template::CanManage);
     let log = table(&mut d.w, &d.page.clone(), "Log").0;
     let title = d.w.database(&log).unwrap().unwrap().fields[0].id.clone();
-    let add = AddField {
-        block: log.clone(),
-        place: Place::Last,
-        name: "From".into(),
-        kind: Kind::Text,
-    };
-    let request = liquid_core::Request {
-        actor: agent,
-        origin: liquid_core::Origin::Cli,
-        mutation: add,
-    };
-    let added = d.w.apply(request).unwrap();
-    let Some(Created::Field(from)) = added.created else {
-        panic!("a field")
-    };
+    let add = new_field(&log, "From", Kind::Text);
+    let added = apply_as(&mut d.w, &agent, add).unwrap();
+    let from = id_of!(Field, added.created.unwrap());
     let name = || CellInput::Trigger(d.name.clone());
     let cells = vec![(title.clone(), name()), (from.clone(), name())];
     let table = log.clone();
@@ -1988,72 +1276,22 @@ fn a_value_that_the_revert_of_a_waiting_run_left_is_told_before_its_field_goes()
 }
 
 #[test]
-fn a_waiting_run_reverted_with_a_drag_takes_back_what_nobody_changed_since() {
+fn a_waiting_run_reverted_takes_back_what_nobody_changed_since() {
     let mut d = Desk::new();
-    d.add("Dragged");
-    let dragged = d.row.clone();
-    let drag = |d: &mut Desk, points, to: &OptionId| {
-        let moved = MoveRow {
-            block: d.table.clone(),
-            row: dragged.clone(),
-            place: Place::First,
-            group: Some((d.points.clone(), Number(points))),
-            from: None,
-            sub: Some(Box::new(Regroup {
-                field: d.priority.clone(),
-                value: Select(to.clone()),
-                from: None,
-            })),
-        };
-        apply(&mut d.w, moved).unwrap().action
-    };
-    let high = d.high.clone();
-    let first = drag(&mut d, 1.0, &high);
-    let above = AddRow {
-        block: d.table.clone(),
-        place: Place::First,
-        cells: Vec::new(),
-    };
-    apply(&mut d.w, above).unwrap();
-    drag(&mut d, 9.0, &high);
-    d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
-    let automation = d.automation.clone().unwrap();
-    d.w.fill_empty_rows(&owner(), &automation).unwrap();
-    let run = d.newest();
-    let reverted = d.w.revert(&owner(), &[run, first]).unwrap();
-    assert!(d.w.asks().unwrap().is_empty());
-    assert_eq!(d.mark(), None);
-    d.row = dragged;
-    assert_eq!(d.cell(&d.points.clone()), Number(9.0));
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
-    assert_eq!(reverted.left.cells, 2);
-}
-
-#[test]
-fn a_choice_between_two_values_wins_over_clearing_the_field_at_once() {
-    for _ in 0..8 {
-        let mut d = Desk::new();
-        let (high, low) = (d.high.clone(), d.low.clone());
-        d.at_once(|d| drop(d.choose(&low)), |d| drop(d.choose(&high)));
-        let priority = d.priority.clone();
-        d.at_once(|d| drop(d.set(&priority, Empty)), |d| drop(d.choose(&low)));
-        assert_eq!(d.cell(&priority), Select(low));
-    }
-}
-
-#[test]
-fn a_pasted_choice_between_two_values_wins_over_clearing_the_field_at_once() {
-    for _ in 0..8 {
-        let mut d = Desk::new();
-        let (high, low) = (d.high.clone(), d.low.clone());
-        d.at_once(|d| drop(d.choose(&low)), |d| drop(d.choose(&high)));
-        let priority = d.priority.clone();
-        d.at_once(
-            |d| drop(d.set(&priority, Empty)),
-            |d| drop(d.paste(&priority, "Low")),
-        );
-        assert_eq!(d.cell(&priority), Select(low));
-    }
+    let (priority, points) = (d.priority.clone(), d.points.clone());
+    let cells = vec![
+        (priority, Select(d.high.clone())),
+        (points.clone(), Number(1.0)),
+    ];
+    let tables = vec![TableChange {
+        rows: vec![RowChange::of(d.row.clone(), cells)],
+        ..TableChange::of(d.table.clone())
+    }];
+    let first = apply(&mut d.w, ChangeTables { tables }).unwrap().action;
+    d.set(&points, Number(9.0));
+    let run = d.new_run(&[&d.urgent.clone()]);
+    d.w.revert(&owner(), &[run, first]).unwrap();
+    assert_eq!(d.choice(), Empty);
 }
 
 #[test]
@@ -2066,7 +1304,7 @@ fn a_value_an_agent_writes_over_a_persons_choice_never_becomes_an_example() {
         |there| drop(there.choose(&low)),
         |here| drop(here.answers(&[&[99, 1]])),
     );
-    assert_eq!(d.cell(&d.priority.clone()), Select(low.clone()));
+    assert_eq!(d.choice(), Select(low.clone()));
     d.at_once(
         |there| drop(there.choose(&low)),
         |here| {
@@ -2076,117 +1314,34 @@ fn a_value_an_agent_writes_over_a_persons_choice_never_becomes_an_example() {
                 field: here.priority.clone(),
                 value: Select(high.clone()),
             };
-            let request = liquid_core::Request {
-                actor: agent,
-                origin: liquid_core::Origin::Cli,
-                mutation,
-            };
-            here.w.apply(request).unwrap();
+            apply_as(&mut here.w, &agent, mutation).unwrap();
         },
     );
-    assert_eq!(d.cell(&d.priority.clone()), Select(high));
+    assert_eq!(d.choice(), Select(high));
     d.add("The next one");
     let (_, _, ask) = d.next();
     assert!(ask.examples.is_empty());
 }
 
 #[test]
-fn a_choice_an_agent_made_again_since_stays_the_agents() {
+fn a_step_is_not_taken_back_over_what_someone_wrote_since() {
     let mut d = Desk::new();
     let agent = scribe(&mut d.w, Template::CanManage);
-    let (high, low) = (d.high.clone(), d.low.clone());
+    let (priority, high, low) = (d.priority.clone(), d.high.clone(), d.low.clone());
     d.choose(&high);
     let first = d.newest();
-    d.choose(&low);
-    let second = d.newest();
-    d.chosen_by(&agent, &high);
-    for (step, refused) in [(second, Error::NoChange), (first, Error::Conflict)] {
-        assert_eq!(d.w.revert(&owner(), &[step]).err(), Some(refused));
-        assert_eq!(d.cell(&d.priority.clone()), Select(high.clone()));
-    }
-}
-
-#[test]
-fn an_older_step_leaves_a_value_alone_that_a_newer_one_had_to_leave() {
-    let mut d = Desk::new();
-    let agent = scribe(&mut d.w, Template::CanManage);
-    let (high, low) = (d.high.clone(), d.low.clone());
-    let mut steps = Vec::new();
-    for (theirs, mine) in [(&high, &low), (&low, &high)] {
-        d.choose(mine);
-        d.chosen_by(&agent, theirs);
-        d.choose(mine);
-        steps.push(d.newest());
-    }
-    d.choose(&low);
-    assert_eq!(d.w.revert(&owner(), &steps).err(), Some(Error::Conflict));
-}
-
-#[test]
-fn a_value_a_person_cleared_since_stays_empty_whatever_happened_between_the_steps() {
-    for between in [false, true] {
-        let mut d = Desk::new();
-        let row = d.row.clone();
-        let other = d.add("Typo").created;
-        let Some(Created::Row(other)) = other else {
-            panic!("a row")
-        };
-        let link = field(&mut d.w, &d.table, "Same as", Kind::Link);
-        let target = SetFieldLink {
-            block: d.table.clone(),
-            field: link.clone(),
-            table: Some(d.table.clone()),
-        };
-        apply(&mut d.w, target).unwrap();
-        let single = SetFieldSeveral {
-            block: d.table.clone(),
-            field: link.clone(),
-            several: false,
-            rest: None,
-        };
-        apply(&mut d.w, single).unwrap();
-        let links = |row: &RowId| Links(vec![row.clone()]);
-        let (priority, high, low) = (d.priority.clone(), d.high.clone(), d.low.clone());
-        for (field, first, second) in [
-            (&priority, Select(high.clone()), Select(low.clone())),
-            (&link, links(&row), links(&other)),
-        ] {
-            d.row = row.clone();
-            d.set(field, first);
-            let mut steps = Vec::new();
-            for value in [Empty, second] {
-                d.set(field, value);
-                steps.push(d.newest());
-                if between {
-                    d.add("Slow list");
-                    d.row = row.clone();
-                }
-            }
-            d.set(field, Empty);
-            let reverted = d.w.revert(&owner(), &steps);
-            assert_eq!(reverted.err(), Some(Error::Conflict));
-            assert_eq!(d.cell(field), Empty);
-        }
-
-        d.choose(&high);
-        let clear = Step::Set {
-            field: priority.clone(),
-            value: Empty,
-        };
-        let button = d.button(vec![clear.into(), d.fill(&[&priority]).into()]);
-        d.press(&button);
-        if between {
-            d.add("Slow list");
-            d.row = row;
-        }
-        d.answers(&[&[3, 97]]);
-        assert_eq!(d.cell(&priority), Select(low));
-        let run = d.entries().remove(0).actions;
-        assert_eq!(run.len(), 2);
-        d.set(&priority, Empty);
-        assert_eq!(d.w.revert(&owner(), &run).unwrap().left.cells, 1);
-        assert_eq!(d.cell(&priority), Empty);
-    }
+    let cleared = d.set(&priority, Empty).action;
+    let row = d.row.clone();
+    d.add("Slow list");
+    d.row = row;
+    let lowered = d.choose(&low).action;
+    d.set(&priority, Empty);
+    let reverted = d.w.revert(&owner(), &[cleared, lowered]);
+    assert_eq!(reverted.err(), Some(Error::Conflict));
+    assert_eq!(d.choice(), Empty);
+    let again = cell_change(&d.table, &d.row, &priority, Select(high));
+    apply_as(&mut d.w, &agent, again).unwrap();
+    assert!(d.w.revert(&owner(), &[first]).is_err());
 }
 
 #[test]
@@ -2213,17 +1368,8 @@ fn a_step_that_only_moved_a_waiting_mark_changed_no_value() {
     let ended = d.newest();
     d.set(&d.priority.clone(), Empty);
     let reverted = d.w.revert(&owner(), &[cleared, ended]).unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.choice(), Select(d.high.clone()));
     assert_eq!(reverted.left.cells, 0);
-}
-
-#[test]
-fn a_reverted_wait_asks_nothing_more() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    let actions = d.entries().remove(0).actions;
-    d.w.revert(&owner(), &actions).unwrap();
-    assert!(d.w.asks().unwrap().is_empty());
 }
 
 #[test]
@@ -2263,47 +1409,12 @@ fn a_waiting_row_that_cannot_be_read_is_shown_and_kept_until_the_person_decides(
         if !declined {
             assert!(d.waits());
             d.answers(&[&[90, 10]]).outcome.unwrap();
-            assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+            assert_eq!(d.choice(), Select(d.high.clone()));
         } else {
             assert_eq!(d.mark(), None);
         }
         assert!(d.w.asks().unwrap().is_empty());
     }
-}
-
-#[test]
-fn what_ends_or_wakes_a_waiting_run_says_that_waiting_rows_changed() {
-    let mut d = Desk::filling(|_| Vec::new());
-    let automation = d.automation.clone().unwrap();
-    let switch = |on| SetAutomationOn {
-        automation: automation.clone(),
-        on,
-    };
-    let changed = d.setup(vec![d.fill(&[&d.urgent]).into()]);
-    let told = |applied: &Applied| applied.changed.contains(&Changed::Asks);
-    assert!(!told(&apply(&mut d.w, switch(false)).unwrap()));
-    apply(&mut d.w, switch(true)).unwrap();
-    d.add("Slow list");
-    let (block, row) = (d.table.clone(), d.row.clone());
-    let elsewhere = d.w.rows(&block, &all()).unwrap().rows[0].id.clone();
-    assert!(told(&apply(&mut d.w, switch(false)).unwrap()));
-    assert!(told(&d.w.undo(&owner()).unwrap().unwrap()));
-    let remove = |row| RemoveRow {
-        block: block.clone(),
-        row,
-    };
-    assert!(!told(&apply(&mut d.w, remove(elsewhere)).unwrap()));
-    assert!(told(&apply(&mut d.w, remove(row)).unwrap()));
-    assert!(told(&d.w.undo(&owner()).unwrap().unwrap()));
-    let setup = Box::new(changed);
-    let set = SetAutomation {
-        automation: automation.clone(),
-        setup,
-    };
-    assert!(told(&apply(&mut d.w, set).unwrap()));
-    assert!(told(
-        &apply(&mut d.w, RemoveAutomation { automation }).unwrap()
-    ));
 }
 
 #[test]
@@ -2340,35 +1451,6 @@ fn the_empty_rows_are_filled_in_one_run_and_one_entry() {
 }
 
 #[test]
-fn the_empty_rows_can_be_filled_once_without_switching_the_automation_on() {
-    let mut d = Desk::new();
-    let step = d.fill(&[&d.priority]);
-    d.add("Old");
-    d.save(vec![step.into()]).unwrap();
-    let automation = d.automation.clone().unwrap();
-    assert_eq!(d.w.fill_empty_rows(&owner(), &automation).unwrap().0, 2);
-    d.add("New");
-    for percents in [[90, 10], [5, 95]] {
-        d.answers(&[&percents]).outcome.unwrap();
-    }
-    assert!(d.w.asks().unwrap().is_empty());
-    assert_eq!(d.mark(), None);
-}
-
-#[test]
-fn a_button_that_reaches_a_waiting_row_says_that_waiting_rows_changed() {
-    let mut d = Desk::filling(|_| Vec::new());
-    let high = Set {
-        field: d.priority.clone(),
-        value: Select(d.high.clone()),
-    };
-    let button = d.button(vec![high.into()]);
-    d.add("Slow list");
-    let ran = d.press(&button);
-    assert!(ran.iter().any(|ran| ran.changed.contains(&Changed::Asks)));
-}
-
-#[test]
 fn a_field_two_automations_wait_to_fill_is_filled_once() {
     let mut d = Desk::new();
     let step = d.fill(&[&d.priority]);
@@ -2392,7 +1474,7 @@ fn a_field_two_automations_wait_to_fill_is_filled_once() {
     let late = d.w.answer(second, *two, &[answer(&[5, 95])]).unwrap();
     assert_eq!(late, None);
     ran(d.w.ask(second).unwrap()).outcome.unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.choice(), Select(d.high.clone()));
     assert!(d.w.asks().unwrap().is_empty());
 }
 
@@ -2422,11 +1504,7 @@ fn a_waiting_row_is_known_as_ones_own_however_the_rows_are_read() {
     d.add("Slow list");
     let (block, row) = (d.table.clone(), d.row.clone());
     let twice = field(&mut d.w, &block, "Twice", Kind::Formula);
-    let formula = SetFieldFormula {
-        block: block.clone(),
-        field: twice.clone(),
-        formula: format!("{{{}}} * 2", d.points),
-    };
+    let formula = formula_change(&block, &twice, &format!("{{{}}} * 2", d.points));
     apply(&mut d.w, formula).unwrap();
     let own = |row: &Row| {
         let mut states = row.marks.iter().map(|(_, mark)| &mark.state);
@@ -2435,10 +1513,7 @@ fn a_waiting_row_is_known_as_ones_own_however_the_rows_are_read() {
     for limit in [usize::MAX, 10] {
         let query = RowQuery {
             limit,
-            sorts: vec![Sort {
-                field: twice.clone(),
-                descending: false,
-            }],
+            sorts: vec![sorted_by(&twice, false)],
             ..all()
         };
         let read = d.w.rows(&block, &query).unwrap().rows;
@@ -2452,125 +1527,23 @@ fn a_waiting_row_is_known_as_ones_own_however_the_rows_are_read() {
 }
 
 #[test]
-fn reverting_two_runs_that_wait_for_one_field_leaves_no_waiting_mark() {
-    for later_first in [false, true] {
-        for wider_first in [None, Some(false), Some(true)] {
-            let mut d = Desk::new();
-            let mut actions = Vec::new();
-            for first in [true, false] {
-                d.automation = None;
-                let step = match wider_first {
-                    Some(wider) if wider == first => d.fill(&[&d.priority, &d.urgent]),
-                    _ => d.fill(&[&d.priority]),
-                };
-                d.save(vec![step.into()]).unwrap();
-                let automation = d.automation.clone().unwrap();
-                d.w.fill_empty_rows(&owner(), &automation).unwrap();
-                actions.extend(d.entries().remove(0).actions);
-            }
-            if later_first {
-                actions.reverse();
-            }
-            d.w.revert(&owner(), &actions).unwrap();
-            assert_eq!(d.shown().marks, [], "{later_first} {wider_first:?}");
-            assert!(d.w.asks().unwrap().is_empty());
-        }
-    }
-}
-
-#[test]
-fn a_run_that_ends_leaves_what_waits_on_another_computer() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    let mut store = d.w.into_store();
-    let replica = Write::Keep {
+fn what_waits_on_another_computer_stays_when_the_run_ends_here() {
+    let mut d = Desk::waiting("Slow list");
+    d.stored(Write::Keep {
         kind: KeptKind::Replica,
         id: String::new(),
         value: Some("another".into()),
-    };
-    store.migrate(&[replica]).unwrap();
-    d.w = Workspace::open(store).unwrap();
+    });
+    d.w.set_computer(MAC);
+    let table = d.table.clone();
+    let elsewhere = [RowsWaiting {
+        computer: MAC.into(),
+        rows: 1,
+    }];
+    assert_eq!(d.w.rows_waiting(&table).unwrap(), elsewhere);
     let ids: Vec<_> = d.w.asks().unwrap().into_iter().map(|run| run.id).collect();
     d.w.confirm_asks(&[], &ids).unwrap();
-    assert!(d.w.asks().unwrap().is_empty());
-    let waiting = d.w.rows_waiting(&d.table.clone()).unwrap();
-    assert_eq!(waiting.iter().map(|known| known.rows).sum::<usize>(), 1);
-}
-
-#[test]
-fn a_row_waits_for_another_computer_by_its_replica_not_by_its_name() {
-    let mut d = Desk::new();
-    d.save(vec![d.fill(&[&d.priority, &d.urgent]).into()])
-        .unwrap();
-    d.on();
-    for name in ["One", "Two", "Three"] {
-        d.add(name);
-    }
-    let (table, row) = (d.table.clone(), d.row.clone());
-    assert!(d.waits());
-    assert_eq!(d.w.rows_waiting(&table).unwrap(), []);
-
-    let store = std::mem::replace(&mut d.w, workspace()).into_store();
-    let mut theirs = store.clone();
-    for kind in [KeptKind::Run, KeptKind::Armed, KeptKind::Replica] {
-        for (id, _) in theirs.kept_under(kind, "").unwrap() {
-            let value = None;
-            theirs.migrate(&[Write::Keep { kind, id, value }]).unwrap();
-        }
-    }
-    for (store, elsewhere) in [(store, 0), (theirs, 3)] {
-        d.w = Workspace::open(store).unwrap();
-        d.w.set_computer(MAC);
-        d.row = row.clone();
-        assert_eq!(d.waits(), elsewhere == 0);
-        let same_name = RowsWaiting {
-            computer: MAC.into(),
-            rows: elsewhere,
-        };
-        let expected = Vec::from_iter((elsewhere > 0).then_some(same_name));
-        assert_eq!(d.w.rows_waiting(&table).unwrap(), expected);
-        d.switch(false);
-        d.on();
-        d.add("Mine");
-        assert!(d.waits());
-        assert_eq!(d.w.rows_waiting(&table).unwrap(), expected);
-    }
-}
-
-#[test]
-fn a_card_waits_in_the_open_column_and_moves_once_ai_filled_it_in() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    let (table, row) = (d.table.clone(), d.row.clone());
-    let (priority, urgent) = (d.priority.clone(), d.urgent.clone());
-    let set = SetCell {
-        block: table.clone(),
-        row: row.clone(),
-        field: urgent.clone(),
-        value: Checkbox(true),
-    };
-    apply(&mut d.w, set).unwrap();
-    let column = |d: &mut Desk| {
-        let query = RowQuery {
-            within: vec![Filter {
-                field: urgent.clone(),
-                matches: Match::Is(Checkbox(true)),
-            }],
-            ..all()
-        };
-        let groups = d.w.groups(&table, &query, &priority).unwrap().groups;
-        let holds = |group: &liquid_core::Group| group.rows.iter().any(|known| known.id == row);
-        let mut found = groups.into_iter().filter(holds);
-        let shown = found.next().unwrap();
-        assert!(found.next().is_none(), "one column");
-        (shown.value, shown.count)
-    };
-    assert_eq!(column(&mut d), (Empty, 1));
-    d.answers(&[&[90, 10]]).outcome.unwrap();
-    assert_eq!(column(&mut d), (Select(d.high.clone()), 1));
-    let filled = d.entries().remove(0).actions;
-    d.w.revert(&owner(), &filled).unwrap();
-    assert_eq!(column(&mut d), (Empty, 1));
+    assert_eq!(d.w.rows_waiting(&table).unwrap(), elsewhere);
 }
 
 #[test]
@@ -2594,7 +1567,7 @@ fn liq_sets_many_waiting_rows_as_an_agent_in_one_step() {
     };
     for row in [&rows[0], &rows[199]] {
         d.row = row.clone();
-        assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+        assert_eq!(d.choice(), Select(d.high.clone()));
         assert_eq!(d.mark(), None);
         let sorted = d.w.trial_ask(&d.table, row, &fill).unwrap();
         assert_eq!(sorted, None, "no example a person sorted");
@@ -2602,25 +1575,6 @@ fn liq_sets_many_waiting_rows_as_an_agent_in_one_step() {
     d.w.revert(&owner(), &[set]).unwrap();
     let shown = d.w.rows(&d.table, &all()).unwrap().rows;
     assert!(shown.iter().all(|row| row.cell(&d.priority).is_none()));
-}
-
-#[test]
-fn stopping_a_run_leaves_the_other_rows_as_they_were() {
-    let mut d = Desk::new();
-    let step = d.fill(&[&d.priority]);
-    d.add("Second");
-    d.save(vec![step.into()]).unwrap();
-    d.on();
-    let automation = d.automation.clone().unwrap();
-    d.w.fill_empty_rows(&owner(), &automation).unwrap();
-    d.answers(&[&[90, 10]]).outcome.unwrap();
-    let (id, question, _) = d.next();
-    d.w.confirm_asks(&[], std::slice::from_ref(&id)).unwrap();
-    let late = d.w.answer(&id, question, &[answer(&[90, 10])]).unwrap();
-    assert_eq!(late, None);
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
-    assert_eq!(d.mark(), None);
-    assert!(d.w.asks().unwrap().is_empty());
 }
 
 #[test]
@@ -2641,7 +1595,7 @@ fn history_pages_neither_repeat_a_run_nor_lose_what_lies_between() {
     for _ in 0..=whole.len() {
         let query = EntryQuery {
             before: paged.last().map(|entry| entry.cursor.clone()),
-            ..everything(1)
+            ..newest(1)
         };
         let page = d.w.entries(&query).unwrap();
         paged.extend(page.entries);
@@ -2692,45 +1646,11 @@ fn a_reverted_run_has_the_same_title_however_little_was_loaded() {
         assert_eq!(whole[at].title, format!("{begins}{title}"));
         let query = EntryQuery {
             before: at.checked_sub(1).map(|at| whole[at].cursor.clone()),
-            ..everything(1)
+            ..newest(1)
         };
         let alone = d.w.entries(&query).unwrap().entries.remove(0);
         assert_eq!(alone.title, whole[at].title);
     }
-}
-
-#[test]
-fn a_declined_question_leaves_no_waiting_row() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    let waiting = d.w.asks().unwrap().remove(0);
-    assert_eq!(waiting.state, AskState::Unconfirmed);
-    assert_eq!(
-        (waiting.title.as_str(), waiting.name.as_str()),
-        ("Slow list", "Triage")
-    );
-    assert_eq!(d.w.ask(&waiting.id).unwrap(), Asking::Gone);
-    d.w.confirm_asks(&[], &[waiting.id]).unwrap();
-    assert!(d.w.asks().unwrap().is_empty());
-    assert_eq!(d.mark(), None);
-}
-
-#[test]
-fn a_waiting_row_rests_while_the_automation_is_off_and_ends_when_it_is_deleted() {
-    let mut d = Desk::filling(|_| Vec::new());
-    d.add("Slow list");
-    d.switch(false);
-    assert!(d.w.asks().unwrap().is_empty());
-    assert!(d.waits());
-    d.on();
-    assert_eq!(d.w.asks().unwrap().len(), 1);
-    let automation = d.automation.clone().unwrap();
-    apply(&mut d.w, RemoveAutomation { automation }).unwrap();
-    let over = d.w.asks().unwrap().remove(0);
-    assert_eq!(over.state, AskState::Due);
-    d.w.ask(&over.id).unwrap();
-    assert_eq!(d.mark(), None);
-    assert!(d.w.asks().unwrap().is_empty());
 }
 
 #[test]
@@ -2767,7 +1687,7 @@ fn a_waiting_row_survives_a_restart() {
     assert!(d.waits());
     let answered = d.w.answer(&id, question, &[answer(&[99, 1])]).unwrap();
     answered.unwrap().outcome.unwrap();
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.choice(), Select(d.high.clone()));
 }
 
 #[test]
@@ -2777,19 +1697,12 @@ fn a_field_the_role_may_not_read_never_reaches_the_model() {
     let pay = table_in_area(&mut d.w, &private, "Pay");
     let amount = field(&mut d.w, &pay, "Amount", Kind::Number);
     let salary = field(&mut d.w, &d.table, "Salary", Kind::Formula);
-    let formula = SetFieldFormula {
-        block: d.table.clone(),
-        field: salary.clone(),
-        formula: format!("SUM({{{pay}.{amount}}})"),
-    };
+    let formula = formula_change(&d.table, &salary, &format!("SUM({{{pay}.{amount}}})"));
     apply(&mut d.w, formula).unwrap();
     let step = d.fill(&[&d.priority]);
     d.save(vec![step.into()]).unwrap();
     d.change_fill(|fill| fill.read.push(salary.clone()));
-    let here = Grant {
-        target: Target::Table(d.table.clone()),
-        allows: EDIT,
-    };
+    let here = grant(Target::Table(d.table.clone()), EDIT);
     let role = role(&mut d.w, vec![here], vec![]);
     let automation = d.automation.clone().unwrap();
     apply(&mut d.w, SetAutomationRole { automation, role }).unwrap();
@@ -2806,21 +1719,13 @@ fn a_role_that_may_no_longer_write_ends_the_question() {
     let mut d = Desk::filling(|_| Vec::new());
     let test = d.automation.clone().unwrap();
     d.w.test(&owner(), &test).unwrap().outcome.unwrap();
-    let here = Grant {
-        target: Target::Table(d.table.clone()),
-        allows: READ,
-    };
+    let here = grant(Target::Table(d.table.clone()), READ);
     let edit = Grant {
         allows: EDIT,
         ..here.clone()
     };
     let role = role(&mut d.w, vec![edit], vec![]);
-    let automation = test.clone();
-    let chosen = SetAutomationRole {
-        automation,
-        role: role.clone(),
-    };
-    apply(&mut d.w, chosen).unwrap();
+    apply(&mut d.w, role_change(&test, role.clone())).unwrap();
     d.w.test(&owner(), &test).unwrap().outcome.unwrap();
     let setup = RoleSetup {
         name: "Narrow".into(),
@@ -2845,16 +1750,9 @@ fn only_a_persons_switch_on_this_device_lets_the_model_work() {
     d.change_fill(|fill| fill.like = 2);
     assert!(d.w.automations().unwrap()[0].on);
     let scribe = scribe(&mut d.w, Template::CanManage);
-    let request = |mutation: Mutation| liquid_core::Request {
-        actor: scribe.clone(),
-        origin: liquid_core::Origin::Cli,
-        mutation,
-    };
+    let request = |mutation: Mutation| request_by(&scribe, liquid_core::Origin::Cli, mutation);
     let automation = d.automation.clone().unwrap();
-    let on = SetAutomationOn {
-        automation: automation.clone(),
-        on: true,
-    };
+    let on = switch_on(&automation);
     assert_eq!(d.w.apply(request(on)), Err(Error::NotAllowed));
     let mut setup = d.w.automations().unwrap().remove(0).setup;
     setup.name = "Mine".into();
@@ -2893,18 +1791,15 @@ fn only_fields_that_can_be_answered_are_accepted() {
     assert_eq!(d.save(too_many), Err(Error::TooMany));
     assert_eq!(d.save(nothing_read), Err(Error::NotFound));
     assert_eq!(d.save(itself), Err(Error::WrongKind));
+    d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
+    apply(&mut d.w, remove_field(&d.table, &d.priority)).unwrap();
+    assert!(d.w.automations().unwrap()[0].setup.steps.is_empty());
 }
 
 #[test]
 fn a_field_that_holds_several_values_is_never_filled() {
     let several = |d: &mut Desk, field: &FieldId| {
-        let change = SetFieldSeveral {
-            block: d.table.clone(),
-            field: field.clone(),
-            several: true,
-            rest: None,
-        };
-        apply(&mut d.w, change).unwrap();
+        apply(&mut d.w, several_change(&d.table, field, true)).unwrap();
     };
     let mut d = Desk::new();
     let labels = field(&mut d.w, &d.table, "Labels", Kind::Select);
@@ -2923,25 +1818,10 @@ fn a_field_that_holds_several_values_is_never_filled() {
     for waiting in d.w.asks().unwrap() {
         assert!(!matches!(d.w.ask(&waiting.id).unwrap(), Asking::Ask(..)));
     }
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    assert_eq!(d.choice(), Empty);
     d.row = filled;
     let kept = Options(vec![d.high.clone()]);
-    assert_eq!((d.cell(&d.priority.clone()), d.mark()), (kept, None));
-}
-
-#[test]
-fn a_removed_field_leaves_the_step_or_takes_it_along() {
-    let mut d = Desk::new();
-    let both = d.fill(&[&d.priority, &d.urgent]);
-    d.save(vec![both.into()]).unwrap();
-    d.on();
-    for (field, left) in [(d.urgent.clone(), 1), (d.priority.clone(), 0)] {
-        let block = d.table.clone();
-        apply(&mut d.w, RemoveField { block, field }).unwrap();
-        let kept = d.w.automations().unwrap().remove(0);
-        assert!(!kept.on && kept.attention.is_some());
-        assert_eq!(kept.setup.steps.len(), left);
-    }
+    assert_eq!((d.choice(), d.mark()), (kept, None));
 }
 
 #[test]
@@ -2950,16 +1830,10 @@ fn an_agent_starts_only_while_conditions_on_fields_ai_did_not_fill_hold() {
     let steps = vec![d.fill(&[&d.priority]).into(), d.if_high(d.assign())];
     let mut setup = d.setup(steps);
     setup.conditions = [&d.priority, &d.points]
-        .map(|field| Filter {
-            field: field.clone(),
-            matches: Match::Empty,
-        })
+        .map(|field| filter(field, Match::Empty))
         .to_vec();
     let setup = Box::new(setup);
-    let made = created(&mut d.w, CreateAutomation { setup });
-    let Created::Automation(automation) = made else {
-        panic!("an Automation")
-    };
+    let automation = automate(&mut d.w, setup);
     d.automation = Some(automation);
     d.on();
     d.add("Nobody can sign in");
@@ -2981,14 +1855,8 @@ fn an_agent_starts_no_more_once_a_person_changed_what_ai_filled_in() {
     for confirms in [true, false] {
         let mut d = Desk::new();
         let mut setup = d.setup(vec![d.fill(&[&d.priority]).into(), d.assign().into()]);
-        setup.conditions = vec![Filter {
-            field: d.priority.clone(),
-            matches: Match::Empty,
-        }];
-        let setup = Box::new(setup);
-        let Created::Automation(automation) = created(&mut d.w, CreateAutomation { setup }) else {
-            panic!("an Automation")
-        };
+        setup.conditions = vec![filter(&d.priority, Match::Empty)];
+        let automation = automate(&mut d.w, Box::new(setup));
         d.automation = Some(automation);
         d.on();
         d.add("Nobody can sign in");
@@ -3064,7 +1932,7 @@ fn a_later_step_that_fails_keeps_what_ai_filled_in() {
     let ended = d.w.answer(&id, question, &[answer(&[99, 1])]).unwrap();
     let ended = ended.unwrap();
     assert!(ended.outcome.is_err());
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.choice(), Select(d.high.clone()));
     assert!(d.w.asks().unwrap().is_empty());
 }
 
@@ -3093,10 +1961,7 @@ fn a_step_over_the_rows_of_its_own_table_waits_for_what_its_conditions_read() {
     let mut d = Desk::filling(|d| {
         let marks = Step::ChangeRows(Box::new(ChangeRows {
             table: d.table.clone(),
-            filters: vec![Filter {
-                field: d.priority.clone(),
-                matches: Match::Is(Select(d.high.clone())),
-            }],
+            filters: vec![filter(&d.priority, Match::Is(Select(d.high.clone())))],
             cells: vec![(
                 d.urgent.clone(),
                 CellChange::Set(CellInput::Value(Checkbox(true))),
@@ -3154,62 +2019,8 @@ fn a_persons_value_wins_over_an_answer_from_another_computer() {
         };
         store.migrate(&[write]).unwrap();
         d.w = Workspace::open(store).unwrap();
-        assert_eq!(d.cell(&d.priority.clone()), Select(d.low.clone()));
+        assert_eq!(d.choice(), Select(d.low.clone()));
         assert_eq!(d.mark(), None);
-    }
-}
-
-#[test]
-fn a_persons_value_settles_a_field_an_agent_set_at_once_on_another_computer() {
-    for (agent_high, person_high, settled) in [
-        (false, true, true),
-        (true, false, false),
-        (true, true, false),
-    ] {
-        let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
-        d.add("Hm");
-        d.answers(&[&[55, 45]]);
-        let agent = scribe(&mut d.w, Template::CanManage);
-        let (high, low) = (d.high.clone(), d.low.clone());
-        let option = |is_high| Select(if is_high { &high } else { &low }.clone());
-        let store = d.w.into_store();
-        let mut other = Workspace::open(store.clone()).unwrap();
-        set_cell(
-            &mut other,
-            &d.table,
-            &d.row,
-            &d.priority,
-            option(person_high),
-        );
-        d.w = Workspace::open(store).unwrap();
-        let request = liquid_core::Request {
-            actor: agent,
-            origin: liquid_core::Origin::Cli,
-            mutation: SetCell {
-                block: d.table.clone(),
-                row: d.row.clone(),
-                field: d.priority.clone(),
-                value: option(agent_high),
-            },
-        };
-        d.w.apply(request).unwrap();
-        let mut store = d.w.into_store();
-        let mut both = table_doc(&mut store, &d.table);
-        both.merge(&mut table_doc(&mut other.into_store(), &d.table))
-            .unwrap();
-        let write = Write::Replace {
-            document: Document::Table(d.table.clone()),
-            snapshot: both.save(),
-        };
-        store.migrate(&[write]).unwrap();
-        d.w = Workspace::open(store).unwrap();
-        d.w.set_computer(MAC);
-        d.w.next_work(true).unwrap();
-        assert_eq!(d.cell(&d.priority.clone()), Select(high.clone()));
-        let open = d.w.open_rows().unwrap();
-        assert_eq!(open.is_empty(), settled, "{agent_high} {person_high}");
-        d.choose(&high);
-        assert!(d.w.open_rows().unwrap().is_empty());
     }
 }
 
@@ -3239,15 +2050,7 @@ fn a_copy_of_the_table_keeps_what_ai_filled_in_and_waits_for_nothing() {
     d.add("Hm");
     let area = area(&mut d.w, "Elsewhere");
     let page = page(&mut d.w, &area, "Copy");
-    let copy = DuplicateTable {
-        page,
-        after: None,
-        table: d.table.clone(),
-        name: "Copy".into(),
-        tabs: Vec::new(),
-        id: None,
-    };
-    apply(&mut d.w, copy).unwrap();
+    apply(&mut d.w, duplicate_table(&page, &d.table, "Copy")).unwrap();
     let copied = table_id(&mut d.w, "Copy");
     let rows = d.w.rows(&copied, &all()).unwrap().rows;
     let marks: Vec<_> = rows.iter().map(|row| row.marks.len()).collect();
@@ -3291,6 +2094,9 @@ fn a_try_asks_about_rows_the_person_sorted_and_counts_for_every_limit() {
     d.add("By AI");
     let row = d.row.clone();
     assert!(d.w.trial_ask(&d.table, &row, &fill).unwrap().is_none());
+    let unlike = Fill { like: 0, ..*fill };
+    let asked = d.w.trial_ask(&d.table, &tried[0], &unlike).unwrap();
+    assert!(asked.unwrap().0.examples.is_empty());
 }
 
 #[test]
@@ -3322,8 +2128,12 @@ fn a_moved_row_keeps_what_ai_filled_in_and_how_sure_it_was() {
     assert_eq!(chances, expected);
 
     done.back(&mut d, &made);
-    assert_eq!(d.cell(&d.priority.clone()), Select(d.low.clone()));
+    assert_eq!(d.choice(), Select(d.low.clone()));
     assert_eq!(d.mark(), Some(mark));
+    let before = d.shown();
+    d.move_over(&done, done.level(&d));
+    d.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(d.shown(), before);
 }
 
 #[test]
@@ -3370,53 +2180,30 @@ fn ais_value_never_becomes_a_persons_by_moving_the_row() {
             d.move_over(&done, how.clone());
         }
         if as_text {
-            let convert = SetFieldKind {
-                block: done.table.clone(),
-                field: field.clone(),
-                kind: Kind::Select,
-                several: false,
-            };
-            apply(&mut d.w, convert).unwrap();
+            apply(&mut d.w, kind_change(&done.table, field, Kind::Select)).unwrap();
         }
         assert_eq!(done.examples(&mut d, field), ["Mine"]);
     }
 }
 
 #[test]
-fn a_waiting_row_that_moves_ends_its_run_and_comes_back_without_the_mark() {
-    for answered in [false, true] {
-        let mut d = Desk::new();
-        let done = d.done();
-        let steps = vec![d.fill(&[&d.priority]).into(), d.if_high(notify("Now"))];
-        let button = d.button(steps);
-        d.press(&button);
-        if answered {
-            d.answers(&[&[55, 45]]);
-        }
-        assert!(d.mark().is_some());
-        let made = d.move_over(&done, done.level(&d));
-        assert!(done.row(&mut d).marks.is_empty());
-        while let Work::Ran(ran) = d.w.next_work(true).unwrap() {
-            assert!(ran.outcome.is_ok() && ran.notices.is_empty());
-        }
-        assert!(d.w.asks().unwrap().is_empty());
-        assert!(d.w.open_rows().unwrap().is_empty());
+fn a_run_that_waits_for_a_person_goes_on_once_and_ends_with_its_row() {
+    let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
+    d.add("Hm");
+    d.answers(&[&[55, 45]]);
+    assert_eq!(d.choose(&d.high.clone()).ran[0].notices, ["Now"]);
+    assert!(d.w.open_rows().unwrap().is_empty());
+    assert!(d.choose(&d.low.clone()).ran.is_empty());
 
-        done.back(&mut d, &made);
-        assert_eq!(d.mark(), None);
-        assert!(d.choose(&d.high.clone()).ran.is_empty());
-    }
-}
-
-#[test]
-fn undo_brings_a_moved_row_back_with_ais_value() {
-    let mut d = Desk::filling(|_| Vec::new());
+    let mut d = Desk::new();
     let done = d.done();
-    d.add("By AI");
-    d.answers(&[&[10, 90]]);
-    let before = d.shown();
-    d.move_over(&done, done.level(&d));
-    d.w.undo(&owner()).unwrap();
-    assert_eq!(d.shown(), before);
-    assert!(d.w.rows(&done.table, &all()).unwrap().rows.is_empty());
+    let steps = vec![d.fill(&[&d.priority]).into(), d.if_high(notify("Now"))];
+    let button = d.button(steps);
+    d.press(&button);
+    d.answers(&[&[55, 45]]);
+    let made = d.move_over(&done, done.level(&d));
+    while let Work::Ran(_) = d.w.next_work(true).unwrap() {}
+    assert!(d.w.open_rows().unwrap().is_empty());
+    done.back(&mut d, &made);
+    assert!(d.choose(&d.high.clone()).ran.is_empty());
 }

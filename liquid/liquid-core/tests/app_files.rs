@@ -3,8 +3,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use common::*;
 use liquid_core::{
-    Actor, Allows, AppAsset, AppFiles, BlockId, ChangeKind, DiffLine, Error, Grant, Mutation,
-    Origin, PART, PageId, Permission, Purge, Request, Sensitive, Target, Template, ViewId,
+    Actor, Allows, AppAsset, AppFiles, BlockId, ChangeKind, DiffLine, Error, Mutation, PART,
+    PageId, Permission, Purge, Sensitive, Target, Template, ViewId,
 };
 use serde_json::{Value, json};
 
@@ -77,12 +77,7 @@ impl Shop {
     }
 
     fn copied(&mut self) -> (BlockId, ViewId) {
-        let copy = Mutation::CopyBlock {
-            page: self.page.clone(),
-            source: self.page.clone(),
-            view: self.view.clone(),
-            after: None,
-        };
+        let copy = copy_block(&self.page, &self.page, &self.view);
         block(&mut self.w, copy)
     }
 
@@ -113,11 +108,7 @@ fn deleting_for_good_keeps_a_file_until_no_app_version_draft_or_copy_names_it() 
     let (_, shown) = block(&mut shop.w, media);
     shop.put("logo.png", &old).unwrap();
     shop.put("logo.png", &logo).unwrap();
-    shop.change(Mutation::RemoveView {
-        page: shop.page.clone(),
-        view: shown,
-    })
-    .unwrap();
+    shop.change(remove_view(&shop.page, &shown)).unwrap();
     let page = shop.page.clone();
     shop.w.purge(&owner(), &Purge::Page(page)).unwrap();
     assert!(shop.stored(&logo), "the draft names it");
@@ -304,12 +295,7 @@ fn a_file_that_no_draft_takes_is_forgotten() {
     let place = Target::Area(shop.w.areas().unwrap()[0].id.clone());
     let scribe = scribe(&mut shop.w, Template::CanManage);
     let app = shop.app.to_string();
-    let grant = |allows: Allows| {
-        vec![Grant {
-            target: place.clone(),
-            allows,
-        }]
-    };
+    let grant = |allows: Allows| vec![grant(place.clone(), allows)];
     let known = |shop: &mut Shop, bytes: &[u8]| {
         let mut other = workspace();
         let mut upload = other.begin_upload(&owner(), bytes.len() as u64).unwrap();
@@ -351,18 +337,8 @@ fn a_file_that_no_draft_takes_is_forgotten() {
     let Target::Area(area) = place.clone() else {
         panic!("an Area")
     };
-    let named = Request {
-        actor: scribe.clone(),
-        origin: Origin::Cli,
-        mutation: Mutation::CreatePage {
-            table: None,
-            id: None,
-            area,
-            parent: None,
-            title: unplaced.to_string(),
-        },
-    };
-    shop.w.apply(named).unwrap();
+    let named = new_page(&area, None, &unplaced.to_string());
+    apply_as(&mut shop.w, &scribe, named).unwrap();
     let proposal = shop.w.proposals().unwrap()[0].id.clone();
     shop.w
         .deny(&owner(), &Permission::Owner, &proposal)

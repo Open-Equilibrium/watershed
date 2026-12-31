@@ -8,7 +8,7 @@ use crate::review::CHANGES_COMPARED;
 use crate::review_text::{TEXTS_READ, Touched, read_twice};
 use crate::revision_changes::{object, paths_of};
 use crate::values::field_of;
-use crate::{FieldId, Paragraph, ReviewMarks, RowId, SectionEdit, TextMark};
+use crate::{FieldId, Paragraph, ReviewMarks, RowId, TextMark};
 
 fn reviews(w: &mut Workspace<Flaky>) -> Result<Vec<Action>, Error> {
     let ids = w.store.review_ids()?;
@@ -146,20 +146,11 @@ fn review_marks_stay_what_computing_them_from_all_changes_gives() {
 
 #[test]
 fn a_page_with_many_changes_to_review_compares_only_the_new_ones() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (mut workspace, _, page) = started::<Flaky>();
     let table = commands::table_on(&mut workspace, &page, "Costs");
     let scribe = commands::agent(&mut workspace, Template::CanEdit.id());
     let add = |workspace: &mut Workspace<Flaky>| {
-        let request = Request {
-            actor: scribe.clone(),
-            origin: Origin::Cli,
-            mutation: Mutation::AddRow {
-                block: table.clone(),
-                place: Place::Last,
-                cells: Vec::new(),
-            },
-        };
+        let request = request_by(&scribe, Origin::Cli, new_row(&table, Vec::new()));
         workspace.apply(request).unwrap();
     };
     let read = |workspace: &mut Workspace<Flaky>| {
@@ -244,8 +235,7 @@ fn texts_carried_along_are_told_as_texts_read_at_every_change() {
 }
 
 fn texted(count: usize) -> (Workspace<Flaky>, PageId, BlockId) {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut w);
+    let (mut w, _, page) = started::<Flaky>();
     let (block, _) = add_text(&mut w, &page, None, &"word ".repeat(count));
     (w, page, block)
 }
@@ -254,15 +244,7 @@ fn texted(count: usize) -> (Workspace<Flaky>, PageId, BlockId) {
 fn a_long_text_is_carried_along_in_steps_that_grow_with_its_length() {
     let steps = |count: usize| {
         let (mut w, page, block) = texted(count);
-        let paste = Mutation::EditSection {
-            page: page.clone(),
-            block,
-            edits: vec![SectionEdit::Splice {
-                at: 1,
-                delete: 0,
-                insert: "more ".repeat(count),
-            }],
-        };
+        let paste = section_edit(&page, &block, letters(1, 0, &"more ".repeat(count)));
         apply(&mut w, paste).unwrap();
         let changes = w.store.inner.history(None, 2).unwrap();
         let document = Document::Page(page);
@@ -283,8 +265,7 @@ fn a_long_text_is_carried_along_in_steps_that_grow_with_its_length() {
 #[test]
 fn a_line_with_many_rows_is_told_in_steps_that_grow_with_their_number() {
     let steps = |count: usize| {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut w);
+        let (mut w, _, page) = started::<Flaky>();
         let table = commands::table_on(&mut w, &page, "Costs");
         let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
         let scribe = commands::agent(&mut w, Template::CanEdit.id());
@@ -294,12 +275,7 @@ fn a_line_with_many_rows_is_told_in_steps_that_grow_with_their_number() {
                 place: Place::Last,
                 cells: vec![(name.clone(), crate::Cell::Text("Rent".into()))],
             };
-            let request = Request {
-                actor: scribe.clone(),
-                origin: Origin::Cli,
-                mutation: add,
-            };
-            w.apply(request).unwrap();
+            w.apply(request_by(&scribe, Origin::Cli, add)).unwrap();
         }
         let (told, steps) = work_of(|| w.changes_to_review(&page));
         assert_eq!(told.unwrap()[0].lines.len(), 1);

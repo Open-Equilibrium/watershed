@@ -1,5 +1,5 @@
 use super::*;
-use handoff::{depart, held, hold, in_t3, left, reviewed_bot};
+use handoff::{depart, held, hold, in_t3, left, opened, pausing::on, reviewed_bot};
 use meta_harness_core::{ArrivedChoice, ArrivedRoutine};
 
 const GONE: &str = "This routine is no longer available.";
@@ -32,17 +32,14 @@ async fn moved() -> Moved {
     left(&link.a.1).await;
     let (operator, home) = (link.b.1.clone(), dir.path().join("b"));
     let agent = operator.agents().await.unwrap().remove(0);
-    let project = operator.project(Path::new(&agent.root)).await.unwrap();
-    let thread = project.open(&agent.thread).await.unwrap();
+    let thread = opened(&operator, Path::new(&agent.root), &agent.thread).await;
     wait(&thread, |s| {
         let ended = s.turns.iter();
         let ended = ended.filter(|turn| turn.status == TurnStatus::Completed);
         ended.count() == 2
     })
     .await;
-    let full = Some(Permissions::FullAccess);
-    let raised = operator.agent_update("news-bot", None, None, None, full, None);
-    raised.await.unwrap();
+    permit(&operator, Permissions::FullAccess).await;
     let mut outside = in_t3(&home, "Feeds").await.unwrap();
     outside.as_object_mut().unwrap().remove("id");
     outside["title"] = json!("Outside");
@@ -143,10 +140,8 @@ async fn liquid_manages_arrived_routines_only_once_they_are_confirmed() {
         assert!(moved.offered().await.is_empty());
         assert_eq!(moved.managed().await, ["Feeds", "Instructor", "Runner"]);
     }
-    let managed = "SELECT count(*) FROM liquid_agent";
     let store = handoff::store(&moved.home, ".");
-    let managed: i64 = store.query_row(managed, [], |row| row.get(0)).unwrap();
-    assert_eq!(managed, 0);
+    assert_eq!(handoff::count(&store, "liquid_agent"), 0);
 
     let changes = moved.liquid.agent_changes("news-bot").await.unwrap();
     assert_eq!(changes.len(), 2);
@@ -281,11 +276,7 @@ async fn a_confirmation_counts_only_for_what_was_shown() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_confirmation_lifts_no_restriction_and_follows_a_fresh_thread() {
     let moved = moved().await;
-    let supervised = Some(Permissions::Supervised);
-    let lowered = moved
-        .operator
-        .agent_update("news-bot", None, None, None, supervised, None);
-    let agent = lowered.await.unwrap();
+    let agent = permit(&moved.operator, Permissions::Supervised).await;
     let offered = moved.offered().await;
     let permissions = offered.iter().filter(|offered| !offered.proposed);
     for offered in permissions {
@@ -304,11 +295,7 @@ async fn a_confirmation_lifts_no_restriction_and_follows_a_fresh_thread() {
     }
     moved.sql("UPDATE routine SET manager = 'host'");
 
-    let full = Some(Permissions::FullAccess);
-    let raised = moved
-        .operator
-        .agent_update("news-bot", None, None, None, full, None);
-    raised.await.unwrap();
+    permit(&moved.operator, Permissions::FullAccess).await;
     let mut runner = in_t3(&moved.home, "Runner").await.unwrap();
     runner["runtimeMode"] = json!("approval-required");
     t3_call(&moved.home, "scheduledTasks.upsert", runner).await;
@@ -323,8 +310,7 @@ async fn a_confirmation_lifts_no_restriction_and_follows_a_fresh_thread() {
     moved.confirm(&offered).await.unwrap();
     let runner = in_t3(&moved.home, "Runner").await.unwrap();
     assert_eq!(runner["runtimeMode"], "approval-required");
-    let thread = moved.liquid.project(Path::new(&agent.root)).await.unwrap();
-    let thread = thread.open(&next.thread).await.unwrap();
+    let thread = opened(&moved.liquid, Path::new(&agent.root), &next.thread).await;
     let run = run_live(&thread, runner["id"].as_str().unwrap()).await;
     assert!(run.unwrap_err().contains("Full Access"));
 }
@@ -335,8 +321,7 @@ async fn a_visited_thread_that_moved_keeps_its_permissions_and_runs_its_routines
     let moved = moved().await;
     moved.confirm(&moved.offered().await).await.unwrap();
     let agent = moved.liquid.agents().await.unwrap().remove(0);
-    let project = moved.liquid.project(Path::new(&agent.root)).await.unwrap();
-    let thread = project.open(&agent.thread).await.unwrap();
+    let thread = opened(&moved.liquid, Path::new(&agent.root), &agent.thread).await;
     let model = thread.model().await.unwrap();
     assert!(model.is_some());
     let visited = async |mode: Permissions| {
@@ -377,11 +362,7 @@ async fn a_visited_thread_that_moved_keeps_its_permissions_and_runs_its_routines
     })
     .await;
 
-    let lowered = Some(Permissions::Supervised);
-    let lowering = moved
-        .operator
-        .agent_update("news-bot", None, None, None, lowered, None);
-    lowering.await.unwrap();
+    permit(&moved.operator, Permissions::Supervised).await;
     thread
         .set_automation_enabled(id, created, false)
         .await
@@ -402,13 +383,6 @@ async fn a_visited_thread_that_moved_keeps_its_permissions_and_runs_its_routines
 #[tokio::test(flavor = "multi_thread")]
 async fn arrived_routines_run_only_after_a_person_starts_exactly_what_was_shown() {
     let moved = moved().await;
-    let on = async |home: &Path| {
-        let tasks = t3_tasks(home).await.into_iter();
-        let on = tasks.filter(|task| task["enabled"] == true);
-        let mut on: Vec<_> = on.map(|task| task["title"].clone()).collect();
-        on.sort_by_key(ToString::to_string);
-        on
-    };
     let source = moved.home.with_file_name("a");
     assert_eq!(on(&moved.home).await, ["Outside"]);
     assert!(on(&source).await.is_empty());

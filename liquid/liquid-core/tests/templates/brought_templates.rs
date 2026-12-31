@@ -1,7 +1,5 @@
 use super::*;
-use liquid_core::{
-    AgentProfileId, Automation, AutomationSetup, Origin, Place, Request, Step, Template as Role,
-};
+use liquid_core::{AgentProfileId, Automation, Origin, Place, Step, Template as Role};
 
 pub(super) struct Reports {
     pub(super) b: Board,
@@ -9,13 +7,7 @@ pub(super) struct Reports {
 }
 
 pub(super) fn fills(b: &Board, template: &PageId) -> Step {
-    Step::CreatePage {
-        template: template.clone(),
-        area: b.area.clone(),
-        parent: None,
-        title: None,
-        row: true,
-    }
+    page_step(template, &b.area, true)
 }
 
 pub(super) fn on_new_row(b: &mut Board, table: &BlockId, step: Step) {
@@ -23,15 +15,8 @@ pub(super) fn on_new_row(b: &mut Board, table: &BlockId, step: Step) {
 }
 
 pub(super) fn on_new_row_all(b: &mut Board, table: &BlockId, steps: Vec<Step>) {
-    let setup = AutomationSetup {
-        outside: false,
-        name: "Begin the report".into(),
-        trigger: Some(Trigger::RowAdded(table.clone())),
-        conditions: Vec::new(),
-        steps: steps.into_iter().map(Into::into).collect(),
-    };
-    let setup = Box::new(setup);
-    apply(&mut b.w, CreateAutomation { setup }).unwrap();
+    let added = Trigger::RowAdded(table.clone());
+    automate(&mut b.w, rule("Begin the report", added, steps));
 }
 
 pub(super) fn page(
@@ -40,13 +25,7 @@ pub(super) fn page(
     parent: Option<&PageId>,
     title: &str,
 ) -> PageId {
-    let create = CreatePage {
-        table: None,
-        id: None,
-        area: area.clone(),
-        parent: parent.cloned(),
-        title: title.into(),
-    };
+    let create = new_page(area, parent, title);
     page_of(created(w, create))
 }
 
@@ -85,14 +64,7 @@ fn the_page_of_a_new_row_shows_the_tables_of_its_own_board() {
     let template = r.b.save();
     let page = r.b.from(&template);
     let automation = r.automation(&page).id;
-    apply(
-        &mut r.b.w,
-        SetAutomationOn {
-            automation,
-            on: true,
-        },
-    )
-    .unwrap();
+    apply(&mut r.b.w, switch_on(&automation)).unwrap();
     let tickets = r.b.shown(&page, BlockKind::Database);
     let row = common::row(&mut r.b.w, &tickets);
     let report = r.b.w.row_page(&tickets, &row).unwrap();
@@ -156,11 +128,7 @@ fn made_from(b: &mut Board, title: &str, shown: &[&BlockId], own: bool) -> (Page
     let table = b.shown(&template, BlockKind::Database);
     if !own {
         let view = b.w.views(&template, 0, 1).unwrap().remove(0).id;
-        let remove = RemoveView {
-            page: template.clone(),
-            view,
-        };
-        apply(&mut b.w, remove).unwrap();
+        apply(&mut b.w, remove_view(&template, &view)).unwrap();
     }
     (template, table)
 }
@@ -304,11 +272,7 @@ fn a_template_below_that_shows_nothing_of_the_copy_stays_shared() {
     let template = r.b.save();
     let own = r.used(&template);
     let view = r.b.w.views(&own, 0, 1).unwrap().remove(0).id;
-    let remove = RemoveView {
-        page: own.clone(),
-        view,
-    };
-    apply(&mut r.b.w, remove).unwrap();
+    apply(&mut r.b.w, remove_view(&own, &view)).unwrap();
     let before = listed(&mut r.b.w);
     let page = r.b.from(&template);
     assert_eq!(r.used(&page), own);
@@ -381,15 +345,7 @@ fn an_agent_needs_to_read_the_template_a_copy_brings() {
         r.b.w
             .agent_actor("desk", "t", Some(&profile), &mut vec![])
             .unwrap();
-    let request = Request {
-        actor,
-        origin: Origin::Ui,
-        mutation: DuplicatePage {
-            id: None,
-            page: r.b.page.clone(),
-            template: true,
-        },
-    };
+    let request = request_by(&actor, Origin::Ui, duplicate_page(&r.b.page, true));
     r.b.w.apply(request.clone()).unwrap();
 
     let secret = area(&mut r.b.w, "Secret");

@@ -42,8 +42,7 @@ fn altered(handoff: &str) -> AgentCarry {
 
 impl Pair {
     async fn moved() -> Self {
-        let dir = tempdir::Dir::new();
-        let (a, repo, link) = linked_repos(dir.path()).await;
+        let (dir, a, repo, link) = linked_repos_in_new_dir().await;
         let thread = moved_from_a(&link, &a, &repo).await;
         Self {
             sender: linked_as(&dir.path().join("a")).await,
@@ -238,23 +237,15 @@ async fn interrupted_job(point: Interrupt) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn restart_completes_an_accepted_job_before_any_effect() {
-    interrupted_job(Interrupt::BeforeWork).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn restart_completes_a_job_that_was_cut_off_after_its_copies() {
-    interrupted_job(Interrupt::AfterCopies).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn restart_cannot_use_another_pairing_to_complete_a_job() {
-    interrupted_job(Interrupt::ChangedPairing).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn restart_settles_a_job_when_the_destination_was_deleted() {
-    interrupted_job(Interrupt::Deleted).await;
+async fn restart_settles_interrupted_jobs_under_the_original_pairing() {
+    for point in [
+        Interrupt::BeforeWork,
+        Interrupt::AfterCopies,
+        Interrupt::ChangedPairing,
+        Interrupt::Deleted,
+    ] {
+        interrupted_job(point).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -281,13 +272,11 @@ async fn a_retry_after_a_lost_answer_uses_one_job() {
 #[tokio::test(flavor = "multi_thread")]
 async fn confirmed_cleanup_resets_the_sent_routines_before_a_changed_retry() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let source = &link.a.1;
     let (here, db) = (store(dir.path(), "a"), store(dir.path(), "b"));
     let add = async |title: &str| {
-        let routine = every_hour(title, "Check the feeds.");
-        source.agent_routine_add("news-bot", routine).await.unwrap();
+        added_hourly(source, title, "Check the feeds.").await;
     };
     add("Early").await;
     let notes = source.agents().await.unwrap()[0].memory.join("notes.md");
@@ -331,8 +320,7 @@ async fn confirmed_cleanup_resets_the_sent_routines_before_a_changed_retry() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn confirmed_cleanup_never_restores_an_older_send_after_a_second_refusal() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let (here, there) = (store(dir.path(), "a"), store(dir.path(), "b"));
     here.execute_batch(
         "CREATE TRIGGER lose_refusal BEFORE UPDATE OF sent ON agent_profile

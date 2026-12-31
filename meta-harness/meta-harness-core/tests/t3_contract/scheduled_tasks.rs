@@ -96,8 +96,7 @@ async fn delivered(host: &remote::Host, id: &str, count: usize) -> Vec<WebhookDe
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_creation_retry_cannot_claim_a_different_webhook_was_saved() {
-    let (_dir, repo, home) = fixture();
-    let (_service, host) = start_service(&home).await;
+    let (_dir, repo, home, _service, host) = served_repo().await;
     host.project(&repo).await.unwrap();
     let mut task = webhook(host.task_projects().await.unwrap().remove(0).id);
     task.signature = check(Some(SIGNING)).signature;
@@ -340,15 +339,11 @@ async fn moved_off_its_thread(host: &remote::Host, home: &Path, project: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn liquid_manages_only_the_task_created_here_across_reconnect_and_id_reuse() {
-    let (_dir, repo, home) = fixture();
-    let (service, other) = start_service(&home).await;
+    let (_dir, repo, home, service, other) = served_repo().await;
     other.project(&repo).await.unwrap();
     let mut task = webhook(other.task_projects().await.unwrap().remove(0).id);
     task.setup.permissions = Permissions::FullAccess;
-    let liquid = remote::Host::connect(&home, "liquid")
-        .await
-        .unwrap()
-        .for_liquid();
+    let liquid = connected_liquid(&home).await;
     let mut watch = liquid.watch_scheduled_tasks().await.unwrap();
     assert!(watch.current().tasks.is_empty());
     let saved = liquid.add_task(task.clone()).await.unwrap();
@@ -385,10 +380,7 @@ async fn liquid_manages_only_the_task_created_here_across_reconnect_and_id_reuse
     assert_eq!(time().await, created);
     service.stop().await;
     let (_service, other) = start_service(&home).await;
-    let liquid = remote::Host::connect(&home, "liquid")
-        .await
-        .unwrap()
-        .for_liquid();
+    let liquid = connected_liquid(&home).await;
     liquid
         .change_task(id, made, TaskChange::Enabled(true))
         .await
@@ -444,15 +436,11 @@ async fn liquid_manages_only_the_task_created_here_across_reconnect_and_id_reuse
 
 #[tokio::test(flavor = "multi_thread")]
 async fn liquid_never_claims_an_interrupted_creation_or_an_unrelated_task() {
-    let (_dir, repo, home) = fixture();
-    let (_service, other) = start_service(&home).await;
+    let (_dir, repo, home, _service, other) = served_repo().await;
     other.project(&repo).await.unwrap();
     let mut task = webhook(other.task_projects().await.unwrap().remove(0).id);
     task.setup.permissions = Permissions::FullAccess;
-    let liquid = remote::Host::connect(&home, "liquid")
-        .await
-        .unwrap()
-        .for_liquid();
+    let liquid = connected_liquid(&home).await;
     let id = other.add_task(task.clone()).await.unwrap().id;
     assert!(liquid.add_task(task.clone()).await.is_err());
     let made = stamp_of(&other, &id).await;
@@ -478,17 +466,13 @@ async fn liquid_never_claims_an_interrupted_creation_or_an_unrelated_task() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn liquid_refuses_a_restricted_task_and_separates_hosts() {
-    let dir = tempdir::Dir::new();
-    let (repo, repo2, link) = handoff::linked_repos(dir.path()).await;
+    let (dir, repo, repo2, link) = handoff::linked_repos_in_new_dir().await;
     let home = dir.path().join("a");
     let other = &link.a.1;
     other.project(&repo).await.unwrap();
     let mut task = webhook(other.task_projects().await.unwrap().remove(0).id);
     task.setup.permissions = Permissions::FullAccess;
-    let liquid = remote::Host::connect(&home, "liquid")
-        .await
-        .unwrap()
-        .for_liquid();
+    let liquid = connected_liquid(&home).await;
     let added = liquid.add_task(task.clone()).await.unwrap();
     assert_eq!(liquid.add_task(task.clone()).await.unwrap(), added);
     let made = &stamp_of(&liquid, &added.id).await;

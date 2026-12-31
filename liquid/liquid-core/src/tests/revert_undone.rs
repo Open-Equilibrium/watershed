@@ -9,15 +9,8 @@ const SEEDS: u64 = 60;
 
 fn everything() -> RowQuery {
     RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: crate::GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: 500,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..row_query()
     }
 }
 
@@ -103,21 +96,9 @@ impl Mixed {
         let page = on.known.pages[0].clone();
         let to = on.known.tables[0].clone();
         let from = commands::table_on(&mut on.here, &page, "Clients");
-        let add = Mutation::AddField {
-            block: from.clone(),
-            place: Place::Last,
-            name: "Of".into(),
-            kind: FieldKind::Link,
-        };
-        let Created::Field(link) = created(&mut on.here, add) else {
-            panic!("a field")
-        };
-        let set = Mutation::SetFieldLink {
-            block: from.clone(),
-            field: link.clone(),
-            table: Some(to),
-        };
-        apply(&mut on.here, set).unwrap();
+        let add = new_field(&from, "Of", FieldKind::Link);
+        let link = id_of!(Field, created(&mut on.here, add));
+        apply(&mut on.here, link_change(&from, &link, &to)).unwrap();
         on.known.tables.push(from);
         Self {
             on,
@@ -150,11 +131,7 @@ impl Mixed {
                 edits,
             };
             return Some(match kind {
-                1 | 2 => edit(vec![SectionEdit::Splice {
-                    at,
-                    delete: 0,
-                    insert: format!(" {word} "),
-                }]),
+                1 | 2 => edit(vec![letters(at, 0, &format!(" {word} "))]),
                 3 => Mutation::BreakSection {
                     page,
                     view,
@@ -197,12 +174,7 @@ impl Mixed {
         let rows: Vec<RowId> = rows.map(|row| row.id).collect();
         let fields = here.database(&table).ok()??.fields;
         Some(match kind {
-            0 => Mutation::AddSection {
-                page,
-                after: None,
-                text: format!("Say {word}"),
-                id: None,
-            },
+            0 => new_section(&page, &format!("Say {word}")),
             7 => Mutation::AddRow {
                 block: table,
                 place: Place::First,
@@ -264,13 +236,7 @@ impl Mixed {
                     value: Cell::Links(vec![dice.one_of(&to)?.id.clone()]),
                 }
             }
-            _ => Mutation::AddDatabaseBlock {
-                id: None,
-                page,
-                after: None,
-                name: word,
-                layout: Layout::Table,
-            },
+            _ => table_block(&page, &word),
         })
     }
 
@@ -286,12 +252,7 @@ impl Mixed {
             return;
         };
         let by = [person(), self.on.known.scribe.clone()][self.on.dice.below(2)].clone();
-        let request = Request {
-            actor: by,
-            origin: Origin::Ui,
-            mutation,
-        };
-        let Ok(applied) = self.on.here.apply(request) else {
+        let Ok(applied) = self.on.here.apply(request_by(&by, Origin::Ui, mutation)) else {
             return;
         };
         self.by_word.insert(word, applied.action);
@@ -414,26 +375,10 @@ fn a_revert_says_that_more_may_be_gone_when_naming_it_fails() {
     let agent = commands::agent(&mut there, Template::CanManage.id());
     let (area, page) = new_page(&mut there);
     let table = commands::table_on(&mut there, &page, "Tickets");
-    let add = Mutation::AddField {
-        block: table.clone(),
-        place: Place::Last,
-        name: "Effort".into(),
-        kind: FieldKind::Text,
-    };
-    let request = Request {
-        actor: agent,
-        origin: Origin::Ui,
-        mutation: add,
-    };
-    let added = there.apply(request).unwrap();
-    let Some(Created::Field(field)) = added.created else {
-        panic!("a field")
-    };
-    let add = Mutation::AddRow {
-        block: table,
-        place: Place::Last,
-        cells: vec![(field, Cell::Text("Mine".into()))],
-    };
+    let add = new_field(&table, "Effort", FieldKind::Text);
+    let added = there.apply(request_by(&agent, Origin::Ui, add)).unwrap();
+    let field = id_of!(Field, added.created.unwrap());
+    let add = new_row(&table, vec![(field, Cell::Text("Mine".into()))]);
     apply(&mut there, add).unwrap();
     let mut unnamed = 0;
     for reads in 0.. {
@@ -457,11 +402,7 @@ fn a_revert_says_that_more_may_be_gone_when_naming_it_fails() {
     }
     assert!(unnamed > 0);
 
-    let rename = Mutation::RenamePage {
-        page,
-        title: "Trips".into(),
-    };
-    apply(&mut there, rename).unwrap();
+    apply(&mut there, rename_page(&page, "Trips")).unwrap();
     let store = Flaky {
         inner: there.store.inner.clone(),
         unreadable: Some(Document::Area(area)),

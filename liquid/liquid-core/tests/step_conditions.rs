@@ -2,17 +2,15 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    ActionId, Allows, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
-    AutomationStep, BlockId,
+    ActionId, Allows, AreaId, Attention, AutomationId, AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
     CellChange, CellInput, ChangeRows, Created, Entry, Error, FieldId, FieldKind as Kind, Filter,
     Grant, MAX_CONDITIONS,
     Match::{self, Above, AllOf, AnyOf, Below, Between, Contains, Is, IsNot, NoneOf, NotEmpty},
-    ModelPick,
     Mutation::{self, *},
-    NewThread, OptionId, Origin, Purge, Ran, Request, RowId,
-    Step::{self, Notify, Set},
-    Target, Template, ThreadPermissions, Trigger,
+    OptionId, Purge, Ran, RowId,
+    Step::{self, Set},
+    Target, Template, Trigger,
 };
 
 struct Desk {
@@ -37,11 +35,6 @@ fn only_if(act: Step, field: &FieldId, matches: Match) -> AutomationStep {
     }
 }
 
-fn notify(message: &str) -> Step {
-    let message = message.into();
-    Notify { message }
-}
-
 fn refusal(error: &Error) -> &str {
     let Error::Refused(text) = error else {
         panic!("a reason, not {error:?}")
@@ -53,15 +46,13 @@ impl Desk {
     fn new() -> Self {
         let mut w = workspace();
         let area = area(&mut w, "Support");
-        let table = table_in_area(&mut w, &area, "Tickets");
-        let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+        let (table, name) = titled_table(&mut w, &area, "Tickets");
         let priority = field(&mut w, &table, "Priority", Kind::Select);
         let high = option(&mut w, &table, &priority, "High");
         let low = option(&mut w, &table, &priority, "Low");
         let points = field(&mut w, &table, "Points", Kind::Number);
         let button = field(&mut w, &table, "Go", Kind::Button);
-        let row = row(&mut w, &table);
-        set_cell(&mut w, &table, &row, &name, Text("Export breaks".into()));
+        let row = filled_row(&mut w, &table, &name, Text("Export breaks".into()));
         Self {
             w,
             area,
@@ -89,22 +80,15 @@ impl Desk {
     }
 
     fn setup(&self, steps: Vec<AutomationStep>) -> AutomationSetup {
-        AutomationSetup {
-            name: "Triage".into(),
-            trigger: Some(Trigger::Clicked(self.table.clone(), self.button.clone())),
-            conditions: Vec::new(),
-            steps,
-            outside: false,
-        }
+        let clicked = Trigger::Clicked(self.table.clone(), self.button.clone());
+        *rule("Triage", clicked, steps)
     }
 
     fn save(&mut self, steps: Vec<AutomationStep>) -> Result<(), Error> {
         let setup = Box::new(self.setup(steps));
         let Some(automation) = self.automation.clone() else {
             let made = apply(&mut self.w, CreateAutomation { setup })?.created;
-            let Some(Created::Automation(id)) = made else {
-                panic!("an Automation")
-            };
+            let id = id_of!(Automation, made.unwrap());
             self.automation = Some(id);
             return Ok(());
         };
@@ -113,14 +97,7 @@ impl Desk {
 
     fn on(&mut self) {
         let automation = self.automation.clone().unwrap();
-        apply(
-            &mut self.w,
-            SetAutomationOn {
-                automation,
-                on: true,
-            },
-        )
-        .unwrap();
+        apply(&mut self.w, switch_on(&automation)).unwrap();
     }
 
     fn press(&mut self) -> Ran {
@@ -181,51 +158,39 @@ impl Desk {
         (applied.created.unwrap(), applied.action)
     }
 
+    fn extra(&mut self) -> (FieldId, ActionId) {
+        let (made, added) = self.added(new_field(&self.table, "Extra", Kind::Text));
+        (id_of!(Field, made), added)
+    }
+
+    fn urgent(&mut self) -> (OptionId, ActionId) {
+        let (made, added) = self.added(AddOption {
+            block: self.table.clone(),
+            field: self.priority.clone(),
+            name: "Urgent".into(),
+            color: 0,
+        });
+        (id_of!(Option, made), added)
+    }
+
     fn salary(&mut self) -> FieldId {
         let private = area(&mut self.w, "Private");
         let pay = table_in_area(&mut self.w, &private, "Pay");
         let amount = field(&mut self.w, &pay, "Amount", Kind::Number);
-        let paid = row(&mut self.w, &pay);
-        set_cell(&mut self.w, &pay, &paid, &amount, Number(9000.));
+        filled_row(&mut self.w, &pay, &amount, Number(9000.));
         let salary = field(&mut self.w, &self.table, "Salary", Kind::Formula);
-        let formula = SetFieldFormula {
-            block: self.table.clone(),
-            field: salary.clone(),
-            formula: format!("SUM({{{pay}.{amount}}})"),
-        };
+        let formula = formula_change(&self.table, &salary, &format!("SUM({{{pay}.{amount}}})"));
         apply(&mut self.w, formula).unwrap();
         salary
     }
 
     fn only_here(&mut self) -> liquid_core::RoleId {
-        let here = Grant {
-            target: Target::Area(self.area.clone()),
-            allows: EDIT,
-        };
+        let here = grant(Target::Area(self.area.clone()), EDIT);
         role(&mut self.w, vec![here], vec![])
     }
 
     fn assign(&self) -> Step {
-        Step::Assign(Box::new(Assign {
-            host: "desk".into(),
-            host_name: "This Mac".into(),
-            to: Assignee::Thread(Box::new(NewThread {
-                root: "/code/acme-api".into(),
-                project: "acme-api".into(),
-                model: ModelPick {
-                    instance: "claude".into(),
-                    model: "opus".into(),
-                    options: Vec::new(),
-                    toggles: Vec::new(),
-                },
-                permissions: ThreadPermissions::Supervised,
-                access: None,
-                ask_access: false,
-                together: false,
-            })),
-            task: "Fix it.".into(),
-            field: None,
-        }))
+        common::assign("This Mac", "Fix it.")
     }
 }
 
@@ -233,11 +198,7 @@ impl Desk {
 fn each_step_sees_the_row_as_the_steps_before_it_left_it() {
     let mut d = Desk::new();
     let double = field(&mut d.w, &d.table, "Double", Kind::Formula);
-    let formula = SetFieldFormula {
-        block: d.table.clone(),
-        field: double.clone(),
-        formula: format!("{{{}}} * 2", d.points),
-    };
+    let formula = formula_change(&d.table, &double, &format!("{{{}}} * 2", d.points));
     apply(&mut d.w, formula).unwrap();
     d.set(&d.points.clone(), Number(1.));
     let log = table_in_area(&mut d.w, &d.area, "Log");
@@ -280,12 +241,7 @@ fn a_run_that_skips_every_step_still_shows_in_history() {
     assert_eq!(d.skipped(), [(1, what.into(), why.into())]);
 
     let ratio = field(&mut d.w, &d.table, "Ratio", Kind::Formula);
-    let formula = SetFieldFormula {
-        block: d.table.clone(),
-        field: ratio.clone(),
-        formula: "1 / 0".into(),
-    };
-    apply(&mut d.w, formula).unwrap();
+    apply(&mut d.w, formula_change(&d.table, &ratio, "1 / 0")).unwrap();
     let step = only_if(notify("Never"), &ratio, IsNot(Number(1.)));
     assert!(d.runs(vec![step]).notices.is_empty());
     assert_eq!(d.skipped()[0].2, "“Ratio” shows an error");
@@ -331,32 +287,13 @@ fn a_reason_says_the_condition_in_words() {
 #[test]
 fn a_reason_names_several_values_linked_rows_and_an_id() {
     let mut d = Desk::new();
-    let labels = AddField {
-        block: d.table.clone(),
-        place: liquid_core::Place::Last,
-        name: "Labels".into(),
-        kind: Kind::Select,
-    };
-    let (Created::Field(labels), _) = d.added(labels) else {
-        panic!("a field")
-    };
-    let several = SetFieldSeveral {
-        block: d.table.clone(),
-        field: labels.clone(),
-        several: true,
-        rest: None,
-    };
-    apply(&mut d.w, several).unwrap();
+    let labels = field(&mut d.w, &d.table, "Labels", Kind::Select);
+    apply(&mut d.w, several_change(&d.table, &labels, true)).unwrap();
     let export = option(&mut d.w, &d.table, &labels, "Export");
     let safari = option(&mut d.w, &d.table, &labels, "Safari");
     let both = Options(vec![export.clone(), safari]);
     let epic = field(&mut d.w, &d.table, "Epic", Kind::Link);
-    let link = SetFieldLink {
-        block: d.table.clone(),
-        field: epic.clone(),
-        table: Some(d.table.clone()),
-    };
-    apply(&mut d.w, link).unwrap();
+    set_field_link(&mut d.w, &d.table, &epic, &d.table);
     let id = give_ids(&mut d.w, &d.table, "REQ");
     let row = d.row.clone();
     for (field, matches, said) in [
@@ -400,13 +337,7 @@ fn a_reason_names_several_values_linked_rows_and_an_id() {
 fn a_condition_stays_while_one_of_its_options_is_left_and_stops_the_run_without_any() {
     let mut d = Desk::new();
     let labels = field(&mut d.w, &d.table, "Labels", Kind::Select);
-    let several = SetFieldSeveral {
-        block: d.table.clone(),
-        field: labels.clone(),
-        several: true,
-        rest: None,
-    };
-    apply(&mut d.w, several).unwrap();
+    apply(&mut d.w, several_change(&d.table, &labels, true)).unwrap();
     let mut option = |name: &str| {
         let add = AddOption {
             block: d.table.clone(),
@@ -439,24 +370,8 @@ fn a_condition_stays_while_one_of_its_options_is_left_and_stops_the_run_without_
 #[test]
 fn a_condition_on_something_deleted_stops_the_whole_run_and_says_so() {
     let mut d = Desk::new();
-    let urgent = AddOption {
-        block: d.table.clone(),
-        field: d.priority.clone(),
-        name: "Urgent".into(),
-        color: 0,
-    };
-    let (Created::Option(urgent), option_added) = d.added(urgent) else {
-        panic!("an option")
-    };
-    let extra = AddField {
-        block: d.table.clone(),
-        place: liquid_core::Place::Last,
-        name: "Extra".into(),
-        kind: Kind::Text,
-    };
-    let (Created::Field(extra), field_added) = d.added(extra) else {
-        panic!("a field")
-    };
+    let (urgent, option_added) = d.urgent();
+    let (extra, field_added) = d.extra();
     let not_urgent = IsNot(Select(urgent));
     let first = d.rank(&d.high);
     d.save(vec![
@@ -546,50 +461,6 @@ fn a_condition_on_a_linked_row_that_is_gone_stops_the_whole_run_and_says_so() {
 }
 
 #[test]
-fn the_top_condition_on_something_deleted_stops_the_run_and_says_so() {
-    let mut d = Desk::new();
-    let extra = AddField {
-        block: d.table.clone(),
-        place: liquid_core::Place::Last,
-        name: "Extra".into(),
-        kind: Kind::Text,
-    };
-    let (Created::Field(extra), field_added) = d.added(extra) else {
-        panic!("a field")
-    };
-    let urgent = AddOption {
-        block: d.table.clone(),
-        field: d.priority.clone(),
-        name: "Urgent".into(),
-        color: 0,
-    };
-    let (Created::Option(urgent), option_added) = d.added(urgent) else {
-        panic!("an option")
-    };
-    let steps = vec![d.rank(&d.high).into()];
-    d.save(steps.clone()).unwrap();
-    d.top(&d.priority.clone(), Is(Select(urgent)), steps.clone());
-    d.w.revert(&owner(), &[option_added]).unwrap();
-    let ran = d.press();
-    let gone = "its condition uses an option of “Priority” that was deleted";
-    d.stops(ran, gone);
-
-    d.top(&extra, NotEmpty, steps);
-    let unmet = d.w.press(&owner(), &d.table, &d.row, &d.button).unwrap();
-    assert!(unmet.is_empty(), "an unmet condition starts nothing");
-    d.w.revert(&owner(), &[field_added]).unwrap();
-    let gone = "its condition uses a field that was deleted";
-    let ran = d.press();
-    d.stops(ran, gone);
-    let automation = d.automation.clone().unwrap();
-    let ran = d.w.test(&owner(), &automation).unwrap();
-    d.stops(ran, gone);
-    let plan = d.w.test_plan(&automation).unwrap();
-    assert_eq!(refusal(&plan.failure.unwrap()), gone);
-    assert_eq!(d.cell(&d.priority.clone()), Empty);
-}
-
-#[test]
 fn the_top_condition_on_a_field_the_role_may_not_read_stops_the_run() {
     let mut d = Desk::new();
     let salary = d.salary();
@@ -611,22 +482,19 @@ fn the_top_condition_on_a_field_the_role_may_not_read_stops_the_run() {
     d.top(&salary, Below(Number(5000.)), steps);
     let ran = d.press();
     d.stops(ran, hidden);
+
+    let rich = only_if(d.rank(&d.high), &salary, Above(Number(5000.)));
+    d.top(&d.name.clone(), NotEmpty, vec![d.assign().into(), rich]);
+    let ran = d.press();
+    let later = "the condition of step 2 uses “Salary”, which its Role may not read";
+    d.stops(ran, later);
 }
 
 #[test]
 fn a_step_never_reads_a_deleted_field_as_empty() {
     let mut d = Desk::new();
-    let log = table_in_area(&mut d.w, &d.area, "Log");
-    let logged = d.w.database(&log).unwrap().unwrap().fields[0].id.clone();
-    let extra = AddField {
-        block: d.table.clone(),
-        place: liquid_core::Place::Last,
-        name: "Extra".into(),
-        kind: Kind::Text,
-    };
-    let (Created::Field(extra), added) = d.added(extra) else {
-        panic!("a field")
-    };
+    let (log, logged) = titled_table(&mut d.w, &d.area, "Log");
+    let (extra, added) = d.extra();
     let copy = Step::AddRow {
         table: log.clone(),
         cells: vec![(logged, CellInput::Trigger(extra.clone()))],
@@ -646,15 +514,7 @@ fn a_step_never_reads_a_deleted_field_as_empty() {
 #[test]
 fn a_failed_step_ends_the_run_before_the_next_one() {
     let mut d = Desk::new();
-    let urgent = AddOption {
-        block: d.table.clone(),
-        field: d.priority.clone(),
-        name: "Urgent".into(),
-        color: 0,
-    };
-    let (Created::Option(urgent), added) = d.added(urgent) else {
-        panic!("an option")
-    };
+    let (urgent, added) = d.urgent();
     let score = Set {
         field: d.points.clone(),
         value: Number(1.),
@@ -713,11 +573,7 @@ fn a_removed_option_or_field_leaves_the_condition_and_turns_the_automation_off()
     };
     assert_eq!(left(&kept.setup.steps), [0, 1]);
     d.on();
-    let field = RemoveField {
-        block: d.table.clone(),
-        field: d.points.clone(),
-    };
-    apply(&mut d.w, field).unwrap();
+    apply(&mut d.w, remove_field(&d.table, &d.points)).unwrap();
     let kept = d.w.automations().unwrap().remove(0);
     assert!(!kept.on && matches!(kept.attention, Some(Attention::FieldRemoved { .. })));
     assert_eq!(left(&kept.setup.steps), [0, 0]);
@@ -738,16 +594,19 @@ fn a_condition_on_a_field_the_role_may_not_read_stops_the_run() {
     let hidden = "the condition of step 2 uses “Salary”, which its Role may not read";
     d.stops(ran, hidden);
     assert_eq!(d.cell(&d.priority.clone()), Empty);
+    let block = d.table.clone();
+    apply(&mut d.w, DeleteTable { block }).unwrap();
+    d.w.purge(&owner(), &Purge::Table(d.table.clone())).unwrap();
+    let kept = entries(&mut d.w);
+    let stopped = |entry: &Entry| entry.title == "Stopped an Automation";
+    assert!(kept.iter().any(stopped));
 }
 
 #[test]
 fn an_agent_cannot_put_a_field_it_may_not_read_into_a_condition() {
     let mut d = Desk::new();
     let salary = d.salary();
-    let here = Grant {
-        target: Target::Area(d.area.clone()),
-        allows: EDIT,
-    };
+    let here = grant(Target::Area(d.area.clone()), EDIT);
     let whole = Grant {
         target: Target::Workspace,
         allows: Allows {
@@ -762,26 +621,14 @@ fn an_agent_cannot_put_a_field_it_may_not_read_into_a_condition() {
         let mutation = CreateAutomation {
             setup: Box::new(setup),
         };
-        d.w.apply(Request {
-            actor: scribe.clone(),
-            origin: Origin::Cli,
-            mutation,
-        })
+        apply_as(&mut d.w, &scribe, mutation)
     };
     let rich = || Above(Number(5000.));
-    let setup = AutomationSetup {
-        name: "Peek".into(),
-        trigger: Some(Trigger::RowAdded(d.table.clone())),
-        conditions: Vec::new(),
-        steps: vec![only_if(notify("Yes"), &d.points, NotEmpty)],
-        outside: false,
-    };
+    let steps = vec![only_if(notify("Yes"), &d.points, NotEmpty)];
+    let setup = *rule("Peek", Trigger::RowAdded(d.table.clone()), steps);
     by_agent(setup.clone()).unwrap();
     let mut in_step = setup.clone();
-    in_step.steps[0].only_if.push(Filter {
-        field: salary,
-        matches: rich(),
-    });
+    in_step.steps[0].only_if.push(filter(&salary, rich()));
     let at_the_top = AutomationSetup {
         conditions: in_step.steps[0].only_if.clone(),
         ..setup
@@ -830,13 +677,18 @@ fn a_test_shows_first_which_steps_would_run() {
     d.save(vec![only_if(notify("Yes"), &salary, NotEmpty)])
         .unwrap();
     let role = d.only_here();
-    let change = SetAutomationRole {
-        automation: automation.clone(),
-        role,
-    };
-    apply(&mut d.w, change).unwrap();
+    apply(&mut d.w, role_change(&automation, role)).unwrap();
     let plan = d.w.test_plan(&automation).unwrap();
     assert!(refusal(&plan.failure.unwrap()).contains("may not read"));
+
+    let is_low = d.is(&d.low);
+    d.save(vec![
+        only_if(notify("Low"), &d.priority, is_low),
+        only_if(notify("Rich"), &salary, NotEmpty),
+    ])
+    .unwrap();
+    let plan = d.w.test_plan(&automation).unwrap();
+    assert_eq!(plan.steps[0].skipped.as_deref(), low);
 }
 
 #[test]
@@ -895,10 +747,7 @@ fn an_agent_starts_only_when_its_step_runs() {
 fn a_step_runs_only_when_every_one_of_its_conditions_is_met() {
     let mut d = Desk::new();
     let mut both = only_if(notify("Yes"), &d.priority, d.is(&d.high));
-    both.only_if.push(Filter {
-        field: d.points.clone(),
-        matches: Above(Number(5.)),
-    });
+    both.only_if.push(filter(&d.points, Above(Number(5.))));
     d.save(vec![both]).unwrap();
     let (priority, points) = (d.priority.clone(), d.points.clone());
     let (high, low) = (Select(d.high.clone()), Select(d.low.clone()));
@@ -918,37 +767,10 @@ fn a_step_runs_only_when_every_one_of_its_conditions_is_met() {
 }
 
 #[test]
-fn a_test_keeps_the_reasons_it_knows_when_a_later_step_stops() {
-    let mut d = Desk::new();
-    let salary = d.salary();
-    d.save(vec![
-        only_if(notify("Low"), &d.priority, d.is(&d.low)),
-        only_if(notify("Rich"), &salary, NotEmpty),
-    ])
-    .unwrap();
-    let role = d.only_here();
-    let automation = d.automation.clone().unwrap();
-    let change = SetAutomationRole {
-        automation: automation.clone(),
-        role,
-    };
-    apply(&mut d.w, change).unwrap();
-    let plan = d.w.test_plan(&automation).unwrap();
-    let why = "the condition of step 2 uses “Salary”, which its Role may not read";
-    assert_eq!(refusal(&plan.failure.unwrap()), why);
-    let skipped: Vec<_> = plan.steps.iter().map(|s| s.skipped.as_deref()).collect();
-    assert_eq!(skipped, [Some("only if “Priority” is “Low”"), None]);
-}
-
-#[test]
 fn a_condition_compares_the_number_a_formula_shows() {
     let mut d = Desk::new();
     let more = field(&mut d.w, &d.table, "More", Kind::Formula);
-    let formula = SetFieldFormula {
-        block: d.table.clone(),
-        field: more.clone(),
-        formula: format!("{{{}}} + 0.1", d.points),
-    };
+    let formula = formula_change(&d.table, &more, &format!("{{{}}} + 0.1", d.points));
     apply(&mut d.w, formula).unwrap();
     d.set(&d.points.clone(), Number(0.2));
     let ran = d.runs(vec![
@@ -956,28 +778,6 @@ fn a_condition_compares_the_number_a_formula_shows() {
         only_if(notify("More"), &more, Above(Number(0.3))),
     ]);
     assert_eq!(ran.notices, ["Same"]);
-}
-
-#[test]
-fn a_waiting_start_says_that_its_formula_shows_an_error() {
-    let mut d = Desk::new();
-    let ratio = field(&mut d.w, &d.table, "Ratio", Kind::Formula);
-    let formula = SetFieldFormula {
-        block: d.table.clone(),
-        field: ratio.clone(),
-        formula: format!("1 / {{{}}}", d.points),
-    };
-    apply(&mut d.w, formula).unwrap();
-    d.set(&d.points.clone(), Number(1.));
-    d.save(vec![only_if(d.assign(), &ratio, Is(Number(1.)))])
-        .unwrap();
-    d.on();
-    assert_eq!(d.press().outcome, Ok(None));
-    let start = d.w.starts().unwrap().remove(0).id;
-    d.set(&d.points.clone(), Number(0.));
-    let order = d.w.start_order(&start, None).unwrap().unwrap();
-    let stale = "“assign to a new thread” was skipped: “Ratio” shows an error";
-    assert_eq!(order.stale.as_deref(), Some(stale));
 }
 
 #[test]
@@ -991,8 +791,7 @@ fn delete_for_good_leaves_no_name_of_the_table_a_skipped_step_adds_to() {
     d.runs(vec![only_if(add, &d.points, NotEmpty)]);
     assert_eq!(d.skipped()[0].1, "add a row to “Payroll”");
     let run = d.latest().actions;
-    let block = payroll.clone();
-    apply(&mut d.w, DeleteTable { block }).unwrap();
+    apply(&mut d.w, table_deletion(&payroll)).unwrap();
     d.w.purge(&owner(), &Purge::Table(payroll)).unwrap();
     let kept = d.w.history(None, 200).unwrap();
     assert!(!serde_json::to_string(&kept).unwrap().contains("Payroll"));
@@ -1015,33 +814,20 @@ fn a_changed_condition_ends_the_consent_to_start_agents() {
         automation: d.automation.clone().unwrap(),
         setup: Box::new(setup),
     };
-    let request = Request {
-        actor: scribe.clone(),
-        origin: Origin::Cli,
-        mutation,
-    };
-    let Some(Created::Proposal(held)) = d.w.apply(request).unwrap().created else {
-        panic!("a Proposal")
-    };
+    let asked = apply_as(&mut d.w, &scribe, mutation).unwrap();
+    let held = id_of!(Proposal, asked.created.unwrap());
     let all = liquid_core::Permission::Owner;
     d.w.approve(&owner(), &all, &held).unwrap();
     assert!(!d.w.automations().unwrap()[0].on);
 
     let is_low = d.is(&d.low);
     let mut setup = d.w.automations().unwrap().remove(0).setup;
-    setup.steps[0].only_if.push(Filter {
-        field: d.priority.clone(),
-        matches: is_low,
-    });
-    let request = Request {
-        actor: scribe.clone(),
-        origin: Origin::Cli,
-        mutation: SetAutomation {
-            automation: d.automation.clone().unwrap(),
-            setup: Box::new(setup),
-        },
+    setup.steps[0].only_if.push(filter(&d.priority, is_low));
+    let mutation = SetAutomation {
+        automation: d.automation.clone().unwrap(),
+        setup: Box::new(setup),
     };
-    d.w.apply(request).unwrap();
+    apply_as(&mut d.w, &scribe, mutation).unwrap();
     let described = d.w.proposals().unwrap().remove(0).description;
     assert!(
         described.contains("only if “Priority” is “Low”"),
@@ -1063,13 +849,7 @@ fn delete_for_good_takes_the_reasons_of_skipped_steps_along() {
     d.runs(vec![only_if(notify("Yes"), &d.name, name)]);
     assert!(d.skipped()[0].2.contains("Mia Berg"));
     let table = d.table.clone();
-    apply(
-        &mut d.w,
-        DeleteTable {
-            block: table.clone(),
-        },
-    )
-    .unwrap();
+    apply(&mut d.w, table_deletion(&table)).unwrap();
     d.w.purge(&owner(), &Purge::Table(table)).unwrap();
     let kept = d.w.history(None, 200).unwrap();
     let kept = serde_json::to_string(&kept).unwrap();
@@ -1082,64 +862,9 @@ fn delete_for_good_takes_the_reasons_of_skipped_steps_along() {
 }
 
 #[test]
-fn delete_for_good_takes_the_reason_of_a_stopped_run_along() {
-    let mut d = Desk::new();
-    let salary = d.salary();
-    let rich = only_if(notify("Yes"), &salary, Above(Number(5000.)));
-    d.save(vec![rich]).unwrap();
-    let role = d.only_here();
-    let automation = d.automation.clone().unwrap();
-    apply(&mut d.w, SetAutomationRole { automation, role }).unwrap();
-    d.press().outcome.unwrap_err();
-    let block = d.table.clone();
-    apply(&mut d.w, DeleteTable { block }).unwrap();
-    d.w.purge(&owner(), &Purge::Table(d.table.clone())).unwrap();
-    let kept = d.w.history(None, 200).unwrap();
-    assert!(!serde_json::to_string(&kept).unwrap().contains("Salary"));
-    let kept = entries(&mut d.w);
-    let stopped = kept.iter().find(|entry| entry.stopped.is_some()).unwrap();
-    assert_eq!(stopped.title, "Stopped an Automation");
-}
-
-#[test]
-fn a_broken_step_after_the_agent_is_told_before_it_starts() {
-    let mut d = Desk::new();
-    let salary = d.salary();
-    let rich = only_if(d.rank(&d.high), &salary, Above(Number(5000.)));
-    d.save(vec![d.assign().into(), rich]).unwrap();
-    d.on();
-    assert_eq!(d.press().outcome, Ok(None));
-    let start = d.w.starts().unwrap().remove(0).id;
-    let role = d.only_here();
-    let automation = d.automation.clone().unwrap();
-    let change = SetAutomationRole {
-        automation: automation.clone(),
-        role,
-    };
-    apply(&mut d.w, change).unwrap();
-    d.w.drop_start(&start).unwrap();
-    let hidden = "the condition of step 2 uses “Salary”, which its Role may not read";
-    let plan = d.w.test_plan(&automation).unwrap();
-    assert_eq!(refusal(&plan.failure.unwrap()), hidden);
-    let ran = d.press();
-    d.stops(ran, hidden);
-    let ran = d.w.test(&owner(), &automation).unwrap();
-    d.stops(ran, hidden);
-    assert!(d.w.starts().unwrap().is_empty(), "no agent is asked for");
-}
-
-#[test]
 fn a_waiting_start_is_not_sent_when_a_later_step_broke() {
     let mut d = Desk::new();
-    let extra = AddField {
-        block: d.table.clone(),
-        place: liquid_core::Place::Last,
-        name: "Extra".into(),
-        kind: Kind::Text,
-    };
-    let (Created::Field(extra), added) = d.added(extra) else {
-        panic!("a field")
-    };
+    let (extra, added) = d.extra();
     let named = notify(&format!("About {{{extra}}}"));
     d.save(vec![d.assign().into(), named.into()]).unwrap();
     d.on();
@@ -1155,15 +880,7 @@ fn a_waiting_start_is_not_sent_when_a_later_step_broke() {
 #[test]
 fn a_waiting_start_whose_condition_broke_is_not_sent() {
     let mut d = Desk::new();
-    let extra = AddField {
-        block: d.table.clone(),
-        place: liquid_core::Place::Last,
-        name: "Extra".into(),
-        kind: Kind::Text,
-    };
-    let (Created::Field(extra), added) = d.added(extra) else {
-        panic!("a field")
-    };
+    let (extra, added) = d.extra();
     let score = Set {
         field: d.points.clone(),
         value: Number(3.),

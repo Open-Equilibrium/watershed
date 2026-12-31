@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
-use super::{Chance, Flaky, apply, commands, created, new_page};
+use super::changes::{letters, remove_view};
+use super::{Chance, Flaky, apply, commands, created, started};
 use crate::markdown::{self, Item, Line};
 use crate::{
     ActionId, Actor, BlockId, BlockKind, Created, Mutation, PageId, Paragraph, PersonId,
@@ -21,8 +22,7 @@ fn owner() -> Actor {
 
 impl Desk {
     fn new(text: &str, role: Template) -> Self {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut w);
+        let (mut w, _, page) = started::<Flaky>();
         let add = Mutation::AddSection {
             id: None,
             page: page.clone(),
@@ -256,11 +256,7 @@ fn a_value_is_known_by_the_id_an_agent_read_after_undo_and_revert() {
     let known = desk.w.value_ids(&desk.page).unwrap();
     assert_eq!(known.len(), 3);
     let page = desk.page.clone();
-    let splice = |at, delete| SectionEdit::Splice {
-        at,
-        delete,
-        insert: String::new(),
-    };
+    let splice = |at, delete| letters(at, delete, "");
     let edit = |edits| Mutation::EditSection {
         page: page.clone(),
         block: block.block.clone(),
@@ -276,10 +272,7 @@ fn a_value_is_known_by_the_id_an_agent_read_after_undo_and_revert() {
             at: 5,
             id: None,
         },
-        Mutation::RemoveView {
-            page: page.clone(),
-            view: block.id.clone(),
-        },
+        remove_view(&page, &block.id),
     ];
     for change in by_a_person {
         let action = apply(&mut desk.w, change.clone()).unwrap().action;

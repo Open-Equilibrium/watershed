@@ -165,33 +165,20 @@ fn the_history_tells_what_reading_all_of_it_tells() {
 
 #[test]
 fn who_edited_an_old_page_last_is_told_without_the_changes_since() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (mut workspace, _, page) = started::<Flaky>();
     let (_, other) = new_page(&mut workspace);
     let rename = |page: &PageId, title: String| Mutation::RenamePage {
         page: page.clone(),
         title,
     };
-    let add = Mutation::AddSection {
-        id: None,
-        page: page.clone(),
-        after: None,
-        text: "Five days".into(),
-    };
-    let last = apply(&mut workspace, add).unwrap();
+    let last = apply(&mut workspace, new_section(&page, "Five days")).unwrap();
     for number in 0..300 {
         apply(&mut workspace, rename(&other, format!("Trip {number}"))).unwrap();
     }
     workspace.store.actions_read = 0;
     let query = EntryQuery {
         page: Some(page),
-        actor: None,
-        origin: None,
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit: 1,
+        ..newest(1)
     };
     let entries = workspace.entries(&query).unwrap().entries;
     assert_eq!(entries[0].actions, [last.action]);
@@ -200,14 +187,8 @@ fn who_edited_an_old_page_last_is_told_without_the_changes_since() {
 
 #[test]
 fn an_earlier_version_reads_the_same_history_however_much_was_changed_since() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, page) = new_page(&mut workspace);
-    let add = Mutation::AddSection {
-        id: None,
-        page: page.clone(),
-        after: None,
-        text: "Plan".into(),
-    };
+    let (mut workspace, area, page) = started::<Flaky>();
+    let add = new_section(&page, "Plan");
     let Created::Block { block, .. } = created(&mut workspace, add) else {
         panic!("a Section")
     };
@@ -216,21 +197,9 @@ fn an_earlier_version_reads_the_same_history_however_much_was_changed_since() {
         let elsewhere = commands::page_in(&mut workspace, &area, "Elsewhere");
         let name = format!("Level {level}");
         let table = commands::table_on(&mut workspace, &elsewhere, &name);
-        let add = Mutation::AddField {
-            block: holder.clone(),
-            place: Place::Last,
-            name: "Next".into(),
-            kind: FieldKind::Link,
-        };
-        let Created::Field(field) = created(&mut workspace, add) else {
-            panic!("a field")
-        };
-        let to = Mutation::SetFieldLink {
-            block: holder,
-            field,
-            table: Some(table.clone()),
-        };
-        apply(&mut workspace, to).unwrap();
+        let add = new_field(&holder, "Next", FieldKind::Link);
+        let field = id_of!(Field, created(&mut workspace, add));
+        apply(&mut workspace, link_change(&holder, &field, &table)).unwrap();
         holder = table;
     }
     let then = workspace.history(None, 1).unwrap()[0].id.clone();
@@ -246,15 +215,7 @@ fn an_earlier_version_reads_the_same_history_however_much_was_changed_since() {
     };
     let before = read(&mut workspace);
     for _ in 0..200 {
-        let edit = Mutation::EditSection {
-            page: page.clone(),
-            block: block.clone(),
-            edits: vec![crate::SectionEdit::Splice {
-                at: 1,
-                delete: 0,
-                insert: "x".into(),
-            }],
-        };
+        let edit = section_edit(&page, &block, letters(1, 0, "x"));
         apply(&mut workspace, edit).unwrap();
     }
     assert_eq!(read(&mut workspace), before);
@@ -262,13 +223,9 @@ fn an_earlier_version_reads_the_same_history_however_much_was_changed_since() {
 
 #[test]
 fn a_version_is_shown_without_reading_what_changed_before_it() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (mut workspace, _, page) = started::<Flaky>();
     for number in 0..300 {
-        let rename = Mutation::RenamePage {
-            page: page.clone(),
-            title: format!("Trip {number}"),
-        };
+        let rename = rename_page(&page, &format!("Trip {number}"));
         apply(&mut workspace, rename).unwrap();
     }
     let (_, view) = add_text(&mut workspace, &page, None, "Five days");
@@ -285,30 +242,18 @@ fn a_version_is_shown_without_reading_what_changed_before_it() {
 
 #[test]
 fn a_page_with_a_busy_table_shows_versions_at_the_first_step() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, page) = new_page(&mut workspace);
+    let (mut workspace, area, page) = started::<Flaky>();
     let (_, other) = new_page(&mut workspace);
     let table = new_table(&mut workspace, &area, "Costs");
     let add = |workspace: &mut Workspace<Flaky>, count: usize| {
         for _ in 0..count {
-            let row = Mutation::AddRow {
-                block: table.clone(),
-                place: crate::Place::Last,
-                cells: Vec::new(),
-            };
+            let row = new_row(&table, Vec::new());
             apply(workspace, row).unwrap();
         }
     };
     add(&mut workspace, 9);
     for shown in [&page, &other] {
-        let show = Mutation::AddTableView {
-            page: shown.clone(),
-            after: None,
-            table: table.clone(),
-            title: String::new(),
-            tabs: Vec::new(),
-        };
-        apply(&mut workspace, show).unwrap();
+        apply(&mut workspace, show_table(shown, &table)).unwrap();
     }
     add(&mut workspace, 9);
 
@@ -389,9 +334,7 @@ fn edits_of_other_rows_ask_nothing_about_the_row_of_a_page() {
         block: table.clone(),
         rows: vec![Vec::new(); 2],
     };
-    let Created::Rows(rows) = created(&mut w, add) else {
-        panic!("rows")
-    };
+    let rows = id_of!(Rows, created(&mut w, add));
     let page = w.row_page(&table, &rows[0]).unwrap();
     for step in 0..300 {
         let edit = Mutation::SetCell {

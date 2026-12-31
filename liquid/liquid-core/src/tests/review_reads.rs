@@ -7,41 +7,22 @@ struct Asked {
 }
 
 fn by(w: &mut Workspace<Flaky>, actor: &Actor, mutation: Mutation) -> Applied {
-    let request = Request {
-        actor: actor.clone(),
-        origin: Origin::Ui,
-        mutation,
-    };
-    w.apply(request).unwrap()
+    w.apply(request_by(actor, Origin::Ui, mutation)).unwrap()
 }
 
 fn asked() -> Asked {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, page) = new_page(&mut w);
+    let (mut w, area, page) = started::<Flaky>();
     let agent = commands::agent(&mut w, Template::CanManage.id());
-    let create = Mutation::CreatePage {
-        area,
-        parent: None,
-        title: "Notes".into(),
-        id: None,
-        table: None,
-    };
+    let create = create_page(&area, None, "Notes");
     let made = by(&mut w, &agent, create);
-    let Some(Created::Page(notes)) = made.created else {
-        panic!("a Page")
-    };
+    let notes = id_of!(Page, made.created.unwrap());
     let (text, _) = add_text(&mut w, &page, None, "See the notes");
     let mark = crate::SectionEdit::Mark {
         start: 9,
         end: 14,
         mark: TextMark::Link(format!("{}{notes}", crate::PAGE_LINK)),
     };
-    let link = Mutation::EditSection {
-        page: page.clone(),
-        block: text,
-        edits: vec![mark],
-    };
-    apply(&mut w, link).unwrap();
+    apply(&mut w, section_edit(&page, &text, mark)).unwrap();
     for at in 0..40 {
         add_text(&mut w, &page, None, &format!("Line {at}"));
     }

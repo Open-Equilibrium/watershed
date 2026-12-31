@@ -13,7 +13,7 @@ use meta_harness_core::{
 use serde_json::{Value, json};
 
 use super::opening::Memory;
-use super::t3::{Home, scripted, start, stop, until};
+use super::t3::{Home, assert_refused, scripted, start, stop, until};
 use crate::api::agents::BridgeAgent;
 use crate::api::details::BridgeScheduleKind;
 use crate::api::replica::LiquidWorkspace;
@@ -350,8 +350,7 @@ fn a_full_thread_expires_what_waits_and_keeps_every_unresolved_add_recoverable()
     let there = ask(desk.ws(), &desk.here, &next, "Waiting");
     assert_eq!(expired(&desk), std::slice::from_ref(&waiting));
     assert!(expired(&desk).is_empty());
-    let refused = desk.add(&desk.ask("Late")).unwrap_err();
-    assert!(refused.contains("expired"), "{refused}");
+    assert_refused(desk.add(&desk.ask("Late")), "expired");
     desk.reopen();
     desk.restart();
 
@@ -431,47 +430,26 @@ fn a_decline_is_told_as_final_only_once_nothing_can_land_any_more() {
 
 #[test]
 fn every_answer_of_the_host_has_one_outcome_and_settles_only_what_is_clear() {
+    use Outcome::{
+        Added, Changed, Declined, Left, Moved, NotThere, Removed, StillThere, Unconfirmed,
+        Unproven, Untraced,
+    };
     use RoutineStanding as Known;
     let home = Home::new("askoutcomes");
     let workspace = opened(&home, &Memory::default());
     allow(&workspace, "desk", "t");
-    for (known, added, declined, left) in [
-        (Known::Unchanged, Outcome::Added, Outcome::StillThere, None),
-        (Known::Changed, Outcome::Changed, Outcome::Changed, Some(())),
-        (
-            Known::Unproven,
-            Outcome::Unproven,
-            Outcome::Unproven,
-            Some(()),
-        ),
-        (
-            Known::Removed,
-            Outcome::Removed,
-            Outcome::Declined,
-            Some(()),
-        ),
-        (Known::Moved, Outcome::Moved, Outcome::Moved, Some(())),
-        (
-            Known::Unknown,
-            Outcome::Unconfirmed,
-            Outcome::Unconfirmed,
-            None,
-        ),
-        (
-            Known::Untraced,
-            Outcome::Untraced,
-            Outcome::Untraced,
-            Some(()),
-        ),
-        (
-            Known::Unrecorded,
-            Outcome::Untraced,
-            Outcome::Untraced,
-            None,
-        ),
-        (Known::Absent, Outcome::NotThere, Outcome::NotThere, None),
-        (Known::Withdrawn, Outcome::Declined, Outcome::Declined, None),
-        (Known::Kept, Outcome::Left, Outcome::Declined, None),
+    for (known, added, declined, may_leave) in [
+        (Known::Unchanged, Added, StillThere, false),
+        (Known::Changed, Changed, Changed, true),
+        (Known::Unproven, Unproven, Unproven, true),
+        (Known::Removed, Removed, Declined, true),
+        (Known::Moved, Moved, Moved, true),
+        (Known::Unknown, Unconfirmed, Unconfirmed, false),
+        (Known::Untraced, Untraced, Untraced, true),
+        (Known::Unrecorded, Untraced, Untraced, false),
+        (Known::Absent, NotThere, NotThere, false),
+        (Known::Withdrawn, Declined, Declined, false),
+        (Known::Kept, Left, Declined, false),
     ] {
         for (decline, leave) in [(false, false), (true, false), (false, true), (true, true)] {
             let id = ask(
@@ -490,13 +468,13 @@ fn every_answer_of_the_host_has_one_outcome_and_settles_only_what_is_clear() {
                 true => workspace.left(&request, known),
                 false => workspace.concluded(&request, known),
             };
-            let expected = match (leave && left.is_some(), decline) {
-                (true, _) => Outcome::Left,
+            let expected = match (leave && may_leave, decline) {
+                (true, _) => Left,
                 (_, true) => declined,
                 (_, false) => added,
             };
             assert_eq!(told, Ok(expected), "{known:?} {decline} {leave}");
-            let ended = [Outcome::Added, Outcome::Declined, Outcome::Left].contains(&expected);
+            let ended = [Added, Declined, Left].contains(&expected);
             assert_eq!(open_ids(&workspace).is_empty(), ended, "{known:?}");
             if !ended {
                 workspace.ask(|core| core.leave_routine(&id)).unwrap();
@@ -739,8 +717,7 @@ fn a_connection_that_turns_to_another_host_after_the_check_tells_it_nothing() {
         armed.store(true, Ordering::SeqCst);
         let told = act(&host);
         assert!(told.is_err(), "{told:?}");
-        let again = act(&host).unwrap_err();
-        assert!(again.contains("another agent host"), "{again}");
+        assert_refused(act(&host), "another agent host");
     };
     turned(&|host| desk.ws().add_requested_routine(host, added.clone()));
     turned(&|host| desk.ws().check_requested_routine(host, checked.clone()));

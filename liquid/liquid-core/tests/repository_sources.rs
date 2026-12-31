@@ -2,10 +2,9 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Actor, Applied, AreaId, Changed, Created, Document, Error, Grant, Mutation, Origin, Place,
-    Purge, Repository, Request, SourceFilter, SourceId, SourceKind, SourceLink, SourceList,
-    SourceTab, SourceTabId, SourceTabSetup, Store, Target, Template, github_view, source_link,
-    source_reference,
+    Actor, Applied, AreaId, Changed, Document, Error, Mutation, Origin, Place, Purge, Repository,
+    SourceFilter, SourceId, SourceKind, SourceLink, SourceList, SourceTab, SourceTabId,
+    SourceTabSetup, Store, Target, Template, github_view, source_link, source_reference,
 };
 
 use SourceList::{Branches, Issues, PullRequests};
@@ -28,10 +27,7 @@ fn add(w: &mut Workspace, area: &AreaId, names: &[(&str, &str)]) -> Result<Vec<S
         parent: None,
         repositories: names.iter().copied().map(repository).collect(),
     };
-    let Some(Created::Sources(added)) = apply(w, add)?.created else {
-        panic!("Sources")
-    };
-    Ok(added)
+    Ok(id_of!(Sources, apply(w, add)?.created.unwrap()))
 }
 
 fn with_watershed() -> (Workspace, AreaId, SourceId) {
@@ -144,10 +140,7 @@ fn repositories_added_at_once_are_one_history_entry_with_their_view_tabs() {
 #[test]
 fn view_tabs_add_rename_reorder_and_delete_and_only_a_role_that_applies_may() {
     let (mut w, _, source) = with_watershed();
-    let reader = Grant {
-        target: Target::Workspace,
-        allows: READ,
-    };
+    let reader = grant(Target::Workspace, READ);
     let reader = role(&mut w, vec![reader], Vec::new());
     set_agent_role(&mut w, reader);
     let viewer = scribe(&mut w, Template::CanEdit);
@@ -159,9 +152,7 @@ fn view_tabs_add_rename_reorder_and_delete_and_only_a_role_that_applies_may() {
         name: "Mine".into(),
         setup: filters(&[("involvement", "authored")]),
     };
-    let Some(Created::SourceTab(tab)) = step(&mut w, &viewer, mine).created else {
-        panic!("a View tab")
-    };
+    let tab = id_of!(SourceTab, step(&mut w, &viewer, mine).created.unwrap());
     let names = |w: &mut Workspace| tab_names(w, &source, PullRequests);
     assert_eq!(
         names(&mut w),
@@ -199,11 +190,7 @@ fn view_tabs_add_rename_reorder_and_delete_and_only_a_role_that_applies_may() {
 }
 
 fn step(w: &mut Workspace, viewer: &Actor, mutation: Mutation) -> Applied {
-    let refused = w.apply(Request {
-        actor: viewer.clone(),
-        origin: Origin::Api,
-        mutation: mutation.clone(),
-    });
+    let refused = w.apply(request_by(viewer, Origin::Api, mutation.clone()));
     assert!(matches!(refused, Err(Error::Denied { .. })), "{refused:?}");
     apply(w, mutation).unwrap()
 }

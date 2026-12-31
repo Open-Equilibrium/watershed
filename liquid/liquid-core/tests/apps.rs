@@ -129,16 +129,7 @@ fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alia
     field(&mut w, &payroll, "title", FieldKind::Text);
     let peek = |w: &mut Workspace, call: &AppCall| w.run_query(&p, &app, call, "peek");
     assert!(app_error(peek(&mut w, &owner_call())).contains("tasks"));
-    apply(
-        &mut w,
-        Mutation::BindAppConnection {
-            page: p.clone(),
-            block: app.clone(),
-            alias: "tasks".into(),
-            table: payroll.clone(),
-        },
-    )
-    .unwrap();
+    apply(&mut w, bind_app(&p, &app, "tasks", &payroll)).unwrap();
     assert!(app_error(w.run_query(&p, &app, &owner_call(), "write")).contains("write"));
     assert_eq!(query_value(&mut w, &p, &app, "names"), json!([]));
     let add = |w: &mut Workspace, call: &AppCall| {
@@ -182,17 +173,8 @@ fn an_app_reads_a_row_moved_out_of_its_reach_like_a_deleted_one() {
     let [epics, tickets, requests] =
         ["Epics", "Tickets", "Requests"].map(|name| table_in_area(&mut w, &area, name));
     let link = field(&mut w, &epics, "Ticket", FieldKind::Link);
-    let bind = Mutation::BindAppConnection {
-        page: p.clone(),
-        block: app.clone(),
-        alias: "tasks".into(),
-        table: epics.clone(),
-    };
-    let target = Mutation::SetFieldLink {
-        block: epics.clone(),
-        field: link.clone(),
-        table: Some(tickets.clone()),
-    };
+    let bind = bind_app(&p, &app, "tasks", &epics);
+    let target = link_change(&epics, &link, &tickets);
     for step in [bind, target] {
         apply(&mut w, step).unwrap();
     }
@@ -205,13 +187,8 @@ fn an_app_reads_a_row_moved_out_of_its_reach_like_a_deleted_one() {
         app: app.clone(),
         actions: None,
     };
-    let grants = reads.into_iter().chain([own]).map(|target| Grant {
-        target,
-        allows: Allows {
-            read: true,
-            ..Allows::default()
-        },
-    });
+    let on = reads.into_iter().chain([own]);
+    let grants = on.map(|target| grant(target, READ));
     let role = role(&mut w, grants.collect(), Vec::new());
     let call = AppCall {
         permission: Permission::Role(role),
@@ -219,22 +196,12 @@ fn an_app_reads_a_row_moved_out_of_its_reach_like_a_deleted_one() {
     };
     let read = |w: &mut Workspace| w.run_query(&p, &app, &call, "peek").unwrap().value;
     let before = read(&mut w);
-    let moving = Mutation::MoveRows {
-        from: tickets.clone(),
-        rows: vec![ticket.clone()],
-        to: requests,
-        fields: Vec::new(),
-        apart: false,
-    };
+    let moving = moved_rows(&tickets, vec![ticket.clone()], &requests);
     let action = apply(&mut w, moving).unwrap().action;
     let moved = read(&mut w);
     assert_ne!(moved, before);
     w.revert(&owner(), &[action]).unwrap();
-    let removing = Mutation::RemoveRow {
-        block: tickets,
-        row: ticket,
-    };
-    apply(&mut w, removing).unwrap();
+    apply(&mut w, row_removal(&tickets, &ticket)).unwrap();
     assert_eq!(moved, read(&mut w));
 }
 
@@ -358,12 +325,7 @@ fn check_draft(w: &mut Workspace, page: &PageId, app: &BlockId) {
 fn bind_tasks(w: &mut Workspace, page: &PageId, app: &BlockId, table: Option<&BlockId>) {
     let (page, block, alias) = (page.clone(), app.clone(), "tasks".to_owned());
     let mutation = match table.cloned() {
-        Some(table) => Mutation::BindAppConnection {
-            page,
-            block,
-            alias,
-            table,
-        },
+        Some(table) => bind_app(&page, &block, &alias, &table),
         None => Mutation::UnbindAppConnection { page, block, alias },
     };
     apply(w, mutation).unwrap();
@@ -608,17 +570,9 @@ fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
         task: "Do it.".into(),
         field: None,
     };
-    let setup = Box::new(AutomationSetup {
-        name: "Hand over".into(),
-        trigger: Some(Trigger::RowAdded(habits.clone())),
-        conditions: Vec::new(),
-        steps: vec![Step::Assign(Box::new(assign)).into()],
-        outside: false,
-    });
-    let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })
-    else {
-        panic!("an Automation")
-    };
+    let steps = vec![Step::Assign(Box::new(assign))];
+    let setup = rule("Hand over", Trigger::RowAdded(habits.clone()), steps);
+    let automation = automate(&mut w, setup);
     let on = true;
     apply(&mut w, Mutation::SetAutomationOn { automation, on }).unwrap();
     let agent = |w: &mut Workspace| {
@@ -714,13 +668,7 @@ fn a_draft_leaves_every_column_a_person_added_whatever_its_kind() {
         shown.collect::<Vec<_>>()
     };
     let follows = |w: &mut Workspace, name: &str| {
-        let rename = Mutation::SetCell {
-            block: goals.clone(),
-            row: goal.clone(),
-            field: title.clone(),
-            value: Cell::Text(name.into()),
-        };
-        apply(w, rename).unwrap();
+        set_cell(w, &goals, &goal, &title, Cell::Text(name.into()));
         w.search(name, Found::Row, 9).unwrap().len() == 2
     };
     assert!(follows(&mut w, "Rest"));
@@ -901,11 +849,7 @@ fn a_formula_of_an_apps_own_table_that_reads_a_table_the_caller_cannot_read_stay
         .clone();
     apply(
         &mut w,
-        Mutation::SetFieldFormula {
-            block: tasks.clone(),
-            field: double,
-            formula: format!("SUM({{{secret}.{amount}}})"),
-        },
+        formula_change(&tasks, &double, &format!("SUM({{{secret}.{amount}}})")),
     )
     .unwrap();
     w.run_action(&page, &app, &owner_call(), "add", json!({}))
@@ -934,16 +878,7 @@ fn an_app_links_no_row_of_a_table_its_caller_may_not_read() {
     set_field_link(&mut w, &orders, &buyer, &buyers);
     let (ada, order) = (row(&mut w, &buyers), row(&mut w, &orders));
     let (app, _) = create_app(&mut w, &page, TIES);
-    apply(
-        &mut w,
-        Mutation::BindAppConnection {
-            page: page.clone(),
-            block: app.clone(),
-            alias: "orders".into(),
-            table: orders.clone(),
-        },
-    )
-    .unwrap();
+    apply(&mut w, bind_app(&page, &app, "orders", &orders)).unwrap();
     let tie = json!({"order": order.as_str(), "buyer": ada.as_str()});
     let blind = role_call(&mut w, &app, Some((&orders, true)), None);
     for (action, args) in [
@@ -965,10 +900,9 @@ fn an_app_links_no_row_of_a_table_its_caller_may_not_read() {
     };
     let known = w.roles().unwrap().into_iter().find(|it| it.id == role);
     let mut setup = known.unwrap().setup;
-    setup.grants.push(Grant {
-        target: Target::Table(buyers.clone()),
-        allows: READ,
-    });
+    setup
+        .grants
+        .push(grant(Target::Table(buyers.clone()), READ));
     apply(&mut w, Mutation::SetRole { role, setup }).unwrap();
     w.run_action(&page, &app, &blind, "tie", tie).unwrap();
     let linked = w.rows(&orders, &all()).unwrap().rows[0]
@@ -1010,16 +944,7 @@ fn copies_have_independent_rows_and_failed_updates_roll_back_the_whole_action() 
     assert_eq!(placed["fields"]["qty"], 2.0);
     assert_eq!(placed["fields"]["fee"], 3.0);
     assert!(placed["fields"]["buyer"][0].is_string());
-    let copy = block(
-        &mut w,
-        Mutation::CopyBlock {
-            page: p.clone(),
-            source: p.clone(),
-            view,
-            after: None,
-        },
-    )
-    .0;
+    let copy = block(&mut w, copy_block(&p, &p, &view)).0;
     let ship = |w: &mut Workspace, status: &str| {
         w.run_action(
             &p,
@@ -1300,20 +1225,8 @@ fn an_app_that_drops_an_option_and_keeps_one_value_keeps_the_option_that_is_left
 fn an_app_action_starts_an_automation_only_for_a_person() {
     let (mut w, _, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, HABITS);
-    let setup = AutomationSetup {
-        name: "Greet".into(),
-        trigger: Some(Trigger::RowAdded(table_id(&mut w, "Habits"))),
-        conditions: vec![],
-        steps: vec![
-            Step::Notify {
-                message: "Hi".into(),
-            }
-            .into(),
-        ],
-        outside: false,
-    };
-    let setup = Box::new(setup);
-    apply(&mut w, Mutation::CreateAutomation { setup }).unwrap();
+    let trigger = Trigger::RowAdded(table_id(&mut w, "Habits"));
+    automate(&mut w, rule("Greet", trigger, vec![notify("Hi")]));
     let scribe = agent_call(&mut w, Vec::new(), &app);
     let mut ran = |call: &AppCall| {
         let args = json!({"name": "Run"});

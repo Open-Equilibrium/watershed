@@ -4,20 +4,13 @@ use common::desk::{Desk, text};
 use common::*;
 use liquid_core::{
     ActionId, BlockId, Cell, Created, FieldChange, FieldId, FieldKind, FieldMark, Mutation,
-    NewOption, NumberFormat, OptionId, Place, RowChange, RowId, SectionEdit, Shown, TableChange,
+    NewOption, OptionId, RowChange, RowId, SectionEdit, Shown, TableChange,
 };
 
 fn shaped(field: &FieldId, name: &str, kind: FieldKind) -> FieldChange {
     FieldChange {
-        field: field.clone(),
         added: true,
-        name: name.into(),
-        kind,
-        several: false,
-        format: NumberFormat::default(),
-        link: None,
-        formula: String::new(),
-        found: true,
+        ..field_change(field, name, kind)
     }
 }
 
@@ -209,11 +202,7 @@ fn a_pasted_table_goes_with_its_revert_and_names_what_a_person_added() {
     assert!(desk.w.tables().unwrap().iter().all(|it| it.id != table));
 
     let (worked, table) = pasted(&mut desk);
-    desk.person(Mutation::AddRow {
-        block: table,
-        place: Place::Last,
-        cells: Vec::new(),
-    });
+    desk.person(new_row(&table, Vec::new()));
     let went = desk.w.revert(&owner(), &[worked]).unwrap().went;
     assert_eq!(went[0].title, "Added 1 row to “Orders”");
 }
@@ -229,9 +218,7 @@ fn a_result_written_by_itself_is_no_change_to_review_and_no_work() {
     let added = desk
         .w
         .add_source(&owner(), &area, None, path.to_str().unwrap());
-    let Some(Created::Source(source)) = added.unwrap().created else {
-        panic!("a Source")
-    };
+    let source = id_of!(Source, added.unwrap().created.unwrap());
     let Shown::Table(read) = desk.w.source_file(&source, "").unwrap().shown else {
         panic!("a table")
     };

@@ -1,9 +1,7 @@
 use super::*;
 use crate::database_query::COPIED;
 use crate::workspace_read::SCHEMAS;
-use crate::{
-    Cell, FieldId, FieldTotal, Filter, GroupUnit, Match, RowId, RowQuery, Sort, SubGrouping, Total,
-};
+use crate::{Cell, FieldId, FieldTotal, Match, RowId, RowQuery, Sort, SubGrouping, Total};
 
 const ROWS: usize = 120;
 
@@ -17,40 +15,14 @@ pub(super) struct Tasks {
     cost: FieldId,
 }
 
-pub(super) fn table(workspace: &mut Workspace<MemoryStore>, page: &PageId, name: &str) -> BlockId {
-    let Created::Block { block, .. } = created(
-        workspace,
-        Mutation::AddDatabaseBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-            name: name.into(),
-            layout: Layout::Table,
-        },
-    ) else {
-        panic!("a Table")
-    };
-    block
-}
-
 pub(super) fn field(
     workspace: &mut Workspace<MemoryStore>,
     table: &BlockId,
     name: &str,
     kind: FieldKind,
 ) -> FieldId {
-    let Created::Field(field) = created(
-        workspace,
-        Mutation::AddField {
-            block: table.clone(),
-            place: Place::Last,
-            name: name.into(),
-            kind,
-        },
-    ) else {
-        panic!("a field")
-    };
-    field
+    let create = new_field(table, name, kind);
+    id_of!(Field, created(workspace, create))
 }
 
 pub(super) fn row(
@@ -58,44 +30,26 @@ pub(super) fn row(
     table: &BlockId,
     cells: Vec<(FieldId, Cell)>,
 ) -> RowId {
-    let Created::Row(row) = created(
-        workspace,
-        Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells,
-        },
-    ) else {
-        panic!("a row")
-    };
-    row
+    let create = new_row(table, cells);
+    id_of!(Row, created(workspace, create))
 }
 
 pub(super) fn tasks() -> Tasks {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
-    let people = table(&mut workspace, &page, "People");
+    let (mut workspace, _, page) = started::<MemoryStore>();
+    let people = commands::table_on(&mut workspace, &page, "People");
     let name = field(&mut workspace, &people, "Name", FieldKind::Text);
     let first = workspace.database(&people).unwrap().unwrap().fields[0]
         .id
         .clone();
     let city = field(&mut workspace, &people, "City", FieldKind::Text);
-    let tasks = table(&mut workspace, &page, "Tasks");
+    let tasks = commands::table_on(&mut workspace, &page, "Tasks");
     let title = field(&mut workspace, &tasks, "Title", FieldKind::Text);
     let hours = field(&mut workspace, &tasks, "Hours", FieldKind::Number);
     let who = field(&mut workspace, &tasks, "Who", FieldKind::Link);
     let cost = field(&mut workspace, &tasks, "Cost", FieldKind::Formula);
     for mutation in [
-        Mutation::SetFieldLink {
-            block: tasks.clone(),
-            field: who.clone(),
-            table: Some(people.clone()),
-        },
-        Mutation::SetFieldFormula {
-            block: tasks.clone(),
-            field: cost.clone(),
-            formula: format!("{{{hours}}} * -2"),
-        },
+        link_change(&tasks, &who, &people),
+        formula_change(&tasks, &cost, &format!("{{{hours}}} * -2")),
     ] {
         apply(&mut workspace, mutation).unwrap();
     }
@@ -134,15 +88,8 @@ pub(super) fn tasks() -> Tasks {
 impl Tasks {
     fn window(&self) -> RowQuery {
         RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: GroupUnit::default(),
-            within: Vec::new(),
             start: 40,
-            limit: 10,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..row_query()
         }
     }
 
@@ -181,12 +128,7 @@ impl Tasks {
             };
             self.workspace.apply(change(add)).unwrap();
         }
-        let several = Mutation::SetFieldSeveral {
-            block: self.tasks.clone(),
-            field: labels.clone(),
-            several: true,
-            rest: None,
-        };
+        let several = several_change(&self.tasks, &labels, true);
         self.workspace.apply(change(several)).unwrap();
         let database = self.workspace.database(&self.tasks).unwrap().unwrap();
         let options = &database.field(&labels).unwrap().options;
@@ -203,12 +145,7 @@ impl Tasks {
             if held.is_empty() {
                 continue;
             }
-            let set = Mutation::SetCell {
-                block: self.tasks.clone(),
-                row: row.id,
-                field: labels.clone(),
-                value: Cell::Options(held),
-            };
+            let set = cell_change(&self.tasks, &row.id, &labels, Cell::Options(held));
             self.workspace.apply(change(set)).unwrap();
         }
         labels
@@ -320,22 +257,9 @@ fn a_window_shows_what_a_whole_read_shows_there() {
         .rows[3]
         .id
         .clone();
-    apply(
-        &mut tasks.workspace,
-        Mutation::RemoveRow {
-            block: tasks.people.clone(),
-            row: gone,
-        },
-    )
-    .unwrap();
-    let above = Filter {
-        field: tasks.cost.clone(),
-        matches: Match::Above(Cell::Number(-70.)),
-    };
-    let linked = |matches| Filter {
-        field: tasks.who.clone(),
-        matches,
-    };
+    apply(&mut tasks.workspace, remove_row(&tasks.people, &gone)).unwrap();
+    let above = filter(&tasks.cost, Match::Above(Cell::Number(-70.)));
+    let linked = |matches| filter(&tasks.who, matches);
     let (linked, alone) = (linked(Match::NotEmpty), linked(Match::Empty));
     let filled = |total| FieldTotal {
         field: tasks.who.clone(),
@@ -474,10 +398,7 @@ fn the_table_a_call_is_about_stays_and_not_the_one_it_links_to() {
     apply(&mut t.workspace, sum).unwrap();
     let query = t.window();
     let linked = RowQuery {
-        filters: vec![Filter {
-            field: t.who.clone(),
-            matches: Match::NotEmpty,
-        }],
+        filters: vec![filter(&t.who, Match::NotEmpty)],
         ..query.clone()
     };
     let (tasks, people) = (t.tasks.clone(), t.people.clone());
@@ -583,11 +504,7 @@ fn a_joined_total_does_not_count_a_link_whose_row_is_gone() {
     let all = crate::Value::Number(ROWS as f64);
     assert_eq!(both(w), all);
     let row = w.row_ids(&t.people, &row_query()).unwrap()[0].clone();
-    let remove = Mutation::RemoveRow {
-        block: t.people.clone(),
-        row,
-    };
-    apply(w, remove).unwrap();
+    apply(w, remove_row(&t.people, &row)).unwrap();
     assert_eq!(both(w), crate::Value::Number((ROWS - 1) as f64));
     w.undo(&Actor::Person(PersonId::new("benni"))).unwrap();
     assert_eq!(both(w), all);

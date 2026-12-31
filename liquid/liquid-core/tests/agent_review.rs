@@ -3,8 +3,8 @@ use crate::common;
 use common::desk::{Desk, text};
 use common::*;
 use liquid_core::{
-    ActionId, Actor, BlockId, Cell, Created, Error, FieldId, FieldKind, Mutation, PageId, Place,
-    Purge, RowId, SectionEdit, Template, TextStyle,
+    ActionId, Actor, BlockId, Cell, Created, Error, FieldId, FieldKind, Mutation, PageId, Purge,
+    RowId, SectionEdit, Template, TextStyle,
 };
 
 #[test]
@@ -77,17 +77,11 @@ fn reverting_several_leaves_what_people_wrote_over() {
 fn a_run_over_many_pages_and_rows_goes_back_in_one_step() {
     let mut desk = Desk::new();
     let page = desk.w.row_page(&desk.table, &desk.rows[0]).unwrap();
-    let add = |block: &BlockId| Mutation::AddRow {
-        block: block.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    };
+    let add = |block: &BlockId| new_row(block, Vec::new());
     let add = add(&desk.table);
     let mut rows = Vec::new();
     for _ in 0..3 {
-        let Some(Created::Row(made)) = desk.act(add.clone()).1 else {
-            panic!("a row")
-        };
+        let made = id_of!(Row, desk.act(add.clone()).1.unwrap());
         rows.push(made);
     }
     let read = desk.w.history(None, 1).unwrap().remove(0).id;
@@ -121,20 +115,11 @@ fn changed_fields_and_options_are_marked_with_what_they_were() {
     let due = field(&mut desk.w, &table, "Due", FieldKind::Text);
     let state = field(&mut desk.w, &table, "State", FieldKind::Select);
     let bug = option(&mut desk.w, &table, &state, "Bug");
-    let rename = |field: &FieldId, name: &str| Mutation::RenameField {
-        block: table.clone(),
-        field: field.clone(),
-        name: name.into(),
-    };
+    let rename = |field: &FieldId, name: &str| rename_field(&table, field, name);
     desk.act(rename(&due, "Until"));
     let (renamed, _) = desk.act(rename(&due, "Deadline"));
     let (added, effort) = desk.add_field("Effort", FieldKind::Text);
-    let (typed, _) = desk.act(Mutation::SetFieldKind {
-        block: table.clone(),
-        field: effort.clone(),
-        kind: FieldKind::Number,
-        several: false,
-    });
+    let (typed, _) = desk.act(kind_change(&table, &effort, FieldKind::Number));
     let (_, blocked) = desk.add_option(&state, "Blocked");
     desk.act(Mutation::SetOption {
         block: table.clone(),
@@ -188,14 +173,8 @@ fn changes_of_one_kind_in_one_place_are_one_line() {
     for row in [0, 1] {
         desk.act(desk.set(row, &effort, Cell::Number(2.)));
     }
-    let row = Mutation::AddRow {
-        block: table.clone(),
-        place: Place::Last,
-        cells: vec![(name.clone(), text("Beta 2"))],
-    };
-    let Some(Created::Row(added)) = desk.act(row.clone()).1 else {
-        panic!("a row")
-    };
+    let row = new_row(&table, vec![(name.clone(), text("Beta 2"))]);
+    let added = id_of!(Row, desk.act(row.clone()).1.unwrap());
     desk.act(row);
     desk.rows.push(added);
     desk.act(desk.set(3, &name, text("Beta 3")));
@@ -211,11 +190,7 @@ fn changes_of_one_kind_in_one_place_are_one_line() {
             color: 1,
         });
     }
-    desk.act(Mutation::RenameField {
-        block: table.clone(),
-        field: state.clone(),
-        name: "Status".into(),
-    });
+    desk.act(rename_field(&table, &state, "Status"));
     let wanted = [
         ("Set “Name” on 2 rows in “Tasks”", 3),
         ("Added the field “Effort” to “Tasks” and filled 2 rows", 3),
@@ -260,11 +235,7 @@ fn what_an_agent_made_is_one_line_with_all_it_put_into_it() {
     let old = std::mem::replace(&mut desk.table, block);
     let (_, state) = desk.add_field("State", FieldKind::Select);
     desk.add_option(&state, "Open");
-    desk.act(Mutation::AddRow {
-        block: desk.table.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    });
+    desk.act(new_row(&desk.table, Vec::new()));
     desk.table = old;
     desk.add_field("Effort", FieldKind::Number);
     let line = |title: &str, count| (title.to_owned(), count);
@@ -302,17 +273,8 @@ fn a_line_tells_what_people_did_since() {
 
 fn w_page(desk: &mut Desk) -> PageId {
     let area = desk.w.areas().unwrap().remove(0).id;
-    let create = Mutation::CreatePage {
-        area,
-        parent: None,
-        title: "Notes".into(),
-        id: None,
-        table: None,
-    };
-    let Some(Created::Page(page)) = desk.act(create).1 else {
-        panic!("a Page")
-    };
-    page
+    let create = new_page(&area, None, "Notes");
+    id_of!(Page, desk.act(create).1.unwrap())
 }
 
 #[test]
@@ -358,11 +320,7 @@ fn a_rename_names_what_the_agent_wrote_after_a_person_renamed_it_again() {
     let table = desk.table.clone();
     let state = field(&mut desk.w, &table, "State", FieldKind::Select);
     let bug = option(&mut desk.w, &table, &state, "Bug");
-    let of_field = |name: &str| Mutation::RenameField {
-        block: table.clone(),
-        field: state.clone(),
-        name: name.into(),
-    };
+    let of_field = |name: &str| rename_field(&table, &state, name);
     let of_option = |name: &str| Mutation::SetOption {
         block: table.clone(),
         field: state.clone(),
@@ -484,12 +442,7 @@ fn a_row_page_marks_the_fields_of_the_tables_it_shows() {
 fn a_change_whose_content_was_deleted_for_good_is_refused_as_such() {
     let mut desk = Desk::new();
     let page = desk.page.clone();
-    let (written, _) = desk.act(Mutation::AddSection {
-        id: None,
-        page: page.clone(),
-        after: None,
-        text: "By an agent.".into(),
-    });
+    let (written, _) = desk.act(new_section(&page, "By an agent."));
     desk.person(Mutation::DeletePage { page: page.clone() });
     desk.w.purge(&owner(), &Purge::Page(page)).unwrap();
     let refused = desk.w.revert(&owner(), &[written]);

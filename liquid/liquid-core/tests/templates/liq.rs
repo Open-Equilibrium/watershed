@@ -117,17 +117,7 @@ fn liq_names_no_template_that_shows_what_the_agent_may_not_read() {
     let mut b = Board::new();
     let elsewhere = area(&mut b.w, "Sales");
     let customers = table_in_area(&mut b.w, &elsewhere, "Customers");
-    apply(
-        &mut b.w,
-        AddTableView {
-            page: b.page.clone(),
-            after: None,
-            table: customers.clone(),
-            title: String::new(),
-            tabs: Vec::new(),
-        },
-    )
-    .unwrap();
+    apply(&mut b.w, show_table(&b.page, &customers)).unwrap();
     b.share(&[&customers]);
     let shares = b.save();
     let here = b.area.clone();
