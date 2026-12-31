@@ -41,11 +41,15 @@ pub fn mention_days(query: &str, today: &str) -> Vec<(String, String)> {
                 );
             }
         }
-        if valid_date(&query) {
+        if is_day(&query) {
             offer(&query, day_of(&query) - now);
         }
     }
     days
+}
+
+fn is_day(date: &str) -> bool {
+    date.len() == 10 && valid_date(date)
 }
 
 pub(crate) fn page(target: &str) -> Option<PageId> {
@@ -89,7 +93,7 @@ pub(crate) fn named(path: &str, name: &str) -> Option<String> {
 pub(crate) fn valid(target: &str) -> bool {
     agent(target).is_some()
         || page(target).is_some()
-        || target.strip_prefix("date:").is_some_and(valid_date)
+        || target.strip_prefix("date:").is_some_and(is_day)
 }
 
 pub(crate) fn target(mark: &TextMark) -> Option<String> {
@@ -200,5 +204,11 @@ mod tests {
             assert_eq!(mention_days(query, "2026-12-25")[0].1, day);
         }
         assert!(mention_days("2026-02-29", "2026-12-25").is_empty());
+    }
+
+    #[test]
+    fn a_date_mention_names_a_day_without_a_time() {
+        assert!(valid("date:2026-12-28"));
+        assert!(!valid("date:2026-12-28T14:30[Europe/Vienna]"));
     }
 }
