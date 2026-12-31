@@ -356,6 +356,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String> denyAgentGrant({required String host, required String thread});
 
+  Future<BridgeRoutineOutcome> dismissDamagedRoutine({required String id});
+
   Future<bool> dropStart({required String start});
 
   Future<BridgeRowsDone> editRows({

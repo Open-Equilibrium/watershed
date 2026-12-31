@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../diff/file_comparison.dart';
+import '../editing/line_history.dart';
 import '../rust/api/files.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
@@ -29,6 +31,7 @@ import 'file_table.dart';
 import 'file_tree.dart';
 import 'media_page.dart';
 import 'notebook_preview.dart';
+import 'notice_box.dart';
 import 'office_preview.dart';
 
 class FilesController() extends ChangeNotifier {
@@ -37,17 +40,17 @@ class FilesController() extends ChangeNotifier {
   int opens = 0;
   final edits = <String, FileEdit>{};
   final _written = <String, String>{};
-  final _notWritten = <String>{};
+  final _conflicts = <String, BridgeFileContents?>{};
+  final _choosing = <String>{};
+  bool changed(String path) => _conflicts.containsKey(path);
   Future<Object?> _writes = Future.value();
   VoidCallback? _flush;
 
   Future<Set<UnsavedFile>> saveEdits(Duration wait) async {
-    _notWritten.clear();
     _flush?.call();
     await _writes.then<void>((_) {}).timeout(wait, onTimeout: () {});
     return {
-      for (final path in {...edits.keys, ..._notWritten})
-        (path: path, text: edits[path]?.text),
+      for (final path in edits.keys) (path: path, text: edits[path]?.text),
     };
   }
 
@@ -65,7 +68,7 @@ class FilesController() extends ChangeNotifier {
   }
 }
 
-typedef FileEdit = ({String text, String baseline});
+class FileEdit(final String text, var String baseline);
 typedef UnsavedFile = ({String path, String? text});
 
 final renderMarkdown = ValueNotifier(true);
@@ -97,6 +100,8 @@ class const FilesPanel({
   required final FilesController files,
   required final ValueChanged<String> onSaved,
   required final ValueChanged<String> onError,
+  final String? Function(String)? changedBy,
+  final ValueChanged<String>? onConflict,
   final bool local = false,
   final HostBackend? localHost,
   final String? place,
@@ -118,6 +123,7 @@ class const FilesPanel({
 class _FilesPanelState() extends State<FilesPanel> {
   late final _folders = FolderTree(widget.session);
   final _find = FileFind();
+  final _history = LineHistory();
   String? _searched;
   bool? _wrap;
   var _copied = false;
@@ -131,7 +137,7 @@ class _FilesPanelState() extends State<FilesPanel> {
   late SessionBackend _readFrom = widget.session;
   late VoidCallback _release;
   OpenEditor? _editor;
-  int _diskVersion = 0;
+  bool _comparing = false;
   late Future<EditorLinks?> _links = _readLinks();
 
   Future<EditorLinks?> _readLinks() => EditorLinks.read(
@@ -244,9 +250,13 @@ class _FilesPanelState() extends State<FilesPanel> {
     final path = widget.files.path;
     if (!mounted) return;
     _find.close();
-    if (path != _searched) _find.clear();
+    if (path != _searched) {
+      _find.clear();
+      _history.clear();
+    }
     _searched = path;
     _copied = false;
+    _comparing = false;
     if (path == null) {
       _flush();
       setState(() {
@@ -277,9 +287,43 @@ class _FilesPanelState() extends State<FilesPanel> {
     final from = widget.session;
     final reading = binary
         ? null
-        : widget.files._writes.then(
-            (_) async => (from: from, file: await from.readFile(path)),
-          );
+        : widget.files._writes.then((_) async {
+            final draft = files.edits[path];
+            BridgeFileContents? disk;
+            try {
+              disk = await from.readFile(path);
+              if (draft == null) {
+                if (disk == null) throw StateError('Deleted');
+                return (from: from, file: disk);
+              }
+              if (files.edits[path] == draft) {
+                if (disk != null &&
+                    !disk.truncated &&
+                    disk.text == draft.text) {
+                  files.edits.remove(path);
+                  files._conflicts.remove(path);
+                  return (from: from, file: disk);
+                }
+                if (disk == null ||
+                    disk.truncated ||
+                    disk.readOnly ||
+                    files.changed(path)) {
+                  files._conflicts[path] = disk;
+                }
+              }
+            } on Object {
+              if (draft == null) rethrow;
+            }
+            return (
+              from: from,
+              file: BridgeFileContents(
+                path: path,
+                text: draft.baseline,
+                truncated: false,
+                readOnly: false,
+              ),
+            );
+          });
     final asset = binary ? widget.session.readAsset(path) : null;
     setState(() {
       _reading = reading;
@@ -330,38 +374,81 @@ class _FilesPanelState() extends State<FilesPanel> {
     return null;
   }
 
-  void _showDisk(SessionBackend from, BridgeFileContents file, String disk) {
-    if (!mounted || widget.files.path != file.path) return;
-    _unsaved.value = false;
-    setState(() {
-      _diskVersion++;
-      _reading = Future.value((
-        from: from,
-        file: BridgeFileContents(
-          path: file.path,
-          text: disk,
-          truncated: file.truncated,
-          readOnly: file.readOnly,
-        ),
-      ));
-    });
-  }
-
   Future<FileWrite> _saveEdit(
+    FilesController files,
     SessionBackend from,
-    BridgeFileContents file,
+    String path,
     String text,
     String baseline,
   ) async {
-    final edits = widget.files.edits;
-    final edit = (text: text, baseline: baseline);
-    edits[file.path] = edit;
-    final result = await _write(from, file.path, (_) => text, baseline);
-    if ((result.written || result.disk != null) && edits[file.path] == edit) {
-      edits.remove(file.path);
+    final edit = FileEdit(text, baseline);
+    files.edits[path] = edit;
+    if (files.changed(path)) return .changed;
+    final closed = widget.onConflict;
+    final result = await _write(files, from, path, (_) => text, baseline);
+    if (result == .saved) {
+      files.edits[path] == edit
+          ? files.edits.remove(path)
+          : files.edits[path]?.baseline = text;
     }
-    if (result.disk case final disk?) _showDisk(from, file, disk);
+    if (result == .changed) {
+      if (mounted && widget.files == files && files.path == path) {
+        setState(() {});
+      } else {
+        closed?.call(path);
+      }
+    }
     return result;
+  }
+
+  Future<void> _compare(SessionBackend from, String path) async {
+    final reading = _reading;
+    try {
+      final latest = await from.readFile(path);
+      if (!mounted || reading != _reading) return;
+      _flush();
+      setState(() {
+        widget.files._conflicts[path] = latest;
+        _comparing = latest != null;
+      });
+    } on Object {
+      if (mounted) {
+        widget.onError('Could not read $path. Your text is not saved.');
+      }
+    }
+  }
+
+  void _choose(SessionBackend from, String path, bool keep) {
+    final files = widget.files;
+    if (!files._choosing.add(path)) return;
+    _flush();
+    final tell = widget.onError;
+    setState(() {});
+    files._writes = files._writes.then<void>((_) async {
+      try {
+        if (keep && files._conflicts[path] == null) {
+          final latest = await from.readFile(path);
+          if (latest != null) {
+            files._conflicts[path] = latest;
+            return;
+          }
+        }
+        if (keep) await from.writeFile(path, files.edits[path]!.text);
+        files.edits.remove(path);
+        files._conflicts.remove(path);
+      } on Object {
+        tell('Could not save $path. Your text is not saved.');
+      } finally {
+        files._choosing.remove(path);
+        if (mounted && widget.files == files && files.path == path) {
+          if (files.changed(path)) {
+            setState(() => _comparing = files._conflicts[path] != null);
+          } else {
+            _opened();
+          }
+        }
+      }
+    });
   }
 
   Future<void> _tick(
@@ -371,16 +458,20 @@ class _FilesPanelState() extends State<FilesPanel> {
     bool done,
   ) async {
     final tick = await _write(
+      widget.files,
       from,
       file.path,
       (disk) => tickTask(disk, task, done),
       file.text,
     );
-    if ((tick.written || tick.disk != null) &&
-        mounted &&
-        widget.files.path == file.path) {
-      _opened();
+    if (tick == .failed || !mounted || widget.files.path != file.path) return;
+    if (tick == .changed) {
+      widget.onError(
+        '${file.path} changed on disk, so it shows the new version. Your last '
+        'change was not saved.',
+      );
     }
+    _opened();
   }
 
   Future<void> _save(String path) async {
@@ -395,38 +486,40 @@ class _FilesPanelState() extends State<FilesPanel> {
   }
 
   Future<FileWrite> _write(
+    FilesController files,
     SessionBackend session,
     String path,
     String? Function(String disk) change,
     String baseline,
   ) {
-    final files = widget.files;
     final tell = widget.onError;
     final done = files._writes.then<FileWrite>((_) async {
+      if (files.changed(path)) return .changed;
+      final expected = files._written[path] ?? baseline;
       try {
-        final current = await session.readFile(path);
-        if (current.text != (files._written[path] ?? baseline)) {
-          files._written.remove(path);
-          files._notWritten.add(path);
-          tell(
-            '$path changed on disk, so it shows the new version. Your last '
-            'edits were not saved.',
-          );
-          return (written: false, disk: current.text);
+        final text = change(expected);
+        if (text == null) return .failed;
+        try {
+          await session.writeFile(path, text, expected: expected);
+        } on Object {
+          final disk = await session.readFile(path);
+          if (disk?.text == expected && !disk!.truncated) rethrow;
+          if (disk?.text != text || disk!.truncated) {
+            if (files.edits.containsKey(path)) {
+              files._conflicts[path] = disk;
+            }
+            return .changed;
+          }
         }
-        final text = change(current.text);
-        if (text == null) return (written: false, disk: null);
-        await session.writeFile(path, text);
         if (identical(session, _readFrom)) files._written[path] = text;
-        return (written: true, disk: null);
+        return .saved;
       } on Object {
-        files._notWritten.add(path);
         tell(
           mounted && identical(session, widget.session)
               ? 'Could not save file. Please try again.'
               : 'Could not save $path. Open it in its thread to try again.',
         );
-        return (written: false, disk: null);
+        return .failed;
       }
     });
     files._writes = done;
@@ -487,6 +580,7 @@ class _FilesPanelState() extends State<FilesPanel> {
     if (asset != null) return _under(_assetPreview(asset));
     if (reading == null) return const SizedBox.shrink();
     return FutureBuilder<({SessionBackend from, BridgeFileContents file})>(
+      key: ObjectKey(reading),
       future: reading,
       builder: (context, snapshot) {
         if (snapshot.hasError) return _under(unavailableFilePreview(context));
@@ -672,7 +766,11 @@ class _FilesPanelState() extends State<FilesPanel> {
   }
 
   Widget _contents(SessionBackend from, BridgeFileContents file) {
-    if (_isMarkdown(file.path) && renderMarkdown.value) {
+    final files = widget.files;
+    final path = file.path;
+    final conflict = files.changed(path);
+    final draft = files.edits.containsKey(path);
+    if (!draft && _isMarkdown(file.path) && renderMarkdown.value) {
       return FileMarkdown(
         key: ValueKey(file.path),
         text: file.text,
@@ -682,10 +780,10 @@ class _FilesPanelState() extends State<FilesPanel> {
             : (task, done) => unawaited(_tick(from, file, task, done)),
       );
     }
-    if (_showsDiagram(file.path)) {
+    if (!draft && _showsDiagram(file.path)) {
       return DiagramFile(text: file.text);
     }
-    if (_showsTable(file.path)) {
+    if (!conflict && _showsTable(file.path)) {
       return FileTable(
         key: ValueKey(file),
         name: file.path,
@@ -695,8 +793,11 @@ class _FilesPanelState() extends State<FilesPanel> {
       );
     }
     final line = file.path == widget.files.path ? widget.files.line : null;
-    return FileEditor(
-      key: ValueKey((file, _diskVersion)),
+    final disk = files._conflicts[path];
+    final comparing = _comparing && disk != null;
+    final editor = FileEditor(
+      key: ValueKey((from, file)),
+      conflict: conflict,
       path: file.path,
       text: file.text,
       readOnly: file.readOnly || file.truncated,
@@ -704,15 +805,74 @@ class _FilesPanelState() extends State<FilesPanel> {
       edit: widget.files.edits[file.path],
       line: line,
       opens: widget.files.opens,
-      write: (text, baseline) => _saveEdit(from, file, text, baseline),
+      write: (text, baseline) => _saveEdit(files, from, path, text, baseline),
       unsaved: _unsaved,
       register: (editor) => _editor = editor,
       unregister: (editor) {
         if (_editor == editor) _editor = null;
       },
       find: _find,
+      history: _history,
       wrap: _wraps,
       comments: file.truncated ? null : widget.comments,
+    );
+    if (files._choosing.contains(path)) {
+      return const Center(child: LoadingRow());
+    }
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        if (conflict)
+          NoticeBox(
+            icon: LucideIcons.triangleAlert,
+            iconColor: context.ws.warning,
+            title: disk == null
+                ? 'This file was deleted'
+                : switch (widget.changedBy?.call(path)) {
+                    final who? => '$who changed this file',
+                    null => 'This file changed on disk',
+                  },
+            description: 'Your text is not saved.',
+            actions: [
+              if (comparing)
+                SecondaryButton(
+                  label: 'Back',
+                  onPressed: () => setState(() => _comparing = false),
+                ),
+              if (disk == null || comparing) ...[
+                SecondaryButton(
+                  label: 'Discard mine',
+                  onPressed: () => _choose(from, path, false),
+                ),
+                PrimaryButton(
+                  label: 'Keep mine',
+                  onPressed: () => _choose(from, path, true),
+                ),
+              ] else
+                PrimaryButton(
+                  label: 'Compare',
+                  onPressed: () => unawaited(_compare(from, path)),
+                ),
+            ],
+          )
+        else
+          const SizedBox.shrink(),
+        Expanded(
+          child: comparing
+              ? SingleChildScrollView(
+                  child: FileComparison(
+                    name: path,
+                    before: disk.text,
+                    after: files.edits[path]!.text,
+                    left: disk.truncated
+                        ? 'On disk (first part only)'
+                        : 'On disk',
+                    right: 'Mine',
+                  ),
+                )
+              : editor,
+        ),
+      ],
     );
   }
 

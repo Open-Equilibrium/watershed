@@ -62,7 +62,15 @@ pub struct Sqlite {
     trial: bool,
 }
 
-fn failed(error: impl std::fmt::Display) -> Error {
+fn failed(error: impl std::fmt::Display + 'static) -> Error {
+    if let Some(sql) = (&error as &dyn std::any::Any).downcast_ref::<rusqlite::Error>()
+        && matches!(
+            sql.sqlite_error_code(),
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+        )
+    {
+        return Error::Unopened(Unopened::Damaged);
+    }
     Error::Storage(error.to_string())
 }
 

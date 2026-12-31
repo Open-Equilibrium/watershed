@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../diff/review_comment_views.dart';
 import '../editing/line_field.dart';
+import '../editing/line_history.dart';
 import '../editing/line_look.dart';
 import '../editing/lines.dart';
 import '../editing/text_change.dart' show changeBetween;
@@ -22,7 +23,12 @@ import 'files_panel.dart' show FileEdit;
 
 const _saveAfter = Duration(milliseconds: 500);
 
-typedef FileWrite = ({bool written, String? disk});
+enum FileWrite() {
+  saved,
+  changed,
+  failed,
+}
+
 typedef OpenEditor = ({VoidCallback flush, ValueGetter<String> text});
 
 double _gutter(BuildContext context) =>
@@ -48,6 +54,7 @@ class const FileEditor({
   required final String path,
   required final String text,
   final FileEdit? edit,
+  final bool conflict = false,
   required final int? line,
   required final int opens,
   final Future<FileWrite> Function(String text, String baseline)? write,
@@ -55,6 +62,7 @@ class const FileEditor({
   final ValueChanged<OpenEditor>? register,
   final ValueChanged<OpenEditor>? unregister,
   required final FileFind find,
+  final LineHistory? history,
   required final bool wrap,
   final bool readOnly = false,
   final bool markLine = false,
@@ -80,15 +88,16 @@ class _FileEditorState() extends State<FileEditor> {
   var _within = false;
   late var _steps = widget.find.steps;
   late String _saved = widget.edit?.baseline ?? widget.text;
-  late String _sent = _saved;
+  String? _sent;
   late String _seen;
   Timer? _timer;
-  var _replaced = false;
+  late var _changedOnDisk = widget.conflict;
 
   @override
   void initState() {
     super.initState();
     _seen = _text.text;
+    _sent = widget.conflict ? _seen : _saved;
     _text.addListener(_changed);
     widget.find.addListener(_found);
     afterBuild(() => widget.find.read([_text.text]));
@@ -97,7 +106,9 @@ class _FileEditorState() extends State<FileEditor> {
     widget.register?.call(_open);
     _jumpLater();
     if (widget.edit != null) {
-      afterBuild(() => widget.unsaved?.value = _text.text != _saved);
+      afterBuild(
+        () => widget.unsaved?.value = _changedOnDisk || _text.text != _saved,
+      );
       _timer = Timer(_saveAfter, _flush);
     }
   }
@@ -200,7 +211,7 @@ class _FileEditorState() extends State<FileEditor> {
     }
     _seen = text;
     widget.find.read([text]);
-    widget.unsaved?.value = text != _saved;
+    widget.unsaved?.value = _changedOnDisk || text != _saved;
     _timer?.cancel();
     _timer = Timer(_saveAfter, _flush);
   }
@@ -210,20 +221,19 @@ class _FileEditorState() extends State<FileEditor> {
     _timer = null;
     final text = _text.text;
     final write = widget.write;
-    if (write == null || _replaced || text == _sent) return;
+    if (write == null || text == _sent) return;
     _sent = text;
     unawaited(
       write(text, _saved).then((result) {
-        if (result.disk != null) {
-          _replaced = true;
-          return;
-        }
-        if (result.written) {
+        _changedOnDisk = result == .changed;
+        if (result == .saved) {
           _saved = text;
-        } else if (_sent == text) {
-          _sent = _saved;
+        } else if (result == .failed && _sent == text) {
+          _sent = null;
         }
-        if (mounted) widget.unsaved?.value = _text.text != _saved;
+        if (mounted) {
+          widget.unsaved?.value = _changedOnDisk || _text.text != _saved;
+        }
       }),
     );
   }
@@ -331,6 +341,7 @@ class _FileEditorState() extends State<FileEditor> {
     return LineField(
       key: _field,
       controller: _text,
+      history: widget.history,
       focusNode: _focus,
       style: monoStyle(context),
       readOnly: widget.readOnly,

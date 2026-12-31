@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../addressed_text.dart';
 import '../controls.dart';
+import '../format.dart';
 import '../rust/api/routine_requests.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -63,6 +64,7 @@ class const RoutineRequestCard({
 
   @override
   Widget build(BuildContext context) {
+    if (request.damaged) return _damaged();
     if (requests.stepOf(request) == .adding) return _adding();
     if (!request.unsettled) return _asking();
     return switch (requests.outcomeOf(request)) {
@@ -135,6 +137,60 @@ class const RoutineRequestCard({
         [_decline(asks: true), _check()],
       ),
     };
+  }
+
+  Widget _damaged() {
+    final known =
+        request.host.isNotEmpty &&
+        request.thread.isNotEmpty &&
+        agent != 'The agent';
+    final named = request.title.isNotEmpty;
+    final why = request.prompt.isEmpty ? 'its prompt' : 'the full request';
+    final who = known ? '' : 'which agent asked, or ';
+    return AgentCardFrame(
+      title: named && _short
+          ? 'Routine request $_named is damaged'
+          : 'A routine request is damaged',
+      status: const _Status(
+        'Cannot be added',
+        icon: LucideIcons.ban,
+        muted: true,
+      ),
+      actions: [
+        SecondaryButton(
+          label: 'Dismiss',
+          onPressed: _busy == null
+              ? () => unawaited(requests.dismiss(request))
+              : null,
+        ),
+      ],
+      children: [
+        ..._name,
+        if (request.prompt.isNotEmpty) RoutinePrompt(request.prompt),
+        _Facts({
+          if (request.schedule != null) 'Schedule': request.times,
+          if (known) 'Agent': agent,
+          if (request.host.isNotEmpty) 'Agent host': _host,
+          if (request.askedMs != 0)
+            'Asked': dayAndClock(.fromMillisecondsSinceEpoch(request.askedMs)),
+        }),
+        if (request.unsettled) ...[
+          _Fact(
+            'Liquid cannot tell ${who}whether the request was already sent. If it was, the routine may exist and run as scheduled.',
+          ),
+          const _Detail(
+            'Liquid sends nothing. To look for the routine, open the scheduled tasks in T3 Code.',
+          ),
+        ] else ...[
+          _Fact(
+            'Liquid cannot read $why, so it cannot add the routine. Nothing was sent.',
+          ),
+          _Detail(
+            'If you still want it, ask ${known ? agent : 'the agent'} to request it again.',
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _adding() => AgentCardFrame(

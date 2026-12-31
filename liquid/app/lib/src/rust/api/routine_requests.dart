@@ -32,7 +32,8 @@ class BridgeRoutineRequest {
   final String thread;
   final String title;
   final String prompt;
-  final BridgeSchedule schedule;
+  final BridgeSchedule? schedule;
+  final bool damaged;
   final int askedMs;
   final bool declined;
   final bool unsettled;
@@ -43,7 +44,8 @@ class BridgeRoutineRequest {
     required this.thread,
     required this.title,
     required this.prompt,
-    required this.schedule,
+    this.schedule,
+    required this.damaged,
     required this.askedMs,
     required this.declined,
     required this.unsettled,
@@ -57,6 +59,7 @@ class BridgeRoutineRequest {
       title.hashCode ^
       prompt.hashCode ^
       schedule.hashCode ^
+      damaged.hashCode ^
       askedMs.hashCode ^
       declined.hashCode ^
       unsettled.hashCode;
@@ -72,6 +75,7 @@ class BridgeRoutineRequest {
           title == other.title &&
           prompt == other.prompt &&
           schedule == other.schedule &&
+          damaged == other.damaged &&
           askedMs == other.askedMs &&
           declined == other.declined &&
           unsettled == other.unsettled;

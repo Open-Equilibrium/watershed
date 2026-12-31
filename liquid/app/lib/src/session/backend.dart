@@ -1069,14 +1069,14 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
 
   Future<BridgeFileListing> listFiles(String? directory) =>
       _session.filesList(directory: directory);
-  Future<BridgeFileContents> readFile(String path) =>
+  Future<BridgeFileContents?> readFile(String path) =>
       _session.filesRead(path: path);
   Future<BridgeFileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
   Future<FileDatabase> openDatabase(String path) =>
       _session.fileDatabase(path: path);
-  Future<void> writeFile(String path, String contents) =>
-      _session.filesWrite(path: path, contents: contents);
+  Future<void> writeFile(String path, String contents, {String? expected}) =>
+      _session.filesWrite(path: path, contents: contents, expected: expected);
   Future<BridgeFileShell> fileShell() => _session.fileShell();
   Future<void> openPath(String path, String editor, {required bool reveal}) =>
       _session.openPath(path: path, editor: editor, reveal: reveal);

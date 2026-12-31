@@ -175,6 +175,9 @@ impl From<Error> for BridgeUnopened {
             Error::Unopened(Unopened::Older) => (BridgeUnopenedWhy::Older, true),
             Error::Unopened(Unopened::Held) => (BridgeUnopenedWhy::Held, false),
             Error::Unopened(Unopened::WrongKey) => (BridgeUnopenedWhy::WrongKey, true),
+            Error::Document(_) | Error::Unopened(Unopened::Damaged) => {
+                (BridgeUnopenedWhy::WrongKey, false)
+            }
             _ => (BridgeUnopenedWhy::Other, false),
         };
         Self {

@@ -138,6 +138,7 @@ struct Flaky {
     failing: bool,
     writes_left: Option<usize>,
     failing_once: bool,
+    damaged: bool,
     read_fails_in: Option<usize>,
     index_failing: bool,
     indexed_failing: bool,
@@ -170,9 +171,17 @@ impl Flaky {
         Err(Error::Storage("a read failed".into()))
     }
 
+    fn failure(&self, message: &str) -> Error {
+        if self.damaged {
+            Error::Unopened(crate::Unopened::Damaged)
+        } else {
+            Error::Storage(message.into())
+        }
+    }
+
     fn write(&mut self) -> Result<(), Error> {
         if std::mem::take(&mut self.failing_once) {
-            return Err(Error::Storage("disk busy".into()));
+            return Err(self.failure("disk busy"));
         }
         match &mut self.writes_left {
             Some(0) => Err(Error::Storage("disk full".into())),
@@ -191,7 +200,7 @@ impl Store for Flaky {
         self.read()?;
         let once = self.unreadable_once.take_if(|known| known == document);
         if once.is_some() || self.unreadable.as_ref() == Some(document) {
-            return Err(Error::Storage("unreadable".into()));
+            return Err(self.failure("unreadable"));
         }
         self.inner.chunks(document)
     }
@@ -1641,7 +1650,7 @@ fn an_agent_whose_role_this_version_does_not_know_may_do_nothing() {
 
 #[test]
 fn one_action_of_several_steps_names_every_loss_and_changes_nothing_unseen() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, _) = new_page(&mut workspace);
     let table = Mutation::CreateTable {
         id: None,
@@ -1698,6 +1707,13 @@ fn one_action_of_several_steps_names_every_loss_and_changes_nothing_unseen() {
         )
         .unwrap();
     let proposal = workspace.proposals().unwrap().remove(0);
+    workspace.docs.clear();
+    workspace.store.damaged = true;
+    workspace.store.unreadable_once = Some(Document::Table(table.clone()));
+    assert!(matches!(
+        workspace.proposed_loss(&proposal),
+        Err(Error::Unopened(crate::Unopened::Damaged))
+    ));
     let loss = workspace.proposed_loss(&proposal).unwrap().unwrap();
     let names: Vec<_> = loss
         .fields

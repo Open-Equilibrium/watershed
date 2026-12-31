@@ -46,7 +46,8 @@ pub struct BridgeRoutineRequest {
     pub thread: String,
     pub title: String,
     pub prompt: String,
-    pub schedule: BridgeSchedule,
+    pub schedule: Option<BridgeSchedule>,
+    pub damaged: bool,
     pub asked_ms: i64,
     pub declined: bool,
     pub unsettled: bool,
@@ -132,8 +133,19 @@ pub(crate) fn deliver(host: &Host, request: RoutineRequest) -> Result<RoutineSta
 
 impl LiquidWorkspace {
     pub fn routine_requests(&self) -> Result<Vec<BridgeRoutineRequest>, String> {
-        self.ask(|workspace| workspace.waiting_routines())
-            .map(Mirror::mirror)
+        self.ask(|workspace| {
+            let mut cards = Vec::new();
+            let waiting = workspace.waiting_with_damage(|id, raw| {
+                cards.push(BridgeRoutineRequest::damaged(id, raw));
+            })?;
+            cards.extend(waiting.into_iter().map(Mirror::mirror));
+            Ok(cards)
+        })
+    }
+
+    pub fn dismiss_damaged_routine(&self, id: String) -> Result<BridgeRoutineOutcome, String> {
+        self.decided(|workspace| workspace.dismiss_damaged_routine(id))?;
+        Ok(BridgeRoutineOutcome::Left)
     }
 
     pub fn routine_request_standing(

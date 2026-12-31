@@ -649,6 +649,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFileChange dco_decode_box_autoadd_bridge_file_change(dynamic raw);
 
   @protected
+  BridgeFileContents dco_decode_box_autoadd_bridge_file_contents(dynamic raw);
+
+  @protected
   BridgeFileOperation dco_decode_box_autoadd_bridge_file_operation(dynamic raw);
 
   @protected
@@ -4196,6 +4199,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFieldKind? dco_decode_opt_box_autoadd_bridge_field_kind(dynamic raw);
 
   @protected
+  BridgeFileContents? dco_decode_opt_box_autoadd_bridge_file_contents(
+    dynamic raw,
+  );
+
+  @protected
   BridgeFileOperation? dco_decode_opt_box_autoadd_bridge_file_operation(
     dynamic raw,
   );
@@ -5470,6 +5478,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFileChange sse_decode_box_autoadd_bridge_file_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeFileContents sse_decode_box_autoadd_bridge_file_contents(
     SseDeserializer deserializer,
   );
 
@@ -10241,6 +10254,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeFileContents? sse_decode_opt_box_autoadd_bridge_file_contents(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeFileOperation? sse_decode_opt_box_autoadd_bridge_file_operation(
     SseDeserializer deserializer,
   );
@@ -11838,6 +11856,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_file_change(
     BridgeFileChange self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_file_contents(
+    BridgeFileContents self,
     SseSerializer serializer,
   );
 
@@ -18123,6 +18147,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_field_kind(
     BridgeFieldKind? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_file_contents(
+    BridgeFileContents? self,
     SseSerializer serializer,
   );
 

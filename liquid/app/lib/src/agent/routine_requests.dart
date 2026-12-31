@@ -42,11 +42,11 @@ const _untold = (
 extension RoutineRequestText on BridgeRoutineRequest {
   ThreadKey get key => (environment: host, thread: thread);
 
-  String get times => scheduleLabel(schedule);
+  String get times => schedule == null ? '' : scheduleLabel(schedule!);
 
-  bool get once => schedule.kind == .once;
+  bool get once => schedule?.kind == .once;
 
-  bool get readable => !once || readsMoment(schedule.runAt);
+  bool get readable => !damaged && (!once || readsMoment(schedule?.runAt));
 }
 
 class RoutineRequests(
@@ -141,6 +141,12 @@ class RoutineRequests(
         _workspace.workspace.declineRequestedRoutine(id: request.id),
   );
 
+  Future<void> dismiss(BridgeRoutineRequest request) => _take(
+    request,
+    .closing,
+    (_) => _workspace.workspace.dismissDamagedRoutine(id: request.id),
+  );
+
   Future<void> keep(BridgeRoutineRequest request) => _take(
     request,
     .closing,
@@ -179,14 +185,19 @@ class RoutineRequests(
       open.where((known) => known.id == request.id).firstOrNull;
 
   void _check() {
-    for (final environment in {for (final request in open) request.host}) {
+    for (final environment in {
+      for (final request in open)
+        if (!request.damaged) request.host,
+    }) {
       final host = _state.hostIn(environment)?.host;
       unawaited(_alone((host, environment), () => _round(environment, host)));
     }
   }
 
   Future<void> _round(String environment, HostBackend? host) async {
-    final asked = open.where((request) => request.host == environment).toList();
+    final asked = open
+        .where((request) => !request.damaged && request.host == environment)
+        .toList();
     if (host != null && asked.any((request) => !request.unsettled)) {
       await _expire(environment, host);
     }
@@ -278,7 +289,7 @@ class RoutineRequests(
     final before = _of(request);
     final host = _hostOf(request);
     if (before.step != null) return;
-    if (host == null && step != .declining) return;
+    if (host == null && step != .declining && !request.damaged) return;
     if (step == .adding && !mayAdd(request)) return;
     final turn = before.turn + 1;
     _tell(request, (
@@ -351,6 +362,8 @@ class RoutineRequests(
           request,
           'Declined · $title · $times · not on ${hostNameOf(request)}',
         );
+      case .left when request.damaged:
+        _settle(request, title.isEmpty ? 'Dismissed' : 'Dismissed · $title');
       case .left:
         final close = request.once && gone;
         _settle(request, '${close ? 'Request closed' : 'Kept as is'} · $title');
