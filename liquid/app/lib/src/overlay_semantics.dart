@@ -4,7 +4,12 @@ import 'dart:ui';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-class LiquidBinding() extends WidgetsFlutterBinding with OverlaySemantics;
+import 'linux_scroll.dart';
+import 'linux_wheel.dart';
+
+class LiquidBinding()
+    extends WidgetsFlutterBinding
+    with LinuxTouchpadReach, LinuxWheelGlide, OverlaySemantics;
 
 mixin OverlaySemantics on RendererBinding {
   @override

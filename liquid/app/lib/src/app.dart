@@ -13,6 +13,7 @@ import 'capabilities/area_state.dart';
 import 'capabilities/connected.dart';
 import 'diff/diff_settings.dart';
 import 'launch.dart';
+import 'linux_scroll.dart';
 import 'notifications/notification_settings.dart';
 import 'settings_file.dart';
 import 'settings_page.dart';
@@ -61,6 +62,7 @@ class _LiquidAppState() extends State<LiquidApp> {
         builder: (context, current, _) => MaterialApp(
           title: 'Liquid',
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const LiquidScrollBehavior(),
           theme: liquidTheme(.light, chosen.look),
           darkTheme: liquidTheme(.dark, chosen.look),
           themeMode: chosen.theme.mode,

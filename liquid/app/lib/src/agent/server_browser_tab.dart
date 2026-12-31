@@ -20,6 +20,7 @@ import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
+import '../theme/smooth_icon.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'browser_device_toolbar.dart';
@@ -912,7 +913,7 @@ class _AgentCursorState() extends State<AgentCursor> {
                     top: 2,
                     child: _Ping(key: ValueKey(widget.sequence)),
                   ),
-                CustomPaint(
+                SmoothIcon(
                   size: const .square(_cursorSize),
                   painter: _CursorPainter(ws.card, ws.accent),
                 ),

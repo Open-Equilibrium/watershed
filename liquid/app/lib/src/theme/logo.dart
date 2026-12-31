@@ -1,13 +1,14 @@
 import 'package:flutter/widgets.dart';
 
 import 'glass.dart';
+import 'smooth_icon.dart';
 import 'tokens.g.dart';
 
 class const LiquidMark({super.key, final double size = 18})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: .square(size), painter: const _MarkPainter());
+      SmoothIcon(size: .square(size), painter: const _MarkPainter());
 }
 
 class const _MarkPainter() extends CustomPainter {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'icons.dart';
+import 'smooth_icon.dart';
 import 'svg_path.dart';
 import 'theme.dart';
 
@@ -33,7 +34,7 @@ class const MachineIcon(
 class const _Drawn(final CustomPainter painter) extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: const .square(MachineIcon._size), painter: painter);
+      SmoothIcon(size: const .square(MachineIcon._size), painter: painter);
 }
 
 class const _MacPainter({
