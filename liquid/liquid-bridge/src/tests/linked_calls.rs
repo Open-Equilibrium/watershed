@@ -906,7 +906,7 @@ fn a_linked_thread_keeps_a_picture_only_with_the_access_it_has_once_all_of_it_ca
     assert_eq!(reads("late.png").unwrap_err().code, "not_found");
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(target_os = "linux", target_arch = "x86_64")))]
 #[test]
 fn a_silent_linked_picture_keeps_no_other_from_being_drawn() {
     let desk = Desk::new("silent-picture");

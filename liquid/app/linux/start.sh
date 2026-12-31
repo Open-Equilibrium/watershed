@@ -2,6 +2,8 @@
 set -eu
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Starts Liquid with a keyring of its own, so it runs only on GitHub's machines" >&2; exit 2; }
 if [ "${2:-}" != inside ]; then
+  env -u DISPLAY -u WAYLAND_DISPLAY GDK_BACKEND=x11 timeout 10 "$1/liquid" --render-app |
+    grep -q 'Wayland or X11'
   home=$(mktemp -d)
   trap 'rm -rf "$home"' EXIT
   env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$home" XDG_RUNTIME_DIR="$home" LIBGL_ALWAYS_SOFTWARE=1 \
