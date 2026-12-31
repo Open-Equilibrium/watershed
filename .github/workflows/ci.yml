@@ -48,6 +48,7 @@ jobs:
       windows: ${{ steps.scope.outputs.windows }}
       macos_rust: ${{ steps.scope.outputs.macos_rust }}
       macos_liquid: ${{ steps.scope.outputs.macos_liquid }}
+      rust_key: ${{ steps.rust-key.outputs.key }}
     steps:
       - &checkout
         name: Checkout
@@ -62,11 +63,18 @@ jobs:
         with:
           node-version-file: .node-version
 
+      - name: Key the builds of foreign crates
+        id: rust-key
+        shell: bash
+        run: |
+          key="$(node scripts/run-python.mjs scripts/rust_build_key.py)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
       - name: Classify changes
         id: scope
         env:
           GH_TOKEN: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && github.token || '' }}
-          RUST_HASH: ${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
+          RUST_HASH: ${{ steps.rust-key.outputs.key }}
           NATIVE_HASH: ${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
         run: node scripts/ci-product-scope.mjs
 
@@ -93,6 +101,16 @@ jobs:
           if ((rustc --version) -notmatch "^rustc $escapedToolchain ") {
             throw "Rust $toolchain must be active for CI gates"
           }
+
+      - &restore-target
+        name: Restore Rust build
+        id: target
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: target-v2-${{ github.job }}-${{ runner.os }}-${{ needs.scope.outputs.rust_key }}
+          restore-keys: target-v2-${{ github.job }}-${{ runner.os }}-
 
       # Setup steps marked background run at the same time; their results exist after this step.
       - &setup-done
@@ -187,6 +205,14 @@ jobs:
           node scripts/gate.mjs --ci python
           node scripts/check-html-render.mjs
 
+      - &save-target
+        name: Save Rust build
+        if: github.ref == 'refs/heads/main' && strategy.job-index == 0 && steps.target.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.target.outputs.cache-primary-key }}
+
   # Advisory: external sites fail transiently, so the required gate checks only repository links.
   links:
     name: External links
@@ -240,15 +266,7 @@ jobs:
         with:
           tool: cargo-nextest@0.9.146,cargo-llvm-cov@0.9.1
 
-      - &restore-target
-        name: Restore Rust build
-        id: target
-        background: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target
-          key: target-v2-${{ github.job }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: target-v2-${{ github.job }}-${{ runner.os }}-
+      - *restore-target
 
       - *setup-done
 
@@ -275,13 +293,7 @@ jobs:
           cargo llvm-cov clean --workspace
           rm -rf target/shards
 
-      - &save-target
-        name: Save Rust build
-        if: github.ref == 'refs/heads/main' && strategy.job-index == 0 && steps.target.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target
-          key: ${{ steps.target.outputs.cache-primary-key }}
+      - *save-target
 
   test-coverage:
     name: Rust coverage
@@ -419,7 +431,7 @@ jobs:
 
       # The command of the app's build hook, which then finds the bridge built.
       - name: Build the bridge during the remaining setup
-        run: cargo build --locked -p liquid_bridge --features test-harness --target x86_64-unknown-linux-gnu
+        run: cargo build --locked -p liquid-bridge-library --features test-harness --target x86_64-unknown-linux-gnu
 
       - *setup-done
 
@@ -587,7 +599,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.macos_liquid == 'true'
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       GATE_BASE: ${{ needs.scope.outputs.base }}
     steps:
@@ -610,6 +622,22 @@ jobs:
       - name: Install the pinned viewers
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: node scripts/install-viewers.mjs
+
+      - name: Leave our own crates unoptimized in the app of these checks
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          mkdir -p ~/.cargo
+          cat > ~/.cargo/config.toml <<'EOF'
+          [profile.release]
+          opt-level = 0
+          codegen-units = 256
+          lto = false
+          [profile.release.package]
+          liquid_bridge.opt-level = 0
+          meta-harness-core.opt-level = 0
+          "*" = { opt-level = 3, codegen-units = 16 }
+          EOF
 
       # Also generates the Flutter configuration that the RunnerTests step below needs.
       - name: Build the Liquid macOS app
@@ -646,6 +674,21 @@ jobs:
       - *drop-sources-again
       - *save-native
       - *save-target
+
+      - name: Build the Liquid macOS app as released
+        if: github.event_name == 'push'
+        working-directory: liquid/app
+        run: |
+          rm ~/.cargo/config.toml
+          flutter build macos --release
+
+      - name: Check the Liquid macOS app as released
+        if: github.event_name == 'push'
+        run: node scripts/run-python.mjs scripts/check_release_bundle.py liquid/app/build/macos/Build/Products/Release/Liquid.app
+
+      - name: Start the Liquid macOS app as released
+        if: github.event_name == 'push'
+        run: sh liquid/app/macos/RunnerTests/start.sh liquid/app/build/macos/Build/Products/Release/Liquid.app
 
   windows:
     name: Meta-Harness (windows-2025)

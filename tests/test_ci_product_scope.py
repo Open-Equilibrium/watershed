@@ -28,7 +28,7 @@ CASES = (
     ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart"),
     ({"tooling", "installer"}, "meta-harness/install.sh tests/test_meta_harness_install.py"),
     ({"tooling", "installer", "rust", "meta_harness"}, "scripts/package-meta-harness.mjs scripts/package_meta_harness.py"),
-    (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge/rust-toolchain.toml"),
+    (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge-library/rust-toolchain.toml"),
     ({"tooling", "rust", "macos_app", "meta_harness"}, "liquid/liquid-cli/src/main.rs"),
     ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs meta-harness/meta-harness-launcher/src/main.rs"),
     ({"tooling", "rust"}, "tests/fixtures/small.sqlite"),

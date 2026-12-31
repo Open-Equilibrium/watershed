@@ -6,6 +6,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.split_symbols import split
+
 APP = ROOT / "liquid/app"
 ID = "org.openequilibrium.liquid"
 CONTROL = """Package: liquid
@@ -42,6 +45,9 @@ def package(bundle, version, output):
         stage = Path(folder)
         stage.chmod(0o755)
         shutil.copytree(bundle, stage / "opt/liquid", symlinks=True)
+        for path in sorted((stage / "opt/liquid").rglob("*")):
+            if path.is_file() and not path.is_symlink():
+                split(path, output.with_suffix(".symbols"))
         for icon in (APP / "linux/package/icons").glob("*.png"):
             place = stage / f"usr/share/icons/hicolor/{icon.stem}x{icon.stem}/apps"
             place.mkdir(parents=True)

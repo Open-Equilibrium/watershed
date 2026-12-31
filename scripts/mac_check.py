@@ -18,7 +18,9 @@ import tomllib
 from pathlib import Path
 
 HOST = "xcode-27"
-ON_GITHUB_ONLY = {"Start the Liquid macOS app": "sh liquid/app/macos/RunnerTests/start.sh "}
+START = "sh liquid/app/macos/RunnerTests/start.sh "
+ON_GITHUB_ONLY = {"Start the Liquid macOS app": START, "Start the Liquid macOS app as released": START,
+                  "Leave our own crates unoptimized in the app of these checks": 'test "$GITHUB_ACTIONS" = true\n'}
 APP_TESTS = "Run the Liquid macOS app tests"
 OWNED = "with-the-test-identity"
 RESULT = "-resultBundlePath"

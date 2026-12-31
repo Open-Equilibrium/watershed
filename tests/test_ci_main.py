@@ -47,7 +47,7 @@ def workflow_results():
                 continue
             restore = steps[job][f"Restore {kind}"]
             key = field(restore, "key").replace("${{ github.job }}", job).replace("${{ runner.os }}", os)
-            key = key.replace(field(scope, suffix.upper() + "_HASH"), suffix)
+            key = key.replace("${{ needs.scope.outputs.rust_key }}" if suffix == "rust" else field(scope, "NATIVE_HASH"), suffix)
             paths = field(restore, "path") if suffix == "rust" else "|".join(
                 line.strip() for line in restore if line.startswith("            "))
             windows = "|windows-only" if os == "Windows" else ""
@@ -183,6 +183,10 @@ class MainReuseTest(unittest.TestCase):
         case(cache_delta=1)
         for path in (*WORKFLOWS, ".github/workflows/README.md"):
             case(changes={"paths": [path], "selected": NONE | {"tooling": True}})
+        for path in ("liquid/app/hook/build.dart", "liquid/app/macos/Runner/Release.entitlements", "liquid/app/macos/Runner.xcodeproj/project.pbxproj",
+                     "scripts/build-macos-app-worker.sh"):
+            case(NONE | {"macos_liquid": True}, changes={"paths": [path]})
+        case(NONE, changes={"paths": ["liquid/app/macos/RunnerTests/start.sh", "liquid/app/lib/main.dart"]})
         for change in (dict(event="workflow_dispatch"), dict(path="other.yml"), dict(head_sha=BASE), dict(pull_requests=[{"number": 1}]),
                        dict(head_repository={"full_name": "fork/repo"}), dict(repository={"full_name": "other/repo"}),
                        dict(created_at=OLD), dict(status="in_progress")):
@@ -194,7 +198,7 @@ class MainReuseTest(unittest.TestCase):
         case(ran=[job for job in ran if job["name"] != "Classify changes"])
         for cache in caches:
             key = cache["key"]
-            group = ("windows" if "windows" in key else "linux_rust" if key.startswith("target-v2-test-") else
+            group = ("tooling" if key.startswith("target-v2-checks-") else "windows" if "windows" in key else "linux_rust" if key.startswith("target-v2-test-") else
                      "macos_rust" if key.startswith("target-v2-macos-rust-") else "macos_liquid" if "macOS" in key else "linux_flutter")
             case(NONE | {group: True}, caches=[c for c in caches if c != cache])
         for change in (dict(ref="refs/pull/223/merge"), dict(version="stale"), dict(key="prefix")):

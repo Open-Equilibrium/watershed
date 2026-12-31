@@ -11,7 +11,8 @@ const bridgeInputs = [
   '../liquid-app-layout/Cargo.toml',
   '../liquid-app-runtime/Cargo.toml',
   '../liquid-bridge/Cargo.toml',
-  '../liquid-bridge/rust-toolchain.toml',
+  '../liquid-bridge-library/Cargo.toml',
+  '../liquid-bridge-library/rust-toolchain.toml',
   '../liquid-channel/Cargo.toml',
   '../liquid-core/Cargo.toml',
   '../liquid-storage/Cargo.toml',
@@ -23,11 +24,13 @@ void main(List<String> args) async {
   await build(args, (input, output) async {
     final mode = bridgeMode(input.config.json, Platform.environment['PATH']!);
     await FlutterRustBridgeNativeAssetsBuilder(
-      cratePath: '../liquid-bridge',
+      cratePath: '../liquid-bridge-library',
       buildMode: mode,
       features: bridgeFeatures(mode),
       extraCargoBuildArgs: const ['--locked'],
       extraCargoEnvironmentVariables: {
+        if (!input.config.linkingEnabled && mode == .release)
+          'CARGO_PROFILE_RELEASE_LTO': 'false',
         'CARGO_TARGET_DIR': input.packageRoot
             .resolve('../../target')
             .toFilePath(),

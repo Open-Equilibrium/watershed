@@ -33,6 +33,7 @@ export function select(paths) {
       const found = [...(owner ? [owner.name] : []), ...readers(path)];
       for (const name of found.length ? found : packages.map(pkg => pkg.name)) selected.add(name);
     }
+    if (selected.has("liquid-bridge-library")) selected.add("liquid_bridge");
     for (const name of selected) {
       for (const pkg of packages) if (pkg.dependencies.some(dep => dep.name === name)) selected.add(pkg.name);
     }

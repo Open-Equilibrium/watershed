@@ -33,7 +33,7 @@ The files in `liquid/liquid-core/tests` form one test program, which builds and 
 
 Build Flutter desktops on their [target OS](PLATFORMS.md), after `node scripts/install-viewers.mjs` has put the pinned [Office viewer and pele](liquid/viewers.lock) into the app's assets; the macOS build fails without it. macOS needs full Xcode (free Apple ID) except for Rust core tests, Flutter tests and analysis. Windows needs Visual Studio's Desktop development with C++. Linux needs clang, CMake, Ninja, pkg-config and GTK 3 headers. Android needs its SDK on any of these systems. SQLCipher uses CommonCrypto on macOS and builds OpenSSL elsewhere with Perl and make (Windows nmake). After key storage changes run `cargo --config .cargo/test-isolation.toml test -p liquid_bridge -- --ignored keychain` on each desktop target. CI lacks a keychain.
 
-Flutter builds including tests compile the bridge via native_toolchain_rust and rustup, hence the duplicate [Rust pin](liquid/liquid-bridge/rust-toolchain.toml). The hook builds into the root `target`, which the macOS app's worker build shares: without optimization for `flutter test`, as release for every app. Hooks record forwarded variables in `.dart_tool/hooks_runner` and verbose output. Keep `PATH`, `HOME`, proxy settings and `CCACHE_`, `DOTNET_`, `NIX_`, `NUGET_` and `CONAN_` variables credential-free. Check flutter_rust_bridge maintenance (one main maintainer, releases and issues) on each Rust or Flutter pin change.
+Flutter builds including tests compile the bridge via native_toolchain_rust and rustup, hence the duplicate [Rust pin](liquid/liquid-bridge-library/rust-toolchain.toml). The hook builds into the root `target`, which the macOS app's worker build shares: without optimization for `flutter test`, as release for every app with cross-crate optimization off for Debug. Hooks record forwarded variables in `.dart_tool/hooks_runner` and verbose output. Keep `PATH`, `HOME`, proxy settings and `CCACHE_`, `DOTNET_`, `NIX_`, `NUGET_` and `CONAN_` variables credential-free. Check flutter_rust_bridge maintenance (one main maintainer, releases and issues) on each Rust or Flutter pin change.
 
 ### App tests on the real core
 
@@ -57,9 +57,21 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 
 `node scripts/css-pages.mjs <folder of Apps>... --out <folder>` compares whole Apps with Chromium on a Mac: boxes, lines of text and pixels at 390 and 760 px, light and dark, on a 2x screen, drawn by the macOS app's renderer. Build it first with `liquid/app/tool/app-lab build`. The limits are in [pixels.dart](liquid/app/test/css_conformance/pixels.dart); a spot counts only where Chromium's GPU and software drawing agree. A second run continues where the first stopped; another Chromium, palette or time zone records anew, and `--record` does only that. `report.html` in the output ranks the causes beside both pictures. Apps whose number is divisible by three stay unseen without `--unseen`, for a final check on Apps nobody tuned for.
 
+### Symbols of released programs
+
+Release packaging strips local symbols where supported. Keep the symbol files with the matching release and architecture. Crash reports need image addresses for symbolization.
+
+| Program | Names lie in | Read an address with |
+|---|---|---|
+| Liquid on macOS | `*.dSYM` in `liquid/app/build/macos/Build/Products/Release` | `atos -o <file in the .dSYM> -l <load address> <address>` |
+| Meta-Harness on macOS | `symbols/*.dSYM` beside the archive | the same |
+| Liquid on Linux | `<package>.symbols/*.debug` beside the `.deb` | `addr2line -fe <file> <image-relative address>` |
+| Meta-Harness on Linux | `symbols/*.debug` beside the archive | `gdb`, or `addr2line -fe <file> <address>` |
+| Meta-Harness on Windows | `symbols/*.pdb` beside the archive | WinDbg or Visual Studio |
+
 ## CI
 
-[Workflow](.github/workflows/ci.yml) and [path selection](scripts/ci-product-scope.mjs) define mandatory jobs and packages. Verify actual results for the latest PR head before merge. Every selected gate must pass. Manual runs exercise all gates. New PR updates supersede earlier runs. Main keeps each run. [CI reuse](#ci-reuse) skips jobs that passed on the same tree. Keep `[skip ci]` out of PR titles, bodies and final commits or required results may never appear.
+[Workflow](.github/workflows/ci.yml) and [path selection](scripts/ci-product-scope.mjs) define mandatory jobs and packages. Verify actual results for the latest PR head before merge. Every selected gate must pass. Manual runs omit the macOS jobs. New PR updates supersede earlier runs. Main keeps each run. [CI reuse](#ci-reuse) skips jobs that passed on the same tree. Keep `[skip ci]` out of PR titles, bodies and final commits or required results may never appear.
 
 - PR selection compares the merge result with the base tip it merges into; a path no rule names selects every job. Required job names remain present for every change and pass only if each job passed or was unselected.
 - Changes limited to [repository agent setup](AGENTS.md#conventions) run no gates. Documentation alone or alongside setup runs tooling tests, HTML rendering and offline links only; links to this repository's `main` are read from the checkout; a non-gating job checks external links. Only documentation gates may consume Markdown or HTML. Links exclude repository setup.
@@ -70,7 +82,8 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 - At most five macOS runners serve the organization at once, so a pull request takes at most two; add steps to those jobs, not jobs.
 - [`mac-check`](scripts/mac_check.py) runs a macOS job on a Mac: `node scripts/run-python.mjs scripts/mac_check.py macos-liquid` takes the steps from the workflow and refuses what it does not know, other tools than the pinned ones, a tree with changes and a commit without `--base` (`origin/main`). The result names the commit, base and tree it holds for and every step that did not run. It counts the font and keychain questions of macOS that appeared during the run and still wait; it never closes or answers one.
 - The macOS app tests run in a Liquid that starts no engine and has its own identifier, so they never use an installed Liquid's web storage, settings or keychain; they refuse to start otherwise. Integration tests that open a Workspace do it [in a home and keychain of their own](liquid/app/integration_test/own_home.dart). In both, reading a key macOS would ask about fails instead. macOS asks again for each new development build that opens this account's Workspace, so start a built Liquid for a trial only with its own `HOME`, `CFFIXED_USER_HOME` and keychain. A step that runs only on GitHub's machines shows that the built app comes up.
-- Caches hold only build outputs keyed by their pins and lockfiles, and only `main` writes them; downloaded toolchains and sources are verified on every run. The `Runtime summary` job reports each job's and step's minutes; timings never fail a gate.
+- CI checks a macOS app whose own crates are unoptimized; its foreign crates come optimized from the cache. When main runs the macOS Liquid job, it also builds, checks and starts the app as released. PR checks and local `mac-check` omit that release build. On main it follows a change of the build hook, the worker build, the Xcode project, entitlements, profiles or foreign crates; otherwise CI reuse may skip it.
+- Caches hold only build outputs, and only `main` writes them. [The key of Rust builds](scripts/rust_build_key.py) uses the toolchain, profiles, locked external packages and dependency declarations. Local version bumps keep the key, but forwarding a feature can change it. Cargo checks fingerprints on each invocation. Downloaded toolchains and sources are verified on every run. The `Runtime summary` job reports each job's and step's minutes; timings never fail a gate.
 - **Coverage.** Minimum 85% lines for Rust workspace and Liquid Dart (`flutter test --coverage`). The 85% floor applies to the whole Rust workspace and the whole Liquid Dart app. Below it, add only meaningful behavior or regression tests, never coverage-only ones, and still remove worthless tests. Within that minimum coverage may drop. Each group of deleted tests names its benefit, and the last test that guards security, data loss, a permission or a rule of [SECURITY.md](SECURITY.md) stays. Retain exclusions for generated/FFI/CLI glue (Dart `lib/src/rust/`, `*.g.dart`, `lib/src/session/backend.dart`). Region/function coverage is secondary. Coverage percentages never justify removing a required behavior test. Load `cargo llvm-cov show-env` before cleanup per [external test instructions](https://github.com/taiki-e/cargo-llvm-cov/blob/v0.9.1/README.md#get-coverage-of-external-tests) and [CI contract](tests/test_ci_toolchain_contract.py).
 
 ### CI reuse
@@ -80,7 +93,7 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 | Run | Counts as proof | Can skip |
 |---|---|---|
 | Pull request from this repository | a run on request | Linux Rust, Linux Liquid, Windows |
-| Push to main | the run of the squashed pull request with the same base, or a run on request | every group; from a run on request only those three; a group whose main cache is missing runs |
+| Push to main | the run of the squashed pull request with the same base, or a run on request | every group; from a run on request only those three; a group whose main cache is missing runs, and macOS Liquid after a change that only [the released app](#ci) builds |
 
 - A run counts only if it ended, began at most 24 hours ago and has every job of the group green in its last attempt. Of several runs on request for a tree only the one whose last attempt began latest counts.
 - Main reuses macOS Rust, of which a pull request ran only the affected part, only if main's newest run that did not skip that job is green; until then it runs in full. An unaffected package meets a new runner image only at the next full run.

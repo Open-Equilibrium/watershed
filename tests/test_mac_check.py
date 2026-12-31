@@ -31,7 +31,9 @@ def names(steps, *kinds):
 
 class MacCheckTest(unittest.TestCase):
     def test_every_step_of_both_mac_jobs_runs_or_is_named_as_left_out(self) -> None:
-        left_out = {"macos-rust": ["Check Rust coverage on macOS"], "macos-liquid": ["Run the Liquid macOS app tests", "Start the Liquid macOS app"]}
+        left_out = {"macos-rust": ["Check Rust coverage on macOS"], "macos-liquid": [
+            "Leave our own crates unoptimized in the app of these checks", "Run the Liquid macOS app tests", "Start the Liquid macOS app",
+            *(f"{action} the Liquid macOS app as released" for action in ("Build", "Check", "Start"))]}
         self.assertEqual(mac_check.mac_jobs(WORKFLOW), list(left_out))
         for job, expected in left_out.items():
             with self.subTest(job=job):
@@ -63,7 +65,7 @@ class MacCheckTest(unittest.TestCase):
                     "        run: sh liquid/app/macos/RunnerTests/start.sh app\n"):
             self.refused(old, new)
         self.refused("      - *pub-get\n\n      # The Linux shards", "      - *pub-get\n      - *pub-get\n\n      # The Linux shards")
-        self.refused("        run: sh liquid/app/macos/RunnerTests/start.sh ", "        run: sh other.sh ")
+        self.refused("        run: sh liquid/app/macos/RunnerTests/start.sh liquid/app/build/macos/Build/Products/Debug", "        run: sh other.sh Debug")
 
     def test_a_setup_step_that_does_something_else_is_refused(self) -> None:
         self.refused("        wait-all:\n", "        run: exit 1\n")
@@ -139,10 +141,11 @@ class MacCheckTest(unittest.TestCase):
         self.assertEqual((ran, result["result"]), ([], "not selected"))
         ran, result = self.check("macos-liquid", EVERYTHING)
         self.assertEqual((result["job"], result["result"]), ("Liquid (xcode-27)", "passed"))
-        self.assertEqual([step["name"] for step in result["missing"]], ["Start the Liquid macOS app"])
+        self.assertEqual([step["name"] for step in result["missing"]],
+                         ["Leave our own crates unoptimized in the app of these checks", "Start the Liquid macOS app"])
         self.assertNotIn("start.sh", "".join(ran))
         ran, result = self.check("macos-liquid", EVERYTHING, wait="not shown to be harmless")
-        self.assertEqual((result["result"], result["missing"][0]["why"]), ("incomplete", "not shown to be harmless"))
+        self.assertEqual((result["result"], result["missing"][1]["why"]), ("incomplete", "not shown to be harmless"))
         with self.assertRaises(subprocess.CalledProcessError):
             self.check("macos-liquid", EVERYTHING, fails="app_worker")
         self.assertEqual(dict(os.environ), before)

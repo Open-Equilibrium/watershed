@@ -4,6 +4,7 @@ members = [
     "liquid/liquid-app-layout",
     "liquid/liquid-app-runtime",
     "liquid/liquid-bridge",
+    "liquid/liquid-bridge-library",
     "liquid/liquid-channel",
     "liquid/liquid-cli",
     "liquid/liquid-core",
@@ -102,12 +103,22 @@ font-types.opt-level = 2
 read-fonts.opt-level = 2
 write-fonts.opt-level = 2
 
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
 # A wrong sum in a damaged App font ends its check instead of wrapping.
 [profile.release.package]
 font-types.overflow-checks = true
 kurbo.overflow-checks = true
 read-fonts.overflow-checks = true
 write-fonts.overflow-checks = true
+liquid_bridge.opt-level = "s"
+meta-harness-cli.opt-level = "s"
+meta-harness-core.opt-level = "s"
+meta-harness-launcher.opt-level = "s"
+serde_json.opt-level = "s"
+zbus.opt-level = "s"
 
 [workspace.lints.clippy]
 # Test code may unwrap (clippy.toml); production code states why a value is present.
