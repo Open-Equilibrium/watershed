@@ -71,13 +71,14 @@ class const ComposerIntake(
     try {
       pasted = await readClipboard();
     } on Object {
+      _state.notify(.error, 'Liquid could not read the clipboard');
       return const [];
     }
     final (:files, :folders) = _sorted(pasted.files);
     if (drafts.key == key) _mentionFolders(folders);
     return [
       if (pasted.image case final image?) .bytes('Pasted image.png', image),
-      for (final path in files) await _source(path),
+      ...await _sources(files),
     ];
   }
 
@@ -87,8 +88,11 @@ class const ComposerIntake(
     _state.attachPaths.value = const [];
     final (:files, :folders) = _sorted(paths);
     _mentionFolders(folders);
-    if (files.isNotEmpty) unawaited(_add(Future.wait(files.map(_source))));
+    if (files.isNotEmpty) unawaited(_add(_sources(files)));
   }
+
+  Future<List<MediaSource>> _sources(List<String> paths) =>
+      sourcesOfPaths(paths, (problem) => _state.notify(.error, problem));
 
   ({List<String> files, List<String> folders}) _sorted(List<String> paths) {
     final files = <String>[];
@@ -109,12 +113,6 @@ class const ComposerIntake(
     }
   }
 }
-
-Future<MediaSource> _source(String path) async => .file(
-  path.split(RegExp(r'[/\\]')).last,
-  path,
-  await MediaPlatform.fileSize(path),
-);
 
 class const AttachButton({super.key, required final ComposerIntake intake})
     extends StatelessWidget {

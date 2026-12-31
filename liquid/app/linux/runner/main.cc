@@ -7,6 +7,7 @@
 #include "flutter/generated_plugin_registrant.h"
 
 GtkWidget* web_areas(FlView* view);
+void install_clipboard(FlView* view);
 
 static void answer_shown_file(GObject* bus, GAsyncResult* result, gpointer data) {
   g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
@@ -177,6 +178,7 @@ static void open_window(GApplication* application, gpointer) {
   g_signal_connect(view, "first-frame", G_CALLBACK(show_first_frame), window);
   gtk_widget_realize(GTK_WIDGET(view));
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  install_clipboard(view);
 
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   FlMethodChannel* channel =

@@ -2,6 +2,9 @@ set -eu
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
+g++ -std=c++17 -Wall -Werror test/clipboard.cc runner/clipboard.cc runner/image_fit.cc \
+  -o "$home/clipboard" $(pkg-config --cflags --libs gtk+-3.0)
+timeout 30s xvfb-run -a dbus-run-session "$home/clipboard"
 exe="$home/web-test"
 g++ -std=c++17 -Wall -Werror test/web.cc runner/web.cc -o "$exe" $(pkg-config --cflags --libs webkit2gtk-4.1)
 if [ "${GITHUB_ACTIONS:-}" = true ] && [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then

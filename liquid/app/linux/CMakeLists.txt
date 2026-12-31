@@ -28,6 +28,9 @@ pkg_check_modules(WEBKIT REQUIRED IMPORTED_TARGET webkit2gtk-4.1)
 
 add_executable(${BINARY_NAME}
   "runner/main.cc"
+  "runner/channels.cc"
+  "runner/clipboard.cc"
+  "runner/image_fit.cc"
   "runner/web.cc"
   "runner/areas.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
