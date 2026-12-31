@@ -54,13 +54,16 @@ class _AppBlockState() extends State<AppBlock> {
     _changes = follow(
       widget.views.state.workspace,
       BridgeResource(kind: .app, block: widget.view.block),
-    ).skip(1).listen((_) => unawaited(_load(fresh: true)));
+    ).skip(1).listen((_) => unawaited(_load()));
     unawaited(_load());
   }
 
-  Future<void> _load({bool fresh = false}) async {
+  Future<void> _load() async {
     try {
-      final summary = await widget.views.state.appSummary(_entry, fresh: fresh);
+      final summary = await widget.views.state.appViewSummary(
+        widget.views.page,
+        widget.view,
+      );
       if (mounted) setState(() => _summary = summary);
     } on Object {
       return;
@@ -166,7 +169,7 @@ class _AppBlockState() extends State<AppBlock> {
               draft: draft,
               next: next,
               onReview: () => _open(review: true),
-              onChanged: () => unawaited(_load(fresh: true)),
+              onChanged: () => unawaited(_load()),
             ),
           ),
         ListenableBuilder(listenable: _app, builder: (_, _) => _body()),

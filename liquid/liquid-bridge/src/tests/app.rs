@@ -508,3 +508,22 @@ fn a_panicking_query_frees_the_runner() {
     assert!(panicked.is_err());
     assert!(!locked(&shared).runner);
 }
+
+#[test]
+fn app_block_reads_its_draft_and_versions_without_a_worker() {
+    let live = Live::new("app-block-edits");
+    let space = &live.space;
+    live.make(mutation!(SetAppDraftFile, path = "ui.tsx", text = TODO_UI));
+    let read = |view: &String| query!(App, page = &space.page, block = &live.app, view = view);
+    assert!(space.query(read(&space.view)).is_err());
+    let full = live.summary();
+    space
+        .with_core(|core| {
+            core.set_app_runtime_source(|| Err(liquid_core::Error::App("offline".into())));
+        })
+        .unwrap();
+    let views = space.views();
+    let view = views.iter().find(|view| view.block == live.app).unwrap();
+    let edits = space.find(read(&view.id)).app.unwrap();
+    assert_eq!((edits.draft, edits.versions), (full.draft, full.versions));
+}
