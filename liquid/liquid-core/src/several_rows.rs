@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 
+use crate::chart_axis::Stride;
 use crate::mutation::{Cells, Regroup};
 use crate::store::Store;
 use crate::values::ids;
@@ -145,6 +146,7 @@ impl<S: Store> Workspace<S> {
         actor: Actor,
         origin: Origin,
         edit: &RowsEdit,
+        unit: crate::GroupUnit,
     ) -> Result<Applied, Error> {
         let permission = self.permit(&actor)?;
         let placed = match &edit.place {
@@ -171,7 +173,7 @@ impl<S: Store> Workspace<S> {
             prelude: Written::default(),
         };
         self.commit_with(turn, None, |w, mutation| {
-            let written = w.write_rows(edit)?;
+            let written = w.write_rows(edit, unit)?;
             if written.is_empty() && !places {
                 return Err(Error::NoChange);
             }
@@ -182,14 +184,19 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn write_rows(&mut self, edit: &RowsEdit) -> Result<Vec<(Vec<RowId>, Cells)>, Error> {
+    fn write_rows(
+        &mut self,
+        edit: &RowsEdit,
+        unit: crate::GroupUnit,
+    ) -> Result<Vec<(Vec<RowId>, Cells)>, Error> {
         let table = &edit.table;
+        let carried = edit.carried.then(|| self.stride(unit));
         let mut sets: Vec<(Vec<RowId>, Cells)> = Vec::new();
         for (rows, changes) in &edit.rows {
             for row in rows {
                 let mut fields = Vec::new();
                 for change in changes {
-                    if self.write_one_of_many(table, row, change, edit.carried)? {
+                    if self.write_one_of_many(table, row, change, carried)? {
                         fields.push(&change.field);
                     }
                 }
@@ -215,7 +222,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         Regroup { field, value, from }: &Regroup,
-        carried: bool,
+        carried: Option<Stride>,
     ) -> Result<bool, Error> {
         let (doc, index) = self.table_index(table)?;
         let (_, several) = database::holds(doc, table, field)?;
@@ -225,9 +232,20 @@ impl<S: Store> Workspace<S> {
         let mut now = index.cell(row, field);
         let before = doc.pending_ops();
         match from.as_ref().filter(|_| several) {
+            None if let Some(stride) = carried
+                && let (Cell::Date(day), Cell::Date(held)) = (value, &now)
+                && day.len() == 10
+                && let Some(time) = held.get(10..) =>
+            {
+                if stride.start(held) == *day {
+                    return Ok(false);
+                }
+                let moved = Cell::Date(format!("{day}{time}"));
+                self.write_set_cell(table, row, field, &moved, true)?;
+            }
             None if *value == Cell::Checkbox(false) && now == Cell::Empty && !marked => {}
             None => drop(self.write_set_cell(table, row, field, value, true)?),
-            Some(from) if carried => {
+            Some(from) if carried.is_some() => {
                 self.drop_gone_links(table, field, &mut now, &Cell::Empty)?;
                 let left = left_behind(&now, value, from);
                 self.write_drag(table, row, field, Some(&left), (value, true))?;

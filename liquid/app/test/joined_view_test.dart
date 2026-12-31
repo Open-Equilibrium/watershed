@@ -217,6 +217,31 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a joined View rereads its native NOW formula', (tester) async {
+    await showBoth(
+      tester,
+      secondFields: [
+        ...requestFields,
+        const BridgeField(
+          id: 'clock',
+          name: 'Clock',
+          kind: .formula,
+          options: [],
+          formula: 'NOW()',
+        ),
+      ],
+    );
+    kit.core.asked.clear();
+    kit.core.pass(const Duration(minutes: 1));
+    final left = 60000 - DateTime.now().millisecondsSinceEpoch % 60000;
+    await tester.pump(Duration(milliseconds: left + 100));
+    await tester.pumpAndSettle();
+    expect(
+      kit.core.asked.where((q) => q.kind == .rows && q.view == view().id),
+      hasLength(1),
+    );
+  });
+
   Finder column(String name) => find.ancestor(
     of: inside(find.byKey(const Key('column header')), find.text(name)),
     matching: find.byKey(const Key('board column')),
@@ -325,6 +350,16 @@ void main() {
     expect(added.tables, [requests]);
     expect((added.text, added.column), ('Owner', owner));
     expectNone(find.text('Requests has no field “Owner”.'));
+  });
+
+  testWidgets('quit submits a new row with a chosen Table', (tester) async {
+    await showBoth(tester);
+    await tap(tester, find.text('New'));
+    await tap(tester, find.byKey(Key('new in $requests')));
+    await tester.enterText(keyed('new row title'), 'Export');
+    await kit.workspace.drain();
+    final added = kit.applied(.addViewRow).single;
+    expect((added.block, added.cells.single.value.text), (requests, 'Export'));
   });
 
   testWidgets('New asks for the Table once, adds there and keeps the line '

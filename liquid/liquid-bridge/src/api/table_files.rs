@@ -100,7 +100,7 @@ pub struct BridgeImportProgress {
     pub total: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeNamedRange {
     pub range: BridgeCellRange,
     pub names: Vec<String>,

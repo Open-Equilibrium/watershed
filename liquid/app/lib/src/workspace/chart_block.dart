@@ -244,15 +244,15 @@ class _ChartBlockState() extends State<ChartBlock> {
   }
 
   static Iterable<String> _notes(BridgeChart? chart) sync* {
+    if (chart case BridgeChart(:final problem?, points: [_, ...])) {
+      yield problem;
+    }
     final axis = chart?.axis;
     if (axis == null) return;
     if (axis.undated > 0) {
       yield axis.undated == 1
           ? '1 row has no date and is not shown'
           : '${axis.undated} rows have no date and are not shown';
-    }
-    if (axis.cut) {
-      yield 'Only the latest ${axis.steps.length} steps are shown';
     }
   }
 
@@ -342,8 +342,8 @@ class _ChartBlockState() extends State<ChartBlock> {
                     onTap: toggle,
                   ),
                 ),
-                if (chart?.problem != null) ...[
-                  if (chart?.source case final source?) ...[
+                if (chart case BridgeChart(problem: _?, points: [])) ...[
+                  if (chart.source case final source?) ...[
                     const SizedBox(width: WsMetrics.space3),
                     Text('from ${titled(source)}', style: faint),
                   ],
@@ -365,7 +365,7 @@ class _ChartBlockState() extends State<ChartBlock> {
             height: chartHeight,
             child: switch (chart) {
               null => const SizedBox.shrink(),
-              BridgeChart(:final problem?) => Center(
+              BridgeChart(:final problem?, points: []) => Center(
                 child: Wrap(
                   alignment: .center,
                   crossAxisAlignment: .center,

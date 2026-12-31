@@ -516,7 +516,10 @@ fn an_applied_draft_is_v2_and_undo_returns_to_v1() {
     let wrong = apply_draft(&mut w, &page, &app, 3, "Says hey", false);
     assert!(app_error(wrong).contains("v2"));
 
+    let shown = w.app(&page, &app).unwrap();
     apply_draft(&mut w, &page, &app, 2, "Says hey", false).unwrap();
+    let stale = w.run_action_from(&page, &app, &owner_call(), "hello", json!({}), Some(&shown));
+    assert!(app_error(stale).contains("App changed"));
     assert_eq!(hello_of(&mut w, &page, &app), json!("hey"));
     assert_eq!(
         versions_of(&mut w, &page, &app),

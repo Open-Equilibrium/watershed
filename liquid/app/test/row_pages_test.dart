@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/history_line.dart';
@@ -5,7 +7,9 @@ import 'package:liquid/src/workspace/history_line.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/section.dart' show BridgeMark;
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/explorer.dart';
+import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
@@ -152,6 +156,116 @@ void _opening() {
 }
 
 void _onThePage() {
+  String? storedGoal(TicketKit kit) => kit.core
+      .rowsOf(kit.epics)
+      .single
+      .cells
+      .firstWhere((cell) => cell.field == kit.id('goal'))
+      .value
+      .text;
+  final goal = inside(find.byType(RowFields), find.byType(TextField));
+
+  testWidgets(
+    'a reloaded row field shows the new text and keeps a conflicting draft',
+    (tester) async {
+      final kit = TicketKit();
+      await kit.showTickets(tester);
+      void set(String text) => kit.change(
+        mutation(
+          .setCell,
+          block: kit.epics,
+          row: kit.id('e1'),
+          field: kit.id('goal'),
+          cell: cell(.text, text: text),
+        ),
+      );
+      set('old');
+      await kit.openRow(tester, kit.epics, 'e1');
+      set('new');
+      await tester.pumpAndSettle();
+      String shown() => tester.widget<TextField>(goal).controller!.text;
+      expect(shown(), 'new');
+      await tester.enterText(goal, 'mine');
+      set('theirs');
+      await tester.pumpAndSettle();
+      await key(tester, .tab);
+      expect(storedGoal(kit), 'theirs');
+      expect(shown(), 'mine');
+      expect(
+        kit.workspace.pendingValues.refusal(
+          kit.epics,
+          kit.id('e1'),
+          kit.id('goal'),
+        ),
+        isNotNull,
+      );
+      await tap(tester, goal);
+      await key(tester, .escape);
+      expect(shown(), 'theirs');
+    },
+  );
+
+  testWidgets('a row field checks its base even after the save is queued', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, kit.epics, 'e1');
+    await tester.enterText(goal, 'draft');
+    final gate = kit.core.gate = Completer();
+    await key(tester, .tab);
+    kit.change(
+      mutation(
+        .setCell,
+        block: kit.epics,
+        row: kit.id('e1'),
+        field: kit.id('goal'),
+        cell: cell(.text, text: 'elsewhere'),
+      ),
+    );
+    await letArrive(tester, gate);
+    expect(storedGoal(kit), 'elsewhere');
+    expect(tester.widget<TextField>(goal).controller!.text, 'draft');
+  });
+
+  for (final how in ['Discard change', 'Escape']) {
+    testWidgets('a conflicting row title can be renamed after $how', (
+      tester,
+    ) async {
+      final kit = TicketKit();
+      await kit.showTickets(tester);
+      await kit.openRow(tester, kit.epics, 'e1');
+      await tester.enterText(keyed('page-title'), 'My title');
+      kit.change(
+        mutation(
+          .setCell,
+          block: kit.epics,
+          row: kit.id('e1'),
+          field: kit.core.database(kit.epics).fields.first.id,
+          cell: cell(.text, text: 'Their title'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await key(tester, .tab);
+      String? stored() =>
+          kit.core.rowsOf(kit.epics).single.cells.single.value.text;
+      expect((stored(), kit.titleShown(tester)), ('Their title', 'My title'));
+      if (how == 'Escape') {
+        await tap(tester, keyed('page-title'));
+        await key(tester, .escape);
+      } else {
+        await tap(tester, inside(keyed('unsaved value'), find.text(how)));
+      }
+      expect((stored(), kit.titleShown(tester)), ('Their title', 'Their title'));
+      await tester.enterText(keyed('page-title'), 'Next');
+      await key(tester, .tab);
+      expect(stored(), 'Next');
+      final left = kit.workspace.mayClose(() {});
+      await tester.pumpAndSettle();
+      expect(await left, isTrue);
+    });
+  }
+
   testWidgets('the title is the row’s first field and is written once, on '
       'leaving it', (tester) async {
     final kit = TicketKit();
@@ -172,6 +286,99 @@ void _onThePage() {
     kit.change(mutation(.removeRow, block: kit.tickets, row: kit.id('t1')));
     await tester.pumpAndSettle();
     expect(kit.workspace.open.value, isNull);
+  });
+
+  testWidgets('an invalid number explains the error until Escape', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    kit.change(
+      mutation(
+        .addField,
+        block: kit.epics,
+        last: true,
+        text: 'Cost',
+        fieldKind: .number,
+      ),
+    );
+    final cost = kit.core.database(kit.epics).fields.last.id;
+    kit.change(
+      mutation(
+        .setCell,
+        block: kit.epics,
+        row: kit.id('e1'),
+        field: cost,
+        cell: numberValue(3),
+      ),
+    );
+    await kit.openRow(tester, kit.epics, 'e1');
+    final field = inside(find.byType(RowFields), find.byType(TextField)).last;
+    String shown() => tester.widget<TextField>(field).controller!.text;
+    expect(shown(), '3');
+    await tester.enterText(field, 'abc');
+    await key(tester, .tab);
+    final warning = find.byWidgetPredicate(
+      (w) => w is Text && (w.data?.contains('abc') ?? false),
+    );
+    expectOne(warning);
+    await tap(tester, field);
+    await key(tester, .escape);
+    expect(shown(), '3');
+    expectNone(warning);
+  });
+
+  testWidgets('quit saves the focused row field before disposal', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, kit.epics, 'e1');
+    await tester.enterText(goal, 'Keep me');
+    await kit.workspace.drain();
+    expect(kit.applied(.setCell).single.cell!.text, 'Keep me');
+  });
+
+  testWidgets('quit keeps a valid date in the open row picker', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, kit.tickets, 't1');
+    await tap(tester, find.byKey(Key('pick ${kit.id('due')}')));
+    await tester.enterText(
+      inside(keyed('date picker'), find.byType(TextField)),
+      '2027-02-13',
+    );
+    await kit.workspace.drain();
+    expect(kit.applied(.setCell).single.cell!.text, '2027-02-13');
+  });
+
+  testWidgets('a rejected row date stays in the picker until Escape', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, kit.tickets, 't1');
+    final due = kit.id('due');
+    final picker = find.byKey(Key('pick $due'));
+    final date = inside(keyed('date picker'), find.byType(TextField));
+    await tap(tester, picker);
+    await tester.enterText(date, '2027-02-13');
+    kit.change(
+      mutation(
+        .setCell,
+        block: kit.tickets,
+        row: kit.id('t1'),
+        field: due,
+        cell: cell(.date, text: '2027-05-15'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    await tap(tester, picker);
+    expect(tester.widget<TextField>(date).controller!.text, '2027-02-13');
+    await key(tester, .escape);
+    await tap(tester, picker);
+    expect(tester.widget<TextField>(date).controller!.text, contains('15'));
   });
 
   testWidgets('an unwritten Page starts from a template', (tester) async {

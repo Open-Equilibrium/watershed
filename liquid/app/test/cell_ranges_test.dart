@@ -1,15 +1,20 @@
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/shell.dart' show AgentShell;
+import 'package:liquid/src/session/session_state.dart' show NoticeLevel;
+import 'package:liquid/src/rust/api/cells.dart' show changedRows;
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/paste.dart';
+import 'package:liquid/src/workspace/row_picks_bar.dart' show RowPicksBar;
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -35,6 +40,18 @@ const _paid = BridgeField(
   name: 'Paid',
   kind: .checkbox,
   options: [],
+  formula: '',
+);
+
+const _tags = BridgeField(
+  id: 'tags',
+  name: 'Tags',
+  kind: .select,
+  several: true,
+  options: [
+    BridgeOption(id: 'x', name: 'X', color: 0),
+    BridgeOption(id: 'y', name: 'Y', color: 1),
+  ],
   formula: '',
 );
 
@@ -186,6 +203,17 @@ void main() {
     await command(tester, .keyA);
     expect(status(tester), startsWith('16 cells'));
     expect(stored().map((row) => row[1]), ['10', '20', '30', '40']);
+  });
+
+  testWidgets('selection totals follow Delete and Undo', (tester) async {
+    await show(tester);
+    await click(tester, 0, 1);
+    await shiftClick(tester, 1, 1);
+    expect(status(tester), '2 cells · Sum 30 · Average 15');
+    await key(tester, .delete);
+    expect(status(tester), '2 cells');
+    await undo(tester);
+    expect(status(tester), '2 cells · Sum 30 · Average 15');
   });
 
   testWidgets('a click still ticks a checkbox and a drag over it does not', (
@@ -642,7 +670,11 @@ void main() {
     await typeIn(tester, 'x');
     held = const Pasted(text: '1\n2\n');
     await click(tester, 0, 1);
-    final reading = hold('row_ids');
+    final reading = Completer<void>();
+    readClipboard = () async {
+      await reading.future;
+      return held;
+    };
     await command(tester, .keyV);
     await undo(tester);
     await release(tester, reading);
@@ -784,5 +816,423 @@ void main() {
     await command(tester, .keyV);
     await release(tester, copying);
     expect(stored().map((row) => row[0]), ['Aster', 'Birch', 'Aster', 'Birch']);
+  });
+
+  List<BridgeRow> many(int count) => [
+    for (var at = 0; at < count; at++) _invoice('R${'$at'.padLeft(4, '0')}', 1),
+  ];
+
+  Future<void> walk(WidgetTester tester, Iterable<int> rows) async {
+    final down = tester.widget<ListView>(grid).controller!;
+    for (final row in rows) {
+      down.jumpTo(row * WsMetrics.rowTable);
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Offset seen(WidgetTester tester, int row, int field) {
+    final down = tester.widget<ListView>(grid).controller!;
+    return at(tester, row, field) - Offset(0, down.offset);
+  }
+
+  Future<void> byCustomer(WidgetTester tester) => onTab(
+    tester,
+    (tab) => copiedTab(
+      tab,
+      sorts: [BridgeSort(field: kit.id('customer'), descending: false)],
+    ),
+  );
+
+  void rename(String row, String name) => kit.change(
+    mutation(
+      .setCell,
+      block: table(),
+      row: kit.id(row),
+      field: kit.id('customer'),
+      cell: textValue(.text, name),
+    ),
+  );
+
+  testWidgets(
+    'Delete refuses a changed middle row with unchanged ends in a partial range',
+    (tester) async {
+      await show(tester, rows: many(300));
+      await byCustomer(tester);
+      await click(tester, 0, 1);
+      await walk(tester, [240]);
+      await tester.sendKeyDownEvent(.shiftLeft);
+      await tester.tapAt(seen(tester, 242, 1), kind: .mouse);
+      await tester.pumpAndSettle();
+      await tester.sendKeyUpEvent(.shiftLeft);
+      final clearing = hold('clear_cells');
+      await key(tester, .delete);
+      kit.core.deferReads(.database);
+      rename('r0280', 'R0150a');
+      rename('r0150', 'R0280a');
+      await release(tester, clearing);
+      kit.core.resumeReads();
+      expect(amounts(), everyElement(1));
+      expect(status(tester), contains(changedRows()));
+    },
+  );
+
+  testWidgets('Delete keeps the loaded middle row with unchanged ends', (
+    tester,
+  ) async {
+    await show(tester);
+    await byCustomer(tester);
+    await click(tester, 0, 1);
+    await shiftClick(tester, 2, 1);
+    kit.core.deferReads(.database);
+    rename('dogwood', 'Bee');
+    rename('birch', 'Elm');
+    await tester.pumpAndSettle();
+    await key(tester, .delete);
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(amounts(), [null, null, null, 40]);
+  });
+
+  testWidgets(
+    'paste asks for exactly the data rows when it leaves the loaded rows',
+    (tester) async {
+      await show(tester, rows: many(300));
+      await click(tester, 0, 1);
+      held = const Pasted(text: 'Amount\n7\n8\n');
+      kit.core.calls.clear();
+      await command(tester, .keyV);
+      expect(amounts().take(3), [7, 8, 1]);
+      expect(kit.core.called('row_ids'), isEmpty);
+      await click(tester, 3, 1);
+      held = Pasted(text: 'Amount\n${'9\n' * 105}');
+      await command(tester, .keyV);
+      expect(amounts().skip(107).take(2), [9, 1], reason: status(tester));
+      final queries =
+          kit.core.called('row_ids').first['queries'] as List<BridgeQuery>;
+      expect(queries.single.limit, 105);
+      expect(queries.single.start, 3);
+    },
+  );
+
+  testWidgets('a paste that does not tile vertically stays one column wide', (
+    tester,
+  ) async {
+    await show(tester);
+    await click(tester, 0, 0);
+    await shiftClick(tester, 2, 1);
+    held = const Pasted(text: '7\n8\n');
+    await command(tester, .keyV);
+    expect(stored().map((row) => row.first), ['7', '8', 'Cedar', 'Dogwood']);
+    expect(amounts(), [10, 20, 30, 40]);
+  });
+
+  final random = Random(8463);
+  for (final (keyName, action, call) in [
+    ('Copy', LogicalKeyboardKey.keyC, 'copy_cells'),
+    ('Cut', LogicalKeyboardKey.keyX, 'cut_cells'),
+    ('Paste', LogicalKeyboardKey.keyV, 'paste_cells'),
+    ('Fill', LogicalKeyboardKey.keyD, 'fill_cells'),
+    ('Clear', LogicalKeyboardKey.delete, 'clear_cells'),
+    ('Delete', LogicalKeyboardKey.backspace, 'remove_rows'),
+  ]) {
+    for (final missing in [false, true]) {
+      final order = [0, 1, 2, 3]..shuffle(random);
+      final press = random.nextInt(order.length);
+      final amount = random.nextInt(90) + 1;
+      final stage = random.nextBool()
+          ? BridgeQueryKind.rows
+          : BridgeQueryKind.database;
+      testWidgets(
+        '$keyName uses only pictured IDs during random edits (missing $missing)',
+        (tester) async {
+          await show(tester);
+          await byCustomer(tester);
+          await click(tester, 0, 1);
+          await shiftClick(tester, 1, 1);
+          held = const Pasted(text: '7\n8\n');
+          kit.core.deferReads(stage);
+          final writing = hold(call);
+          for (final (step, edit) in order.indexed) {
+            if (step == press) {
+              if (action == .delete) {
+                await key(tester, action);
+              } else {
+                await command(tester, action);
+              }
+            }
+            switch (edit) {
+              case 0:
+                rename('dogwood', 'Aaa');
+              case 1:
+                kit.addRows(table(), [_invoice('Abc', 55)]);
+              case 2:
+                kit.change(
+                  mutation(
+                    .removeRow,
+                    block: table(),
+                    row: kit.id(missing ? 'birch' : 'cedar'),
+                  ),
+                );
+              case 3:
+                kit.change(
+                  mutation(
+                    .setCell,
+                    block: table(),
+                    row: kit.id('dogwood'),
+                    field: kit.id('amount'),
+                    cell: numberValue(amount.toDouble()),
+                  ),
+                );
+            }
+            await tester.pump();
+          }
+          await release(tester, writing);
+          kit.core.resumeReads();
+          await tester.pumpAndSettle();
+          if (missing && action != .delete && action != .backspace) {
+            final shell = tester.widget<AgentShell>(find.byType(AgentShell));
+            expect(shell.state!.notice.value?.level, NoticeLevel.error);
+          }
+          if (!missing && (action == .keyC || action == .keyX)) {
+            expect(held.text, '10\n20\n');
+          }
+          expect(amounts(), [
+            if (action == .backspace) ...[
+              if (missing) 30,
+            ] else if (missing) ...[
+              action == .delete ? null : 10,
+              30,
+            ] else
+              ...switch (keyName) {
+                'Copy' => [10, 20],
+                'Fill' => [10, 10],
+                'Paste' => [7, 8],
+                _ => [null, null],
+              },
+            amount,
+            55,
+          ]);
+        },
+      );
+    }
+  }
+
+  testWidgets('Shift+arrow goes on in the group that was picked', (
+    tester,
+  ) async {
+    BridgeRow tagged(String name, List<String> tags) => rowWith(
+      name.toLowerCase(),
+      {'customer': textValue(.text, name), 'tags': optionsValue(tags)},
+    );
+    await show(
+      tester,
+      rows: [
+        tagged('Aster', ['x', 'y']),
+        tagged('Birch', ['x']),
+        tagged('Cedar', ['y']),
+        tagged('Dogwood', ['y']),
+      ],
+      fields: const [_customer, _tags],
+    );
+    await onTab(tester, (tab) => copiedTab(tab, group: (kit.id('tags'),)));
+    await tester.tap(find.text('Birch'), kind: .mouse);
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    await shifted(tester, .space);
+    await shifted(tester, .arrowDown);
+    final picks = tester.widget<RowPicksBar>(find.byType(RowPicksBar)).picks;
+    expect(picks.count, 2);
+    await shifted(tester, .arrowDown);
+    expect(picks.count, 3);
+    expect(picks.holds((table: table(), row: kit.id('cedar'))), isTrue);
+  });
+
+  testWidgets('drag fill moved after a new order and dropped at once', (
+    tester,
+  ) async {
+    await show(tester);
+    await byCustomer(tester);
+    await click(tester, 0, 1);
+    final handle = tester.getCenter(find.byKey(const Key('fill handle')));
+    final mouse = await tester.startGesture(handle, kind: .mouse);
+    await mouse.moveTo(Offset.lerp(handle, at(tester, 1, 1), 0.5)!);
+    await tester.pump();
+    final showing = hold('fill_shown');
+    await mouse.moveTo(at(tester, 1, 1));
+    await tester.pump();
+    rename('dogwood', 'Aaa');
+    for (var turn = 0; turn < 10; turn++) {
+      await tester.pump();
+    }
+    await mouse.moveTo(at(tester, 2, 1));
+    await mouse.up();
+    showing.complete();
+    await tester.pumpAndSettle();
+    expect(amounts(), [10, 10, 30, 40]);
+    await undo(tester);
+    expect(amounts(), [10, 20, 30, 40]);
+  });
+
+  testWidgets('a failed Delete read reports the error once', (tester) async {
+    await show(tester);
+    final place = await kit.workspace.rowPages.read(table(), kit.id('birch'));
+    await kit.workspace.apply(
+      mutation(.addSection, page: place!.page, text: 'Called on Monday'),
+    );
+    await tester.pumpAndSettle();
+    await click(tester, 0, 1);
+    await shiftClick(tester, 1, 1);
+    kit.core.failures['rows_dependents'] = 'read failed';
+    await command(tester, .backspace);
+    expect(status(tester), contains('read failed'));
+    expect(amounts(), [10, 20, 30, 40]);
+  });
+
+  testWidgets('shift-pick after scrolling far', (tester) async {
+    await show(tester, rows: many(700));
+    await click(tester, 0, 1);
+    await shifted(tester, .space);
+    await walk(tester, [100, 200, 300, 400, 500, 600, 660]);
+    final box = find.byKey(ValueKey('pick ${kit.id('r0662')}'));
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.tap(box, kind: .mouse);
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(.shiftLeft);
+    expect(
+      tester.widget<RowPicksBar>(find.byType(RowPicksBar)).picks.count,
+      663,
+    );
+  });
+
+  testWidgets('delete rows after scrolling far', (tester) async {
+    await show(tester, rows: many(700));
+    await click(tester, 0, 0);
+    await walk(tester, [100, 200, 300, 400, 500, 600, 660]);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.tapAt(seen(tester, 662, 1), kind: .mouse);
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.tapAt(
+      seen(tester, 662, 1),
+      kind: .mouse,
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Delete 663 rows'));
+    await tester.pumpAndSettle();
+    if (find.text('Delete 663 rows').evaluate().isNotEmpty) {
+      await tap(tester, find.text('Delete 663 rows'));
+    }
+    expect(kit.core.ask(.rows, block: table()).count, 37);
+  });
+
+  testWidgets('Delete uses the visible rows while a new order loads', (
+    tester,
+  ) async {
+    await show(tester);
+    await onTab(
+      tester,
+      (tab) => copiedTab(
+        tab,
+        sorts: [BridgeSort(field: kit.id('customer'), descending: false)],
+      ),
+    );
+    await click(tester, 0, 1);
+    await shiftClick(tester, 2, 1);
+    kit.core.deferReads(.rows);
+    kit.change(
+      mutation(
+        .setCell,
+        block: table(),
+        row: kit.id('birch'),
+        field: kit.id('customer'),
+        cell: textValue(.text, 'Elm'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('Birch'));
+    await key(tester, .delete);
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(amounts(), [null, null, null, 40]);
+  });
+
+  testWidgets('a paste pressed while a cut runs', (tester) async {
+    await show(tester);
+    await drag(tester, at(tester, 0, 0), at(tester, 1, 0));
+    final copying = hold('copy_cells');
+    await command(tester, .keyX);
+    await click(tester, 2, 0);
+    await command(tester, .keyV);
+    await release(tester, copying);
+    expect(stored().map((row) => row[0]), ['', '', 'Aster', 'Birch']);
+  });
+
+  testWidgets('delete pressed right after a typed value', (tester) async {
+    await show(tester);
+    final gate = kit.core.gate = Completer<void>();
+    await click(tester, 3, 0);
+    await typeIn(tester, 'x');
+    await click(tester, 0, 1);
+    await shiftClick(tester, 1, 1);
+    await key(tester, .delete);
+    await letArrive(tester, gate);
+    expect(amounts(), [null, null, 30, 40]);
+  });
+
+  testWidgets('a pending refresh cannot substitute an unloaded row', (
+    tester,
+  ) async {
+    await show(tester, rows: many(300));
+    await onTab(
+      tester,
+      (tab) => copiedTab(
+        tab,
+        sorts: [BridgeSort(field: kit.id('customer'), descending: false)],
+      ),
+    );
+    await click(tester, 0, 1);
+    await walk(tester, [240]);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.tapAt(seen(tester, 242, 1), kind: .mouse);
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(.shiftLeft);
+    kit.core.deferReads(.database);
+    for (final (row, name) in [('r0150', 'R0280x'), ('r0280', 'R0150')]) {
+      kit.core.now(
+        (bridge) => bridge.apply(
+          mutation: mutation(
+            .setCell,
+            block: table(),
+            row: kit.id(row),
+            field: kit.id('customer'),
+            cell: textValue(.text, name),
+          ),
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(.delete);
+    await tester.pump();
+    await tester.pump();
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(amounts()[280], 1);
+    expect(status(tester), contains(changedRows()));
+  });
+
+  testWidgets('Shift and arrow explain a changed row during lookup', (
+    tester,
+  ) async {
+    await show(tester, rows: many(700));
+    await click(tester, 0, 1);
+    await shifted(tester, .space);
+    await walk(tester, [100, 200, 300, 400, 500, 600, 660]);
+    kit.core.deferReads(.rows);
+    await shifted(tester, .arrowDown);
+    kit.change(mutation(.removeRow, block: table(), row: kit.id('r0001')));
+    await tester.pump();
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(status(tester), contains(changedRows()));
   });
 }

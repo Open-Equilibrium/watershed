@@ -152,6 +152,48 @@ List<String> _described(BridgeAutomationSetup setup, CoreKit kit) {
 }
 
 void main() {
+  testWidgets('moving a guarded rule stops unapproved rows', (tester) async {
+    final kit = CoreKit();
+    final log = await showBudget(tester, kit);
+    final trips = kit
+        .change(mutation(.addDatabaseBlock, page: kit.page, text: 'Trips'))
+        .block!;
+    addAutomation(
+      kit,
+      'Approve',
+      trigger: BridgeTrigger(kind: .rowAdded, table: log),
+      conditions: [
+        BridgeFilter(
+          field: kit.id('paid'),
+          matches: .is_,
+          value: cell(.checkbox, checked: true),
+        ),
+      ],
+      steps: [
+        BridgeStep(
+          kind: .addRow,
+          table: log,
+          cells: [
+            BridgeStepCell(
+              field: kit.id('name'),
+              value: cell(.text, text: 'Approved'),
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(automation(kit).on_, isTrue);
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('Approve'));
+    await choose(tester, 'table', 'Trips');
+    expect(saved(kit).trigger!.table, trips);
+    kit.change(mutation(.addRow, block: trips, last: true));
+    expect(kit.core.ask(.rows, block: log).rows, isEmpty);
+    expect(automation(kit).on_, isFalse);
+    expect(saved(kit).conditions, isEmpty);
+  });
+
   testWidgets('a live rule keeps its last steps until a value is chosen', (
     tester,
   ) async {

@@ -48,7 +48,7 @@ fn tabs_and_lines_part_plain_text_as_excel_writes_it() {
 #[test]
 fn an_html_table_gives_its_texts_and_nothing_else() {
     let page = "<html><head><style>td{color:red}</style></head><body>\
-        <!--StartFragment--><p>before</p><TABLE><tbody>\
+        <!--StartFragment--><TABLE><tbody>\
         <tr><td class=x>A &amp; B&#33;</td><td><b>two</b><br>lines</td></tr>\
         <tr><td>  far\n   apart </td><td><script>alert('x')</script><img src='http://a.b/c'>\
         <a href='http://a.b'>link</a></td></tr>\
@@ -57,6 +57,7 @@ fn an_html_table_gives_its_texts_and_nothing_else() {
         texts(&html(page)),
         [["A & B!", "two\nlines"], ["far apart", "link"]]
     );
+    assert_eq!(texts(&html(&format!("<p>before</p>{page}"))), [["other"]]);
     let spanned = "<table><tr><td colspan=2>a</td><td>b</td></tr>\
         <tr><td rowspan='2'>c</td><td>d</td><td>e</td></tr><tr><td>f</td><td>g</td></tr></table>";
     assert_eq!(
@@ -194,4 +195,12 @@ fn a_line_over_the_limit_is_refused_before_all_of_it_is_read() {
     let start = std::time::Instant::now();
     assert!(liquid_core::cells_for_table(&page).is_none());
     assert!(start.elapsed() < fair * 20);
+}
+
+#[test]
+fn mixed_html_keeps_the_whole_clipboard_in_the_grid() {
+    let table = "<table><tr><td>A</td></tr></table>";
+    let mut copied = html(&format!("{table}<p>between</p>{table}"));
+    copied.text = Some("A\nbetween\nA".into());
+    assert_eq!(texts(&copied), [["A"], ["between"], ["A"]]);
 }

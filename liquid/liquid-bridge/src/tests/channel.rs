@@ -258,6 +258,7 @@ fn a_search_of_more_hits_than_one_round_answers_with_the_page_asked_for() {
     });
     let area = served.workspace.make(mutation!(CreateArea, text = "Notes"));
     let import = Mutation::ImportMarkdown {
+        roots: Vec::new(),
         area: AreaId::parse(&area.area.unwrap()).unwrap(),
         parent: None,
         files: files.collect(),

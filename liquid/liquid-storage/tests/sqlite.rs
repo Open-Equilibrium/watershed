@@ -727,6 +727,7 @@ fn found_beside(hidden: &str) -> String {
             panic!("an Area")
         };
         let import = Mutation::ImportMarkdown {
+            roots: Vec::new(),
             area: area.clone(),
             parent: None,
             files,
@@ -800,4 +801,39 @@ fn what_a_trial_wrote_is_kept_or_taken_back_as_a_whole() {
     store.end_trial(true).unwrap();
     drop(store);
     assert_eq!(held(&mut self::store()), both("second"));
+}
+
+#[test]
+fn a_decomposed_word_at_a_chunk_border_is_found() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let mut missed = Vec::new();
+    let words = [
+        "pru\u{308}fungsordnung",
+        "re\u{301}sume\u{301}",
+        "don't_stop",
+        "a.bakery@example.com",
+    ];
+    let asks = [
+        "prüfungsordnung",
+        "résumé",
+        "don't_stop",
+        "a.bakery@example.com",
+    ];
+    for (word, ask) in words.iter().zip(asks) {
+        for shift in 0..6 {
+            let mut text = "ab ".repeat(329);
+            text.push_str(&"x".repeat(5 + shift));
+            text.push(' ');
+            text.push_str(word);
+            text.push_str(" tail tail");
+            let fresh = section(&mut db, &p);
+            apply(&mut db, common::edit(&p, &fresh, 1, 0, &text));
+            let hits = db.search(ask, Found::Text, 100).unwrap();
+            if !hits.iter().any(|hit| hit.id == fresh.as_str()) {
+                missed.push((ask, shift));
+            }
+        }
+    }
+    assert!(missed.is_empty(), "missed {missed:?}");
 }

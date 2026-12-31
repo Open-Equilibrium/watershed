@@ -91,12 +91,19 @@ impl io::Write for Hashed<'_> {
     }
 }
 
+fn mark(hasher: Sha256) -> String {
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 impl Told {
     fn loss(self) -> Option<Loss> {
-        let mark = self.hasher.finalize();
         (!self.fields.is_empty()).then(|| Loss {
             fields: self.fields,
-            mark: mark.iter().map(|byte| format!("{byte:02x}")).collect(),
+            mark: mark(self.hasher),
         })
     }
 }
@@ -146,6 +153,41 @@ fn altered(field: &Field, row: Row, keeps_first: bool) -> Altered {
 }
 
 impl<S: Store> Workspace<S> {
+    pub fn field_mark(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        narrowing: bool,
+    ) -> Result<String, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let known = database.field(field)?;
+        let mut digest = Sha256::new();
+        let mut hash = Hashed(&mut digest);
+        let options: Vec<_> = known.options.iter().map(|o| (&o.id, &o.name)).collect();
+        let shape = (
+            table,
+            field,
+            &known.name,
+            known.kind,
+            known.several,
+            &known.formula,
+            options,
+        );
+        serde_json::to_writer(&mut hash, &shape).map_err(|_| Error::WrongKind)?;
+        if narrowing {
+            serde_json::to_writer(hash, &self.narrowed(table, field, false)?)
+                .map_err(|_| Error::WrongKind)?;
+        } else {
+            for row in &self.table_index(table)?.1.rows {
+                if let Some(value) = row.cells.get(field.as_str()) {
+                    serde_json::to_writer(&mut hash, &(&row.id, value))
+                        .map_err(|_| Error::WrongKind)?;
+                }
+            }
+        }
+        Ok(mark(digest))
+    }
+
     fn narrowed(
         &mut self,
         table: &BlockId,

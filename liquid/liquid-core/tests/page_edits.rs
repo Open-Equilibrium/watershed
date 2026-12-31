@@ -46,6 +46,7 @@ impl Desk {
             text: text.into(),
         }];
         let import = Mutation::ImportMarkdown {
+            roots: Vec::new(),
             area,
             parent: None,
             files,

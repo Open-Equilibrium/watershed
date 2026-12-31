@@ -553,3 +553,28 @@ fn liq_lists_what_it_sets_and_leaves_the_choice_of_an_agent_to_the_person() {
     chosen["steps"][0]["Assign"]["task"] = json!("Check it");
     assert_eq!(json!(o.w.automations().unwrap()[0].setup), chosen);
 }
+
+#[test]
+fn moving_with_fewer_conditions_warns_before_approval_and_switches_off() {
+    let mut o = Office::new();
+    let mut setup = o.tells();
+    let present = |field| filter(&field, liquid_core::Match::NotEmpty);
+    setup.conditions = vec![present(first_field(&mut o.w, &o.tasks))];
+    setup.steps[0]
+        .only_if
+        .push(present(field(&mut o.w, &o.tasks, "Cost", Kind::Number)));
+    let id = o.persons(setup.clone());
+    let (to, title) = titled_table(&mut o.w, &o.here, "Trips");
+    setup.trigger = Some(liquid_core::Trigger::RowAdded(to));
+    setup.conditions = vec![present(title)];
+    setup.steps[0].only_if.clear();
+    let args = json!({"id": id, "text": json!(setup).to_string()});
+    let reply = o.liq("automation set", args).unwrap();
+    assert!(
+        reply["warning"].as_str().is_some_and(|s| !s.is_empty()),
+        "{reply}"
+    );
+    let (proposal, _) = o.asked();
+    o.allow(&proposal).unwrap();
+    assert!(!o.w.automations().unwrap()[0].on);
+}

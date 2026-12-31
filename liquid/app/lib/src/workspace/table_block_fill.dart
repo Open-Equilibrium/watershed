@@ -1,58 +1,35 @@
 part of 'table_block.dart';
 
-typedef _FillSource = ({_Picked picked, Future<List<BridgeRowId>> ids});
 typedef _FillOffer = ({BridgeCellFill fill, bool wrote, (int, int) edits});
 
 extension _TableBlockFill on _TableBlockState {
-  Future<CellRange> _placeOf(_Picked picked, List<BridgeRowId> from) async {
-    const gone = 'a row or field they come from is gone.';
-    final columns = [
-      for (final id in picked.fields)
-        _fields.indexWhere((field) => field.id == id),
-    ];
-    if (columns.contains(-1)) throw gone;
-    final CellRange(:top, :height) = picked.range;
-    Future<List<int?>> places(int start, int count) async {
-      final now = await _rows.ids(start, count);
-      final at = {
-        for (final (index, id) in now.indexed) _keyOf(id): start + index,
-      };
-      return [for (final id in from) at[_keyOf(id)]];
-    }
-
-    var rows = await places(top, height);
-    if (rows.contains(null)) {
-      rows = await places(0, (_rows.count ?? 0) + _mostPasted);
-    }
-    if (rows.contains(null)) throw gone;
-    return CellRange(
-      rows.nonNulls.reduce(math.min),
-      columns.reduce(math.min),
-      rows.nonNulls.reduce(math.max),
-      columns.reduce(math.max),
-    );
-  }
-
   Future<({BridgeCellFill fill, CellRange at})> _fillFrom(
-    _FillSource source,
+    _Picked picked,
     int rows, {
     bool repeat = false,
   }) async {
-    final (:picked, :ids) = source;
-    final from = await ids;
-    final at = await _placeOf(picked, from);
-    final CellRange(:top, :bottom) = at;
-    final up = rows < 0;
-    final first = up ? math.max(0, top + rows) : bottom + 1;
-    final onto = await _rows.ids(first, up ? top - first : rows);
-    final last = math.max((_rows.count ?? 0) - 1, bottom);
+    final (picture, place) = identical(picked.picture, _fillSource?.picture)
+        ? _fillPosition!
+        : (picked.picture, picked.range);
+    final at = place ?? (throw changedRows());
     final fields = _fieldsOf(picked);
+    final up = rows < 0;
+    final start = up ? math.max(0, at.top + rows) : at.top;
+    final end = up ? at.bottom : at.bottom + rows;
+    final (:ids, :queries) = await picture.span(start, end - start + 1);
+    final offset = at.top - start;
+    if (ids.length < offset + at.height) throw changedRows();
+    final from = ids.sublist(offset, offset + at.height);
+    if (picture.order != picked.picture.order) {
+      picked.picture.check(picked.range.top, from);
+    }
+    final onto = up
+        ? [...ids.sublist(0, offset).reversed]
+        : ids.sublist(at.height);
     final fill = BridgeCellFill(
-      from: _rangeOver(from, fields),
-      onto: _rangeOver(up ? [...onto.reversed] : onto, fields).rows,
-      added: up || _overTables || _grouping != null
-          ? 0
-          : math.max(0, math.min(rows - onto.length, bottom + rows - last)),
+      from: _rangeOver(from, fields, queries),
+      onto: _rangeOver(onto, fields).rows,
+      added: up || _overTables || _grouping != null ? 0 : rows - onto.length,
       up: up,
       repeat: repeat,
       values: _newRowCells(),
@@ -63,15 +40,14 @@ extension _TableBlockFill on _TableBlockState {
   Future<void> _fillRows(
     _Picked picked,
     int rows, {
-    Future<List<BridgeRowId>>? ids,
     bool repeat = false,
   }) async {
     final seen = _range.range;
+    final filling = _fillFrom(picked, rows, repeat: repeat)..ignore();
     BridgeCellFill? made;
     try {
       final filled = await _writeFill(seen, () async {
-        final source = (picked: picked, ids: ids ?? _rowsOf(picked));
-        final (:fill, :at) = await _fillFrom(source, rows, repeat: repeat);
+        final (:fill, :at) = await filling;
         if (fill.onto.isEmpty && fill.added == 0) return null;
         made = fill;
         final whole = rows < 0
@@ -198,36 +174,51 @@ extension _TableBlockFill on _TableBlockState {
   void _fillStart(Offset at) {
     final range = _range.range;
     if (range == null) return;
-    final picked = _picked(range);
-    _fillSource = (picked: picked, ids: _rowsOf(picked)..ignore());
+    _fillSource = _picked(range);
     _fill.start(range);
     _dragged = _fillTo;
+  }
+
+  CellRange? _fillAt(_Picked source, RowPicture picture) {
+    final at = source.range;
+    if (picture.order == source.picture.order) return at;
+    final first = source.picture.seen(at.top);
+    if (first == null) return null;
+    final top = picture.indexOf(first);
+    final left = _fields.indexWhere((field) => field.id == source.fields.first);
+    if (top == null || left < 0) return null;
+    return CellRange(top, left, top + at.height - 1, left + at.width - 1);
   }
 
   void _fillTo(Offset at) {
     final local = _inRows(at);
     if (local == null) return;
-    final count = _rows.count ?? 0;
+    final source = _fillSource!;
+    final picture = _rows.picture(_lastRead);
+    final from = _fillAt(source, picture);
+    _fillPosition = (picture, from);
+    final count = picture.count;
     final open = _rows.lines == null && !_overTables;
     final row = _rowNear(math.max(0, _lineAt(local.dy)));
     final view = _down.position.viewportDimension;
-    _fill.to(open ? row : math.min(row, count - 1), at, (
+    _fill.to(from ?? source.range, open ? row : math.min(row, count - 1), at, (
       _rowNear(_lineAt(0)),
       math.max(0, _rowNear(_lineAt(view - 1))),
     ));
   }
 
+  void _endFill({required bool drop}) {
+    _dragEnded();
+    drop ? _fill.drop() : _fill.cancel();
+    _fillSource = null;
+    _fillPosition = null;
+  }
+
   DragPart get _fillDrag => (
     start: _fillStart,
     move: _dragMoved,
-    end: () {
-      _dragEnded();
-      _fill.drop();
-    },
-    cancel: () {
-      _dragEnded();
-      _fill.cancel();
-    },
+    end: () => _endFill(drop: true),
+    cancel: () => _endFill(drop: false),
   );
 
   Widget _filledCell(BridgeField column, int row, int field) => Align(

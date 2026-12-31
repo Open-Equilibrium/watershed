@@ -8,6 +8,7 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../finishing.dart';
 import 'formula_text.dart';
 import '../owns.dart';
 
@@ -16,6 +17,8 @@ const formulaHint = 'A value, or = and a formula';
 class const FormulaField({
   super.key,
   required final String formula,
+  required final Finishing finishing,
+  final bool saveOnDispose = false,
   required final List<String?> names,
   required final List<Suggestion> Function() known,
   required final Future<void> Function(String formula) onCommit,
@@ -32,7 +35,12 @@ class const FormulaField({
 class _FormulaFieldState() extends State<FormulaField> with Owns {
   late final _text = own(FormulaText());
   late final _focus = own(
-    FocusNode(debugLabel: 'Formula', onKeyEvent: (_, event) => _key(event)),
+    SaveOnBlur(
+      debugLabel: 'Formula',
+      onKeyEvent: (_, event) => _key(event),
+      finishing: widget.finishing,
+      save: _submit,
+    ),
   );
   final _menu = OverlayPortalController();
   List<Suggestion> _suggestions = const [];
@@ -54,13 +62,17 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       ..always = widget.always
       ..load(text, chips);
     _text.addListener(_typed);
-    _focus.addListener(_left);
     afterBuild(_focus.requestFocus);
   }
 
-  void _left() {
-    if (_focus.hasFocus || _done) return;
-    unawaited(_commit());
+  @override
+  void dispose() {
+    if (widget.saveOnDispose && _text.text != _loaded) _submit();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_done) unawaited(_commit());
   }
 
   void _typed() {
@@ -112,7 +124,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   void _finish() {
     if (_done) return;
     _done = true;
-    widget.onDone();
+    if (mounted) widget.onDone();
   }
 
   void _take(Suggestion suggestion) {

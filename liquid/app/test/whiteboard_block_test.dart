@@ -325,6 +325,31 @@ void main() {
     },
   );
 
+  testWidgets('quitting saves a focused note once', (tester) async {
+    await showFocused(tester);
+    boardTools.tool = .note;
+    await clickAt(tester, const Offset(120, 120));
+    await tester.enterText(keyed('whiteboard text'), 'Still typing');
+    await kit.workspace.drain();
+    expect(stored().single.text, 'Still typing');
+    await tester.pumpAndSettle();
+    expect(kit.applied(.editDrawing), hasLength(1));
+  });
+
+  testWidgets('quitting ends a stroke before pointer up', (tester) async {
+    await showFocused(tester);
+    final pen = await tester.startGesture(
+      screen(tester, const Offset(120, 120)),
+      kind: .mouse,
+    );
+    await pen.moveBy(const Offset(100, 0));
+    await kit.workspace.drain();
+    expect(stored().single.kind, BridgeElementKind.stroke);
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(stored().single.kind, BridgeElementKind.stroke);
+  });
+
   testWidgets('a letter typed into a text box picks no tool', (tester) async {
     await showFocused(tester);
     await key(tester, .keyT);

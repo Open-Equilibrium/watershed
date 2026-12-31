@@ -345,6 +345,20 @@ impl LiquidWorkspace {
         inner.settle(runs).map(Mirror::mirror).map_err(message)
     }
 
+    pub fn automation_denial(
+        &self,
+        automation: String,
+    ) -> Result<Option<(String, String)>, String> {
+        let id = given(&automation, "automation")?;
+        self.ask(|workspace| match workspace.check_automation_role(&id) {
+            Ok(()) => Ok(None),
+            Err(liquid_core::Error::Denied { capability, table }) => {
+                Ok(Some((capability.to_string(), table)))
+            }
+            Err(error) => Err(error),
+        })
+    }
+
     pub fn test_plan(&self, automation: String) -> Result<BridgeTestPlan, String> {
         let automation = given(&automation, "automation")?;
         self.ask(|workspace| workspace.test_plan(&automation))

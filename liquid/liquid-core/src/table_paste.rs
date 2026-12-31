@@ -137,14 +137,12 @@ pub(crate) fn same(now: Option<&Cell>, cell: &Cell, found: bool) -> bool {
     }
 }
 
-fn repeats(selected: usize, copied: usize) -> bool {
-    selected == 1 || selected.is_multiple_of(copied)
-}
-
-fn reach(selected: usize, copied: usize) -> usize {
-    match selected.is_multiple_of(copied) {
-        true => selected,
-        false => copied,
+fn pasted_size(height: usize, width: usize, selected: usize, across: usize) -> (usize, usize) {
+    let fits = |span: usize, size| span == 1 || span.is_multiple_of(size);
+    if fits(selected, height) && fits(across, width) {
+        (height.max(selected), width.max(across))
+    } else {
+        (height, width)
     }
 }
 
@@ -153,14 +151,35 @@ pub(crate) fn short_name(text: &str) -> String {
     words.join(" ").chars().take(LONGEST_NAME).collect()
 }
 
-fn names_the_fields(row: &[Given], fields: &[Option<&Field>]) -> bool {
+fn names_the_fields<'a>(row: &[Given], fields: impl Iterator<Item = Option<&'a str>>) -> bool {
     let mut pairs = row.iter().zip(fields).peekable();
-    let same = |(cell, field): (&Given, &Option<&Field>)| {
-        field.is_some_and(|field| {
-            field.name.trim().to_lowercase() == cell.text.trim().to_lowercase()
+    pairs.peek().is_some()
+        && pairs.all(|(cell, name)| {
+            name.is_some_and(|name| name.trim().to_lowercase() == cell.text.trim().to_lowercase())
         })
-    };
-    pairs.peek().is_some() && pairs.all(same)
+}
+
+impl Clipboard {
+    pub fn paste_height(
+        &self,
+        plain: bool,
+        fields: &[String],
+        height: usize,
+        width: usize,
+    ) -> Result<usize, Error> {
+        let Copied { rows, named, .. } = copied(self, plain)?;
+        if rows.is_empty() || rows[0].is_empty() {
+            return Err(Error::NoChange);
+        }
+        let header = rows.len() > 1
+            && rows[0].iter().all(|cell| cell.outside.is_none())
+            && named.unwrap_or_else(|| {
+                names_the_fields(&rows[0], fields.iter().map(|name| Some(name.as_str())))
+            });
+        let down = rows.len() - usize::from(header);
+        let across = rows[0].len();
+        Ok(pasted_size(down, across, height, width).0)
+    }
 }
 
 pub(crate) fn looks_like_names(rows: &[Vec<Given>], region: &Region) -> bool {
@@ -291,8 +310,12 @@ impl<S: Store> Workspace<S> {
         let mut counts = PasteReport::default();
         if rows.len() > 1 && rows[0].iter().all(|cell| cell.outside.is_none()) {
             let named = named.unwrap_or_else(|| {
-                names_the_fields(&rows[0], &shown_fields(0))
-                    || empty && looks_like_names(&rows, region)
+                names_the_fields(
+                    &rows[0],
+                    shown_fields(0)
+                        .into_iter()
+                        .map(|field| field.map(|field| field.name.as_str())),
+                ) || empty && looks_like_names(&rows, region)
             });
             if named {
                 names = Some(rows.remove(0));
@@ -302,10 +325,10 @@ impl<S: Store> Workspace<S> {
         let (height, width) = (rows.len(), rows[0].len());
         let distinct = range.distinct();
         let selected: HashSet<&RangeRow> = range.rows.iter().take(target.height).collect();
-        let selected = selected.len().max(1);
-        let (down, across) = match repeats(selected, height) && repeats(target.width, width) {
-            true => (reach(selected, height), reach(target.width, width)),
-            false => (height, width),
+        let (down, across) = if !range.rows.is_empty() && target.height > range.rows.len() {
+            (height, width)
+        } else {
+            pasted_size(height, width, selected.len().max(1), target.width)
         };
         one_change(down, across)?;
         let source: Vec<Vec<&Given>> = (0..width)

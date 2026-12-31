@@ -192,8 +192,34 @@ pub struct MarkdownImage {
     pub media: Media,
 }
 
+impl MarkdownImage {
+    pub fn in_file(index: usize, path: &str) -> String {
+        format!("/{index}/{path}")
+    }
+}
+
+fn link_path(path: String) -> String {
+    path.replace('%', "%25")
+        .replace('#', "%23")
+        .replace('?', "%3F")
+        .replace(':', "%3A")
+        .replace('(', "%28")
+        .replace(')', "%29")
+}
+
 pub fn resolve(file: &str, target: &str) -> Option<String> {
-    let target = target.split(['#', '?']).next()?.replace("%20", " ");
+    let target = target
+        .split(['#', '?'])
+        .next()?
+        .replace("%20", " ")
+        .replace("%23", "#")
+        .replace("%3F", "?")
+        .replace("%3f", "?")
+        .replace("%3A", ":")
+        .replace("%3a", ":")
+        .replace("%28", "(")
+        .replace("%29", ")")
+        .replace("%25", "%");
     if target.is_empty() || target.contains("://") || target.starts_with('/') {
         return None;
     }
@@ -211,20 +237,12 @@ pub fn resolve(file: &str, target: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn stem(path: &str) -> &str {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let lower = name.to_ascii_lowercase();
+fn key(path: &str) -> &str {
+    let lower = path.to_ascii_lowercase();
     [".md", ".markdown"]
         .into_iter()
         .find(|suffix| lower.ends_with(suffix))
-        .map_or(name, |suffix| &name[..name.len() - suffix.len()])
-}
-
-fn key(path: &str) -> String {
-    match path.rsplit_once('/') {
-        Some((dir, _)) => format!("{dir}/{}", stem(path)),
-        None => stem(path).to_string(),
-    }
+        .map_or(path, |suffix| &path[..path.len() - suffix.len()])
 }
 
 struct Node {
@@ -236,7 +254,7 @@ fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
     let mut nodes = BTreeMap::new();
     let mut counts: HashMap<String, usize> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
-        let key = key(&file.path);
+        let key = key(&file.path).to_owned();
         let mut parts: Vec<&str> = key.split('/').collect();
         parts.pop();
         let mut folder = String::new();
@@ -260,7 +278,7 @@ fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
             free = format!("{key} {count}");
         }
         let node = nodes.entry(free).or_insert_with(|| Node {
-            title: stem(&file.path).to_string(),
+            title: key.rsplit('/').next().unwrap_or(&key).to_string(),
             file: None,
         });
         node.file = Some(index);
@@ -282,6 +300,7 @@ fn titled(items: &mut Vec<Item>) -> Option<String> {
 struct Import<'a> {
     written: Written,
     pages: HashMap<String, PageId>,
+    paths: HashMap<(Option<usize>, &'a str), PageId>,
     images: HashMap<&'a str, &'a Media>,
 }
 
@@ -306,6 +325,7 @@ impl<S: Store> Workspace<S> {
         parent: Option<&PageId>,
         files: &[MarkdownFile],
         images: &[MarkdownImage],
+        roots: &[usize],
     ) -> Result<Written, Error> {
         if files.is_empty() {
             return Err(Error::NotFound);
@@ -313,6 +333,7 @@ impl<S: Store> Workspace<S> {
         let mut import = Import {
             written: Written::new(Document::Area(area.clone()), Changed::Pages(area.clone())),
             pages: HashMap::new(),
+            paths: HashMap::new(),
             images: images
                 .iter()
                 .map(|image| (image.path.as_str(), &image.media))
@@ -321,13 +342,13 @@ impl<S: Store> Workspace<S> {
         let nodes = tree(files);
         let mut last = crate::model::LastKeys::new();
         let mut contents: Vec<(PageId, usize, Vec<Item>)> = Vec::new();
-        for (key, node) in &nodes {
+        for (page_key, node) in &nodes {
             let mut items = node
                 .file
                 .map(|index| markdown::parse(&files[index].text))
                 .unwrap_or_default();
             let title = titled(&mut items).unwrap_or_else(|| node.title.clone());
-            let above = match key.rsplit_once('/') {
+            let above = match page_key.rsplit_once('/') {
                 Some((folder, _)) => import.pages.get(folder).cloned(),
                 None => parent.cloned(),
             };
@@ -341,13 +362,24 @@ impl<S: Store> Workspace<S> {
                 .written
                 .created
                 .get_or_insert(Created::Page(page.clone()));
-            import.pages.insert(key.clone(), page.clone());
+            import.pages.insert(page_key.clone(), page.clone());
             if let Some(index) = node.file {
+                let path = files[index].path.as_str();
+                let root = roots.get(index).copied();
+                for lookup in [(None, path), (root, path), (root, key(path))] {
+                    import.paths.entry(lookup).or_insert_with(|| page.clone());
+                }
                 contents.push((page, index, items));
             }
         }
         for (page, index, items) in contents {
-            self.fill_page(&page, &files[index].path, None, items, &mut import)?;
+            self.fill_page(
+                &page,
+                (&files[index].path, index, roots.get(index).copied()),
+                None,
+                items,
+                &mut import,
+            )?;
         }
         Ok(import.written)
     }
@@ -362,9 +394,10 @@ impl<S: Store> Workspace<S> {
         let mut import = Import {
             written: std::mem::take(written),
             pages: HashMap::new(),
+            paths: HashMap::new(),
             images: HashMap::new(),
         };
-        self.fill_page(page, "", after, items, &mut import)?;
+        self.fill_page(page, ("", 0, None), after, items, &mut import)?;
         *written = import.written;
         Ok(())
     }
@@ -436,7 +469,7 @@ impl<S: Store> Workspace<S> {
     fn fill_page(
         &mut self,
         page: &PageId,
-        path: &str,
+        (path, index, root): (&str, usize, Option<usize>),
         mut after: Option<ViewId>,
         items: Vec<Item>,
         import: &mut Import,
@@ -446,7 +479,12 @@ impl<S: Store> Workspace<S> {
             let mut line = match item {
                 Item::Line(line) => line,
                 Item::Image { path: image, alt } => {
-                    match resolve(path, &image).and_then(|at| import.images.get(at.as_str())) {
+                    match resolve(path, &image).and_then(|at| {
+                        import
+                            .images
+                            .get(MarkdownImage::in_file(index, &at).as_str())
+                            .or_else(|| import.images.get(at.as_str()))
+                    }) {
                         Some(media) => {
                             let media = (*media).clone();
                             self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
@@ -502,7 +540,11 @@ impl<S: Store> Workspace<S> {
                 for mark in marks.iter_mut() {
                     if let TextMark::Link(url) = mark
                         && let Some(target) = resolve(path, url)
-                        && let Some(linked) = import.pages.get(&key(&target))
+                        && let Some(linked) = import
+                            .paths
+                            .get(&(root, target.as_str()))
+                            .or_else(|| import.paths.get(&(None, target.as_str())))
+                            .or_else(|| import.pages.get(key(&target)))
                     {
                         *url = format!("{PAGE_LINK}{linked}");
                     }
@@ -617,6 +659,7 @@ impl<S: Store> Workspace<S> {
         let mut import = Import {
             written: Written::views(page),
             pages: HashMap::new(),
+            paths: HashMap::new(),
             images: HashMap::new(),
         };
         let views = self.views(page, 0, usize::MAX)?;
@@ -630,7 +673,13 @@ impl<S: Store> Workspace<S> {
                 &mut import.written,
             )?;
         }
-        self.fill_page(page, "", None, markdown::parse(text), &mut import)?;
+        self.fill_page(
+            page,
+            ("", 0, None),
+            None,
+            markdown::parse(text),
+            &mut import,
+        )?;
         Ok(import.written)
     }
 
@@ -734,13 +783,13 @@ impl<S: Store> Workspace<S> {
                 let Some(target) = linked_page(url) else {
                     return url.to_string();
                 };
-                match exported.get(target) {
+                link_path(match exported.get(target) {
                     Some(to) => relative(path, to),
                     None => format!(
                         "{}.md",
                         places.get(target).map_or("Untitled", String::as_str)
                     ),
-                }
+                })
             };
             export.files.push(MarkdownFile {
                 path: format!("{path}.md"),

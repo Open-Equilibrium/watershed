@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use liquid_app_runtime::{AppError, AppErrorKind, AppSource, AppWorker, Host, ViewRequest};
+use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host, ViewRequest};
 use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
 use serde_json::{Value, json};
 
@@ -65,7 +65,7 @@ pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
     let driver = Driver {
         shared,
         sender: sender.clone(),
-        files: None,
+        app: None,
         losses: 0,
         exits: Vec::new(),
         retries: false,
@@ -87,7 +87,7 @@ fn lost(worker: &mut AppWorker) -> bool {
 struct Driver {
     shared: Weak<Mutex<Inner>>,
     sender: Sender<ViewMsg>,
-    files: Option<(String, AppSource)>,
+    app: Option<AppBlock>,
     losses: usize,
     exits: Vec<Instant>,
     retries: bool,
@@ -403,8 +403,10 @@ impl Driver {
             Err(failure) => return Turn::Answered(Err(failure)),
             Ok(checked) => checked,
         };
-        let files = (app.entry, app.files.source());
-        let changed = self.files.as_ref() != Some(&files);
+        let changed = self
+            .app
+            .as_ref()
+            .is_none_or(|running| running.entry != app.entry || running.files != app.files);
         if changed {
             self.losses = 0;
             let others = self.views.values_mut();
@@ -422,8 +424,8 @@ impl Driver {
                 return Turn::Reloaded;
             }
         }
-        let files = self.files.insert(files);
-        let (worker, loaded) = match worker_for(files, changed, runtime, &mut self.worker) {
+        let app = self.app.insert(app);
+        let (worker, loaded) = match worker_for(app, changed, runtime, &mut self.worker) {
             Ok((worker, true)) => {
                 let sender = self.sender.clone();
                 worker.on_exit(move || {
@@ -445,6 +447,7 @@ impl Driver {
             }
         };
         let mut host = ViewHost {
+            app,
             shared,
             sender: &self.sender,
             view,
@@ -589,7 +592,7 @@ fn checked_app(
 }
 
 fn worker_for<'a>(
-    (entry, source): &(String, AppSource),
+    app: &AppBlock,
     changed: bool,
     runtime: AppRuntime,
     held: &'a mut Option<AppWorker>,
@@ -600,7 +603,7 @@ fn worker_for<'a>(
     };
     let loads = changed || !worker.alive();
     if loads {
-        worker.load(entry, source.clone())?;
+        worker.load(&app.entry, app.files.source())?;
     }
     Ok((worker, loads))
 }
@@ -632,6 +635,7 @@ struct ViewHost<'a, 'b> {
     shared: &'a Arc<Mutex<Inner>>,
     sender: &'a Sender<ViewMsg>,
     view: i64,
+    app: &'b AppBlock,
     state: &'b mut ViewState,
     queries: Option<HeldQueries<'a>>,
     #[cfg(test)]
@@ -680,7 +684,7 @@ impl ViewHost<'_, '_> {
             state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
         self.queries
             .get_or_insert_with(|| HeldQueries::of(&self.state.block, &mut inner, self.shared));
-        let run = run_view_action(&mut inner, self.state, action, args);
+        let run = run_view_action(&mut inner, self.state, self.app, action, args);
         match &run {
             Ok(_) => self.state.done += 1,
             Err(error) => self.state.refused = Some(error.message().to_owned()),
@@ -705,12 +709,18 @@ fn kill(pid: u32) {
 fn run_view_action(
     inner: &mut State<'_>,
     state: &ViewState,
+    app: &AppBlock,
     action: &str,
     args: Value,
 ) -> Result<Value, AppError> {
-    let run = inner
-        .workspace
-        .run_action(&state.page, &state.block, &state.call, action, args);
+    let run = inner.workspace.run_action_from(
+        &state.page,
+        &state.block,
+        &state.call,
+        action,
+        args,
+        Some(app),
+    );
     inner.release_unfollowed();
     match run {
         Ok(run) => {

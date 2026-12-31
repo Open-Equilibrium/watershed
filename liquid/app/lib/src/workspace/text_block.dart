@@ -9,7 +9,8 @@ import '../text.dart';
 import 'undo_scope.dart' show LiveFocusNode;
 import 'page_block.dart';
 import 'page_views.dart';
-import 'text_edit.dart';
+import 'page_writing.dart';
+import 'section/section_model.dart' as section;
 import 'workspace_state.dart';
 
 abstract class TextBlockState<T extends PageBlock>(
@@ -24,10 +25,9 @@ abstract class TextBlockState<T extends PageBlock>(
   late TextEditingController controller = createController(.empty);
   late final BlockWatch _watch;
   String? _stored;
-  String? _acknowledged;
+  PageDraft? _draft;
   final _loaded = ValueNotifier(false);
   int _reads = 0;
-  var _edits = EditChain();
   bool _quiet = false;
   late final VoidCallback _finished;
 
@@ -70,6 +70,7 @@ abstract class TextBlockState<T extends PageBlock>(
   }
 
   Future<void> _read() async {
+    if (_draft?.writing != null) return;
     final read = ++_reads;
     final views = widget.views;
     final block = widget.view.block;
@@ -86,15 +87,24 @@ abstract class TextBlockState<T extends PageBlock>(
       return;
     }
     final text = answer.text;
-    if (!mounted || read != _reads || text == null) return;
+    if (!mounted || read != _reads || text == null || _draft?.writing != null) {
+      return;
+    }
     if (_stored != null &&
         (!clean || views.pending(block) > 0 || sent != views.sent(block))) {
       return;
     }
     _watch.seen.shows(announced);
-    final from = _acknowledged;
-    _acknowledged = _stored = text;
-    _edits = EditChain();
+    final from = _stored;
+    _stored = text;
+    _draft = PageDraft(
+      views,
+      block,
+      widget.view.id,
+      kind: _query,
+      base: text,
+      version: answer.drawnFrom.single.seq + 1,
+    )..seen = _watch.seen;
     setState(() {
       if (composing && from != null) {
         if (text != from) showValue(joined(from, controller.value, text).value);
@@ -130,21 +140,17 @@ abstract class TextBlockState<T extends PageBlock>(
 
   void _send(String text) {
     final stored = _stored!;
-    if (_edits.refused != null) {
-      unawaited(_read());
-      return;
-    }
     if (text == stored) return;
     _stored = text;
-    widget.views
-        .write(
-          textEdit(widget.views.page, widget.view.block, stored, text),
-          [widget.view.block],
-          chain: _edits,
-          shownIn: _watch.seen,
-        )
-        .then((_) => _acknowledged = text)
-        .ignore();
+    final (:start, :removed, :inserted) = changeBetween(stored, text);
+    _draft!.send([
+      section.edit(
+        .splice,
+        at: start,
+        end: start + removed.length,
+        text: inserted,
+      ),
+    ]);
   }
 
   KeyEventResult moveAtEdge(

@@ -416,3 +416,24 @@ fn a_file_is_kept_in_checked_parts_and_a_media_block_shows_it() {
         Err(Error::Storage(_))
     ));
 }
+
+#[test]
+fn search_finds_a_word_across_a_long_code_line_boundary() {
+    let (mut w, _, page) = private_page("Code");
+    let text = format!("{}lighthouse", ".".repeat(997));
+    let (_, view) = section(&mut w, &page, None, &text);
+    let (code, _) = block(
+        &mut w,
+        Mutation::TurnIntoCode {
+            id: None,
+            page,
+            view,
+            at: 0,
+        },
+    );
+    let hits = w.search("lighthouse", Found::Text, 10).unwrap();
+    assert_eq!(
+        hits.into_iter().map(|hit| hit.id).collect::<Vec<_>>(),
+        [code.to_string()]
+    );
+}

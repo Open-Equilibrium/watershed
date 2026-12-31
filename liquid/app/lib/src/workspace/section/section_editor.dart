@@ -906,6 +906,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
 
   Future<void> _copy({bool cut = false}) async {
     if (collapsed) return;
+    final at = _text.value;
     final (a, b) = ordered;
     final lines = _selected;
     final part =
@@ -920,13 +921,16 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
         ...lines,
     ]);
     await SectionMarkdown.copy(markdown, part: part);
-    if (cut && mounted && !collapsed) typeText('');
+    if (cut && mounted && _text.value == at) typeText('');
   }
 
   Future<void> _pastePlain() async {
+    final at = _text.value;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text;
-    if (text != null && text.isNotEmpty && mounted) paste(text);
+    if (text != null && text.isNotEmpty && mounted && _text.value == at) {
+      paste(text);
+    }
   }
 
   bool indentLines(int by) {

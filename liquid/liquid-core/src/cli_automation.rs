@@ -72,6 +72,9 @@ impl<S: Store> Workspace<S> {
             None => crate::Template::CanEdit.id(),
         };
         let setup = Box::new(self.settled(&Permission::Role(role), &setup, &[])?);
+        let stops = known
+            .as_ref()
+            .is_some_and(|it| it.on && setup.drops_conditions(&it.setup));
         let mutation = match known {
             None => Mutation::CreateAutomation { setup },
             Some(Automation { id, .. }) => Mutation::SetAutomation {
@@ -79,6 +82,12 @@ impl<S: Store> Workspace<S> {
                 setup,
             },
         };
-        Ok(answer(&self.write_as(call, mutation)?))
+        let mut reply = answer(&self.write_as(call, mutation)?);
+        if stops {
+            reply["warning"] = json!(
+                "Approving this Table change will switch off the Automation because it has fewer conditions."
+            );
+        }
+        Ok(reply)
     }
 }

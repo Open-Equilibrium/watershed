@@ -8,7 +8,7 @@ import 'workspace_state.dart';
 
 class StoredName(
   String stored, {
-  required final Future<void> Function(String name) rename,
+  required final Future<void> Function(String before, String name) rename,
   required final Future<String?> Function() restore,
   required final bool Function() quitting,
   required final VoidCallback replaced,
@@ -39,15 +39,20 @@ class StoredName(
   void write() {
     final name = _controller.text;
     if (name == _named) return;
+    final before = _named;
     _named = name;
     final asked = ++_renames;
     _open++;
     unawaited(
-      rename(name)
+      rename(before, name)
           .then<void>(
             (_) {},
             onError: (Object _) async {
               if (asked != _renames) return;
+              if (!live) {
+                _named = before;
+                return;
+              }
               final stored = await restore();
               if (stored == null || asked != _renames) return;
               _controller.text == name ? show(stored) : _named = stored;
@@ -107,7 +112,7 @@ class _NameFieldState() extends State<NameField> {
   late final _name = StoredName(
     _seen,
     live: widget.live,
-    rename: (name) => widget.rename(name),
+    rename: (_, name) => widget.rename(name),
     restore: () async => mounted ? widget.stored : null,
     quitting: () => widget.owner?.quitting ?? false,
     replaced: () {

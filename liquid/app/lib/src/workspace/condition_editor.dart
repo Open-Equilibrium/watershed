@@ -117,6 +117,7 @@ class ConditionsState() extends State<Conditions> with Owns {
   late NumberFormat _numbers;
   late String _locale;
 
+  VoidCallback? _finished;
   _Draft? _draft;
   var _above = false;
   final _rows = <(String, String), List<LinkedTo>>{};
@@ -124,7 +125,11 @@ class ConditionsState() extends State<Conditions> with Owns {
   @override
   void initState() {
     super.initState();
-    if (widget.look case final ConditionLines look) look.asked.add(this);
+    if (widget.look case final ConditionLines look) {
+      look.asked.add(this);
+    } else {
+      _finished = widget.state.finishing.addFitting(() => _keep(back: false));
+    }
     _nameRows();
   }
 
@@ -168,6 +173,7 @@ class ConditionsState() extends State<Conditions> with Owns {
 
   @override
   void dispose() {
+    _finished?.call();
     if (widget.look case final ConditionLines look) look.asked.remove(this);
     if (_draft case final draft?) {
       final (write, state) = (draft.write ?? widget.onEdit, widget.state);

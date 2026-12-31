@@ -218,6 +218,16 @@ impl<S: Store> Workspace<S> {
         Ok(shown)
     }
 
+    fn remaining(&mut self, range: &CellRange) -> Result<CellRange, Error> {
+        let mut kept = range.clone();
+        for (at, table) in range.tables.iter().enumerate() {
+            let (_, index) = self.table_index(&table.table)?;
+            kept.rows
+                .retain(|row| row.table != at || index.row(&row.row).is_some());
+        }
+        Ok(kept)
+    }
+
     pub fn clear_cells(
         &mut self,
         actor: Actor,
@@ -225,6 +235,7 @@ impl<S: Store> Workspace<S> {
         range: &CellRange,
     ) -> Result<Applied, Error> {
         range.check()?;
+        let range = &self.remaining(range)?;
         let shown = self.range_shown(range, None)?;
         let mut tables: Vec<TableChange> = Vec::new();
         for (at, RangeTable { table, fields }) in range.tables.iter().enumerate() {
@@ -284,7 +295,7 @@ impl<S: Store> Workspace<S> {
         named: &[String],
     ) -> Result<Applied, Error> {
         let mutation = Mutation::ChangeTables {
-            tables: range.removal()?,
+            tables: self.remaining(range)?.removal()?,
         };
         let request = Request {
             actor,

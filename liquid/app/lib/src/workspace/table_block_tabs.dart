@@ -106,6 +106,7 @@ extension _TableBlockTabs on _TableBlockState {
 
   void _choose(String id) {
     if (id == _tab.id && _tabId != null) return;
+    _cells.finish();
     _tabId = id;
     _setupChanged();
   }

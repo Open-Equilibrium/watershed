@@ -211,6 +211,7 @@ pub(crate) struct Arming {
     automation: Option<AutomationId>,
     on: bool,
     chooses: bool,
+    keep_clock: bool,
 }
 
 impl<S: Store> Workspace<S> {
@@ -271,14 +272,13 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<Option<Arming>, Error> {
         let person = matches!(actor, Actor::Person(_)) && approver.is_none();
-        let arming = |automation: Option<&AutomationId>, on, chooses| {
-            Some(Arming {
-                automation: automation.cloned(),
-                on: on && person,
-                chooses: chooses && person,
-            })
+        let arming = |automation: Option<&AutomationId>, on, chooses| Arming {
+            automation: automation.cloned(),
+            on: on && person,
+            chooses: chooses && person,
+            keep_clock: false,
         };
-        Ok(match mutation {
+        Ok(Some(match mutation {
             Mutation::CreateAutomation { .. } => arming(None, false, true),
             Mutation::SetAutomationOn { automation, on } => {
                 let missing = *on
@@ -293,15 +293,24 @@ impl<S: Store> Workspace<S> {
                     Some((assign.host.clone(), assign.access()?.clone()))
                 };
                 let before = known.as_ref().and_then(|known| given(&known.setup));
-                let on = known.is_some_and(|known| known.on);
-                arming(Some(automation), on, before != given(setup))
+                let on = known
+                    .as_ref()
+                    .is_some_and(|known| known.on && !setup.drops_conditions(&known.setup));
+                let mut change = arming(Some(automation), on, before != given(setup));
+                if change.on
+                    && let Some(mut known) = known
+                {
+                    known.setup.name.clone_from(&setup.name);
+                    change.keep_clock = known.setup == **setup;
+                }
+                change
             }
             Mutation::SetAutomationRole { automation, .. } => {
                 let known = known(self.automation(automation))?;
                 arming(Some(automation), known.is_some_and(|known| known.on), false)
             }
-            _ => None,
-        })
+            _ => return Ok(None),
+        }))
     }
 
     pub(crate) fn arm(&mut self, arming: Arming, made: Option<&Created>) -> Result<(), Error> {
@@ -325,7 +334,7 @@ impl<S: Store> Workspace<S> {
             .trigger
             .as_ref()
             .is_some_and(crate::Trigger::scheduled);
-        if scheduled || self.store.kept(KeptKind::Clock, &id)?.is_some() {
+        if !arming.keep_clock && (scheduled || self.store.kept(KeptKind::Clock, &id)?.is_some()) {
             let value =
                 (scheduled && on).then(|| crate::due::Clock::start(crate::clock::now_ms() / 1000));
             self.pending.push(Write::Keep {

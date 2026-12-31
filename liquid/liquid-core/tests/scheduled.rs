@@ -578,3 +578,23 @@ fn history_fields_survive_undo_of_a_deleted_row() {
     w.undo(&owner()).unwrap();
     assert_eq!(of(&mut w), before);
 }
+
+#[test]
+fn renaming_a_daily_rule_preserves_the_run_due_before_the_next_poll() {
+    let mut it = Due::new(|table, _| Trigger::TimeComes(table.clone(), 540, Repeat::Daily));
+    it.w.stand_in("UTC");
+    let mut setup = it.w.automations().unwrap().remove(0).setup;
+    setup.name = "Renamed".into();
+    liquid_core::passed::on_this_thread(86_400_000);
+    let renamed = apply(
+        &mut it.w,
+        Mutation::SetAutomation {
+            automation: it.automation.clone(),
+            setup: Box::new(setup),
+        },
+    );
+    let count = it.runs(0);
+    liquid_core::passed::on_this_thread(0);
+    renamed.unwrap();
+    assert_eq!(count, 1);
+}

@@ -11,7 +11,7 @@ use liquid_core::{
 use crate::api::database::{BridgeCell, BridgeCellKind};
 use crate::api::media::BridgeMedia;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::workspace::{BridgeApplied, BridgeMutation};
+use crate::api::workspace::{BridgeApplied, BridgeMutation, BridgeResource};
 use crate::app_view::{ViewMsg, ViewThread};
 use crate::given::{each, given};
 use crate::linked::Answering;
@@ -29,6 +29,8 @@ pub(crate) const STOPPED: &str =
 const FILES_ALONE: &str =
     "files are added, or one is removed, in one field and without other changes";
 
+pub(crate) const BLOCK_CHANGED: &str = "the Block changed while writing";
+
 pub(crate) const READ_ONLY: &str = "a version is read-only";
 
 fn cell_of(asked: &BridgeMutation) -> Result<(BlockId, RowId, FieldId), Error> {
@@ -40,6 +42,26 @@ fn cell_of(asked: &BridgeMutation) -> Result<(BlockId, RowId, FieldId), Error> {
         ))
     };
     cell().map_err(Error::Refused)
+}
+
+pub(crate) fn check_cell(
+    workspace: &mut Workspace<Replica>,
+    table: &BlockId,
+    row: &liquid_core::RowId,
+    field: &liquid_core::FieldId,
+    from: &BridgeCell,
+) -> Result<(), Error> {
+    let found = workspace.one_row(table, row)?;
+    let row = found.rows.first().ok_or(Error::NotFound)?;
+    let held = row.cell(field).unwrap_or(&liquid_core::Cell::Empty);
+    let unchanged = match from.kind {
+        BridgeCellKind::Agent => held.clone().mirror() == *from,
+        _ => *held == from.to_core().map_err(Error::Refused)?,
+    };
+    if !unchanged {
+        return Err(Error::Refused("the field changed in the meantime".into()));
+    }
+    Ok(())
 }
 
 pub(crate) struct Charted {
@@ -331,7 +353,7 @@ impl LiquidWorkspace {
         self.change_at(change).map(|(applied, _)| applied)
     }
 
-    fn change_at(
+    pub(crate) fn change_at(
         &self,
         change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Applied, Error>,
     ) -> Result<Stamped, Error> {
@@ -417,14 +439,50 @@ impl LiquidWorkspace {
     }
 
     pub(crate) fn mutate(&self, mutation: Mutation) -> Result<Applied, Error> {
-        self.mutate_at(mutation).map(|(applied, _)| applied)
+        self.mutate_at(mutation, None).map(|(applied, _)| applied)
     }
 
-    pub(crate) fn mutate_at(&self, mutation: Mutation) -> Result<Stamped, Error> {
+    pub(crate) fn mutate_at(
+        &self,
+        mutation: Mutation,
+        asked: Option<&BridgeMutation>,
+    ) -> Result<Stamped, Error> {
         if self.read_only {
             return Err(Error::Refused(READ_ONLY.into()));
         }
         let mut inner = open_state(&self.inner).map_err(Error::Storage)?;
+        if let Some(asked) = asked.filter(|m| m.version != 0) {
+            let stale = || Error::Refused(BLOCK_CHANGED.into());
+            let target = match &mutation {
+                Mutation::EditSection { page, block, .. }
+                | Mutation::EditText { page, block, .. } => Some((page, block.clone())),
+                Mutation::BreakSection { page, view, .. }
+                | Mutation::TurnIntoCode { page, view, .. }
+                | Mutation::TurnIntoMath { page, view, .. }
+                | Mutation::PasteMarkdown { page, view, .. } => {
+                    let shown = inner.workspace.view(page, view)?.ok_or(Error::NotFound)?;
+                    Some((page, shown.block))
+                }
+                Mutation::JoinSection { page, view } => {
+                    let index = usize::try_from(asked.at).map_err(|_| stale())?;
+                    let pair = inner.workspace.views(page, index.saturating_sub(1), 2)?;
+                    let [upper, lower] = pair.as_slice() else {
+                        return Err(stale());
+                    };
+                    if &lower.id != view || Some(upper.block.as_str()) != asked.block.as_deref() {
+                        return Err(stale());
+                    }
+                    Some((page, upper.block.clone()))
+                }
+                _ => None,
+            };
+            if let Some((page, block)) = target {
+                let resource = BridgeResource::of(&Changed::Block(page.clone(), block));
+                if inner.subscriptions.standing(resource).seq + 1 != asked.version {
+                    return Err(stale());
+                }
+            }
+        }
         let resting = inner.workspace.typing_rests_in().is_none();
         let request = Request {
             actor: inner.owner(),

@@ -1435,6 +1435,7 @@ fn a_duplicate_or_import_that_fails_leaves_no_page_behind() {
     let mut workspace = Workspace::open(store).unwrap();
     let duplicate = duplicate_page(&page, false);
     let import = Mutation::ImportMarkdown {
+        roots: Vec::new(),
         area: area.clone(),
         parent: None,
         files: vec![crate::MarkdownFile {
@@ -2211,6 +2212,7 @@ fn the_history_of_an_import_knows_the_last_edit() {
             text: "Porto".into(),
         });
         let import = Mutation::ImportMarkdown {
+            roots: Vec::new(),
             area,
             parent: None,
             files: files.collect(),

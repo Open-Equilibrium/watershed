@@ -369,6 +369,11 @@ impl AutomationSetup {
             }))
     }
 
+    pub(crate) fn drops_conditions(&self, before: &Self) -> bool {
+        self.trigger.as_ref().map(Trigger::table) != before.trigger.as_ref().map(Trigger::table)
+            && self.filters().count() < before.filters().count()
+    }
+
     fn owner(&self) -> Option<BlockId> {
         let table = self.trigger.as_ref()?.table();
         self.tables()
@@ -1011,7 +1016,7 @@ impl<S: Store> Workspace<S> {
         if stored.on && (by_person || !setup.asks_first()) {
             setup.check_complete()?;
         }
-        let off = !stored.on && !setup.asks_first();
+        let off = setup.drops_conditions(&stored.setup) || !stored.on && !setup.asks_first();
         let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
@@ -1095,6 +1100,12 @@ impl<S: Store> Workspace<S> {
                 table: self.scope_name(&Scope::Area(area.clone()))?,
             })
         }
+    }
+
+    pub fn check_automation_role(&mut self, id: &AutomationId) -> Result<(), Error> {
+        let automation = self.automation(id)?;
+        let trigger = automation.setup.trigger.as_ref().ok_or(Error::NotFound)?;
+        self.permitted(&automation, trigger.table())
     }
 
     pub(crate) fn permitted(

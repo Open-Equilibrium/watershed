@@ -25,6 +25,7 @@ fn range(table: &str, fields: &[&String], rows: &[&String]) -> BridgeCellRange {
             table: table.into(),
             fields: fields.iter().map(|&field| Some(field.clone())).collect(),
         }],
+        queries: vec![],
         rows: rows.collect(),
     }
 }
@@ -100,13 +101,13 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     assert_eq!(space.range_summary(whole()).unwrap().sum, None);
 
     let ids = || {
-        let ids = space.row_ids(query!(Rows, block = &table)).unwrap();
+        let ids = space.row_ids(vec![query!(Rows, block = &table)]).unwrap();
         ids.into_iter().map(|row| row.row).collect::<Vec<_>>()
     };
     let before = ids();
     assert_eq!(before[..3], rows);
     assert!(space.rows_dependents(whole()).unwrap().is_empty());
-    let one = space.row_ids(query!(Rows, block = &table, row = &rows[1]));
+    let one = space.row_ids(vec![query!(Rows, block = &table, row = &rows[1])]);
     let one = one.unwrap();
     assert_eq!((one.len(), &one[0].row), (1, &rows[1]));
     space.remove_rows(whole(), vec![]).unwrap();
@@ -151,7 +152,7 @@ fn a_call_about_cells_ends_typing_first() {
         ("paste", &|| assert!(paste("8\n9").report.is_some())),
         ("asked paste", &|| assert!(paste("open").asked.is_some())),
         ("row ids", &|| {
-            let ids = space.row_ids(query!(Rows, block = &table));
+            let ids = space.row_ids(vec![query!(Rows, block = &table)]);
             assert_eq!(ids.unwrap().len(), 2);
         }),
         ("summary", &|| {
@@ -176,6 +177,7 @@ fn a_call_about_cells_ends_typing_first() {
         }),
         ("typed value", &|| {
             let typed = BridgeTypedCell {
+                from: None,
                 table: table.clone(),
                 row: rows[0].clone(),
                 field: found.clone(),
@@ -192,7 +194,7 @@ fn a_call_about_cells_ends_typing_first() {
         &[("chosen kind", &|| {
             let kind = FieldKind::Text;
             let chosen =
-                space.choose_found_kind(table.clone(), found.clone(), kind, phone, region());
+                space.choose_found_kind(table.clone(), found.clone(), kind, phone, region(), None);
             chosen.unwrap();
         })],
     );

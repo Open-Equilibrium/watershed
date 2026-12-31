@@ -256,7 +256,7 @@ impl<S: Store> Workspace<S> {
                     .find(|view| view.block == block)
                     .map(|view| view.title),
                 Used::Table(reader) => self.table_name(&reader)?,
-                Used::Source(_) | Used::Today => None,
+                Used::Source(_) | Used::Today | Used::Minute => None,
             };
             found.extend(name.map(Dependent::Calculation));
         }

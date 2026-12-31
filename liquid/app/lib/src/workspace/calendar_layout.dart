@@ -200,16 +200,10 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
 
   void _moveTo(BridgeRow row, String day) {
     final date = widget.date!;
-    final held = widget.data.valueIn(row, date)?.text ?? '';
-    if (held.split('T').first == day) return;
-    if (held.length > 10) day += held.substring(10);
-    if (joined case final joined?) {
-      joined.regroup(row, [
-        (field: date, value: _dayValue(day), from: null),
-      ]).ignore();
-      return;
-    }
-    widget.data.setCell(row.id, date.id, _dayValue(day)).ignore();
+    if (widget.data.valueIn(row, date)?.text?.split('T').first == day) return;
+    widget.data.regroup(row, [
+      (field: date, value: widget.data.onDay(row, date, day), from: null),
+    ]).ignore();
   }
 
   void _openList(String? day) {

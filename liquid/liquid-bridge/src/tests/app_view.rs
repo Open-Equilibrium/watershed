@@ -959,3 +959,47 @@ fn a_view_without_query_watches_fails_when_a_change_removes_its_app() {
     });
     workspace.close_app_view(2);
 }
+
+#[test]
+fn connecting_a_table_keeps_the_open_input() {
+    use super::space::{Space, mutation};
+    let space = Space::new("app-view-connect");
+    space
+        .with_core(|w| w.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let code = TODO_APP
+        .replace("action, table", "connection, action, table")
+        .replace(
+            "tables: { items },",
+            "tables: { items }, connections: { extra: connection() },",
+        );
+    let app = space.new_app(
+        &space.page,
+        "Todos",
+        &[("app.ts", &code), ("ui.tsx", TODO_UI)],
+    );
+    let table = space.table("Extra");
+    let seen = watch(&space, 1, &space.page, &app, None);
+    let tree = wait_for(&space, 1, &seen, |tree| !shows_text(tree, "Loading"));
+    send(
+        &space,
+        1,
+        &tree,
+        handler(&tree, "input", "onChange"),
+        json!({"value": "Walk"}),
+    );
+    let typed = wait_for(&space, 1, &seen, |tree| field_value(tree) == Some("Walk"));
+    space.make(mutation!(
+        BindAppConnection,
+        page = &space.page,
+        block = &app,
+        text = "extra",
+        table = &table
+    ));
+    press(&space, 1, &typed);
+    let saved = wait_for(&space, 1, &seen, |tree| {
+        shows_text(tree, "Walk") || tree["css"]["opened"] != typed["css"]["opened"]
+    });
+    assert!(shows_text(&saved, "Walk"));
+    space.close_app_view(1);
+}

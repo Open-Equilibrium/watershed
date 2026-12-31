@@ -23,10 +23,10 @@ extension _TableBlockPicks on _TableBlockState {
   bool _isPicked(BridgeRow? row) =>
       row != null && _picks.active && _picks.holds(_pickedAs(row));
 
-  Future<List<PickedRow>> _listedRows([int start = 0, int? count]) async {
+  Future<List<PickedRow>> _listedRows() async {
     final block = _block;
     return [
-      for (final id in await _rows.ids(start, count ?? _rows.count ?? 0))
+      for (final id in await _rows.ids(0, _rows.count ?? 0))
         (table: id.table ?? block, row: id.row),
     ];
   }
@@ -79,6 +79,7 @@ extension _TableBlockPicks on _TableBlockState {
     if (HardwareKeyboard.instance.isShiftPressed && _picks.anchor != null) {
       unawaited(_pickTo(index));
     } else {
+      _rows.rememberAnchor();
       _picks.toggle(_pickedAs(row), line);
     }
   }
@@ -88,21 +89,32 @@ extension _TableBlockPicks on _TableBlockState {
       : _indexOf(line) ??
             await _rows.find((row) => rowKey(row) == line.split('#').first);
 
-  Future<void> _pickTo(int index) async {
+  Future<void> _pickTo(int index, [RowPicture? seen]) async {
+    final picture = seen ?? _rows.picture(_lastRead);
     final turn = _picks.begin();
     _reaching = index;
     try {
-      final from = await _lineOf(_picks.anchor) ?? index;
+      final anchor = _picks.anchor;
+      final from =
+          await _lineOf(anchor) ??
+          (anchor == null ? index : throw changedRows());
       final top = math.min(from, index);
-      final rows = await _listedRows(top, (from - index).abs() + 1);
-      await _rows.load(index);
-      final line = _rows.keyAt(index);
-      if (line == null || !_picks.goesOn(turn)) return;
+      final size = (from - index).abs() + 1;
+      final (:ids, queries: _) = await picture.span(top, size);
+      if (ids.length != size ||
+          anchor is String && ids[from - top].row != anchor.split('#').first) {
+        throw changedRows();
+      }
+      final rows = [
+        for (final id in ids) (table: id.table ?? _block, row: id.row),
+      ];
+      final line = picture.lineKey(index, ids[index - top].row);
+      if (!mounted || !_picks.goesOn(turn)) return;
       _picks
         ..anchor ??= line
         ..extend(rows, line);
     } on Object catch (error) {
-      _report(error);
+      if (mounted) _state.report('Liquid did not extend the selection: $error');
     } finally {
       if (_picks.goesOn(turn)) _reaching = null;
     }
@@ -111,16 +123,21 @@ extension _TableBlockPicks on _TableBlockState {
   Future<void> _reach(int by, {required bool far}) async {
     final last = (_rows.count ?? 0) - 1;
     if (last < 0) return;
+    final picture = _rows.picture(_lastRead);
     final anchor = _picks.anchor;
     final at =
         _reaching ??
         await _lineOf(_picks.reach) ??
         _cells.selected?.$1 ??
         (by > 0 ? -1 : last + 1);
-    if (!_picks.active || anchor != null && _picks.anchor != anchor) return;
+    if (!mounted ||
+        !_picks.active ||
+        anchor != null && _picks.anchor != anchor) {
+      return;
+    }
     final to = far ? (by > 0 ? last : 0) : (at + by).clamp(0, last);
     _reveal(to, 0);
-    await _pickTo(to);
+    await _pickTo(to, picture);
   }
 
   void _pickRange() {
@@ -129,6 +146,7 @@ extension _TableBlockPicks on _TableBlockState {
     final line = range == null ? null : _rows.keyAt(range.top);
     if (range == null || first == null || line == null) return;
     if (range.height == 1 || !_picks.holds(_pickedAs(first))) {
+      _rows.rememberAnchor();
       _picks.toggle(_pickedAs(first), line);
     }
     if (range.height > 1) {

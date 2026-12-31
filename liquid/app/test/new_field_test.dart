@@ -236,6 +236,29 @@ void main() {
     },
   );
 
+  testWidgets('emptying a found field asks again after new writing', (
+    tester,
+  ) async {
+    await show(tester);
+    await add(tester, 'Send');
+    await type(tester, 'Aster');
+    await tap(tester, find.text('Change…'));
+    await tap(tester, inside(menu, find.text('Button')));
+    final table = kit.blockAt(0);
+    kit.change(
+      mutation(
+        .setCell,
+        block: table,
+        row: kit.core.rowsOf(table)[1].id,
+        field: fields().last.id,
+        cell: textValue(.text, 'Birch'),
+      ),
+    );
+    await tap(tester, find.text('Empty and change'));
+    expect(last(), ['Aster', 'Birch', null]);
+    expectOne(find.textContaining('values of 2 rows'));
+  });
+
   testWidgets('“Change…” offers every kind, and one that cannot hold the '
       'values asks first', (tester) async {
     await show(tester);

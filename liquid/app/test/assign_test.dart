@@ -542,20 +542,38 @@ void main() {
     expect(desk.kit.workspace.open.value?.row, desk.tickets.rowOf('r2'));
   });
 
-  testWidgets('a worker is taken from its row', (tester) async {
-    final desk = await _desk(
-      tester,
-      assign: assignOf(
-        host: 'env-server',
-        hostName: 'Build server',
-        agent: true,
-      ),
-      rows: {'r1': 't1'},
+  for (final onPage in [false, true]) {
+    testWidgets(
+      'remove an assignment from the ${onPage ? 'row Page' : 'grid'}',
+      (tester) async {
+        final desk = await _desk(
+          tester,
+          assign: assignOf(
+            host: 'env-server',
+            hostName: 'Build server',
+            agent: true,
+          ),
+          rows: {'r1': 't1'},
+        );
+        if (onPage) {
+          await desk.kit.workspace.openRow(
+            desk.table,
+            desk.tickets.rowOf('r1'),
+          );
+          await tester.pumpAndSettle();
+        }
+        await tap(
+          tester,
+          onPage
+              ? inside(find.byType(RowFields), find.text('Builder'))
+              : _inCell('Builder'),
+          buttons: kSecondaryMouseButton,
+        );
+        await tap(tester, find.text('Remove from row'));
+        expect(desk.tickets.workerOf('r1'), isNull);
+      },
     );
-    await tap(tester, _inCell('Builder'), buttons: kSecondaryMouseButton);
-    await tap(tester, find.text('Remove from row'));
-    expect(desk.tickets.workerOf('r1'), isNull);
-  });
+  }
 
   testWidgets('many rows at once ask, and the first five are offered first', (
     tester,

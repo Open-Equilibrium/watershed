@@ -205,7 +205,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     ..addListener(_rangeChanged);
 
   late final _fill = CellFill(
-    read: (rows) => _fillFrom(_fillSource!, rows),
+    read: (rows) async => (await _fillFrom(_fillSource!, rows)).fill,
     shown: (fill, start, limit) => _state.workspace.fillShown(
       fill: fill,
       region: _region,
@@ -213,23 +213,20 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       limit: limit,
     ),
     text: _filledText,
-    write: (rows) {
-      final (:picked, :ids) = _fillSource!;
-      unawaited(_fillRows(picked, rows, ids: ids));
-    },
+    write: (rows) => unawaited(_fillRows(_fillSource!, rows)),
   )..addListener(_fillChanged);
 
   late final _grip = CellDrag(eager: true)
     ..follow(() => _held && !_filling ? _cornerDrag : _fillDrag);
 
   final _fillTipShown = OverlayPortalController();
-  _FillSource? _fillSource;
+  _Picked? _fillSource;
+  (RowPicture, CellRange?)? _fillPosition;
   _FillOffer? _fillOffer;
 
   late final _summary = Reread(_summarize);
   bool _summed = false;
   Timer? _announcing;
-  Timer? _dateFormula;
 
   ValueChanged<Offset>? _dragged;
   Offset? _dragAt;
@@ -339,6 +336,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _rowHandles.read();
     if (_rows.reads != _rowReads) {
       _rowReads = _rows.reads;
+      if (_range.several) unawaited(_summary());
       if (_showsTable) unawaited(_picks.recheck());
     }
     redraw(() {});
@@ -355,7 +353,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     if (_scrollingItself) return;
     _fieldMenus.close();
     _rowHandles.closeMenu();
-    _cells.closePick();
+    _cells.leavePick();
   }
 
   void _takeCaret() {
@@ -509,7 +507,6 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _rows.dispose();
     _sideways.dispose();
     _down.dispose();
-    _dateFormula?.cancel();
     _searchSettle?.cancel();
     _searchText.dispose();
     _searchFocus.dispose();
@@ -560,6 +557,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   final _linkedFields = <String, List<Suggestion>>{};
 
   late final _fieldMenus = FieldMenus(
+    finishing: _state.finishing,
     select: _selectColumn,
     ids: _newId,
     custom: _overTables ? _columnMenu : null,
@@ -595,14 +593,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     ),
     prefix: (field, prefix) =>
         _table.ask(_table.change(.setPrefix, field: field, prefix: prefix)),
-    remove: (field) => _writeField(_table.change(.removeField, field: field)),
-    confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
-    removeOption: (field, option) async {
-      if (!await confirmRemoveOption(context, option)) return;
-      await _writeField(
-        _table.change(.removeOption, field: field, option: option.id),
-      );
-    },
+    remove: _removeField,
   )..addListener(_menusChanged);
 
   @override

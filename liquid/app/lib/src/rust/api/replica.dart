@@ -129,6 +129,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeWaiting>> asks();
 
+  Future<(String, String)?> automationDenial({required String automation});
+
   String builtInAgent();
 
   Future<void> cancelModel();
@@ -287,6 +289,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required FieldKind kind,
     AddressKind? address,
     required BridgeRegion region,
+    String? preview,
   });
 
   Future<void> choosePairing({required String automation});
@@ -639,7 +642,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeRoutineRequest>> routineRequests();
 
-  Future<List<BridgeRowId>> rowIds({required BridgeQuery query});
+  Future<List<BridgeRowId>> rowIds({required List<BridgeQuery> queries});
 
   Future<AssignedRow?> rowOfThread({
     required String host,

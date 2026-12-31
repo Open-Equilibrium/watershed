@@ -65,6 +65,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('quit saves an unfinished valid filter value', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await store(tester, [on('amount', .above, value: numberValue(100))]);
+    await tap(tester, _strip);
+    await tester.enterText(find.byKey(const Key('condition value')), '55');
+    await kit.workspace.drain();
+    expect(filters().single.value?.number, 55);
+  });
+
   testWidgets('what is no number stays with its reason, and the last value '
       'stays in force until a second click elsewhere', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);

@@ -399,6 +399,11 @@ void main() {
     await tester.enterText(find.byKey(const Key('tab name')), 'Discarded');
     await key(tester, .escape);
     expect(view().tabs.single.name, 'Table');
+    await tap(tester, tab('Table'));
+    await tap(tester, menuText('Rename'));
+    await tester.enterText(keyed('tab name'), 'Expenses');
+    await kit.workspace.drain();
+    expect(view().tabs.single.name, 'Expenses');
   });
 
   testWidgets('Group sets the group, and a setting made after ungrouping a '

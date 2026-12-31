@@ -181,6 +181,8 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(editor.model.paras[0].text, 'We recieve it now');
+    await kit.workspace.drain();
+    expect(kit.texts.single, 'Oh, We receive it now');
   }, variant: mac);
   testWidgets('a comment can learn the next misspelling without sending', (
     tester,

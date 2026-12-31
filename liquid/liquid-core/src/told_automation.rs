@@ -67,6 +67,9 @@ impl<S: Store> Workspace<S> {
         let starts = match mutation {
             Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
                 on && setup.starts_on_its_own()
+                    && !stored
+                        .as_ref()
+                        .is_some_and(|it| setup.drops_conditions(&it.setup))
             }
             Mutation::SetAutomationOn { on, .. } => *on,
             _ => on && stored.as_ref().is_some_and(|it| !it.setup.asks_first()),

@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
+import 'package:liquid/src/workspace/chart_painter.dart';
 import 'package:liquid/src/workspace/condition_editor.dart';
 import 'package:liquid/src/workspace/time_chart.dart';
 
@@ -26,6 +27,27 @@ void main() {
   Finder inPanel(Finder finder) => inside(panel, finder);
 
   Finder inChart(Finder finder) => inside(find.byType(ChartBlock), finder);
+
+  testWidgets('an overflowing pie stays visible with its group count', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart([
+        for (var i = 1; i <= 105; i++)
+          rowWith('r$i', {'name': cell(.text, text: 'Item $i')}),
+      ], hidden: 'expenses'),
+      const ChartPart(
+        BridgeChartSetup(kind: .pie, value: .count, group: 'name'),
+      ),
+    ]);
+    expectOne(inChart(find.textContaining(RegExp(r'\b100\D+105\b'))));
+    final pie = tester
+        .widgetList<CustomPaint>(inChart(find.byType(CustomPaint)))
+        .map((paint) => paint.painter)
+        .whereType<ChartPainter>()
+        .single;
+    expect(pie.points, hasLength(100));
+  });
 
   BridgeChartSetup lastSet() => kit.applied(.setChart).last.chart!;
 

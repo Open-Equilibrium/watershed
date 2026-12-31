@@ -9,10 +9,7 @@ import 'reread.dart';
 import 'table_range.dart';
 
 class CellFill({
-  required final Future<({BridgeCellFill fill, CellRange at})> Function(
-    int rows,
-  )
-  read,
+  required final Future<BridgeCellFill> Function(int rows) read,
   required final Future<List<List<BridgeFilledCell?>>> Function(
     BridgeCellFill fill,
     int start,
@@ -25,7 +22,6 @@ class CellFill({
   CellRange? from;
   int rows = 0;
   Offset? pointer;
-  int _row = 0;
   (int, int) _lines = (0, 0);
 
   Map<CellPlace, String> _cells = const {};
@@ -53,17 +49,12 @@ class CellFill({
     notifyListeners();
   }
 
-  void to(int row, Offset pointer, (int, int) lines) {
-    final from = this.from;
-    if (from == null) return;
+  void to(CellRange from, int row, Offset pointer, (int, int) lines) {
+    if (!dragging) return;
+    this.from = from;
     this.pointer = pointer;
-    _row = row;
     _lines = lines;
-    rows = row > from.bottom
-        ? row - from.bottom
-        : row < from.top
-        ? row - from.top
-        : 0;
+    rows = row - row.clamp(from.top, from.bottom);
     if (rows == 0) {
       _cells = const {};
       last = null;
@@ -101,12 +92,8 @@ class CellFill({
   }
 
   Future<void> _show(CellRange from, int rows) async {
-    final (:fill, :at) = await read(rows);
-    if (at != from) {
-      if (this.from != from) return;
-      this.from = at;
-      return to(_row, pointer!, _lines);
-    }
+    final fill = await read(rows);
+    if (_disposed || this.from != from || this.rows != rows) return;
     final count = fill.onto.length + fill.added;
     if (count == 0) return;
     int row(int step) =>
@@ -119,7 +106,7 @@ class CellFill({
     final ends = start + limit == count
         ? cells
         : await shown(fill, count - 1, 1);
-    if (_disposed || this.from != from) return;
+    if (_disposed || this.from != from || this.rows != rows) return;
     _cells = {
       for (final (step, line) in cells.indexed)
         for (final (at, cell) in line.indexed)

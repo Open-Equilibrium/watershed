@@ -215,7 +215,8 @@ impl<S: Store> Workspace<S> {
                 parent,
                 files,
                 images,
-            } => self.write_import_markdown(area, parent.as_ref(), files, images),
+                roots,
+            } => self.write_import_markdown(area, parent.as_ref(), files, images, roots),
             Mutation::AddSection {
                 page,
                 after,

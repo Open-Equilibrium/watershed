@@ -153,7 +153,7 @@ pub(crate) fn copied(clipboard: &Clipboard, plain: bool) -> Result<Copied, Error
         if let Some(own) = own {
             return Ok(own);
         }
-        if let Some(page) = page_cells(clipboard)? {
+        if let Some(page) = page_cells(clipboard)?.filter(|page| page.alone) {
             return Ok(plain_rows(page.rows));
         }
     }

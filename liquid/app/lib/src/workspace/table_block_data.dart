@@ -56,25 +56,78 @@ extension _TableBlockData on _TableBlockState {
 
   Future<void> _setSeveral(BridgeField field, bool several) async {
     if (several == field.several) return;
-    if (!several) _fieldMenus.close();
-    final database = _database;
-    if (database == null) return;
-    final rest = several
-        ? null
-        : await askOneValue(
-            context,
-            _data(database, _cells.numbers, _cells.days),
-            field,
-          );
-    if (!several && rest == null) return;
-    await _writeField(
-      _table.change(
-        .setFieldSeveral,
-        field: field.id,
-        text: rest?.field,
-        on: several,
-      ),
-    );
+    if (several) {
+      return _writeField(
+        _table.change(.setFieldSeveral, field: field.id, on: true),
+      );
+    }
+    _fieldMenus.close();
+    while (true) {
+      if (!mounted) return;
+      final database = _database;
+      final current = database?.fields.byId(field.id);
+      if (database == null || current == null || !current.several) return;
+      final rest = await askOneValue(
+        context,
+        _data(database, _cells.numbers, _cells.days),
+        current,
+      );
+      if (!mounted || rest == null) return;
+      if (await _confirmedField(
+        _table.change(
+          .setFieldSeveral,
+          field: field.id,
+          text: rest.field,
+          named: [rest.mark],
+        ),
+      )) {
+        return;
+      }
+    }
+  }
+
+  Future<bool> _confirmedField(BridgeMutation change) async {
+    try {
+      final applied = await _table.write(change);
+      if (mounted) await _readToEnd();
+      return applied.action.isNotEmpty;
+    } on Object {
+      return true;
+    }
+  }
+
+  Future<bool> _removeField(BridgeField field, [BridgeOption? option]) async {
+    BridgeAnswer? read;
+    try {
+      read = await _fieldValues(field.id, filled: false);
+    } on Object catch (error) {
+      _report(error);
+      return false;
+    }
+    while (true) {
+      if (!mounted) return false;
+      final current = _database?.fields.byId(field.id);
+      if (current == null) return false;
+      final chosen = current.options.byId(option?.id);
+      if (option != null && chosen == null) return false;
+      final accepted = chosen == null
+          ? await confirmDeleteField(context, current, read?.count)
+          : await confirmRemoveOption(context, chosen, changed: read == null);
+      if (!mounted || !accepted) return false;
+      if (await _confirmedField(
+        _table.change(
+          chosen == null ? .removeField : .removeOption,
+          field: current.id,
+          option: chosen?.id,
+          named: read != null
+              ? [read.text!]
+              : [chosen?.id ?? current.id, chosen?.name ?? current.name],
+        ),
+      )) {
+        return true;
+      }
+      read = null;
+    }
   }
 
   Future<BridgeApplied> _addFieldWrite(String text, FieldKind kind) => _table
@@ -155,22 +208,6 @@ extension _TableBlockData on _TableBlockState {
         _read1 = true;
         _revision++;
       });
-      _dateFormula?.cancel();
-      if (database != null) {
-        final calls = database.fields
-            .where((f) => f.kind == .formula)
-            .map((f) => f.formula.toUpperCase());
-        final minutes = calls.any((f) => RegExp(r'\bNOW\s*\(').hasMatch(f));
-        if (minutes || calls.any((f) => RegExp(r'\bTODAY\s*\(').hasMatch(f))) {
-          final now = DateTime.now();
-          final next = minutes
-              ? DateTime.fromMillisecondsSinceEpoch(
-                  (now.millisecondsSinceEpoch ~/ 60000 + 1) * 60000,
-                )
-              : DateTime(now.year, now.month, now.day + 1);
-          _dateFormula = Timer(next.difference(now), () => unawaited(_read()));
-        }
-      }
       _fieldMenus.read();
       if (_fieldAdded == null && database?.fields.byId(_naming) == null) {
         _naming = null;

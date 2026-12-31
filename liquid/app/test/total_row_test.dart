@@ -12,6 +12,16 @@ void main() {
       find.byKey(ValueKey('total ${kit.id(field)}'));
   Finder inMenu(Finder finder) => inside(menu, finder);
 
+  testWidgets('quit saves the focused footer formula', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, totalOf('amount'));
+    await tap(tester, inMenu(find.text('Formula')));
+    tester.testTextInput.enterText('=1+2');
+    await tester.pump();
+    await kit.workspace.drain();
+    expect(kit.applied(.setTab).last.tabs.last.totals.single.formula, '1+2');
+  });
+
   testWidgets('a field\'s footer cell picks a total that the View counts', (
     tester,
   ) async {

@@ -1246,6 +1246,7 @@ fn a_command_is_limited_by_what_it_writes_into_all_its_rows() {
 fn an_import_that_waits_for_approval_is_limited_and_one_that_need_not_wait_is_not() {
     let (mut w, area, _) = private_page("Trip");
     let import = |size: usize| Mutation::ImportMarkdown {
+        roots: Vec::new(),
         area: area.clone(),
         parent: None,
         files: ["One.md", "Two.md"]

@@ -9,6 +9,13 @@ class WindowedList<T, H>(
   final void Function(Object error) _report, {
   final int? kept,
 }) extends ChangeNotifier {
+  int get generation => _generation;
+  Future<void>? get refreshing => _rereading;
+  Map<int, R> snapshot<R>(R Function(T) read) => {
+    for (final MapEntry(key: chunk, value: items) in _chunks.entries)
+      for (final (at, item) in items.indexed)
+        chunk * windowItems + at: read(item),
+  };
   int? get count => _count;
   int? _count;
 

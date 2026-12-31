@@ -114,11 +114,12 @@ class _RowPageState() extends State<RowPage> with Owns {
     }
   }
 
-  Future<void> _rename(BridgeField first, String title) =>
+  Future<void> _rename(BridgeField first, String before, String title) =>
       TableWriter(_writer, _table).setCell(
         _rowId,
         first.id,
         title.isEmpty ? emptyValue : textValue(.text, title),
+        from: before.isEmpty ? emptyValue : textValue(.text, before),
       );
 
   String? _unread(BridgeRow row, BridgeField first) =>
@@ -126,6 +127,13 @@ class _RowPageState() extends State<RowPage> with Owns {
         final value? => value.cell?.text ?? '',
         null => null,
       };
+
+  bool _discard(BridgeField first) {
+    final pending = _state.pendingValues;
+    if (pending.refusal(_table, _rowId, first.id) == null) return false;
+    pending.discard((table: _table, row: _rowId), first.id);
+    return true;
+  }
 
   Widget _fields(
     BuildContext context,
@@ -247,10 +255,12 @@ class _RowPageState() extends State<RowPage> with Owns {
       ),
     ),
     row: (
+      rename: null,
       written: true,
       title: null,
       titled: (_, title) => title,
       unread: () => null,
+      discard: () => false,
       fields: (_, _) => const SectionDivider(key: Key('row page rule')),
       start: (_, _) => null,
     ),
@@ -285,11 +295,11 @@ class _RowPageState() extends State<RowPage> with Owns {
       marks: widget.marks,
       agents: widget.agents,
       conversation: widget.conversation,
-      rename: switch (first?.kind) {
-        .text => (title) => _rename(first!, title),
-        _ => null,
-      },
       row: (
+        rename: switch (first?.kind) {
+          .text => (before, title) => _rename(first!, before, title),
+          _ => null,
+        },
         written: place.written,
         title: first?.id,
         titled: (context, title) => first == null
@@ -314,6 +324,7 @@ class _RowPageState() extends State<RowPage> with Owns {
                 ),
               ),
         unread: () => first == null ? null : _unread(row, first),
+        discard: () => first != null && _discard(first),
         fields: (context, intoText) =>
             _fields(context, database, row, intoText),
         start: _start,
