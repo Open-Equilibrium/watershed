@@ -4,7 +4,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/comment_draft.dart';
 import 'package:liquid/src/rust/api/replica.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/comments.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -13,6 +15,7 @@ import 'package:liquid/src/workspace/workspaces.dart';
 import 'core_kit.dart';
 import 'core_library.dart';
 import 'core_workspace.dart';
+import 'fake_private_text.dart';
 import 'fill_kit.dart';
 import 'focus_kit.dart';
 
@@ -50,8 +53,13 @@ void main() {
     return (state: state, problem: null, unopened: null);
   }
 
-  Future<Workspaces> load() async {
-    final workspaces = await Workspaces.load(dir.path, open, file: file());
+  Future<Workspaces> load({PageDrafts? drafts}) async {
+    final workspaces = await Workspaces.load(
+      dir.path,
+      open,
+      file: file(),
+      drafts: drafts,
+    );
     loaded.add(workspaces);
     return workspaces;
   }
@@ -289,10 +297,17 @@ void main() {
     expect(await list.readAsString(), before);
   });
 
-  testWidgets('comment drafts stay with their Workspace until quit', (
+  testWidgets('comment drafts stay with their Workspace after a quit', (
     tester,
   ) async {
-    var workspaces = (await tester.runAsync(load))!;
+    final store = FakePrivateText();
+    Future<Workspaces> restart() async {
+      final texts = PrivateText(() async => store);
+      await texts.load();
+      return load(drafts: texts.pageDrafts);
+    }
+
+    var workspaces = (await tester.runAsync(restart))!;
     final field = find.byType(TextField);
     Future<void> check(String expected, [String? type]) async {
       await pumpApp(
@@ -319,11 +334,27 @@ void main() {
     await check('First');
     await tester.runAsync(() => workspaces.switchTo(1));
     await check('Second');
-    workspaces = (await tester.runAsync(() async {
-      await workspaces.saved;
-      return load();
-    }))!;
-    await check('');
+    final second = workspaces.entries.last.dir;
+    Future<void> quitAndStart([Future<void> Function()? meanwhile]) async {
+      await tester.runAsync(() async {
+        await workspaces.saved;
+        await workspaces.current!.drain();
+        await workspaces.current!.dispose();
+        workspaces.current!.workspace.dispose();
+        await meanwhile?.call();
+        workspaces = await restart();
+      });
+    }
+
+    await quitAndStart();
+    await check('Second');
+    await tester.runAsync(() => workspaces.switchTo(0));
+    await check('First', '');
+    await quitAndStart(() => Directory('${dir.path}/Trash-1-$second').create());
+    await tester.runAsync(
+      () => workspaces.deleteForGood(workspaces.trashed.single),
+    );
+    expect(store.files, isEmpty);
   });
 
   test('switching opens the other, and a restart opens the last one', () async {

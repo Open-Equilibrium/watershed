@@ -141,7 +141,7 @@ fn a_comment_needs_a_text_a_page_and_something_to_answer() {
     }
     for (change, blank) in [
         (comment(&b.page, " \n", None), true),
-        (comment(&b.page, &long, None), false),
+        (comment(&b.page, &long, None), true),
         (comment(&b.page, "Yes", Some(&unknown)), false),
         (comment(&nowhere, "Yes", None), false),
         (resolve(&b.page, &unknown, true), false),

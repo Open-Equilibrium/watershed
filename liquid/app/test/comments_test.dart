@@ -136,6 +136,61 @@ void main() {
     },
   );
 
+  testWidgets('a comment being answered stays when an agent resolves it', (
+    tester,
+  ) async {
+    final kit = CommentKit();
+    await kit.showTickets(tester);
+    final page = kit.pageOf('t1');
+    final asked = kit.comment(page, 'Which separator?');
+    kit.core.allowAgent();
+    await kit.openRow(tester, 't1');
+    await tester.tap(find.byKey(ValueKey('answer comment $asked')));
+    await tester.pumpAndSettle();
+    final box = find.byKey(ValueKey('answer $asked'));
+    await tester.enterText(_inBox(box), 'Answer in progress');
+    kit.core.agent('comment resolve', {'comment': asked});
+    await tester.pumpAndSettle();
+    expect(kit.commentsOn(page).single.resolved, isTrue);
+    expect(find.text('Which separator?'), findsOneWidget);
+    await _say(tester, box, 'Answer after all');
+    expect(kit.commentsOn(page).map((comment) => comment.resolved), [
+      false,
+      false,
+    ]);
+  });
+
+  testWidgets("an agent's answer leaves the caret where it is", (tester) async {
+    final kit = CommentKit();
+    await kit.showTickets(tester);
+    final page = kit.pageOf('t1');
+    final asked = kit.comment(page, 'Which separator?');
+    await kit.openRow(tester, 't1');
+    await tester.tap(find.byKey(ValueKey('answer comment $asked')));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byKey(ValueKey('answer $asked')),
+      matching: find.byType(EditableText),
+    );
+    const typed = TextEditingValue(
+      text: 'A comma, I think',
+      selection: .collapsed(offset: 7),
+      composing: TextRange(start: 2, end: 7),
+    );
+    await tester.showKeyboard(field);
+    tester.testTextInput.updateEditingValue(typed);
+    await tester.pump();
+    final before = tester.state<EditableTextState>(field);
+    expect(before.textEditingValue, typed);
+    kit.byAgent(page, 'Comma, as in the last export.', answers: asked);
+    await tester.pumpAndSettle();
+    expect(find.text('Comma, as in the last export.'), findsOneWidget);
+    final after = tester.state<EditableTextState>(field);
+    expect(after, same(before));
+    expect(after.textEditingValue, typed);
+    expect(after.widget.focusNode.hasFocus, isTrue);
+  });
+
   testWidgets('only an own comment can be edited, every one can be deleted', (
     tester,
   ) async {
