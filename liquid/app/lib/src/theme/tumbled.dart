@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'svg_path.dart';
@@ -65,7 +66,9 @@ final Map<TumbledGlyph, _Drawing> _drawings = {
     return _Drawing([
       for (final book in books) _Part(.body, book),
       for (final book in books) _Part(.line, book),
-      _Part(.knockLine, svgPath('M7.7 9.2v8.6')),
+      defaultTargetPlatform == .macOS
+          ? _Part(.knockLine, svgPath('M7.7 9.2v8.6'))
+          : _Part(.knockLine, svgPath('M7.8 6.6v13.2'), width: 1.2),
     ]);
   }(),
   .messages: () {

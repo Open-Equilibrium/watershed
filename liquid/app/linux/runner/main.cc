@@ -79,6 +79,13 @@ static void open_window(GApplication* application, gpointer) {
   gtk_window_set_default_size(GTK_WINDOW(window), 1280, 800);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
+  if (g_strcmp0(g_getenv("FLUTTER_LINUX_RENDERER"), "software") != 0) {
+    gtk_widget_realize(window);
+    g_autoptr(GdkGLContext) gl = gdk_window_create_gl_context(gtk_widget_get_window(window), nullptr);
+    if (!gl || !gdk_gl_context_realize(gl, nullptr)) g_setenv("FLUTTER_LINUX_RENDERER", "software", TRUE);
+  }
+  if (g_strcmp0(g_getenv("FLUTTER_LINUX_RENDERER"), "software") == 0)
+    fl_dart_project_set_enable_impeller(project, FALSE);
   FlView* view = fl_view_new(project);
   gtk_widget_set_size_request(GTK_WIDGET(view), 940, 640);
   gtk_widget_show(GTK_WIDGET(view));
