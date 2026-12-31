@@ -92,7 +92,7 @@ bool keeps(Matches matches, Set<Box> reused) {
   return found == reused.length;
 }
 
-bool keepLayout(Box old, Box next) {
+bool keepLayout(Box old, Box next, void Function(Box) remeasure) {
   final pairs = <(Box, Box)>[];
   final held = <Box>[];
   bool walk(Box a, Box b) {
@@ -118,9 +118,18 @@ bool keepLayout(Box old, Box next) {
   }
 
   if (!walk(old, next)) return false;
+  final edited = <Box>[];
   var changed = held.any((box) => !same(box.placedBefore, box.tabled));
   for (final (a, b) in pairs) {
-    if (a.isText && !_sameText(a, b)) return false;
+    if (a.isText && !_sameText(a, b)) {
+      if (a.layout == null ||
+          a.layout != old.layout ||
+          a.drawn.singleOrNull?.kind != .text ||
+          b.drawn.singleOrNull?.kind != .text) {
+        return false;
+      }
+      edited.add(b);
+    }
     if (!same(a.choosing, b.choosing)) return false;
     if (a.style.zoom != b.style.zoom ||
         !same(a.style.layout, b.style.layout) ||
@@ -133,6 +142,11 @@ bool keepLayout(Box old, Box next) {
     }
   }
   if (changed) return false;
+  if (edited.isNotEmpty) {
+    for (final (a, b) in pairs) {
+      if (a.style != b.style || !same(a.props, b.props)) return false;
+    }
+  }
   for (final (a, b) in pairs) {
     b
       ..size = a.size
@@ -160,6 +174,7 @@ bool keepLayout(Box old, Box next) {
   for (final box in held.expand((box) => box.all)) {
     box.anchor = renewed[box.anchor] ?? box.anchor;
   }
+  edited.forEach(remeasure);
   return true;
 }
 
