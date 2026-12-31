@@ -361,7 +361,7 @@ impl<S: Store> Workspace<S> {
                 Err(Error::NotFound) => Ok(false),
                 area => area.map(|_| true),
             },
-            Used::Today => Ok(true),
+            Used::Today | Used::Minute => Ok(true),
         };
         there.ok()
     }

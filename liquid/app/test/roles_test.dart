@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/workspace/automation_role.dart' show RunsAs;
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/roles.dart' show otherAgents;
 
@@ -20,6 +21,35 @@ Future<String> showBudget(WidgetTester tester, CoreKit kit) async {
 BridgeRoleSetup lastRole(CoreKit kit) => kit.applied(.setRole).last.roleSetup!;
 
 void main() {
+  testWidgets('a read-only Role cannot create a separate Page', (tester) async {
+    final kit = CoreKit();
+    final table = await showBudget(tester, kit);
+    await kit.workspace.templates.save(kit.page);
+    await tester.pumpAndSettle();
+    final area = kit.core.areas.single;
+    final template = kit.core.pagesOf(area.id).singleWhere((p) => p.template);
+    final id = addAutomation(
+      kit,
+      'Create report',
+      trigger: BridgeTrigger(kind: .rowAdded, table: table),
+      steps: [
+        BridgeStep(
+          kind: .createPage,
+          template: template.id,
+          area: area.id,
+          cells: const [],
+        ),
+      ],
+    );
+    kit.change(mutation(.setAutomationRole, automation: id, role: canView));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('sidebar automations')));
+    await tap(tester, find.text('Create report'));
+    final role = find.byType(RunsAs);
+    expectOne(inside(role, find.textContaining('Apply')));
+    expectOne(inside(role, find.textContaining(area.name)));
+  });
+
   testWidgets('Settings › Roles lists the templates and builds a Role from '
       'areas and Tables, one capability at a time', (tester) async {
     final kit = CoreKit();

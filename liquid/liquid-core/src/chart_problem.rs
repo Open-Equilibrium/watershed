@@ -19,8 +19,20 @@ enum What {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Order {
+    First,
+    Latest,
+    Highest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
     Unread,
+    Overflow {
+        order: Order,
+        shown: usize,
+        total: usize,
+    },
     Deleted,
     DeletedForGood,
 }
@@ -48,6 +60,17 @@ impl ChartProblem {
         }
     }
 
+    pub(crate) fn overflow(source: &ChartSource, order: Order, shown: usize, total: usize) -> Self {
+        Self {
+            state: State::Overflow {
+                order,
+                shown,
+                total,
+            },
+            ..Self::of(source)
+        }
+    }
+
     pub(crate) fn left<S: Store>(workspace: &mut Workspace<S>, source: &ChartSource) -> Self {
         let state = match source.was_purged(workspace) {
             true => State::DeletedForGood,
@@ -61,7 +84,7 @@ impl ChartProblem {
 
     pub fn deleted(self) -> Option<&'static str> {
         match (self.state, self.what) {
-            (State::Unread, _) => None,
+            (State::Unread | State::Overflow { .. }, _) => None,
             (_, What::Table) => Some("Deleted Table"),
             (_, What::Source) => Some("Deleted Source"),
             (_, What::Calculation | What::Page) => Some("Deleted Calculation"),
@@ -76,6 +99,18 @@ impl ChartProblem {
             What::Page => "The Page of this Calculation",
         };
         let (gone, instead) = match self.state {
+            State::Overflow {
+                order,
+                shown,
+                total,
+            } => {
+                let which = match order {
+                    Order::First => "First",
+                    Order::Latest => "Latest",
+                    Order::Highest => "Highest",
+                };
+                return format!("{which} {shown} of {total} groups");
+            }
             State::Unread => return "Liquid cannot read the file of this Source.".into(),
             State::Deleted => ("was deleted.", "Restore it, or choose other data."),
             State::DeletedForGood => ("was deleted for good.", "Choose other data."),

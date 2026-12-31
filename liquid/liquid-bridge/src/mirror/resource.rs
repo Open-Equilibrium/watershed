@@ -12,6 +12,7 @@ impl Mirror<BridgeResource> for Used {
                 BridgeResource::new(Kind::Block, None, Some(page), Some(block))
             }
             Self::Source(source) => BridgeResource::of_source(&source),
+            Self::Minute => BridgeResource::all_of(Kind::Minute),
             Self::Today => BridgeResource::all_of(Kind::Today),
         }
     }
@@ -65,6 +66,7 @@ impl BridgeResource {
             | Kind::Templates
             | Kind::Reviews
             | Kind::Capabilities
+            | Kind::Minute
             | Kind::Today
             | Kind::Source => (None, None, None),
         };

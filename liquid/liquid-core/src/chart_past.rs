@@ -243,6 +243,11 @@ impl OverTime {
         {
             let start = points.first().map(|point| point.value);
             axis.even = start.filter(|_| chart.setup.even);
+            chart.problem = chart
+                .setup
+                .source
+                .as_ref()
+                .and_then(|source| axis.overflow(source));
             chart.points = points;
             chart.axis = Some(axis);
             chart.drawn_at = Some(drawn_at);

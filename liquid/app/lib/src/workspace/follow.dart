@@ -66,11 +66,29 @@ class FollowedSources(
 }) implements Owned {
   final _followed = <BridgeResource, StreamSubscription<BridgeChange>>{};
 
+  Timer? _minute;
+
+  void _tick() {
+    const minute = Duration.millisecondsPerMinute;
+    final left = minute - DateTime.now().millisecondsSinceEpoch % minute;
+    _minute = Timer(Duration(milliseconds: left), () {
+      _tick();
+      changed();
+    });
+  }
+
   void sync(
     List<BridgeResource> resources, {
     List<BridgeChange> drawnFrom = const [],
   }) {
     final wanted = resources.toSet();
+    if (wanted.remove(const BridgeResource(kind: .minute))) {
+      wanted.remove(const BridgeResource(kind: .today));
+      if (_minute == null) _tick();
+    } else {
+      _minute?.cancel();
+      _minute = null;
+    }
     for (final gone in [
       for (final followed in _followed.keys)
         if (!wanted.contains(followed)) followed,
@@ -103,5 +121,8 @@ class FollowedSources(
   }
 
   @override
-  void dispose() => [..._followed.keys].forEach(_end);
+  void dispose() {
+    _minute?.cancel();
+    [..._followed.keys].forEach(_end);
+  }
 }

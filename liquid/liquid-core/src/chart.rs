@@ -5,11 +5,10 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT};
 use serde::{Deserialize, Serialize};
 
-use crate::MAX_OPTIONS;
 use crate::calculation;
 use crate::chart_axis::{self, ChartAxis, ChartEdge};
 use crate::chart_past::{self, DrawnAt};
-use crate::chart_problem::ChartProblem;
+use crate::chart_problem::{ChartProblem, Order};
 use crate::database::date_shape;
 use crate::database_query::{self, asks_for_links, check_filter};
 use crate::model::{self, BLOCKS, KIND};
@@ -280,6 +279,7 @@ pub(crate) fn read<S: Store>(
     let mut uses = Vec::new();
     let mut columns = Vec::new();
     let mut broken = false;
+    let mut comma = false;
     let mut problem = None;
     let source = setup.source.clone();
     let lost = |workspace: &mut Workspace<S>| {
@@ -327,6 +327,7 @@ pub(crate) fn read<S: Store>(
             uses.push(Used::Source(source.clone()));
             match workspace.source_table(source) {
                 Ok((name, table)) => {
+                    comma = table.comma;
                     let points = source_points(&name, &table, &setup);
                     columns = table.columns.clone();
                     (Some(name), points)
@@ -386,8 +387,15 @@ pub(crate) fn read<S: Store>(
             }
         }
     };
-    if axis.is_none() {
-        points.truncate(MAX_CHART_POINTS);
+    if let Some(source) = &source {
+        if let Some(axis) = &axis {
+            problem = axis.overflow(source);
+        } else if points.len() > MAX_CHART_POINTS {
+            let total = points.len();
+            let order = limit_points(&mut points, comma);
+            points.shrink_to_fit();
+            problem = Some(ChartProblem::overflow(source, order, points.len(), total));
+        }
     }
     uses.sort();
     uses.dedup();
@@ -528,7 +536,7 @@ pub(crate) fn users<S: Store>(
                     })
                 })
             }),
-            Used::Source(_) | Used::Today => false,
+            Used::Source(_) | Used::Today | Used::Minute => false,
         };
         if hit {
             users.push(reader);
@@ -581,7 +589,7 @@ fn table_points<S: Store>(
         let (points, axis) = chart_axis::by_date(&rows, &field.id, setup, edges, stride);
         return Ok((points, Some(axis)));
     }
-    let mut buckets = Buckets::new(MAX_CHART_POINTS + MAX_OPTIONS, &setup.value);
+    let mut buckets = Buckets::new(&setup.value);
     if let Some(field) = group {
         if field.kind == FieldKind::Checkbox {
             buckets.slot(Key::Checked(false), "No");
@@ -612,8 +620,7 @@ fn table_points<S: Store>(
         };
         buckets.add(key, label, value);
     }
-    let points = buckets.points().filter(|point| point.value.is_finite());
-    Ok((points.collect(), None))
+    Ok((buckets.points().collect(), None))
 }
 
 #[derive(Hash, PartialEq, Eq)]
@@ -635,41 +642,35 @@ struct Bucket<'a> {
 struct Buckets<'a> {
     positions: HashMap<Key<'a>, usize>,
     slots: Vec<Bucket<'a>>,
-    limit: usize,
     average: bool,
 }
 
 impl<'a> Buckets<'a> {
-    fn new(limit: usize, value: &ChartValue) -> Self {
+    fn new(value: &ChartValue) -> Self {
         Self {
             positions: HashMap::new(),
             slots: vec![],
-            limit,
             average: matches!(value, ChartValue::Average(_)),
         }
     }
 
-    fn slot(&mut self, key: Key<'a>, label: &'a str) -> Option<&mut Bucket<'a>> {
-        let next = self.slots.len();
-        let at = if next == self.limit {
-            *self.positions.get(&key)?
-        } else {
-            *self.positions.entry(key).or_insert_with(|| {
-                self.slots.push(Bucket {
-                    label,
-                    ..Default::default()
-                });
-                next
-            })
-        };
-        self.slots.get_mut(at)
+    fn slot(&mut self, key: Key<'a>, label: &'a str) -> &mut Bucket<'a> {
+        let at = self.positions.entry(key).or_insert_with(|| {
+            self.slots.push(Bucket {
+                label,
+                ..Default::default()
+            });
+            self.slots.len() - 1
+        });
+        &mut self.slots[*at]
     }
 
     fn add(&mut self, key: Key<'a>, label: &'a str, number: Option<f64>) {
         let average = self.average;
-        let Some(slot) = self.slot(key, label) else {
+        if average && number.is_none() {
             return;
-        };
+        }
+        let slot = self.slot(key, label);
         slot.used = true;
         if let Some(number) = number {
             slot.count += 1;
@@ -685,7 +686,7 @@ impl<'a> Buckets<'a> {
     fn points(self) -> impl Iterator<Item = ChartPoint> {
         self.slots
             .into_iter()
-            .filter(|slot| slot.used)
+            .filter(|slot| slot.used && slot.value.is_finite())
             .map(|slot| ChartPoint {
                 label: if slot.label.is_empty() {
                     "Empty"
@@ -708,7 +709,7 @@ fn source_points(name: &str, table: &SourceTable, setup: &ChartSetup) -> Vec<Cha
             None => return Vec::new(),
         },
     };
-    let mut buckets = Buckets::new(MAX_CHART_POINTS, &setup.value);
+    let mut buckets = Buckets::new(&setup.value);
     for row in &table.rows {
         let label = group.map_or(name, |at| row[at].trim());
         let number = match value {
@@ -718,8 +719,36 @@ fn source_points(name: &str, table: &SourceTable, setup: &ChartSetup) -> Vec<Cha
         buckets.add(Key::Text(label), label, number);
     }
     let mut points: Vec<_> = buckets.points().collect();
-    if points.iter().all(|point| date_shape(&point.label)) {
+    if points.len() <= MAX_CHART_POINTS && points.iter().all(|point| date_shape(&point.label)) {
         points.sort_by(|a, b| a.label.cmp(&b.label));
     }
     points
+}
+
+fn limit_points(points: &mut Vec<ChartPoint>, comma: bool) -> Order {
+    let date = |point: &ChartPoint| {
+        let label = &point.label;
+        date_shape(label) || (label.len() == 7 && date_shape(&format!("{label}-01")))
+    };
+    let number = |point: &ChartPoint| crate::source_file::number(&point.label, comma);
+    let dates = points.iter().all(date);
+    if !dates && !points.iter().all(|point| number(point).is_some()) {
+        points.truncate(MAX_CHART_POINTS);
+        return Order::First;
+    }
+    let order = |a: &ChartPoint, b: &ChartPoint| {
+        if dates {
+            a.label.cmp(&b.label)
+        } else {
+            number(a)
+                .unwrap_or_default()
+                .total_cmp(&number(b).unwrap_or_default())
+                .then_with(|| a.label.cmp(&b.label))
+        }
+    };
+    let cut = points.len() - MAX_CHART_POINTS;
+    points.select_nth_unstable_by(cut, order);
+    points.drain(..cut);
+    points.sort_by(order);
+    if dates { Order::Latest } else { Order::Highest }
 }

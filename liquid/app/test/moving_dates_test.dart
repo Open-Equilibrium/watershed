@@ -13,6 +13,33 @@ import 'focus_kit.dart';
 void main() {
   final kit = CoreKit();
 
+  testWidgets('a Table with NOW and TODAY reads its rows once per minute', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart(
+        expenses,
+        fields: [
+          ...expenseFields,
+          for (final name in ['NOW', 'TODAY'])
+            BridgeField(
+              id: name,
+              name: name,
+              kind: .formula,
+              options: const [],
+              formula: '$name()',
+            ),
+        ],
+      ),
+    ]);
+    kit.core.asked.clear();
+    kit.core.pass(const Duration(minutes: 1));
+    final left = 60000 - DateTime.now().millisecondsSinceEpoch % 60000;
+    await tester.pump(Duration(milliseconds: left + 100));
+    await tester.pumpAndSettle();
+    expect(kit.core.asked.where((q) => q.kind == .rows), hasLength(1));
+  });
+
   String dayAt(int offset) {
     final now = DateTime.now();
     return isoDay(DateTime(now.year, now.month, now.day + offset));

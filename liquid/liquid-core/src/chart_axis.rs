@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::chart::{ChartPoint, ChartSetup};
+use crate::chart::{ChartPoint, ChartSetup, ChartSource};
+use crate::chart_problem::{ChartProblem, Order};
 use crate::chart_sum::Found;
 use crate::database::valid_date;
 use crate::database_query::{civil, civil_from_days, days_from_civil};
@@ -36,7 +37,15 @@ pub struct ChartAxis {
     pub steps: Vec<String>,
     pub undated: usize,
     pub cut: bool,
+    total: usize,
     pub even: Option<f64>,
+}
+
+impl ChartAxis {
+    pub(crate) fn overflow(&self, source: &ChartSource) -> Option<ChartProblem> {
+        self.cut
+            .then(|| ChartProblem::overflow(source, Order::Latest, self.steps.len(), self.total))
+    }
 }
 
 pub(crate) fn day_of(date: &str) -> i64 {
@@ -82,26 +91,33 @@ impl Stride {
 
 pub(crate) struct Steps {
     pub(crate) starts: Vec<i64>,
-    pub(crate) cut: bool,
+    total: usize,
 }
 
 impl Steps {
     pub(crate) fn between(stride: Stride, first: i64, last: i64) -> Self {
-        let mut starts = std::collections::VecDeque::new();
+        let month = |day| {
+            let (year, month, _) = civil_from_days(day);
+            12 * year + month
+        };
         let mut at = stride.first_day(last);
-        let mut cut = false;
-        while first <= last && at >= stride.first_day(first) {
-            if starts.len() == MAX_CHART_STEPS {
-                cut = true;
-                break;
-            }
-            starts.push_front(at);
+        let total = if first > last {
+            0
+        } else {
+            let first = stride.first_day(first);
+            1 + match stride.unit {
+                GroupUnit::Day => at - first,
+                GroupUnit::Week => (at - first) / 7,
+                GroupUnit::Month => month(at) - month(first),
+            } as usize
+        };
+        let mut starts = Vec::with_capacity(total.min(MAX_CHART_STEPS));
+        for _ in 0..total.min(MAX_CHART_STEPS) {
+            starts.push(at);
             at = stride.first_day(at - 1);
         }
-        Self {
-            starts: starts.into(),
-            cut,
-        }
+        starts.reverse();
+        Self { starts, total }
     }
 
     pub(crate) fn at(&self, stride: Stride, day: i64) -> Option<usize> {
@@ -113,7 +129,8 @@ impl Steps {
             unit,
             steps: self.starts.iter().map(|start| date_of(*start)).collect(),
             undated,
-            cut: self.cut,
+            cut: self.total > self.starts.len(),
+            total: self.total,
             even: None,
         }
     }
@@ -206,7 +223,7 @@ pub(crate) fn by_date(
         Some((first, last)) => Steps::between(stride, first, last),
         None => Steps {
             starts: Vec::new(),
-            cut: false,
+            total: 0,
         },
     };
     let mut found = vec![Found::default(); steps.starts.len()];

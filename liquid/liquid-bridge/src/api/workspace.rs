@@ -720,6 +720,7 @@ pub enum BridgeResourceKind {
     LinkedFrom,
     Source,
     Outline,
+    Minute,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

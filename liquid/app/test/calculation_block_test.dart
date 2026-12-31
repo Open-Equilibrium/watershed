@@ -21,6 +21,28 @@ void main() {
 
   Finder inBlock(Finder matching) =>
       inside(find.byType(CalculationBlock), matching);
+  for (final call in ['TODAY()', 'NOW()']) {
+    testWidgets('a visible Calculation refreshes $call without edits', (
+      tester,
+    ) async {
+      await kit.show(tester, [
+        CalculationPart([setup('When', call)]),
+      ]);
+      final before = linesOf(0).single.value;
+      expectOne(inBlock(find.text(before)));
+      final now = DateTime.now();
+      final wait = call == 'NOW()'
+          ? const Duration(minutes: 1)
+          : DateTime(now.year, now.month, now.day + 1).difference(now) +
+                const Duration(minutes: 1);
+      kit.core.pass(wait);
+      await tester.pump(wait);
+      await tester.pumpAndSettle();
+      expectNone(inBlock(find.text(before)));
+      expectOne(inBlock(find.text(linesOf(0).single.value)));
+    });
+  }
+
   Finder field(String hint) => inBlock(
     find.byWidgetPredicate(
       (widget) => widget is TextField && widget.decoration?.hintText == hint,

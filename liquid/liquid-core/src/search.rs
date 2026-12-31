@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{BlockId, PageId};
 
-pub const INDEX_VERSION: u32 = 10;
+pub const INDEX_VERSION: u32 = 12;
 
 stored_words::stored_words! {
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -97,10 +98,16 @@ fn pieces(paragraph: &str) -> Vec<&str> {
     let mut pieces = Vec::new();
     let mut rest = paragraph;
     while let Some((cut, _)) = rest.char_indices().nth(CHUNK_CHARS) {
-        let at = rest[..cut]
-            .rfind(char::is_whitespace)
-            .filter(|&at| at > 0)
-            .unwrap_or(cut);
+        let mut at = None;
+        for (index, cluster) in rest.grapheme_indices(true).skip(1) {
+            if index > cut && at.is_some() {
+                break;
+            }
+            if !cluster.chars().any(char::is_alphanumeric) {
+                at = Some(index);
+            }
+        }
+        let Some(at) = at else { break };
         pieces.push(&rest[..at]);
         rest = rest[at..].trim_start();
     }

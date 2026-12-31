@@ -1167,6 +1167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (String, String) dco_decode_box_autoadd_record_string_string(dynamic raw);
+
+  @protected
   (String, String, List<(String, bool)>)
   dco_decode_box_autoadd_record_string_string_list_record_string_bool(
     dynamic raw,
@@ -4559,6 +4562,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (String, String)? dco_decode_opt_box_autoadd_record_string_string(
+    dynamic raw,
+  );
+
+  @protected
   (String, String, List<(String, bool)>)?
   dco_decode_opt_box_autoadd_record_string_string_list_record_string_bool(
     dynamic raw,
@@ -6355,6 +6363,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (BridgeRepeat, int) sse_decode_box_autoadd_record_bridge_repeat_u_8(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (String, String) sse_decode_box_autoadd_record_string_string(
     SseDeserializer deserializer,
   );
 
@@ -10797,6 +10810,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (String, String)? sse_decode_opt_box_autoadd_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   (String, String, List<(String, bool)>)?
   sse_decode_opt_box_autoadd_record_string_string_list_record_string_bool(
     SseDeserializer deserializer,
@@ -13026,6 +13044,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_record_bridge_repeat_u_8(
     (BridgeRepeat, int) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_record_string_string(
+    (String, String) self,
     SseSerializer serializer,
   );
 
@@ -18859,6 +18883,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_record_bridge_repeat_u_8(
     (BridgeRepeat, int)? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_record_string_string(
+    (String, String)? self,
     SseSerializer serializer,
   );
 

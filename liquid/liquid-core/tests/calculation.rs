@@ -2,8 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    BlockId, Cell, Changed, ChartSetup, ChartSource, ChartValue, Created, Error, FieldId,
-    FieldKind, LineId, LineSetup,
+    BlockId, Cell, Changed, ChartKind, ChartSetup, ChartSource, ChartValue, Created, Error,
+    FieldId, FieldKind, LineId, LineSetup,
     LineStyle::{self, *},
     MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
     Mutation::{self, *},
@@ -297,7 +297,7 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     draw(
         &mut w,
         ChartSetup {
-            kind: liquid_core::ChartKind::Pie,
+            kind: ChartKind::Pie,
             source: Some(ChartSource::Calculation {
                 page: page.clone(),
                 block: r.block,
@@ -561,4 +561,202 @@ fn preview_calculations_read_tables_without_restoring_them() {
     assert_eq!(total.read(&mut earlier).lines[0].value, expected);
     w.restore(&owner(), &page, &at).unwrap();
     assert_eq!(r.read(&mut w).lines[0].value.to_string(), "1309.5");
+}
+
+#[test]
+fn a_calculation_follows_the_day_used_by_today() {
+    let (mut w, _, page) = private_page("Calendar");
+    let r = Report::new(&mut w, &page);
+    r.set(&mut w, &r.first, line("Date", "TODAY()", Plain));
+    assert_eq!(r.read(&mut w).uses, [Used::Today]);
+}
+
+fn grouped(
+    w: &mut Workspace,
+    page: &PageId,
+    table: &BlockId,
+    value: ChartValue,
+    kind: ChartKind,
+) -> BlockId {
+    let group = first_field(w, table);
+    let plot = chart_block(w, page);
+    let setup = ChartSetup {
+        kind,
+        source: Some(ChartSource::Table(table.clone())),
+        group: Some(group),
+        value,
+        ..Default::default()
+    };
+    apply(w, chart_change(page, &plot, setup)).unwrap();
+    plot
+}
+
+#[test]
+fn a_pie_shows_the_first_hundred_groups_but_refuses_a_partial_sum() {
+    let (mut w, _, page) = private_page("Budget");
+    let (table, _) = table(&mut w, &page, "Expenses");
+    let group = first_field(&mut w, &table);
+    let amount = field(&mut w, &table, "Amount", FieldKind::Number);
+    let plot = grouped(
+        &mut w,
+        &page,
+        &table,
+        ChartValue::Sum(amount.clone()),
+        ChartKind::Pie,
+    );
+    let r = Report::new(&mut w, &page);
+    r.set(
+        &mut w,
+        &r.first,
+        line("Sum", &format!("SUM({{{page}.{plot}}})"), Plain),
+    );
+    let add = |w: &mut Workspace, i: usize, n| {
+        row_with(
+            w,
+            &table,
+            vec![
+                (group.clone(), Cell::Text(format!("Group {i}"))),
+                (amount.clone(), Cell::Number(n)),
+            ],
+        );
+    };
+    for i in 0..100 {
+        add(&mut w, i, 1.);
+    }
+    assert_eq!(r.read(&mut w).lines[0].value.to_string(), "100");
+    add(&mut w, 100, 1000.);
+    assert_eq!(r.read(&mut w).lines[0].value.to_string(), "#REF!");
+    let chart = w.chart(&page, &plot).unwrap().unwrap();
+    assert!(chart.problem.unwrap().says(true).contains("101"));
+    assert_eq!(chart.points.len(), 100);
+    assert_eq!(chart.points[99].label, "Group 99");
+}
+
+#[test]
+fn a_chart_average_omits_blank_groups_and_keeps_real_zeroes() {
+    let (mut w, _, page) = private_page("Budget");
+    let (table, _) = table(&mut w, &page, "Expenses");
+    let group = first_field(&mut w, &table);
+    let amount = field(&mut w, &table, "Amount", FieldKind::Number);
+    let plot = grouped(
+        &mut w,
+        &page,
+        &table,
+        ChartValue::Average(amount.clone()),
+        ChartKind::Bar,
+    );
+    filled_row(&mut w, &table, &amount, Cell::Number(10.));
+    let b = filled_row(&mut w, &table, &group, Cell::Text("B".into()));
+    let r = Report::new(&mut w, &page);
+    r.set(
+        &mut w,
+        &r.first,
+        line("Mean", &format!("AVERAGE({{{page}.{plot}}})"), Plain),
+    );
+    assert_eq!(r.read(&mut w).lines[0].value.to_string(), "10");
+    set_cell(&mut w, &table, &b, &amount, Cell::Number(0.));
+    assert_eq!(r.read(&mut w).lines[0].value.to_string(), "5");
+}
+
+#[test]
+fn a_daily_csv_shows_the_latest_hundred_days() {
+    let (mut w, area, page) = private_page("Ledger");
+    let folder = Folder::new("review-daily");
+    let path = folder.0.join("daily.csv");
+    let mut text = String::from("Date,Amount\n");
+    for month in (1..=6).rev() {
+        for day in 1..=20 {
+            text.push_str(&format!("2026-{month:02}-{day:02},1\n"));
+        }
+    }
+    std::fs::write(&path, text).unwrap();
+    let made = w.add_source(&owner(), &area, None, path.to_str().unwrap());
+    let source = id_of!(Source, made.unwrap().created.unwrap());
+    let csv = table_of(&w.source_root(&source).unwrap(), "");
+    let plot = chart_block(&mut w, &page);
+    let setup = ChartSetup {
+        kind: ChartKind::Line,
+        source: Some(ChartSource::Source(source)),
+        group: Some(csv.columns[0].id.clone()),
+        value: ChartValue::Sum(csv.columns[1].id.clone()),
+        ..Default::default()
+    };
+    apply(&mut w, chart_change(&page, &plot, setup)).unwrap();
+    let read = w.chart(&page, &plot).unwrap().unwrap();
+    assert_eq!(read.points.len(), 100);
+    assert_eq!(read.points[0].label, "2026-02-01");
+    assert_eq!(read.points[99].label, "2026-06-20");
+    assert!(read.problem.unwrap().says(true).contains("120"));
+}
+
+#[test]
+fn numeric_calculation_labels_show_the_highest_hundred_in_order() {
+    let (mut w, _, page) = private_page("Ledger");
+    let r = Report::new(&mut w, &page);
+    r.append(
+        &mut w,
+        (1..=105).rev().map(|n| line(&n.to_string(), "1", Plain)),
+    );
+    let source = ChartSource::Calculation {
+        page: page.clone(),
+        block: r.block,
+    };
+    let plot = chart(&mut w, &page, source, ChartValue::Count);
+    let read = w.chart(&page, &plot).unwrap().unwrap();
+    assert_eq!(read.points.len(), 100);
+    assert_eq!(read.points[0].label, "6");
+    assert_eq!(read.points[99].label, "105");
+    assert!(read.problem.unwrap().says(true).contains("105"));
+}
+
+fn dated_sum(
+    unit: liquid_core::GroupUnit,
+    days: impl IntoIterator<Item = String>,
+) -> (liquid_core::Chart, String) {
+    let (mut w, _, page) = private_page("Ledger");
+    let (table, _) = table(&mut w, &page, "Invoices");
+    let date = field(&mut w, &table, "Date", FieldKind::Date);
+    for day in days {
+        filled_row(&mut w, &table, &date, Cell::Date(day));
+    }
+    let plot = chart_block(&mut w, &page);
+    let setup = ChartSetup {
+        kind: ChartKind::Line,
+        unit,
+        source: Some(ChartSource::Table(table)),
+        group: Some(date),
+        ..Default::default()
+    };
+    apply(&mut w, chart_change(&page, &plot, setup)).unwrap();
+    let r = Report::new(&mut w, &page);
+    r.set(
+        &mut w,
+        &r.first,
+        line("Sum", &format!("SUM({{{page}.{plot}}})"), Plain),
+    );
+    let sum = r.read(&mut w).lines[0].value.to_string();
+    (w.chart(&page, &plot).unwrap().unwrap(), sum)
+}
+
+#[test]
+fn a_year_of_daily_rows_is_drawn_and_summed_in_full() {
+    let mut day = jiff::civil::date(2025, 1, 1);
+    let days = (0..365).map(|_| {
+        let label = day.to_string();
+        day = day.tomorrow().unwrap();
+        label
+    });
+    let (read, sum) = dated_sum(liquid_core::GroupUnit::Day, days);
+    assert_eq!(read.points.len(), 365);
+    assert!(read.problem.is_none());
+    assert_eq!(sum, "365");
+}
+
+#[test]
+fn a_long_month_axis_reports_the_full_span_and_refuses_a_partial_count() {
+    let days = ["1990-01-01".into(), "2025-12-01".into()];
+    let (read, sum) = dated_sum(liquid_core::GroupUnit::Month, days);
+    assert_eq!(sum, "#REF!");
+    assert_eq!(read.axis.unwrap().steps.len(), 400);
+    assert!(read.problem.unwrap().says(true).contains("432"));
 }

@@ -1595,6 +1595,7 @@ enum BridgeResourceKind {
   linkedFrom,
   source,
   outline,
+  minute,
 }
 
 class BridgeRowPage {

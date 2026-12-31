@@ -215,6 +215,7 @@ pub enum Used {
     Block(PageId, BlockId),
     Source(SourceId),
     Today,
+    Minute,
 }
 
 type Key = (String, String, String);
@@ -769,6 +770,9 @@ pub(crate) fn evaluate_uses<S: Store>(
             values.home = home.cloned();
             let value = values.deeper(&formula, None);
             values.use_unevaluated(&formula);
+            if values.uses.remove(&Used::Minute) {
+                values.uses.insert(Used::Today);
+            }
             (value, values.uses)
         }
         Err(_) => (Value::Error(crate::Failure::Name), BTreeSet::new()),
@@ -782,7 +786,7 @@ pub(crate) fn used_key(used: &Used) -> String {
         Used::Table(table) => format!("table:{table}"),
         Used::Block(page, block) => format!("block:{page}:{block}"),
         Used::Source(source) => format!("source:{source}"),
-        Used::Today => TODAY.to_owned(),
+        Used::Today | Used::Minute => TODAY.to_owned(),
     }
 }
 
@@ -977,6 +981,11 @@ pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
 }
 
 impl<S: Store> Resolve for Values<'_, S> {
+    fn reads_clock(&mut self, minute: bool) {
+        self.uses
+            .insert(if minute { Used::Minute } else { Used::Today });
+    }
+
     fn resolve(&mut self, reference: &Reference) -> Operand {
         match reference.ids() {
             [field] => Operand::Value(self.own(field)),

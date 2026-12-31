@@ -772,3 +772,49 @@ fn only_a_persons_change_starts_an_automation() {
     let review = Select(b.review.clone());
     assert_eq!(rows.last().unwrap().cell(&b.category), Some(&review));
 }
+
+#[test]
+fn moving_a_rule_that_loses_only_a_step_condition_switches_it_off() {
+    let mut b = Budget::new();
+    let mut setup = rule(RowAdded(b.t), vec![], vec![notify("Approved")]);
+    setup.steps[0]
+        .only_if
+        .push(filter(&b.amount, Above(Number(500.))));
+    let automation = create(&mut b.w, setup.clone()).unwrap();
+    let (to, _) = sheet(&mut b.w, &b.private, "Trips");
+    setup.trigger = Some(RowAdded(to));
+    setup.steps[0].only_if.clear();
+    apply(
+        &mut b.w,
+        SetAutomation {
+            automation,
+            setup: Box::new(setup),
+        },
+    )
+    .unwrap();
+    assert!(!b.w.automations().unwrap()[0].on);
+}
+
+#[test]
+fn a_move_that_brings_its_own_conditions_stays_on() {
+    let mut b = Budget::new();
+    let mut setup = rule(
+        RowAdded(b.t),
+        vec![filter(&b.amount, Above(Number(500.)))],
+        vec![notify("Approved")],
+    );
+    let automation = create(&mut b.w, setup.clone()).unwrap();
+    let (to, _) = sheet(&mut b.w, &b.private, "Trips");
+    let cost = field(&mut b.w, &to, "Cost", Kind::Number);
+    setup.trigger = Some(RowAdded(to));
+    setup.conditions = vec![filter(&cost, Above(Number(500.)))];
+    apply(
+        &mut b.w,
+        SetAutomation {
+            automation,
+            setup: Box::new(setup),
+        },
+    )
+    .unwrap();
+    assert!(b.w.automations().unwrap()[0].on);
+}

@@ -133,12 +133,13 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     _sync();
   }
 
-  bool _seen = false;
+  BridgeWorkspaceAutomation? _seen;
+  bool _lostConditions = false;
 
   void _roleRead() => setState(() {});
 
   void _changed() {
-    if (_automation == null && _seen) return widget.onBack();
+    if (_automation == null && _seen != null) return widget.onBack();
     _sync();
     if (mounted) setState(() {});
   }
@@ -146,7 +147,15 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   void _sync() {
     final automation = _automation;
     if (automation == null) return;
-    _seen = true;
+    if (automation.on_) {
+      _lostConditions = false;
+    } else if (_seen case BridgeWorkspaceAutomation(on_: true, :final setup)) {
+      _lostConditions =
+          setup.trigger?.table != automation.setup.trigger?.table &&
+          (setup.conditions.isNotEmpty ||
+              setup.steps.any((step) => step.onlyIf.isNotEmpty));
+    }
+    _seen = automation;
     _role.follow(automation);
     _showTrigger();
     for (final table in {
@@ -313,6 +322,9 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
         ? automation.on_
               ? 'Finish this edit to save it. The saved Automation still runs.'
               : 'Finish this edit to save it. Closing discards unfinished edits.'
+        : _lostConditions
+        ? 'Changing the Table removed conditions and switched this Automation '
+              'off. Check the conditions before switching it on.'
         : template != null
         ? 'This Automation belongs to a template. Each Page made from it gets '
               'its own, which you can switch on there.'
@@ -435,12 +447,16 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                     stays,
                     info: template != null,
                   ),
-                if (_role.lacks case (:final capability, :final table)?)
+                if (_role.lacks case (final capability, final scope)?)
                   WarningNotice(
                     key: const Key('role too narrow'),
                     'This Automation cannot '
-                    '${capability == 'Read' ? 'read' : 'change rows in'} '
-                    '“$table” until you choose a Role that can under '
+                    '${capability == 'Read'
+                        ? 'read'
+                        : setup.steps.any((step) => step.kind == .createPage && !step.row)
+                        ? 'make changes in'
+                        : 'change rows in'} '
+                    '“$scope” until you choose a Role that can under '
                     '“Runs as”.',
                   ),
                 _when(),

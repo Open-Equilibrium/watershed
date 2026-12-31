@@ -129,6 +129,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeWaiting>> asks();
 
+  Future<(String, String)?> automationDenial({required String automation});
+
   String builtInAgent();
 
   Future<void> cancelModel();
