@@ -48,9 +48,8 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
         .unwrap();
     assert_eq!(host.agent_instructions(name()).unwrap(), "Be brief.");
     assert_eq!(host.agent_changes(name()), Ok(vec![]));
-    let missing = "The agent has no change 1.".to_owned();
-    assert_eq!(host.agent_undo(name(), 1), Err(missing.clone()));
-    assert_eq!(host.agent_apply(name(), 1), Err(missing));
+    assert_refused(host.agent_undo(name(), 1), "change 1");
+    assert_refused(host.agent_apply(name(), 1), "change 1");
     let add = |weekday| {
         let schedule = BridgeSchedule {
             kind: ScheduleKind::FixedTime,
@@ -68,7 +67,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
             Delivery::Queue,
         )
     };
-    assert_eq!(add(-1).unwrap_err(), "A weekday is 0 to 6.");
+    assert_refused(add(-1), "weekday");
     add(1).unwrap();
     let due = || host.agents().unwrap()[0].next_run_ms;
     assert!(due().is_some());
@@ -142,7 +141,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     profile(meta_harness_core::Permissions::Supervised);
     operator_change(meta_harness_core::Permissions::FullAccess);
     let upgrade = host.agent_update(name(), None, None, None, Some(agent.permissions), None);
-    assert_eq!(upgrade.unwrap_err(), "Manage agent permissions in T3 Code.");
+    assert_refused(upgrade, "permissions");
     assert_eq!(
         host.agents().unwrap()[0].permissions,
         BridgePermissions::Supervised
@@ -462,9 +461,9 @@ fn a_secret_answer_shows_in_neither_its_refusal_nor_its_debug_text() {
         value: "fake-secret-value".into(),
     };
     assert!(!format!("{secret:?}").contains("fake-secret-value"));
-    let refused = session.answer_secret("gone".into(), vec![secret]);
+    let refused = session.answer_secret("gone".into(), vec![secret.clone()]);
     let refused = refused.unwrap_err();
-    assert_eq!(refused, "This secret request no longer exists.");
+    assert!(refused.contains("no longer exists") && !refused.contains(&secret.value));
     assert!(session.decline_secret("gone".into()).is_err());
     let kept = host.store_pasted_key(session.id(), "fake-pasted-key".into());
     let kept = std::fs::read_to_string(kept.unwrap().unwrap());
@@ -506,10 +505,8 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     let folder = session.file_shell().unwrap().folder;
     assert_eq!(folder, home.0.to_string_lossy());
 
-    let no_process = "This server has no process to stop.".to_owned();
-    assert_eq!(session.stop_server(-1, 80), Err(no_process));
-    let no_port = "This server has no port.".to_owned();
-    assert_eq!(session.stop_server(1, 70_000), Err(no_port));
+    assert_refused(session.stop_server(-1, 80), "process");
+    assert_refused(session.stop_server(1, 70_000), "port");
     for refused in [
         session.run_automation_now("none".into(), String::new()),
         session.set_automation_enabled("none".into(), String::new(), true),
@@ -525,14 +522,10 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
         height: 0,
         preset: None,
     };
-    let out_of_range = "A browser viewport size is out of range.".to_owned();
-    assert_eq!(session.browser_resize("t".into(), wide), Err(out_of_range));
+    assert_refused(session.browser_resize("t".into(), wide), "out of range");
     let input = |text: &str| session.browser_input("closed".into(), text.into());
-    let not_json = "A server browser input is not JSON.".to_owned();
-    assert_eq!(input("{"), Err(not_json));
-    let closed = "This server browser view is closed.".to_owned();
-    assert_eq!(input("{}"), Err(closed));
-
+    assert_refused(input("{"), "JSON");
+    assert_refused(input("{}"), "closed");
     let missing = session.browser_download_save("t".into(), "d".into(), "a.txt".into());
     assert_refused(missing, "404");
     let nobody = session.browser_upload("t".into(), "c".into(), Vec::new());
@@ -591,10 +584,9 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     session.browser_tabs_stop();
     let open = |thread: Thread| async move { thread.browser_tabs().await };
     let tabs = &session.browser.tabs;
-    let unheld = "Subscribe to the browser tabs before streaming them.".to_owned();
-    assert_eq!(
+    assert_refused(
         tabs.follow("browser tabs", &session.thread, open, |_| true),
-        Err(unheld)
+        "Subscribe",
     );
     stop(service);
 }
@@ -757,10 +749,8 @@ fn check_webhook_access(home: &Home, host: &AgentHost, task: String) {
         host.scheduled_task_request(foreign(), "unknown".into())
             .err(),
     ] {
-        assert_eq!(
-            refusal.as_deref(),
-            Some("Liquid did not create this scheduled task on this host.")
-        );
+        let refusal = refusal.unwrap();
+        assert!(refusal.contains("did not create") && refusal.contains("host"));
     }
     assert!(host.edit_scheduled_task(foreign(), made(), edit).is_err());
     assert!(host.renew_scheduled_task_webhook(foreign()).is_err());

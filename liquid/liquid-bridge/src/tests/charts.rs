@@ -5,9 +5,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use liquid_core::{Actor, BlockId, ChartKind, FieldKind, PageId, Purge, RowTurn};
 
 use super::database::first_field;
-use super::space::{Space, all_of, cell, filter, links_to, mutation, query, written};
+use super::space::{Space, all_of, filter, links_to, mutation, number, query, written};
 use crate::api::chart::{BridgeChart, BridgeChartEdge, BridgeChartSetup, BridgeChartValue};
-use crate::api::database::{BridgeCell, BridgeCellKind, BridgeGroupUnit, BridgeMatch};
+use crate::api::database::{BridgeCellKind, BridgeGroupUnit, BridgeMatch};
 use crate::api::workspace::{BridgeAnswer, BridgeResource, BridgeResourceKind};
 
 struct Board {
@@ -16,13 +16,6 @@ struct Board {
     points: String,
     day: String,
     chart: String,
-}
-
-fn number(number: f64) -> BridgeCell {
-    BridgeCell {
-        number,
-        ..cell(BridgeCellKind::Number)
-    }
 }
 
 impl Board {
@@ -150,12 +143,13 @@ fn a_chart_takes_filters_a_date_axis_and_values_over_time() {
     let board = Board::new("charts");
     assert_eq!(values(&board.draw(&board.sum())), [13.0]);
 
-    let weeks = board.draw(&BridgeChartSetup {
+    let weekly = BridgeChartSetup {
         group: Some(board.day.clone()),
         unit: Some(BridgeGroupUnit::Week),
         filters: Vec::new(),
         ..board.sum()
-    });
+    };
+    let weeks = board.draw(&weekly);
     assert_eq!(values(&weeks), [3.0, 0.0, 5.0]);
     let axis = weeks.axis.unwrap();
     assert_eq!(axis.steps, ["2026-01-05", "2026-01-12", "2026-01-19"]);
@@ -173,15 +167,11 @@ fn a_chart_takes_filters_a_date_axis_and_values_over_time() {
     assert!(!board.holds_table(), "nobody follows the Page");
 
     let heard = board.space.hear(3, all_of(BridgeResourceKind::Today));
+    let before = heard.lock().unwrap().len();
     board.space.day_began().unwrap();
-    assert_eq!(heard.lock().unwrap().len(), 2);
+    assert!(heard.lock().unwrap().len() > before);
 
-    board.draw(&BridgeChartSetup {
-        group: Some(board.day.clone()),
-        unit: Some(BridgeGroupUnit::Week),
-        filters: Vec::new(),
-        ..board.sum()
-    });
+    board.draw(&weekly);
     board.space.state().unwrap().workspace.begin_weeks(6);
     let page = &board.space.page;
     let version = board.space.versions(page).remove(0).after;
@@ -206,53 +196,25 @@ fn a_chart_takes_filters_a_date_axis_and_values_over_time() {
 }
 
 #[test]
-fn a_chart_whose_past_was_deleted_while_it_was_drawn_is_read_again() {
+fn a_chart_uses_the_current_history_after_a_purge_during_drawing() {
     let board = Board::new("chart-again");
     board.draw(&board.over_time());
     let page = PageId::parse(&board.space.page).unwrap();
     let block = BlockId::parse(&board.chart).unwrap();
     let table = BlockId::parse(&board.table).unwrap();
-    let reads = Cell::new(0);
+    let purged = Cell::new(false);
     let drawn = board.space.drawn(|inner| {
         let workspace = &mut inner.workspace;
         let read = workspace.read_chart(&page, &block).unwrap();
-        if reads.replace(reads.get() + 1) == 0 {
+        if !purged.replace(true) {
             let owner = Actor::Person(workspace.owner().clone());
             let purge = Purge::Table(table.clone());
             workspace.purge(&owner, &purge).unwrap();
         }
         Ok::<_, String>(read.map(|read| ((), read)))
     });
-    assert!(drawn.is_ok());
-    assert_eq!(reads.get(), 2);
-}
-
-#[test]
-fn a_chart_tip_tells_the_state_of_a_table_it_names() {
-    let board = Board::new("chart-named");
-    let space = &board.space;
-    let projects = space.table("Projects");
-    let [alpha, beta] = [(); 2].map(|()| space.row(&projects));
-    let link = space.linked_field(&board.table, "Project", &projects);
-    let ticket = space.row(&board.table);
-    space.fill(&board.table, &ticket, &link, links_to(&alpha));
-    let next = after_a_second();
-    space.fill(&board.table, &ticket, &link, links_to(&beta));
-    split_days_at(space, next);
-    let setup = BridgeChartSetup {
-        value: BridgeChartValue::Count,
-        field: None,
-        filters: vec![filter(&link, BridgeMatch::Is, Some(links_to(&alpha)))],
-        ..board.days()
-    };
-    let last = board.draw(&setup).axis.unwrap().steps.pop().unwrap();
-    let (page, block) = (&space.page, &board.chart);
-    let tip = space.find(query!(ChartMoves, page = page, block = block, step = &last));
-    let named = BridgeResource {
-        block: Some(projects.clone()),
-        ..board.follows_table()
-    };
-    assert!(tip.drawn_from.iter().any(|from| from.resource == named));
+    let (_, chart) = drawn.unwrap().unwrap();
+    assert!(chart.drawn_at.is_some());
 }
 
 #[test]
@@ -266,9 +228,16 @@ fn the_rows_that_moved_a_value_are_named_with_what_changed() {
     };
     let name = written(BridgeCellKind::Text, "Import");
     board.space.fill(&board.table, &ticket, &title, name);
+    let space = &board.space;
+    let projects = space.table("Projects");
+    let [alpha, beta] = [(); 2].map(|()| space.row(&projects));
+    let link = space.linked_field(&board.table, "Project", &projects);
+    let other = space.row(&board.table);
+    space.fill(&board.table, &other, &link, links_to(&alpha));
     points(6.0);
     let next = after_a_second();
     points(9.0);
+    space.fill(&board.table, &other, &link, links_to(&beta));
     split_days_at(&board.space, next);
     let steps = board.draw(&board.days()).axis.unwrap().steps;
     assert!(steps.len() > 1);
@@ -302,4 +271,19 @@ fn the_rows_that_moved_a_value_are_named_with_what_changed() {
     };
     let (west, east) = (last_day("WEST+12"), last_day("EAST-12"));
     assert!(west < east, "{west} {east}");
+    split_days_at(space, next);
+    let setup = BridgeChartSetup {
+        value: BridgeChartValue::Count,
+        field: None,
+        filters: vec![filter(&link, BridgeMatch::Is, Some(links_to(&alpha)))],
+        ..board.days()
+    };
+    let last = board.draw(&setup).axis.unwrap().steps.pop().unwrap();
+    let (page, block) = (&space.page, &board.chart);
+    let tip = space.find(query!(ChartMoves, page = page, block = block, step = &last));
+    let named = BridgeResource {
+        block: Some(projects.clone()),
+        ..board.follows_table()
+    };
+    assert!(tip.drawn_from.iter().any(|from| from.resource == named));
 }

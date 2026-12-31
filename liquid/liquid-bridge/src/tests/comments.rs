@@ -23,7 +23,9 @@ fn the_comments_of_a_row_reach_its_page_its_card_and_the_search() {
         ..all_of(BridgeResourceKind::Table)
     };
     let heard = [space.hear(1, on_page), space.hear(2, of_table)];
-    let before = heard.each_ref().map(|heard| heard.lock().unwrap().len());
+    for changes in &heard {
+        changes.lock().unwrap().clear();
+    }
 
     let ask = mutation!(AddComment, page = &page, text = "Which zebra?");
     let asked = space.make(ask).comment.unwrap();
@@ -33,8 +35,11 @@ fn the_comments_of_a_row_reach_its_page_its_card_and_the_search() {
         answers: liquid_core::CommentId::parse(&asked),
         id: None,
     });
-    let after = heard.each_ref().map(|heard| heard.lock().unwrap().len());
-    assert_eq!(after, before.map(|count| count + 1));
+    assert!(
+        heard
+            .iter()
+            .all(|changes| !changes.lock().unwrap().is_empty())
+    );
 
     let listed = space.find(query!(Comments, page = &page)).comments.unwrap();
     assert_eq!((listed.open, listed.resolved), (2, 0));
@@ -117,13 +122,14 @@ fn an_agent_named_in_a_comment_is_asked_only_on_this_computer() {
 
     let starts = space.hear(1, all_of(BridgeResourceKind::Starts));
     let comments = space.hear(2, on_page);
-    let heard = || (starts.lock().unwrap().len(), comments.lock().unwrap().len());
     space
         .send_starts(vec![start.id.clone()], "t1".into(), None, None)
         .unwrap();
-    let before = heard();
+    starts.lock().unwrap().clear();
+    comments.lock().unwrap().clear();
     assert_eq!(space.accept_mention(start.id.clone()), Ok(true));
-    assert_eq!(heard(), (before.0 + 1, before.1 + 1));
+    assert!(!starts.lock().unwrap().is_empty());
+    assert!(!comments.lock().unwrap().is_empty());
     assert_eq!(space.accept_mention(start.id.clone()), Ok(false));
     let listed = space.find(query!(Comments, page = &page)).comments.unwrap();
     assert_eq!((listed.open, listed.comments.len()), (1, 1));

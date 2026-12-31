@@ -46,7 +46,7 @@ fn a_file_is_imported_exported_and_updates_the_table_it_came_from() {
     later.cancel();
     let into = || Some(table.clone());
     let canceled = space.import_tables(&later, None, into(), region());
-    assert_eq!(canceled.unwrap_err(), "it was canceled");
+    assert!(canceled.unwrap_err().contains("cancel"));
     let later = read_table_files(vec![space.file("Later.csv", again)]).unwrap();
     let done = space.import_tables(&later, None, into(), region()).unwrap();
     let shown = &done.sheets[0];

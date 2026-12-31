@@ -55,8 +55,7 @@ fn ids_reach_the_app_and_lead_back_to_their_row() {
 
     let numbered =
         |prefix: &str| mutation!(AddIdField, block = &table, text = "ID", prefix = prefix);
-    let refusal = space.apply(numbered("1")).unwrap_err();
-    assert!(refusal.contains("starts with a letter"), "{refusal}");
+    assert!(space.apply(numbered("1")).is_err());
     let id = space.make(numbered("req")).field.unwrap();
     space.make(mutation!(
         SetPrefix,

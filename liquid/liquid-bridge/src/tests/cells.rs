@@ -107,9 +107,8 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     assert_eq!(before[..3], rows);
     assert!(space.rows_dependents(whole()).unwrap().is_empty());
     let one = space.row_ids(query!(Rows, block = &table, row = &rows[1]));
-    assert_eq!(one.unwrap()[0].row, rows[1]);
-    let one = space.row_ids(query!(Rows, block = &table, row = &rows[1]));
-    assert_eq!(one.unwrap().len(), 1);
+    let one = one.unwrap();
+    assert_eq!((one.len(), &one[0].row), (1, &rows[1]));
     space.remove_rows(whole(), vec![]).unwrap();
     assert_eq!(ids(), before[3..]);
 }
@@ -142,7 +141,13 @@ fn a_call_about_cells_ends_typing_first() {
         values: Vec::new(),
     };
     let copy = || space.copy_cells(whole(), None, region()).unwrap();
-    let calls: [(&str, &dyn Fn()); 17] = [
+    let detected = || {
+        let database = space.find(query!(Database, block = &table)).database;
+        let mut fields = database.unwrap().fields.into_iter();
+        let field = fields.find(|field| field.id == found).unwrap();
+        (field.address, field.found)
+    };
+    let calls: [(&str, &dyn Fn()); 11] = [
         ("paste", &|| assert!(paste("8\n9").report.is_some())),
         ("asked paste", &|| assert!(paste("open").asked.is_some())),
         ("row ids", &|| {
@@ -178,12 +183,21 @@ fn a_call_about_cells_ends_typing_first() {
             };
             assert!(space.type_found(typed, region()).unwrap().applied.is_some());
         }),
-        ("chosen kind", &|| {
+    ];
+    each_ends_typing(&space, &calls);
+    assert_eq!(detected(), (None, true));
+    let phone = Some(AddressKind::Phone);
+    each_ends_typing(
+        &space,
+        &[("chosen kind", &|| {
             let kind = FieldKind::Text;
             let chosen =
-                space.choose_found_kind(table.clone(), found.clone(), kind, None, region());
+                space.choose_found_kind(table.clone(), found.clone(), kind, phone, region());
             chosen.unwrap();
-        }),
+        })],
+    );
+    assert_eq!(detected(), (phone, false));
+    let calls: [(&str, &dyn Fn()); 5] = [
         ("preview of a kind", &|| {
             let (kind, field) = (FieldKind::Number, found.clone());
             let told = space.conversion(table.clone(), field, kind, false, region());
@@ -213,29 +227,4 @@ fn a_call_about_cells_ends_typing_first() {
     let cells = cells_for_table(copied("A\tB\n1\t2\n")).unwrap();
     let made = space.paste_table(page, after, "After".into(), cells, region());
     assert!(made.unwrap().applied.view.is_some());
-}
-
-#[test]
-fn a_found_kind_is_told_as_found_until_a_person_chooses_it_with_its_address() {
-    let space = Space::new("found");
-    let table = space.table("Contacts");
-    let row = space.row(&table);
-    let field = space.add_found_field(table.clone()).unwrap().field;
-    let read = || {
-        let database = space.find(query!(Database, block = &table)).database;
-        let field = database.unwrap().fields.pop().unwrap();
-        (field.address, field.found)
-    };
-    let typed = BridgeTypedCell {
-        table: table.clone(),
-        row,
-        field: field.clone(),
-        text: "5 %".into(),
-    };
-    space.type_found(typed, region()).unwrap();
-    assert_eq!(read(), (None, true));
-    let (kind, phone) = (FieldKind::Text, Some(AddressKind::Phone));
-    let chosen = space.choose_found_kind(table.clone(), field.clone(), kind, phone, region());
-    chosen.unwrap();
-    assert_eq!(read(), (phone, false));
 }

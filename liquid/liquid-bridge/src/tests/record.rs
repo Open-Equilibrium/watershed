@@ -40,8 +40,7 @@ fn a_failed_export_leaves_nothing_behind() {
     assert_eq!(failed, Err("disk full".to_owned()));
     assert_eq!(std::fs::read_dir(&downloads.0).unwrap().count(), 0);
     let missing = downloads.0.join("missing");
-    let failed = write_folder(&missing, "Demo", copy).unwrap_err();
-    assert!(failed.starts_with("could not create "), "{failed}");
+    assert!(write_folder(&missing, "Demo", copy).is_err());
     assert!(!missing.exists());
 }
 

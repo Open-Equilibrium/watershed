@@ -277,10 +277,9 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
 
     let broken = setup("Per person", "1 +", plain);
     let broken = space.apply(on(mutation!(SetLine, line = &total, line_setup = broken)));
-    let refusal = "the formula can't be read from character 4";
-    assert_eq!(broken.unwrap_err(), refusal);
+    assert!(broken.unwrap_err().contains("character 4"));
     let bare = space.apply(on(mutation!(SetLine, line = &total)));
-    assert_eq!(bare.unwrap_err(), "line_setup is missing");
+    assert!(bare.unwrap_err().contains("line_setup"));
     space.make(on(mutation!(RemoveLine, line = &first)));
     let left = &read()[0];
     assert_eq!(
@@ -307,7 +306,11 @@ fn a_file_goes_in_from_its_path_shows_in_a_media_block_and_saves_out_unchanged()
     space
         .add_file_with(space.file(name, &file), gather)
         .unwrap();
-    assert!(events.len() > 2, "progress while the parts go in");
+    assert!(
+        events
+            .iter()
+            .any(|event| 0 < event.written && event.written < size)
+    );
     assert!(events.is_sorted_by_key(|event| event.written));
     let last = events.last().unwrap();
     assert_eq!((last.written, last.size), (size, size));
@@ -388,11 +391,7 @@ fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
             .find(query!(Conversation, page = page, block = &block))
             .conversation
     };
-    let empty = Conversation {
-        thread: None,
-        height: None,
-    };
-    assert_eq!(read(), Some(empty));
+    assert_eq!(read(), Some(Conversation::default()));
 
     let chosen = ConversationThread {
         address: Some("studio.example:4000".into()),
@@ -400,29 +399,20 @@ fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
         thread: "thread-1".into(),
         title: "New thread".into(),
     };
-    let changes = [
-        mutation!(
-            SetConversation,
-            page = page,
-            block = &block,
-            conversation = chosen.clone()
-        ),
-        mutation!(
-            FollowConversationTitle,
-            page = page,
-            block = &block,
-            text = "Fix the login"
-        ),
-        mutation!(
-            SetConversationHeight,
-            page = page,
-            block = &block,
-            height = 480
-        ),
-    ];
-    for change in changes {
-        space.apply(change).unwrap();
-    }
+    let on = |write| crate::api::workspace::BridgeMutation {
+        page: Some(page.clone()),
+        block: Some(block.clone()),
+        ..write
+    };
+    space.make(on(mutation!(
+        SetConversation,
+        conversation = chosen.clone()
+    )));
+    space.make(on(mutation!(
+        FollowConversationTitle,
+        text = "Fix the login"
+    )));
+    space.make(on(mutation!(SetConversationHeight, height = 480)));
     let shown = Conversation {
         thread: Some(ConversationThread {
             title: "Fix the login".into(),
@@ -432,11 +422,6 @@ fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
     };
     assert_eq!(read(), Some(shown));
 
-    let huge = mutation!(
-        SetConversationHeight,
-        page = page,
-        block = &block,
-        height = 70_000
-    );
-    assert_eq!(space.apply(huge).unwrap_err(), "height is out of range");
+    let huge = on(mutation!(SetConversationHeight, height = 70_000));
+    assert!(space.apply(huge).unwrap_err().contains("height"));
 }

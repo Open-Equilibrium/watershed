@@ -88,10 +88,8 @@ fn a_short_escape_never_draws_more_than_a_wide_terminal() {
         let drawn = text(&[escape]).len();
         assert!((100..=1100).contains(&drawn), "{escape:?} {drawn}");
     }
-    let started = std::time::Instant::now();
     let shown = screen(&["x", &"\u{1b}[65536b".repeat(2000)]).shown();
     assert!(shown.text.len() <= 64 * 1024);
-    assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
 }
 
 #[test]

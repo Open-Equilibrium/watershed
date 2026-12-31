@@ -534,15 +534,18 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         }]
     );
     assert_eq!(detail.action.as_deref(), Some("fix"));
-    assert!(detail.fix_prompt.contains("titled `Add<U+200B>it`"));
-    assert!(
-        detail
-            .fix_prompt
-            .ends_with("\nFailing checks:\n> build<U+202E>: exit<U+200B>1")
-    );
-    assert!(detail.resolve_prompt.starts_with(
-        "PR #42 (https://example.invalid/42) conflicts with its base branch `main`. Its branch `feature` is"
-    ));
+    for fact in ["Add<U+200B>it", "build<U+202E>", "exit<U+200B>1"] {
+        assert!(detail.fix_prompt.contains(fact));
+    }
+    for fact in [
+        "#42",
+        "https://example.invalid/42",
+        "conflict",
+        "main",
+        "feature",
+    ] {
+        assert!(detail.resolve_prompt.contains(fact));
+    }
 }
 
 #[test]

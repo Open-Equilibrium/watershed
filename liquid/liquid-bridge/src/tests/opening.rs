@@ -244,10 +244,7 @@ fn a_workspace_of_an_older_liquid_is_refused_unchanged_and_not_begun_anew() {
     let chosen = folder.0.join("copy.db");
     std::fs::rename(&file, &chosen).unwrap();
     let refused = LiquidWorkspace::adopt_with(&folder.0, &chosen, &keys).unwrap_err();
-    assert!(
-        refused.starts_with("This Workspace comes from an older"),
-        "{refused}"
-    );
+    assert!(refused.contains("older"), "{refused}");
     assert!(chosen.exists() && !file.exists());
 }
 
