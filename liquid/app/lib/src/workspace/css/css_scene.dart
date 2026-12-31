@@ -59,6 +59,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   double _from = 0;
   bool full = false;
   Rect? _band;
+  Rect? get band => _band;
   final snapped = <Object, Snap>{};
   bool Function(Box box)? drifting;
   final _interned = <String, CssStyle>{};
