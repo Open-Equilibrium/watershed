@@ -15,7 +15,10 @@ use std::{
     io::{BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, Stdio},
-    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -72,7 +75,14 @@ pub struct AppWorker {
     ends_when_seen: bool,
 }
 
+#[derive(Default)]
+struct Exit {
+    closed: bool,
+    notify: Option<Box<dyn FnOnce() + Send>>,
+}
+
 pub(crate) struct Process {
+    exit: Arc<Mutex<Exit>>,
     child: Child,
     requests: Sender<Vec<u8>>,
     responses: Receiver<Result<Vec<u8>, AppError>>,
@@ -104,6 +114,8 @@ impl Process {
                 .try_for_each(|frame| stdin.write_all(&frame))
         });
         let (responses, received) = mpsc::channel();
+        let exit = Arc::new(Mutex::new(Exit::default()));
+        let stopped = exit.clone();
         thread::spawn(move || {
             while let Some(frame) = read_frame(&mut stdout, max_response).transpose() {
                 let failed = frame.is_err();
@@ -111,8 +123,15 @@ impl Process {
                     break;
                 }
             }
+            let mut end = stopped.lock().expect("worker exit");
+            end.closed = true;
+            if let Some(notify) = end.notify.take() {
+                drop(end);
+                notify();
+            }
         });
         Ok(Self {
+            exit,
             child,
             requests,
             responses: received,
@@ -153,6 +172,17 @@ impl AppWorker {
         };
         this.start()?;
         Ok(this)
+    }
+
+    pub fn on_exit(&self, notify: impl FnOnce() + Send + 'static) {
+        if let Some(process) = &self.process {
+            let mut exit = process.exit.lock().expect("worker exit");
+            if !exit.closed {
+                exit.notify = Some(Box::new(notify));
+                return;
+            }
+        }
+        notify();
     }
 
     pub fn pid(&self) -> Option<u32> {
@@ -313,7 +343,10 @@ impl AppWorker {
 
     fn running(&mut self) -> bool {
         let process = self.process.as_mut();
-        let running = process.is_some_and(|process| matches!(process.child.try_wait(), Ok(None)));
+        let running = process.is_some_and(|process| {
+            !process.exit.lock().expect("worker exit").closed
+                && matches!(process.child.try_wait(), Ok(None))
+        });
         #[cfg(test)]
         if std::mem::take(&mut self.ends_when_seen)
             && let Some(process) = &mut self.process
