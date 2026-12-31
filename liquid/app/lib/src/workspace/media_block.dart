@@ -12,11 +12,14 @@ import '../controls.dart';
 import '../drop_hint.dart';
 import '../media_type.dart';
 import '../menu.dart';
+import '../rust/api/drawing.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../whiteboard/board_controller.dart';
+import '../whiteboard/drawn_copy.dart';
 import 'block_bar.dart';
 import 'document_block.dart';
 import 'import_files.dart';
@@ -26,6 +29,8 @@ import 'page_views.dart';
 import 'workspace_state.dart';
 
 const maxAttachment = 5 << 30;
+
+const maxDocPages = 2000;
 
 int _maxShown = 100 << 20;
 
@@ -165,10 +170,29 @@ Future<List<BridgeMedia>> attachAll(
   return files;
 }
 
-Future<void> saveCopy(WorkspaceState state, BridgeMedia file) async {
-  final path = await MediaPlatform.saveLocation(file.name);
+void tellMissing(WorkspaceState state, BridgeMedia file, String missing) =>
+    state.report('The copy of “${file.name}” will be without $missing.');
+
+String _pictureName(String name) {
+  final extension = fileExtension(name);
+  final end = name.length - (extension.isEmpty ? 0 : extension.length + 1);
+  return '${name.substring(0, end)}.png';
+}
+
+Future<void> saveCopy(
+  WorkspaceState state,
+  BridgeMedia file, {
+  Uint8List? drawn,
+}) async {
+  final path = await MediaPlatform.saveLocation(
+    drawn == null ? file.name : _pictureName(file.name),
+  );
   if (path == null) return;
   try {
+    if (drawn != null) {
+      await File(path).writeAsBytes(drawn, flush: true);
+      return;
+    }
     await state.workspace.saveAttachment(
       attachment: file.attachment,
       path: path,
@@ -395,7 +419,35 @@ class _MediaBlockState() extends State<MediaBlock> {
 
   Future<void> _saveAs() async {
     _more.hide();
-    if (_media case final media?) await saveCopy(_state, media);
+    final media = _media;
+    if (media == null) return;
+    final BridgeDrawing? drawing;
+    try {
+      drawing = await readDrawing(widget.views, widget.view, 0, maxDocPages);
+    } on Object catch (error) {
+      return _report(error);
+    }
+    Uint8List? drawn;
+    if (drawing?.elements.isNotEmpty ?? false) {
+      drawn = await _drawn();
+      if (drawn == null) tellMissing(_state, media, 'what is drawn on it');
+    }
+    await saveCopy(_state, media, drawn: drawn);
+  }
+
+  Future<Uint8List?> _drawn() async {
+    final image = _image;
+    if (image == null || !mounted) return null;
+    final ws = context.ws;
+    final board = widget.views.boardFor(widget.view);
+    try {
+      if (!board.loaded) await board.read();
+      return board.loaded ? await drawnCopy(board, image.$1, ws) : null;
+    } on Object {
+      return null;
+    } finally {
+      widget.views.releaseBoard(widget.view);
+    }
   }
 
   void _delete() {

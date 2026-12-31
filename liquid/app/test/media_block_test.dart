@@ -1,8 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/whiteboard/board.dart';
+import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'focus_kit.dart';
@@ -49,4 +55,94 @@ void main() {
       expect(kit.texts, ['Intro', 'After']);
     },
   );
+
+  Future<void> saveInked(WidgetTester tester, String name, String bytes) async {
+    await kit.show(tester, [MediaPart(name, base64Decode(bytes))]);
+    const ink = [InkPoint(5, 15), InkPoint(35, 15)];
+    kit.change(
+      mutation(
+        .editDrawing,
+        page: kit.page,
+        block: kit.blockAt(0),
+        drawing: BridgeDrawingEdit(
+          add: [
+            newElement(
+              .stroke,
+              frame: pointsBounds(ink),
+              color: '#ff0000',
+              width: 2,
+              points: packPoints(ink),
+            ),
+          ],
+          change: const [],
+          remove: const [],
+        ),
+      ),
+    );
+    final shown = find.byKey(const Key('media image'));
+    await answer(tester, 'The picture', () => shown.evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    await hover(tester, shown);
+    final save = find.byKey(const Key('media save'));
+    tester.widget<LiquidIconButton>(save).onPressed!();
+  }
+
+  testWidgets('Save as… writes the ink on a picture into its copy', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    late final String copy;
+    MediaPlatform.saveLocation = (name) async {
+      asked.add(name);
+      copy = kit.core.path('copy.png');
+      File(copy).parent.createSync(recursive: true);
+      return copy;
+    };
+    await saveInked(
+      tester,
+      'Shelf.jpg',
+      'iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR4nO3NMQ0AAAgDsMlBNnKQhQw4mvRvputExGKxWCwWi8VisVj8N158a1NqSEcsCQAAAABJRU5ErkJggg==',
+    );
+    await answer(
+      tester,
+      'The copy',
+      () =>
+          asked.isNotEmpty &&
+          File(copy).existsSync() &&
+          File(copy).lengthSync() > 0,
+    );
+    expect(asked, ['Shelf.png']);
+    final (size, pixel) = (await tester.runAsync(() async {
+      final codec = await ui.instantiateImageCodec(
+        await File(copy).readAsBytes(),
+      );
+      final image = (await codec.getNextFrame()).image;
+      final pixels = (await image.toByteData())!;
+      return (
+        (image.width, image.height),
+        pixels.getUint32((15 * image.width + 20) * 4),
+      );
+    }))!;
+    expect(size, (40, 30));
+    expect(pixel, 0xFF0000FF);
+  });
+
+  testWidgets('a picture too large to draw on is saved as it is, and says so', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    MediaPlatform.saveLocation = (name) async {
+      asked.add(name);
+      return null;
+    };
+    await saveInked(
+      tester,
+      'Plan.png',
+      'iVBORw0KGgoAAAANSUhEUgAAQmgAAAABAQAAAACUuHawAAAAGUlEQVR42mP4PwpGwSgYBaNgFIyCUUAJAABOrEUsvE/s+QAAAABJRU5ErkJggg==',
+    );
+    await answer(tester, 'The question', () => asked.isNotEmpty);
+    await tester.pump();
+    expect(asked, ['Plan.png']);
+    expectOne(find.textContaining('what is drawn on it'));
+  });
 }

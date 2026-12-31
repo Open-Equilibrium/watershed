@@ -94,19 +94,10 @@ extension _BoardErase on BoardSurfaceState {
 
   BridgeElement? _inked(BridgeElement element, Offset at, double radius) {
     if (element.kind == .stroke) return element;
-    final origin = Offset(element.x, element.y);
-    final points = <InkPoint>[];
-    for (final metric in shapePath(element, board.handDrawn).computeMetrics()) {
-      if (metric.length == 0) continue;
-      final steps = (metric.length / 2).ceil().clamp(1, 2000);
-      for (var step = 0; step <= steps; step++) {
-        final local = metric
-            .getTangentForOffset(metric.length * step / steps)!
-            .position;
-        final point = turned(element, origin + local);
-        points.add(InkPoint(point.dx, point.dy));
-      }
-    }
+    final points = [
+      for (final contour in shapeContours(element, board.handDrawn))
+        for (final point in contour) InkPoint(point.dx, point.dy),
+    ];
     if (points.isEmpty) return null;
     final ink = newElement(
       .stroke,

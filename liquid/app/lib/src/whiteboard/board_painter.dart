@@ -120,6 +120,10 @@ class BoardPainter({
   void _stored(Canvas canvas, Rect view) {
     board.pictures.beginFrame();
     board.pages?.paint(canvas, view, board.zoom * pixelRatio);
+    paintElements(canvas, view);
+  }
+
+  void paintElements(Canvas canvas, Rect view) {
     for (final beneath in [true, false]) {
       for (final element in board.elements) {
         if (isHighlight(element) != beneath) continue;
