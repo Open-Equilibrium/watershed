@@ -173,6 +173,7 @@ final class CssInput({
   bool owns(PointerEvent event) => event.pointer == _pointer;
 
   void _touched(PointerEvent event) {
+    if (event is PointerRemovedEvent) selection.removed(event);
     if (event is! PointerDownEvent) return;
     if (!owns(event)) {
       selection.stop();
@@ -405,7 +406,7 @@ final class CssInput({
       hover(event, left: true);
       final far = touch.far;
       touch.stop();
-      if (far) return;
+      if (far) return selection.stop();
     }
     final now = DateTime.now();
     final (before, place, last) = _clicked;

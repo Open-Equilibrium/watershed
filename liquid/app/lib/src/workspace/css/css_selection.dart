@@ -20,12 +20,13 @@ final class CssSelection(final CssInput input) {
   final focus = FocusNode(skipTraversal: true);
   final _menu = ContextMenuController();
   final _starts = <Box, Map<int, int>>{};
-  final _labels = <Box, ({Box svg, Map<int, SvgSpan> spans})>{};
+  late final _labels = <Box, ({Box svg, Map<int, SvgSpan> spans})>{};
   String _text = '';
   TextSelection _range = const .collapsed(offset: 0);
   Offset _from = .zero;
   double _slop = 0;
   int? _pointer;
+  int? _device;
   Timer? _hold;
   bool _dragged = false;
   int? _frame;
@@ -221,6 +222,7 @@ final class CssSelection(final CssInput input) {
   }
 
   void _wipe() {
+    if (_text.isEmpty) return;
     if (!_range.isCollapsed) _select(0, 0);
     _starts.clear();
     _labels.clear();
@@ -234,9 +236,14 @@ final class CssSelection(final CssInput input) {
     _frame = null;
   }
 
+  void removed(PointerRemovedEvent event) {
+    if (event.device == _device) stop();
+  }
+
   void stop() {
     _hold?.cancel();
     _pointer = null;
+    _device = null;
     _origin = null;
     _cancelFrame();
     _last = null;
@@ -295,6 +302,7 @@ final class CssSelection(final CssInput input) {
       return;
     }
     _pointer = event.pointer;
+    _device = event.device;
     if (event.kind == .touch) {
       _from = event.localPosition;
       _hold = Timer(kLongPressTimeout, () {
@@ -375,6 +383,9 @@ final class CssSelection(final CssInput input) {
       );
       if (box.bounded(box.scroll + velocity) == box.scroll) continue;
       if (seconds > 0) {
+        if (box.bounded(box.scroll + velocity * seconds) == box.scroll) {
+          continue;
+        }
         input.scrolls.by(box, velocity * seconds, snap: false);
       }
       return follow(

@@ -32,7 +32,6 @@ typedef _Run = ({
   Offset at,
   Matrix4? turn,
   Rect? part,
-  String? letter,
 });
 
 final _joined = RegExp(
@@ -76,21 +75,22 @@ final class SvgText(
         _ => 0.0,
       };
 
-  late final List<_Run> _runs = () {
+  late final List<_Run> _runs = _make();
+
+  List<_Run> _make([Map<int, String>? letters]) {
     final made = <_Run>[];
     var (at, chunk) = (Offset.zero, 0);
     void anchor() {
       if (chunk >= made.length) return;
       final back = _back(made[chunk].owner, at.dx - made[chunk].at.dx);
       for (var index = chunk; index < made.length; index++) {
-        final (:shaped, :owner, at: place, :turn, :part, :letter) = made[index];
+        final (:shaped, :owner, at: place, :turn, :part) = made[index];
         made[index] = (
           shaped: shaped,
           owner: owner,
           at: place.translate(-back, 0),
           turn: turn,
           part: part,
-          letter: letter,
         );
       }
       chunk = made.length;
@@ -99,7 +99,7 @@ final class SvgText(
     for (final group in _words.groups) {
       if (group.first.path case final path?) {
         anchor();
-        at = _along(path, group, made) ?? at;
+        at = _along(path, group, made, letters) ?? at;
         chunk = made.length;
         continue;
       }
@@ -116,16 +116,20 @@ final class SvgText(
           at: at,
           turn: null,
           part: null,
-          letter: null,
         ));
         at = at.translate(shaped.width, 0);
       }
     }
     anchor();
     return made;
-  }();
+  }
 
-  Offset? _along(Box path, List<SvgPart> group, List<_Run> made) {
+  Offset? _along(
+    Box path,
+    List<SvgPart> group,
+    List<_Run> made,
+    Map<int, String>? letters,
+  ) {
     final target = shapeNamed(path, _named(path), null);
     if (target == null || !outlinedShapes.contains(target.tag)) return null;
     var line = pathOf(target, view);
@@ -183,8 +187,8 @@ final class SvgText(
         final half = (right - left - style.tracking) / 2;
         final spot = tangent(along + left + half);
         if (spot == null) continue;
+        letters?[made.length] = space ? ' $letter' : letter;
         made.add((
-          letter: space ? ' $letter' : letter,
           shaped: held ? whole : shaper.shape(letter, style),
           owner: part.owner,
           at: Offset(held ? -left - half : -half, down),
@@ -206,7 +210,7 @@ final class SvgText(
       '${path.props['href'] ?? ''}'.replaceFirst('#', '');
 
   Rect _local(_Run run) {
-    final (:shaped, :owner, :at, turn: _, :part, letter: _) = run;
+    final (:shaped, :owner, :at, turn: _, :part) = run;
     final base = at.dy + _shift(owner.style, scale);
     return part ??
         .fromLTRB(
@@ -232,7 +236,10 @@ final class SvgText(
       .zero;
 
   Iterable<SvgSpan> spans(Matrix4 matrix, Rect clip) sync* {
-    for (final (index, run) in _runs.indexed) {
+    final path = _words.groups.any((group) => group.first.path != null);
+    final letters = path ? <int, String>{} : null;
+    final runs = path ? _make(letters) : _runs;
+    for (final (index, run) in runs.indexed) {
       final owner = run.owner;
       final style = owner.style;
       bool visible(String kind) =>
@@ -259,10 +266,10 @@ final class SvgText(
           !clip.contains(Offset(rect.center.dx, full.center.dy))) {
         continue;
       }
-      final text = run.letter ?? run.shaped.text;
+      final text = letters?[index] ?? run.shaped.text;
       int offset(Offset at) {
         final x = MatrixUtils.transformPoint(inverse, at).dx;
-        if (run.letter != null) {
+        if (run.turn != null) {
           return x < local.center.dx
               ? text.length - text.trimLeft().length
               : text.length;
@@ -304,14 +311,15 @@ final class SvgText(
 
   void paint(Canvas canvas, SvgBrush brush) {
     if (words.isEmpty) return;
-    var index = -1;
+    final selected = box.selection;
+    var index = 0;
     for (final run in _runs) {
-      index++;
+      final range = selected?[index++];
       if (!run.owner.visible) continue;
       canvas.save();
       if (run.turn case final turn?) canvas.transform(turn.storage);
       if (run.part case final part?) canvas.clipRect(part);
-      if (box.selection?[index] case final range?) {
+      if (range != null) {
         final ink = Paint()..color = pickedInk;
         final rect = _local(run);
         if (run.turn != null) {
@@ -339,7 +347,7 @@ final class SvgText(
   }
 
   void _paint(Canvas canvas, _Run run, SvgBrush brush) {
-    final (:shaped, :owner, :at, turn: _, part: _, letter: _) = run;
+    final (:shaped, :owner, :at, turn: _, part: _) = run;
     final matrix = canvas.getTransform();
     final (across, down) = (matrix[1], matrix[5]);
     final (left, top) = (matrix[12] + away.dx, matrix[13] + away.dy);
