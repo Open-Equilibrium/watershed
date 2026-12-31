@@ -193,6 +193,10 @@ void main() {
 
     await tester.binding.setSurfaceSize(const Size(400, 900));
     await tester.pumpAndSettle();
+    expect(
+      tester.getSize(textIn(find.byKey(const Key('table date')), 'Date')).width,
+      greaterThan(20),
+    );
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: tester.getCenter(shown));
     addTearDown(mouse.removePointer);

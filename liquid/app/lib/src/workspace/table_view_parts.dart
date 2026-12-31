@@ -92,36 +92,41 @@ class const SetupControl({
             padding: const .symmetric(horizontal: WsMetrics.space3),
             decoration: roundedBox(value == null ? null : ws.accentSubtle),
             child: LayoutBuilder(
-              builder: (_, room) => Row(
-                mainAxisSize: .min,
-                children: [
-                  Icon(
-                    icon,
-                    size: 14,
-                    color: value == null ? ws.textMuted : ws.accent,
-                  ),
-                  const SizedBox(width: WsMetrics.space2),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: math.max(
-                        0,
-                        room.maxWidth -
-                            14 -
-                            WsMetrics.space2 -
-                            (value == null ? 0 : WsMetrics.space1),
+              builder: (_, room) {
+                final alone = value == null || room.maxWidth < 100;
+                return Row(
+                  mainAxisSize: .min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 14,
+                      color: value == null ? ws.textMuted : ws.accent,
+                    ),
+                    const SizedBox(width: WsMetrics.space2),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(
+                          0,
+                          room.maxWidth -
+                              14 -
+                              WsMetrics.space2 -
+                              (alone ? 0 : WsMetrics.space1),
+                        ),
+                      ),
+                      child: OneLine(
+                        alone ? value ?? label : '$label:',
+                        compactStyle(
+                          alone && value != null ? ws.text : ws.textMuted,
+                        ),
                       ),
                     ),
-                    child: OneLine(
-                      value == null ? label : '$label:',
-                      compactStyle(ws.textMuted),
-                    ),
-                  ),
-                  if (value != null) ...[
-                    const SizedBox(width: WsMetrics.space1),
-                    Flexible(child: OneLine(value, compactStyle(ws.text))),
+                    if (!alone) ...[
+                      const SizedBox(width: WsMetrics.space1),
+                      Flexible(child: OneLine(value, compactStyle(ws.text))),
+                    ],
                   ],
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),
