@@ -7,7 +7,7 @@ use super::Host;
 use super::limit_sources::{self, LimitSource};
 use super::provider_instances::stored_instance;
 use crate::store::now_ms;
-use crate::t3::answer::{Answer, answers, each, given, later, text, trimmed};
+use crate::t3::answer::{Answer, answers, clean, each, given, later, text, trimmed};
 use crate::t3::config::provider_of;
 use crate::t3::{iso, millis};
 use crate::thread::details::{UsageLimits, usage_limits};
@@ -185,7 +185,7 @@ answers! {
     #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
     pub struct LimitsAccount of "server.getConfig.providers.[]" {
         pub instance: String = "instanceId",
-        pub driver: ShownName,
+        pub driver: ShownName = "driver" => clean,
         pub name: Option<ShownName> = "displayName" => trimmed,
         pub email: Option<ShownName> = "auth.email" => trimmed,
         pub plan: Option<ShownName> = "auth.label" => trimmed,
@@ -210,9 +210,9 @@ answers! {
 
     #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
     pub struct ResetCreditOption {
-        pub credit_id: String = "creditId" required,
-        pub label: ShownName = "label" required,
-        pub description: ShownText = "description" required,
+        pub credit_id: String = "creditId" nonblank => clean,
+        pub label: ShownName = "label" nonblank => clean,
+        pub description: ShownText = "description" nonblank => clean,
         pub available: u64 = "availableCount" required,
         pub expires_at_ms: Option<u64> = "expiresAt" => millis,
     }

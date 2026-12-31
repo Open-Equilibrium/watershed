@@ -65,7 +65,7 @@ answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
     pub struct WorkflowProblem {
         pub message: ShownText,
-        pub line: Option<u32>,
+        pub line: Option<u32> = "line" => |line| line.as_u64()?.try_into().ok(),
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

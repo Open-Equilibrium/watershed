@@ -523,3 +523,16 @@ async fn a_reused_launch_rechecks_after_preparation() {
     assert!(project.launch(using, "thread-1", launch).await.is_err());
     assert!(fake.payloads("orchestration.launchThread").is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn malformed_favorites_clear_the_whole_list() {
+    let fake = Fake::start(|_, _, id| {
+        vec![ok(
+            id,
+            json!({"settings":{"favorites":[
+            {"provider":"one","model":"a"},{"provider":"two"}]}}),
+        )]
+    })
+    .await;
+    assert!(fake.host().await.favorites().await.unwrap().is_empty());
+}

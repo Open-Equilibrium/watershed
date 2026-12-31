@@ -11,7 +11,7 @@ KINDS = {
     "boolean": "bool",
 }
 STRUCT = re.compile(r'^    pub struct (\w+)(?: of "([^"]+)")? \{\n(.*?)^    \}', re.M | re.S)
-FIELD = re.compile(r'(\w+): (.*?)(?: = "([^"]+)"(?: required)?)?(?:\s*=> (.*))?,', re.S)
+FIELD = re.compile(r'(\w+): (.*?)(?: = "([^"]+)"(?: required| nonblank)?)?(?:\s*=> (.*))?,', re.S)
 ROW = re.compile(
     r'-> ([^=;]+?)\s*= \w+\((?:\w+, )*"([\w.]+)",[^;]*?\)(?:\s+at ([^;]+))?;', re.S
 )

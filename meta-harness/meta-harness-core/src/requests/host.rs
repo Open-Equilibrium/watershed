@@ -39,8 +39,7 @@ requests! {
             = ask("server.updateSettings", {"patch": {"fallbackModelSelection": choice.map(ModelChoice::to_t3)}});
         [Nothing] ModelFallback { #[serde(flatten)] wanted: ModelChoice, root: Option<String> }
             => model_fallback -> Option<ModelFallback>;
-        [Nothing] Favorites => favorites -> Vec<ModelFavorite>
-            = ask("server.getConfig", {}) at "settings.favorites";
+        [Nothing] Favorites => favorites -> Vec<ModelFavorite>;
         [Nothing] SetFavorites(favorites: Vec<ModelFavorite>) => set_favorites -> ()
             = ask("server.updateSettings", {"patch": {"favorites": favorites}});
         [Nothing] HostSettings => host_settings -> HostSettings;

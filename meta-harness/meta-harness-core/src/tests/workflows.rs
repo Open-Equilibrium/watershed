@@ -42,3 +42,20 @@ async fn runs_and_questions_are_read_and_answered_on_t3() {
     let empty = Fake::start(|_, _, id| vec![ok(id, Value::Null)]).await;
     assert!(empty.host().await.workflow_runs().await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn workflow_problems_keep_their_position_only_when_it_fits() {
+    let fake = Fake::start(|_, _, id| {
+        vec![ok(
+            id,
+            json!({"files":[{"workflows":["release@1"],"problems":[
+            {"line":3},{"line":4294967296_u64}]}]}),
+        )]
+    })
+    .await;
+    let read = fake.host().await.workflow_definitions().await.unwrap();
+    let file = &read.files[0];
+    assert_eq!(file.workflows, ["release@1"]);
+    assert_eq!(file.problems[0].line, Some(3));
+    assert_eq!(file.problems[1].line, None);
+}

@@ -795,6 +795,16 @@ async fn handoff_commands_stay_on_the_open_thread() {
     .await;
     let options = thread.handoff_options().await.unwrap();
     assert_eq!(options[0].environment_id, "b");
+    thread.link_decline("link").await.unwrap();
+    thread.handoff_decline("ask").await.unwrap();
+    assert_eq!(
+        fake.payloads("peerLinks.answerRequest"),
+        [json!({"threadId":"thread-1","turnItemId":"link","answer":{"type":"decline"}})]
+    );
+    assert_eq!(
+        fake.payloads("threadHandoff.cancel"),
+        [json!({"threadId":"thread-1","turnItemId":"ask"})]
+    );
     let _ = thread.handoff_start("b", None, Some("ask")).await;
     assert_eq!(
         fake.payloads("threadHandoff.start"),

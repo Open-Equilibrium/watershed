@@ -137,7 +137,7 @@ async fn limits_name_the_account_its_credits_and_link_without_logging_who_it_is(
         "server.getConfig" => vec![ok(
             id,
             json!({"providers": [
-                {"instanceId": "codex", "driver": "codex", "displayName": "Work Codex",
+                {"instanceId": "codex", "driver": " codex ", "displayName": "Work Codex",
                  "enabled": true, "installed": true, "accentColor": "#112233",
                  "auth": {"status": "authenticated", "email": "person@example.com",
                      "label": "ChatGPT Plus Subscription", "workspaceId": "w1"},
@@ -149,7 +149,8 @@ async fn limits_name_the_account_its_credits_and_link_without_logging_who_it_is(
                          "resetsAt": "2000-01-01T00:00:00.000Z"}],
                      "resetCredits": {"availableCount": 2, "nextCreditId": "c1",
                          "nextExpiresAt": "2026-12-09T00:00:00.000Z",
-                         "options": [{"creditId": "c2", "label": "Weekly reset",
+                         "options": [{"creditId": " ", "label": "Weekly reset", "description": "Empty", "availableCount": 1},
+                             {"creditId": " c2 ", "label": "Weekly reset",
                              "description": "Refills the week.", "availableCount": 1}]}}},
                 {"instanceId": "off", "driver": "codex", "enabled": false,
                  "usageLimits": {"windows": []}},

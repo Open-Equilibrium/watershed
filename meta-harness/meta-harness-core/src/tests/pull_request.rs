@@ -205,7 +205,14 @@ fn query(roots: &[String]) -> PullRequestQuery {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_page_lists_a_project_with_its_filters_and_loads_more_by_cursor() {
     let page = |number, next| {
-        Reply::Value(json!({"nextCursors": next, "entries": [entry(number, json!({}))]}))
+        let viewers = if number == 41 {
+            json!({"":"Octo"})
+        } else {
+            json!({})
+        };
+        Reply::Value(
+            json!({"nextCursors": next, "entries": [entry(number, json!({}))], "viewers": viewers}),
+        )
     };
     let (fake, git) = checkout(vec![
         (SHELL, shell()),
@@ -239,6 +246,7 @@ async fn the_page_lists_a_project_with_its_filters_and_loads_more_by_cursor() {
         (listed.pull_requests[0].number, listed.next_cursors),
         (41, BTreeMap::new())
     );
+    assert!(listed.pull_requests[0].authored);
     let gone = git.pull_requests(&query(&["/gone".to_owned()])).await;
     assert_eq!(gone.unwrap().pull_requests, []);
     assert_eq!(
@@ -765,4 +773,21 @@ async fn a_long_diff_says_pages_are_unread_and_names_its_files_as_git_did() {
     let url = "https://gitlab.example/a/b/pull/42/-/merge_requests/7";
     let key = PullRequestKey::of_url(url).unwrap();
     assert_eq!(key.repository, "a/b/pull/42");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn malformed_permissions_and_checks_cannot_offer_actions() {
+    let bad = json!({"baseComparison":"behind","viewerPermissions":{"actions":false,"updateMethods":"merge"}});
+    let abilities = read(detail(bad), checks(&[])).await.1.abilities;
+    assert!(abilities.actions.is_empty());
+    assert!(abilities.update_methods.is_empty());
+    let pull = detail(json!({}));
+    assert_eq!(read(pull, json!(false)).await.1.action, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unreadable_check_keeps_its_place_in_the_total() {
+    let sent = json!({"state":"open","checks":[null,{"status":"success"}]});
+    let result = read(detail(json!({})), sent).await.1;
+    assert_eq!(result.checks_summary, "1 of 2 passing");
 }

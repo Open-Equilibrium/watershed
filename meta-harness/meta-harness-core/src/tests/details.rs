@@ -269,3 +269,65 @@ async fn an_incomplete_task_list_cannot_authorize_a_delivery_edit() {
     assert!(fake.payloads("scheduledTasks.upsert").is_empty());
     assert!(result.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn malformed_answers_cannot_turn_into_writable_files_empty_matches_or_zero_counts() {
+    let (_fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| {
+        let reply = match tag {
+            "projects.readFile" => json!({"readOnly": null}),
+            "projects.searchContents" => json!({"matches":[{"matchRanges":[{"start":1}]}]}),
+            _ => json!({"cpuCount": "many"}),
+        };
+        vec![ok(id, reply)]
+    })
+    .await;
+    let query = crate::ContentQuery {
+        query: "x".into(),
+        limit: 1,
+        case_sensitive: false,
+        whole_word: false,
+        regex: false,
+    };
+    for (error, tag) in [
+        (thread.read_file("x").await.err(), "projects.readFile"),
+        (
+            thread.search_files(&query).await.err(),
+            "projects.searchContents",
+        ),
+        (
+            thread.host_resources().await.err(),
+            "server.getHostResources",
+        ),
+    ] {
+        assert!(
+            error.is_some_and(|e| e.starts_with(&format!("T3 answered {tag} unexpectedly: "))),
+            "{tag}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn project_scripts_require_a_text_id_but_can_use_defaults_before_the_project_arrives() {
+    for project in [json!("p"), Value::Null] {
+        let id_sent = project.clone();
+        let (_fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| {
+            if tag == super::git::SHELL {
+                let snapshot =
+                    json!({"threads":[{"id":"thread-1","projectId":id_sent}],"projects":[]});
+                vec![chunk(id, vec![json!({"snapshot":snapshot})])]
+            } else {
+                vec![ok(
+                    id,
+                    json!({"settings":{"defaultProjectScripts":[{"id":"s","name":"Test"}]}}),
+                )]
+            }
+        })
+        .await;
+        let result = thread.project_scripts().await;
+        if project.is_string() {
+            assert_eq!(result.unwrap()[0].id, "s");
+        } else {
+            assert_eq!(result.unwrap_err(), "T3 has no project for this thread.");
+        }
+    }
+}

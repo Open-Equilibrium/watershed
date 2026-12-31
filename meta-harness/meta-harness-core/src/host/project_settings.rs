@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::Host;
 use crate::t3::answer::{Answer, answers, each, filled, optional};
-use crate::t3::projects::{project_at, projects_of};
+use crate::t3::projects::{project_at_path, projects_of};
 use crate::thread::repositories::resolved;
 
 const MAX_SCRIPT_ID_LENGTH: usize = 24;
@@ -206,12 +206,12 @@ fn id_of(project: &Value) -> Result<String, String> {
 impl Host {
     pub(super) async fn project_id_at(&self, root: &str) -> Result<Option<String>, String> {
         let shell = super::shell_snapshot(&self.client).await?;
-        project_at(&shell, root).map(id_of).transpose()
+        project_at_path(&shell, root).map(id_of).transpose()
     }
 
     pub async fn project_settings(&self, root: &str) -> Result<ProjectSettings, String> {
         let shell = super::shell_snapshot(&self.client).await?;
-        let project = project_at(&shell, root).ok_or_else(|| missing(root))?;
+        let project = project_at_path(&shell, root).ok_or_else(|| missing(root))?;
         let (id, own) = (id_of(project)?, &project["scripts"]);
         let config = self.config().await?;
         let settings = &config["settings"];
@@ -236,7 +236,7 @@ impl Host {
         patch: &ProjectSettingsPatch,
     ) -> Result<(), String> {
         let shell = super::shell_snapshot(&self.client).await?;
-        let id = id_of(project_at(&shell, root).ok_or_else(|| missing(root))?)?;
+        let id = id_of(project_at_path(&shell, root).ok_or_else(|| missing(root))?)?;
         let config = self.config().await?;
         let settings = &config["settings"];
         let mut entry = settings["projectSettingsOverrides"][&id]

@@ -111,6 +111,11 @@ impl Host {
         crate::Git::new(self.client.clone(), root.to_owned(), None)
     }
 
+    pub async fn favorites(&self) -> Result<Vec<ModelFavorite>, String> {
+        let config = self.config().await?;
+        Ok(serde_json::from_value(config["settings"]["favorites"].clone()).unwrap_or_default())
+    }
+
     pub async fn project(&self, root: &Path) -> Result<Project, String> {
         let root = root.to_string_lossy().into_owned();
         let known = |shell: &Value| optional(&project_at(shell, &root)?["id"]);
@@ -429,11 +434,14 @@ answers! {
         pub model: String = "model" required,
         pub options: Vec<(String, OptionValue)> = "options" => chosen,
     }
+}
 
+answers! {
+    strict
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct ModelFavorite {
-        pub provider: String = "provider" required,
-        pub model: String = "model" required,
+    pub struct ModelFavorite of "server.getConfig.settings.favorites.[]" {
+        pub provider: String,
+        pub model: String,
     }
 }
 

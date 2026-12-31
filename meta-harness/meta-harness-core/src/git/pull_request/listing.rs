@@ -84,7 +84,8 @@ impl PullRequestSummary {
     pub(super) fn listed(entry: &Value, viewers: &Value, shell: &Value) -> Self {
         let mut pull = Self::of(entry);
         let viewer = entry["viewer"].as_str();
-        let viewer = viewer.or_else(|| viewers[entry["host"].as_str()?].as_str());
+        let viewer =
+            viewer.or_else(|| viewers[entry["host"].as_str().unwrap_or_default()].as_str());
         let lowercase = |login: &str| login.to_lowercase();
         pull.authored =
             pull.author.is_some() && pull.author.as_deref().map(lowercase) == viewer.map(lowercase);

@@ -8,8 +8,8 @@ use super::Thread;
 use crate::host::project_settings::icon_of;
 use crate::host::shell_snapshot;
 use crate::t3::Projection;
-use crate::t3::answer::{Answer, answers, each, text};
-use crate::t3::projects::project_of_thread;
+use crate::t3::answer::{Answer, answers, each};
+use crate::t3::projects::{projects_of, thread_project_id};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Repository {
@@ -152,15 +152,15 @@ impl Thread {
 
     pub async fn project_scripts(&self) -> Result<Vec<ProjectScript>, String> {
         let shell = shell_snapshot(&self.client).await?;
-        let project = project_of_thread(&shell, &self.id);
+        let project = thread_project_id(&shell, &self.id);
         let project = project.ok_or("T3 has no project for this thread.")?;
         let config = self.client.config().await?;
-        let own = &project["scripts"];
-        Ok(
-            each(&resolved(&config["settings"], &text(&project["id"]), own))
-                .filter_map(ProjectScript::read)
-                .collect(),
-        )
+        let own = projects_of(&shell)
+            .find(|listed| listed["id"] == project)
+            .map_or(&Value::Null, |listed| &listed["scripts"]);
+        Ok(each(&resolved(&config["settings"], project, own))
+            .filter_map(ProjectScript::read)
+            .collect())
     }
 }
 

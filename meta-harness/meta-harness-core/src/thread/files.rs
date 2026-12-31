@@ -12,8 +12,12 @@ answers! {
         pub entries: Vec<FileEntry>,
         pub truncated: bool,
     }
+}
 
-    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+answers! {
+    strict
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    #[serde(default)]
     pub struct FileContents {
         pub path: String = "relativePath",
         pub text: String = "contents",
@@ -76,6 +80,7 @@ pub struct ContentQuery {
 }
 
 answers! {
+    strict
     #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
     pub struct MatchSpan {
         pub start: u64,
@@ -83,6 +88,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    #[serde(default)]
     pub struct ContentMatch {
         pub path: String,
         pub line: u64 = "lineNumber",
@@ -91,6 +97,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    #[serde(default)]
     pub struct ContentSearch of "projects.searchContents" {
         pub matches: Vec<ContentMatch>,
         pub truncated: bool,
@@ -149,7 +156,7 @@ impl Thread {
             "wholeWord": query.whole_word,
             "useRegex": query.regex,
         });
-        let found = self.in_folder("projects.searchContents", wanted).await?;
-        Ok(ContentSearch::of(&found))
+        let tag = "projects.searchContents";
+        crate::t3::answer::Reply::reply(tag, self.in_folder(tag, wanted).await?)
     }
 }

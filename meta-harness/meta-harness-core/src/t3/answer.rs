@@ -9,6 +9,10 @@ pub(crate) trait Answer: Sized {
     fn of(value: &Value) -> Self;
 
     fn read(value: &Value) -> Option<Self>;
+
+    fn item(value: &Value) -> Option<Self> {
+        Self::read(value)
+    }
 }
 
 macro_rules! plain {
@@ -57,7 +61,7 @@ impl<T: Answer> Answer for Option<T> {
 
 impl<T: Answer> Answer for Vec<T> {
     fn of(value: &Value) -> Self {
-        each(value).filter_map(T::read).collect()
+        each(value).filter_map(T::item).collect()
     }
 
     fn read(value: &Value) -> Option<Self> {
@@ -78,7 +82,32 @@ impl<T: Answer> Answer for BTreeMap<String, T> {
     }
 }
 
+pub(crate) trait Reply: Sized {
+    fn reply(tag: &str, value: Value) -> Result<Self, String>;
+}
+
+impl<T: Answer> Reply for T {
+    fn reply(_: &str, value: Value) -> Result<Self, String> {
+        Ok(Self::of(&value))
+    }
+}
+
 macro_rules! answers {
+    (strict $($(#[$meta:meta])* pub struct $name:ident $(of $sent:literal)? {
+        $(pub $field:ident: $type:ty $(= $place:literal)?),* $(,)?
+    })*) => {$(
+        $(#[$meta])*
+        pub struct $name {
+            $($(#[serde(alias = $place)])? pub $field: $type),*
+        }
+
+        impl $crate::t3::answer::Reply for $name {
+            fn reply(tag: &str, value: serde_json::Value) -> Result<Self, String> {
+                serde_json::from_value(value)
+                    .map_err(|e| format!("T3 answered {tag} unexpectedly: {e}"))
+            }
+        }
+    )*};
     ($($(#[$meta:meta])* pub struct $name:ident $(of $sent:literal)? {
         $($(#[$field_meta:meta])* pub $field:ident: $type:ty
             $(= $place:literal $($required:ident)?)? $(=> $reader:expr)?),* $(,)?
@@ -96,12 +125,19 @@ macro_rules! answers {
             }
 
             fn read(value: &serde_json::Value) -> Option<Self> {
-                let complete = value.is_object()
+                value.is_object().then(|| Self::item(value)).flatten()
+            }
+
+            fn item(value: &serde_json::Value) -> Option<Self> {
+                let complete = true
                     $($($(&& answers!(@$required value, $place, $type))?)?)*;
                 complete.then(|| Self::of(value))
             }
         }
     )*};
+    (@nonblank $value:ident, $place:literal, $type:ty) => {
+        $crate::t3::answer::at($value, $place).as_str().is_some_and(|s| !s.trim().is_empty())
+    };
     (@required $value:ident, $place:literal, $type:ty) => {
         <$type as $crate::t3::answer::Answer>::read($crate::t3::answer::at($value, $place))
             .is_some()
@@ -181,6 +217,10 @@ pub(crate) fn trimmed<T: From<String>>(value: &Value) -> Option<T> {
         .map(str::trim)
         .filter(|text| !text.is_empty())
         .map(|text| text.to_owned().into())
+}
+
+pub(crate) fn clean<T: From<String> + Default>(value: &Value) -> T {
+    trimmed(value).unwrap_or_default()
 }
 
 pub(crate) fn filled(value: &Value) -> Option<String> {

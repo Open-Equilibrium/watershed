@@ -47,7 +47,9 @@ pub struct RemoteOpenTarget {
 }
 
 answers! {
-    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+    strict
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Default)]
+    #[serde(default)]
     pub struct HostResources {
         pub cpu_utilization: Option<f64> = "cpuUtilization",
         pub cpu_count: u64 = "cpuCount",

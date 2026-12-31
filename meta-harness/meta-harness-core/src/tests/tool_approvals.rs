@@ -6,9 +6,9 @@ use crate::host::tool_approvals::{revocation, tool_approvals};
 fn a_tool_approval_names_its_project_and_provider_and_revoking_sends_only_its_key() {
     let approval = |project: &str, instance: &str| json!({"projectId": project, "instanceId": instance, "server": "t3-code", "tool": "list"});
     let config = json!({
-        "providers": [{"instanceId": "work", "displayName": "Codex Work"}],
+        "providers": [{"instanceId": "work", "displayName": "Codex Work"}, {"instanceId":"", "displayName":"Other"}],
         "settings": {"codexMcpToolApprovals": [
-            approval("p1", "codex"), approval("p2", "work"), approval("gone", "codex"),
+            approval("p1", "codex"), approval("p2", "work"), approval("gone", "codex"), {"projectId":"p1"},
         ]},
     });
     let projects = json!([
@@ -26,7 +26,8 @@ fn a_tool_approval_names_its_project_and_provider_and_revoking_sends_only_its_ke
         [
             ("app", "Codex"),
             ("/a/site", "Codex Work"),
-            ("gone", "Codex")
+            ("gone", "Codex"),
+            ("app", "")
         ]
     );
     assert_eq!(

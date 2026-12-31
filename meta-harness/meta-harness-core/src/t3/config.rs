@@ -29,6 +29,9 @@ impl Client {
     }
 }
 
-pub(crate) fn provider_of<'a>(config: &'a Value, instance: &str) -> Option<&'a Value> {
-    each(&config["providers"]).find(|provider| provider["instanceId"] == instance)
+pub(crate) fn provider_of<'a, T: ?Sized>(config: &'a Value, instance: &T) -> Option<&'a Value>
+where
+    Value: PartialEq<T>,
+{
+    each(&config["providers"]).find(|provider| &provider["instanceId"] == instance)
 }

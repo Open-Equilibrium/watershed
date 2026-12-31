@@ -60,7 +60,7 @@ fn project_label(projects: &Value, id: &Value) -> String {
 
 fn provider_label(config: &Value, instance: &Value) -> String {
     let id = text(instance);
-    let provider = provider_of(config, &id);
+    let provider = provider_of(config, instance);
     let named = provider.and_then(|provider| optional(&provider["displayName"]));
     named.unwrap_or(if id == "codex" {
         "Codex".to_owned()

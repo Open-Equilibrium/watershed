@@ -107,8 +107,14 @@ answers! {
 const APPROVALS: &str = "workflowApprovalsRequired";
 
 pub(super) fn with_checks(mut pull: Value, mut checks: Value) -> Value {
-    if !pull.is_object() || !checks.is_object() {
+    if checks.is_null() {
         return pull;
+    }
+    if !pull.is_object() {
+        pull = serde_json::json!({});
+    }
+    if !checks.is_object() {
+        checks = serde_json::json!({});
     }
     let read = [&pull["observedAt"], &checks["observedAt"]].map(Value::as_f64);
     let newer = !matches!(read, [Some(pulled), Some(checked)] if checked < pulled);
@@ -142,7 +148,9 @@ fn allows(pull: &Value, ability: &str) -> bool {
 
 fn granted(pull: &Value, field: &str) -> Vec<String> {
     let mut granted: Vec<String> = Answer::of(&pull["capabilities"][field]);
-    if let Some(allowed) = Option::<Vec<String>>::of(&pull["viewerPermissions"][field]) {
+    let viewer = &pull["viewerPermissions"][field];
+    if !viewer.is_null() {
+        let allowed = Vec::<String>::of(viewer);
         granted.retain(|item| allowed.contains(item));
     }
     granted

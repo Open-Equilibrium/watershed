@@ -122,7 +122,7 @@ answers! {
         pub outcome: ShownName,
         pub signature_verified: bool = "signatureVerified",
         pub pending: bool = "pendingWindow",
-        pub missing: Vec<ShownName> = "missingFields",
+        pub missing: Vec<ShownName> = "missingFields" => |fields| each(fields).map(shown).collect(),
         pub error: Option<ShownText>,
     }
 

@@ -112,17 +112,17 @@ macro_rules! asked_of_t3 {
             $($arg: <$arg_type as crate::requests::field::Field>::Lent<'_>,)*
         ) -> Result<$answer, String> {
             let answer = self.$door($($lead,)* $tag, serde_json::json!($sent)).await?;
-            Ok(parts!(answer $($part)*))
+            parts!($tag answer $($part)*)
         }
     };
 }
 
 macro_rules! parts {
-    ($answer:ident) => {
-        crate::t3::answer::Answer::of(&$answer)
+    ($tag:literal $answer:ident) => {
+        crate::t3::answer::Reply::reply($tag, $answer)
     };
-    ($answer:ident $($part:literal)+) => {
-        ($(crate::t3::answer::Answer::of(crate::t3::answer::at(&$answer, $part))),+)
+    ($tag:literal $answer:ident $($part:literal)+) => {
+        Ok(($(crate::t3::answer::Answer::of(crate::t3::answer::at(&$answer, $part))),+))
     };
 }
 
