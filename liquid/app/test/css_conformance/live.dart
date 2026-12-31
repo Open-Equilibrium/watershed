@@ -93,5 +93,6 @@ final class const LiveApp(final WidgetTester tester, final CasePage page) {
     for (var at = 0; at < 26; at++)
       String.fromCharCode(0x61 + at): LogicalKeyboardKey(0x61 + at),
     ' ': LogicalKeyboardKey.space,
+    '-': LogicalKeyboardKey.minus,
   };
 }

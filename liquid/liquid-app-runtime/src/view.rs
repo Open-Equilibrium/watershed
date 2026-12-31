@@ -21,7 +21,7 @@ use std::{
 };
 
 const CONTROL: u64 = 0;
-const PAGES: usize = 8;
+const PAGES: usize = 32;
 const HELD: usize = 16;
 const TURNS: usize = 100;
 
@@ -300,23 +300,25 @@ impl View {
         page.places.push(None);
         places(&tree, &mut 0, &mut page.places);
         let before = self.pages.back();
-        if self.moved || before.is_some_and(|before| before.places != page.places) {
+        let same = before.is_some_and(|before| before.places == page.places);
+        if self.moved || !same {
             let around = std::mem::take(&mut self.around);
             self.around = self.carried(around, before, &page)?;
+            self.pages.push_back(page);
+            if self.pages.len() > PAGES {
+                self.pages.pop_front();
+            }
         }
         self.version += 1;
         self.moved = false;
-        self.pages.push_back(page);
-        if self.pages.len() > PAGES {
-            self.pages.pop_front();
-        }
         self.raw = tree;
         self.styled()
     }
 
     fn page(&self, version: &Value) -> Option<&Page> {
         let version = version.as_u64()?;
-        self.pages.iter().find(|page| page.version == version)
+        let mut pages = self.pages.iter().rev();
+        pages.find(|page| page.version <= version && version <= self.version)
     }
 
     fn carried(
@@ -447,10 +449,11 @@ impl View {
         let around = serde_json::from_value(message["around"].clone());
         let mut around: Surroundings =
             around.map_err(|error| run(format!("the App view's surroundings: {error}")))?;
+        let from = self.page(&message["version"]);
         if let Some(page) = self.pages.back()
-            && message["version"].as_u64() != Some(page.version)
+            && from.is_none_or(|from| from.version != page.version)
         {
-            around = self.carried(around, self.page(&message["version"]), page)?;
+            around = self.carried(around, from, page)?;
         }
         self.around = around;
         self.turn = message["turn"].clone();

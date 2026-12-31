@@ -21,6 +21,7 @@ final class CssAssets(
   final _faces = <int, CssFace>{};
   final _later = <Timer>[];
   var _declared = false;
+  int get pixels => _pixels;
   var _pixels = 0;
   var _ownBytes = 0;
   var _disposed = false;

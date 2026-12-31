@@ -255,6 +255,20 @@ class _TextState() extends State<_Text> implements CssTextControl {
   bool get composing => _text.value.isComposingRangeValid;
 
   @override
+  void write(String letter) {
+    final held = _text.selection;
+    final fixed = widget.box.props['readOnly'] == true;
+    if (letter.isEmpty || !held.isValid || fixed) return;
+    _editor?.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: _text.text.replaceRange(held.start, held.end, letter),
+        selection: .collapsed(offset: held.start + letter.length),
+      ),
+      .keyboard,
+    );
+  }
+
+  @override
   void act(String key, {required bool shift}) {
     if (!mounted || _offered && _offers.act(key)) return;
     final held = _text.selection;

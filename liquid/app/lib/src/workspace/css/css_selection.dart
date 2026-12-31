@@ -43,14 +43,14 @@ final class CssSelection(final CssInput input) {
     return true;
   }
 
-  bool _legible(Box host) =>
+  bool legible(Box host) =>
       host.visible &&
       host.style.fontSize >= 1 &&
       (host.style.inked.a > 0 || host.chain.any((up) => up.style.clipsText));
 
-  Rect _seen(Box box, {required bool reach}) {
+  Rect seenArea(Box box, {required bool reach, Rect? part}) {
     final root = input.scene.root!;
-    var seen = placed(root, box, box.rect);
+    var seen = placed(root, box, part ?? box.rect);
     for (var up = box.anchor; up != null; up = up.anchor) {
       if (!up.clips) continue;
       final port = placed(root, up, up.inner);
@@ -69,7 +69,7 @@ final class CssSelection(final CssInput input) {
       final before = text.length;
       if (!box.isText) {
         box.children.forEach(visit);
-      } else if (!_seen(box, reach: true).deflate(0.5).isEmpty) {
+      } else if (!seenArea(box, reach: true).deflate(0.5).isEmpty) {
         for (final (index, piece) in box.pieces!.indexed) {
           if (piece.holds) {
             final length = text.length;
@@ -77,7 +77,7 @@ final class CssSelection(final CssInput input) {
             if (text.length > length) gap = '';
           } else if (piece.kind == .text &&
               piece.text.isNotEmpty &&
-              _legible(piece.host) &&
+              legible(piece.host) &&
               _allowed(piece.host)) {
             if (text.isNotEmpty) text.write(gap);
             gap = '';
@@ -119,7 +119,7 @@ final class CssSelection(final CssInput input) {
 
     Box? box;
     for (final other in near.isEmpty ? _starts.keys : near) {
-      final seen = _seen(other, reach: false);
+      final seen = seenArea(other, reach: false);
       if (!seen.isEmpty && nearer(seen, at)) box = other;
     }
     if (box == null) return null;
