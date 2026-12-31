@@ -143,6 +143,37 @@ void main() {
   );
 
   testWidgets(
+    'a short slip, Shift and App-owned drags keep their presses',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<p className="a">Text</p><label><input className="tick" type="checkbox" onChange={() => say("ticked")} />'
+        '<span className="words">Tick this</span></label>'
+        '<button className="b" onClick={() => say("pressed")}>Button</button>'
+        '<div className="handle" onPointerDown={() => {}} onClick={() => say("handled")}>Handle</div>'
+        '<div className="s">{said}</div>',
+      );
+      await (await app.drag(app.at('words', 11), app.at('words', 16))).up();
+      await app.rest();
+      expect(app.text('s'), 'ticked');
+      await (await app.drag(app.at('a', 1), app.at('a', 31))).up();
+      await tester.sendKeyDownEvent(.shiftLeft);
+      await app.press('b');
+      await tester.sendKeyUpEvent(.shiftLeft);
+      expect(app.text('s'), 'pressed');
+      final pen = await tester.startGesture(app.at('words', 1), kind: .stylus);
+      await pen.moveTo(app.at('words', 80));
+      await pen.up();
+      await app.rest();
+      expect(app.text('s'), 'pressed');
+      await (await app.drag(app.at('handle', 1), app.at('handle', 41))).up();
+      await app.rest();
+      expect(app.text('s'), 'handled');
+    },
+  );
+
+  testWidgets(
     'a held selection scrolls inside out until released',
     variant: desktops,
     (tester) async {

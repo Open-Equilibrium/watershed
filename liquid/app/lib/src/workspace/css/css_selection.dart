@@ -11,6 +11,7 @@ import 'css_box.dart';
 import 'css_geometry.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
+import 'css_layers.dart';
 import 'css_lines.dart';
 import 'css_svg_selection.dart';
 import 'css_svg_shape.dart';
@@ -26,7 +27,6 @@ final class CssSelection(final CssInput input) {
   Offset _from = .zero;
   double _slop = 0;
   int? _pointer;
-  int? _device;
   Timer? _hold;
   bool _dragged = false;
   int? _frame;
@@ -240,14 +240,9 @@ final class CssSelection(final CssInput input) {
     _frame = null;
   }
 
-  void removed(PointerRemovedEvent event) {
-    if (event.device == _device) stop();
-  }
-
   void stop() {
     _hold?.cancel();
     _pointer = null;
-    _device = null;
     _origin = null;
     _cancelFrame();
     _last = null;
@@ -294,19 +289,17 @@ final class CssSelection(final CssInput input) {
   void down(PointerDownEvent event, Box? hit, {required bool focused}) {
     final further = focus.hasFocus && HardwareKeyboard.instance.isShiftPressed;
     if (!further) clear();
-    if (hit == null ||
-        !_allowed(hit, start: !further) ||
-        event.kind == .touch &&
-            hit.chain.any((box) => box.tag == 'label' || box.tag == 'button') ||
-        const [
-          'onPointerDown',
-          'onPointerMove',
-          'onContextMenu',
-        ].any((name) => input.events.hears(hit, name))) {
+    if (hit == null) return;
+    final pressed = hit.chain.any(
+      (box) => box.tag == 'label' || box.tag == 'button',
+    );
+    if (!_allowed(hit, start: true) ||
+        event.kind == .touch && pressed ||
+        input.pulls(hit) ||
+        input.events.hears(hit, 'onContextMenu')) {
       return;
     }
     _pointer = event.pointer;
-    _device = event.device;
     if (event.kind == .touch) {
       _from = event.localPosition;
       _hold = Timer(kLongPressTimeout, () {
@@ -317,11 +310,14 @@ final class CssSelection(final CssInput input) {
     _origin = hit;
     _pageStart = input.scrolls.page?.pixels ?? 0;
     if (!focused) focus.requestFocus();
-    if (further) return _reach(event.localPosition);
+    if (further) _reach(event.localPosition);
+    _dragged = false;
     _from = event.localPosition;
-    _slop = input.events.hears(hit, 'onClick')
-        ? kTouchSlop
-        : kPrecisePointerPanSlop;
+    _slop =
+        input.scene.scale *
+        (pressed || input.events.hears(hit, 'onClick')
+            ? kTouchSlop
+            : kPrecisePointerPanSlop);
   }
 
   void _reach(Offset at) {
@@ -376,7 +372,9 @@ final class CssSelection(final CssInput input) {
       _frame = SchedulerBinding.instance.scheduleFrameCallback(_extend);
     }
 
+    final layer = origin.layer;
     for (final box in origin.chain) {
+      if (layer != null && !box.within(layer)) break;
       final style = box.style;
       if (!style.scrollsX && !style.scrollsY) continue;
       final port = seenArea(box, reach: false, part: box.inner).intersect(view);
@@ -387,10 +385,9 @@ final class CssSelection(final CssInput input) {
       );
       if (box.bounded(box.scroll + velocity) == box.scroll) continue;
       if (seconds > 0) {
-        if (box.bounded(box.scroll + velocity * seconds) == box.scroll) {
-          continue;
-        }
-        input.scrolls.by(box, velocity * seconds, snap: false);
+        input.scrolls
+          ..by(box, velocity * seconds)
+          ..settle(box);
       }
       return follow(
         Offset(

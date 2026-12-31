@@ -72,7 +72,7 @@ final class CssInput({
   var _boxes = <Object, Box>{};
   var _hovered = <Box>[];
   Box? _pressed;
-  Offset? _clickFrom;
+  Offset _pressedAt = .zero;
   Box? _captured;
   Box? _focused;
   Box? _picked;
@@ -173,7 +173,6 @@ final class CssInput({
   bool owns(PointerEvent event) => event.pointer == _pointer;
 
   void _touched(PointerEvent event) {
-    if (event is PointerRemovedEvent) selection.removed(event);
     if (event is! PointerDownEvent) return;
     if (!owns(event)) {
       selection.stop();
@@ -287,7 +286,7 @@ final class CssInput({
     }
     _keyboard = false;
     _pressed = hit;
-    _clickFrom = event.localPosition;
+    _pressedAt = event.localPosition;
     _captured = event.kind == .mouse ? null : hit;
     final target = _chain(hit).where(focusable).firstOrNull;
     final touched = event.kind != .mouse;
@@ -341,16 +340,13 @@ final class CssInput({
     if (_captured?.token == box.token) _captured = null;
   }
 
+  bool pulls(Box box) =>
+      events.hears(box, 'onPointerDown') || events.hears(box, 'onPointerMove');
+
   Box? _under(Offset at) => _captured ?? scene.hit(at) ?? scene.root;
 
   void move(PointerEvent event) {
     if (touch.pans(event)) return touch.pan(event);
-    if (_clickFrom case final start?
-        when owns(event) &&
-            event.kind == .mouse &&
-            (event.localPosition - start).distance > kTouchSlop) {
-      _clickFrom = null;
-    }
     if (inner.move(event) || selection.move(event)) return;
     if (event.kind != .touch) hover(event);
     _moves(event);
@@ -412,10 +408,15 @@ final class CssInput({
     final (before, place, last) = _clicked;
     final count =
         now.difference(before) < kDoubleTapTimeout &&
-            (place - at).distance < kDoubleTapSlop * scene.scale
+            (place - at).distance <
+                (event.kind == .touch ? kDoubleTapSlop : kTouchSlop) *
+                    scene.scale
         ? last % 3 + 1
         : 1;
-    if (selection.up(event, count: count) || _clickFrom == null) {
+    final slid =
+        (at - _pressedAt).distance > kTouchSlop * scene.scale &&
+        !pulls(pressed);
+    if (selection.up(event, count: count) || slid) {
       _clicked = (DateTime(0), at, 0);
       return;
     }
