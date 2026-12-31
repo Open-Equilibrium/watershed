@@ -127,16 +127,9 @@ static void prepare_background(FlView* view) {
     g_signal_connect(drawn, "draw", G_CALLBACK(spare_gtk_the_window), view);
 }
 
-static void open_window(GApplication* application, gpointer) {
-  if (GtkWindow* shown = gtk_application_get_active_window(GTK_APPLICATION(application))) {
-    return gtk_window_present(shown);
-  }
-  GtkWidget* window = gtk_application_window_new(GTK_APPLICATION(application));
-  gtk_window_set_title(GTK_WINDOW(window), "Liquid");
-  gtk_window_set_icon_name(GTK_WINDOW(window), APPLICATION_ID);
-  gtk_window_set_default_size(GTK_WINDOW(window), 1280, 800);
-
+static FlView* new_view(GtkWidget* window, char** args) {
   g_autoptr(FlDartProject) project = fl_dart_project_new();
+  if (args) fl_dart_project_set_dart_entrypoint_arguments(project, args);
   if (g_strcmp0(g_getenv("FLUTTER_LINUX_RENDERER"), "software") != 0) {
     gtk_widget_realize(window);
     g_autoptr(GdkGLContext) gl = gdk_window_create_gl_context(gtk_widget_get_window(window), nullptr);
@@ -147,6 +140,37 @@ static void open_window(GApplication* application, gpointer) {
   if (software) fl_dart_project_set_enable_impeller(project, FALSE);
   FlView* view = fl_view_new(project);
   if (!software) prepare_background(view);
+  return view;
+}
+
+static int draw_hidden(char** args) {
+  g_setenv("NO_AT_BRIDGE", "1", TRUE);
+  if (!gtk_init_check(nullptr, nullptr)) {
+    g_print("{\"error\":\"Liquid needs a Wayland or X11 display to draw the App.\"}\n");
+    return 1;
+  }
+  GtkWidget* window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+  GtkWidget* view = GTK_WIDGET(new_view(window, args));
+  GtkAllocation bounds = {0, 0, 2100, 1000};
+  gtk_widget_set_size_request(view, bounds.width, bounds.height);
+  gtk_container_add(GTK_CONTAINER(window), view);
+  gtk_widget_show(view);
+  gtk_widget_realize(view);
+  gtk_widget_size_allocate(view, &bounds);
+  gtk_main();
+  return 0;
+}
+
+static void open_window(GApplication* application, gpointer) {
+  if (GtkWindow* shown = gtk_application_get_active_window(GTK_APPLICATION(application))) {
+    return gtk_window_present(shown);
+  }
+  GtkWidget* window = gtk_application_window_new(GTK_APPLICATION(application));
+  gtk_window_set_title(GTK_WINDOW(window), "Liquid");
+  gtk_window_set_icon_name(GTK_WINDOW(window), APPLICATION_ID);
+  gtk_window_set_default_size(GTK_WINDOW(window), 1280, 800);
+
+  FlView* view = new_view(window, nullptr);
   gtk_widget_set_size_request(GTK_WIDGET(view), 400, 360);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), web_areas(view));
@@ -166,6 +190,7 @@ static void open_window(GApplication* application, gpointer) {
 
 int main(int argc, char** argv) {
   g_set_prgname(APPLICATION_ID);
+  if (argc == 2 && g_strcmp0(argv[1], "--render-app") == 0) return draw_hidden(argv + 1);
   g_autofree gchar* kept = g_build_filename(g_get_home_dir(), ".local/share/liquid", nullptr);
   if (g_mkdir_with_parents(kept, 0700) != 0 || g_chmod(kept, 0700) != 0) {
     g_warning("%s could not be closed to other accounts", kept);
