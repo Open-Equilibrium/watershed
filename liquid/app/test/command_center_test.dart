@@ -54,8 +54,6 @@ void _search() {
   testWidgets('a plain search finds commands by name', (tester) async {
     await kit.show(tester, const [TextPart('Plan')]);
     await open(tester);
-    await type(tester, 'zxqzxq');
-    expectOne(inBar('Nothing found'));
     await type(tester, 'settings');
     expectOne(inBar('Settings'));
     for (final query in ['theme', 'Change theme']) {

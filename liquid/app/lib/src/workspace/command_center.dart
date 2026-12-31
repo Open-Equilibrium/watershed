@@ -772,7 +772,7 @@ class _CommandCenterState() extends State<CommandCenter> {
             },
         ..._threads(needle),
         ..._inMessages(needle),
-        ..._actions(needle),
+        if (_hits.$1 == typed) ..._actions(needle),
       ];
     }
     return [
@@ -916,7 +916,7 @@ class _CommandCenterState() extends State<CommandCenter> {
                           Padding(
                             padding: const .all(WsMetrics.space3),
                             child: Text(
-                              'Nothing found',
+                              'No results',
                               style: compactStyle(ws.textMuted),
                             ),
                           )
