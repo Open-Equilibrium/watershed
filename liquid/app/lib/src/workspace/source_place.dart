@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../controls.dart';
+import '../finishing.dart';
 import '../rust/api/source.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
@@ -43,6 +44,9 @@ class SourcePlace({
 
   @override
   String get name => _source?.name ?? '';
+
+  @override
+  Finishing get finishing => state.finishing;
 
   @override
   RepositoryCache get lists => state.repositoryLists;
@@ -133,7 +137,7 @@ class SourcePlace({
   Future<T> _write<T>(Future<T> Function() write) {
     final done = _writes.then((_) => write());
     _writes = done.then((_) {}, onError: (_) {});
-    return done;
+    return state.track(done);
   }
 
   @override

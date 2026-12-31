@@ -9,8 +9,8 @@ import '../menu.dart';
 import '../rust/api/git.dart';
 import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../search_menu.dart';
 import '../theme/icons.dart';
-import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'repository_columns.dart';
 import 'repository_rows.dart';
@@ -307,7 +307,6 @@ class const RepositoryToolbar({
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final list = this.list;
     final chips = chipsOf(filters, held);
     final sorts = _sorts;
@@ -324,7 +323,6 @@ class const RepositoryToolbar({
           child: Row(
             spacing: WsMetrics.space2,
             children: [
-              SmallIcon(LucideIcons.search, ws.textMuted),
               Expanded(
                 child: CallbackShortcuts(
                   bindings: {
@@ -333,19 +331,12 @@ class const RepositoryToolbar({
                       onSearch('');
                     },
                   },
-                  child: TextField(
-                    key: const Key('repository search'),
+                  child: SearchField(
+                    field: const Key('repository search'),
+                    hint: 'Search $nouns',
                     controller: search,
                     focusNode: searchFocus,
                     onChanged: onSearch,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsProse,
-                      color: ws.text,
-                    ),
-                    decoration: .collapsed(
-                      hintText: 'Search $nouns',
-                      hintStyle: TextStyle(color: ws.textFaint),
-                    ),
                   ),
                 ),
               ),

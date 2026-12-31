@@ -870,10 +870,7 @@ class _CommentBoxState() extends State<CommentBox> with Owns {
       autofocus: widget.autofocus,
       maxLines: 12,
       style: uiStyle(ws.text).copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
-      decoration: .collapsed(
-        hintText: null,
-        hintStyle: TextStyle(color: ws.textFaint),
-      ),
+      decoration: .collapsed(hintText: null),
       layout: (text, field, send) => Column(
         crossAxisAlignment: .stretch,
         children: [

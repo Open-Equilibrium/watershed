@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../menu.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../workspace/choice_anchor.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -324,47 +324,39 @@ class const BackgroundSetupChip({
   super.key,
   required final WorktreeSetup setup,
   final ValueChanged<String>? onOpenTerminal,
-}) extends StatefulWidget {
+}) extends StatelessWidget {
   @override
-  State<BackgroundSetupChip> createState() => _BackgroundSetupChipState();
-}
-
-class _BackgroundSetupChipState() extends State<BackgroundSetupChip> {
-  final _menu = OverlayPortalController();
-
-  @override
-  Widget build(BuildContext context) => AnchoredMenu(
-    controller: _menu,
+  Widget build(BuildContext context) => QueryAnchor(
+    height: null,
     end: true,
-    onTapOutside: (_) => _menu.hide(),
-    menu: (context) => FloatingPanel(
+    menu: (close) => FloatingPanel(
       width: _popoverWidth,
       padding: const .all(WsMetrics.space3),
       child: WorktreeSetupCard(
-        setup: widget.setup,
-        onOpenTerminal: switch (widget.onOpenTerminal) {
+        setup: setup,
+        onOpenTerminal: switch (onOpenTerminal) {
           final open? => (terminal) {
-            _menu.hide();
+            close();
             open(terminal);
           },
           null => null,
         },
       ),
     ),
-    child: Semantics(
+    anchor: (toggle, _) => Semantics(
       container: true,
       button: true,
       label:
           'Background setup is still running: '
-          '${widget.setup.script?.name ?? 'Setup script'}. '
+          '${setup.script?.name ?? 'Setup script'}. '
           'Show setup progress.',
-      onTap: _menu.toggle,
+      onTap: toggle,
       excludeSemantics: true,
       child: GhostButton(
         label: 'Background setup',
         icon: LucideIcons.loader,
         focusable: true,
-        onPressed: _menu.toggle,
+        onPressed: toggle,
       ),
     ),
   );

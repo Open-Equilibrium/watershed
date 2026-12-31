@@ -168,7 +168,6 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
           ),
           decoration: .collapsed(
             hintText: widget.always ? '= a formula' : formulaHint,
-            hintStyle: TextStyle(color: ws.textFaint),
           ),
         ),
       ),

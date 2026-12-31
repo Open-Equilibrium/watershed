@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -263,4 +264,47 @@ void main() {
     await dropAbove(tester, 'four', 'one');
     expect(calls, isEmpty);
   });
+
+  testWidgets(
+    'a typed thread name is kept when its field is left, when another '
+    'thread opens and when Liquid quits',
+    (tester) async {
+      final field = find.byKey(const Key('rename field'));
+      Future<ChatBench> typed(String name) async {
+        final bench = await showThreads(tester, [
+          threadOf('one', title: 'Fix login'),
+          threadOf('two', title: 'Fix logout'),
+        ]);
+        final attaching = bench.session.gates['subscribe'] = Completer<void>();
+        await bench.choose('Fix login', ['Rename thread']);
+        attaching.complete();
+        await tester.pumpAndSettle();
+        await tester.enterText(field, name);
+        return bench;
+      }
+
+      var bench = await typed('Left');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expectNone(field);
+      expect(bench.host.calls, contains('rename one Left'));
+
+      bench = await typed('Switched');
+      await bench.pick('Fix logout', FakeSession(id: 'two'));
+      expect(bench.host.calls, contains('rename one Switched'));
+
+      bench = await typed('Quit');
+      final renaming = bench.host.gates['rename'] = Completer<void>();
+      AppExitResponse? answer;
+      unawaited(
+        tester.binding.handleRequestAppExit().then((given) => answer = given),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(answer, isNull);
+      renaming.complete();
+      await tester.pumpAndSettle();
+      expect(answer, AppExitResponse.exit);
+      expect(bench.host.calls, contains('rename one Quit'));
+    },
+  );
 }

@@ -26,7 +26,7 @@ import '../theme/seam_lights.dart';
 import '../under_key.dart';
 import 'web/web_embeds.dart';
 import 'agent_work.dart';
-import 'finishing.dart';
+import '../finishing.dart';
 import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';

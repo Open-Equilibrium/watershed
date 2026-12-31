@@ -39,14 +39,14 @@ class const LanguagePicker({
   super.key,
   required final String language,
   required final ValueChanged<String> onChosen,
-  required final VoidCallback onClosed,
+  required final FocusNode? Function() returnTo,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = languageLabel(language);
     return MenuButton<void>(
       width: 240,
-      onClose: onClosed,
+      returnTo: returnTo,
       trigger: (open) => Semantics(
         button: true,
         label: 'Code language: $label',

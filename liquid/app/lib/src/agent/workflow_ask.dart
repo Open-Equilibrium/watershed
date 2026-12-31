@@ -98,7 +98,6 @@ class _WorkflowAskState() extends State<WorkflowAsk> with Owns {
                   hintText: (_chosen?.requireReason ?? false)
                       ? 'Reason'
                       : 'Reason, if you want to give one',
-                  hintStyle: TextStyle(color: context.ws.textFaint),
                   border: const OutlineInputBorder(),
                 ),
                 inputFormatters: [keys],

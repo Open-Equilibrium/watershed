@@ -12,6 +12,7 @@ import '../entry_switch.dart';
 import '../rust/api/database.dart';
 import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
+import '../search_menu.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -317,29 +318,12 @@ class _TablesDialogState() extends State<_TablesDialog> with FocusOnOpen {
               'Tables in this View',
               style: uiStyle(ws.text, WsMetrics.fwSemibold),
             ),
-            Container(
-              height: 30,
-              padding: const .symmetric(horizontal: WsMetrics.space3),
-              decoration: roundedBox(null, border: ws.borderStrong),
-              child: Row(
-                spacing: WsMetrics.space2,
-                children: [
-                  Icon(LucideIcons.search, size: 14, color: ws.textFaint),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('search view tables'),
-                      controller: _search,
-                      focusNode: initialFocus,
-                      onChanged: (_) => setState(() => _pointed = null),
-                      style: compactStyle(ws.text),
-                      decoration: .collapsed(
-                        hintText: 'Search Tables',
-                        hintStyle: TextStyle(color: ws.textFaint),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            SearchField(
+              field: const Key('search view tables'),
+              hint: 'Search Tables',
+              controller: _search,
+              focusNode: initialFocus,
+              onChanged: (_) => setState(() => _pointed = null),
             ),
             Flexible(
               child: offers.isEmpty

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../finishing.dart';
 import '../rust/api/github.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
@@ -86,6 +87,7 @@ abstract class ListPlace() extends ChangeNotifier {
   BridgeSourceList get kind;
   SessionState get session;
   String get name;
+  Finishing get finishing => session.finishing;
   RepositoryCache get lists;
   bool get onDevice => false;
   Future<List<ViewCopies>> copies();

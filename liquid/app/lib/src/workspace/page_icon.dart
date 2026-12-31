@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
-import '../menu.dart';
+import 'choice_anchor.dart';
+import '../search_menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -264,43 +265,30 @@ class const TitleIconButton({
 }
 
 class _TitleIconButtonState() extends State<TitleIconButton> {
-  final _menu = OverlayPortalController();
   var _focused = false;
-
-  void _open(VoidCallback change) {
-    setState(change);
-  }
-
-  void _close() {
-    if (mounted && _menu.isShowing) setState(_menu.hide);
-  }
-
-  Future<void> _set(String icon) async {
-    _close();
-    await widget.onIcon(icon).then<void>((_) {}, onError: (Object _) {});
-  }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return AnchoredMenu(
-      opener: true,
-      controller: _menu,
-      onTapOutside: (_) => _close(),
-      menu: (_) => FloatingPanel(
+    return QueryAnchor(
+      height: null,
+      menu: (close) => FloatingPanel(
         child: IconPicker(
           state: widget.state,
           icon: widget.icon,
-          onIcon: (icon) => unawaited(_set(icon)),
+          onIcon: (icon) {
+            close();
+            widget.onIcon(icon).ignore();
+          },
         ),
       ),
-      child: widget.icon.isEmpty
+      anchor: (toggle, open) => widget.icon.isEmpty
           ? AnimatedOpacity(
-              opacity: widget.shown || _focused || _menu.isShowing ? 1 : 0,
+              opacity: widget.shown || _focused || open ? 1 : 0,
               duration: WsMetrics.motionFast,
               child: TextButton.icon(
                 key: const Key('add page icon'),
-                onPressed: () => _open(_menu.show),
+                onPressed: toggle,
                 onFocusChange: (focused) => setState(() => _focused = focused),
                 style: TextButton.styleFrom(
                   padding: .zero,
@@ -326,7 +314,7 @@ class _TitleIconButtonState() extends State<TitleIconButton> {
                 key: const Key('page icon'),
                 label: 'Change icon',
                 borderRadius: .circular(WsMetrics.radius),
-                onTap: () => _open(_menu.toggle),
+                onTap: toggle,
                 child: Padding(
                   padding: const .symmetric(horizontal: WsMetrics.space1),
                   child: PageIcon(
@@ -479,12 +467,11 @@ class _IconPickerState() extends State<IconPicker> with Owns {
           ),
           Padding(
             padding: const .all(WsMetrics.space2),
-            child: TextField(
-              key: const Key('icon search'),
+            child: SearchField(
+              field: const Key('icon search'),
+              hint: 'Search',
               focusNode: _search,
               onChanged: (text) => setState(() => _query = text),
-              style: const TextStyle(fontSize: WsMetrics.fsCompact),
-              decoration: searchDecoration(ws, 'Search'),
             ),
           ),
           Expanded(

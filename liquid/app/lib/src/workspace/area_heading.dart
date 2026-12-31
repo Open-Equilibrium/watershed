@@ -15,6 +15,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'start_choices.dart';
+import 'tab_name.dart';
 import 'workspace_general.dart' show storeAreaName;
 import '../owns.dart';
 
@@ -37,13 +38,6 @@ class _AreaHeadingState() extends State<AreaHeading> with Owns {
   static const _foldWidth = 24.0;
 
   late final _heading = own(FocusNode(debugLabel: 'Area heading'));
-  late final _field = own(
-    FocusNode(
-      debugLabel: 'Area name',
-      onKeyEvent: (_, event) => _fieldKey(event),
-    )..addListener(_fieldLeft),
-  );
-  late final _name = own(TextEditingController());
   String? _naming;
   var _editing = false;
   var _hovered = false;
@@ -60,48 +54,17 @@ class _AreaHeadingState() extends State<AreaHeading> with Owns {
 
   void _fold() => widget.adds.state.toggleFold(widget.area.id);
 
-  void _rename() {
-    _name.value = TextEditingValue(
-      text: _shown,
-      selection: TextSelection(baseOffset: 0, extentOffset: _shown.length),
-    );
-    setState(() => _editing = true);
-    afterBuild(_field.requestFocus);
-  }
-
-  void _fieldLeft() {
-    if (!_field.hasFocus) _finish(keep: true);
-  }
-
-  void _finish({required bool keep}) {
-    if (!_editing) return;
-    final name = _name.text.trim();
-    final changed = keep && name.isNotEmpty && name != widget.area.name;
-    setState(() {
-      _editing = false;
-      _naming = changed ? name : null;
-    });
-    if (changed) unawaited(_store(name));
-  }
+  void _rename() => setState(() => _editing = true);
 
   Future<void> _store(String name) async {
+    if (mounted) setState(() => _naming = name);
     if (await storeAreaName(widget.adds.state, widget.area.id, name)) return;
     if (mounted) setState(() => _naming = null);
   }
 
-  void _finishByKey({required bool keep}) {
-    _finish(keep: keep);
-    afterBuild(_heading.requestFocus);
-  }
-
-  KeyEventResult _fieldKey(KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != .escape ||
-        !_name.value.composing.isCollapsed) {
-      return .ignored;
-    }
-    _finishByKey(keep: false);
-    return .handled;
+  void _named({required bool byKey}) {
+    setState(() => _editing = false);
+    if (byKey) afterBuild(_heading.requestFocus);
   }
 
   KeyEventResult _headingKey(KeyEvent event) {
@@ -325,13 +288,14 @@ class _AreaHeadingState() extends State<AreaHeading> with Owns {
       borderRadius: .circular(WsMetrics.radius),
       border: .all(color: ws.focus, width: WsMetrics.focusWidth),
     ),
-    child: TextField(
-      key: const Key('area name'),
-      controller: _name,
-      focusNode: _field,
+    child: NameEditor(
+      field: const Key('area name'),
+      name: _shown,
+      finishing: widget.adds.state.finishing,
+      onName: (name) => unawaited(_store(name)),
+      onClose: _named,
+      hint: 'Area name',
       style: _style(ws.text),
-      onSubmitted: (_) => _finishByKey(keep: true),
-      decoration: const .collapsed(hintText: 'Area name'),
     ),
   );
 }

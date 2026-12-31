@@ -168,21 +168,18 @@ extension _TableBlockGrid on _TableBlockState {
         .firstOrNull;
     if (!calculable(field)) return const SizedBox.shrink();
     final value = _rows.totals[field.id];
-    final menu = _totalMenus.putIfAbsent(field.id, OverlayPortalController.new);
     final faint = smallStyle(ws.textFaint);
     if (_formulaTotal == field.id) {
       return _totalFormula(field, () => _update(() => _formulaTotal = null));
     }
-    return AnchoredMenu(
-      opener: true,
-      controller: menu,
-      onTapOutside: (_) => menu.hide(),
-      menu: (_) => TotalMenu(
+    return QueryAnchor(
+      height: null,
+      menu: (close) => TotalMenu(
         numeric: numericField(field),
         formula: !_overTables,
         chosen: set?.total,
         onPick: (total) {
-          menu.hide();
+          close();
           if (total == .formula) {
             _update(() => _formulaTotal = field.id);
           } else {
@@ -190,10 +187,10 @@ extension _TableBlockGrid on _TableBlockState {
           }
         },
       ),
-      child: TapButton(
+      anchor: (toggle, _) => TapButton(
         key: ValueKey('total ${field.id}'),
         label: 'Total of ${titled(field.name)}',
-        onTap: () => _update(menu.toggle),
+        onTap: toggle,
         child: Align(
           alignment: .centerRight,
           child: set == null
@@ -409,14 +406,15 @@ extension _TableBlockGrid on _TableBlockState {
           if (explained?.call(index) case final why?) {
             return AnchoredMenu(
               width: MissingFieldMenu.width,
-              onTapOutside: (_) => _cells.closeExplained(),
+              onClose: _cells.closeExplained,
+              onLeave: () => _cells.closeExplained(stay: false),
               menu: why,
               child: tapped,
             );
           }
           if (menu?.call(index) ?? false) {
             return AnchoredMenu(
-              onTapOutside: (_) => _fieldMenus.close(),
+              onClose: _fieldMenus.close,
               menu: _fieldMenus.view,
               child: tapped,
             );

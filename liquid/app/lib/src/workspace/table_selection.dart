@@ -127,11 +127,11 @@ class CellSelection({
     return true;
   }
 
-  void closeExplained() {
+  void closeExplained({bool stay = true}) {
     if (!explaining) return;
     explaining = false;
     _changed();
-    cellsFocus.requestFocus();
+    if (stay) cellsFocus.requestFocus();
   }
 
   Decoration? mark(BuildContext context, int row, int field) {
@@ -701,7 +701,7 @@ class _PickedCellState() extends State<PickedCell> {
       final files = cells.pickedFiles;
       return AnchoredMenu(
         height: FilesPicker.heightFor(files.length),
-        onTapOutside: (_) => cells.leavePick(),
+        onClose: cells.leavePick,
         menu: (context) => FilesPicker(
           files: cells.pickedFiles,
           onSave: (file) => unawaited(cells.save(file)),
@@ -719,7 +719,7 @@ class _PickedCellState() extends State<PickedCell> {
     final mark = markOn(row, field.id);
     return AnchoredMenu(
       height: ValuePicker.heightFor(field, mark),
-      onTapOutside: (_) => cells.leavePick(),
+      onClose: cells.leavePick,
       menu: (_) => ValuePicker(
         data: data,
         row: row,

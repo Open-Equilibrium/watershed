@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
-import '../menu.dart';
+import '../workspace/choice_anchor.dart';
 import '../pasted_keys/pasted_keys.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -75,55 +75,32 @@ class const _KeyChip({
   required final String draft,
   required final ValueChanged<String> onDraft,
   required final VoidCallback onGone,
-}) extends StatefulWidget {
-  @override
-  State<_KeyChip> createState() => _KeyChipState();
-}
-
-class _KeyChipState() extends State<_KeyChip> with Owns {
-  final _popover = OverlayPortalController();
-  late final _trigger = own(FocusNode(debugLabel: 'pasted key'));
-
-  void _close() {
-    setState(_popover.hide);
-    _trigger.requestFocus();
-  }
-
-  void _flip() => _popover.isShowing ? _close() : setState(_popover.show);
-
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final _KeyChip(:keys, :item, :duplicate) = widget;
-    final flip = keys.saving ? null : _flip;
-    return AnchoredMenu(
-      controller: _popover,
+    return QueryAnchor(
       above: true,
       width: _width,
-      onTapOutside: (_) => setState(_popover.hide),
-      menu: (_) => CallbackShortcuts(
-        bindings: {const SingleActivator(.escape): _close},
-        child: _KeyDetails(
-          keys: keys,
-          item: item,
-          duplicate: duplicate,
-          draft: widget.draft,
-          onDraft: widget.onDraft,
-          onGone: widget.onGone,
-        ),
+      menu: (_) => _KeyDetails(
+        keys: keys,
+        item: item,
+        duplicate: duplicate,
+        draft: draft,
+        onDraft: onDraft,
+        onGone: onGone,
       ),
-      child: Semantics(
+      anchor: (toggle, open) => Semantics(
         button: true,
-        enabled: flip != null,
-        expanded: _popover.isShowing,
+        enabled: !keys.saving,
+        expanded: open,
         label: '${item.name}, pasted key',
         hint: duplicate ? 'Duplicate key name' : null,
-        onTap: flip,
+        onTap: keys.saving ? null : toggle,
         child: ExcludeSemantics(
           child: InkWell(
-            focusNode: _trigger,
             borderRadius: .circular(WsMetrics.radius),
-            onTap: flip,
+            onTap: keys.saving ? null : toggle,
             child: Container(
               constraints: const BoxConstraints(maxWidth: _chipWidth),
               height: WsMetrics.heightChip,

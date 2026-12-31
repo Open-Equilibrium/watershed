@@ -260,10 +260,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
                   ? const .numberWithOptions(signed: true, decimal: true)
                   : null,
               onSubmitted: (_) => _write(field),
-              decoration: .collapsed(
-                hintText: titled(field.name),
-                hintStyle: TextStyle(color: ws.textFaint),
-              ),
+              decoration: .collapsed(hintText: titled(field.name)),
             ),
           ),
           if (_problem case final problem?)

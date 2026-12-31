@@ -275,10 +275,7 @@ class _NewNameFieldState() extends State<_NewNameField> {
           controller: widget.name,
           focusNode: widget.focus,
           style: compactStyle(ws.text),
-          decoration: .collapsed(
-            hintText: 'Field name',
-            hintStyle: TextStyle(color: ws.textFaint),
-          ),
+          decoration: .collapsed(hintText: 'Field name'),
         ),
       ),
     );

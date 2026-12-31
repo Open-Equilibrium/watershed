@@ -11,8 +11,7 @@ import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'block_title_field.dart';
-import 'finishing.dart';
+import '../finishing.dart';
 import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
@@ -35,9 +34,7 @@ class const CalculationBlock({
   State<CalculationBlock> createState() => _CalculationBlockState();
 }
 
-class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
-  this : super('Calculation title');
-
+class _CalculationBlockState() extends State<CalculationBlock> {
   List<BridgeLine>? _lines;
   int _reads = 0;
   late final BlockWatch _changes;
@@ -189,10 +186,7 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
               Icon(LucideIcons.calculator, size: 16, color: ws.textFaint),
               const SizedBox(width: WsMetrics.space3),
               Expanded(
-                child: BlockTitleField(
-                  controller: name.controller,
-                  focusNode: nameFocus,
-                ),
+                child: ViewTitle(views: widget.views, view: widget.view),
               ),
             ],
           ),
@@ -350,10 +344,7 @@ class _LineState() extends State<_Line> with Owns {
       focusNode: _labelFocus,
       style: text,
       onSubmitted: (_) => heading ? null : widget.onEdit(),
-      decoration: .collapsed(
-        hintText: heading ? 'Heading' : 'Label',
-        hintStyle: text.copyWith(color: ws.textFaint),
-      ),
+      decoration: .collapsed(hintText: heading ? 'Heading' : 'Label'),
     );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),

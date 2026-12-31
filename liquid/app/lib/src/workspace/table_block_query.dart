@@ -261,8 +261,8 @@ extension _TableBlockQuery on _TableBlockState {
                   _searchText.text.isNotEmpty ||
                   widget.fullPage && !narrow);
           final months = _tab.layout == .calendar ? _monthControls(days) : null;
-          final setup = SizedBox(
-            height: 28,
+          final setup = ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 28),
             child: Row(
               children: [
                 if (!narrow || !search)
@@ -319,8 +319,8 @@ extension _TableBlockQuery on _TableBlockState {
                   if (narrow) const SizedBox.shrink() else months
                 else if (search)
                   narrow
-                      ? Expanded(child: _searchField(boxed: true))
-                      : SizedBox(width: 200, child: _searchField(boxed: true))
+                      ? Expanded(child: _searchField())
+                      : SizedBox(width: 200, child: _searchField())
                 else
                   LiquidIconButton(
                     key: const Key('table search'),
@@ -347,69 +347,29 @@ extension _TableBlockQuery on _TableBlockState {
     _searched('');
   }
 
-  Widget _searchField({required bool boxed}) {
-    final ws = context.ws;
-    return Focus(
-      onKeyEvent: (_, event) {
-        if (event is! KeyDownEvent || event.logicalKey != .escape) {
-          return .ignored;
+  Widget _searchField() => Focus(
+    onKeyEvent: (_, event) {
+      if (event is! KeyDownEvent || event.logicalKey != .escape) {
+        return .ignored;
+      }
+      _clearSearch();
+      _update(() => _searching = false);
+      return .handled;
+    },
+    child: TapRegion(
+      onTapOutside: (_) {
+        if (_searchText.text.isEmpty) {
+          _update(() => _searching = false);
         }
-        _clearSearch();
-        _update(() => _searching = false);
-        return .handled;
       },
-      child: Container(
+      child: SearchField(
+        field: const Key('table search field'),
+        hint: 'Search',
         height: 28,
-        padding: const .symmetric(horizontal: WsMetrics.space3),
-        decoration: roundedBox(null, border: ws.borderStrong),
-        child: Row(
-          children: [
-            Icon(LucideIcons.search, size: 14, color: ws.textFaint),
-            const SizedBox(width: WsMetrics.space2),
-            Expanded(
-              child: TapRegion(
-                onTapOutside: (_) {
-                  if (_searchText.text.isEmpty) {
-                    _update(() => _searching = false);
-                  }
-                },
-                child: TextField(
-                  key: const Key('table search field'),
-                  controller: _searchText,
-                  focusNode: _searchFocus,
-                  onChanged: _searched,
-                  style: compactStyle(ws.text),
-                  decoration: .collapsed(
-                    hintText: 'Search',
-                    hintStyle: TextStyle(color: ws.textFaint),
-                  ),
-                ),
-              ),
-            ),
-            ListenableBuilder(
-              listenable: _searchText,
-              builder: (context, _) => _searchText.text.isEmpty
-                  ? const SizedBox.shrink()
-                  : TapButton(
-                      key: const Key('table search clear'),
-                      label: 'Clear search',
-                      onTap: () {
-                        _clearSearch();
-                        _searchFocus.requestFocus();
-                      },
-                      child: Padding(
-                        padding: const .only(left: WsMetrics.space2),
-                        child: Icon(
-                          LucideIcons.x,
-                          size: 14,
-                          color: ws.textFaint,
-                        ),
-                      ),
-                    ),
-            ),
-          ],
-        ),
+        controller: _searchText,
+        focusNode: _searchFocus,
+        onChanged: _searched,
       ),
-    );
-  }
+    ),
+  );
 }

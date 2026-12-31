@@ -232,7 +232,7 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
           LanguagePicker(
             language: _language,
             onChosen: _choose,
-            onClosed: focus.requestFocus,
+            returnTo: () => focus,
           ),
           Expanded(
             child: OneLine('· snippet, never runs', compactStyle(ws.textFaint)),

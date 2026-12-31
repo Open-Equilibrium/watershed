@@ -234,7 +234,6 @@ class _WorkflowDefinitionsViewState()
                             decoration: InputDecoration(
                               isDense: true,
                               hintText: 'release.ts',
-                              hintStyle: TextStyle(color: ws.textFaint),
                               border: const OutlineInputBorder(),
                             ),
                           ),

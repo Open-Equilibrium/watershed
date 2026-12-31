@@ -8,6 +8,7 @@ import 'controls.dart';
 import 'menu.dart';
 import 'owned_subtree.dart';
 import 'pasted_keys/key_pastes.dart';
+import 'owns.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
@@ -22,6 +23,74 @@ final class const Found(
   final Future<Found> Function()? more,
 }) {
   const Found.later(Future<Found> Function() then) : this(null, then: then);
+}
+
+class const SearchField({
+  super.key,
+  final Key? field,
+  required final String hint,
+  final TextEditingController? controller,
+  final FocusNode? focusNode,
+  final ValueChanged<String>? onChanged,
+  final ValueChanged<String>? onSubmitted,
+  final double height = 36,
+}) extends StatefulWidget {
+  @override
+  State<SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState() extends State<SearchField> with Owns {
+  late final _text = widget.controller ?? own(TextEditingController());
+  late final _focus =
+      widget.focusNode ?? own(FocusNode(debugLabel: 'Search field'));
+
+  void _clear() {
+    _text.clear();
+    widget.onChanged?.call('');
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return ListenableBuilder(
+      listenable: _text,
+      builder: (context, _) => WithoutKeys(
+        builder: (keys) => TextField(
+          key: widget.field,
+          inputFormatters: [keys],
+          contextMenuBuilder: keys.menu,
+          controller: _text,
+          focusNode: _focus,
+          onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
+          style: compactStyle(ws.text),
+          textAlignVertical: .center,
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const .symmetric(vertical: WsMetrics.space1),
+            hintText: widget.hint,
+            prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
+            prefixIconConstraints: BoxConstraints(
+              minWidth: 28,
+              minHeight: widget.height,
+            ),
+            suffixIcon: _text.text.isEmpty
+                ? null
+                : LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Clear search',
+                    onPressed: _clear,
+                  ),
+            suffixIconConstraints: const BoxConstraints(),
+            border: OutlineInputBorder(
+              borderRadius: .circular(WsMetrics.radius),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class const SearchMenu({
@@ -228,57 +297,57 @@ class _SearchMenuState() extends State<SearchMenu> {
     return false;
   }
 
-  Widget _field(WsPalette ws) {
-    final roomy = widget.roomy;
-    final field = WithoutKeys(
-      builder: (keys) => TextField(
-        key: widget.searchKey,
-        inputFormatters: [keys],
-        contextMenuBuilder: keys.menu,
-        controller: _typed,
-        focusNode: _focus,
-        onChanged: _changed,
-        onSubmitted: (_) => _take(),
-        style: TextStyle(
-          fontSize: roomy ? WsMetrics.fsProse : WsMetrics.fsCompact,
-          color: ws.text,
-        ),
-        decoration: roomy
-            ? .collapsed(
-                hintText: widget.hint,
-                hintStyle: TextStyle(color: ws.textFaint),
-              )
-            : searchDecoration(ws, widget.hint),
-      ),
-    );
-    return roomy
-        ? Container(
-            height: 48,
-            padding: const .symmetric(horizontal: WsMetrics.space3),
-            decoration: ruledBox(ws),
-            child: Row(
-              children: [
-                Icon(
-                  LucideIcons.search,
-                  size: WsMetrics.iconMd,
-                  color: ws.textFaint,
+  Widget _field(WsPalette ws) => widget.roomy
+      ? Container(
+          height: 48,
+          padding: const .symmetric(horizontal: WsMetrics.space3),
+          decoration: ruledBox(ws),
+          child: Row(
+            spacing: WsMetrics.space3,
+            children: [
+              Icon(
+                LucideIcons.search,
+                size: WsMetrics.iconMd,
+                color: ws.textFaint,
+              ),
+              Expanded(
+                child: WithoutKeys(
+                  builder: (keys) => TextField(
+                    key: widget.searchKey,
+                    inputFormatters: [keys],
+                    contextMenuBuilder: keys.menu,
+                    controller: _typed,
+                    focusNode: _focus,
+                    onChanged: _changed,
+                    onSubmitted: (_) => _take(),
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsProse,
+                      color: ws.text,
+                    ),
+                    decoration: .collapsed(hintText: widget.hint),
+                  ),
                 ),
-                const SizedBox(width: WsMetrics.space3),
-                Expanded(child: field),
-                ...widget.tools,
-              ],
-            ),
-          )
-        : Padding(
-            padding: const .fromLTRB(
-              WsMetrics.space2,
-              WsMetrics.space2,
-              WsMetrics.space2,
-              0,
-            ),
-            child: field,
-          );
-  }
+              ),
+              ...widget.tools,
+            ],
+          ),
+        )
+      : Padding(
+          padding: const .fromLTRB(
+            WsMetrics.space2,
+            WsMetrics.space2,
+            WsMetrics.space2,
+            0,
+          ),
+          child: SearchField(
+            field: widget.searchKey,
+            hint: widget.hint,
+            controller: _typed,
+            focusNode: _focus,
+            onChanged: _changed,
+            onSubmitted: (_) => _take(),
+          ),
+        );
 
   Widget _said(String text, Color color) => Padding(
     padding: const .symmetric(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../finishing.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -89,6 +90,7 @@ class const TabStrip({
   required final ValueChanged<String> onDuplicate,
   required final ValueChanged<String> onDelete,
   required final void Function(String tab, String? after) onMove,
+  required final Finishing finishing,
 }) extends StatefulWidget {
   @override
   State<TabStrip> createState() => _TabStripState();
@@ -96,7 +98,7 @@ class const TabStrip({
 
 class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
   @override
-  String get focusLabel => 'Tab name';
+  Finishing get finishing => widget.finishing;
 
   @override
   void rename(String id, String name) {
@@ -105,12 +107,7 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
   }
 
   Widget _menu(BridgeTab tab, VoidCallback close) => queryMenu([
-    queryChoice(
-      close,
-      LucideIcons.pencil,
-      'Rename',
-      () => startRename(tab.id, tab.name),
-    ),
+    queryChoice(close, LucideIcons.pencil, 'Rename', () => startRename(tab.id)),
     const MenuHeading('Layout'),
     for (final (layout, icon, name) in layouts)
       queryChoice(close, icon, name, () {
@@ -136,7 +133,7 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
     final ws = context.ws;
     final on = tab.id == widget.active;
     final label = renaming == tab.id
-        ? nameEditor(const Key('tab name'), uiStyle(ws.text))
+        ? nameEditor(const Key('tab name'), tab.id, tab.name, uiStyle(ws.text))
         : Text(
             tab.name,
             style: uiStyle(

@@ -13,7 +13,6 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'block_title_field.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'chart_painter.dart';
@@ -38,9 +37,7 @@ class const ChartBlock({super.key, required super.views, required super.view})
   State<ChartBlock> createState() => _ChartBlockState();
 }
 
-class _ChartBlockState() extends NamedBlockState<ChartBlock> {
-  this : super('Chart title');
-
+class _ChartBlockState() extends State<ChartBlock> {
   BridgeChart? _chart;
   BridgeDatabase? _database;
   List<ChartSourceChoice> _sources = const [];
@@ -296,7 +293,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       beside: chartPanelWidth,
       minLeft: WsMetrics.widthSide,
       height: 600,
-      onTapOutside: (_) {
+      onClose: () {
         if (_panel.isShowing) setState(_panel.hide);
       },
       menu: (_) => ChartPanel(
@@ -327,10 +324,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
                 Icon(LucideIcons.barChart3, size: 16, color: ws.textFaint),
                 const SizedBox(width: WsMetrics.space3),
                 Expanded(
-                  child: BlockTitleField(
-                    controller: name.controller,
-                    focusNode: nameFocus,
-                  ),
+                  child: ViewTitle(views: widget.views, view: widget.view),
                 ),
                 QueryAnchor(
                   height: null,

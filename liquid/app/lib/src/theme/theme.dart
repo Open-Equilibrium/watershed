@@ -53,6 +53,9 @@ ThemeData liquidTheme(Brightness brightness, [Look chosen = const Look()]) {
     focusColor: palette.hover,
     highlightColor: palette.hover,
     splashFactory: NoSplash.splashFactory,
+    inputDecorationTheme: InputDecorationThemeData(
+      hintStyle: TextStyle(color: palette.textFaint),
+    ),
     tooltipTheme: TooltipThemeData(
       waitDuration: WsMetrics.tooltipWait,
       constraints: const BoxConstraints(minHeight: WsMetrics.sizeButton),

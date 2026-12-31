@@ -151,7 +151,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
 
   void _closed() {
     _set(() => _menu = false);
-    if (_selected) _focus.requestFocus();
+    afterBuild(_focusChanged);
   }
 
   List<MenuEntry> _menuEntries(ValueChanged<VoidCallback> choose) => [
@@ -321,6 +321,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
           onSelected: (action) => action(),
           onOpen: _opened,
           onClose: _closed,
+          returnTo: () => _selected ? _focus : null,
           trigger: (open) => LiquidIconButton(
             key: Key('handle ${_view.id}'),
             icon: LucideIcons.gripVertical,

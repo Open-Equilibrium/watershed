@@ -218,7 +218,7 @@ class const _CodeHeader({
             child: LanguagePicker(
               language: known.isEmpty ? language : known,
               onChosen: (chosen) => _choose(context, chosen),
-              onClosed: () => field?.widget.focusNode.requestFocus(),
+              returnTo: () => field?.widget.focusNode,
             ),
           ),
         ),

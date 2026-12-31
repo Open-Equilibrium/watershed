@@ -146,8 +146,6 @@ class const AgentShell({
   State<AgentShell> createState() => _AgentShellState();
 }
 
-const _quitWait = Duration(seconds: 3);
-
 class _AgentShellState() extends State<AgentShell> with Owns {
   late final _tabs = OpenTabs(
     session: widget.state,
@@ -297,8 +295,10 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     onHide: _dropPendingPlacements,
     onExitRequested: () async {
       if (!(await widget.workspace?.mayClose(_quit) ?? true)) return .cancel;
+      final names = widget.state?.finish();
       if (await _editsUnsaved()) return .cancel;
-      await widget.state?.dispose();
+      await names;
+      await widget.state?.dispose(finished: true);
       await widget.workspace?.drain();
       await widget.workspace?.dispose();
       return .exit;
@@ -311,7 +311,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   Set<UnsavedFile> _toldUnsaved = const {};
 
   Future<bool> _editsUnsaved() async {
-    final unsaved = await _panels?.saveEdits(_quitWait) ?? const {};
+    final unsaved = await _panels?.saveEdits(quitWait) ?? const {};
     if (unsaved.every(
       (file) => file.text != null && _toldUnsaved.contains(file),
     )) {

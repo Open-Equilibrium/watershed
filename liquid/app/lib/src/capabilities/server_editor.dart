@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../dialog_form.dart';
-import '../menu.dart';
+import '../workspace/choice_anchor.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/thread_tools.dart';
 import '../theme/icons.dart';
@@ -406,7 +406,6 @@ class const _TargetField({
               hintText: url
                   ? 'https://mcp.example.com/'
                   : 'npx -y package-name',
-              hintStyle: mono.copyWith(color: ws.textFaint),
             ),
           ),
         ),
@@ -541,38 +540,16 @@ class const _ValueRow({
   required final String server,
   required final ValueSlot slot,
   required final List<HostValueKeys> hosts,
-}) extends StatefulWidget {
-  @override
-  State<_ValueRow> createState() => _ValueRowState();
-}
-
-class _ValueRowState() extends State<_ValueRow> with Owns {
-  final _popup = OverlayPortalController();
-  late final _copy = own(FocusNode(debugLabel: 'Copy command'));
-  late final _button = own(FocusNode(debugLabel: 'Change the value'));
-
-  void _open() {
-    setState(_popup.show);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _copy.requestFocus();
-    });
-  }
-
-  void _close() {
-    if (!_popup.isShowing) return;
-    setState(_popup.hide);
-    _button.requestFocus();
-  }
-
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final key = widget.slot.key;
-    final known = widget.hosts.isNotEmpty;
+    final key = slot.key;
+    final known = hosts.isNotEmpty;
     final status = chipStatus(
-      widget.hosts,
-      server: widget.server,
-      section: widget.slot.section,
+      hosts,
+      server: server,
+      section: slot.section,
       key: key,
     );
     final name = Text(key, style: codeStyle(context).copyWith(color: ws.text));
@@ -605,31 +582,26 @@ class _ValueRowState() extends State<_ValueRow> with Owns {
                     ),
             ),
           ),
-          AnchoredMenu(
-            controller: _popup,
+          QueryAnchor(
+            height: null,
             end: true,
-            onTapOutside: (_) => _close(),
-            menu: (context) => CallbackShortcuts(
-              bindings: {const SingleActivator(.escape): _close},
-              child: NotSetPopup(
-                keyName: key,
-                set: known && !status.opens,
-                lacking: status.notSet ? null : listed(status.unset),
-                command: setCommand(widget.server, widget.slot.section, key),
-                copyFocus: _copy,
-              ),
+            menu: (_) => NotSetPopup(
+              keyName: key,
+              set: known && !status.opens,
+              lacking: status.notSet ? null : listed(status.unset),
+              command: setCommand(server, slot.section, key),
             ),
-            child: Semantics(
+            anchor: (toggle, _) => Semantics(
               label: 'Change $key',
               excludeSemantics: true,
               button: true,
-              onTap: _open,
+              onTap: toggle,
               child: Transform.translate(
                 offset: const Offset(buttonPadding, 0),
                 child: GhostButton(
                   label: 'Change…',
-                  focusNode: _button,
-                  onPressed: _open,
+                  focusable: true,
+                  onPressed: toggle,
                 ),
               ),
             ),

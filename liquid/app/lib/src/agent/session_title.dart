@@ -6,7 +6,7 @@ import '../controls.dart';
 import '../owns.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
-import '../text.dart';
+import '../workspace/tab_name.dart';
 
 class const SessionTitle({
   super.key,
@@ -19,7 +19,6 @@ class const SessionTitle({
 
 class _SessionTitleState() extends State<SessionTitle> with Owns {
   late final _thread = widget.state.thread;
-  late final _field = own(TextEditingController());
   var _renaming = false;
 
   @override
@@ -34,41 +33,20 @@ class _SessionTitleState() extends State<SessionTitle> with Owns {
     _begin();
   }
 
-  void _begin() {
-    final title = _thread.sessionTitle.value ?? '';
-    writeText(_field, textAtEnd(title));
-    setState(() => _renaming = true);
-  }
-
-  void _save() {
-    final title = _field.text.trim();
-    setState(() => _renaming = false);
-    if (title.isNotEmpty && title != _thread.sessionTitle.value) {
-      unawaited(_thread.renameSession(title));
-    }
-  }
+  void _begin() => setState(() => _renaming = true);
 
   @override
   Widget build(BuildContext context) {
     if (_renaming) {
-      return CallbackShortcuts(
-        bindings: {
-          const SingleActivator(.escape): () =>
-              setState(() => _renaming = false),
-        },
-        child: WithoutKeys(
-          onLeftOut: () => widget.state.notify(.warning, keyLeftOut),
-          builder: (keys) => TextField(
-            key: const Key('rename field'),
-            controller: _field,
-            autofocus: true,
-            style: widget.style,
-            decoration: const .collapsed(hintText: 'Thread name'),
-            onSubmitted: (_) => _save(),
-            inputFormatters: [keys],
-            contextMenuBuilder: keys.menu,
-          ),
-        ),
+      return NameEditor(
+        field: const Key('rename field'),
+        name: _thread.sessionTitle.value ?? '',
+        finishing: widget.state.finishing,
+        onName: (title) => unawaited(_thread.renameSession(title)),
+        onClose: ({required byKey}) => setState(() => _renaming = false),
+        onLeftOut: () => widget.state.notify(.warning, keyLeftOut),
+        hint: 'Thread name',
+        style: widget.style,
       );
     }
     return GestureDetector(

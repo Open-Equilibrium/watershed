@@ -11,7 +11,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'failures.dart';
 
-class PullRequestEdit() extends ChangeNotifier {
+class RemoteEdit() extends ChangeNotifier {
   final text = TextEditingController();
   ({String from, String to})? _saved;
   bool _editing = false;
@@ -46,38 +46,42 @@ class PullRequestEdit() extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
-  Future<void> save(PullRequestText shown) async {
+  Future<void> save(RemoteText shown) async {
     if (_saving) return;
     final typed = shown.multiline ? text.text : text.text.trim();
     if ((!shown.multiline && typed.isEmpty) || typed == _latest(shown.text)) {
       return cancel();
     }
     _show(editing: false, saving: true);
-    final saved = await shown.state.reported(
-      shown.failure,
-      () => shown.write(typed),
-    );
+    final saved = await shown.state.reported(shown.failure, () async {
+      try {
+        await shown.write(typed);
+      } on Object catch (error) {
+        if (_closed) throw Exception('$error Your text was: $typed');
+        rethrow;
+      }
+    });
     if (!saved) return _show(editing: true);
     _saved = (from: shown.text, to: typed);
     try {
-      await shown.onSaved();
+      await shown.onSaved?.call();
     } finally {
       _show(editing: false);
     }
   }
 }
 
-class const PullRequestText({
+class const RemoteText({
   super.key,
   required final SessionState state,
-  required final PullRequestEdit edit,
+  required final RemoteEdit edit,
   required final String text,
   required final bool canEdit,
   required final Widget shown,
   required final String fieldLabel,
   required final String failure,
   required final Future<void> Function(String text) write,
-  required final Future<void> Function() onSaved,
+  final Future<void> Function()? onSaved,
   final bool multiline = false,
 }) extends StatelessWidget {
   void _save() => unawaited(edit.save(this));
@@ -94,20 +98,20 @@ class const PullRequestText({
         const Keys(.escape).activator: edit.cancel,
         withLead(.enter): _save,
       },
-      child: WithoutKeys(
-        builder: (keys) => Semantics(
-          label: fieldLabel,
-          child: TextField(
+      child: Semantics(
+        label: fieldLabel,
+        child: WithoutKeys(
+          builder: (keys) => TextField(
             key: Key(fieldLabel),
             controller: edit.text,
             autofocus: true,
             minLines: multiline ? 3 : 1,
             maxLines: multiline ? 12 : 1,
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
             style: compactStyle(context.ws.text),
             onSubmitted: multiline ? null : (_) => _save(),
             decoration: const InputDecoration(isDense: true),
-            inputFormatters: [keys],
-            contextMenuBuilder: keys.menu,
           ),
         ),
       ),

@@ -89,6 +89,18 @@ void main() {
     expect(metaOf(tester), startsWith('Instruction · 3rd of 4 in'));
   });
 
+  testWidgets('a skill keeps the description typed', (tester) async {
+    await kit.show(tester);
+    await tap(tester, inSidebar('budget-check'));
+    await tester.enterText(
+      find.byKey(const Key('skill description')),
+      'Checks budgets.',
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(kit.core.skillNamed('budget-check').description, 'Checks budgets.');
+  });
+
   testWidgets('no + adds anything before the take-over', (tester) async {
     await kit.show(
       tester,

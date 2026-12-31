@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
@@ -117,6 +118,45 @@ void main() {
       },
       field: find.byKey(const Key('settings workspace name')),
       stored: () => kit.core.name,
+    ),
+    'an Automation name': (
+      parts: const [TextPart('x')],
+      open: (tester) async {
+        await tap(tester, find.byKey(const Key('sidebar automations')));
+        await tap(tester, find.text('New Automation'));
+      },
+      field: find.byKey(const Key('automation name')),
+      stored: () => kit.core.ask(.automations).automations.last.setup.name,
+    ),
+    'a tab name': (
+      parts: const [TablePart([])],
+      open: (tester) async {
+        await tap(tester, inside(find.byType(TableBlock), find.text('Table')));
+        await tap(tester, find.text('Rename'));
+      },
+      field: find.byKey(const Key('tab name')),
+      stored: () => kit.views.single.tabs.single.name,
+    ),
+    'an area name': (
+      parts: const [TextPart('x')],
+      open: (tester) async {
+        final name = kit.core.areas.single.name;
+        await tester.tap(find.byKey(Key('name $name')));
+        await tester.pump(kDoubleTapTimeout);
+        await key(tester, .f2);
+      },
+      field: find.byKey(const Key('area name')),
+      stored: () => kit.core.areas.single.name,
+    ),
+    'a Role name': (
+      parts: const [TextPart('x')],
+      open: (tester) async {
+        await tap(tester, find.byTooltip('Settings'));
+        await tap(tester, find.text('Roles'));
+        await tap(tester, find.text('New Role'));
+      },
+      field: find.byKey(const Key('role name')),
+      stored: () => kit.core.ask(.roles).roles.last.setup.name,
     ),
   };
 

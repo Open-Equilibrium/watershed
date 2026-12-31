@@ -505,10 +505,7 @@ class ModelMenuState() extends State<ModelMenu> with Owns {
                 _starring = false;
               }),
               style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
-              decoration: .collapsed(
-                hintText: 'Search models...',
-                hintStyle: TextStyle(color: ws.textFaint),
-              ),
+              decoration: .collapsed(hintText: 'Search models...'),
             ),
           ),
         ],
@@ -643,7 +640,7 @@ class ModelMenuState() extends State<ModelMenu> with Owns {
     group: modelPickerGroup,
     height: _bodyHeight + _footerHeight,
     width: _panelWidth,
-    onTapOutside: (_) => _menu.hide(),
+    onClose: _menu.hide,
     menu: _panel,
     child: Tooltip(
       message: widget.several == null ? 'Model' : _names.join(', '),

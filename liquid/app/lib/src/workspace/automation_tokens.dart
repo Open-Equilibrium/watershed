@@ -101,10 +101,7 @@ class const TokenField({
           controller: controller,
           onSubmitted: onSubmitted,
           style: uiStyle(ws.text),
-          decoration: .collapsed(
-            hintText: hint,
-            hintStyle: TextStyle(color: ws.textFaint),
-          ),
+          decoration: .collapsed(hintText: hint),
         ),
       ),
     );

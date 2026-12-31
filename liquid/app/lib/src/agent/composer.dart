@@ -1027,7 +1027,7 @@ class _ComposerState() extends State<Composer> with Owns {
             controller: _stash.menu,
             above: true,
             end: true,
-            onTapOutside: (_) => _stash.close(),
+            onClose: _stash.close,
             menu: (context) => StashMenu(stash: _stash, now: state.clock()),
             child: StashBadge(
               stash: _stash,

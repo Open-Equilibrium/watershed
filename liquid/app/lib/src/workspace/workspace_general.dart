@@ -13,7 +13,6 @@ import '../menu.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
-import '../owns.dart';
 
 String _count(int count, String one) =>
     '$count ${count == 1 ? one : '${one}s'}';
@@ -84,49 +83,19 @@ class const WorkspaceGeneralPane({
   final Widget? notifications,
   final Widget? spelling,
   final Widget? licenses,
-}) extends StatefulWidget {
-  @override
-  State<WorkspaceGeneralPane> createState() => _WorkspaceGeneralPaneState();
-}
-
-class _WorkspaceGeneralPaneState()
-    extends State<WorkspaceGeneralPane>
-    with NamedState<WorkspaceGeneralPane>, Owns {
-  WorkspaceState get _state => widget.state;
-
-  @override
-  WorkspaceState get nameOwner => _state;
-
-  @override
-  String get nameLabel => 'Workspace name';
-
-  @override
-  String get storedName => _state.named.value.name;
-
-  @override
-  Future<void> rename(String name) => _state.renameWorkspace(name);
-
-  @override
-  void initState() {
-    super.initState();
-    listen(_state.named, showName);
-  }
-
-  void _newArea() {
+}) extends StatelessWidget {
+  void _newArea(BuildContext context) {
     final id = newId();
     unawaited(
-      _state
+      state
           .createArea('New area', id: id)
           .then<void>(
             (_) {},
             onError: (Object error) =>
-                _state.report('Liquid did not add an area: $error'),
+                state.report('Liquid did not add an area: $error'),
           ),
     );
-    if (!mounted) return;
-    unawaited(
-      renameArea(context, _state, BridgeArea(id: id, name: 'New area')),
-    );
+    unawaited(renameArea(context, state, BridgeArea(id: id, name: 'New area')));
   }
 
   @override
@@ -142,20 +111,30 @@ class _WorkspaceGeneralPaneState()
               ?.copyWith(fontWeight: WsMetrics.fwSemibold),
         ),
         const SizedBox(height: WsMetrics.space4),
-        ?widget.notifications,
-        ?widget.spelling,
+        ?notifications,
+        ?spelling,
         Row(
           crossAxisAlignment: .start,
           children: [
-            SizedBox(width: 160, child: Text('Workspace name', style: label)),
+            ExcludeSemantics(
+              child: SizedBox(
+                width: 160,
+                child: Text('Workspace name', style: label),
+              ),
+            ),
             Flexible(
               child: SizedBox(
                 width: 320,
-                child: TextField(
-                  key: const Key('settings workspace name'),
-                  controller: name.controller,
-                  focusNode: nameFocus,
-                  onSubmitted: (_) => name.write(),
+                child: ValueListenableBuilder(
+                  valueListenable: state.named,
+                  builder: (context, named, _) => NameField(
+                    field: const Key('settings workspace name'),
+                    label: 'Workspace name',
+                    owner: state,
+                    stored: named.name,
+                    rename: state.renameWorkspace,
+                    decoration: const InputDecoration(),
+                  ),
                 ),
               ),
             ),
@@ -170,12 +149,12 @@ class _WorkspaceGeneralPaneState()
               child: SizedBox(
                 width: 320,
                 child: ValueListenableBuilder(
-                  valueListenable: _state.named,
+                  valueListenable: state.named,
                   builder: (context, named, _) => WorkspaceIconPicker(
-                    dir: widget.dir,
+                    dir: dir,
                     name: named.name,
                     icon: named.icon,
-                    onPick: (icon) => _state.setWorkspaceIcon(icon).ignore(),
+                    onPick: (icon) => state.setWorkspaceIcon(icon).ignore(),
                   ),
                 ),
               ),
@@ -195,16 +174,16 @@ class _WorkspaceGeneralPaneState()
             SecondaryButton(
               key: const Key('new area'),
               label: 'New area',
-              onPressed: _newArea,
+              onPressed: () => _newArea(context),
             ),
           ],
         ),
         const SizedBox(height: WsMetrics.space2),
         ValueListenableBuilder(
-          valueListenable: _state.areas,
+          valueListenable: state.areas,
           builder: (context, areas, _) => Column(
             children: [
-              for (final area in areas) _AreaRow(state: _state, area: area),
+              for (final area in areas) _AreaRow(state: state, area: area),
             ],
           ),
         ),
@@ -216,7 +195,7 @@ class _WorkspaceGeneralPaneState()
           style: label,
         ),
         const SizedBox(height: WsMetrics.space6),
-        ?widget.licenses,
+        ?licenses,
       ],
     );
   }

@@ -455,6 +455,34 @@ void main() {
     });
   }
 
+  testWidgets('a press outside a filter or a date leaves the focus where it '
+      'went, and Escape on its own control closes it', (tester) async {
+    await show(tester);
+    await tester.binding.setSurfaceSize(const Size(2400, 1200));
+    final filter = find.byKey(const Key('table filter'));
+    FocusNode focusOf(Finder control) =>
+        Focus.of(tester.element(inside(control, find.byType(Text)).first));
+    for (final (control, popover) in [
+      (filter, find.byKey(const Key('conditions'))),
+      (pickIn('due'), find.byType(DatePicker)),
+    ]) {
+      await tap(tester, control);
+      expectOne(popover);
+      await tap(tester, cardText);
+      expectNone(popover);
+      expect(textIn(tester, cardText).focus.hasPrimaryFocus, isTrue);
+
+      await tap(tester, control);
+      expectOne(popover);
+      final own = focusOf(control)..requestFocus();
+      await tester.pumpAndSettle();
+      expect(own.hasPrimaryFocus, isTrue);
+      await key(tester, .escape);
+      expectNone(popover);
+      expect(own.hasPrimaryFocus, isTrue);
+    }
+  });
+
   testWidgets('the title of a row’s Page takes its place among the changes', (
     tester,
   ) async {

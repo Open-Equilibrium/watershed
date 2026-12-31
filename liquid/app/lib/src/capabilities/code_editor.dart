@@ -521,18 +521,14 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
     final label = 'Syntax error, line ${error.line}: ${error.message}';
     return AnchoredMenu(
       controller: _popups[index],
-      onTapOutside: (_) => _closePopup(),
-      menu: (context) => CallbackShortcuts(
-        bindings: {
-          const SingleActivator(.escape): () => _closePopup(back: true),
-        },
-        child: _ErrorPopup(
-          error: error,
-          fixFocus: _fix,
-          onFix: widget.askTide == null
-              ? null
-              : () => unawaited(_fixWithTide(error)),
-        ),
+      onClose: () => _closePopup(back: true),
+      onLeave: _closePopup,
+      menu: (context) => _ErrorPopup(
+        error: error,
+        fixFocus: _fix,
+        onFix: widget.askTide == null
+            ? null
+            : () => unawaited(_fixWithTide(error)),
       ),
       child: Semantics(
         button: true,
