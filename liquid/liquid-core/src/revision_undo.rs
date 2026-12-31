@@ -1334,10 +1334,7 @@ impl<S: Store> Workspace<S> {
     fn newest_to_undo(&mut self, actor: &Actor, past: &mut Past) -> Result<Vec<Action>, Error> {
         let mut group: Vec<Action> = Vec::new();
         while let Some(action) = self.next_own(actor, past)? {
-            let sent = matches!(&action.operation, Operation::Mutation(Mutation::AddComment { page, id: Some(id), .. })
-                if self.comment(page, id)?.is_some_and(|comment| comment.quote.is_some()));
-            let undoes = !sent
-                && !past.done_with(&action.id)
+            let undoes = !past.done_with(&action.id)
                 && match &action.operation {
                     Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
@@ -1355,6 +1352,8 @@ impl<S: Store> Workspace<S> {
                 };
             let joins = counts
                 && one_step(&group, &action)
+                && !matches!(&action.operation, Operation::Mutation(Mutation::AddComment { page, id: Some(id), .. })
+                    if self.comment(page, id)?.is_some_and(|comment| comment.quote.is_some()))
                 && !(group.iter().flat_map(|member| &member.changes))
                     .any(|(document, _)| past.foreign.contains(document));
             if !joins && !group.is_empty() {
