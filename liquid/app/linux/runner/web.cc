@@ -74,6 +74,7 @@ struct Page {
 
 void Page::end() {
   *live = false;
+  if (id < 0) g_signal_handlers_disconnect_by_data(webkit_web_view_get_user_content_manager(view), this);
   g_object_set_data(G_OBJECT(view), "page", nullptr);
   g_signal_handlers_disconnect_by_data(view, this);
   g_signal_handlers_disconnect_by_data(webkit_web_view_get_back_forward_list(view), this);
@@ -118,6 +119,15 @@ void Page::at(const char* uri) {
 
 gboolean Page::decide(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPolicyDecisionType type,
                       Page* page) {
+  if (page->id < 0) {
+    if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) return FALSE;
+    auto action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
+    auto url = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
+    if (page->fresh && type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
+        !g_strcmp0(url, "about:blank")) return FALSE;
+    webkit_policy_decision_ignore(decision);
+    return TRUE;
+  }
   if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
     auto response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
     auto info = webkit_response_policy_decision_get_response(response);
@@ -237,7 +247,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
   g_signal_connect(
       view, "create",
       G_CALLBACK(+[](WebKitWebView* from, WebKitNavigationAction* action, Page* p) -> GtkWidget* {
-        if (!webkit_navigation_action_is_user_gesture(action) || p->root->children.size() >= 3)
+        if (p->id < 0 || !webkit_navigation_action_is_user_gesture(action) || p->root->children.size() >= 3)
           return nullptr;
         auto child = webkit_web_view_new_with_related_view(from);
         auto popup = new Page(p->web, p->id, WEBKIT_WEB_VIEW(child), p);
@@ -452,6 +462,53 @@ void Web::open(int64_t id, const std::string& name, Done done) {
         if (filter) webkit_user_content_filter_unref(filter);
       },
       ready);
+}
+
+void Web::open_app(int64_t id, const std::string& script, Done done) {
+  if (id >= 0 || pages.count(id) || !sandbox() ||
+      std::tuple{webkit_get_major_version(), webkit_get_minor_version(), webkit_get_micro_version()} <
+          minimum)
+    return done("No sandboxed App surface");
+  g_autoptr(WebKitWebContext) context = webkit_web_context_new_ephemeral();
+  webkit_web_context_set_sandbox_enabled(context, TRUE);
+  if (!webkit_web_context_is_ephemeral(context) || !webkit_web_context_get_sandbox_enabled(context))
+    return done("No temporary App context");
+  auto manager = webkit_web_context_get_website_data_manager(context);
+  auto proxy = webkit_network_proxy_settings_new("http://127.0.0.1:0", nullptr);
+  webkit_website_data_manager_set_network_proxy_settings(manager, WEBKIT_NETWORK_PROXY_MODE_CUSTOM, proxy);
+  webkit_network_proxy_settings_free(proxy);
+  auto view = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(context));
+  auto settings = webkit_web_view_get_settings(view);
+  webkit_settings_set_allow_file_access_from_file_urls(settings, FALSE);
+  webkit_settings_set_allow_universal_access_from_file_urls(settings, FALSE);
+  webkit_settings_set_enable_html5_local_storage(settings, FALSE);
+  webkit_settings_set_enable_page_cache(settings, FALSE);
+  auto content = webkit_web_view_get_user_content_manager(view);
+  if (!webkit_user_content_manager_register_script_message_handler(content, "liquid")) {
+    gtk_widget_destroy(GTK_WIDGET(view));
+    return done("No App message channel");
+  }
+  auto page = new Page(*this, id, view);
+  g_signal_connect(content, "script-message-received::liquid",
+                   G_CALLBACK(+[](WebKitUserContentManager*, WebKitJavascriptResult* result, Page* p) {
+                     auto value = webkit_javascript_result_get_js_value(result);
+                     g_autofree char* text = jsc_value_to_json(value, 0);
+                     if (text) p->web.tell({p->id, "app", text}, {});
+                   }),
+                   page);
+  std::string boot = script +
+      "\nglobalThis.surface = appSurface(value => webkit.messageHandlers.liquid.postMessage(value));"
+      "webkit.messageHandlers.liquid.postMessage({type:'loaded'});";
+  auto code = webkit_user_script_new(boot.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                    WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
+  webkit_user_content_manager_add_script(content, code);
+  webkit_user_script_unref(code);
+  pages[id] = view;
+  gtk_layout_put(layout, GTK_WIDGET(view), 0, 0);
+  webkit_web_view_load_html(view,
+      R"html(<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><body></body>)html",
+      nullptr);
+  done(nullptr);
 }
 
 void Web::close(int64_t id) {
