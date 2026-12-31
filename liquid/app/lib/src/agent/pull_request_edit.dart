@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -93,17 +94,21 @@ class const PullRequestText({
         const Keys(.escape).activator: edit.cancel,
         withLead(.enter): _save,
       },
-      child: Semantics(
-        label: fieldLabel,
-        child: TextField(
-          key: Key(fieldLabel),
-          controller: edit.text,
-          autofocus: true,
-          minLines: multiline ? 3 : 1,
-          maxLines: multiline ? 12 : 1,
-          style: compactStyle(context.ws.text),
-          onSubmitted: multiline ? null : (_) => _save(),
-          decoration: const InputDecoration(isDense: true),
+      child: WithoutKeys(
+        builder: (keys) => Semantics(
+          label: fieldLabel,
+          child: TextField(
+            key: Key(fieldLabel),
+            controller: edit.text,
+            autofocus: true,
+            minLines: multiline ? 3 : 1,
+            maxLines: multiline ? 12 : 1,
+            style: compactStyle(context.ws.text),
+            onSubmitted: multiline ? null : (_) => _save(),
+            decoration: const InputDecoration(isDense: true),
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
+          ),
         ),
       ),
     );
