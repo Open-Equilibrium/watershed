@@ -19,6 +19,7 @@ import 'css_notes.dart';
 import 'css_presses.dart';
 import 'css_scene.dart';
 import 'css_scroll.dart';
+import 'css_selection.dart';
 import 'css_svg_shape.dart';
 import 'css_touch.dart';
 import 'css_value.dart';
@@ -42,6 +43,7 @@ abstract interface class CssTextControl() {
   Size get range;
   void slide(double? left, double? top);
   void shut();
+  void write(String letter);
 }
 
 final class CssInput({
@@ -64,6 +66,7 @@ final class CssInput({
   late final moments = CssMoments(this);
   late final inner = CssPresses(this);
   late final touch = CssTouch(this);
+  late final selection = CssSelection(this);
   late final menus = CssMenus(this);
   final _nodes = <Object, FocusNode>{};
   var _boxes = <Object, Box>{};
@@ -78,7 +81,9 @@ final class CssInput({
   DateTime? _touchedAt;
   VoidCallback? _move;
   var _tabbing = false;
+  var _leaving = false;
   final _ignored = <PhysicalKeyboardKey>{};
+  final _ahead = <KeyEvent>[];
   var _moving = false;
   MouseCursor cursor = .defer;
 
@@ -103,6 +108,7 @@ final class CssInput({
 
   void rebind() {
     _boxes = {for (final box in scene.root!.all) box.token: box};
+    selection.renew();
     marked();
     scrolls.boxes = _boxes;
     _hovered = [for (final box in _hovered) ?_boxes[box.token]];
@@ -146,6 +152,7 @@ final class CssInput({
     inner.stop();
     touch.stop();
     menus.stop();
+    selection.dispose();
     note.dispose();
     _move = null;
     FocusManager.instance.removeListener(_refocused);
@@ -158,7 +165,7 @@ final class CssInput({
   void _refocused() {
     final now = FocusManager.instance.primaryFocus;
     if (now == null || now is FocusScopeNode) return;
-    _held = _nodes.containsValue(now);
+    _held = now == selection.focus || _nodes.containsValue(now);
     if (!_held) _touchedAt = null;
   }
 
@@ -269,9 +276,12 @@ final class CssInput({
     if (touch.pans(event)) return;
     _pointer = event.pointer;
     _touchedAt = .now();
-    if (event.buttons != kPrimaryButton) return menus.down(event);
-    _keyboard = false;
     final hit = scene.hit(event.localPosition);
+    if (event.buttons != kPrimaryButton) {
+      if (!events.hears(hit, 'onContextMenu')) selection.offer(event.position);
+      return menus.down(event);
+    }
+    _keyboard = false;
     _pressed = hit;
     _captured = event.kind == .mouse ? null : hit;
     final target = _chain(hit).where(focusable).firstOrNull;
@@ -314,6 +324,7 @@ final class CssInput({
     }
     menus.down(event);
     if (hit != null) inner.down(hit, event);
+    if (!inner.pulls) selection.down(event, hit, focused: target != null);
     _changed(const [], _chain(hit), _active);
   }
 
@@ -329,7 +340,7 @@ final class CssInput({
 
   void move(PointerEvent event) {
     if (touch.pans(event)) return touch.pan(event);
-    if (inner.move(event)) return;
+    if (inner.move(event) || selection.move(event)) return;
     if (event.kind != .touch) hover(event);
     _moves(event);
     touch.moved(event);
@@ -385,6 +396,15 @@ final class CssInput({
       touch.stop();
       if (far) return;
     }
+    final now = DateTime.now();
+    final (before, place) = _clicked;
+    final twice =
+        now.difference(before) < kDoubleTapTimeout &&
+        (place - at).distance < kDoubleTapSlop * scene.scale;
+    if (selection.up(event, twice: twice)) {
+      _clicked = (DateTime(0), at);
+      return;
+    }
     if (menus.asked) return;
     menus.settle();
     inner.stop();
@@ -394,16 +414,12 @@ final class CssInput({
     if (common.writes && focusable(common)) focusOf(common).requestFocus();
     click(common, at, pointed(event, 0));
     inner.up(common);
-    final now = DateTime.now();
-    final (before, place) = _clicked;
-    final twice =
-        now.difference(before) < kDoubleTapTimeout &&
-        (place - at).distance < kDoubleTapSlop * scene.scale;
     if (twice) _emit('onDoubleClick', common, event, 0);
     _clicked = (twice ? DateTime(0) : now, at);
   }
 
   void cancel(PointerEvent event) {
+    selection.clear();
     inner.stop();
     menus.stop();
     if (event is PointerCancelEvent) touch.stop();
@@ -563,6 +579,7 @@ final class CssInput({
           final now = FocusManager.instance.primaryFocus;
           final left = now is FocusScopeNode? || identical(now, from);
           if (left && _built(node) && node.canRequestFocus) _reach(node);
+          _catchUp();
         });
     } else if (back) {
       focusOf(box).previousFocus();
@@ -571,10 +588,42 @@ final class CssInput({
     }
   }
 
+  void after(CssStep step, VoidCallback act, {required bool leaves}) {
+    _leaving |= leaves;
+    events.send(
+      [step],
+      then: ({required refused}) {
+        if (leaves) _leaving = false;
+        if (!refused) act();
+        _catchUp();
+      },
+    );
+  }
+
+  void _catchUp() {
+    if (_ahead.isEmpty) return;
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    while (_ahead.isNotEmpty && !_tabbing && !_leaving) {
+      final event = _ahead.removeAt(0);
+      final box = _focused;
+      if (box != null && key(box, event) == .ignored) {
+        texts[box.token]?.write(event.character ?? '');
+      }
+    }
+  }
+
   KeyEventResult key(Box box, KeyEvent event) {
     final pressed = event.physicalKey;
+    final {'metaKey': meta, 'ctrlKey': control} = heldKeys();
+    final led = meta == true || control == true;
+    if (_leaving && !led) {
+      _ahead.add(event);
+      return .handled;
+    }
     if (_tabbing && event is! KeyUpEvent) {
       if (event is KeyDownEvent) _ignored.add(pressed);
+      final name = keyName(event);
+      if (!led && name.length == 1 && name != ' ') _ahead.add(event);
       return .handled;
     }
     if (_ignored.remove(pressed) && event is KeyUpEvent) return .handled;

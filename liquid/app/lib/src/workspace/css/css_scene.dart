@@ -59,6 +59,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   double _from = 0;
   bool full = false;
   Rect? _band;
+  Rect? get band => _band;
   final snapped = <Object, Snap>{};
   bool Function(Box box)? drifting;
   final _interned = <String, CssStyle>{};
@@ -165,7 +166,9 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     if (_strays || _straying) _handDown();
     if (anew) {
       _unlaid();
-    } else if (old == null || _layout == null || !keepLayout(old, next)) {
+    } else if (old == null ||
+        _layout == null ||
+        !keepLayout(old, next, _unword)) {
       _layout = null;
       relayout = true;
     }

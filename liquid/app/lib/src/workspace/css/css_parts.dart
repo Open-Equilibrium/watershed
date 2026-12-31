@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
@@ -86,7 +88,10 @@ final class SceneParts(final Scene scene, final CssInput input) {
         child: _inOrder(box, words),
       ),
     );
-    bool acts(Box box) => box.isField || input.focusable(box) && !isRegion(box);
+    bool off(Box box) => box.inert && (box.presses || CssPicker.fits(box));
+    bool acts(Box box) =>
+        box.isField || off(box) || input.focusable(box) && !isRegion(box);
+    bool separate(Box box) => acts(box) || _value(box) != null;
     void visit(Box box) {
       if (unspoken(box)) return;
       final seen = box.visible;
@@ -95,12 +100,18 @@ final class SceneParts(final Scene scene, final CssInput input) {
         box.children.forEach(visit);
         return;
       }
+      if (off(box) && seen) return say(box, _control(box, names.of(box)));
       if (acts(box)) return;
+      if (seen && box.tag == 'mfrac' && !box.all.any(acts)) {
+        say(box, Semantics(container: true, label: named ?? wordsOf(box)));
+        return;
+      }
       if (tableWords(box) case final words? when seen) {
         say(box, Semantics(container: true, label: words));
         box.children.forEach(visit);
         return;
       }
+      final value = seen ? _value(box) : null;
       final pictured = const {
         'img',
         'svg',
@@ -108,15 +119,15 @@ final class SceneParts(final Scene scene, final CssInput input) {
         'progress',
         'meter',
       }.contains(box.tag);
-      if (pictured || named != null && box.id != null) {
-        if (named != null) {
+      if (pictured || value != null || named != null && box.id != null) {
+        if (named != null || value != null) {
           say(
             box,
             Semantics(
               image: pictured,
               container: true,
               label: named,
-              value: box.tag == 'progress' ? '${box.props['value']}' : null,
+              value: value,
             ),
           );
         }
@@ -127,7 +138,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
         final live = box.parent!.props['aria-live'] != null;
         final plain = [
           for (final piece in box.pieces!)
-            if (piece.holds && piece.host.all.any(acts))
+            if (piece.holds && piece.host.all.any(separate))
               ' '
             else
               spokenOf(piece),
@@ -142,11 +153,12 @@ final class SceneParts(final Scene scene, final CssInput input) {
               container: true,
               header: heading,
               liveRegion: live,
+              hint: _sorted(cell),
               label: [?column, plain].join(', '),
             ),
           );
         }
-        box.children.where((child) => child.all.any(acts)).forEach(visit);
+        box.children.where((child) => child.all.any(separate)).forEach(visit);
         return;
       }
       box.children.forEach(visit);
@@ -154,6 +166,87 @@ final class SceneParts(final Scene scene, final CssInput input) {
 
     visit(scene.modal ?? scene.root!);
     return parts;
+  }
+
+  String? _value(Box box) {
+    final props = box.props;
+    if (CssPicker.fits(box)) return '${props['value'] ?? ''}';
+    if (box.word('aria-valuetext')?.trim() case final text? when text != '') {
+      return text;
+    }
+    final gauge = box.tag == 'meter' || box.tag == 'progress';
+    final aria = gauge ? '' : 'aria-value';
+    final given = double.tryParse(
+      '${props[gauge ? 'value' : 'aria-valuenow']}',
+    );
+    if (given == null || given.isNaN) return null;
+    final least = number(props['${aria}min'], gauge ? 0 : -double.maxFinite);
+    final most = number(props['${aria}max'], gauge ? 1 : double.maxFinite);
+    final value = given.clamp(least, math.max(least, most));
+    return '$value'.replaceFirst(RegExp(r'\.0$'), '');
+  }
+
+  String? _sorted(GridCell? cell) => switch (cell?.box.props['aria-sort']) {
+    'ascending' => 'Sorted ascending',
+    'descending' => 'Sorted descending',
+    _ => null,
+  };
+
+  String? _hint(Box box) {
+    final cell = cellOf(box);
+    final current = switch (box.props['aria-current']) {
+      null || false || 'false' || '' => null,
+      'page' => 'Current page',
+      'step' => 'Current step',
+      'date' => 'Current date',
+      _ => 'Current',
+    };
+    final words = [?columnWords(cell), ?_sorted(cell), ?current];
+    return words.isEmpty ? null : words.join(', ');
+  }
+
+  Widget _control(
+    Box box,
+    String name, {
+    bool region = false,
+    VoidCallback? onTap,
+    Widget? child,
+  }) {
+    final role = box.tag == 'input' ? null : box.props['role'];
+    final checked = box.props['aria-checked'].toString();
+    final single = role == 'radio' || role == 'menuitemradio';
+    final ticks = single || role == 'checkbox' || role == 'menuitemcheckbox';
+    return Semantics(
+      container: true,
+      sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
+      button:
+          !region &&
+          !box.links &&
+          !box.isMoment &&
+          !ticks &&
+          role != 'switch' &&
+          role != 'slider',
+      slider: role == 'slider',
+      selected: bool.tryParse('${box.props['aria-selected']}'),
+      checked: ticks ? checked == 'true' : null,
+      mixed: ticks && !single ? checked == 'mixed' : null,
+      inMutuallyExclusiveGroup: single,
+      textField: box.isMoment,
+      readOnly: box.isMoment ? box.props['readOnly'] == true : null,
+      link: box.links,
+      expanded: bool.tryParse('${box.props['aria-expanded']}'),
+      toggled: switch (role) {
+        'switch' => checked == 'true',
+        _ when ticks => null,
+        _ => bool.tryParse('${box.props['aria-pressed']}'),
+      },
+      enabled: region ? null : !box.disabled,
+      label: name,
+      hint: _hint(box),
+      value: _value(box),
+      onTap: onTap,
+      child: child,
+    );
   }
 
   Widget _focusTarget(Box box) {
@@ -176,19 +269,17 @@ final class SceneParts(final Scene scene, final CssInput input) {
         box,
         silent
             ? focus
-            : Semantics(
-                container: true,
-                sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
-                button: !region && !box.links,
-                link: box.links,
-                enabled: region ? null : !box.disabled,
-                label: name,
-                hint: columnWords(cellOf(box)),
-                value: CssPicker.fits(box)
-                    ? '${box.props['value'] ?? ''}'
-                    : null,
+            : _control(
+                box,
+                name,
+                region: region,
                 onTap: region
                     ? null
+                    : box.isMoment
+                    ? () {
+                        input.focusOf(box).requestFocus();
+                        input.openers[box.token]?.call();
+                      }
                     : () =>
                           input.click(box, box.global + box.size.center(.zero)),
                 child: CssPicker.fits(box)

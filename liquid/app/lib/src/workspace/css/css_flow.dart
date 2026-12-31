@@ -105,7 +105,32 @@ final class TextFlow(
     );
   }
 
+  static final _ordinary = RegExp(r'^[!-~]+(?: [!-~]+)*$');
+
+  Line? _fitting(double width, double indent) {
+    final piece = box.drawn.singleOrNull;
+    if (_base.rtl ||
+        _base.vertical ||
+        _base.tracking < 0 ||
+        resolve(_base.map['word-spacing'], _base.fontSize) < 0 ||
+        piece?.kind != .text ||
+        !_ordinary.hasMatch(piece!.text)) {
+      return null;
+    }
+    final shaped = shaper.shape(piece.text, piece.style);
+    final units = <Unit>[];
+    var (from, right) = (0, indent);
+    for (final to in [...piece.joints, piece.text.length]) {
+      final wide = shaped.between(from, to);
+      right += shaper.raised(wide, piece.style);
+      units.add(Unit(0, from: from, to: to, width: wide));
+      from = to;
+    }
+    return right > width ? null : Line(units, right, forced: true);
+  }
+
   List<Line> _broken(InlineHost host, double width, double indent) {
+    if (_fitting(width, indent) case final line?) return [line];
     final breaker = _breaker(host);
     final usual = _lines(breaker, host, width, indent);
     final count = usual.length;

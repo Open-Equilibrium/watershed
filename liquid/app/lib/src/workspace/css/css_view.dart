@@ -6,9 +6,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../format.dart';
 import '../../theme/theme.dart';
 import '../app_address.dart';
 import '../app_view.dart';
+import '../table_cells.dart' show daysLocale;
 import 'css_asks.dart';
 import 'css_assets.dart';
 import 'css_bitmap.dart';
@@ -16,6 +18,7 @@ import 'css_canvas.dart';
 import 'css_elements.dart';
 import 'css_events.dart';
 import 'css_files.dart';
+import 'css_find.dart';
 import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_input.dart';
@@ -56,7 +59,12 @@ class const CssView({
                 ignoring: opening != now,
                 child: ExcludeFocus(
                   excluding: opening != now,
-                  child: CssOpening(opening, height: height, full: full),
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    label: 'App',
+                    child: CssOpening(opening, height: height, full: full),
+                  ),
                 ),
               ),
             ),
@@ -80,7 +88,43 @@ class const CssOpening(
 
 class CssViewState()
     extends State<CssOpening>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        AutomaticKeepAliveClientMixin,
+        WidgetsBindingObserver {
+  var _seen = false;
+
+  @override
+  bool get wantKeepAlive => widget.app.recent?.contains(_release) ?? false;
+
+  @override
+  void didHaveMemoryPressure() => _release();
+
+  void _release() {
+    if (widget.app.recent?.remove(_release) ?? false) updateKeepAlive();
+  }
+
+  void _remember() {
+    final recent = widget.app.recent;
+    if (recent == null || !widget.opening.current) return;
+    final visible = _shown && _visible;
+    if (visible == _seen) return;
+    _seen = visible;
+    if (!visible) {
+      var pixels = _assets.pixels + _draws.hiddenPixels;
+      for (final box in scene.canvases) {
+        pixels += box.bitmap?.pixels ?? 0;
+      }
+      if (pixels > 4 * 1024 * 1024) _release();
+      return;
+    }
+    recent
+      ..remove(_release)
+      ..add(_release);
+    if (recent.length > 2) recent.first();
+    updateKeepAlive();
+  }
+
   late final _assets = CssAssets(widget.app, _loaded);
   late final scene = Scene(
     AppInk(
@@ -134,6 +178,7 @@ class CssViewState()
     files: _files,
     draws: _draws,
   );
+  late final _find = CssFind(_asks);
   late final _timers = CssTimers((id) => widget.opening.send(id, const {}));
   late final _parts = SceneParts(scene, input);
   late final Ticker _ticker = createTicker((elapsed) {
@@ -146,6 +191,7 @@ class CssViewState()
   var _settling = false;
   var _steadied = Duration.zero;
   Json _around = const {};
+  late String _days;
   var _passes = 0;
   double _width = 0;
   double _window = 0;
@@ -172,6 +218,7 @@ class CssViewState()
   @override
   void initState() {
     super.initState();
+    if (widget.app.recent != null) WidgetsBinding.instance.addObserver(this);
     scene.full = widget.full;
     widget.app
       ..onFrame = _frame
@@ -186,10 +233,13 @@ class CssViewState()
     scene.hid = () {
       if (mounted) setState(() {});
     };
+    WidgetsBinding.instance.addSemanticsEnabledListener(_speech);
     HardwareKeyboard.instance.addHandler(input.pressedKey);
     WidgetsBinding.instance.addPostFrameCallback(_follow);
     if (!CssShaders.ready) CssShaders.load().then((_) => _inked());
   }
+
+  void _speech() => setState(() {});
 
   @override
   void didChangeDependencies() {
@@ -202,6 +252,7 @@ class CssViewState()
     final media = MediaQuery.of(context);
     final ws = context.ws;
     _window = media.size.height;
+    _days = daysLocale(context);
     _around = {
       'dark': Theme.of(context).brightness == .dark,
       'reduced': media.disableAnimations,
@@ -234,11 +285,15 @@ class CssViewState()
 
   @override
   void dispose() {
+    widget.app.recent?.remove(_release);
+    WidgetsBinding.instance.removeObserver(this);
+    WidgetsBinding.instance.removeSemanticsEnabledListener(_speech);
     widget.app.removeListener(_told);
     if (widget.app.onFrame == _frame) widget.app.onFrame = null;
     HardwareKeyboard.instance.removeHandler(input.pressedKey);
     _page?.removeListener(_look);
     _ticker.dispose();
+    _find.dispose();
     _timers.clear();
     _files.closed = true;
     _scrolls.dispose();
@@ -315,8 +370,8 @@ class CssViewState()
     if (version != _events.version) _passes = 0;
     _events.version = version;
     _state = css;
-    scene.update(tree);
-    input.rebind();
+    _format();
+    _update(tree);
     _waited();
     elements.track();
     for (final box in scene.canvases) {
@@ -325,6 +380,21 @@ class CssViewState()
     _accept(css);
     _look();
     if (mounted) setState(() {});
+  }
+
+  bool _format() {
+    final format = (days: _days, whole: clockIs24Hour);
+    if (scene.kept.format == format) return false;
+    scene.kept
+      ..format = format
+      ..hold(const []);
+    return true;
+  }
+
+  void _update(Json tree) {
+    scene.update(tree);
+    input.rebind();
+    _find.stale = true;
   }
 
   void _waited() {
@@ -344,6 +414,8 @@ class CssViewState()
     WidgetsBinding.instance.addPostFrameCallback(_follow);
     if (_asked > 0 && _visibleHeight() != _height) _restyle();
     if (_placed() != _place) _look();
+    _remember();
+    _find.read();
     _run();
   }
 
@@ -357,6 +429,7 @@ class CssViewState()
       box.getTransformTo(viewport),
       Offset.zero & box.size,
     );
+    if (!rect.isFinite) return (view: Rect.zero, seen: false);
     final window = Offset.zero & viewport.size;
     return (view: window.shift(-rect.topLeft), seen: rect.overlaps(window));
   }
@@ -574,18 +647,31 @@ class CssViewState()
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      _sized(constraints.maxWidth);
-      if (scene.root == null) return const SizedBox(height: 40);
-      var parts = const <Widget>[];
-      if (!_guarded(() => parts = _parts.build())) return const SizedBox();
-      return DefaultTextStyle(
-        style: const TextStyle(),
-        child: Zoomed(
-          by: 1 / scene.scale,
-          child: FocusTraversalGroup(
-            policy: OrderedTraversalPolicy(),
+  Widget build(BuildContext context) {
+    super.build(context);
+    return _find.around(LayoutBuilder(builder: _build));
+  }
+
+  Widget _build(BuildContext context, BoxConstraints constraints) {
+    _sized(constraints.maxWidth);
+    if (_shown && _format()) _guarded(() => _update(_tree!));
+    if (scene.root == null) return const SizedBox(height: 40);
+    var parts = const <Widget>[];
+    if (!_guarded(() => parts = _parts.build())) return const SizedBox();
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: Zoomed(
+        by: 1 / scene.scale,
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Focus(
+            focusNode: input.selection.focus,
+            includeSemantics: false,
+            skipTraversal: true,
+            onKeyEvent: input.selection.key,
+            onFocusChange: (on) {
+              if (!on) input.selection.clear();
+            },
             child: SceneView(
               scene: scene,
               input: input,
@@ -594,7 +680,7 @@ class CssViewState()
             ),
           ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }

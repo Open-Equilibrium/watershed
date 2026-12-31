@@ -44,6 +44,6 @@ final class AppTree() {
           made.add(child);
       }
     }
-    return node..['children'] = made;
+    return (node['type'] == null ? {...old} : node)..['children'] = made;
   }
 }

@@ -64,6 +64,28 @@ final class TextInk(final TextShaper shaper) {
           if (!host.visible) continue;
           final rules = [...rulesOn(host, text), ...base];
           _along(canvas, at, text, part, (at) {
+            if (text.selection?[part.piece % text.pieces!.length]
+                case final range?
+                when !part.ellipsis &&
+                    range.start < part.to &&
+                    range.end > part.from) {
+              double x(int index) => placeIn(
+                shaper,
+                pieces,
+                part,
+                index.clamp(part.from, part.to),
+              );
+              final Rect(:left, :top, :bottom) = part.rect.shift(at);
+              canvas.drawRect(
+                .fromLTRB(
+                  left + x(range.start),
+                  top,
+                  left + x(range.end),
+                  bottom,
+                ),
+                Paint()..color = pickedInk,
+              );
+            }
             final even = at + _level(text, part);
             _ruled(canvas, even, text, part, rules, open, through: false);
             _words(canvas, even, part, pieces, styleOf(text, part));
@@ -283,8 +305,9 @@ final class TextInk(final TextShaper shaper) {
       }
     }
     void draw({required bool stroked}) {
+      final words = part.text(pieces);
       final shaped = shaper.shape(
-        part.text(pieces),
+        words,
         style,
         spread: part.spread,
         rtl: part.rtl,
@@ -298,12 +321,66 @@ final class TextInk(final TextShaper shaper) {
             part.baseline,
           );
       shaped.paint(canvas, from + ink.eased(canvas.getTransform()), thrown);
+      if (style.map['text-emphasis-style'] case final String mark
+          when !stroked && mark != 'none') {
+        _emphasis(canvas, from + thrown, shaped, style, mark, colour);
+      }
     }
 
     if (style.strokeWidth <= 0) return draw(stroked: false);
     final first = style.list('paint-order').firstOrNull == 'stroke';
     draw(stroked: first);
     draw(stroked: !first);
+  }
+
+  static final _unmarked = RegExp(
+    r'^(?![#%‰‱٪؉؊&⁊@§¶⁋⁓〽＃％＆＠﹟﹪﹠﹫])[\p{P}\p{Z}\p{Cf}\p{Cc}\p{Cn}]$',
+    unicode: true,
+  );
+
+  void _emphasis(
+    Canvas canvas,
+    Offset at,
+    Shaped shaped,
+    CssStyle style,
+    String mark,
+    Color? shade,
+  ) {
+    final size = style.fontSize;
+    if (size <= 0) return;
+    final y = at.dy - shaped.ascent - size * .2;
+    final paint = Paint()
+      ..color =
+          shade ?? colourOf(style.map['text-emphasis-color']) ?? style.colour;
+    if (mark.startsWith('open')) {
+      paint
+        ..style = .stroke
+        ..strokeWidth = size / 22;
+    }
+    final sesame =
+        mark.endsWith('sesame') ||
+        style.vertical && (mark == 'filled' || mark == 'open');
+    final diameter = size * (mark.endsWith('dot') ? .2 : .32);
+    late final oval = Rect.fromCenter(
+      center: .zero,
+      width: diameter / 2,
+      height: diameter,
+    );
+    for (final glyph in shaped.glyphs(shaped.text)) {
+      if (_unmarked.hasMatch(glyph.sign)) continue;
+      final x = (glyph.left + glyph.right) / 2 - shaped.lead;
+      final center = Offset(at.dx + x, y);
+      if (sesame) {
+        canvas
+          ..save()
+          ..translate(center.dx, center.dy)
+          ..rotate(-math.pi / 4)
+          ..drawOval(oval, paint)
+          ..restore();
+      } else {
+        canvas.drawCircle(center, diameter / 2, paint);
+      }
+    }
   }
 
   static double _lost(TextPart part, Shaped shaped) {

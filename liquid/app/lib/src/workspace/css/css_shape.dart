@@ -461,6 +461,20 @@ final class TextShaper(final AppInk ink) {
     Shaped Function(String text, CssStyle style) lay,
   ) {
     final runs = <StandingRun>[];
+    if (style.combined && text.isNotEmpty) {
+      final flat = lay(text, style.across);
+      final size = style.fontSize;
+      runs.add((
+        from: 0,
+        to: text.length,
+        at: 0,
+        wide: size,
+        rise: (size + flat.ascent - flat.descent) / 2,
+        upright: true,
+        shaped: flat,
+      ));
+      return Standing(flat, runs, combined: true);
+    }
     final halves = halved(text);
     var at = 0.0;
     final upright = style.str('text-orientation') == 'upright';

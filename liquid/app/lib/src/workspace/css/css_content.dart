@@ -88,7 +88,7 @@ final class ContentPainter(final BoxMeasure measure) {
       if (apart) canvas.restore();
     }
     if (box.picked) {
-      canvas.drawRect(rect, Paint()..color = const Color(0x803297fd));
+      canvas.drawRect(rect, Paint()..color = pickedInk);
     }
     if (box.style.clipsText) _inkedBackground(canvas, at, box);
   }

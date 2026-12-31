@@ -73,6 +73,23 @@ List<Object?> _seen(InlineLines lines) => [
 ];
 
 void main() {
+  test('a fitting run takes the same piece reads as one word', () {
+    final scene = _paragraph();
+    final block = _text(scene).parent!;
+    int reads(String words) {
+      final pieces = Counted([Piece(.text, block, text: words)]);
+      final box = Box('#text', const {}, block.style, pieces: pieces)
+        ..parent = block;
+      final flow = TextFlow(box, scene.measure.shaper, (_) => _Flat(), -1);
+      expect(flow.at(600).parts, hasLength(1));
+      final count = pieces.reads;
+      if (words.contains(' ')) expect(flow.at(60).rows.length, greaterThan(1));
+      return count;
+    }
+
+    expect(reads(_words), reads('first'));
+  });
+
   for (final (name, inner) in [
     ('plain', null),
     ('inline', <String, Object?>{'display': 'inline', 'font-weight': 700}),

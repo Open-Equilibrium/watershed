@@ -765,3 +765,8 @@ p { width: 1px; margin: 0 0 4px; text-overflow: ellipsis; }
 .page { font: 20px/1.5 Hand; } p { margin: 0; width: max-content; text-transform: capitalize; }
 ---
 <div className="page"><p>don’t</p><p>o'neil</p><p>x_y a:b</p><p>"said" c/d</p><p>3rd</p></div>
+
+=== emphasis-keeps-the-letters-in-place
+.page { font: 20px/60px Ahem; } p { margin: 0; } .one { text-emphasis: filled sesame #a00; } .two { text-emphasis-style: open circle; text-emphasis-color: #00a; text-emphasis-position: over right; }
+---
+<div className="page"><p className="one">one <b>two</b></p><p className="two">three</p></div>

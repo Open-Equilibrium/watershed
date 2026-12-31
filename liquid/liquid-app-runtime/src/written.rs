@@ -2,7 +2,10 @@ use crate::css::places::Places;
 use oxc_allocator::Allocator;
 use oxc_ast::{
     AstKind,
-    ast::{JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXElementName, JSXExpression},
+    ast::{
+        JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXChild, JSXElementName,
+        JSXExpression,
+    },
 };
 use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
@@ -41,9 +44,10 @@ fn read(path: &str, source: &str, found: &mut Vec<Written>) {
         .semantic;
     let places = Places::new(path, source);
     for node in semantic.nodes().iter() {
-        let AstKind::JSXOpeningElement(element) = node.kind() else {
+        let AstKind::JSXElement(jsx) = node.kind() else {
             continue;
         };
+        let element = &jsx.opening_element;
         let JSXElementName::Identifier(tag) = &element.name else {
             continue;
         };
@@ -62,6 +66,11 @@ fn read(path: &str, source: &str, found: &mut Vec<Written>) {
                 Some(value) => _ = known.insert(name, value),
                 None => named.push(name),
             }
+        }
+        let visible =
+            |child: &&JSXChild| !matches!(child, JSXChild::Text(t) if t.value.trim().is_empty());
+        if tag.name == "mfrac" && jsx.children.iter().filter(visible).count() == 2 {
+            named.push("children".into());
         }
         found.push(Written {
             place: places.of(element.span.start as usize),

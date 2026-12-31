@@ -9,6 +9,8 @@ import 'css_limits.dart';
 import 'css_metered.dart';
 import 'css_upright.dart';
 
+const pickedInk = Color(0x803297fd);
+
 typedef ImageSource = ui.Image? Function(String name);
 typedef CanvasSource = ui.Image? Function(int id);
 

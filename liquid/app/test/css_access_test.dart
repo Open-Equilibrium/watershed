@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
@@ -58,6 +60,110 @@ void main() {
     },
   );
 
+  testWidgets('a screen reader can page through every row of a long list', (
+    tester,
+  ) async {
+    final outer = ScrollController();
+    addTearDown(outer.dispose);
+    final app = await apps.open(
+      tester,
+      '<main><button>Start</button>{Array.from({length: 240}, (_, i) => '
+      '<p key={i}>Row {i}</p>)}<button onClick={() => say("Done")}>{said || "Finish"}</button></main>',
+      css: 'p { margin: 0; height: 24px; }',
+      around: _within(outer),
+    );
+    List<String> heard() => [
+      for (final node in tester.semantics.simulatedAccessibilityTraversal())
+        node.label,
+    ];
+    final rows = <int>{};
+    while (true) {
+      final labels = heard();
+      final page = [
+        for (final label in labels)
+          if (label.startsWith('Row ')) int.parse(label.substring(4)),
+      ];
+      expect(page.length, lessThan(100));
+      expect(page, [...page]..sort());
+      rows.addAll(page);
+      if (outer.offset == 0) expect(labels, contains('Start'));
+      if (outer.position.extentAfter == 0) {
+        expect(labels, contains('Finish'));
+        break;
+      }
+      final before = outer.offset;
+      tester.semantics.scrollUp();
+      await tester.pumpAndSettle();
+      expect(outer.offset, greaterThan(before));
+    }
+    expect(rows, {for (var i = 0; i < 240; i++) i});
+    tester.semantics.tap(find.semantics.byLabel('Finish'));
+    await app.rest();
+    expect(heard(), contains('Done'));
+    outer.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(heard(), contains('Row 0'));
+  });
+
+  testWidgets(
+    'a screen reader steps through far rows and columns and keeps its place',
+    variant: const TargetPlatformVariant({.macOS, .linux}),
+    (tester) async {
+      final outer = ScrollController();
+      addTearDown(outer.dispose);
+      await apps.open(
+        tester,
+        '<main>{[0, 1].map((side) => <div key={side}>{Array.from({length: 60}, '
+        '(_, i) => <p key={i}>Row {side * 60 + i}</p>)}</div>)}<button>Finish</button></main>',
+        css:
+            'main { display: grid; grid-template-columns: 1fr 1fr; } '
+            'p { margin: 0 0 1400px; height: 20px; }',
+        around: _within(outer),
+      );
+      List<SemanticsNode> now() =>
+          tester.semantics.simulatedAccessibilityTraversal().toList();
+      List<int> way(SemanticsNode? node) => [
+        for (var up = node; up != null; up = up.parent) up.id,
+      ];
+      var at = now().firstWhere((node) => node.label == 'Row 0');
+      var stayed = true;
+      for (var row = 1; row <= 120; row++) {
+        final before = way(at);
+        at.owner!.performAction(at.id, .showOnScreen);
+        await tester.pumpAndSettle();
+        final nodes = now();
+        final here = nodes.indexWhere((node) => node.id == at.id);
+        stayed = stayed && listEquals(way(nodes[here]), before);
+        at = nodes[here + 1];
+        expect(at.label, row < 120 ? 'Row $row' : 'Finish');
+      }
+      expect(stayed, defaultTargetPlatform != .linux);
+    },
+  );
+
+  testWidgets('a screen reader hears columns one after the other', (
+    tester,
+  ) async {
+    final outer = ScrollController();
+    addTearDown(outer.dispose);
+    await apps.open(
+      tester,
+      '<main>{[0, 1].map((side) => <div key={side}><p>Top {side}</p>'
+      '<p>End {side}</p></div>)}</main>',
+      css:
+          'main { display: grid; grid-template-columns: 1fr 1fr; } '
+          'p { margin: 0 0 800px; }',
+      around: _within(outer),
+    );
+    final nodes = tester.semantics.simulatedAccessibilityTraversal();
+    expect(nodes.map((node) => node.label).skip(1), [
+      'Top 0',
+      'End 0',
+      'Top 1',
+      'End 1',
+    ]);
+  });
+
   testWidgets('a screen reader hears an open dialog alone, then the whole App '
       'in reading order', (tester) async {
     final (speech, outer) = (tester.ensureSemantics(), ScrollController());
@@ -78,11 +184,11 @@ void main() {
       for (final node in tester.semantics.simulatedAccessibilityTraversal())
         if (node.label != '') node.label,
     ];
-    expect(heard(), ['Only', 'Shut']);
+    expect(heard(), ['App', 'Only', 'Shut']);
     await app.press('shut');
     expect(
       heard().join('|'),
-      'Title|Board|Inside|Go|After|Sales|table, 2 rows, 2 columns|Name|Age|Ada|Age, 36|${('some words ' * 9).trim()}|Cut|Far below',
+      'App|Title|Board|Inside|Go|After|Sales|table, 2 rows, 2 columns|Name|Age|Ada|Age, 36|${('some words ' * 9).trim()}|Cut|Far below',
     );
     final cut = app.rect(app.box('cut'));
     final button = tester

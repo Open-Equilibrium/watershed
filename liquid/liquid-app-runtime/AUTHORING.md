@@ -9,6 +9,10 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 - To add or change many rows, run one action once: it takes all or none, and one Undo takes them back. Pass a list as JSON in a `text()` argument. `list()` returns 100 rows unless you set `limit`, at most 500.
 - Import every stylesheet (`import "./styles.css"`) and picture (`import photo from "./photo.png"`). In CSS write `url("./paper.png")`.
 - Write a picture or font from its file: `liq app draft write <app> photo.png --file photo.png`. SVG and code are text, at most 256 KB per write. `liq app read <app> --save photo.png=copy.png` saves one from the App.
+- In `writing-mode: vertical-rl`, wrap a short number in one span with `text-combine-upright: all`. It takes one character space.
+- Use `text-emphasis: filled sesame red` or set `text-emphasis-style` and `text-emphasis-color` separately. Choose `filled` or `open` with `dot`, `circle` or `sesame`. Leave room above horizontal text or to the right of vertical text.
+- Put one float before the prose and give it `shape-outside: circle(50%)`. The curve follows the margin box. Competing floats and floats inside a line keep rectangular wrapping.
+- For a numeric fraction use `<math><mfrac><mn>3</mn><mn>8</mn></mfrac></math>`. It reads and copies as `3/8`. Use `display="block"` on `math` to centre a formula and `<mo>=</mo>` between fractions. Use plain text or numbers in `mn` and `mo`.
 - System fonts exist only on some computers: add the font file, or name a fallback.
 
 ## The App is the window
@@ -17,6 +21,8 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 - In dark, text and fields without a colour of yours turn light on dark. Set `color` wherever you set `background`, and handle dark with `@media (prefers-color-scheme: dark)`; a design for light only sets `color` and `color-scheme: light` on its root element. To look like Liquid use `var(--liquid-background)`, `-surface`, `-border`, `-text`, `-text-muted`, `-accent`, `-success`, `-warning`, `-danger`, `-data1`, `-data2`, `-data3`.
 - Motion and frames pause out of view and stop under reduced motion: the last keyframe must look right alone, and a game computes from the time it is given, never from a count of frames.
 - Keys arrive only while the focus is inside the App; an element needs `tabIndex={0}` to take it. Liquid's own shortcuts win. `focus()`, `autoFocus` and `showModal()` take the focus only if the App has it or was just pressed.
+- A person can select and copy the text of an App; set `user-select: none` where a drag or double click means something else.
+- Date and time fields have the values, limits and events of the web and show the person's own date order and clock; code cannot learn which.
 
 ## What an App cannot do
 

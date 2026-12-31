@@ -46,6 +46,7 @@ pub(crate) enum ViewMsg {
         view: i64,
     },
     Changed,
+    Exited,
     Retry,
     Shutdown,
     #[cfg(test)]
@@ -66,6 +67,7 @@ pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
         sender: sender.clone(),
         files: None,
         losses: 0,
+        exits: Vec::new(),
         retries: false,
         worker: None,
         views: HashMap::new(),
@@ -78,11 +80,16 @@ pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
     Ok(ViewThread { sender, thread })
 }
 
+fn lost(worker: &mut AppWorker) -> bool {
+    worker.pid().is_some() && worker.lost_views()
+}
+
 struct Driver {
     shared: Weak<Mutex<Inner>>,
     sender: Sender<ViewMsg>,
     files: Option<(String, AppSource)>,
     losses: usize,
+    exits: Vec<Instant>,
     retries: bool,
     worker: Option<AppWorker>,
     views: HashMap<i64, ViewState>,
@@ -243,6 +250,13 @@ impl Driver {
                 }
             }
             ViewMsg::Changed => self.refresh(),
+            ViewMsg::Exited => {
+                self.exits.retain(|exit| exit.elapsed() < ENDS_COUNT_FOR);
+                if self.exits.len() < MOST_ENDS && self.worker.as_mut().is_some_and(lost) {
+                    self.exits.push(Instant::now());
+                    self.refresh();
+                }
+            }
             ViewMsg::Retry => {
                 self.retries = false;
                 self.reopen();
@@ -349,7 +363,8 @@ impl Driver {
         let state = self.views.get_mut(&view).expect("a waiting view is open");
         state.waits = false;
         state.since = Instant::now();
-        let stopped = state.stopped.clone();
+        let stopped = (state.stopped.as_ref())
+            .map(|told| format!("This App started again and lost what was not saved: {told}"));
         let turn = self.session(view, None, true, |worker, host| {
             worker.reopen_view(view as u64, stopped, host)
         });
@@ -398,8 +413,10 @@ impl Driver {
         if state.over() {
             return Turn::Answered(Ok(Value::Null));
         }
-        let lost = |worker: &mut AppWorker| worker.pid().is_some() && worker.lost_views();
         if !changed && self.worker.as_mut().is_some_and(lost) {
+            for view in self.views.values_mut().chain([&mut *state]) {
+                view.stopped.get_or_insert_with(|| LOST.to_owned());
+            }
             self.losses += 1;
             if self.losses >= MOST_ENDS {
                 return Turn::Reloaded;
@@ -407,7 +424,16 @@ impl Driver {
         }
         let files = self.files.insert(files);
         let (worker, loaded) = match worker_for(files, changed, runtime, &mut self.worker) {
-            Ok((_, true)) if !opens => return Turn::Reloaded,
+            Ok((worker, true)) => {
+                let sender = self.sender.clone();
+                worker.on_exit(move || {
+                    let _ = sender.send(ViewMsg::Exited);
+                });
+                if !opens {
+                    return Turn::Reloaded;
+                }
+                (worker, true)
+            }
             Ok(ready) => ready,
             Err(error) => {
                 let failure = ViewOutcome::Crashed(error.message().to_owned());
