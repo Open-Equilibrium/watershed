@@ -430,7 +430,8 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
     off(&host.cancel_workflow(run()).unwrap_err());
     let answer = host.answer_workflow(run(), "ship".into(), "yes".into(), None);
     off(&answer.unwrap_err());
-    assert!(host.workflow_runs().unwrap().runs.is_empty());
+    let inbox = crate::api::session::run(host.host.watch_workflows()).unwrap();
+    assert!(inbox.current().runs.is_empty());
     let period = host.usage_period(7).unwrap();
     let usage = host.usage(period, UsageRead::Complete).unwrap();
     assert!(usage.buckets.is_empty());

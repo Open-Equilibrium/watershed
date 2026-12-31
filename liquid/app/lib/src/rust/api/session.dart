@@ -451,7 +451,9 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeWorkflowDetail> workflowRun({required String runId});
 
-  Future<BridgeWorkflowInbox> workflowRuns();
+  Stream<BridgeWorkflowInbox> workflows({required int reading});
+
+  Future<void> workflowsStop({required int reading});
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentProject>>

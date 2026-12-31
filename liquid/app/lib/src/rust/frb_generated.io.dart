@@ -487,6 +487,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<BridgeWorkflowInbox>
+  dco_decode_StreamSink_bridge_workflow_inbox_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<Lineage> dco_decode_StreamSink_lineage_Sse(dynamic raw);
 
   @protected
@@ -5402,6 +5406,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<BridgeUpload> sse_decode_StreamSink_bridge_upload_Sse(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RustStreamSink<BridgeWorkflowInbox>
+  sse_decode_StreamSink_bridge_workflow_inbox_Sse(SseDeserializer deserializer);
 
   @protected
   RustStreamSink<Lineage> sse_decode_StreamSink_lineage_Sse(
@@ -11810,6 +11818,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_bridge_upload_Sse(
     RustStreamSink<BridgeUpload> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_bridge_workflow_inbox_Sse(
+    RustStreamSink<BridgeWorkflowInbox> self,
     SseSerializer serializer,
   );
 

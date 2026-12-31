@@ -1355,6 +1355,10 @@ impl Session {
                 }
                 liquid::watch(&self.shared, thread.map(|(_, id)| id), out, id).await?;
             }
+            Stream::Workflows => {
+                let watch = self.host().watch_workflows().await?;
+                answer(out, id, to(watch.current())?, watch_items(watch)).await;
+            }
             Stream::ScheduledTasks => {
                 let watch = self.host().watch_scheduled_tasks().await?;
                 answer(out, id, to(watch.current())?, watch_items(watch)).await;

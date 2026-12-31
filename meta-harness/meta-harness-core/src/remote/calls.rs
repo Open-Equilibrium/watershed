@@ -27,6 +27,10 @@ impl Host {
         self.watch(api::Stream::HostNotices).await
     }
 
+    pub async fn watch_workflows(&self) -> Result<crate::Watch<crate::WorkflowInbox>, String> {
+        self.watch(api::Stream::Workflows).await
+    }
+
     pub async fn watch_scheduled_tasks(
         &self,
     ) -> Result<crate::Watch<crate::ScheduledTasks>, String> {

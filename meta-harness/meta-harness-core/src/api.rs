@@ -143,6 +143,7 @@ pub(crate) enum Stream {
     Update(UpdateTo),
     ProviderSetup(String),
     ScheduledTasks,
+    Workflows,
     LiquidTasks(Option<(String, String)>),
     Servers {
         root: String,
