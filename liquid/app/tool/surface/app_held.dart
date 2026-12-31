@@ -326,6 +326,8 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
   }
 }
 
+typedef _Slot = (AppSurface, void Function(void Function(Json said)));
+
 final class AppSurfaces({
   required final AppEngine engine,
   required final String script,
@@ -348,7 +350,8 @@ final class AppSurfaces({
   final Duration refresh = const Duration(seconds: 5),
 }) {
   final _apps = <AppHeld>{};
-  final _spare = <(AppSurface, void Function(void Function(Json said)))>[];
+  final _spare = <_Slot>[];
+  _Slot? _next;
   final times = <double>[];
   final wakes = <double>[];
   bool moving = false;
@@ -361,25 +364,27 @@ final class AppSurfaces({
 
   Future<void> get changed => Future.delayed(const Duration(milliseconds: 8));
   Iterable<AppHeld> get apps => _apps;
-  int get lives => _apps.where((app) => app.live).length + _spare.length;
+  int get lives => _apps.where((app) => app.live).length + _spare.length + (_next == null ? 0 : 1);
 
-  Future<(AppSurface, void Function(void Function(Json said)))> _make() async {
+  Future<_Slot> _make() async {
     void Function(Json said)? hear;
     final surface = await engine.open(script, (said) => hear?.call(said));
     return (surface, (listener) => hear = listener);
   }
 
   Future<AppSurface> _take(AppHeld app) async {
-    if (_spare.isEmpty) await _making;
-    final (surface, bind) = _spare.isEmpty
-        ? await _make()
-        : _spare.removeLast();
+    final reserved = _next;
+    _next = null;
+    if (reserved == null && _spare.isEmpty) await _making;
+    final (surface, bind) = reserved ??
+        (_spare.isEmpty ? await _make() : _spare.removeLast());
     bind(app._said);
     return surface;
   }
 
-  Future<void> prepare() async {
-    if (_spare.isEmpty) _spare.add(await _make());
+  Future<AppSurface> prepare() async {
+    final slot = _next ??= await _make();
+    return slot.$1;
   }
 
   void _fill() {

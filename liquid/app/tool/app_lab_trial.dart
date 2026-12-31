@@ -171,6 +171,11 @@ class _StageState() extends State<_Stage> {
     );
   }
 
+  int? _id(AppSurface? surface) => switch (surface) {
+    LinuxSurface(:final id) || AndroidSurface(:final id) || HostedSurface(:final id) => id,
+    _ => null,
+  };
+
   Future<Object?> act(Json asked) async {
     switch (asked['do']) {
       case 'open':
@@ -201,7 +206,7 @@ class _StageState() extends State<_Stage> {
         return await Future.wait([for (final app in apps) app.shown.future])
             .timeout(const Duration(seconds: 40));
       case 'prepare':
-        if (_sealed) await (await TrialApp.ready()).prepare();
+        if (_sealed) return _id(await (await TrialApp.ready()).prepare());
       case 'history':
         return {
           'host': [...HostedEngine.history, ...AndroidEngine.history],
@@ -256,10 +261,7 @@ class _StageState() extends State<_Stage> {
           'driver': HostedEngine.driver,
           'ids': [
             for (final app in _apps)
-              switch (app.held?.surface) {
-                LinuxSurface(:final id) || AndroidSurface(:final id) || HostedSurface(:final id) => id,
-                _ => null,
-              },
+              _id(app.held?.surface),
           ],
           'tall': {for (final app in _apps) app.folder: app.held?.height},
           'scroll': _scroll.hasClients ? _scroll.offset : 0,
