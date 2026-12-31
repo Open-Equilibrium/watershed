@@ -11,7 +11,7 @@ import '../theme/theme.dart';
 import 'cell_pickers.dart';
 import 'lookup.dart';
 import 'page_icon.dart';
-import 'table_cells.dart' show intlLocale;
+import 'table_cells.dart' show daysLocale;
 import 'table_data.dart' show shownIdOf;
 import 'workspace_state.dart';
 
@@ -41,22 +41,33 @@ class WritingMentions(final WorkspaceState state, [super.text])
     detail: state.areas.value.byId(state.areaOfPage(id))?.name ?? '',
   );
 
-  void offer(String? text, [List<MentionChoice> agents = const []]) {
+  void offer(
+    String? text, [
+    List<MentionChoice> agents = const [],
+    BuildContext? context,
+  ]) {
     final request = ++_request;
     if (text == null) return show(const []);
-    unawaited(_offer(text, request, agents));
+    unawaited(_offer(text, request, agents, context));
   }
 
   Future<void> _offer(
     String text,
     int request,
     List<MentionChoice> agents,
+    BuildContext? context,
   ) async {
     final wanted = text.trim();
     final today = storedDays.format(DateTime.now());
+    final days = [...mentionDays(query: wanted, today: today)];
+    if (days.isEmpty && context != null && wanted.isNotEmpty) {
+      if (parseDay(wanted, daysLocale(context)) case final day?) {
+        days.add((wanted, storedDays.format(day)));
+      }
+    }
     final dates = <MentionChoice>[
       ...agents,
-      for (final (label, iso) in mentionDays(query: wanted, today: today))
+      for (final (label, iso) in days)
         (
           name: 'date:$iso',
           label: label,
@@ -66,7 +77,7 @@ class WritingMentions(final WorkspaceState state, [super.text])
           kind: .date,
           icon: '',
         ),
-      if (wanted.isEmpty)
+      if ('choose a day'.startsWith(wanted.toLowerCase()))
         (name: '', label: 'Choose a day…', detail: '', kind: .date, icon: ''),
     ];
     if (wanted.isEmpty) {
@@ -111,10 +122,7 @@ class WritingMentions(final WorkspaceState state, [super.text])
     String? old,
     Object? group,
   ]) async {
-    final locale = intlLocale(
-      Localizations.localeOf(context),
-      DateFormat.localeExists,
-    );
+    final locale = daysLocale(context);
     _calendar.text = old == null
         ? ''
         : shownDays(locale).format(DateTime.parse(old.substring(5)));

@@ -62,7 +62,7 @@ class _MentionFieldState() extends State<MentionField> {
               kind: MentionKind.agent,
               icon: '',
             ),
-    ]);
+    ], context);
   }
 
   Future<void> _take(MentionChoice choice) async {

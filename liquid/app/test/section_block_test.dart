@@ -62,6 +62,13 @@ void main() {
     expect(sections().single.last, '(\uFFFC');
   });
 
+  testWidgets('a typed day after punctuation becomes a date', (tester) async {
+    await showAt(tester, 'Plan.', 5);
+    await typeIn(tester, '@3.1.2027');
+    await key(tester, .enter);
+    expect(sections().single.single, 'Plan.\uFFFC');
+  });
+
   testWidgets('a callout consumes one separator', (tester) async {
     await showAt(tester, '', 0);
     for (final part in ['> ', '[!tip]', ' ', ' text']) {
