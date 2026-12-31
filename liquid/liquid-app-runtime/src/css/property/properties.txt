@@ -419,7 +419,7 @@ text-emphasis-position | p | ignored
 animation-trigger | - | ignored
 text-box-edge | - | ignored
 -webkit-backdrop-filter | - | ignored
-text-combine-upright | - | only | none | give the digits an inline-block with writing-mode: horizontal-tb
+text-combine-upright | i | word | none all
 row-rule | - | only | none | use border-top on every element but the first
 row-rule-style | - | only | none | use border-top on every element but the first
 rule | - | only | none | use borders on the elements

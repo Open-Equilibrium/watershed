@@ -201,6 +201,18 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
       units.add(Unit(index));
       continue;
     }
+    if (piece.style.combined) {
+      units.add(
+        Unit(
+          index,
+          to: piece.text.length,
+          width: piece.style.fontSize,
+          ends: text.opens(next),
+        ),
+      );
+      lead = 0;
+      continue;
+    }
     lead = _split(text, index, first, next, shaper, units, levels, lead);
   }
   _keepLastWord(units);
@@ -564,7 +576,7 @@ final class LineBreaker(
   bool _tears(Unit unit, {required bool least}) {
     final piece = pieces[unit.piece];
     if (!piece.fills || piece.atomic || unit.tab || unit.forced) return false;
-    if (piece.style.nowrap) return false;
+    if (piece.style.nowrap || piece.style.combined) return false;
     return piece.style.str('overflow-wrap') == 'anywhere' ||
         piece.style.str('word-break') == 'break-word' ||
         !least && piece.style.str('overflow-wrap') == 'break-word';

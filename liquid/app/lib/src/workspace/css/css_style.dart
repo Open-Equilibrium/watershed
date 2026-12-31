@@ -226,6 +226,8 @@ final class CssStyle(final Json map) {
 
   late final bool vertical = str('writing-mode') == 'vertical-rl';
 
+  bool get combined => vertical && str('text-combine-upright') == 'all';
+
   late final bool upended = str('writing-mode').startsWith('vertical');
 
   late final CssStyle across = CssStyle({...map}..remove('writing-mode'));
