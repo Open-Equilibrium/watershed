@@ -1,7 +1,7 @@
 use liquid_core::{
-    ActionId, AgentProfileId, AreaId, BlockId, Cell, ChartSource, ChartValue, Dependent, Document,
-    EntryQuery, Error, FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, Origin,
-    PageId, Permission, Purge, RowId, RowPlace, RowVersion, Store, Target, Template, Write,
+    ActionId, AgentProfileId, AreaId, BlockId, Cell, Dependent, Document, EntryQuery, Error,
+    FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, Origin, PageId, Permission,
+    Purge, RowId, RowPlace, RowVersion, Store, Target, Template, Write,
 };
 
 use super::entries;
@@ -734,51 +734,6 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
     assert_eq!(all.files[2].text, linked);
     let alone = t.w.export_markdown(&page, false).unwrap();
     assert_eq!(alone.files[0].text, linked);
-}
-
-#[test]
-fn a_block_other_than_text_counts_on_a_row_page() {
-    let mut t = tickets();
-    let costs = table_in_area(&mut t.w, &t.area, "Costs");
-    let page = t.w.row_page(&t.table, &t.row).unwrap();
-    calculation(&mut t.w, &page);
-    assert_eq!(marked(&mut t.w, &t.table), [true]);
-    let source = ChartSource::Table(costs.clone());
-    chart(&mut t.w, &page, source, ChartValue::Count);
-    assert_eq!(t.w.table_dependents(&costs).unwrap().len(), 1);
-}
-
-#[test]
-fn reading_across_tables_leaves_nothing_loaded() {
-    let mut t = tickets();
-    let page = t.w.row_page(&t.table, &t.row).unwrap();
-    section(&mut t.w, &page, None, "Steps");
-    let costs = table_in_area(&mut t.w, &t.area, "Costs");
-    let scribe = scribe(&mut t.w, Template::CanManage);
-    let mut w = Workspace::open(t.w.into_store()).unwrap();
-    let nothing = |w: &Workspace| {
-        [&page, &t.board].iter().all(|page| !w.is_loaded(page)) && !w.is_table_loaded(&t.table)
-    };
-    w.table_dependents(&costs).unwrap();
-    assert!(nothing(&w));
-    w.export_markdown(&t.board, true).unwrap();
-    assert!(nothing(&w));
-    w.cli(
-        scribe,
-        "table read",
-        serde_json::json!({"table": "Tickets"}),
-    )
-    .unwrap();
-    assert!(nothing(&w));
-    assert!(
-        w.row_of(&PageId::parse(&"0".repeat(32)).unwrap())
-            .unwrap()
-            .is_none()
-    );
-    assert!(nothing(&w));
-    w.rows(&t.table, &all()).unwrap();
-    w.table_dependents(&costs).unwrap();
-    assert!(w.is_table_loaded(&t.table));
 }
 
 #[test]

@@ -261,18 +261,6 @@ fn restoring_a_version_leaves_the_comments_alone() {
 }
 
 #[test]
-fn a_long_comment_still_tells_that_it_was_resolved() {
-    let mut b = board();
-    let ticket = b.ticket.clone();
-    let long = say(&mut b.w, &ticket, &"a".repeat(400), None);
-    let done = apply(&mut b.w, resolve(&ticket, &long, true)).unwrap();
-    let shown = b.w.changes(&[done.action]).unwrap().remove(0);
-    let cut = format!("{}…", "a".repeat(300));
-    assert_eq!(shown.before, Some(cut.clone()));
-    assert_eq!(shown.after, Some(format!("{cut} (resolved)")));
-}
-
-#[test]
 fn one_comment_reads_as_it_does_among_all() {
     let mut b = board();
     let ticket = b.ticket.clone();

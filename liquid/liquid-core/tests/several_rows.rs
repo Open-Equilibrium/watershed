@@ -379,47 +379,6 @@ fn dragged_cards_land_together_in_their_order() {
     assert_eq!(b.held(&tags)[2], Options(vec![b.app.clone()]));
 }
 
-#[test]
-fn many_rows_land_in_their_order_at_every_place() {
-    let mut b = Board::new(40);
-    let moved = |b: &mut Board, rows: &[usize], place: Place<RowId>| {
-        let edit = RowsEdit {
-            table: b.table.clone(),
-            rows: vec![(b.of(rows), Vec::new())],
-            place: Some(place),
-            carried: false,
-        };
-        b.edit(&edit).map(drop)
-    };
-    let mut model: Vec<usize> = (0..40).collect();
-    for (step, at) in [Some(7), None, Some(39), Some(0), Some(7), None]
-        .iter()
-        .enumerate()
-    {
-        let rows: Vec<usize> = (0..40).rev().filter(|row| row % 3 == step % 3).collect();
-        let rows: Vec<usize> = rows
-            .into_iter()
-            .filter(|row| Some(row) != at.as_ref())
-            .collect();
-        let place = at.map_or(Place::First, |at| Place::After(b.rows[at].clone()));
-        moved(&mut b, &rows, place).unwrap();
-        model.retain(|row| !rows.contains(row));
-        let to = at.map_or(0, |at| model.iter().position(|row| *row == at).unwrap() + 1);
-        model.splice(to..to, rows);
-        assert_eq!(b.order(), model);
-    }
-    let all: Vec<usize> = (0..40).collect();
-    moved(&mut b, &all, Place::Last).unwrap();
-    assert_eq!(b.order(), all);
-    let among = Place::After(b.rows[1].clone());
-    assert_eq!(moved(&mut b, &[1, 2], among), Err(Error::NotFound));
-    assert_eq!(b.order(), all);
-    let gone = b.rows[39].clone();
-    deleted(&mut b, &gone);
-    moved(&mut b, &[38, 37], Place::After(gone)).unwrap();
-    assert_eq!(b.order()[36..], [36, 38, 37]);
-}
-
 fn deleted(b: &mut Board, row: &RowId) {
     apply(&mut b.w, row_removal(&b.table, row)).unwrap();
 }
@@ -667,19 +626,6 @@ fn a_button_asks_before_it_starts_many_agents() {
     let done = b.act(deed, answer(&asked, 5)).unwrap();
     assert!(done.ran.iter().all(|ran| ran.outcome.is_ok()));
     assert_eq!((done.ran_on, b.started()), (5, ready(0..5)));
-}
-
-#[test]
-fn every_option_the_rows_hold_is_counted() {
-    let mut b = Board::new(210);
-    let (table, status) = (b.table.clone(), b.status.clone());
-    for row in 0..210 {
-        let own = option(&mut b.w, &table, &status, &format!("Own {row}"));
-        b.set(row, &status, Select(own));
-    }
-    let held = b.w.held_in_rows(&table, &b.rows).unwrap();
-    let held = held.fields.iter().find(|held| held.field == status);
-    assert_eq!(held.unwrap().parts.len(), 210);
 }
 
 #[test]

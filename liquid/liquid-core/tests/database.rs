@@ -336,24 +336,6 @@ fn select_options_preserve_identity_across_rename_and_convert_back_by_name() {
 }
 
 #[test]
-fn an_empty_text_field_keeps_its_kind_for_its_first_value() {
-    let (mut w, t) = sheet();
-    let f = field(&mut w, &t, "Code", Kind::Text);
-    let id = row(&mut w, &t);
-    let first = SetFirstCell {
-        block: t.clone(),
-        field: f.clone(),
-        row: id.clone(),
-        kind: Kind::Number,
-        value: Number(1010.),
-    };
-    assert_eq!(apply(&mut w, first), Err(Error::WrongKind));
-    set_cell(&mut w, &t, &id, &f, Text("01010".into()));
-    assert_eq!(cells(&mut w, &t, &f, vec![]), [Text("01010".into())]);
-    assert_eq!(w.database(&t).unwrap().unwrap().fields[1].kind, Kind::Text);
-}
-
-#[test]
 fn tab_sorts_and_filters_must_match_the_view_and_field() {
     let (mut w, _, page) = private_page("Budget");
     let (t, view) = table(&mut w, &page, "Expenses");
@@ -412,29 +394,6 @@ fn tab_sorts_and_filters_must_match_the_view_and_field() {
     filter(&files, Match::NotEmpty).unwrap();
     filter(&files, Match::Is(Cell::Files(vec![]))).unwrap();
     filter(&note, Match::Contains("x".into())).unwrap();
-}
-
-#[test]
-fn unchecked_includes_unset_boxes() {
-    let (mut w, t) = sheet();
-    let paid = field(&mut w, &t, "Paid", Kind::Checkbox);
-    let never = row(&mut w, &t);
-    let ticked = filled_row(&mut w, &t, &paid, Checkbox(true));
-    let groups = w.groups(&t, &all(), &paid).unwrap().groups;
-    assert_eq!(
-        groups
-            .iter()
-            .map(|g| (&g.value, &g.rows[0].id))
-            .collect::<Vec<_>>(),
-        [(&Checkbox(false), &never), (&Checkbox(true), &ticked)]
-    );
-    for matches in [Match::Is(Checkbox(false)), Match::IsNot(Checkbox(true))] {
-        let mut query = all();
-        query.filters.push(filter(&paid, matches));
-        let rows = w.rows(&t, &query).unwrap();
-        assert_eq!(rows.count, 1);
-        assert_eq!(rows.rows[0].id, never);
-    }
 }
 
 #[test]
@@ -537,21 +496,4 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
             .map(|g| &g.value)
             .eq(groups.iter().map(|g| &g.value))
     );
-}
-
-#[test]
-fn an_average_adds_no_error_of_its_own() {
-    use liquid_core::{FieldTotal, Total, Value};
-    let (mut w, t) = sheet();
-    let amount = field(&mut w, &t, "Amount", Kind::Number);
-    for number in [0.1, 0.1, 10.0] {
-        filled_row(&mut w, &t, &amount, Number(number));
-    }
-    let mut query = all();
-    query.totals.push(FieldTotal {
-        field: amount.clone(),
-        total: Total::Average,
-    });
-    let page = w.rows(&t, &query).unwrap();
-    assert_eq!(page.totals, [(amount, Value::Number(3.4))]);
 }

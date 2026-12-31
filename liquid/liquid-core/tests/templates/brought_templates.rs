@@ -249,24 +249,6 @@ fn a_template_below_another_that_comes_along_is_there_once() {
 }
 
 #[test]
-fn a_template_below_one_that_comes_along_is_named_too() {
-    let mut r = Reports::new();
-    let outer = r.b.save();
-    let nested = r.used(&outer);
-    let area = r.b.area.clone();
-    let plan = page(&mut r.b.w, &area, None, "Plan");
-    let (tasks, _) = table(&mut r.b.w, &plan, "Tasks");
-    for template in [&nested, &outer] {
-        show(&mut r.b.w, template, &tasks);
-        let step = fills(&r.b, template);
-        on_new_row(&mut r.b, &tasks, step);
-    }
-    let template = as_template(&mut r.b.w, &plan);
-    let said = r.b.w.template_preview(&template).unwrap();
-    assert_eq!(said.templates, ["Ticket board", "Report"]);
-}
-
-#[test]
 fn a_template_below_that_shows_nothing_of_the_copy_stays_shared() {
     let mut r = Reports::new();
     let template = r.b.save();

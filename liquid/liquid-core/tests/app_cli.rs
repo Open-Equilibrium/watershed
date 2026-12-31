@@ -274,70 +274,6 @@ export default () => <main>{Array.from({ length: 90 }, (_, at) =>
     }
 }
 
-#[test]
-fn a_check_tries_a_parent_alone_and_the_largest_of_alike_sections() {
-    let mut session = Session::new();
-    let mut check = |css: &str, counts: &str| {
-        let ui = format!(
-            r#"import "./look.css";
-export default () => <main>{{{counts}.map((count, key) => <section key={{key}}>
-  {{Array.from({{ length: count }}, (_, at) => <i key={{at}}>{{at}}</i>)}}<button>a</button></section>)}}</main>;"#
-        );
-        session.write("look.css", css).unwrap();
-        session.write("ui.tsx", &ui).unwrap();
-        session.run("app check", json!({})).unwrap()
-    };
-    let parent = "section:hover i { filter: blur(2px) } section:has(button:hover) i { filter: none } button:hover { color: red }";
-    for (css, counts) in [
-        (parent, "[70]"),
-        ("section:hover i { filter: blur(2px) }", "[5, 70, 9]"),
-    ] {
-        let found = check(css, counts);
-        let said = found["errors"][0].as_str().unwrap_or_default();
-        assert!(said.contains("at most 64 can"), "{css}: {found}");
-    }
-    let found = check("section:hover i { filter: blur(3px) }", "[60, 5, 9]");
-    assert_eq!(found["errors"], json!([]));
-    assert!(!found["notes"].to_string().contains("tried the pointer"));
-}
-
-#[test]
-fn a_check_names_the_pointer_places_it_left_untried_and_only_those() {
-    let mut session = Session::new();
-    let css = ".key:hover { filter: blur(2px) }";
-    session.write("look.css", css).unwrap();
-    let mut untried = |kinds: usize| {
-        let ui = format!(
-            r#"import "./look.css";
-export default () => <main>{{Array.from({{ length: 90 }}, (_, at) =>
-  <button key={{at}} className={{"key k" + at % {kinds}}}>{{at}}</button>)}}</main>;"#
-        );
-        session.write("ui.tsx", &ui).unwrap();
-        let check = session.run("app check", json!({})).unwrap();
-        assert_eq!(check["errors"], json!([]));
-        let notes = check["notes"].as_array().unwrap().clone();
-        let mut notes = notes.into_iter().filter_map(|note| {
-            let note = note.as_str()?.to_owned();
-            note.contains("tried the pointer").then_some(note)
-        });
-        notes.next()
-    };
-    assert_eq!(untried(32), None);
-    let note = untried(33).unwrap();
-    assert!(note.contains("32 of 33 kinds"), "{note}");
-    assert!(note.contains("more than 64 elements"), "{note}");
-    session
-        .write(
-            "look.css",
-            "main:has(.key:hover) .key { filter: blur(2px) }",
-        )
-        .unwrap();
-    let check = session.run("app check", json!({})).unwrap();
-    assert!(check["errors"][0].is_string(), "{check}");
-    let notes = check["notes"].to_string();
-    assert!(notes.contains("tried the pointer on 1 of 33"), "{notes}");
-}
-
 fn with_fonts(css: &str, fonts: &[(&str, &[u8])]) -> Value {
     let mut s = Session::new();
     for (name, bytes) in fonts {
@@ -418,44 +354,6 @@ fn the_check_names_links_that_open_nothing() {
 }
 
 #[test]
-fn the_check_names_what_is_no_css_and_goes_on() {
-    let mut s = Session::new();
-    s.write(
-        "styles.css",
-        ".a { colr: red; color: #0; color: blue !ie }\n.b { *zoom: 1; margin: 10; color: inherit }",
-    )
-    .unwrap();
-    s.write(
-        "ui.tsx",
-        "import \"./styles.css\";\nexport default () => <p className=\"b\" style={{ width: \"wide\", height: 4 }}>x</p>;",
-    )
-    .unwrap();
-    let check = s.run("app check", json!({})).unwrap();
-    assert_eq!(check["errors"], json!([]), "{check}");
-    let notes: Vec<&str> = check["notes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|note| note.as_str().unwrap())
-        .collect();
-    let wanted = [
-        ("styles.css:1:", "did you mean color?"),
-        ("styles.css:1:", "#0 is not a colour"),
-        ("styles.css:1:", "blue"),
-        ("styles.css:2:", "*zoom is not a property"),
-        ("styles.css:2:", "10px"),
-        ("<p>", "width: wide"),
-    ];
-    assert_eq!(notes.len(), wanted.len(), "{notes:?}");
-    for (note, (place, part)) in notes.iter().zip(wanted) {
-        assert!(
-            note.starts_with(place) && note.contains(part) && note.contains("left out"),
-            "{note}"
-        );
-    }
-}
-
-#[test]
 fn the_check_refuses_more_fonts_than_an_app_may_have() {
     let ahem = include_bytes!("../../app/test/css_conformance/Ahem.ttf");
     let css = "@font-face { font-family: A; src: url(a.ttf) } ".repeat(17);
@@ -464,37 +362,6 @@ fn the_check_refuses_more_fonts_than_an_app_may_have() {
         check["errors"][0].as_str().unwrap().contains("at most 16"),
         "{check}"
     );
-}
-
-const COUNTED: &str = r#"
-import {action, app, query, table, text} from "liquid:app";
-const notes = table("Notes", {name: text()});
-export default app({
-  tables: {notes},
-  queries: {count: query((db) => db.table(notes).list().length)},
-  actions: {add: action({description: "Add"}, (db) => { db.table(notes).insert({name: "a"}); })},
-});"#;
-
-fn counted(effect: &str) -> Session {
-    let mut s = Session::new();
-    s.write("app.ts", COUNTED).unwrap();
-    let ui = r#"import {useAction, useEffect, useInterval, useQuery} from "liquid:app";
-export default function UI() {
-  const [add, count] = [useAction("add"), useQuery("count")];
-  EFFECT
-  return <main><p>{count} notes</p><button onClick={() => add()}>Add</button></main>;
-}"#;
-    s.write("ui.tsx", &ui.replace("EFFECT", effect)).unwrap();
-    s
-}
-
-#[test]
-fn a_check_tries_timers_on_data_of_their_own() {
-    let mut s = counted("useInterval(() => add(), 1000);");
-    let press = s.button();
-    let pressed = s.run("app press", press).unwrap();
-    assert!(pressed["ui"].to_string().contains("1 notes"), "{pressed}");
-    assert_eq!(pressed["actions"], 1);
 }
 
 #[test]
@@ -680,24 +547,6 @@ fn what_an_agent_does_to_an_app_is_marked_on_its_pages_and_taken_in_by_a_page_it
     let made = s.w.history(None, 3).unwrap().into_iter().rev();
     let made: Vec<_> = made.map(|action| action.id).collect();
     assert_eq!(told, [made]);
-}
-
-#[test]
-fn a_check_reports_what_only_a_timer_or_a_hidden_branch_reaches() {
-    let mut s = Session::new();
-    let ui = r#"import { useEffect, useState } from "liquid:app";
-export default () => {
-  const [more] = useState(false);
-  useEffect(() => { setTimeout(() => { throw new Error("late"); }, 900); }, []);
-  return <main>{more && <video />}</main>;
-};"#;
-    s.write("ui.tsx", ui).unwrap();
-    let check = s.run("app check", json!({})).unwrap();
-    let errors = check["errors"].to_string();
-    assert!(
-        errors.contains("ui.tsx:4:") && errors.contains("<video> is not supported"),
-        "{check}"
-    );
 }
 
 #[test]

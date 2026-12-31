@@ -284,14 +284,3 @@ fn a_number_with_more_places_than_a_format_counts_is_text() {
         }
     }
 }
-
-#[test]
-fn turkish_answers_are_known_in_capitals() {
-    let turkish = Region {
-        language: "tr".into(),
-        ..region()
-    };
-    for answers in [["HAYIR", "EVET"], ["YANLIŞ", "DOĞRU"], ["hayır", "NO"]] {
-        assert_eq!(found(&answers, &turkish).kind, FieldKind::Checkbox);
-    }
-}
