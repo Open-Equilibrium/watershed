@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/smooth_icon.dart';
 import '../theme/svg_path.dart';
 import '../theme/tokens.g.dart';
 import 'provider_logos.dart';
@@ -50,7 +51,7 @@ class const ProviderMark({
       width: drawn.width.clamp(size, .infinity),
       height: drawn.height.clamp(size, .infinity),
       child: Center(
-        child: CustomPaint(
+        child: SmoothIcon(
           size: drawn,
           painter: _LogoPainter(
             logo,

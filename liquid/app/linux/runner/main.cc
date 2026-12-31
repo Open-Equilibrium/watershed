@@ -1,3 +1,5 @@
+#include <epoxy/egl.h>
+#include <epoxy/gl.h>
 #include <flutter_linux/flutter_linux.h>
 #include <glib/gstdio.h>
 #include <gtk/gtk.h>
@@ -69,6 +71,60 @@ static void show_first_frame(FlView*, gpointer window) {
   gtk_widget_show(GTK_WIDGET(window));
 }
 
+static gboolean spare_gtk_the_window(GtkWidget* drawn, cairo_t* cr, gpointer data) {
+  auto context = gdk_gl_context_get_current();
+  if (!context) return FALSE;
+  auto parent = gtk_widget_get_parent(GTK_WIDGET(data));
+  if (GTK_IS_OVERLAY(parent)) {
+    auto base = gtk_bin_get_child(GTK_BIN(parent));
+    if (!GTK_IS_LAYOUT(base)) return FALSE;
+    g_autoptr(GList) pages = gtk_container_get_children(GTK_CONTAINER(base));
+    if (pages) return FALSE;
+  } else if (!GTK_IS_WINDOW(parent)) {
+    return FALSE;
+  }
+
+  struct Background {
+    GLuint texture;
+    int width, height;
+  };
+  auto black = static_cast<Background*>(g_object_get_data(G_OBJECT(context), "liquid-background"));
+  if (!black) {
+    black = g_new0(Background, 1);
+    g_object_set_data_full(G_OBJECT(context), "liquid-background", black, g_free);
+    glGenTextures(1, &black->texture);
+  }
+  int width = gtk_widget_get_allocated_width(drawn);
+  int height = gtk_widget_get_allocated_height(drawn);
+  if (width > black->width || height > black->height) {
+    int w = (width + 127) & ~127;
+    int h = (height + 127) & ~127;
+    GLint limit = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
+    if (w > limit || h > limit) return FALSE;
+    g_autofree gpointer pixels = g_try_malloc0_n(w, h * 3);
+    if (!pixels) return FALSE;
+    glBindTexture(GL_TEXTURE_2D, black->texture);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (epoxy_gl_version() >= 30) glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+    if (glGetError() != GL_NO_ERROR) return FALSE;
+    black->width = w;
+    black->height = h;
+  }
+  gdk_cairo_draw_from_gl(cr, gtk_widget_get_window(drawn), black->texture, GL_TEXTURE, 1,
+                         0, 0, width, height);
+  return FALSE;
+}
+
+static void prepare_background(FlView* view) {
+  g_autoptr(GList) children = gtk_container_get_children(GTK_CONTAINER(view));
+  if (!children || children->next || !GTK_IS_EVENT_BOX(children->data)) return;
+  auto drawn = gtk_bin_get_child(GTK_BIN(children->data));
+  if (GTK_IS_DRAWING_AREA(drawn))
+    g_signal_connect(drawn, "draw", G_CALLBACK(spare_gtk_the_window), view);
+}
+
 static void open_window(GApplication* application, gpointer) {
   if (GtkWindow* shown = gtk_application_get_active_window(GTK_APPLICATION(application))) {
     return gtk_window_present(shown);
@@ -82,11 +138,13 @@ static void open_window(GApplication* application, gpointer) {
   if (g_strcmp0(g_getenv("FLUTTER_LINUX_RENDERER"), "software") != 0) {
     gtk_widget_realize(window);
     g_autoptr(GdkGLContext) gl = gdk_window_create_gl_context(gtk_widget_get_window(window), nullptr);
-    if (!gl || !gdk_gl_context_realize(gl, nullptr)) g_setenv("FLUTTER_LINUX_RENDERER", "software", TRUE);
+    if (!gl || !gdk_gl_context_realize(gl, nullptr) || !eglBindAPI(EGL_OPENGL_ES_API))
+      g_setenv("FLUTTER_LINUX_RENDERER", "software", TRUE);
   }
-  if (g_strcmp0(g_getenv("FLUTTER_LINUX_RENDERER"), "software") == 0)
-    fl_dart_project_set_enable_impeller(project, FALSE);
+  const bool software = g_strcmp0(g_getenv("FLUTTER_LINUX_RENDERER"), "software") == 0;
+  if (software) fl_dart_project_set_enable_impeller(project, FALSE);
   FlView* view = fl_view_new(project);
+  if (!software) prepare_background(view);
   gtk_widget_set_size_request(GTK_WIDGET(view), 940, 640);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));

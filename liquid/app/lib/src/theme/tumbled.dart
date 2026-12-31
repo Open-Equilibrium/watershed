@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'smooth_icon.dart';
 import 'svg_path.dart';
 
 enum TumbledGlyph() {
@@ -22,7 +23,7 @@ class const Tumbled(
   final Color? knock,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => CustomPaint(
+  Widget build(BuildContext context) => SmoothIcon(
     size: .square(size),
     painter: TumbledPainter(glyph, color: color, solid: solid, knock: knock),
   );
