@@ -116,7 +116,7 @@ impl LiquidWorkspace {
         let done = match mutation.kind {
             LinkRow => self.link_row(&mutation),
             ChangeValues if names_files(&mutation) => self.change_files(&mutation),
-            _ => self.mutate_at(mutation.to_core()?),
+            _ => self.mutate_at(mutation.to_core()?, Some(&mutation)),
         };
         match (done, mutation.kind) {
             (Err(Error::NoChange), ChangeValues | EditSection | LinkRow | SetCell) => {
@@ -241,6 +241,19 @@ impl LiquidWorkspace {
         }
         if let Ok(answer) = &mut answer {
             answer.revision = inner.revision;
+        }
+        if matches!(
+            query.kind,
+            BridgeQueryKind::Section | BridgeQueryKind::Code | BridgeQueryKind::Math
+        ) && let Ok(answer) = &mut answer
+        {
+            let resource = BridgeResource::of(&Changed::Block(
+                given(&query.page, "page")?,
+                given(&query.block, "block")?,
+            ));
+            answer
+                .drawn_from
+                .push(inner.subscriptions.standing(resource));
         }
         inner.release_unfollowed();
         answer

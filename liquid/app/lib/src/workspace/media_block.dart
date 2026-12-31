@@ -110,9 +110,8 @@ Future<List<MediaSource>> sourcesOfPaths(
   return sources;
 }
 
-Future<bool> _fits(WorkspaceState state, MediaSource source) async {
+bool _fits(WorkspaceState state, MediaSource source) {
   if (source.size <= maxAttachment) return true;
-  await state.settled;
   state.report(
     '“${source.name}” is ${sizeLabel(source.size)}; a file can be at most 5 GiB.',
   );
@@ -142,7 +141,7 @@ Future<List<BridgeMedia>> attachAll(
 ]) async {
   final files = <BridgeMedia>[];
   for (final (at, source) in sources.indexed) {
-    if (!await _fits(state, source)) continue;
+    if (!_fits(state, source)) continue;
     try {
       files.add(
         BridgeMedia(
@@ -185,7 +184,7 @@ Future<String?> addMedia(
   String? first;
   var follows = after;
   for (final source in sources) {
-    if (!await _fits(state, source)) continue;
+    if (!_fits(state, source)) continue;
     final pending = PendingUpload(source.name, source.size, follows);
     views.addUpload(pending);
     try {

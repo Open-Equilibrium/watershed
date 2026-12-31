@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/paste.dart';
@@ -49,6 +52,311 @@ void main() {
   }
 
   List<List<String>> sections() => kit.core.sectionsOf(kit.page);
+
+  testWidgets('pending first words survive leaving the Page', (tester) async {
+    await kit.show(tester, const []);
+    await place(tester, 0, (para: 0, offset: 0));
+    final gate = kit.core.gate = Completer<void>();
+    await typeIn(tester, 'First');
+    expect(sections(), isEmpty);
+    final block = tester.state<SectionBlockState>(find.byType(SectionBlock));
+    await tester.pumpWidget(const SizedBox());
+    expect(block.mounted, isFalse);
+    await letArrive(tester, gate);
+    expect(sections().single.single, 'First');
+  });
+
+  testWidgets('pending Backspace removes only my letter', (tester) async {
+    await showAt(tester, 'Plan', 4);
+    final gate = kit.core.ackGate = Completer<void>();
+    await typeIn(tester, 's');
+    elsewhere(edit(.insert, at: 1, text: 'Our '));
+    await key(tester, .backspace);
+    await letArrive(tester, gate);
+    expect(sections().single.single, 'Our Plan');
+  });
+
+  testWidgets('pending deletion follows an edit before storage runs', (
+    tester,
+  ) async {
+    await showAt(tester, 'Plans', 5);
+    final gate = kit.core.gate = Completer<void>();
+    await key(tester, .backspace);
+    elsewhere(edit(.insert, at: 1, text: 'Our '));
+    await letArrive(tester, gate);
+    expect(sections().single.single, 'Our Plan');
+  });
+
+  testWidgets('pending edits retry after closing the Page', (tester) async {
+    await showAt(tester, 'Plan', 4);
+    kit.core.refuseKinds = {.editSection};
+    await typeIn(tester, 's');
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    expect(editorOf(tester, 0).model.field.text, 'Plans');
+    kit.core.refuseKinds = {};
+    await tester.pumpWidget(const SizedBox());
+    await kit.workspace.drain();
+    expect(sections().single.single, 'Plans');
+  });
+
+  testWidgets('pending Code deletion follows the text', (tester) async {
+    await kit.show(tester, const [CodePart('Plans')]);
+    final code = find.byKey(const Key('code'));
+    await tapAndPump(tester, code);
+    codeIn(tester, code).selection = const .collapsed(offset: 5);
+    final gate = kit.core.gate = Completer<void>();
+    await key(tester, .backspace);
+    kit.change(
+      mutation(.editText, page: kit.page, block: kit.blockAt(0), text: 'Our '),
+    );
+    await letArrive(tester, gate);
+    expect(kit.codeText(kit.blockAt(0)), 'Our Plan');
+  });
+
+  testWidgets('pending Code paste leaves a later selection alone', (
+    tester,
+  ) async {
+    await kit.show(tester, const [CodePart('red blue')]);
+    final code = find.byKey(const Key('code'));
+    await tapAndPump(tester, code);
+    final text = codeIn(tester, code);
+    text.selection = const TextSelection(baseOffset: 0, extentOffset: 3);
+    final gate = Completer<void>();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method != 'Clipboard.getData') return null;
+        await gate.future;
+        return {'text': 'X'};
+      },
+    );
+    final pasted = linesIn(tester, code).paste(.keyboard);
+    text.selection = const TextSelection(baseOffset: 4, extentOffset: 8);
+    await letArrive(tester, gate);
+    await pasted;
+    expect(kit.codeText(kit.blockAt(0)), 'red blue');
+  });
+
+  testWidgets('pending edits from two views keep both positions', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plans')]);
+    final views = PageViews(kit.workspace, kit.page);
+    addTearDown(views.dispose);
+    final view = kit.views.single;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: Scaffold(
+          body: Column(
+            children: [
+              for (var i = 0; i < 2; i++)
+                SectionBlock(views: views, view: view, index: i),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final gate = kit.core.gate = Completer<void>();
+    await place(tester, 0, (para: 0, offset: 0));
+    await typeIn(tester, 'Our ');
+    await place(tester, 1, (para: 0, offset: 5));
+    await key(tester, .backspace);
+    await letArrive(tester, gate);
+    expect(sections().single.single, 'Our Plan');
+  });
+
+  testWidgets('pending words survive refusal and the next save', (
+    tester,
+  ) async {
+    await showAt(tester, 'Plan', 4);
+    final gate = kit.core.gate = Completer<void>();
+    kit.core.refuseNext = 1;
+    await typeIn(tester, 's');
+    await typeIn(tester, ' today');
+    await letArrive(tester, gate);
+    expect(editorOf(tester, 0).model.paras.single.text, 'Plans today');
+    await typeIn(tester, '!');
+    expect(sections().single.single, 'Plans today!');
+  });
+
+  testWidgets('pending split never removes a different paragraph', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan\n---\nIdeas')]);
+    await place(tester, 0, (para: 1, offset: 3));
+    final gate = kit.core.gate = Completer<void>();
+    await key(tester, .enter);
+    elsewhere(edit(.split, at: 1));
+    elsewhere(edit(.insert, at: 1, text: 'Mine'));
+    await letArrive(tester, gate);
+    expect(kit.texts, containsAllInOrder(['Mine', 'Plan', 'Ideas']));
+  });
+
+  testWidgets('pending join carries typing to the join point', (tester) async {
+    await kit.show(tester, const [TextPart('Plan'), TextPart('Ideas')]);
+    await place(tester, 1, (para: 0, offset: 0));
+    final gate = kit.core.gate = Completer<void>();
+    await key(tester, .backspace);
+    await typeIn(tester, 'New ');
+    await letArrive(tester, gate);
+    expect(sections().single, ['Plan', 'New Ideas']);
+    expect(editorOf(tester, 0).caret, (para: 1, offset: 4));
+  });
+
+  testWidgets('pending typing precedes Undo and Redo', (tester) async {
+    await showAt(tester, 'xy', 1);
+    final gate = kit.core.ackGate = Completer<void>();
+    await typeIn(tester, 'A');
+    await typeIn(tester, 'B');
+    final undo = kit.workspace.undo();
+    await letArrive(tester, gate);
+    await undo;
+    expect(sections().single.single, 'xy');
+    await kit.workspace.redo();
+    expect(sections().single.single, 'xABy');
+  });
+
+  Future<void> writeInGoneSection(WidgetTester tester) async {
+    await kit.show(tester, const [TextPart('Plan'), CodePart('x')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    final gate = kit.core.gate = Completer<void>();
+    await typeIn(tester, 's');
+    kit.change(mutation(.removeView, page: kit.page, view: kit.views[0].id));
+    kit.core.gate = null;
+    await letArrive(tester, gate);
+  }
+
+  testWidgets('words for a gone Section hold Liquid open only once', (
+    tester,
+  ) async {
+    await writeInGoneSection(tester);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
+  testWidgets('words for a gone Section leave Undo working', (tester) async {
+    await writeInGoneSection(tester);
+    await kit.workspace.undo();
+    expect(kit.workspace.revised, 1);
+  });
+
+  testWidgets('a file that is too large does not stop later words', (
+    tester,
+  ) async {
+    await showAt(tester, 'Plan', 4);
+    final (read, size) = (readClipboard, MediaPlatform.fileSize);
+    addTearDown(() {
+      readClipboard = read;
+      MediaPlatform.fileSize = size;
+    });
+    MediaPlatform.fileSize = (_) async => maxAttachment + 1;
+    readClipboard = () async => Pasted(files: const ['film.mov']);
+    await chord(tester, .meta, .keyV);
+    await tester.pumpAndSettle();
+    await typeIn(tester, 's');
+    expect(kit.workspace.input, isNull);
+    expect(sections().expand((lines) => lines).join(), contains('s'));
+  });
+
+  testWidgets('refused Code is not doubled by the accent after it', (
+    tester,
+  ) async {
+    await kit.show(tester, const [CodePart('Plan')]);
+    final code = find.byKey(const Key('code'));
+    await tapAndPump(tester, code);
+    codeIn(tester, code).selection = const .collapsed(offset: 4);
+    await tester.pump();
+    final gate = kit.core.gate = Completer<void>();
+    kit.core.refuseNext = 1;
+    Future<void> input(String text, [TextRange composing = .empty]) async {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: text,
+          selection: .collapsed(offset: text.length),
+          composing: composing,
+        ),
+      );
+      await tester.pump();
+    }
+
+    await input('Plans');
+    await input('Plans´', const TextRange(start: 5, end: 6));
+    await letArrive(tester, gate);
+    await input(codeIn(tester, code).text.replaceAll('´', 'é'));
+    await tester.pumpAndSettle();
+    await kit.workspace.mayClose(() {});
+    expect(kit.codeText(kit.blockAt(0)), 'Plansé');
+  });
+
+  testWidgets('Code typed and taken back while saving is no fault', (
+    tester,
+  ) async {
+    await kit.show(tester, const [CodePart('Plan')]);
+    final code = find.byKey(const Key('code'));
+    await tapAndPump(tester, code);
+    final gate = kit.core.gate = Completer<void>();
+    for (final typed in ['Plans', 'Plansx', 'Plans']) {
+      codeIn(tester, code).value = TextEditingValue(
+        text: typed,
+        selection: .collapsed(offset: typed.length),
+      );
+      if (typed == 'Plans') await tester.pump();
+    }
+    await letArrive(tester, gate);
+    expect(kit.workspace.heldText, isEmpty);
+    expect(kit.codeText(kit.blockAt(0)), 'Plans');
+  });
+
+  testWidgets('words over a selection that changed are saved beside it', (
+    tester,
+  ) async {
+    await showAt(tester, 'red blue', 0);
+    editorOf(tester, 0).select((para: 0, offset: 0), (para: 0, offset: 3));
+    final gate = kit.core.gate = Completer<void>();
+    await typeIn(tester, 'Green');
+    elsewhere(edit(.splice, at: 2, end: 3, text: 'a'));
+    await letArrive(tester, gate);
+    expect(sections().single.single, 'Greenrad blue');
+    expect(kit.workspace.heldText, isEmpty);
+  });
+
+  testWidgets('a pending to-do stays on its line', (tester) async {
+    await showAt(tester, 'Plan\nIdeas', 0);
+    final gate = kit.core.gate = Completer<void>();
+    editorOf(tester, 0).model.restyle(1, .todo);
+    elsewhere(edit(.split, at: 5));
+    elsewhere(edit(.insert, at: 6, text: 'Mine'));
+    await letArrive(tester, gate);
+    expect(editorOf(tester, 0).model.paras.last.style, BridgeTextStyle.todo);
+  });
+
+  for (final cut in [true, false]) {
+    testWidgets('pending ${cut ? "cut" : "paste"} respects later input', (
+      tester,
+    ) async {
+      await showAt(tester, 'red blue', 0);
+      final editor = editorOf(tester, 0);
+      editor.select((para: 0, offset: 0), (para: 0, offset: 3));
+      final (read, write) = (readClipboard, writeClipboard);
+      addTearDown(() {
+        readClipboard = read;
+        writeClipboard = write;
+      });
+      final gate = Completer<void>();
+      writeClipboard = (_) => gate.future;
+      readClipboard = () => gate.future.then((_) => Pasted(text: 'X'));
+      await chord(tester, .meta, cut ? .keyX : .keyV);
+      if (cut) {
+        editor.select((para: 0, offset: 4), (para: 0, offset: 8));
+      } else {
+        await typeIn(tester, 'Q');
+      }
+      await letArrive(tester, gate);
+      expect(sections().single.single, cut ? 'red blue' : 'Q blue');
+    });
+  }
 
   testWidgets('mention boundaries leave ordinary prose intact', (tester) async {
     await showAt(tester, 'meet ', 5);

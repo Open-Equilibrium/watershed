@@ -27,6 +27,11 @@ use super::section::{BridgeParagraph, BridgeSectionEdit};
 pub const MAX_WINDOW: i64 = 500;
 
 #[frb(sync)]
+pub fn block_changed(error: String) -> bool {
+    error == crate::state::BLOCK_CHANGED
+}
+
+#[frb(sync)]
 #[must_use]
 pub fn can_embed(embed: Embed) -> bool {
     embed.checked().is_ok()

@@ -415,6 +415,7 @@ class PageViews(final WorkspaceState state, final String page)
   bool get adding => _adding;
 
   void seekTo(Caret caret, {int? window}) {
+    if (_disposed) return;
     if (window != null) unawaited(viewAt(window));
     _seek.value = caret;
   }
@@ -672,9 +673,9 @@ class PageViews(final WorkspaceState state, final String page)
   Future<BridgeApplied> write(
     BridgeMutation change,
     List<String> blocks, {
-    EditChain? chain,
     SeenChanges? shownIn,
     bool inTurn = false,
+    bool retryText = false,
     bool Function(Object error)? shouldReport,
   }) async {
     for (final block in blocks) {
@@ -684,8 +685,8 @@ class PageViews(final WorkspaceState state, final String page)
     try {
       final applied = await state.apply(
         change,
-        chain: chain,
         inTurn: inTurn,
+        retryText: retryText,
         shouldReport: shouldReport,
       );
       shownIn?.wrote(applied);

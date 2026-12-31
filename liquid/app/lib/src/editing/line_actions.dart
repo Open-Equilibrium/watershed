@@ -308,9 +308,12 @@ extension LineFieldEditing on LineFieldState {
   }
 
   Future<void> paste(SelectionChangedCause cause) async {
+    final at = _value;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text;
-    if (text == null || !mounted || !_value.selection.isValid) return;
+    if (text == null || !mounted || _value != at || !at.selection.isValid) {
+      return;
+    }
     history.single(() => replace(_value.selection, text, cause));
   }
 
