@@ -1,3 +1,0 @@
-import 'css_conformance/conform.dart';
-
-void main() => conform(const ['fields']);

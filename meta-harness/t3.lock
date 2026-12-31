@@ -1,8 +1,0 @@
-# The T3 Code release Meta-Harness pins (ADR-0281) and the SHA-256 of each archive the
-# release's SHA256SUMS lists. source is the commit of its tag, for t3-fields.json. An upgrade changes
-# this file, runs scripts/export-t3-fields.mjs and lands after the contract tests pass.
-version 0.1.18
-source 54edf6af83e72fefa86c2977afdd762b9075101c
-darwin-arm64 87f84d2fcce6ddc3bada3373bb32fac216892310a6b7e8891f6f2cbe4090f26d
-linux-x64 f0e117ca1fd9319a6161db432f99db7f51ef26d59e1efdb5dd3001eab97f75b2
-win32-x64 beb0551cc980ea54c04901d3f4266510efa307d27b03fd7f8048a7a41784d26e

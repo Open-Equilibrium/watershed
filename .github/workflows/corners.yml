@@ -1,0 +1,64 @@
+name: Linux circle
+on:
+  push:
+    branches: [trial/flutter-corners]
+permissions:
+  contents: read
+jobs:
+  circle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, beta, master]
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: true
+      LIBGL_ALWAYS_SOFTWARE: 1
+      GDK_BACKEND: x11
+      DISPLAY: :95
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libgtk-3-dev ninja-build xvfb mesa-utils imagemagick xdotool
+          git clone -q --depth 500 -b ${{ matrix.channel }} https://github.com/flutter/flutter.git /tmp/flutter
+          export PATH=/tmp/flutter/bin:$PATH
+          mkdir results
+          git -C /tmp/flutter rev-parse HEAD | tee results/revision.txt
+          Xvfb :95 -screen 0 2800x1600x24 -ac -nolisten tcp &
+          flutter --verbose create bug > results/create.txt 2>&1
+          cp main.dart bug/lib/main.dart
+          cd bug
+          flutter doctor -v | tee ../results/doctor.txt
+          glxinfo -B | tee ../results/gl.txt
+          flutter build linux --profile --verbose > ../results/build.txt 2>&1
+          cd build/linux/x64/profile/bundle
+          out="$GITHUB_WORKSPACE/results"
+          tar czf "$GITHUB_WORKSPACE/linux-x64.tar.gz" .
+          for scale in 1 2; do
+            export GDK_SCALE=$scale
+            for renderer in default skia; do
+              flags=()
+              if [[ $renderer == skia ]]; then flags=(FLUTTER_ENGINE_SWITCHES=1 FLUTTER_ENGINE_SWITCH_1=enable-impeller=false); fi
+              env "${flags[@]}" ./bug 2>&1 | grep --line-buffered -Ei 'impeller|skia|renderer' > "$out/$renderer-$scale.txt" &
+              id=$(timeout 30 xdotool search --sync --onlyvisible --name '^bug$' | head -1)
+              sleep 3
+              import -window "$id" -strip "$out/$renderer-$scale.png"
+              cat "$out/$renderer-$scale.txt"
+              pkill -TERM -x bug || true
+              sleep 1
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pictures-${{ matrix.channel }}
+          path: results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-${{ matrix.channel }}
+          path: linux-x64.tar.gz
+          if-no-files-found: error
