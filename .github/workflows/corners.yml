@@ -11,7 +11,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: [stable, beta, master]
+        include:
+          - channel: master
+            rev: master
+            tag: 3.52.0-0.2.pre
+          - channel: before
+            rev: d2a227903615961f662acac7244f698c27b6d35f
+            tag: 3.50.0
+          - channel: after
+            rev: 178debef45251f31f2e75ed1c8c571d73ca7c2ef
+            tag: 3.50.0
     env:
       FLUTTER_SUPPRESS_ANALYTICS: true
       LIBGL_ALWAYS_SOFTWARE: 1
@@ -24,7 +33,11 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y libgtk-3-dev ninja-build xvfb mesa-utils imagemagick xdotool
-          git clone -q --depth 500 -b ${{ matrix.channel }} https://github.com/flutter/flutter.git /tmp/flutter
+          git init -q -b source /tmp/flutter
+          git -C /tmp/flutter remote add origin https://github.com/flutter/flutter.git
+          git -C /tmp/flutter fetch -q --depth 2000 --filter=blob:none origin ${{ matrix.rev }} tag ${{ matrix.tag }}
+          git -C /tmp/flutter checkout -q -b master FETCH_HEAD
+          git -C /tmp/flutter merge-base HEAD ${{ matrix.tag }}
           export PATH=/tmp/flutter/bin:$PATH
           mkdir results
           git -C /tmp/flutter rev-parse HEAD | tee results/revision.txt
