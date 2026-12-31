@@ -226,6 +226,7 @@ class const _RowShell({
   final String? kind,
   final bool? expanded,
   final VoidCallback? onToggle,
+  final VoidCallback? onRename,
   final List<Widget> children = const [],
 }) extends StatefulWidget {
   @override
@@ -247,6 +248,10 @@ class _RowShellState() extends State<_RowShell> {
       return .ignored;
     }
     final key = event.logicalKey;
+    if (key == .f2 && widget.onRename != null) {
+      widget.onRename!();
+      return .handled;
+    }
     if ((key == .arrowRight && widget.expanded == false) ||
         (key == .arrowLeft && widget.expanded == true)) {
       widget.onToggle?.call();
@@ -346,7 +351,10 @@ class _RowShellState() extends State<_RowShell> {
                 selected: selected,
                 expanded: expanded,
                 focusNode: _node,
-                onTap: onTap,
+                onTap: () {
+                  _node.requestFocus();
+                  onTap();
+                },
                 customBorder: sideRowShape,
                 child: selected ? SoftStart(child: row) : row,
               ),

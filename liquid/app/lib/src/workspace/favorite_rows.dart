@@ -72,6 +72,7 @@ class const _Favorites({
   Widget _row(BuildContext context, List<_Favorite> rows, int index) {
     final (:page, :label, :location) = rows[index];
     final id = PagePlace(page).id;
+    final entry = state.pages(page.area).value.byId(page.page);
     void open() => state.favorites.click(
       () => page.table == null
           ? state.open.value = page
@@ -112,6 +113,9 @@ class const _Favorites({
                   state.favorites.selected &&
                   PagePlace(state.open.value!).id == id,
               onOpen: open,
+              onRename: entry == null
+                  ? null
+                  : () => unawaited(renamePage(context, state, entry)),
               children: [
                 if (rows.where((row) => row.label.title == label.title).length >
                     1)

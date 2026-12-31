@@ -231,6 +231,19 @@ void main() {
     expect(bar(tester), ['[Later]']);
   });
 
+  testWidgets('a click starts keyboard navigation and F2 renames', (
+    tester,
+  ) async {
+    await show(tester, ['Plan', 'Notes', 'Ideas']);
+    await tap(tester, row('Notes'));
+    await key(tester, .arrowDown);
+    await key(tester, .f2);
+    expect(
+      tester.widget<TextField>(keyed('rename name')).controller!.text,
+      'Ideas',
+    );
+  });
+
   testWidgets('a plain click opens in the current tab; ⌘-click, a middle click '
       'and the menu open a tab of their own', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas', 'Later']);

@@ -52,6 +52,9 @@ extension on _AreaState {
         ),
     ];
 
+    final rename = page == null
+        ? null
+        : () => unawaited(renamePage(context, state, page));
     final app = table?.app;
     final movable = app == null && table?.template == null;
     final actions = <RowAction?>[
@@ -60,7 +63,7 @@ extension on _AreaState {
       null,
       if (page case final page?) ...[
         ...additions(),
-        RowAction('Rename…', () => unawaited(renamePage(context, state, page))),
+        RowAction('Rename…', rename!),
         RowAction('Duplicate', () => unawaited(state.duplicatePage(page.id))),
         RowAction(
           'Save as template',
@@ -114,6 +117,7 @@ extension on _AreaState {
         final row = _RowShell(
           selected: selected,
           onOpen: open,
+          onRename: rename,
           depth: depth,
           expanded: unfolded,
           onToggle: () => _toggle(id),
