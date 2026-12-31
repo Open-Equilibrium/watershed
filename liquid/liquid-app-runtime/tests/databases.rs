@@ -7,14 +7,6 @@ use std::{io::ErrorKind, path::Path, path::PathBuf, process::Command, time::Inst
 const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
 const UNREADABLE: &str = "preview-failed";
 
-fn confinement() -> Confinement {
-    if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    }
-}
-
 struct Folder(PathBuf);
 
 impl Drop for Folder {
@@ -44,7 +36,7 @@ fn database(name: &str, sql: &str) -> Vec<u8> {
 }
 
 fn open(file: &[u8]) -> Result<(DatabaseReader, DatabaseContents), String> {
-    DatabaseReader::open(Path::new(WORKER), confinement(), file)
+    DatabaseReader::open(Path::new(WORKER), Confinement::SYSTEM, file)
         .map_err(|error| error.message().to_owned())
 }
 
@@ -250,10 +242,10 @@ fn a_reader_that_cannot_start_is_refused_and_the_worker_still_needs_its_confinem
     });
     if let Some(relative) = shared {
         assert!(relative.is_relative() && relative.is_file());
-        assert!(DatabaseReader::open(&relative, confinement(), b"").is_ok());
+        assert!(DatabaseReader::open(&relative, Confinement::SYSTEM, b"").is_ok());
     }
     let missing = Path::new("/nonexistent/worker");
-    assert!(DatabaseReader::open(missing, confinement(), b"").is_err());
+    assert!(DatabaseReader::open(missing, Confinement::SYSTEM, b"").is_err());
     let status = Command::new(WORKER).arg("--database").status().unwrap();
     assert_eq!(status.code(), Some(2));
 }

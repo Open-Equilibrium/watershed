@@ -424,7 +424,7 @@ impl Model {
     fn runtime() -> AppRuntime {
         AppRuntime {
             program: worker_program(),
-            confinement: confinement(),
+            confinement: liquid_app_runtime::Confinement::SYSTEM,
         }
     }
 

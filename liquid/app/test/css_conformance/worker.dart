@@ -39,7 +39,8 @@ final class AppWorker._(final Process _process) {
 
   static Future<Process> _spawn([List<String> more = const []]) =>
       Process.start(_program(), [
-        ...['--confinement', 'unconfined-for-tests'],
+        '--confinement',
+        Platform.isLinux ? 'seccomp' : 'unconfined-for-tests',
         ...more,
       ]);
 

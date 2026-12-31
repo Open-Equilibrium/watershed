@@ -45,13 +45,23 @@ fn files(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn loaded() -> AppWorker {
+fn started() -> AppWorker {
+    AppWorker::spawn(Path::new(WORKER), Confinement::SYSTEM).expect("the worker starts")
+}
+
+fn direct() -> Command {
     let confinement = if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
         Confinement::UnconfinedForTests
+    } else {
+        Confinement::SYSTEM
     };
-    let mut worker = AppWorker::spawn(Path::new(WORKER), confinement).expect("the worker starts");
+    let mut worker = Command::new(WORKER);
+    worker.args(["--confinement", confinement.token()]);
+    worker
+}
+
+fn loaded() -> AppWorker {
+    let mut worker = started();
     let app = files(&[("app.ts", APP), ("math.ts", MATH), ("ui.tsx", UI)]);
     worker.load("app.ts", app).expect("the App loads");
     worker
@@ -436,6 +446,64 @@ fn an_app_shows_the_hour_of_the_zone_of_this_computer() {
     assert_eq!(shown.unwrap(), json!(hour));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn an_app_shows_the_hour_of_the_zone_although_it_reads_no_file() {
+    let clock = "export const hour = () => new Date(0).getHours();";
+    let load = json!({"op": "load", "entry": "app.ts", "files": {"app.ts": clock}});
+    let call = json!({"op": "call", "export": "hour", "args": []});
+    let input = [load, call].map(|request| frame(&request.to_string()));
+    let (_, seen) = answers(direct().env("TZ", "Asia/Kolkata"), &input.concat());
+    assert_eq!(seen[1], r#"{"status":"value","value":5}"#);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_worker_that_crashes_leaves_no_copy_of_its_memory() {
+    use std::os::unix::process::ExitStatusExt;
+    let nested = format!("export const a = {}1;", "(".repeat(100_000));
+    let load = json!({"op": "load", "entry": "app.ts", "files": {"app.ts": nested}});
+    let (status, _) = answers(&mut direct(), &frame(&load.to_string()));
+    assert!(
+        status.signal().is_some() && !status.core_dumped(),
+        "{status}"
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn on_a_kernel_without_filters(work: impl FnOnce() + Send) {
+    #[repr(C)]
+    struct Program(u16, *const [u32; 2]);
+    unsafe extern "C" {
+        fn prctl(option: i32, ...) -> i32;
+    }
+    let unknown_call = [
+        [0x20, 0],
+        [0x0100_0015, 317],
+        [0x06, 0x0005_0026],
+        [0x06, 0x7fff_0000],
+    ];
+    let run = move || {
+        rustix::thread::set_no_new_privs(true).expect("the thread gives up new rights");
+        let program = Program(4, unknown_call.as_ptr());
+        assert_eq!(unsafe { prctl(22, 2_i64, &raw const program) }, 0);
+        work();
+    };
+    std::thread::scope(|scope| scope.spawn(run).join().expect("the check ends"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_system_without_the_protection_runs_no_app_and_says_so() {
+    on_a_kernel_without_filters(|| {
+        let app = files(&[("app.ts", APP), ("math.ts", MATH)]);
+        let sentence = "Apps cannot run on this computer";
+        fails(started().load("app.ts", app), sentence, Worker);
+        let font = liquid_app_runtime::rebuild_font(Path::new(WORKER), Confinement::SYSTEM, b"");
+        fails(font, sentence, Build);
+    });
+}
+
 #[test]
 fn a_worker_holds_nothing_of_its_host_but_the_two_pipes() {
     use rustix::fs::{Mode, OFlags, open};
@@ -612,9 +680,7 @@ fn the_longest_chain_of_imports_ends_with_an_answer() {
             .iter()
             .flat_map(|request| frame(&request.to_string()))
             .collect();
-        let mut worker = Command::new(WORKER);
-        worker.args(["--confinement", "unconfined-for-tests"]);
-        let (status, seen) = answers(&mut worker, &input);
+        let (status, seen) = answers(&mut direct(), &input);
         assert!(status.success(), "{status}: {seen:?}");
         assert!(seen[0].starts_with(r#"{"status":"loaded""#), "{seen:?}");
         assert_eq!(seen.len(), expected.len() + 1, "{seen:?}");

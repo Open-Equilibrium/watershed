@@ -37,6 +37,8 @@ mod names;
 mod own_time;
 mod protocol;
 mod sandbox;
+#[cfg(all(feature = "worker", target_os = "linux", target_arch = "x86_64"))]
+mod seccomp;
 mod sent;
 #[cfg(all(test, feature = "worker"))]
 mod tests;

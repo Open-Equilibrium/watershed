@@ -8,7 +8,7 @@ use crate::{
     engine::{Engine, Program},
     error::{limit, worker},
     font,
-    font_check::FONT_FLAG,
+    font_check::{FONT_FLAG, Verdict},
     look::Look,
     memory,
     protocol::{Request, Response, frame},
@@ -64,17 +64,23 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
     let token = args
         .next()
         .filter(|_| flag.as_deref() == Some("--confinement"));
-    if token.as_deref().and_then(Confinement::from_token).is_none() {
+    let Some(confinement) = token.as_deref().and_then(Confinement::from_token) else {
         eprintln!(
-            "liquid-app-worker runs App code only when its host confines it: pass --confinement seatbelt"
+            "liquid-app-worker runs App code only when it is confined: pass --confinement {}",
+            Confinement::SYSTEM.token()
         );
         return ExitCode::from(2);
-    }
+    };
     if let Err(error) = close_what_the_host_left_open() {
         eprintln!("liquid-app-worker: its open files are unknown: {error}");
         return ExitCode::FAILURE;
     }
-    let served = match args.next().as_deref() {
+    let work = args.next();
+    if let Err(error) = confine(confinement) {
+        let _ = io::stdout().write_all(&unprotected(work.as_deref(), &error));
+        return ExitCode::FAILURE;
+    }
+    let served = match work.as_deref() {
         Some(FONT_FLAG) => font::serve(&mut io::stdin().lock(), &mut io::stdout().lock()),
         Some(DATABASE_FLAG) => {
             database_worker::serve(&mut io::stdin().lock(), &mut io::stdout().lock())
@@ -91,6 +97,28 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn confine(confinement: Confinement) -> io::Result<()> {
+    match confinement {
+        #[cfg(any(test, feature = "unconfined-for-tests"))]
+        Confinement::UnconfinedForTests => Ok(()),
+        Confinement::Seatbelt if cfg!(target_os = "macos") => Ok(()),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        Confinement::Seccomp => crate::seccomp::confine(),
+        _ => Err(io::ErrorKind::Unsupported.into()),
+    }
+}
+
+fn unprotected(work: Option<&str>, error: &io::Error) -> Vec<u8> {
+    let reason = format!(
+        "Apps cannot run on this computer: its system does not offer the protection they need ({error})"
+    );
+    match work {
+        Some(FONT_FLAG) => font::answer(&Verdict::Refused { reason }, &[]),
+        _ => frame(&Response::Ended(worker(reason)), MAX_WORKER_RESPONSE_BYTES),
+    }
+    .unwrap_or_default()
 }
 
 fn close_what_the_host_left_open() -> rustix::io::Result<()> {

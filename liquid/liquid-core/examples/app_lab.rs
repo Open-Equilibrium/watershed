@@ -70,7 +70,7 @@ impl Bench {
             || std::env::current_exe().map(|exe| exe.with_file_name("liquid-app-worker")),
             |path| Ok(PathBuf::from(path)),
         )?;
-        let confinement = Confinement::Seatbelt;
+        let confinement = Confinement::SYSTEM;
         workspace.set_app_runtime(AppRuntime {
             program,
             confinement,
