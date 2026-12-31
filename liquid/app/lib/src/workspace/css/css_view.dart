@@ -56,7 +56,12 @@ class const CssView({
                 ignoring: opening != now,
                 child: ExcludeFocus(
                   excluding: opening != now,
-                  child: CssOpening(opening, height: height, full: full),
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    label: 'App',
+                    child: CssOpening(opening, height: height, full: full),
+                  ),
                 ),
               ),
             ),
@@ -186,10 +191,13 @@ class CssViewState()
     scene.hid = () {
       if (mounted) setState(() {});
     };
+    WidgetsBinding.instance.addSemanticsEnabledListener(_speech);
     HardwareKeyboard.instance.addHandler(input.pressedKey);
     WidgetsBinding.instance.addPostFrameCallback(_follow);
     if (!CssShaders.ready) CssShaders.load().then((_) => _inked());
   }
+
+  void _speech() => setState(() {});
 
   @override
   void didChangeDependencies() {
@@ -234,6 +242,7 @@ class CssViewState()
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeSemanticsEnabledListener(_speech);
     widget.app.removeListener(_told);
     if (widget.app.onFrame == _frame) widget.app.onFrame = null;
     HardwareKeyboard.instance.removeHandler(input.pressedKey);
@@ -586,11 +595,20 @@ class CssViewState()
           by: 1 / scene.scale,
           child: FocusTraversalGroup(
             policy: OrderedTraversalPolicy(),
-            child: SceneView(
-              scene: scene,
-              input: input,
-              guard: _guarded,
-              children: parts,
+            child: Focus(
+              focusNode: input.selection.focus,
+              includeSemantics: false,
+              skipTraversal: true,
+              onKeyEvent: input.selection.key,
+              onFocusChange: (on) {
+                if (!on) input.selection.clear();
+              },
+              child: SceneView(
+                scene: scene,
+                input: input,
+                guard: _guarded,
+                children: parts,
+              ),
             ),
           ),
         ),

@@ -1,0 +1,188 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'css_conformance/live.dart';
+
+const _face = 'main { font: 10px/1 Ahem; }';
+
+extension on LiveApp {
+  Offset at(String name, double across) =>
+      rect(box(name)).topLeft + Offset(across, 5);
+
+  Future<TestGesture> drag(Offset from, Offset to) async {
+    final mouse = await tester.startGesture(from, kind: .mouse);
+    await mouse.moveTo(to);
+    await rest();
+    return mouse;
+  }
+
+  Future<void> lead(LogicalKeyboardKey key) async {
+    final mac = defaultTargetPlatform == .macOS;
+    final LogicalKeyboardKey lead = mac ? .metaLeft : .controlLeft;
+    await tester.sendKeyDownEvent(lead);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(lead);
+    await rest();
+  }
+}
+
+void main() {
+  final apps = LiveApps()..start();
+  final desktops = TargetPlatformVariant({.macOS, .linux});
+  final calls = <String>[];
+
+  Future<LiveApp> open(WidgetTester tester, String view, [String css = '']) {
+    calls.clear();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          calls.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    return apps.open(
+      tester,
+      'import { useRef, useState } from "liquid:app";\nimport "./styles.css";\n'
+      'export default function View() {\n'
+      'const field = useRef(null); const [said, say] = useState("");\n'
+      'return <main>$view</main>; }',
+      css: '$_face $css',
+    );
+  }
+
+  String? copied() {
+    final all = calls.toList();
+    calls.clear();
+    return all.isEmpty ? null : all.single;
+  }
+
+  testWidgets(
+    'text is selected across elements by mouse, keys and touch and '
+    'copied only on command',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<p className="a">One <b>two</b></p><p className="b">Three</p>',
+      );
+      Future<void> check(String? text) async {
+        expect(copied(), isNull);
+        await app.lead(.keyC);
+        expect(copied(), text);
+      }
+
+      final mouse = await app.drag(app.at('a', 200), app.at('b', 30));
+      await mouse.up();
+      await check('\nThr');
+      await (await app.drag(app.at('a', 1), app.at('b', 200))).up();
+      await check('One two\nThree');
+      await tester.sendKeyDownEvent(.shiftLeft);
+      await tester.tapAt(app.at('a', 31), kind: .mouse);
+      await check('One');
+      await tester.sendKeyEvent(.arrowLeft);
+      await tester.sendKeyUpEvent(.shiftLeft);
+      await check('On');
+      for (var i = 0; i < 2; i++) {
+        await tester.tapAt(app.at('a', 55), kind: .mouse);
+      }
+      await check('two');
+      await tester.tapAt(
+        app.at('a', 55),
+        kind: .mouse,
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy'));
+      expect(copied(), 'two');
+      final finger = await tester.startGesture(app.at('a', 15));
+      await tester.pump(kLongPressTimeout);
+      await finger.moveTo(app.at('b', 65));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(copied(), isNull);
+      await tester.tap(find.text('Copy'));
+      expect(copied(), 'One two\nThree');
+      await app.lead(.escape);
+      await check(null);
+    },
+  );
+
+  testWidgets(
+    'a copy holds only what shows as selected or can be scrolled to',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<p className="a">Seen</p><p className="none">No<b className="text">Yes</b></p>'
+            '<p>x<i className="clear">Clear</i><i className="nil">Nil</i><i className="off">Off</i></p>'
+            '<p className="faint">Faint</p><p className="clip">Clip</p><p className="gone">Gone</p>'
+            '<button>Go</button><input defaultValue="Field" />'
+            '<table><tbody><tr><td>a</td><td /><td>b</td></tr><tr><td>c</td></tr></tbody></table>'
+            '<div className="list"><p>1</p><p>2</p><p>3</p></div>',
+        '.none { user-select: none; } .text { user-select: text; } .clear { color: transparent; } '
+            '.nil { font-size: 0; } .off { position: absolute; left: -9999px; } .faint { opacity: 0; } '
+            '.clip { position: absolute; width: 1px; height: 1px; overflow: hidden; } '
+            '.gone { visibility: hidden; } .list { height: 10px; overflow: auto; }',
+      );
+      await app.tapAt(app.at('a', 5));
+      await app.lead(.keyA);
+      expect(copied(), isNull);
+      await app.lead(.keyC);
+      expect(copied(), 'Seen\nYes\nx\na\t\tb\nc\n1\n2\n3');
+    },
+  );
+
+  testWidgets(
+    'a redraw keeps the selection until its own text changes',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<p>{said}</p><p className="a">{said === "stop" ? "Other" : "One two"}</p>'
+            '<p className="b" onPointerEnter={() => say("longer")}>b</p>'
+            '<p className="c" onPointerEnter={() => say("stop")}>c</p>',
+        'p:hover, p:active { color: red; }',
+      );
+      final mouse = await app.drag(app.at('a', 1), app.at('a', 31));
+      await mouse.up();
+      for (final (over, text) in [('b', 'One'), ('c', null)]) {
+        await mouse.moveTo(app.at(over, 5));
+        await app.rest();
+        await app.lead(.keyC);
+        expect(copied(), text, reason: over);
+      }
+    },
+  );
+
+  testWidgets(
+    'clicks, drags, keys and focus of the App stay its own',
+    variant: desktops,
+    (tester) async {
+      final app = await open(
+        tester,
+        '<p className="a" onClick={() => field.current.focus()}>One two</p>'
+        '<input className="f" ref={field} />'
+        '<div className="g" tabIndex={0} onKeyDown={(event) => say(event.key)}><p className="b">Game</p></div>'
+        '<p className="c" onPointerMove={() => say("moved")}>Drag me</p><p className="s">{said}</p>',
+      );
+      String focused() => 'fg'
+          .split('')
+          .where((name) => app.page.input.focusOf(app.box(name)).hasFocus)
+          .join();
+      await (await app.drag(app.at('a', 1), app.at('a', 8))).up();
+      await app.rest();
+      expect(focused(), 'f');
+      await app.tapAt(app.at('b', 5));
+      expect(focused(), 'g');
+      await app.keys([LogicalKeyboardKey.arrowRight]);
+      expect(app.text('s'), 'ArrowRight');
+      await (await app.drag(app.at('c', 1), app.at('c', 40))).up();
+      await app.lead(.keyC);
+      expect((app.text('s'), copied()), ('moved', null));
+    },
+  );
+}

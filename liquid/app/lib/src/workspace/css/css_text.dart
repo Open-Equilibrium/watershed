@@ -64,6 +64,28 @@ final class TextInk(final TextShaper shaper) {
           if (!host.visible) continue;
           final rules = [...rulesOn(host, text), ...base];
           _along(canvas, at, text, part, (at) {
+            if (text.selection?[part.piece % text.pieces!.length]
+                case final range?
+                when !part.ellipsis &&
+                    range.start < part.to &&
+                    range.end > part.from) {
+              double x(int index) => placeIn(
+                shaper,
+                pieces,
+                part,
+                index.clamp(part.from, part.to),
+              );
+              final Rect(:left, :top, :bottom) = part.rect.shift(at);
+              canvas.drawRect(
+                .fromLTRB(
+                  left + x(range.start),
+                  top,
+                  left + x(range.end),
+                  bottom,
+                ),
+                Paint()..color = pickedInk,
+              );
+            }
             final even = at + _level(text, part);
             _ruled(canvas, even, text, part, rules, open, through: false);
             _words(canvas, even, part, pieces, styleOf(text, part));

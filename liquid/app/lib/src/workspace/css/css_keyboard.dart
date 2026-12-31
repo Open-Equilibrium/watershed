@@ -90,7 +90,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
     if (name == 'Tab') {
       final back = HardwareKeyboard.instance.isShiftPressed;
       return after(() {
-        if (!input.moments.move(box, back ? -1 : 1)) {
+        if (!input.moments.tab(box, back: back)) {
           input.leave(box, back: back);
         }
       });

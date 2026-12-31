@@ -335,6 +335,7 @@ void main() {
         ('key:Hyper+a', 'Unknown key'),
         ('hold:a', 'Label>value'),
         ('type:Day>3 January', '2026-12-31'),
+        ('type:Day>2026-02-29', '2026-12-31'),
         ('type:Size>big', 'no number'),
         ('type:Month>May', '“October”, “November”'),
         ('type:Save>x', 'No text field'),

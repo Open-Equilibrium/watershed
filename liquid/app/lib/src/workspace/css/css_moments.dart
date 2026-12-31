@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../format.dart';
 import 'css_box.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
@@ -35,6 +36,7 @@ typedef MomentWords = Map<String, String?>;
 final class Moment() {
   int at = 0;
   String typed = '';
+  bool advanced = false;
   MomentWords? held;
   int sent = 0;
 }
@@ -81,9 +83,19 @@ final class CssMoments(final CssInput input) {
 
   void _go(Box box, int at) {
     _of(box)
+      ..advanced = false
       ..at = at
       ..typed = '';
     input.marked();
+  }
+
+  bool tab(Box box, {required bool back}) {
+    final moment = _of(box);
+    if (!back && moment.advanced) {
+      moment.advanced = false;
+      return true;
+    }
+    return move(box, back ? -1 : 1);
   }
 
   bool move(Box box, int by) {
@@ -94,6 +106,7 @@ final class CssMoments(final CssInput input) {
   }
 
   bool key(Box box, String name) {
+    if (name != 'Shift') _of(box).advanced = false;
     switch (name) {
       case 'ArrowLeft':
         move(box, -1);
@@ -114,16 +127,13 @@ final class CssMoments(final CssInput input) {
 
   String _field(Box box) => '${picked(box)?.props['field']}';
 
-  void _set(Box box, String? value) {
+  void _set(Box box, String? value, {String? half}) {
     if (box.props['readOnly'] == true) return;
-    write(box, {..._words(box), _field(box): value});
-  }
-
-  void write(Box box, MomentWords words) {
-    final (:value, :part) = composed(box.kind, words);
+    final words = {..._words(box), _field(box): value, 'ampm': ?half};
+    final next = composed(box.kind, words);
     _of(box)
       ..held = words
-      ..sent = input.changed(box, {'value': value, 'part': part});
+      ..sent = input.changed(box, {'value': next.value, 'part': next.part});
   }
 
   void _turn(Box box, int by) {
@@ -162,14 +172,24 @@ final class CssMoments(final CssInput input) {
       _set(box, '${at + 1}');
       return true;
     }
-    final (least, most) = (_least[field] ?? 0, _most[field]!);
+    final whole = field == 'hour' && clockIs24Hour;
+    final least = _least[field] ?? 0;
+    final most = whole ? 23 : _most[field]!;
     var typed = moment.typed + letter;
     if (int.parse(typed) > most) typed = letter;
     final value = int.parse(typed);
-    if (value >= least) _set(box, '$value');
+    if (whole && (value > 0 || typed == '00')) {
+      final hour = value % 12 == 0 ? 12 : value % 12;
+      _set(box, '$hour', half: value >= 12 ? 'PM' : 'AM');
+    } else if (value >= least) {
+      _set(box, '$value');
+    }
     moment.typed = typed;
     final full = typed.length >= '$most'.length || value * 10 > most;
-    if (full && !move(box, 1)) moment.typed = '';
+    if (full) {
+      moment.typed = '';
+      moment.advanced = move(box, 1);
+    }
     return true;
   }
 }
@@ -178,7 +198,7 @@ final class CssMoments(final CssInput input) {
   if (words.values.every((word) => word == null)) return (value: '', part: '');
   if (words.values.every((word) => word != null)) {
     final value = _written(kind, words);
-    if (value != null) return (value: value, part: '');
+    if (parseMoment(kind, value) != null) return (value: value, part: '');
   }
   return (
     value: '',
@@ -190,23 +210,17 @@ final class CssMoments(final CssInput input) {
 
 String _two(String? word) => (word ?? '').padLeft(2, '0');
 
-String? _written(String kind, MomentWords words) {
+String _written(String kind, MomentWords words) {
   final year = (words['year'] ?? '').padLeft(4, '0');
   final month = _two(words['month']);
   switch (kind) {
     case 'month':
       return '$year-$month';
     case 'week':
-      final first = DateTime.utc(int.parse(year)).weekday;
-      final last = DateTime.utc(int.parse(year), 12, 31).weekday;
-      if (words['week'] == '53' && first != 4 && last != 4) return null;
       return '$year-W${_two(words['week'])}';
     case 'time':
       return _clock(words);
   }
-  final day = int.parse(words['day']!);
-  final last = DateTime.utc(int.parse(year), int.parse(month) + 1, 0).day;
-  if (day > last) return null;
   final date = '$year-$month-${_two(words['day'])}';
   return kind == 'date' ? date : '${date}T${_clock(words)}';
 }
@@ -226,9 +240,8 @@ String _clock(MomentWords words) {
 
 List<String> timesOf(Box box) {
   int? minutes(Object? text) {
-    final found = RegExp(r'^(\d\d):(\d\d)').firstMatch('$text');
-    if (found == null) return null;
-    return int.parse(found[1]!) * 60 + int.parse(found[2]!);
+    final time = parseMoment('time', '$text');
+    return time == null ? null : time.hour * 60 + time.minute;
   }
 
   final least = minutes(box.props['min']) ?? 0;
@@ -243,16 +256,32 @@ List<String> timesOf(Box box) {
   ];
 }
 
-DateTime? dayOf(String kind, String value) {
-  final found = RegExp(r'^(\d{4,6})-(?:W(\d\d)|(\d\d)(?:-(\d\d))?)')
-      .firstMatch(value);
-  if (found == null) return null;
-  final year = int.parse(found[1]!);
-  if (found[2] case final week?) {
-    final first = DateTime(year, 1, 4);
-    return DateTime(year, 1, 5 - first.weekday + (int.parse(week) - 1) * 7);
+const _day = r'\d{4,6}-\d\d-\d\d';
+const _time = r'\d\d:\d\d(:\d\d(\.\d{1,3})?)?';
+final _formats = {
+  'time': RegExp('^$_time\$'),
+  'date': RegExp('^$_day\$'),
+  'datetime-local': RegExp('^${_day}T$_time\$'),
+  'week': RegExp(r'^\d{4,6}-W\d\d$'),
+  'month': RegExp(r'^\d{4,6}-\d\d$'),
+};
+
+DateTime? parseMoment(String kind, String value) {
+  if (!(_formats[kind]?.hasMatch(value) ?? false)) return null;
+  if (kind == 'week') {
+    final [year, week] = value.split('-W').map(int.parse).toList();
+    final first = DateTime.utc(year, 1, 4).weekday;
+    final monday = DateTime.utc(year, 1, 5 - first + (week - 1) * 7);
+    return dayIn(kind, monday, '') == value ? monday : null;
   }
-  return DateTime(year, int.parse(found[3]!), int.parse(found[4] ?? '1'));
+  final day = DateTime.tryParse(switch (kind) {
+    'time' => '2000-01-01T${value}Z',
+    'date' => '${value}T00:00Z',
+    'month' => '$value-01T00:00Z',
+    _ => '${value}Z',
+  });
+  final sound = day != null && day.year > 0;
+  return sound && day.toIso8601String().contains(value) ? day : null;
 }
 
 String dayIn(String kind, DateTime day, String before) {

@@ -40,7 +40,7 @@ void main() {
       tester.semantics.simulatedAccessibilityTraversal().map(
         (node) => node.label.replaceAll(RegExp(' +'), ' '),
       ),
-      ['kept', 'one three', 'go'],
+      ['App', 'kept', 'one three', 'go'],
     );
     speech.dispose();
   });
