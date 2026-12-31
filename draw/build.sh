@@ -45,7 +45,10 @@ cargo build -q --locked -p liquid-app-runtime --features "$features" --bin liqui
 mkdir -p target/debug/examples/fixtures
 cp -R draw/{quiet,blink,big,compact,motion,controls,t[0-9]*} target/debug/examples/fixtures/
 case "$platform" in
-  linux) xvfb-run -a -s '-screen 0 1600x1000x24' python -u draw/measure.py linux "$ways";;
+  linux)
+    sudo cp -R display /opt/liquid
+    sudo apparmor_parser -r liquid/app/linux/package/opt.liquid.liquid
+    dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' python -u draw/measure.py linux "$ways";;
   windows) python -u draw/measure.py windows "$ways";;
   android) bash draw/emulator.sh "$ways";;
 esac

@@ -112,7 +112,7 @@ with socket.socket() as listener:
         scene='startup'
         if phone: adb('shell','am','start','-n','com.example.drawtrial/.MainActivity')
         else:
-            child=sp.Popen(['display/drawtrial.exe' if windows else 'display/liquid'],env=env)
+            child=sp.Popen(['display/drawtrial.exe' if windows else '/opt/liquid/liquid'],env=env)
             log(installedBytes=sum(p.stat().st_size for p in Path('display').rglob('*') if p.is_file())+lab.stat().st_size+worker.stat().st_size)
         with listener.accept()[0] as pipe, pipe.makefile('rwb',buffering=0) as file:
             pipe.settimeout(55)

@@ -117,7 +117,7 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
         final next = (said['height']! as num).toDouble();
         if (height == null) note('height known');
         if (next != height) {
-          height = next.clamp(1, 20000);
+          height = next.clamp(1, 210000);
           surface?.size(Size(width, height!));
           notifyListeners();
         }
@@ -174,6 +174,7 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
     note('has an engine');
     if (gone) return fresh.close();
     surface = fresh;
+    notifyListeners();
     fresh.size(Size(width, height ?? 400));
     tell('start', {
       'options': {

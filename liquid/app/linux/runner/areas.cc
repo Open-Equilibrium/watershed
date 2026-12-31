@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <flutter_linux/flutter_linux.h>
 
 #include "web.h"
@@ -70,6 +71,14 @@ struct Areas {
     for (auto& [id, area] : areas) {
       auto view = GTK_WIDGET(web->pages.at(id));
       auto box = area.page;
+      if (id < 0 && box.height > 4096 && area.hole.height > 0) {
+        int top = std::clamp(area.hole.y - box.y - 1024, 0, box.height - 4096);
+        box.y += top;
+        box.height = 4096;
+        auto move = "window.scrollTo(0," + std::to_string(top) + ")";
+        webkit_web_view_evaluate_javascript(WEBKIT_WEB_VIEW(view), move.c_str(), -1, nullptr, nullptr,
+                                            nullptr, nullptr, nullptr);
+      }
       gtk_widget_set_size_request(view, box.width, box.height);
       gtk_layout_move(layout, view, box.x, box.y);
       gtk_widget_set_visible(view, area.hole.width > 0 && area.hole.height > 0);
@@ -114,7 +123,16 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   auto args = fl_method_call_get_args(call);
   auto key = fl_value_lookup_string(args, "id");
   int64_t id = key ? fl_value_get_int(key) : 0;
-  if (method == "open" || method == "clear") {
+  if (method == "appOpen" && id < 0) {
+    auto script = fl_value_get_string(fl_value_lookup_string(args, "script"));
+    return web->open_app(id, script, [call](const char* error) {
+      if (error)
+        fl_method_call_respond_error(call, "app", error, nullptr, nullptr);
+      else
+        fl_method_call_respond_success(call, nullptr, nullptr);
+    });
+  }
+  if (id >= 0 && (method == "open" || method == "clear")) {
     auto store = fl_value_get_string(fl_value_lookup_string(args, "store"));
     g_object_ref(call);
     Done done = [call, method](const char* error) {
@@ -138,6 +156,21 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
                          fl_value_get_bool(fl_value_lookup_string(args, "covered"))};
       self->color = fl_value_get_int(fl_value_lookup_string(args, "color"));
       self->schedule();
+    } else if (id < 0 && method == "appTell") {
+      auto text = fl_value_get_string(fl_value_lookup_string(args, "text"));
+      GVariantBuilder args_builder;
+      g_variant_builder_init(&args_builder, G_VARIANT_TYPE_VARDICT);
+      g_variant_builder_add(&args_builder, "{sv}", "message", g_variant_new_string(text));
+      webkit_web_view_call_async_javascript_function(view, "surface.hear(message)", -1,
+          g_variant_builder_end(&args_builder), nullptr, nullptr, nullptr, nullptr, nullptr);
+    } else if (id < 0 && method == "appSize") {
+      int width = fl_value_get_int(fl_value_lookup_string(args, "width"));
+      int height = fl_value_get_int(fl_value_lookup_string(args, "height"));
+      gtk_widget_set_size_request(GTK_WIDGET(view), width, std::min(height, 4096));
+    } else if (id < 0 && method == "appBlur") {
+      gtk_widget_grab_focus(self->flutter);
+    } else if (id < 0 && method != "focus") {
+      return (void)fl_method_call_respond_not_implemented(call, nullptr);
     } else if (method == "load") {
       webkit_web_view_load_uri(view, fl_value_get_string(fl_value_lookup_string(args, "url")));
     } else if (method == "back")

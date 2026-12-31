@@ -18,6 +18,7 @@ import 'app_lab_workspace.dart';
 import 'surface/app_held.dart';
 import 'surface/app_surface.dart';
 import 'surface/app_surface_macos.dart';
+import 'surface/app_surface_linux.dart';
 import 'surface/app_surface_view.dart';
 
 const _lab = MethodChannel('trial/lab');
@@ -34,31 +35,34 @@ final class TrialApp(final String folder, final LabWorkspace link)
   static final setting = Platform.environment;
   static int _number(String name, int other) =>
       int.tryParse(setting[name] ?? '') ?? other;
-  static final engine = WebKitEngine();
+  static final AppEngine engine = Platform.isLinux ? LinuxEngine() : WebKitEngine();
   static AppSurfaces? surfaces;
   static Future<AppSurfaces> ready() async {
     final [page, controls, rules, css] = await Future.wait([
       for (final name in [
         'app_page.js',
-        'app_controls.js',
-        'app_rules.js',
+        Platform.isLinux ? 'app_controls_linux.js' : 'app_controls.js',
+        Platform.isLinux ? 'app_rules_linux.js' : 'app_rules.js',
         'app_page.css',
       ])
         rootBundle.loadString('assets/previews/$name'),
     ]);
+    final extra = Platform.isLinux
+        ? await rootBundle.loadString('assets/previews/app_page_linux.css')
+        : '';
     return surfaces ??= AppSurfaces(
       engine: engine,
-      script: '$page\n$controls\n$rules\nconst CONTROLS = ${jsonEncode(css)};',
+      script: '$page\n$controls\n$rules\nconst CONTROLS = ${jsonEncode(css + extra)};',
       covers: _number('TRIAL_COVERS', 0) == 1,
       ticks: _number('TRIAL_TICKS', 0) == 1,
       limit: _number('TRIAL_LIMIT', 3),
-      spares: _number('TRIAL_SPARES', 1),
+      spares: _number('TRIAL_SPARES', Platform.isMacOS ? 1 : 0),
       near: _number('TRIAL_NEAR', 600).toDouble(),
-      guess: _number('TRIAL_GUESS', 40).toDouble(),
+      guess: _number('TRIAL_GUESS', Platform.isMacOS ? 40 : 400).toDouble(),
       turns: _number('TRIAL_TURNS', 99),
       eager: _number('TRIAL_EAGER', 0),
       rest: _number('TRIAL_REST', 120),
-      quick: _number('TRIAL_QUICK', 0) == 1,
+      quick: _number('TRIAL_QUICK', Platform.isMacOS ? 0 : 1) == 1,
       bars: _number('TRIAL_BARS', 0) == 1,
       rules: _number('TRIAL_RULES', 0) == 1,
       ready: _number('TRIAL_READY', 0) == 1,

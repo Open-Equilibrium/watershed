@@ -1,0 +1,4 @@
+@layer liquid {
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; }
+tr::before, tr::after { max-height: var(--row); }
+}
