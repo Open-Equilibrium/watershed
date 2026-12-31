@@ -12,6 +12,7 @@ import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/reader.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' as requests;
@@ -342,11 +343,10 @@ class CoreLibrary._() {
 }
 
 extension on CoreLibrary {
-  Stream<BridgeUpload> _upload(
-    LiquidWorkspace workspace,
-    SseCodec<BridgeUpload, AnyhowException> codec,
-    Stream<BridgeUpload> Function() start,
-  ) async* {
+  Iterable<T> _whole<T>(
+    SseCodec<T, AnyhowException> codec,
+    Stream<T> Function() start,
+  ) {
     start();
     final port = int.parse(_sink!.setupAndSerialize(codec: codec));
     _sink = null;
@@ -354,8 +354,15 @@ extension on CoreLibrary {
     do {
       sent.add(_receive(port, _answerWithin)!);
     } while (sent.last.first != _streamClosed);
-    for (final bytes in sent.take(sent.length - 1)) {
-      final upload = codec.decodeObject(bytes);
+    return sent.take(sent.length - 1).map(codec.decodeObject);
+  }
+
+  Stream<BridgeUpload> _upload(
+    LiquidWorkspace workspace,
+    SseCodec<BridgeUpload, AnyhowException> codec,
+    Stream<BridgeUpload> Function() start,
+  ) async* {
+    for (final upload in _whole(codec, start)) {
       if (upload.written == upload.size) {
         await _calls[workspace]?.uploadGate?.future;
       }
@@ -466,6 +473,22 @@ class _Api(
     super.crateApiReplicaLiquidWorkspaceVersionsReader(that: that, page: page),
     name: 'versions',
     args: {'page': page},
+  );
+
+  @override
+  Stream<BridgeListed> crateApiReplicaLiquidWorkspaceListedFiles({
+    required LiquidWorkspace that,
+    required String area,
+    required List<BridgeListedFile> opened,
+  }) => Stream.fromIterable(
+    _core._whole(
+      _codec(sse_decode_bridge_listed),
+      () => super.crateApiReplicaLiquidWorkspaceListedFiles(
+        that: that,
+        area: area,
+        opened: opened,
+      ),
+    ),
   );
 
   @override

@@ -28,6 +28,7 @@ import '../rust/third_party/liquid_core.dart';
 import 'agent_review.dart' show ReviewCount;
 import 'area_heading.dart';
 import 'chooser.dart';
+import 'ignored_files.dart';
 import 'import_files.dart';
 import 'lookup.dart';
 import 'open_aside.dart';
@@ -44,6 +45,7 @@ import 'workspace_state.dart';
 
 part 'favorite_rows.dart';
 part 'source_row.dart';
+part 'library_files.dart';
 part 'library_rows.dart';
 
 const untitled = 'Untitled';
@@ -62,6 +64,7 @@ enum _Kind(final String label) {
   page('Pages'),
   table('Tables'),
   source('Sources'),
+  file('Files'),
 }
 
 class _ExplorerState() extends State<Explorer> {
@@ -123,6 +126,7 @@ class _ExplorerState() extends State<Explorer> {
         children: [
           for (final kind in _Kind.values)
             Expanded(
+              flex: kind.label.length,
               child: InkButton(
                 selected: _only == kind,
                 onTap: () => _filter(kind),
@@ -553,7 +557,7 @@ class const _Area({
 
 class _AreaState() extends State<_Area> {
   final _expanded = <String>{};
-  final _folders = <String, List<BridgeFileEntry>>{};
+  final _folders = <String, BridgeFolder>{};
   final _watches = <String, StreamSubscription<void>>{};
   final _settles = <String, Timer>{};
   final _looks = KeptLooks<String>();
@@ -562,11 +566,8 @@ class _AreaState() extends State<_Area> {
 
   Future<void> _read(String source, String inside) async {
     try {
-      final folder = await widget.state.workspace.sourceFolder(
-        sourceId: source,
-        inside: inside,
-      );
-      _folders[_key(source, inside)] = folder.entries;
+      _folders[_key(source, inside)] = await widget.state.workspace
+          .sourceFolder(sourceId: source, inside: inside);
     } on Object catch (error) {
       widget.state.readFailed(error);
     }
@@ -646,11 +647,7 @@ class _AreaState() extends State<_Area> {
               place: place,
               icon: LucideIcons.file,
               depth: depth,
-              folder: false,
-              expanded: false,
-              selected: false,
               onOpen: null,
-              onToggle: () {},
               menu: menu,
             ),
           ),
@@ -714,38 +711,57 @@ class _AreaState() extends State<_Area> {
             source.id,
             inside: inside,
           );
-          Widget row(Widget? menu) => _SourceRow(
-            key: ValueKey(key),
-            name: name,
-            icon: sourceIcon(name, folder: folder),
-            depth: depth,
-            folder: folder && place == null,
-            expanded: expanded,
-            selected: selected,
-            onOpen: open,
-            onToggle: () => unawaited(_unfold(source.id, inside)),
-            drag: inside.isEmpty ? drag : null,
-            onDropped: after,
-            menu: menu,
-            place: place,
-          );
           return _dropped(
-            inside.isEmpty
-                ? RowMenu(
-                    actions: [openInNewTab(context, open), ...moves],
-                    builder: (_, menu, shown) =>
-                        row(Align(widthFactor: shown ? 1 : 0, child: menu)),
-                  )
-                : row(null),
+            RowMenu(
+              actions: [
+                openInNewTab(context, open),
+                if (inside.isEmpty) ...moves,
+              ],
+              builder: (_, menu, shown) => _SourceRow(
+                key: ValueKey(key),
+                name: name,
+                icon: sourceIcon(name, folder: folder),
+                depth: depth,
+                folder: folder && place == null,
+                expanded: expanded,
+                selected: selected,
+                onOpen: open,
+                onToggle: () => unawaited(_unfold(source.id, inside)),
+                drag: inside.isEmpty ? drag : null,
+                onDropped: after,
+                menu: Align(widthFactor: shown ? 1 : 0, child: menu),
+                place: place,
+              ),
+            ),
           );
         },
       ),
     );
     if (!folder || !expanded || place != null) return;
-    for (final entry in _folders[key] ?? const <BridgeFileEntry>[]) {
+    final listed = _folders[key];
+    if (listed == null) return;
+    for (final entry in listed.entries) {
       final path = inside.isEmpty ? entry.name : '$inside/${entry.name}';
       _sourceRows(add, source, path, depth + 1, opened, isFolder: entry.folder);
     }
+    if (listed.ignored.isEmpty) return;
+    add(
+      '$key:ignored',
+      () => _dropped(
+        _SourceRow(
+          name: '${listed.ignored.length} ignored',
+          icon: LucideIcons.eyeOff,
+          depth: depth + 1,
+          onOpen: () => showIgnored(
+            context,
+            widget.state,
+            source.id,
+            inside,
+            listed.ignored,
+          ),
+        ),
+      ),
+    );
   }
 
   var _dropsOver = 0;
@@ -1077,6 +1093,32 @@ class _AreaState() extends State<_Area> {
                   state.pagePath(area, parent, includeArea: parent == null);
 
               final only = widget.only;
+              if (only == .file) {
+                return _Files(
+                  key: ValueKey(
+                    [for (final source in sources) source.id].join(' '),
+                  ),
+                  state: state,
+                  area: area,
+                  sources: sources,
+                  row: (source, inside) {
+                    late final Widget Function() row;
+                    final folders = inside.split('/')..removeLast();
+                    _sourceRows(
+                      (_, build) => row = build,
+                      source,
+                      inside,
+                      0,
+                      opened,
+                      isFolder: false,
+                      place: inside.isEmpty
+                          ? path(source.parent)
+                          : [source.name, ...folders].join(' › '),
+                    );
+                    return row();
+                  },
+                );
+              }
               final groups = only == null
                   ? _groups(state, area, tree, tables, sources)
                   : const <String?, List<Object>>{};
@@ -1150,6 +1192,7 @@ class _AreaState() extends State<_Area> {
                   _Kind.page => tree,
                   _Kind.table => tables,
                   _Kind.source => sources.toList(),
+                  _Kind.file => const [],
                 };
                 String name(Object item) => switch (item) {
                   BridgePage p => titled(p.title),

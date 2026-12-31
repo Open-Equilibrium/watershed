@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -835,17 +836,72 @@ class WorkspaceState(
   }
 
   Future<void> _loadRecent() async {
-    try {
-      final kept = await workspace.remembered(key: 'recent');
-      if (kept != null && kept.isNotEmpty) {
-        recent.value = [
-          for (final entry in kept.split(',')) _recentPage(entry),
-        ];
-      }
-    } on Object {
-      recent.value = const [];
-    }
+    await _loadKept('recent', (kept) {
+      recent.value = [for (final entry in kept.split(',')) _recentPage(entry)];
+    });
+    await _loadKept(_filesKey, (kept) {
+      recentFiles = [
+        for (final entry in jsonDecode(kept) as List)
+          if (entry case [final String source, final String path])
+            BridgeListedFile(source: source, path: path),
+      ];
+    });
     open.addListener(_opened);
+  }
+
+  Future<void> _loadKept(String key, void Function(String kept) read) async {
+    try {
+      final kept = await workspace.remembered(key: key);
+      if (kept != null && kept.isNotEmpty) read(kept);
+    } on Object {
+      return;
+    }
+  }
+
+  void _remember(String key, String value) => unawaited(
+    workspace
+        .remember(key: key, value: value)
+        .then((_) {}, onError: (Object _) {}),
+  );
+
+  static List<T> _latest<T>(T opened, List<T> before) => [
+    opened,
+    for (final kept in before)
+      if (kept != opened) kept,
+  ].take(_recentKept).toList();
+
+  static const _filesKey = 'recent files';
+  static const _filesBytes = 4096;
+
+  var recentFiles = const <BridgeListedFile>[];
+
+  void openedFile(String source, String path) => _keepFiles(
+    _latest(BridgeListedFile(source: source, path: path), recentFiles),
+  );
+
+  void _keepFiles(List<BridgeListedFile> files) {
+    String value() => jsonEncode([
+      for (final file in files) [file.source, file.path],
+    ]);
+    while (utf8.encode(value()).length > _filesBytes) {
+      files.removeLast();
+    }
+    recentFiles = files;
+    _remember(_filesKey, value());
+  }
+
+  void _forgetFiles() {
+    final read = areas.value.every((area) => _places.containsKey(area.id));
+    if (!read) return;
+    final here = {
+      for (final area in areas.value)
+        for (final source in sources(area.id).value) source.id,
+    };
+    final left = [
+      for (final file in recentFiles)
+        if (here.contains(file.source)) file,
+    ];
+    if (left.length < recentFiles.length) _keepFiles(left);
   }
 
   String _recentPage(String entry) {
@@ -892,24 +948,16 @@ class WorkspaceState(
 
   void visited(String page) {
     if (recent.value.firstOrNull == page) return;
-    recent.value = [
-      page,
-      for (final kept in recent.value)
-        if (kept != page) kept,
-    ].take(_recentKept).toList();
-    unawaited(
-      workspace
-          .remember(
-            key: 'recent',
-            value: [
-              for (final page in recent.value)
-                switch (_recentRows[page]) {
-                  (:final table, :final row) => '$page/$table/$row',
-                  null => page,
-                },
-            ].join(','),
-          )
-          .then((_) {}, onError: (Object _) {}),
+    recent.value = _latest(page, recent.value);
+    _remember(
+      'recent',
+      [
+        for (final page in recent.value)
+          switch (_recentRows[page]) {
+            (:final table, :final row) => '$page/$table/$row',
+            null => page,
+          },
+      ].join(','),
     );
   }
 
@@ -1454,6 +1502,12 @@ class WorkspaceState(
   }
 
   void report(String problem) => _notify(.error, problem);
+
+  Future<void> told(Future<String?> opening) async {
+    if (await opening case final failure?) {
+      report('Liquid could not open it: $failure');
+    }
+  }
 
   void readFailed(Object error) => _show(
     'Liquid could not read the Workspace, so what shows may be out of date: $error',
@@ -2019,6 +2073,7 @@ class WorkspaceState(
           if (source.gone) source.id,
     };
     if (!setEquals(gone, goneSources.value)) goneSources.value = gone;
+    _forgetFiles();
   }
 
   final finishing = Finishing();

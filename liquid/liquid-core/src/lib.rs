@@ -165,6 +165,7 @@ mod skipped_step;
 mod sort_key;
 mod source;
 mod source_file;
+mod source_listing;
 mod source_read;
 mod source_repository;
 mod source_tab;
@@ -372,9 +373,10 @@ pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
-    Column, MAX_SOURCE_FILE, Shown, SourceFile, SourceFileEntry, SourceTable, list_source,
-    read_source,
+    Column, FolderEntries, MAX_SOURCE_FILE, Shown, SourceFile, SourceFileEntry, SourceTable,
+    list_source, read_source,
 };
+pub use source_listing::{Listed, ListedFile, MAX_LISTED, list_files};
 pub use source_repository::SourceRepository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartFor, StartState};

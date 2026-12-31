@@ -14,6 +14,7 @@ import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'ignored_files.dart';
 import 'lookup.dart';
 import 'source_cards.dart';
 import 'markdown_view.dart';
@@ -46,6 +47,7 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
   Timer? _settle;
   int _reads = 0;
   int _generation = 0;
+  bool _opened = false;
   @override
   WorkspaceState get nameOwner => _state;
 
@@ -139,6 +141,10 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
         _readAt = .now();
         _generation++;
       });
+      if (file?.read == .read && !_opened) {
+        _opened = true;
+        _state.openedFile(_source, _inside);
+      }
     } on Object catch (error) {
       _state.readFailed(error);
     }
@@ -163,21 +169,13 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
       ? _path
       : '$_path/$_inside';
 
-  Future<void> _reveal(String path) => _told(revealFile(path));
-
-  Future<void> _launch(String path) => _told(
+  Future<void> _launch(String path) => _state.told(
     runOpener(switch (Platform.operatingSystem) {
       'macos' => ('open', [path]),
       'windows' => ('explorer', [path]),
       _ => ('xdg-open', [path]),
     }),
   );
-
-  Future<void> _told(Future<String?> opening) async {
-    if (await opening case final failure?) {
-      _state.report('Liquid could not open it: $failure');
-    }
-  }
 
   void _open(String inside) =>
       _state.open.value = .source(widget.open.area, _source, inside: inside);
@@ -308,7 +306,7 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
           if (_absolute case final path?)
             GhostButton(
               label: revealLabel,
-              onPressed: () => unawaited(_reveal(path)),
+              onPressed: () => unawaited(_state.told(revealFile(path))),
             ),
           MenuButton<VoidCallback>(
             key: const Key('source actions'),
@@ -417,6 +415,9 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
         Expanded(
           child: SourceListing(
             entries: folder.entries,
+            ignored: folder.ignored.length,
+            onIgnored: () =>
+                showIgnored(context, _state, _source, _inside, folder.ignored),
             inside: _inside,
             onOpen: _open,
           ),

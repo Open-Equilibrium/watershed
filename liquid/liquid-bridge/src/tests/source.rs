@@ -6,8 +6,8 @@ use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::section::BridgeSectionEditKind;
 use crate::api::source::{
-    BridgeFileView, BridgeRead, BridgeSourceFilter, BridgeSourceKind, BridgeSourceList,
-    BridgeSourceRepository, BridgeSourceTab, BridgeSourceTabSetup,
+    BridgeFileView, BridgeListedFile, BridgeRead, BridgeSourceFilter, BridgeSourceKind,
+    BridgeSourceList, BridgeSourceRepository, BridgeSourceTab, BridgeSourceTabSetup,
 };
 use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind};
 
@@ -47,6 +47,33 @@ fn a_source_reads_its_files_and_says_why_one_is_not_read() {
         assert_eq!(answer.read, read);
         assert_eq!((answer.name.as_str(), answer.path), (name, path));
     }
+}
+
+#[test]
+fn the_files_of_an_area_arrive_in_parts_with_the_ones_opened_last_in_front() {
+    let space = Space::new("listed-files");
+    for at in 0..1_001 {
+        space.file(&format!("many/{at:04}.txt"), "");
+    }
+    let many = space.folder.0.join("files/many").to_str().unwrap().into();
+    let source = space.add_source(space.area.clone(), None, many).unwrap();
+    let opened = ["0700.txt", "gone.txt"].map(|path| BridgeListedFile {
+        source: source.clone(),
+        path: path.into(),
+    });
+    let (sent, received) = std::sync::mpsc::channel();
+    let deliver = move |part| sent.send(part).is_ok();
+    space.listed_with(&space.area, &opened, deliver).unwrap();
+    let parts: Vec<_> = received.iter().collect();
+    assert!(
+        parts
+            .iter()
+            .all(|part| part.files.len() <= 1_000 && !part.more)
+    );
+    let files: Vec<_> = parts.iter().flat_map(|part| &part.files).collect();
+    let paths: Vec<_> = files.iter().map(|file| &*file.path).collect();
+    assert_eq!((files.len(), files[0]), (1_001, &opened[0]));
+    assert_eq!(paths[1..3], ["0000.txt", "0001.txt"]);
 }
 
 #[test]

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -166,6 +167,76 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('source entry idea.md')));
     await settle(tester);
     expectOne(inSource(find.text('Later', findRichText: true)));
+  });
+
+  testWidgets('Files lists the ones opened last first and forgets those of a '
+      'removed Source, and one row names what is ignored', (tester) async {
+    await kit.show(tester, const [TextPart('October')]);
+    write('docs/.gitignore', 'dist/\n.env\n');
+    write('docs/.env', 'TOKEN');
+    write('docs/dist/app.js', '');
+    write('docs/Text/Tone.md', 'Calm');
+    write('docs/Logo.svg', '');
+    choose('docs');
+    await addFrom(tester, 'add file source');
+    write('Prices.csv', 'Name,Price\nTea,3\n');
+    await addFrom(tester, 'add file source');
+    kit.workspace.open.value = OpenPage(area(), kit.page);
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('source disclosure')).first);
+    await settle(tester);
+    await tester.tap(inSidebar('2 ignored'));
+    await settle(tester);
+    expectOne(find.text('Ignored by .gitignore'));
+    expectOne(find.text('.env'));
+    final shown = <List<String>>[];
+    SystemOpener.run = (program, arguments) async {
+      shown.add(arguments);
+      return ProcessResult(0, 0, '', '');
+    };
+    await tester.tap(find.text(revealLabel));
+    await settle(tester);
+    expect(shown.single.last, contains('docs'));
+    await tester.tap(find.text('Close'));
+    await settle(tester);
+
+    List<String> files() => [
+      for (final label in tester.widgetList<Text>(
+        inside(
+          find.byType(Explorer),
+          find.textContaining(RegExp(r'\.(csv|svg|md|js)$')),
+        ),
+      ))
+        label.data!,
+    ];
+    await tester.tap(inSidebar('Files'));
+    await settle(tester);
+    expect(files(), ['Logo.svg', 'Prices.csv', 'Tone.md']);
+    expectOne(inSidebar('docs › Text'));
+
+    for (final name in ['Prices.csv', 'Tone.md']) {
+      await tester.tap(inSidebar(name));
+      await settle(tester);
+    }
+    expectOne(inSource(find.text('Calm', findRichText: true)));
+    expect(files().first, 'Logo.svg');
+    await tester.tap(inSidebar('Files'));
+    await settle(tester);
+    await tester.tap(inSidebar('Files'));
+    await settle(tester);
+    expect(files(), ['Tone.md', 'Prices.csv', 'Logo.svg']);
+
+    String? kept() =>
+        kit.core.now((bridge) => bridge.remembered(key: 'recent files'));
+    final docs = kit.core
+        .sourcesOf(area())
+        .singleWhere((source) => source.name == 'docs');
+    expect(kept(), contains(docs.id));
+    await kit.workspace.removeSource(docs.id);
+    await settle(tester);
+    expect(files(), ['Prices.csv']);
+    expect(kept(), allOf(contains('[['), isNot(contains(docs.id))));
   });
 
   testWidgets('a missing file offers to choose another or to remove the '
