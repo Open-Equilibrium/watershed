@@ -156,6 +156,13 @@ int main(int argc, char** argv) {
     gtk_widget_show(GTK_WIDGET(view));
     WAIT(!g_strcmp0(webkit_web_view_get_title(view), "ready"));
     g_assert(script(view, "document.querySelector('input').offsetWidth >= 90") == "true");
+    script(view, R"js(
+      (() => {
+        const input = document.querySelector('[type=range]');
+        const style = getComputedStyle(input);
+        return [style.writingMode, style.direction, style.appearance, style.backgroundImage].join(' ');
+      })()
+    )js");
     g_assert(script(view, R"js(
       [0,50,100].every(n => {
         const input = document.querySelector('[type=range]');
