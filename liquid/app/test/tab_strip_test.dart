@@ -217,6 +217,20 @@ void main() {
   bool library(WidgetTester tester) =>
       tester.widget<Rail>(find.byType(Rail)).selected == .library;
 
+  testWidgets('Undo and Redo follow the edited Page', (tester) async {
+    await show(tester, ['Plan', 'Notes']);
+    await kit.workspace.rename(pageIds['Plan']!, 'Later');
+    await tester.pumpAndSettle();
+    await tap(tester, row('Notes'));
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(bar(tester), ['[Plan]']);
+    await tap(tester, row('Notes'));
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(bar(tester), ['[Later]']);
+  });
+
   testWidgets('a plain click opens in the current tab; ⌘-click, a middle click '
       'and the menu open a tab of their own', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas', 'Later']);

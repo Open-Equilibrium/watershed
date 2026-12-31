@@ -643,7 +643,7 @@ class WorkspaceState(
   var revised = 0;
 
   Future<void> _revise(
-    Future<BridgeLeft?> Function() revise,
+    Future<(BridgeLeft, List<BridgeResource>)?> Function() revise,
     String what,
   ) async {
     if (revising) return;
@@ -660,12 +660,69 @@ class WorkspaceState(
 
   Future<void> undoInTurn() => _revised(workspace.undo);
 
-  Future<void> _revised(Future<BridgeLeft?> Function() revise) async {
+  Future<void> _revised(
+    Future<(BridgeLeft, List<BridgeResource>)?> Function() revise,
+  ) async {
     try {
-      tellLeft(await revise());
+      final before = {
+        for (final area in areas.value) area.id: pages(area.id).value,
+      };
+      final result = await revise();
+      if (result == null) return;
+      final (left, changes) = result;
+      tellLeft(left);
       await _tellReverts();
+      if (!_disposed) await _showRevision(changes, before);
     } finally {
       revised++;
+    }
+  }
+
+  Future<void> _showRevision(
+    List<BridgeResource> changes,
+    Map<String, List<BridgePage>> before,
+  ) async {
+    final block = changes.where((r) => r.kind == .block).firstOrNull;
+    final page =
+        block?.page ??
+        changes
+            .where((r) => r.kind == .views || r.kind == .comments)
+            .firstOrNull
+            ?.page;
+    if (page != null) {
+      if (open.value?.page == page) return;
+      if (block?.block case final id?) {
+        await openPassage(page, id, comment: false);
+      } else {
+        await openPageById(page);
+      }
+      return;
+    }
+    for (final change in changes) {
+      if (change.kind != .pages || change.area == null) continue;
+      final area = change.area!;
+      await readPages(area);
+      if (_disposed) return;
+      final old = {
+        for (final p in before[area] ?? const <BridgePage>[]) p.id: p,
+      };
+      for (final p in pages(area).value) {
+        if (old[p.id] != p) {
+          if (open.value?.page != p.id) open.value = OpenPage(area, p.id);
+          return;
+        }
+      }
+    }
+    if (changes.any((r) => r.kind == .tables)) return;
+    if (changes.where((r) => r.kind == .table).firstOrNull?.block
+        case final table?) {
+      final shown = currentPage.value;
+      for (var i = 0; i < (shown?.count ?? 0); i++) {
+        if (shown!.peek(i)?.block == table) return;
+      }
+      if (open.value?.table != table && tables.value.byId(table) != null) {
+        openTable(table);
+      }
     }
   }
 

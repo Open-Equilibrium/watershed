@@ -48275,6 +48275,25 @@ impl SseDecode for Option<meta_harness_core::ReadProblem> {
     }
 }
 
+impl SseDecode
+    for Option<(
+        crate::api::history::BridgeLeft,
+        Vec<crate::api::workspace::BridgeResource>,
+    )>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<(
+                crate::api::history::BridgeLeft,
+                Vec<crate::api::workspace::BridgeResource>,
+            )>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<(crate::api::automation::BridgeRepeat, u8)> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -49377,6 +49396,20 @@ impl SseDecode for meta_harness_core::ReadProblem {
             6 => meta_harness_core::ReadProblem::Other,
             _ => unreachable!("Invalid variant for ReadProblem: {}", inner),
         };
+    }
+}
+
+impl SseDecode
+    for (
+        crate::api::history::BridgeLeft,
+        Vec<crate::api::workspace::BridgeResource>,
+    )
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <crate::api::history::BridgeLeft>::sse_decode(deserializer);
+        let mut var_field1 = <Vec<crate::api::workspace::BridgeResource>>::sse_decode(deserializer);
+        return (var_field0, var_field1);
     }
 }
 
@@ -83637,6 +83670,24 @@ impl SseEncode for Option<meta_harness_core::ReadProblem> {
     }
 }
 
+impl SseEncode
+    for Option<(
+        crate::api::history::BridgeLeft,
+        Vec<crate::api::workspace::BridgeResource>,
+    )>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <(
+                crate::api::history::BridgeLeft,
+                Vec<crate::api::workspace::BridgeResource>,
+            )>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<(crate::api::automation::BridgeRepeat, u8)> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -84497,6 +84548,19 @@ impl SseEncode for meta_harness_core::ReadProblem {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode
+    for (
+        crate::api::history::BridgeLeft,
+        Vec<crate::api::workspace::BridgeResource>,
+    )
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::history::BridgeLeft>::sse_encode(self.0, serializer);
+        <Vec<crate::api::workspace::BridgeResource>>::sse_encode(self.1, serializer);
     }
 }
 

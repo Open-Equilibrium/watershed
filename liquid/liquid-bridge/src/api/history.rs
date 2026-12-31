@@ -340,14 +340,14 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
-    pub fn undo(&self) -> Result<Option<BridgeLeft>, String> {
+    pub fn undo(&self) -> Result<Option<(BridgeLeft, Vec<BridgeResource>)>, String> {
         let applied = self.change_maybe(|workspace, owner| workspace.undo(owner))?;
-        Ok(applied.map(|applied| applied.left.mirror()))
+        Ok(applied.map(revision))
     }
 
-    pub fn redo(&self) -> Result<Option<BridgeLeft>, String> {
+    pub fn redo(&self) -> Result<Option<(BridgeLeft, Vec<BridgeResource>)>, String> {
         let applied = self.change_maybe(|workspace, owner| workspace.redo(owner))?;
-        Ok(applied.map(|applied| applied.left.mirror()))
+        Ok(applied.map(revision))
     }
 
     pub fn version_marks(&self, page: String, to: String) -> Result<BridgeVersionMarks, String> {
@@ -407,4 +407,11 @@ impl LiquidWorkspace {
 
 fn version_at(page: &String, to: &String) -> Result<(PageId, ActionId), String> {
     Ok((given(page, "page")?, given(to, "version")?))
+}
+
+fn revision(applied: liquid_core::Applied) -> (BridgeLeft, Vec<BridgeResource>) {
+    (
+        applied.left.mirror(),
+        applied.changed.iter().map(BridgeResource::of).collect(),
+    )
 }

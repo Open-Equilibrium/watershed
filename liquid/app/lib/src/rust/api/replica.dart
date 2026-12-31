@@ -579,7 +579,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> readThrough({required String sourceId});
 
-  Future<BridgeLeft?> redo();
+  Future<(BridgeLeft, List<BridgeResource>)?> redo();
 
   Future<bool> refuseStart({required String start, required String reason});
 
@@ -743,7 +743,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeRegion region,
   });
 
-  Future<BridgeLeft?> undo();
+  Future<(BridgeLeft, List<BridgeResource>)?> undo();
 
   Future<List<String>> undone({required List<String> actions});
 
