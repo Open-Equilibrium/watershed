@@ -145,7 +145,7 @@ void main() {
     (tester) async {
       final desk = await _desk(tester);
       await _openEditor(tester, desk);
-      expectOne(find.text('A person’s change or click, never an agent’s'));
+      expectOne(mentioning(['person', 'never an agent']));
       await _choose(tester, 'add action', 'assign to an agent');
 
       final thread = desk.assign.thread!;
@@ -204,12 +204,12 @@ void main() {
       (desk.assign.host, thread.role, thread.area),
       ('env-build', null, null),
     );
-    expectOne(find.text('The agent sees only the row in its message.'));
+    expectOne(mentioning(['only the row', 'message']));
 
     await _choose(tester, 'assign role 0', 'Can view');
     final area = desk.core.areas.single;
     expect(desk.assign.thread!.area, area.id);
-    expectOne(find.text('until the thread is archived, 7 days at most'));
+    expectOne(mentioning(['archived', '7 days at most']));
     expect(calm('$who see what this agent reads in ${area.name}.'), isTrue);
 
     await _choose(tester, 'assign area 0', 'all areas');
@@ -718,7 +718,7 @@ void main() {
     desk.kit.change(mutation(.removeAutomation, automation: automation));
     await tester.pumpAndSettle();
     await tap(tester, button);
-    expectOne(find.text('“Assign” had nothing to run on these rows'));
+    expectOne(mentioning(['Assign', 'nothing to run']));
   });
 
   testWidgets('a thread shows the row it works on and leads to it', (

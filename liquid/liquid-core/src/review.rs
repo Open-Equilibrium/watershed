@@ -211,11 +211,6 @@ fn touches(
     found
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static CHANGES_COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 pub(crate) struct Compared {
     pub(crate) before: Vec<ChangeHash>,
     pub(crate) paths: Vec<Vec<String>>,
@@ -375,8 +370,6 @@ impl<S: Store> Workspace<S> {
         if let Some(known) = self.reviewed.compared.get(hash) {
             return Ok(known.clone());
         }
-        #[cfg(test)]
-        CHANGES_COMPARED.with(|count| count.set(count.get() + 1));
         let (before, paths) = places(self.doc(document)?, hash);
         let found = Arc::new(Compared { before, paths });
         self.reviewed.compared.insert(*hash, found.clone());

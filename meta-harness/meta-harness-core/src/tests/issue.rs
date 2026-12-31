@@ -100,10 +100,8 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
         ..IssueQuery::default()
     };
     git.issues(&of("/repo")).await.unwrap();
-    assert_eq!(
-        git.issues(&of("/elsewhere")).await.unwrap_err(),
-        "T3 has no project at /elsewhere."
-    );
+    let message = git.issues(&of("/elsewhere")).await.unwrap_err();
+    assert!(message.contains("no project") && message.contains("/elsewhere"));
     let first = json!({"state": "open", "involvement": "assigned", "limit": 50, "query": "crash",
         "labels": ["bug"], "assignee": "ana", "sort": "created",
         "excludeProjectIds": ["project-2"], "host": "github.com"});

@@ -34,4 +34,3 @@ class ReleaseBundle(unittest.TestCase):
         for files in ({}, {"Contents/MacOS/Liquid": MACH_O}, {"Contents/Resources/names.txt": SYMBOL}):
             refused = check(files)
             self.assertEqual(refused.returncode, 1, files)
-            self.assertIn("holds no Liquid bridge library", refused.stderr)

@@ -250,11 +250,11 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
-    expectOne(find.text('Deleting the Table also removes or changes:'));
+    expectOne(mentioning(['Deleting', 'Table', 'removes or changes']));
     expectOne(find.text('Chart “Spending”, shows no data'));
     expectOne(find.text('Calculation “Left”, shows an error'));
     expectOne(find.text('Automation “Flag”, deleted'));
-    expectOne(find.text('Automation “Summary”, turned off, needs attention'));
+    expectOne(mentioning(['Summary', 'turned off', 'needs attention']));
     await tap(tester, find.text('Cancel'));
     expect(kit.core.tables.map((table) => table.id), contains(table));
   });

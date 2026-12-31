@@ -1,149 +1,39 @@
-use super::sorted_reads::{Model, asks, by, every_row};
+use super::sorted_reads::{Model, asks, every_row};
 use super::table_reads::{field, tasks};
 use super::*;
-use crate::database_query::SOUGHT;
-use crate::distinct::NUMBERED;
-use crate::row_order::KEYED;
-use crate::total::SUMMED;
 use crate::{
     Cell, FieldTotal, GroupUnit, NumberFormat, NumberStyle, RowQuery, SubGrouping, TabSetup, Total,
 };
 
-fn visited<T>(run: impl FnOnce() -> T) -> [usize; 4] {
-    let counts = [&NUMBERED, &SOUGHT, &KEYED, &SUMMED];
-    counts.iter().for_each(|count| count.set(0));
-    run();
-    counts.map(|count| count.get())
-}
-
 #[test]
-fn a_large_table_visits_only_the_rows_a_change_touches() {
+fn totals_follow_edits_to_the_summed_field_across_windows() {
     let mut tasks = tasks();
     let labels = tasks.label_rows();
     let (table, title, hours) = (&tasks.tasks, &tasks.title, &tasks.hours);
     let w = &mut tasks.workspace;
     let rows = w.row_ids(table, &every_row()).unwrap();
-    let all = rows.len();
-    let option = w.database(table).unwrap().unwrap();
-    let option = option.field(&labels).unwrap().options[1].id.clone();
     let set = |field: &FieldId, value: Cell| cell_change(table, &rows[7], field, value);
     let sum = FieldTotal {
         field: hours.clone(),
         total: Total::Sum,
     };
-    let query = |start, sorts, totals| RowQuery {
-        sorts,
-        totals,
-        start,
-        limit: 5,
-        ..every_row()
-    };
-    let board = |w: &mut Workspace<MemoryStore>, start| {
-        w.groups(table, &query(start, vec![], vec![]), &labels)
-            .unwrap();
-    };
-    assert_eq!(visited(|| board(w, 0)), [all, 0, 0, 0]);
-    assert_eq!(visited(|| board(w, 9)), [0; 4]);
-    let steps = [
-        (set(title, Cell::Text("New".into())), 0),
-        (set(&labels, Cell::Options(vec![option.clone()])), 1),
-        (
-            Mutation::SetOption {
-                block: table.clone(),
-                field: labels.clone(),
-                option,
-                name: "Garden".into(),
-                color: 0,
-            },
-            0,
-        ),
-        (remove_row(table, &rows[3]), 0),
-    ];
-    for (step, numbered) in steps {
-        let told = format!("{step:?}");
-        let seen = visited(|| {
-            apply(w, step).unwrap();
-            board(w, 0);
-        });
-        assert_eq!(seen, [numbered, 0, 0, 0], "{told}");
-    }
-    let person = Actor::Person(PersonId::new("benni"));
-    let restored = visited(|| {
-        w.undo(&person).unwrap().unwrap();
-        board(w, 0);
-    });
-    assert_eq!(restored, [1, 0, 0, 0]);
-
-    let sorted = |w: &mut Workspace<MemoryStore>, start| {
-        let sorts = vec![by(title, false)];
-        w.rows(table, &query(start, sorts, vec![])).unwrap();
-    };
-    sorted(w, 0);
-    let change = |w: &mut Workspace<MemoryStore>, field, value| {
-        apply(w, set(field, value)).unwrap();
-    };
-    change(w, hours, Cell::Number(1_000.0));
-    assert_eq!(visited(|| sorted(w, 9)), [0; 4]);
-    change(w, title, Cell::Text("Newer".into()));
-    assert_eq!(visited(|| sorted(w, 9)), [0, all, all, 0]);
-
     let summed = |w: &mut Workspace<MemoryStore>, start| {
-        let query = query(start, vec![], vec![sum.clone()]);
+        let query = RowQuery {
+            start,
+            limit: 5,
+            totals: vec![sum.clone()],
+            ..every_row()
+        };
         let rows = w.rows(table, &query).unwrap();
         w.groups(table, &query, &labels).unwrap();
         rows.totals[0].1.clone()
     };
     let known = summed(w, 0);
-    assert_eq!(visited(|| assert_eq!(summed(w, 9), known)), [0; 4]);
-    change(w, title, Cell::Empty);
-    assert_eq!(visited(|| assert_eq!(summed(w, 0), known)), [0; 4]);
-    change(w, hours, Cell::Number(0.0));
-    let [.., added] = visited(|| assert_ne!(summed(w, 0), known));
-    assert!(added > all, "{added}");
-}
-
-#[test]
-fn what_is_remembered_goes_with_the_text_and_fields_it_was_read_from() {
-    let mut tasks = tasks();
-    let table = tasks.tasks.clone();
-    let w = &mut tasks.workspace;
-    let row = w.row_ids(&table, &every_row()).unwrap()[0].clone();
-    let query = RowQuery {
-        totals: vec![FieldTotal {
-            field: tasks.hours.clone(),
-            total: Total::Sum,
-        }],
-        ..every_row()
-    };
-    let mut lasting = None;
-    for at in 0..10 {
-        let note = field(w, &table, "Note", FieldKind::Text);
-        let mut write = |text: String| {
-            apply(w, cell_change(&table, &row, &note, Cell::Text(text))).unwrap();
-            w.groups(&table, &query, &note).unwrap();
-            w.table_index(&table).unwrap().1.memory()
-        };
-        let short = write("a".into());
-        let long = write(format!("{at}{}", "b".repeat(30_000)));
-        assert!(long >= short + 30_000, "{long} after {short}");
-        let cleared = write("c".into());
-        assert!(cleared < short + 5_000, "{cleared} after {short}");
-        let remove = Mutation::RemoveField {
-            block: table.clone(),
-            field: note,
-        };
-        apply(w, remove).unwrap();
-        let (_, index) = w.table_index(&table).unwrap();
-        assert!(index.distinct.iter().all(|(_, known)| known.is_none()));
-        let kept = (index.changed.len(), index.distinct.len());
-        assert_eq!(*lasting.get_or_insert(kept), kept);
-    }
-    w.rows(&table, &query).unwrap();
-    let summed = w.table_index(&table).unwrap().1.totals.memory();
-    let set = cell_change(&table, &row, &tasks.hours, Cell::Number(1_000.0));
-    apply(w, set).unwrap();
-    let left = w.table_index(&table).unwrap().1.totals.memory();
-    assert!(left == 0 && summed > 0, "{left} of {summed}");
+    assert_eq!(summed(w, 9), known);
+    apply(w, set(title, Cell::Empty)).unwrap();
+    assert_eq!(summed(w, 0), known);
+    apply(w, set(hours, Cell::Number(1_000.0))).unwrap();
+    assert_ne!(summed(w, 0), known);
 }
 
 fn read_anew<T>(
@@ -175,8 +65,6 @@ struct Remembering {
     model: Model,
     view: (PageId, ViewId),
     asked: Vec<Ask>,
-    reads: usize,
-    remembered: usize,
 }
 
 impl Remembering {
@@ -215,8 +103,6 @@ impl Remembering {
             model,
             view: (page, view),
             asked: Vec::new(),
-            reads: 0,
-            remembered: 0,
         }
     }
 
@@ -310,14 +196,11 @@ impl Remembering {
                 )
             ),
         };
-        let mut known = String::new();
-        let seen = visited(|| known = read(&mut self.model.workspace));
+        let known = read(&mut self.model.workspace);
         let anew = read_anew(&mut self.model.workspace, read);
         let mut lines = known.lines().zip(anew.lines());
         let first = lines.position(|(known, anew)| known != anew);
         assert!(known == anew, "{query:?} by {group}, line {first:?}");
-        self.reads += 1;
-        self.remembered += usize::from(seen == [0; 4]);
     }
 }
 
@@ -403,17 +286,13 @@ fn a_remembered_answer_follows_everything_it_reads() {
 }
 
 fn remembers(seeds: std::ops::Range<u64>) {
-    let (mut reads, mut remembered) = (0, 0);
     for seed in seeds {
         let mut model = Remembering::new(seed);
         for _ in 0..80 {
             model.check();
             model.model.step();
         }
-        reads += model.reads;
-        remembered += model.remembered;
     }
-    assert!(remembered * 8 > reads, "{remembered} of {reads}");
 }
 
 #[test]

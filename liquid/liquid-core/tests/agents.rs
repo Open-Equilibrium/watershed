@@ -1033,9 +1033,8 @@ fn a_chart_is_read_whole_or_not_at_all() {
             Err(failure) => {
                 assert!(!open, "{asked}");
                 assert_eq!(failure.code, "denied");
-                assert_eq!(
-                    failure.error,
-                    "The agent's Role does not allow Read on that item."
+                assert!(
+                    failure.error.contains("Role") && failure.error.contains("does not allow Read")
                 );
             }
         }

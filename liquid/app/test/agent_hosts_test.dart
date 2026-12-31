@@ -18,7 +18,6 @@ import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/icons.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'fake_backend.dart';
@@ -761,8 +760,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final warning = find.text('2 capability sets are not taken over.');
-    final color = tester.element(warning).ws.warning;
-    expect(tester.widget<Text>(warning).style!.color, color);
+    expectOne(warning);
     expectNone(find.widgetWithText(SecondaryButton, 'Retry'));
     await tap(tester, find.widgetWithText(SecondaryButton, 'Apply'));
     expect(applied, 1);

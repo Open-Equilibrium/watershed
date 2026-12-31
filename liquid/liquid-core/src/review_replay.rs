@@ -53,13 +53,9 @@ impl Elements {
         while self.left.len() < at
             && let Some(next) = self.right.pop()
         {
-            #[cfg(test)]
-            crate::tests::worked(1);
             self.left.push(next);
         }
         let moved = self.left.split_off(at.min(self.left.len()));
-        #[cfg(test)]
-        crate::tests::worked(moved.len() + 1);
         self.right.extend(moved.into_iter().rev());
         self.left.push(element);
     }

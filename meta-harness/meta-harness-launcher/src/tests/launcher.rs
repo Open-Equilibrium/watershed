@@ -227,27 +227,24 @@ async fn an_update_that_never_gets_ready_is_undone() {
     let trial = Duration::from_millis(300);
     assert_eq!(root.launch_within(trial, stop).await, Ok(0));
     assert_put_back(&root, "before");
-    assert_eq!(failure(&root), "Meta-Harness 1.5.0 did not start in time.");
+    let message = failure(&root);
+    assert!(message.contains("1.5.0") && message.contains("did not start in time"));
 }
 
 #[tokio::test]
 async fn an_update_that_cannot_begin_leaves_the_version_running() {
     let root = updating("", "");
     for (to, reason) in [
-        ("1.4.0_1", "Meta-Harness 1.4.0 runs already."),
-        ("1.6.0_1", "Meta-Harness 1.6.0 is not installed."),
-        ("1.5.0", "Meta-Harness 1.5.0 is not installed."),
-        (
-            "../versions/1.5.0_1",
-            "Meta-Harness ../versions/1.5.0 is not installed.",
-        ),
+        ("1.4.0_1", "runs already"),
+        ("1.6.0_1", "not installed"),
+        ("1.5.0", "not installed"),
+        ("../versions/1.5.0_1", "not installed"),
     ] {
         root.put("ask", to);
         assert_eq!(root.run().await, Ok(7));
-        assert_eq!(
-            root.log().last().unwrap(),
-            &format!("1.4.0 refused: {reason}")
-        );
+        let answer = root.log().pop().unwrap();
+        assert!(answer.starts_with("1.4.0 refused:"));
+        assert!(answer.contains(to.trim_end_matches("_1")) && answer.contains(reason));
     }
     root.does("1.4.0", "names no whole folder");
     root.put("ask", "1.5.0_1");
@@ -268,9 +265,12 @@ async fn nothing_is_tried_when_the_databases_cannot_be_copied_safely() {
     let unsettled = updating("never settles", "");
     let stop = unsettled.said("1.4.0 settle", "1.4.0 serve");
     assert_eq!(unsettled.launch(stop).await, Ok(0));
-    assert_eq!(
-        failure(&unsettled),
-        "Meta-Harness 1.4.0 did not stop completely. End its T3 or restart the computer."
+    let message = failure(&unsettled);
+    assert!(
+        message.contains("1.4.0")
+            && message.contains("did not stop completely")
+            && message.contains("T3")
+            && message.contains("restart")
     );
     assert_put_back(&unsettled, "before");
 

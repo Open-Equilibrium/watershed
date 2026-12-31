@@ -148,7 +148,7 @@ fn a_command_waits_for_the_person_and_does_nothing_before_the_yes() {
     desk.host.apply(deny).unwrap();
     let denied = other.answer().unwrap_err();
     assert_eq!(denied["code"], "denied");
-    assert_eq!(denied["error"], "The person denied this thread.");
+    assert!(denied["error"].as_str().unwrap().contains("person denied"));
     assert_eq!(desk.told("Asked for an agent thread's access"), 2);
 
     let gave_up = desk.liq("late", 2, "row add T").answer().unwrap_err();

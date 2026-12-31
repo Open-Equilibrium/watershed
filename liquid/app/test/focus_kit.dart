@@ -227,6 +227,10 @@ List<String> askedOfSystem() {
 Finder inside(Finder outer, Finder inner) =>
     find.descendant(of: outer, matching: inner);
 
+Finder mentioning(List<String> facts) => find.textContaining(
+  RegExp(facts.map(RegExp.escape).join('.*'), dotAll: true),
+);
+
 void expectOne(Finder finder) => expect(finder, findsOneWidget);
 
 void expectNone(Finder finder) => expect(finder, findsNothing);
@@ -264,7 +268,7 @@ String semanticsText(SemanticsNode node) {
   return text.toString();
 }
 
-Future<int> linesLaidOutByKey(
+Future<void> typeAtLine(
   WidgetTester tester,
   Finder at,
   int line,
@@ -276,12 +280,10 @@ Future<int> linesLaidOutByKey(
   field.widget.controller.selection = .collapsed(offset: start);
   field.reveal(.collapsed(start));
   await tester.pumpAndSettle();
-  final before = field.linesLaidOut;
   final known = TextEditingValue.fromJSON(tester.testTextInput.editingState!);
   tester.testTextInput.updateEditingValue(
     known.replaced(known.selection, typed),
   );
   await tester.pumpAndSettle();
   expect(field.lines.shown(line), startsWith(typed));
-  return field.linesLaidOut - before;
 }

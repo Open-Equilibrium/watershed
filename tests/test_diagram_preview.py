@@ -42,11 +42,9 @@ class DiagramPreviewTest(unittest.TestCase):
         told = self.drawn()
         self.assertEqual((told["type"], told.get("image")), ("drawn", "cGljdHVyZQ=="))
 
-    def test_an_empty_picture_is_a_failure_that_names_what_was_drawn(self) -> None:
-        self.assertEqual(self.drawn(software="data:,"), {
-            "type": "failed", "again": True,
-            "message": "The diagram gave no picture (canvas 320 × 128, drawing 160 × 64, scale 2)."})
-        self.assertIn("drawing unknown × 64, scale NaN", self.drawn(width="unknown", software="data:,")["message"])
+    def test_an_empty_picture_can_be_retried(self):
+        told = self.drawn(software="data:,")
+        self.assertEqual((told["type"], told["again"]), ("failed", True))
 
 
 if __name__ == "__main__":

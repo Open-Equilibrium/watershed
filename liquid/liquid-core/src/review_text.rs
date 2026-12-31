@@ -13,11 +13,6 @@ use crate::{Action, BlockId, BlockKind, Document, Error, PageId, Paragraph, Text
 
 const NAMED: usize = 40;
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEXTS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 #[derive(Clone)]
 pub(crate) struct Touched {
     pub(crate) was: Option<Paragraph>,
@@ -82,8 +77,6 @@ pub(crate) fn read_twice(
     before: &[ChangeHash],
     hash: &ChangeHash,
 ) -> Option<Vec<Touched>> {
-    #[cfg(test)]
-    TEXTS_READ.set(TEXTS_READ.get() + 1);
     let after = model::section_at(doc, block.as_str(), &[*hash])?;
     let before = model::section_at(doc, block.as_str(), before).unwrap_or_default();
     Some(compared(&before, &after))

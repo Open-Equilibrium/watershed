@@ -29,8 +29,6 @@ pub(crate) struct Labels {
     numbers: HashMap<String, Option<usize>>,
     numbered: HashMap<String, String>,
     open: Vec<(usize, usize)>,
-    #[cfg(test)]
-    pub(crate) parsed: usize,
 }
 
 #[derive(Default)]
@@ -44,8 +42,6 @@ pub struct GrowingMarkdown {
     cut: usize,
     tail: Vec<Item>,
     pub(crate) labels: Labels,
-    #[cfg(test)]
-    pub(crate) parsed: usize,
 }
 
 struct Definition {
@@ -79,10 +75,6 @@ impl Labels {
         let numbered = self.numbered.entry(coarse(label)).or_default();
         let end = numbered.len();
         numbered.push_str(&format!("[{label}]: <{next}>\n\n"));
-        #[cfg(test)]
-        {
-            self.parsed += numbered.len();
-        }
         let number = Parser::new_ext(numbered, options())
             .reference_definitions()
             .get(label)
@@ -289,10 +281,6 @@ impl GrowingMarkdown {
             let from = self.parts[part].at;
             let to = self.parts.get(next).map_or(self.cut, |next| next.at);
             let parsed = parse(&self.text[from..to], &mut self.labels, |_, _| {});
-            #[cfg(test)]
-            {
-                self.parsed += to - from;
-            }
             for (_, label) in parsed.named {
                 self.labels.all[label].parts.insert(part);
             }
@@ -316,10 +304,6 @@ impl GrowingMarkdown {
         let parsed = parse(source, &mut self.labels, |labels, found| {
             changed = labels.define(found);
         });
-        #[cfg(test)]
-        {
-            self.parsed += source.len();
-        }
         let ends: Vec<(usize, usize)> = parsed
             .blocks
             .iter()

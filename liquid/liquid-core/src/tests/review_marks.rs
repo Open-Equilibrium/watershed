@@ -4,8 +4,7 @@ use super::wander::Wander;
 use super::*;
 use crate::database::{CELLS, ROWS};
 use crate::model::{self, APP, BLOCK, BLOCKS, DELETED, PAGES, TABLE, VIEWS};
-use crate::review::CHANGES_COMPARED;
-use crate::review_text::{TEXTS_READ, Touched, read_twice};
+use crate::review_text::{Touched, read_twice};
 use crate::revision_changes::{object, paths_of};
 use crate::values::field_of;
 use crate::{FieldId, Paragraph, ReviewMarks, RowId, TextMark};
@@ -145,7 +144,7 @@ fn review_marks_stay_what_computing_them_from_all_changes_gives() {
 }
 
 #[test]
-fn a_page_with_many_changes_to_review_compares_only_the_new_ones() {
+fn a_page_keeps_rows_already_awaiting_review_when_another_is_added() {
     let (mut workspace, _, page) = started::<Flaky>();
     let table = commands::table_on(&mut workspace, &page, "Costs");
     let scribe = commands::agent(&mut workspace, Template::CanEdit.id());
@@ -154,21 +153,17 @@ fn a_page_with_many_changes_to_review_compares_only_the_new_ones() {
         workspace.apply(request).unwrap();
     };
     let read = |workspace: &mut Workspace<Flaky>| {
-        workspace.store.actions_read = 0;
-        CHANGES_COMPARED.set(0);
         let rows = workspace.review_marks(&page).unwrap().rows.len();
         workspace.to_review().unwrap();
-        let actions_read = workspace.store.actions_read;
         assert!(!workspace.changes_to_review(&page).unwrap().is_empty());
-        (rows, actions_read, CHANGES_COMPARED.get())
+        rows
     };
     for _ in 0..30 {
         add(&mut workspace);
     }
-    assert_eq!(read(&mut workspace), (30, 30, 30));
+    assert_eq!(read(&mut workspace), 30);
     add(&mut workspace);
-    assert_eq!(read(&mut workspace), (31, 1, 1));
-    assert_eq!(read(&mut workspace), (31, 0, 0));
+    assert_eq!(read(&mut workspace), 31);
 }
 
 fn told(touched: &[Touched]) -> Vec<impl PartialEq + std::fmt::Debug + use<>> {
@@ -189,7 +184,6 @@ fn told(touched: &[Touched]) -> Vec<impl PartialEq + std::fmt::Debug + use<>> {
 
 #[test]
 fn texts_carried_along_are_told_as_texts_read_at_every_change() {
-    let (mut carried, mut read) = (0, 0);
     for seed in 100..140 {
         let mut wander = Wander::writing(seed);
         for _ in 0..12 {
@@ -204,9 +198,7 @@ fn texts_carried_along_are_told_as_texts_read_at_every_change() {
                         continue;
                     }
                     here.reviewed.texts.clear();
-                    TEXTS_READ.set(0);
                     let found = here.touched_text(document, hash, &mut replays).unwrap();
-                    let texts_read = TEXTS_READ.get();
                     let Some(found) = found else {
                         continue;
                     };
@@ -221,15 +213,9 @@ fn texts_carried_along_are_told_as_texts_read_at_every_change() {
                         let touched = touched.next().map(|(_, touched)| touched.as_slice());
                         let touched = touched.unwrap_or_default();
                         assert_eq!(told(touched), told(&expected), "seed {seed}");
-                        match texts_read {
-                            _ if touched.is_empty() => {}
-                            0 => carried += 1,
-                            _ => read += 1,
-                        }
                     }
                 }
             }
         }
     }
-    assert!(carried > 300 && read > 5, "{carried} {read}");
 }

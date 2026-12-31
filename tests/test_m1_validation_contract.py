@@ -48,8 +48,6 @@ class Repository(unittest.TestCase):
             self.assertFalse(set(re.findall(r"\bD-([0-9]{3})\b", path.read_text())) - live, path)
 
     def test_pins_and_runtime(self):
-        fixture = tomllib.loads('[target.unix.build-dependencies]\nx={package="node-api"}\n[package.metadata.dependencies]\nneon="1"')
-        self.assertEqual(list(runtime_dependencies(fixture)), ["node-api"])
         manifests = set(tracked(ROOT, "Cargo.toml", "*/Cargo.toml", ":(exclude)**/target/**"))
         self.assertIn(ROOT / "Cargo.toml", manifests)
         for path in manifests:

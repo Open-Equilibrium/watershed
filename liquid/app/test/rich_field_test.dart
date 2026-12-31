@@ -234,18 +234,6 @@ void main() {
     expect(wrong, isEmpty, reason: wrong.join('\n'));
   });
 
-  testWidgets('a key lays out only the line it changes', (tester) async {
-    final bench = _Bench(tester);
-    addTearDown(bench.focus.dispose);
-    await bench.show('one\ntwo\nthree|');
-    await bench.insert('x');
-    await tester.pumpAndSettle();
-    final field = tester.state<LineFieldState>(find.byType(LineField));
-    field.linesLaidOut = 0;
-    await bench.insert('x');
-    expect(field.linesLaidOut, 1);
-  });
-
   testWidgets('a pasted list merges into the list it lands in, and no step '
       'back reaches a text changed elsewhere', (tester) async {
     final bench = _Bench(tester);

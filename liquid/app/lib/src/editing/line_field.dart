@@ -142,7 +142,6 @@ class LineFieldState()
   var _dragTaps = 1;
   Offset _menuAt = .zero;
   var _placing = false;
-  var linesLaidOut = 0;
 
   Lines get lines => _lines;
   TextEditingValue get value => _value;
@@ -1029,7 +1028,6 @@ class LineFieldState()
 
   @override
   void laidOut(RenderLineText text) {
-    linesLaidOut++;
     _textWidth = text.size.width;
     final width = text.paragraph.size.width;
     final wide = !text.wrap && width > _textWidth ? width : null;

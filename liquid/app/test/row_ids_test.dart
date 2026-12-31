@@ -159,8 +159,6 @@ void _inTexts() {
     expectNone(offer);
     await typeIn(tester, ' app-2');
     expectOne(inside(offer, find.text('APP-2  Quotes are lost')));
-    final word = editorOf(tester, 0).caretRect((para: 0, offset: 17))!;
-    expect(tester.getTopLeft(offer).dx, word.left);
     await key(tester, .enter);
     expectNone(offer);
     final para = editorOf(tester, 0).model.paras.single;

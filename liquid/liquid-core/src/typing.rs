@@ -52,8 +52,6 @@ pub(crate) struct Held {
 }
 
 fn units(text: &str) -> usize {
-    #[cfg(test)]
-    crate::tests::worked(text.len());
     text.encode_utf16().count()
 }
 

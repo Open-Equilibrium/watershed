@@ -113,7 +113,7 @@ void main() {
     tester,
   ) async {
     await _show(tester, _request('s1'));
-    expectOne(find.text('Stored securely, never shown to the agent'));
+    expectOne(mentioning(['Stored securely', 'never shown', 'agent']));
     expectOne(find.textContaining('I need a token'));
     expectOne(find.text('Paste the secret'));
     final show = find.bySemanticsLabel('Show GITHUB_TOKEN');
@@ -254,7 +254,7 @@ void main() {
         session.calls,
         contains('answerSecret s2 DB_USER=dbuser DB_PASSWORD=hunter2'),
       );
-      expectText('Staging database · Saved securely and kept private');
+      expectOne(mentioning(['Staging database', 'Saved securely', 'private']));
       expect(find.byType(TextField), findsNothing);
     },
   );

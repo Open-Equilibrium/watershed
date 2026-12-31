@@ -327,7 +327,8 @@ async fn project_scripts_require_a_text_id_but_can_use_defaults_before_the_proje
         if project.is_string() {
             assert_eq!(result.unwrap()[0].id, "s");
         } else {
-            assert_eq!(result.unwrap_err(), "T3 has no project for this thread.");
+            let message = result.unwrap_err();
+            assert!(message.contains("no project") && message.contains("thread"));
         }
     }
 }

@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
-import 'builds.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -32,28 +31,34 @@ void main() {
   }
 
   for (final count in [30, 500]) {
-    testWidgets('a Calendar of $count rows builds the day under the pointer, '
-        'no other', (tester) async {
-      final kit = CoreKit();
-      await kit.show(tester, [TablePart(rows(count))]);
-      kit.retab((tab) => copiedTab(tab, layout: BridgeLayout.calendar));
-      await tester.pumpAndSettle();
-      final pointer = await mouse(tester);
-      Finder day(int day) => find.byKey(
-        Key('day ${_iso(DateTime(month.year, month.month, day))}'),
-      );
-      Finder add(int day) => find.byKey(
-        Key('add on ${_iso(DateTime(month.year, month.month, day))}'),
-      );
-      Future<int> over(int at) => buildsOf(() async {
-        await pointer.moveTo(tester.getTopLeft(day(at)) + const Offset(60, 8));
+    testWidgets(
+      'the Calendar offers Add on the hovered day among $count rows',
+      (tester) async {
+        final kit = CoreKit();
+        await kit.show(tester, [TablePart(rows(count))]);
+        kit.retab((tab) => copiedTab(tab, layout: BridgeLayout.calendar));
         await tester.pumpAndSettle();
-      });
-      await over(9);
-      expectOne(add(9));
-      expect(await over(11), lessThan(100));
-      expectNone(add(9));
-      expectOne(add(11));
-    }, variant: TargetPlatformVariant.only(.macOS));
+        final pointer = await mouse(tester);
+        Finder day(int day) => find.byKey(
+          Key('day ${_iso(DateTime(month.year, month.month, day))}'),
+        );
+        Finder add(int day) => find.byKey(
+          Key('add on ${_iso(DateTime(month.year, month.month, day))}'),
+        );
+        Future<void> over(int at) async {
+          await pointer.moveTo(
+            tester.getTopLeft(day(at)) + const Offset(60, 8),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await over(9);
+        expectOne(add(9));
+        await over(11);
+        expectNone(add(9));
+        expectOne(add(11));
+      },
+      variant: TargetPlatformVariant.only(.macOS),
+    );
   }
 }

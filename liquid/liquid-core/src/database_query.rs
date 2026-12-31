@@ -474,8 +474,6 @@ pub(crate) fn matching<R: QueryRow>(
     let mut rows: Vec<_> = rows
         .enumerate()
         .filter(|(_, row)| {
-            #[cfg(test)]
-            SOUGHT.set(SOUGHT.get() + 1);
             filters
                 .iter()
                 .all(|(filter, gone)| fulfils(row, &filter.field, &filter.matches, *gone))
@@ -632,20 +630,12 @@ pub(crate) fn search_rows(index: &Index, live: &[&FieldId], only: Option<&[RowId
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static SOUGHT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    pub(crate) static COPIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 pub(crate) fn shown(live: &[&FieldId], row: &Indexed) -> Row {
     let mut cells: Vec<(FieldId, Cell)> = live
         .iter()
         .filter_map(|field| Some(((*field).clone(), row.cells.get(field.as_str())?.clone())))
         .collect();
     cells.sort_by(|(a, _), (b, _)| a.cmp(b));
-    #[cfg(test)]
-    COPIED.set(COPIED.get() + cells.len());
     Row {
         id: row.id.clone(),
         cells,

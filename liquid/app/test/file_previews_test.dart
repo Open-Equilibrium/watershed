@@ -208,7 +208,7 @@ void main() {
       await tap(tester, find.byTooltip('Back to archive'));
       await tap(tester, find.text('tool.bin'));
       await say(tester, page, _read(2, [0x7f, 0x45, 0, 0xff]));
-      expectText('Only UTF-8 text and images can be opened inside an archive.');
+      expectOne(mentioning(['Only UTF-8', 'images', 'archive']));
     });
 
     testWidgets('draws its pictures in the page and takes only the start of a '
@@ -338,7 +338,7 @@ void main() {
         'index': 2,
         'code': 'xml-invalid',
       });
-      expectText('This document contains invalid or unsupported XML.');
+      expectOne(mentioning(['invalid', 'unsupported XML']));
       expect(page.closed, isFalse);
       await tap(tester, find.byTooltip('Previous chapter'));
       expect(page.calls.last, 'show [0,null]');

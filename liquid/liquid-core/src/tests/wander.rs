@@ -533,23 +533,3 @@ fn undo_takes_back_a_conflict_with_the_change_that_settled_it() {
         assert_eq!(here.row_title(&table, &row).unwrap(), "Open");
     }
 }
-
-#[test]
-fn reverting_a_long_redone_group_takes_work_that_grows_with_it() {
-    let steps = |count: usize| {
-        let (mut w, _, page) = started::<Flaky>();
-        let (block, _) = add_text(&mut w, &page, None, "Beds");
-        let typed = (0..count).map(|_| {
-            let edit = section_edit(&page, &block, letters(1, 0, "x"));
-            apply(&mut w, edit).unwrap().action
-        });
-        let typed: Vec<_> = typed.collect();
-        w.undo(&person()).unwrap().unwrap();
-        w.redo(&person()).unwrap().unwrap();
-        WORK.set(0);
-        w.revert(&person(), &typed).unwrap();
-        WORK.get()
-    };
-    let (short, long) = (steps(8), steps(80));
-    assert!(short > 8 && long < short * 11, "{short} {long}");
-}

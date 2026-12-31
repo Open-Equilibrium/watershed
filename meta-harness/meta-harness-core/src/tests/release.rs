@@ -66,10 +66,8 @@ fn only_the_release_key_signs_a_release() {
         let refused = keys
             .built_in()
             .release_statement(&signed(&statement, other), None);
-        assert_eq!(
-            refused.unwrap_err(),
-            "The release statement is not signed with the release key."
-        );
+        let message = refused.unwrap_err();
+        assert!(message.contains("not signed") && message.contains("release key"));
     }
 }
 
@@ -194,9 +192,10 @@ fn a_changed_file_is_refused() {
     let file = release.newer_file(version("1.3.0"), "linux-x64").unwrap();
     assert!(file.check(&b"archive"[..]).is_ok());
     for changed in [&b"arch1ve"[..], b"archiv", b"archive+", b""] {
-        assert_eq!(
-            file.check(changed).unwrap_err(),
-            "meta-harness-1.4.0-linux-x64.tar.gz is not the file that was released."
+        let message = file.check(changed).unwrap_err();
+        assert!(
+            message.contains("meta-harness-1.4.0-linux-x64.tar.gz")
+                && message.contains("not the file")
         );
     }
 }
@@ -267,10 +266,8 @@ fn the_recovery_key_replaces_the_release_key() {
 fn the_recovery_key_never_becomes_the_release_key() {
     let keys = Keys::new();
     let sent = signed(&recovery(1, &keys.recovery), &keys.recovery);
-    assert_eq!(
-        keys.built_in().recovery_notice(&sent).unwrap_err(),
-        "The recovery notice is damaged."
-    );
+    let message = keys.built_in().recovery_notice(&sent).unwrap_err();
+    assert!(message.contains("recovery notice") && message.contains("damaged"));
 }
 
 #[test]
@@ -279,10 +276,8 @@ fn a_recovery_notice_always_names_the_release_key() {
     let mut statement = recovery(2, &keys.release);
     statement.as_object_mut().unwrap().remove("release_key");
     let sent = signed(&statement, &keys.recovery);
-    assert_eq!(
-        keys.built_in().recovery_notice(&sent).unwrap_err(),
-        "The recovery notice is damaged."
-    );
+    let message = keys.built_in().recovery_notice(&sent).unwrap_err();
+    assert!(message.contains("recovery notice") && message.contains("damaged"));
 }
 
 #[test]
@@ -295,10 +290,8 @@ fn a_withdrawn_version_is_refused() {
         let sent = signed(&self::statement(version), &keys.release);
         keys.built_in().release_statement(&sent, Some(&notice))
     };
-    assert_eq!(
-        checked("1.4.0").unwrap_err(),
-        "Meta-Harness 1.4.0 was withdrawn."
-    );
+    let message = checked("1.4.0").unwrap_err();
+    assert!(message.contains("1.4.0") && message.contains("withdrawn"));
     assert!(checked("1.4.1").is_ok());
 }
 

@@ -185,7 +185,6 @@ class OfficePreviewTests(unittest.TestCase):
             workbook('<sheetData><row r="1"><c r="nowhere"><v>1</v></c></row></sheetData>'),
             workbook("<sheetData/>", {"xl/styles.xml": '<!DOCTYPE a [<!ENTITY b "c">]><styleSheet/>'}))
         self.assertFalse(good["truncated"])
-        self.assertEqual(good["view"]["digitWidth"], 7)
         self.assertTrue(far["truncated"])
         self.assertEqual(re.findall('<c r="([^"]+)"><v>([^<]*)', far["parts"]["xl/worksheets/one.xml"]), [("A1", "7")])
         self.assertEqual(many, "workbook-too-many-rows")

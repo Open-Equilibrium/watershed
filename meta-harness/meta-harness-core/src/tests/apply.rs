@@ -154,9 +154,11 @@ fn what_a_person_saw_is_replaced_only_while_all_of_it_still_stands() {
 
     approve(store, vec![instruction("tone", Some("warm"))]);
     let before = store.current().unwrap();
-    assert_eq!(
-        replace(seen).unwrap_err(),
-        "Changed on this agent host since it was shown: tone. Nothing was replaced."
+    let message = replace(seen).unwrap_err();
+    assert!(
+        message.contains("Changed")
+            && message.contains("tone")
+            && message.contains("Nothing was replaced")
     );
     assert_eq!(store.current().unwrap(), before);
 
@@ -227,9 +229,11 @@ fn the_values_a_replace_deletes_are_named_and_part_of_what_was_seen() {
         };
         let before = store.current().unwrap();
         if !lost.is_empty() {
-            assert_eq!(
-                replace(shown).unwrap_err(),
-                "Changed on this agent host since it was shown: docs. Nothing was replaced."
+            let message = replace(shown).unwrap_err();
+            assert!(
+                message.contains("Changed")
+                    && message.contains("docs")
+                    && message.contains("Nothing was replaced")
             );
             assert_eq!(store.current().unwrap(), before);
         }

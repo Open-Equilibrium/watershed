@@ -56,7 +56,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(state.notice.value?.text, 'Opened in IntelliJ IDEA');
+    expect(state.notice.value?.text, contains('IntelliJ IDEA'));
     expectOne(find.text('Open in IntelliJ IDEA'));
     expect(opened, [
       'zed://ssh/box.local/srv/acme',

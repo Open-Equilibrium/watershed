@@ -260,7 +260,7 @@ void main() {
       await click(tester, 0, 1);
       await command(tester, .keyV);
       expectOne(find.text('1 value does not fit'));
-      expectOne(find.text('2 rows fit as they are. Nothing is written yet.'));
+      expectOne(mentioning(['2 rows fit', 'Nothing is written']));
       expect(stored().map((row) => row[1]), ['10', '20', '30', '40']);
       kit.change(
         mutation(

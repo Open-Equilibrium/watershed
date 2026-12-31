@@ -208,7 +208,10 @@ void main() {
       throwsStateError,
     );
     await tester.pumpAndSettle();
-    expect(session.notice.value?.text, 'Tide wants to work in your Workspace');
+    expect(
+      session.notice.value?.text,
+      allOf(contains('Tide'), contains('work in your Workspace')),
+    );
   }
 
   bool library(WidgetTester tester) =>

@@ -34,11 +34,6 @@ pub struct FieldTotal {
 
 pub(crate) type Totalled = Vec<(FieldId, Value)>;
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static SUMMED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 pub(crate) fn fields(totals: &[FieldTotal]) -> Vec<FieldId> {
     let mut fields = Vec::new();
     for FieldTotal { field, total } in totals {
@@ -87,8 +82,6 @@ pub(crate) fn compute<R: QueryRow>(
     fields: &[Field],
     totals: &[FieldTotal],
 ) -> Totalled {
-    #[cfg(test)]
-    SUMMED.set(SUMMED.get() + rows.len() * totals.len());
     totals
         .iter()
         .map(|FieldTotal { field, total }| {

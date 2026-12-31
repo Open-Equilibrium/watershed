@@ -192,10 +192,14 @@ void main() {
   testWidgets('find in the tab reads the earlier turns too and says when they '
       'are not all here', (tester) async {
     final chat = await open(tester);
-    int reads() =>
-        chat.session.calls.where((call) => call == 'linked earlier far').length;
     String label() =>
         tester.widget<DocumentFind>(_in(find.byType(DocumentFind))).label;
+    void check(String count, {required bool more}) {
+      expect(label(), count);
+      expect(chat.session.calls.contains('linked earlier far'), more);
+      chat.session.calls.clear();
+    }
+
     Future<void> tellTurns(int from, EarlierTurns earlier) async {
       await tell(
         tester,
@@ -217,13 +221,13 @@ void main() {
     await chat.press(.keyF);
     await tester.enterText(_in(keyed('document find field')), 'built');
     await tester.pumpAndSettle();
-    expect((label(), reads()), ('1/1+', 1));
+    check('1/1+', more: true);
     await tellTurns(3, .more);
-    expect((label(), reads()), ('2/2+', 2));
+    check('2/2+', more: true);
     await tellTurns(2, .full);
-    expect((label(), reads()), ('3/3+', 2));
+    check('3/3+', more: false);
     await tellTurns(1, .none);
-    expect((label(), reads()), ('4/4', 2));
+    check('4/4', more: false);
   });
 
   testWidgets('what the tab has shown is confirmed one call at a time, and '

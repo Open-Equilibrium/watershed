@@ -643,7 +643,7 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
             "queuedRunId": "r7", "targetRunId": "r6"})
     );
     let missing = thread.edit_queued(8, "x").await.unwrap_err();
-    assert_eq!(missing, "Turn 8 is not queued.");
+    assert!(missing.contains("Turn 8") && missing.contains("not queued"));
 
     let (fake, thread) = follow(
         projection(json!({"runs": [run("r7", 7, "queued", "m-q")]})),

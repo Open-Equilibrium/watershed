@@ -88,6 +88,6 @@ void main() {
     await bench.type('Something else');
     await tap(tester, find.byKey(const Key('status undo')));
     expect(bench.draft.text, 'Something else');
-    expectOne(find.text('Failed to restore draft: The draft has new content.'));
+    expectOne(mentioning(['restore draft', 'new content']));
   });
 }

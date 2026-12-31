@@ -137,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
     final apply = find.text('Apply as v3');
     await tap(tester, apply);
-    expectOne(find.text('This would drop the Table Habits with its rows.'));
+    expectOne(mentioning(['drop', 'Habits', 'with its rows']));
     await tap(tester, find.text('Cancel'));
     expect(kit.applied(.applyAppDraft), isEmpty);
     expect(kit.core.tables.map((table) => table.name), contains('Habits'));
@@ -156,7 +156,7 @@ void main() {
     await tap(tester, find.text('Restore'));
     await tester.pumpAndSettle();
     expect(find.text('Restore v1?'), findsOneWidget);
-    expectOne(find.text('This would drop the Table Habits with its rows.'));
+    expectOne(mentioning(['drop', 'Habits', 'with its rows']));
 
     await tap(tester, find.text('Restore'));
     await tester.pumpAndSettle();

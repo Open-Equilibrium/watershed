@@ -18,11 +18,6 @@ use crate::{
     Used, View, ViewId, calculation, conversation, database, drawing, embed, total,
 };
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static SCHEMAS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 fn also(uses: Vec<Used>, more: impl IntoIterator<Item = Used>) -> Vec<Used> {
     let all: BTreeSet<Used> = uses.into_iter().chain(more).collect();
     all.into_iter().collect()
@@ -154,8 +149,6 @@ impl<S: Store> Workspace<S> {
         let Some(name) = self.table_name(table)? else {
             return Ok(None);
         };
-        #[cfg(test)]
-        SCHEMAS.set(SCHEMAS.get() + 1);
         let Some(read) = self.table_setup(table)? else {
             return Ok(None);
         };

@@ -211,10 +211,7 @@ async fn pairing_refuses_an_address_that_is_not_ws_before_connecting() {
     let error = crate::remote::pair(&address, "CODE", "test")
         .await
         .unwrap_err();
-    assert_eq!(
-        error,
-        "Enter the address as ws://HOST:PORT, as meta invite prints it."
-    );
+    assert!(error.contains("ws://HOST:PORT") && error.contains("meta invite"));
     assert!(
         tokio::time::timeout(Duration::from_millis(200), listener.accept())
             .await
@@ -350,8 +347,9 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
         .await
         .err()
         .expect("the start is refused");
-    assert_eq!(
-        error,
-        "The host started the thread as thread-ffffffffffffffffffffffff, not as thread-0123456789abcdef01234567; update Meta-Harness on that host."
+    assert!(
+        error.contains("thread-ffffffffffffffffffffffff")
+            && error.contains("not as thread-0123456789abcdef01234567")
+            && error.contains("update")
     );
 }

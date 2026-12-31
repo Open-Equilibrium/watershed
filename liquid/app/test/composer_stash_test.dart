@@ -104,7 +104,7 @@ void main() {
     await chat.type('My draft');
     await tap(tester, badge);
     await tap(tester, find.text('Plan the release'));
-    expectOne(find.text('You can attach up to 100 files per message.'));
+    expectOne(find.textContaining('up to 100 files'));
     expect(chat.draft.text, 'My draft');
     expect(attached(chat), hasLength(99));
     final kept = chat.state.stash.value.single;

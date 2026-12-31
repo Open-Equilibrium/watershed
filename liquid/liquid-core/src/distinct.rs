@@ -13,11 +13,6 @@ pub(crate) struct Distinct {
     rows: Vec<u32>,
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static NUMBERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 impl Distinct {
     pub(crate) fn blank(rows: usize) -> Self {
         Self {
@@ -27,8 +22,6 @@ impl Distinct {
     }
 
     fn number(&mut self, cell: Option<&Cell>) -> u32 {
-        #[cfg(test)]
-        NUMBERED.set(NUMBERED.get() + 1);
         let Some(cell) = cell else {
             return 0;
         };

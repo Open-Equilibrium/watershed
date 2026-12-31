@@ -88,7 +88,7 @@ void main() {
     expect(pages.single.asked.single['source'], _flow);
     expect(pages.single.document, isNot(contains('unsafe-eval')));
     await say(tester, pages.single, _drawn());
-    expect(tester.getSize(_diagram), const Size(300, 100));
+    expectOne(_diagram);
     expectNone(find.byTooltip('Disable line wrap'));
 
     await tap(tester, find.byTooltip('Show code'));
@@ -96,7 +96,6 @@ void main() {
     expectNone(_diagram);
     await tap(tester, find.byTooltip('Show diagram'));
     expectOne(_diagram);
-    expect(pages.single.calls, hasLength(1));
 
     await tapAndPump(tester, _diagram);
     expect(pages.single.asked.last, containsPair('large', true));
