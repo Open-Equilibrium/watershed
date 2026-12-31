@@ -17,11 +17,7 @@ import 'lookup.dart';
 import 'pending_setup.dart';
 import 'table_query.dart';
 
-class const ChartUser(
-  final String name,
-  final String detail, {
-  final bool table = false,
-});
+typedef ChartUser = ({String name, String? page});
 
 const chartPanelWidth = 320.0;
 
@@ -130,11 +126,11 @@ class const ChartPanel({
                 ],
               ),
               Text('Data', style: heading),
-              _Field(
+              _Anchored(
                 group: group,
                 label: 'Rows from',
                 value: source ?? 'None',
-                choices: [
+                menu: choosing([
                   (
                     'None',
                     setup.table == null &&
@@ -148,15 +144,15 @@ class const ChartPanel({
                       source.feeds(setup),
                       () => onEdit(chartFrom(source)),
                     ),
-                ],
+                ]),
               ),
               if (table) _filter(fields),
               if (table || file) ...[
-                _Field(
+                _Anchored(
                   group: group,
                   label: 'Value',
                   value: valueName(setup.value, setup.field),
-                  choices: [
+                  menu: choosing([
                     (
                       'Count of rows',
                       setup.value == .count,
@@ -172,15 +168,15 @@ class const ChartPanel({
                           setup.value == measure && setup.field == field.id,
                           () => onEdit(_value(measure, field.id)),
                         ),
-                  ],
+                  ]),
                 ),
                 if (table) ..._time(fields, caption),
                 if (along == null)
-                  _Field(
+                  _Anchored(
                     group: group,
                     label: 'Group by',
                     value: nameOf(setup.group) ?? 'None',
-                    choices: [
+                    menu: choosing([
                       ('None', setup.group == null, () => onEdit(_group(null))),
                       for (final field in groups)
                         (
@@ -188,21 +184,21 @@ class const ChartPanel({
                           field.id == setup.group,
                           () => onEdit(_group(field.id)),
                         ),
-                    ],
+                    ]),
                   ),
               ],
-              _Field(
+              _Anchored(
                 group: group,
                 label: 'Kind',
                 value: chartKindName(setup.kind),
-                choices: [
+                menu: choosing([
                   for (final kind in chartKinds(setup))
                     (
                       chartKindName(kind),
                       kind == setup.kind,
                       () => onEdit((now) => copiedChart(now, kind: kind)),
                     ),
-                ],
+                ]),
               ),
               Text('Uses', style: heading),
               switch (source) {
@@ -220,13 +216,13 @@ class const ChartPanel({
                   'No uses yet. A formula that reads this Chart appears here.',
                   style: caption,
                 ),
-              for (final user in usedBy)
+              for (final (:name, :page) in usedBy)
                 SizedBox(
                   height: 32,
                   child: use(
-                    user.table ? LucideIcons.table : LucideIcons.calculator,
-                    user.name,
-                    user.detail,
+                    page == null ? LucideIcons.table : LucideIcons.calculator,
+                    name,
+                    page == null ? 'Table' : 'Calculation · $page',
                   ),
                 ),
               Text(
@@ -290,15 +286,15 @@ class const ChartPanel({
         for (final unit in BridgeGroupUnit.values) (field: null, unit: unit),
     ];
     return [
-      _Field(
+      _Anchored(
         group: group,
         label: 'Along',
         value: along == null ? 'None' : nameOf(along),
-        choices: [
+        menu: choosing([
           ('None', along == null, () => onEdit(chartAlong(null))),
           for (final choice in offered)
             (nameOf(choice), choice == along, () => onEdit(chartAlong(choice))),
-        ],
+        ]),
       ),
       if (!read)
         Text(
@@ -338,11 +334,11 @@ class const ChartPanel({
           ),
       ],
       if (setup.overTime) ...[
-        _Field(
+        _Anchored(
           group: group,
           label: 'Compare with',
           value: setup.even ? _evenLine : 'Nothing',
-          choices: [
+          menu: choosing([
             for (final (name, even) in const [
               ('Nothing', false),
               (_evenLine, true),
@@ -352,7 +348,7 @@ class const ChartPanel({
                 setup.even == even,
                 () => onEdit((now) => copiedChart(now, even: even)),
               ),
-          ],
+          ]),
         ),
         Text(overTimeNote, style: caption),
       ],
@@ -438,21 +434,6 @@ class _EdgeMenuState() extends State<_EdgeMenu> with OwnsText {
       ('A day…', edge?.day != null, () => setState(() => _picking = true)),
     ]);
   }
-}
-
-class const _Field({
-  required final Object group,
-  required final String label,
-  required final String value,
-  required final List<Choice> choices,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => _Anchored(
-    group: group,
-    label: label,
-    value: value,
-    menu: choosing(choices),
-  );
 }
 
 class const _Anchored({

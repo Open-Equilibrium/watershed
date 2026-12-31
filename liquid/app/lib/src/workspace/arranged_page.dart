@@ -164,23 +164,24 @@ class _ArrangedPageState() extends State<ArrangedPage> {
 
   void _write(BridgeMutation change) => _views.write(change, const []).ignore();
 
-  Tile? _tileOf(int column, int span, int? rows) =>
-      column == 0 && span == gridColumns && rows == null
-      ? null
-      : Tile(column: column, span: span, rows: rows);
-
-  void _setTile(TileSpec tile, int column, int span) {
-    span = span.clamp(1, gridColumns);
-    column = column.clamp(0, gridColumns - span);
-    if (column == tile.column && span == tile.span) return;
+  void _writeTile(TileSpec tile, int column, int span, int? rows) {
     _write(
       mutation(
         .setTile,
         page: _views.page,
         view: tile.lead.id,
-        tile: _tileOf(column, span, tile.rows),
+        tile: column == 0 && span == gridColumns && rows == null
+            ? null
+            : Tile(column: column, span: span, rows: rows),
       ),
     );
+  }
+
+  void _setTile(TileSpec tile, int column, int span) {
+    span = span.clamp(1, gridColumns);
+    column = column.clamp(0, gridColumns - span);
+    if (column == tile.column && span == tile.span) return;
+    _writeTile(tile, column, span, tile.rows);
   }
 
   void _setRows(TileSpec tile, double by) {
@@ -188,14 +189,7 @@ class _ArrangedPageState() extends State<ArrangedPage> {
         .round()
         .clamp(_rowsRange.$1, _rowsRange.$2);
     if (rows == (tile.rows ?? tableShownRows)) return;
-    _write(
-      mutation(
-        .setTile,
-        page: _views.page,
-        view: tile.lead.id,
-        tile: _tileOf(tile.column, tile.span, rows),
-      ),
-    );
+    _writeTile(tile, tile.column, tile.span, rows);
   }
 
   void _move(List<TileSpec> tiles, int from, int? afterTile) {
@@ -206,19 +200,13 @@ class _ArrangedPageState() extends State<ArrangedPage> {
         (afterTile == null && from == 0)) {
       return;
     }
-    final rest = [
-      for (final (index, shown) in tiles.indexed)
-        if (index != from) shown,
-    ];
-    final at = after == null ? 0 : rest.indexOf(after) + 1;
-    final before = at == 0 ? null : rest[at - 1];
     _write(
       mutation(
         .moveViews,
         page: _views.page,
         view: tile.lead.id,
         lastView: tile.lead.id,
-        after: before?.lead.id,
+        after: after?.lead.id,
       ),
     );
   }
@@ -292,17 +280,17 @@ class _ArrangedPageState() extends State<ArrangedPage> {
     _move(tiles, index, after);
   }
 
-  Widget _tile({
-    required TileSpec tile,
-    required Rect rect,
-    required double step,
-    required List<TileSpec> tiles,
-    required List<Rect> rects,
-    required int index,
-    required Widget child,
-  }) {
+  Widget _tile(List<TileSpec> tiles, List<Rect> rects, int index, double step) {
+    final tile = tiles[index];
+    final rect = rects[index];
     final ws = context.ws;
     final arranging = _views.arranging.value;
+    final child = widget.block(
+      tile.lead,
+      tile.first,
+      wide: true,
+      flow: !arranging,
+    );
     final key = tile.lead.id;
     final measured = _Measure(
       onHeight: (height) => _measured(key, height),
@@ -537,20 +525,7 @@ class _ArrangedPageState() extends State<ArrangedPage> {
                           left: rects[index].left,
                           top: rects[index].top,
                           width: rects[index].width,
-                          child: _tile(
-                            tile: tile,
-                            rect: rects[index],
-                            step: step,
-                            tiles: tiles,
-                            rects: rects,
-                            index: index,
-                            child: widget.block(
-                              tile.lead,
-                              tile.first,
-                              wide: true,
-                              flow: !arranging,
-                            ),
-                          ),
+                          child: _tile(tiles, rects, index, step),
                         ),
                   ],
                 ),

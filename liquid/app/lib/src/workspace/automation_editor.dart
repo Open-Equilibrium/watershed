@@ -262,6 +262,70 @@ class _AutomationEditorState() extends State<AutomationEditor> {
     );
   }
 
+  List<Choice> _actions(BridgeAutomationSetup setup) {
+    Choice step(String label, BridgeStep? Function() make) => (
+      label,
+      false,
+      () {
+        final next = make();
+        if (next != null) _editStep(setup.steps.length)((_) => next);
+      },
+    );
+    return [
+      if (_canFill)
+        ('fill in fields with AI', false, () => unawaited(_addFill())),
+      step('set a field', () {
+        final field = _fields((field) => _settable.contains(field.kind))
+            .firstOrNull;
+        if (field == null) return null;
+        return BridgeStep(
+          kind: .set_,
+          field: field.id,
+          value: emptyValue,
+          cells: const [],
+        );
+      }),
+      if (_fields((field) => _holdsSeveral(field) && field.options.isNotEmpty)
+              .firstOrNull
+          case final field?)
+        step(
+          'add or remove values',
+          () => BridgeStep(
+            kind: .change,
+            field: field.id,
+            value: _firstValue(field),
+            remove: emptyValue,
+            cells: const [],
+          ),
+        ),
+      for (final (label, kind) in const [
+        ('add a row', BridgeStepKind.addRow),
+        ('change rows', BridgeStepKind.changeRows),
+      ])
+        step(
+          label,
+          () => BridgeStep(kind: kind, table: _table, cells: const []),
+        ),
+      if (_agents != null && !setup.steps.any((step) => step.assign != null))
+        ('assign to an agent', false, () => unawaited(_addAssign())),
+      if (_state.templates.listed.firstOrNull case final template?)
+        step(
+          'create a Page',
+          () => BridgeStep(
+            kind: .createPage,
+            template: template.id,
+            area: template.area ?? _state.shownArea,
+            row: true,
+            cells: const [],
+          ),
+        ),
+      step(
+        'show a notification',
+        () => const BridgeStep(kind: .notify, cells: [], message: ''),
+      ),
+    ];
+  }
+
   final _focused = <String>{};
 
   @override
@@ -278,7 +342,6 @@ class _AutomationEditorState() extends State<AutomationEditor> {
         : missing.isEmpty
         ? null
         : 'Choose ${missingText(missing)} before you switch this on.';
-    void addStep(BridgeStep step) => _editStep(setup.steps.length)((_) => step);
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
@@ -436,106 +499,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                         name: 'add action',
                         label: 'action',
                         add: true,
-                        choices: [
-                          if (_canFill)
-                            (
-                              'fill in fields with AI',
-                              false,
-                              () => unawaited(_addFill()),
-                            ),
-                          (
-                            'set a field',
-                            false,
-                            () {
-                              final field = _fields(
-                                (field) => _settable.contains(field.kind),
-                              ).firstOrNull;
-                              if (field == null) return;
-                              addStep(
-                                BridgeStep(
-                                  kind: .set_,
-                                  field: field.id,
-                                  value: emptyValue,
-                                  cells: const [],
-                                ),
-                              );
-                            },
-                          ),
-                          if (_fields(
-                                (field) =>
-                                    _holdsSeveral(field) &&
-                                    field.options.isNotEmpty,
-                              ).firstOrNull
-                              case final field?)
-                            (
-                              'add or remove values',
-                              false,
-                              () => addStep(
-                                BridgeStep(
-                                  kind: .change,
-                                  field: field.id,
-                                  value: _firstValue(field),
-                                  remove: emptyValue,
-                                  cells: const [],
-                                ),
-                              ),
-                            ),
-                          (
-                            'add a row',
-                            false,
-                            () => addStep(
-                              BridgeStep(
-                                kind: .addRow,
-                                table: _table,
-                                cells: const [],
-                              ),
-                            ),
-                          ),
-                          (
-                            'change rows',
-                            false,
-                            () => addStep(
-                              BridgeStep(
-                                kind: .changeRows,
-                                table: _table,
-                                cells: const [],
-                              ),
-                            ),
-                          ),
-                          if (_agents != null &&
-                              !setup.steps.any((step) => step.assign != null))
-                            (
-                              'assign to an agent',
-                              false,
-                              () => unawaited(_addAssign()),
-                            ),
-                          if (_state.templates.listed.firstOrNull
-                              case final template?)
-                            (
-                              'create a Page',
-                              false,
-                              () => addStep(
-                                BridgeStep(
-                                  kind: .createPage,
-                                  template: template.id,
-                                  area: template.area ?? _state.shownArea,
-                                  row: true,
-                                  cells: const [],
-                                ),
-                              ),
-                            ),
-                          (
-                            'show a notification',
-                            false,
-                            () => addStep(
-                              const BridgeStep(
-                                kind: .notify,
-                                cells: [],
-                                message: '',
-                              ),
-                            ),
-                          ),
-                        ],
+                        choices: _actions(setup),
                       ),
                     ],
                   ),

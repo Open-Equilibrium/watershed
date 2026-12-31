@@ -168,11 +168,7 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
       if (line.id != editing.id &&
           line.label.isNotEmpty &&
           line.style != .heading)
-        Suggestion(
-          line.label,
-          'Line',
-          reference: Reference('{$_page.$_block.${line.id}}', line.label),
-        ),
+        suggestReference(line.label, 'Line', '{$_page.$_block.${line.id}}'),
     ..._references,
     const Suggestion('ABOVE', 'The lines above, up to a heading'),
     for (final name in formulaFunctions) Suggestion(name, 'Function'),

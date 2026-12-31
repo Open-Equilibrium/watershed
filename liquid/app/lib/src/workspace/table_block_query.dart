@@ -115,30 +115,47 @@ extension _TableBlockQuery on _TableBlockState {
     _ => false,
   };
 
-  Widget _groupControl(BridgeDatabase database) {
+  Widget _groupControl(BridgeDatabase database, [BridgeField? group]) {
     final calendar = _tab.layout == .calendar;
-    final chosen = calendar ? _dateOf(database) : _groupOf(database);
+    final primary = group == null && !calendar;
+    final (label, icon, chosen, set) = switch (group) {
+      _? => (
+        'Sub-group',
+        LucideIcons.layoutList,
+        _subGroupOf(database),
+        _setSubGroup,
+      ),
+      null when calendar => (
+        'Date',
+        LucideIcons.calendar,
+        _dateOf(database),
+        _setDate,
+      ),
+      null => ('Group', LucideIcons.kanban, _groupOf(database), _setGroup),
+    };
     final eligible = [
       for (final field in database.fields)
-        if (calendar ? field.kind == .date : groupable.contains(field.kind))
+        if (calendar
+            ? field.kind == .date
+            : field.id != group?.id && groupable.contains(field.kind))
           field,
     ];
     return QueryAnchor(
       anchor: (toggle, _) => SetupControl(
-        key: Key(calendar ? 'table date' : 'table group'),
-        icon: calendar ? LucideIcons.calendar : LucideIcons.kanban,
-        label: calendar ? 'Date' : 'Group',
+        key: Key('table ${label.toLowerCase()}'),
+        icon: icon,
+        label: label,
         value: chosen?.name,
         onTap: toggle,
       ),
       menu: (close) => queryMenu([
-        MenuHeading(calendar ? 'Date' : 'Group by'),
-        if (!calendar && _tab.layout == .table)
+        MenuHeading(calendar ? label : '$label by'),
+        if (group != null || _tab.layout == .table)
           queryChoice(
             close,
             LucideIcons.x,
             'None',
-            () => _setGroup(null),
+            () => set(null),
             checked: chosen == null,
           ),
         for (final field in eligible)
@@ -146,10 +163,10 @@ extension _TableBlockQuery on _TableBlockState {
             close,
             field.shown.icon,
             field.name,
-            () => calendar ? _setDate(field.id) : _setGroup(field.id),
+            () => set(field.id),
             checked: field.id == chosen?.id,
           ),
-        if (!calendar && chosen?.kind == .date) ...[
+        if (primary && chosen?.kind == .date) ...[
           const MenuHeading('Dates by'),
           for (final unit in BridgeGroupUnit.values)
             queryChoice(
@@ -160,7 +177,7 @@ extension _TableBlockQuery on _TableBlockState {
               checked: unit == groupUnitOf(_tab),
             ),
         ],
-        if (!calendar && chosen != null && _hasEmptyGroups(chosen)) ...[
+        if (primary && chosen != null && _hasEmptyGroups(chosen)) ...[
           const MenuDivider(),
           MenuRow(
             key: const Key('show empty groups'),
@@ -178,52 +195,22 @@ extension _TableBlockQuery on _TableBlockState {
     );
   }
 
-  Widget _subGroupControl(BridgeDatabase database, BridgeField group) {
-    final chosen = _subGroupOf(database);
-    return QueryAnchor(
-      anchor: (toggle, _) => SetupControl(
-        key: const Key('table sub-group'),
-        icon: LucideIcons.layoutList,
-        label: 'Sub-group',
-        value: chosen?.name,
-        onTap: toggle,
-      ),
-      menu: (close) => queryMenu([
-        const MenuHeading('Sub-group by'),
-        queryChoice(
-          close,
-          LucideIcons.x,
-          'None',
-          () => _setSubGroup(null),
-          checked: chosen == null,
-        ),
-        for (final field in database.fields)
-          if (field.id != group.id && groupable.contains(field.kind))
-            queryChoice(
-              close,
-              field.shown.icon,
-              field.name,
-              () => _setSubGroup(field.id),
-              checked: field.id == chosen?.id,
-            ),
-      ]),
-    );
-  }
-
   Widget _cardsControl(BridgeDatabase database) {
+    Widget button(VoidCallback open) => SetupControl(
+      key: const Key('table fields'),
+      icon: LucideIcons.layoutList,
+      label: 'Fields',
+      value: null,
+      onTap: open,
+    );
+    if (_tab.layout == .table) return button(_openFields);
     final excluded = _tab.layout == .calendar
         ? {?_dateOf(database)?.id}
         : {?_groupOf(database)?.id, ?_subGroupOf(database)?.id};
     final fields = _data(database, _cells.numbers, _cells.days).cardable;
     final shown = cardFieldsOf(_tab, fields, excluded);
     return QueryAnchor(
-      anchor: (toggle, _) => SetupControl(
-        key: const Key('table fields'),
-        icon: LucideIcons.layoutList,
-        label: 'Fields',
-        value: null,
-        onTap: toggle,
-      ),
+      anchor: (toggle, _) => button(toggle),
       menu: (close) => CardFieldsMenu(
         fields: fields.besideTitle,
         shown: shown,
@@ -277,7 +264,7 @@ extension _TableBlockQuery on _TableBlockState {
                       const SizedBox(width: WsMetrics.space2),
                       room(
                         _subGroupOf(database) != null,
-                        _subGroupControl(database, group),
+                        _groupControl(database, group),
                       ),
                     ],
                   const SizedBox(width: WsMetrics.space2),
@@ -338,20 +325,9 @@ extension _TableBlockQuery on _TableBlockState {
                       ),
                     ),
                   ),
-                  if (_tab.layout != .table) ...[
+                  if (_tab.layout != .table || _overTables) ...[
                     const SizedBox(width: WsMetrics.space2),
                     Flexible(child: _cardsControl(database)),
-                  ] else if (_overTables) ...[
-                    const SizedBox(width: WsMetrics.space2),
-                    Flexible(
-                      child: SetupControl(
-                        key: const Key('table fields'),
-                        icon: LucideIcons.layoutList,
-                        label: 'Fields',
-                        value: null,
-                        onTap: _openFields,
-                      ),
-                    ),
                   ],
                 ],
               ),
