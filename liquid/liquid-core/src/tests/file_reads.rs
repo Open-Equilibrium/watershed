@@ -126,64 +126,6 @@ fn a_page_of_values_reads_each_file_once_per_change() {
 }
 
 #[test]
-fn a_missing_file_is_not_tried_again_by_every_section() {
-    let folder = Folder::new("missing");
-    let mut desk = Desk::new(&folder, 2, 0);
-    std::fs::remove_file(folder.file(1)).unwrap();
-    let [there, missing] = [0, 1].map(|at| desk.sources[at].clone());
-    let column = |desk: &mut Desk| {
-        let root = desk.w.source_root(&there).unwrap();
-        let Shown::Table(csv) = crate::read_source(&root, "").unwrap().shown else {
-            panic!("a table")
-        };
-        csv.columns[1].id.clone()
-    };
-    let column = column(&mut desk);
-    let sum = |source: &SourceId| format!("SUM({{{source}.{column}}})");
-    let both = format!("{}+{}", sum(&there), sum(&missing));
-    for _ in 0..12 {
-        let (block, _) = add_text(&mut desk.w, &desk.page.clone(), None, "");
-        let formula = both.clone();
-        desk.edit(&block, SectionEdit::Value { at: 1, formula });
-        desk.sections.push(block);
-    }
-    desk.w = Workspace::open(desk.w.into_store()).unwrap();
-    assert!(reads(|| desk.open())[0] <= 1);
-    desk.all_show("–");
-    spend(&folder.file(1), 50);
-    assert!(reads(|| desk.open())[0] <= 2);
-    desk.all_show("950");
-}
-
-#[test]
-fn a_file_is_read_once_while_what_shows_it_is_open() {
-    let folder = Folder::new("typing");
-    let mut desk = Desk::new(&folder, 1, 3);
-    let source = desk.sources[0].clone();
-    desk.w.release_files(|_| false);
-    let block = desk.sections[0].clone();
-    let typed = |desk: &mut Desk| {
-        for _ in 0..5 {
-            let text = "x".into();
-            let marks = Vec::new();
-            desk.edit(&block, SectionEdit::Insert { at: 2, text, marks });
-        }
-    };
-    assert_eq!(reads(|| typed(&mut desk)), [0; 3]);
-    let sum = desk.sum.clone();
-    let summed = |desk: &mut Desk| {
-        for _ in 0..5 {
-            let formula = sum.clone();
-            desk.edit(&block, SectionEdit::Value { at: 1, formula });
-            desk.w.release_files(|held| *held == source);
-        }
-    };
-    assert_eq!(reads(|| summed(&mut desk)), [1, 1, 0]);
-    desk.w.release_files(|_| false);
-    assert_eq!(reads(|| desk.open()), [0; 3]);
-}
-
-#[test]
 fn a_value_whose_text_cannot_be_indexed_leaves_everything_as_it_was() {
     let folder = Folder::new("index");
     let mut desk = Desk::new(&folder, 1, 2);

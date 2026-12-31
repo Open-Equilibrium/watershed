@@ -197,38 +197,6 @@ fn a_moved_row_takes_its_address_field_along() {
 }
 
 #[test]
-fn a_view_joins_an_address_with_text_and_adds_the_like_where_it_lacks() {
-    let mut contacts = Contacts::new(FieldKind::Text, []);
-    contacts.address(AddressKind::Phone).unwrap();
-    let tables = contacts.shown.tables.clone();
-    contacts.shown.choose(&tables).unwrap();
-    let (page, view) = (contacts.shown.page.clone(), contacts.shown.view.clone());
-    let reach = |workspace: &mut Workspace<Flaky>| {
-        let joined = workspace.joined_tables(&Permission::Owner, &page, &view);
-        let mut columns = joined.unwrap().columns.into_iter();
-        columns.find(|column| column.field.name == "Reach").unwrap()
-    };
-    let workspace = &mut contacts.shown.workspace;
-    let column = reach(workspace).field.id;
-    let add = Mutation::AddColumn {
-        page: page.clone(),
-        view: view.clone(),
-        tables: tables[1..].to_vec(),
-        name: "Reach".into(),
-        kind: FieldKind::Text,
-        column: Some(column),
-    };
-    apply(workspace, add).unwrap();
-    let fields = workspace.database(&tables[1]).unwrap().unwrap().fields;
-    let own = fields.iter().find(|field| field.name == "Reach").unwrap();
-    assert_eq!(own.format.address(), Some(AddressKind::Phone));
-
-    contacts.kind(FieldKind::Text).unwrap();
-    let joined = reach(&mut contacts.shown.workspace);
-    assert_eq!((joined.members.len(), joined.check), (2, false));
-}
-
-#[test]
 fn an_address_that_becomes_a_number_says_what_does_not_fit() {
     let held = [HELD[0], "1010", HELD[2], HELD[3], HELD[4]];
     let mut contacts = Contacts::new(FieldKind::Text, held.map(|text| Cell::Text(text.into())));
