@@ -577,7 +577,6 @@ class _PullRequestViewState() extends State<PullRequestView> with Listening {
                 ),
               Segments<_PullRequestTab>(
                 dense: true,
-                wrap: true,
                 options: [
                   (.summary, 'Summary'),
                   if (_guidesOn) (.guide, 'Guide'),

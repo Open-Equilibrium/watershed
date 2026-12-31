@@ -229,30 +229,35 @@ class SettingRow extends StatelessWidget {
         crossAxisAlignment: .start,
         spacing: WsMetrics.space3,
         children: [
-          Row(
-            crossAxisAlignment: .start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: .start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(fontWeight: WsMetrics.fwMedium),
-                    ),
-                    Text(description, style: compactStyle(ws.textMuted)),
-                  ],
+          LayoutBuilder(
+            builder: (context, box) => Row(
+              crossAxisAlignment: .start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(fontWeight: WsMetrics.fwMedium),
+                      ),
+                      Text(description, style: compactStyle(ws.textMuted)),
+                    ],
+                  ),
                 ),
-              ),
-              if (reset case final reset?) ...[
-                reset,
-                const SizedBox(width: WsMetrics.space2),
+                if (reset case final reset?) ...[
+                  reset,
+                  const SizedBox(width: WsMetrics.space2),
+                ],
+                if (control case final control?) ...[
+                  const SizedBox(width: WsMetrics.space5),
+                  ConstrainedBox(
+                    constraints: .new(maxWidth: box.maxWidth / 2),
+                    child: control,
+                  ),
+                ],
               ],
-              if (control case final control?) ...[
-                const SizedBox(width: WsMetrics.space5),
-                control,
-              ],
-            ],
+            ),
           ),
           ?below,
         ],
@@ -350,7 +355,7 @@ SettingRow textSetting(
     control: Row(
       mainAxisSize: .min,
       children: [
-        SizedBox(width: 240, child: field),
+        Flexible(child: SizedBox(width: 240, child: field)),
         ?reset,
       ],
     ),

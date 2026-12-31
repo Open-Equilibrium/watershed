@@ -1230,7 +1230,6 @@ class const Segments<T>({
   required final T selected,
   required final ValueChanged<T> onSelect,
   final bool dense = false,
-  final bool wrap = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -1253,9 +1252,7 @@ class const Segments<T>({
       ),
       child: Material(
         type: .transparency,
-        child: wrap
-            ? Wrap(children: segments)
-            : Row(mainAxisSize: .min, children: segments),
+        child: Wrap(children: segments),
       ),
     );
   }

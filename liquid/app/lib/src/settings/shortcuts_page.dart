@@ -291,13 +291,14 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
             ),
             child: Row(
               children: [
-                Text(
-                  changed > 0
-                      ? '$changed shortcut${changed == 1 ? '' : 's'} changed'
-                      : '${settings.profile.label} profile',
-                  style: small,
+                Expanded(
+                  child: Text(
+                    changed > 0
+                        ? '$changed shortcut${changed == 1 ? '' : 's'} changed'
+                        : '${settings.profile.label} profile',
+                    style: small,
+                  ),
                 ),
-                const Spacer(),
                 ActionLink(
                   'Reset all to defaults',
                   onTap: () => _shortcuts.change(settings.resetAll()),

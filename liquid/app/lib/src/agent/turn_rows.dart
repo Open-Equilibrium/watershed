@@ -79,27 +79,29 @@ class const TurnChanges({
     final ws = context.ws;
     final files = turn.files;
     final style = compactStyle(ws.textMuted);
-    return Row(
+    return Wrap(
+      crossAxisAlignment: .center,
+      spacing: WsMetrics.space1,
       children: [
-        Text('$files changed file${files == 1 ? '' : 's'}', style: style),
-        const SizedBox(width: WsMetrics.space4),
-        Text('+${turn.added}', style: style.copyWith(color: ws.success)),
-        const SizedBox(width: WsMetrics.space2),
-        Text('−${turn.removed}', style: style.copyWith(color: ws.danger)),
-        if (onOpenDiff case final open?) ...[
-          const SizedBox(width: WsMetrics.space3),
+        Row(
+          mainAxisSize: .min,
+          children: [
+            Text('$files changed file${files == 1 ? '' : 's'}', style: style),
+            const SizedBox(width: WsMetrics.space4),
+            Text('+${turn.added}', style: style.copyWith(color: ws.success)),
+            const SizedBox(width: WsMetrics.space2),
+            Text('−${turn.removed}', style: style.copyWith(color: ws.danger)),
+            const SizedBox(width: WsMetrics.space2),
+          ],
+        ),
+        if (onOpenDiff case final open?)
           GhostButton(label: 'Open diff', onPressed: open),
-        ],
-        if (onRevert case final revert?) ...[
-          const SizedBox(width: WsMetrics.space1),
-          Flexible(
-            child: GhostButton(
-              label: 'Revert files to before this turn…',
-              icon: LucideIcons.undo2,
-              onPressed: revert,
-            ),
+        if (onRevert case final revert?)
+          GhostButton(
+            label: 'Revert files to before this turn…',
+            icon: LucideIcons.undo2,
+            onPressed: revert,
           ),
-        ],
       ],
     );
   }

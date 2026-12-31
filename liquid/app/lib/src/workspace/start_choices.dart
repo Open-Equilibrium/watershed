@@ -262,7 +262,14 @@ class const _Choice({
               spacing: WsMetrics.space2,
               children: [
                 SmallIcon(icon, color),
-                Text(label, style: compactStyle(color)),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: compactStyle(color),
+                  ),
+                ),
                 if (opens)
                   Icon(LucideIcons.chevronDown, size: 12, color: color),
               ],

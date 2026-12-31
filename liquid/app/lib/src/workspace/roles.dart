@@ -215,6 +215,8 @@ class _RolesPaneState() extends State<RolesPane> {
       )
       .ignore();
 
+  static const _besideFrom = 560;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: .merge([
@@ -270,44 +272,52 @@ class _RolesPaneState() extends State<RolesPane> {
             ],
           ),
           const SizedBox(height: WsMetrics.space5),
-          Row(
-            crossAxisAlignment: .start,
-            children: [
-              SizedBox(
-                width: 200,
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    for (final listed in _state.roles.value)
-                      _RoleRow(
-                        role: listed,
-                        chosen: listed.id == role?.id,
-                        assigned: automations
-                            .where((kept) => kept.role == listed.id)
-                            .length,
-                        onTap: () => setState(() => _chosen = listed.id),
-                      ),
-                    const SizedBox(height: WsMetrics.space5),
-                    Text('Agents', style: smallStyle(ws.textFaint)),
-                    const SizedBox(height: WsMetrics.space2),
-                    _AgentRow(
-                      state: _state,
-                      agent: _state.builtInAgent,
-                      name: 'Tide',
+          LayoutBuilder(
+            builder: (context, box) {
+              final beside = box.maxWidth >= _besideFrom;
+              final editor = role == null
+                  ? null
+                  : _editor(context, role, automations);
+              return Flex(
+                direction: beside ? .horizontal : .vertical,
+                crossAxisAlignment: beside ? .start : .stretch,
+                children: [
+                  SizedBox(
+                    width: 200,
+                    child: Column(
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        for (final listed in _state.roles.value)
+                          _RoleRow(
+                            role: listed,
+                            chosen: listed.id == role?.id,
+                            assigned: automations
+                                .where((kept) => kept.role == listed.id)
+                                .length,
+                            onTap: () => setState(() => _chosen = listed.id),
+                          ),
+                        const SizedBox(height: WsMetrics.space5),
+                        Text('Agents', style: smallStyle(ws.textFaint)),
+                        const SizedBox(height: WsMetrics.space2),
+                        _AgentRow(
+                          state: _state,
+                          agent: _state.builtInAgent,
+                          name: 'Tide',
+                        ),
+                        const SizedBox(height: WsMetrics.space2),
+                        _AgentRow(
+                          state: _state,
+                          agent: otherAgents,
+                          name: 'Other agents',
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: WsMetrics.space2),
-                    _AgentRow(
-                      state: _state,
-                      agent: otherAgents,
-                      name: 'Other agents',
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: WsMetrics.space6),
-              if (role != null)
-                Expanded(child: _editor(context, role, automations)),
-            ],
+                  ),
+                  const SizedBox.square(dimension: WsMetrics.space6),
+                  if (editor != null) beside ? Expanded(child: editor) : editor,
+                ],
+              );
+            },
           ),
         ],
       ),

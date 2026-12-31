@@ -865,8 +865,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         if (!covered)
           Expanded(
             child: LayoutBuilder(
-              builder: (context, box) =>
-                  _listSide(context, ws, scope, box.maxWidth),
+              builder: (context, box) => _listSide(context, ws, scope, box),
             ),
           ),
         if (opened)
@@ -896,8 +895,9 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     BuildContext context,
     WsPalette ws,
     ListScope scope,
-    double width,
+    BoxConstraints box,
   ) {
+    final width = box.maxWidth;
     final list = _list;
     final notice = list == null ? null : _notice(ws, scope, list);
     final tab = _tab;
@@ -917,9 +917,9 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         if (mounted) _readShown();
       });
     }
-    return Column(
-      key: const Key('repository list'),
+    final controls = Column(
       crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         _titleBlock(context, ws, scope, tall: tall),
         if (tab != null)
@@ -985,6 +985,17 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
             ),
             child: notice,
           ),
+      ],
+    );
+    return Column(
+      key: const Key('repository list'),
+      crossAxisAlignment: .stretch,
+      children: [
+        BoundedStrip(
+          height: (box.maxHeight - 2 * _shownRowHeight).clamp(0, box.maxHeight),
+          padding: .zero,
+          child: controls,
+        ),
         Expanded(
           child: list == null
               ? const SizedBox.shrink()

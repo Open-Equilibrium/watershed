@@ -92,6 +92,7 @@ class const NewRowsNotice({
     final ws = context.ws;
     return Center(
       child: Semantics(
+        container: true,
         sortKey: const OrdinalSortKey(0),
         liveRegion: true,
         button: true,

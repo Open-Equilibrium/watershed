@@ -14,7 +14,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const smallestWindow = Size(940, 640);
+const smallestWindow = Size(480, 360);
 
 const _levels = [
   'none',
@@ -323,6 +323,8 @@ void main() {
       );
       await tap(tester, segment('Fast'));
       await tap(tester, segment('Ultracode'));
+      await tester.ensureVisible(option('contextWindow'));
+      await tester.pumpAndSettle();
       await tap(tester, option('contextWindow'));
       await tap(tester, find.text('1M').last);
       expect(panel, findsOneWidget);
