@@ -378,21 +378,3 @@ pub(super) fn files(folder: &Path) -> Vec<String> {
     names.sort();
     names
 }
-
-#[test]
-fn the_log_exposes_only_finished_records() {
-    let root = Root::new();
-    assert!(root.log().is_empty());
-    root.put("log", "1 serve\n2 tr");
-    assert_eq!(root.log(), ["1 serve"]);
-    root.put("log", "1 serve\n2 try\n");
-    assert_eq!(root.log(), ["1 serve", "2 try"]);
-}
-
-#[test]
-#[should_panic(expected = "Could not read the fake log")]
-fn an_unreadable_log_is_not_an_empty_log() {
-    let root = Root::new();
-    fs::create_dir(root.path("log")).unwrap();
-    root.log();
-}

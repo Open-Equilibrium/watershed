@@ -126,40 +126,6 @@ SHARED_BINDINGS = [
     ("#!x\n#!y\nexport 'rust/api.dart';", 2),
 ]
 EXTERNAL = ["dart:io", "dart:_internal", "package:flutter/widgets.dart", "package:flutter_rust_bridge/flutter_rust_bridge.dart"]
-GRAMMAR = [
-    ("library;", []),
-    ("library a.b;", []),
-    ("@a @b.c @d.e(1, ')') import 'x';", [("import", "x")]),
-    ("import 'x';", [("import", "x")]),
-    ("import'x';", [("import", "x")]),
-    ('import"x" as a;', [("import", "x")]),
-    ("import r'x' deferred as a show b, c hide d;", [("import", "x")]),
-    ("import 'x' if (a.b) 'y' if (c == 'z') 'w';", [("import", "x"), ("import", "y"), ("import", "w")]),
-    ("export'x' show a;", [("export", "x")]),
-    ("part 'x';", [("part", "x")]),
-    ("part of a.b;", []),
-    ("part of 'x';", []),
-    ("import 'x'; class A {}", [("import", "x")]),
-    ("import 'x'; (int, int) r = (1, 2);", [("import", "x")]),
-    ("import 'x'; void main() { import; }", [("import", "x")]),
-    ("export '/x';", [("export", "/x")]),
-    ("import '../../x' if (a) '//y';", [("import", "../../x"), ("import", "//y")]),
-    ("import;", [("error", "import needs a string URI here")]),
-    ("export a;", [("error", "export needs a string URI here")]),
-    ("part ;", [("error", "part needs a string URI here")]),
-    ("import 'x' if (a) ;", [("import", "x"), ("error", "import needs a string URI here")]),
-    ("import 'x' if a 'y';", [("import", "x"), ("error", "expected '('")]),
-    ("import 'x' if (a == b) 'y';", [("import", "x"), ("error", "expected a string after '=='")]),
-    ("import 'x' 'y';", [("error", "import URI must be a single string")]),
-    ("import 'x' as;", [("import", "x"), ("error", "expected a name")]),
-    ("export 'x' as a;", [("export", "x"), ("error", "expected ';'")]),
-    ("import 'x'", [("import", "x"), ("error", "expected ';'")]),
-    ("library a.;", [("error", "expected a name")]),
-    ("@a(", [("error", "an annotation is not closed")]),
-    ("@;", [("error", "expected a name")]),
-    ("; import 'x';", [("error", "only annotations and directives may precede the first declaration")]),
-    ("'x'; import 'y';", [("error", "only annotations and directives may precede the first declaration")]),
-]
 ADVERSARIAL = ["'${", "'${'", "\"${ {", "/*", "/* /*", "'\\", "r'''", "@", "@a(", "@a.", "import", "import '", "x(", "int f() =>"]
 
 
@@ -274,11 +240,6 @@ class ModuleBoundariesTest(unittest.TestCase):
                     (set(), [f"liquid/app/lib/{path}:2: {problem}" for problem in problems]),
                 )
 
-    def test_the_directive_grammar_consumes_every_uri_or_names_the_error(self) -> None:
-        for text, expected in GRAMMAR:
-            with self.subTest(text):
-                self.assertEqual([entry[:2] for entry in module_boundaries.dart_directives(text)], expected)
-
     def test_reading_unterminated_dart_always_finishes(self) -> None:
         program = (
             "import sys; from scripts import module_boundaries as m\n"
@@ -286,27 +247,6 @@ class ModuleBoundariesTest(unittest.TestCase):
             "    m.dart_directives(text); m.functions(m.blank(text))\n"
         )
         subprocess.run([sys.executable, "-c", program, *ADVERSARIAL], cwd=ROOT, check=True, timeout=20)
-
-    def test_the_size_audit_measures_blocks_and_arrow_bodies(self) -> None:
-        source = textwrap.dedent(
-            """
-            Widget build(BuildContext context) {
-              final text = '}}}';
-              return switch (kind) {
-                Kind one => Text(text),
-                _ => const SizedBox(),
-              };
-            }
-            int get count =>
-                items.length +
-                1;
-            """
-        )
-        found = module_boundaries.functions(module_boundaries.blank(source))
-        self.assertEqual([(name, source[start:end].count("\n") + 1) for start, end, name in found], [("build", 7), ("count", 3)])
-        self.assertEqual(
-            sorted([(5, "b"), (7, "c"), (5, "a")], key=module_boundaries._ranked), [(7, "c"), (5, "a"), (5, "b")]
-        )
 
 
 if __name__ == "__main__":

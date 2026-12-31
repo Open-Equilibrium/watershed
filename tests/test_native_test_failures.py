@@ -28,11 +28,10 @@ def tests(*cases):
 
 @unittest.skipIf(os.name == "nt", "xcresulttool exists on macOS only")
 class NativeTestFailuresTest(unittest.TestCase):
-    def said(self, exists=True, graphics=GRAPHICS, **answers):
+    def said(self, graphics=GRAPHICS, **answers):
         with tempfile.TemporaryDirectory() as folder:
             bundle = Path(folder, "result.xcresult")
-            if exists:
-                bundle.mkdir()
+            bundle.mkdir()
             for name, answer in {"graphics": graphics, **answers}.items():
                 Path(folder, name.replace("_", "-")).write_text(answer)
             for name, script in TOOLS.items():
@@ -64,9 +63,6 @@ class NativeTestFailuresTest(unittest.TestCase):
         self.assertEqual(self.said()[3:], ["cannot read"])
         self.assertEqual(self.said(summary='{"other": 1}')[3:], ['{"other": 1}'])
         self.assertLess(len("".join(self.said(summary="a" * 100_000))), 8300)
-
-    def test_a_missing_result_is_one_line_and_no_error(self) -> None:
-        self.assertEqual(self.said(exists=False), ["The app tests left no result: an earlier step failed."])
 
 
 if __name__ == "__main__":

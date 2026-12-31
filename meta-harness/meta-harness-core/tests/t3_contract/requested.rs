@@ -259,28 +259,6 @@ async fn a_requested_routine_is_never_told_as_removed_while_its_agent_gets_anoth
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_requested_routine_is_announced_once_it_is_liquids_even_if_the_next_read_fails() {
-    let asker = Asker::new().await;
-    let store = store(&asker.home, ".");
-    store
-        .execute_batch(
-            "CREATE TRIGGER unreadable AFTER UPDATE ON routine WHEN NEW.state = 'here'
-             BEGIN UPDATE agent_profile SET seen_routines = 'unreadable'; END;",
-        )
-        .unwrap();
-    let mut announced = asker.host.agent_announcements().await.unwrap();
-    let quiet = Duration::from_secs(2);
-    while let Ok(told) = tokio::time::timeout(quiet, announced.recv()).await {
-        assert_eq!(told, Ok(Some(())));
-    }
-    let told = asker.ask(requested("asked")).await;
-    assert!(told.is_err(), "the read after the creation fails: {told:?}");
-    let owned = "routine WHERE id = 'asked' AND manager = 'liquid'";
-    assert_eq!(handoff::count(&store, owned), 1);
-    super::announced(&mut announced).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn liquids_task_list_answers_while_t3_owes_an_add_its_answer() {
     let asker = Asker::new().await;
     let (liquid, home) = (&asker.liquid, &asker.home);

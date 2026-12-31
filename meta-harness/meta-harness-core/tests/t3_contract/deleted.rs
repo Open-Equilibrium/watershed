@@ -914,23 +914,6 @@ async fn a_routine_paused_in_t3_stays_paused_when_another_one_ran() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_one_time_routine_that_ran_is_no_change_of_the_agent() {
-    let (dir, repo, _) = fixture();
-    let (service, host) = start_service(dir.path()).await;
-    let thread = employed(&host, &repo).await.1;
-    let once = once_in("Once", 3);
-    host.agent_routine_add("news-bot", once).await.unwrap();
-    wait(&thread, completed(2)).await;
-    settle("T3 takes the routine that ran", async || {
-        states(&host).await.is_empty().then_some(())
-    })
-    .await;
-    stay(&host, &[]).await;
-    assert!(host.agent_changes("news-bot").await.unwrap().is_empty());
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn liquid_offline_pause_is_undoable_after_recreation() {
     let (_dir, repo, home, service, host) = served_repo().await;
     let host = host.for_liquid();

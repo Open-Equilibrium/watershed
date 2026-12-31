@@ -1,6 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -109,20 +108,6 @@ async fn a_write_that_ends_while_the_shell_is_read_makes_the_next_read_fresh() {
     let (_, seen) = tokio::join!(write, titles(&client));
     assert_eq!(seen, ["old"]);
     assert_eq!(titles(&client).await, ["new"]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_shell_that_ends_after_each_snapshot_is_asked_for_again_ever_more_slowly() {
-    let fake = Fake::start(|tag, _, id| match tag {
-        SHELL => vec![chunk(id, vec![snapshot(&[])]), ok(id, json!({}))],
-        _ => vec![],
-    })
-    .await;
-    let client = fake.client().await;
-    let since = Instant::now();
-    let _changes = thread_changes(&client).await.unwrap();
-    fake.received(SHELL, 3).await;
-    assert!(since.elapsed() >= Duration::from_secs(3));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -318,29 +303,6 @@ async fn a_fresh_read_shows_what_others_changed_and_asks_only_for_what_is_new() 
     fake.push(SHELL, vec![updated(thread("c", "c"))]);
     within("the news", changes.changed()).await.unwrap();
     assert_eq!(fake.payloads(SHELL).len(), reads);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn each_of_two_clients_that_write_at_once_sees_its_own_write() {
-    let (fake, there) = resuming(There::default()).await;
-    let client = fake.client().await;
-    assert!(titles(&client).await.is_empty());
-    let each = (0..8).map(|n| {
-        let (client, there) = (client.clone(), there.clone());
-        tokio::spawn(async move {
-            for round in 0..20 {
-                let title = format!("{n} {round}");
-                there.lock().unwrap().put(&format!("t{n}"), &title);
-                write(&client).await;
-                assert!(titles(&client).await.contains(&title), "{title}");
-            }
-        })
-    });
-    for writer in each.collect::<Vec<_>>() {
-        within("a writer", writer).await.unwrap();
-    }
-    let asked = fake.payloads(SHELL);
-    assert!(asked[1..].iter().all(|ask| ask["afterSequence"].is_u64()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

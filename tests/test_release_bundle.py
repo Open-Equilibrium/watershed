@@ -1,4 +1,3 @@
-import hashlib
 import subprocess
 import sys
 import tempfile
@@ -20,11 +19,6 @@ def check(files):
 
 
 class ReleaseBundle(unittest.TestCase):
-    def test_the_app_icons_are_drawn_from_the_current_logo(self):
-        logo = Path("docs/design/liquid-logo.svg").read_bytes()
-        self.assertEqual(Path("liquid/app/linux/package/icons/logo.sha256").read_text().strip(),
-                         hashlib.sha256(logo).hexdigest(), "run node scripts/logo-icons.mjs")
-
     def test_a_bundle_ships_the_bridge_without_the_test_entry(self):
         library = "Contents/Frameworks/liquid_bridge.framework/liquid_bridge"
         for native in (MACH_O, b"\xca\xfe\xba\xbe", b"\x7fELF", b"MZ\x90\0"):

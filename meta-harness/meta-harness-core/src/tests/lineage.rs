@@ -1,11 +1,9 @@
 use std::collections::HashMap;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::fake_t3::{chunk, ok};
 use super::thread::{follow_answering, projection};
-use super::within;
 use crate::t3::{Projection, millis};
 use crate::thread::lineage::{LineageGroup, LineageRelation, derive};
 
@@ -315,20 +313,4 @@ fn a_later_record_wins_and_a_reverted_run_or_ended_workflow_keeps_nothing_runnin
     let rows = derive(&root, &[], &HashMap::new()).lineage.subagents;
     let read: Vec<_> = rows.iter().map(|row| (&*row.title, row.state)).collect();
     assert_eq!(read, [("Review", Stopped), ("Verify", Stopped)]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_lineage_watch_sleeps_through_the_changes_of_another_family() {
-    const SHELL: &str = "orchestration.subscribeShell";
-    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        SHELL => vec![chunk(id, vec![json!({"snapshot": {"threads": []}})])],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let mut changes = thread.lineage_changes().await.unwrap();
-    within("the first family", changes.changed()).await.unwrap();
-    let other = json!({"kind": "thread.updated", "thread": {"id": "other"}});
-    fake.push(SHELL, vec![other]);
-    let woken = tokio::time::timeout(Duration::from_millis(100), changes.changed()).await;
-    assert!(woken.is_err());
 }

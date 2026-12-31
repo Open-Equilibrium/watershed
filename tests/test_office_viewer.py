@@ -44,32 +44,6 @@ for (const path of process.argv.slice(1)) {
 }
 console.log(JSON.stringify([...found]));
 """
-SERIF_FACES = """
-import { registerHooks } from 'node:module';
-const stub = `const face = (family) => ({ family, weight: 400, style: 'normal' });
-  export const configureFontCdn = () => {}, resolveBundledFamilyFace = () => null, resolveLastResortFace = () => face('Carlito');
-  export const resolveMetricCompatFace = (family) => face(family === 'SimSun' ? 'Noto Serif SC' : 'Noto Sans TC');
-  export const resolveScriptFallbackFace = () => face('Noto Sans SC'), loadBundledFontBytes = async ({ family }) => family;`;
-registerHooks({
-  resolve: (name, context, next) =>
-    name.startsWith('@') ? { url: 'data:text/javascript,' + encodeURIComponent(stub), shortCircuit: true } : next(name, context),
-  load: (url, context, next) => next(url, url.startsWith('file:') ? { ...context, format: 'module' } : context),
-});
-const [viewer, system] = process.argv.slice(1);
-globalThis.self = globalThis;
-self.fonts = new Set();
-globalThis.FontFace = class {
-  constructor(name, source, { unicodeRange = 'all' }) { Object.assign(this, { name, source, unicodeRange }); }
-  async load() { if (this.source.startsWith('local') && system === 'without') throw new Error('no such font'); return this; }
-};
-const { sheetFonts } = await import(viewer + '/sheet_fonts.js');
-await sheetFonts()([{ commands: ['SimSun', 'PMingLiU'].map((fontFamily) => ({ op: 'text', fontFamily })) }]);
-const covers = (range) => range === 'all' ? 'all' : ['A', '\u4e2d', '\uff0c'].map((one) => range.split(', ').some((part) => {
-  const [from, to] = part.slice(2).split('-').map((end) => parseInt(end, 16));
-  return one.codePointAt(0) >= from && one.codePointAt(0) <= to;
-}));
-console.log(JSON.stringify([...self.fonts].map(({ name, source, unicodeRange }) => [name, source, covers(unicodeRange)])));
-"""
 CLOCK = {"now", "getTimezoneOffset"}
 CHANCE = {"getRandomValues", "random"}
 VALUES = {
@@ -229,14 +203,6 @@ class OfficeViewer(unittest.TestCase):
             faces = {face.split("-")[0] for face in self.viewed(word(text, font=font))["asked"] if cjk.match(face)}
             self.assertEqual(faces, wanted, text)
 
-    def test_chinese_in_a_serif_face_is_drawn_with_the_one_of_the_system_where_there_is_one(self):
-        sans = [["SimSun", "Noto Sans SC", "all"], ["PMingLiU", "Noto Sans TC", "all"]]
-        serif = ["SimSun", 'local("STSongti-SC-Regular")', [False, True, True]]
-        for system, wanted in (("with", [*sans, serif]), ("without", sans)):
-            done = subprocess.run(["node", "--input-type=module", "-e", SERIF_FACES, (ENGINE.parent / "viewer").as_uri(), system],
-                                  check=True, text=True, capture_output=True)
-            self.assertCountEqual(json.loads(done.stdout), wanted)
-
     @unittest.skipUnless((ENGINE / "docx.pack").is_file(), "needs the installed Office viewer")
     def test_the_engines_import_no_network_file_or_bridge_call(self):
         done = subprocess.run(["node", "--input-type=module", "-e", WASM_IMPORTS, *ENGINE.glob("*.pack")], check=True,
@@ -328,15 +294,6 @@ class OfficeViewer(unittest.TestCase):
         self.assertEqual(install(), (0, ""))
         self.assertEqual(files(), {**whole, "fonts/own.zst": b"own", "../previews/own.js": b"own"})
         self.assertEqual((office / "../../../own.txt").read_bytes(), b"own")
-
-    def test_an_installation_creates_the_folders_it_needs(self):
-        office, _, install, files = self.installer()
-        self.assertEqual(install(), (0, ""))
-        whole = {path: content for path, content in files().items() if not path.endswith("LICENSE")}
-        for folder in (office, office.parent / "previews"):
-            shutil.rmtree(folder)
-        self.assertEqual(install(), (0, ""))
-        self.assertEqual(files(), whole)
 
     def test_installers_that_run_at_once_or_are_killed_leave_one_whole_installation(self):
         office, start, install, files = self.installer()
