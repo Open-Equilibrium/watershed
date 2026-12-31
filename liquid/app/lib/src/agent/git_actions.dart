@@ -113,14 +113,17 @@ class const _SplitRow({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final status = git.status.value;
+    if (status == null) return const SizedBox.shrink();
     final quick = git.quickAction();
     final action = quick.action;
     final VoidCallback? onPressed = switch (quick.kind) {
       .runAction =>
-        action == null ? null : () => unawaited(_run(context, git, action)),
-      .runPull => () => unawaited(git.pull()),
+        action == null
+            ? null
+            : () => unawaited(_run(context, git, status, action)),
+      .runPull => () => unawaited(git.pull(status)),
       .openPublish => () => unawaited(
-        showPublishDialog(context, state, git.backend),
+        showPublishDialog(context, state, git.backend, status),
       ),
       .showHint => null,
     };
@@ -131,9 +134,7 @@ class const _SplitRow({
         Flexible(child: OneLine(quick.label, null)),
       ],
     );
-    final entries = status == null
-        ? const <_Entry>[]
-        : _menu(context, state, git, status);
+    final entries = _menu(context, state, git, status);
     return Row(
       children: [
         Expanded(
@@ -154,14 +155,13 @@ class const _SplitRow({
                   disabledReason: entry.reason,
                   onTap: entry.reason == null ? () => choose(entry.run) : null,
                 ),
-              if (status != null)
-                for (final notice in _notices(status))
-                  MenuWidget(
-                    Padding(
-                      padding: const .symmetric(horizontal: WsMetrics.space3),
-                      child: WarningNotice(notice),
-                    ),
+              for (final notice in _notices(status))
+                MenuWidget(
+                  Padding(
+                    padding: const .symmetric(horizontal: WsMetrics.space3),
+                    child: WarningNotice(notice),
                   ),
+                ),
             ],
             child: Center(
               child: Icon(
@@ -208,19 +208,19 @@ List<_Entry> _menu(
         .commit => _Entry(
           'Commit',
           LucideIcons.gitCommit,
-          () => unawaited(showCommitDialog(context, git)),
+          () => unawaited(showCommitDialog(context, git, status)),
           reason: reason,
         ),
         .push => _Entry(
           'Push',
           LucideIcons.cloudUpload,
-          () => unawaited(_run(context, git, .push)),
+          () => unawaited(_run(context, git, status, .push)),
           reason: reason,
         ),
         .createPullRequest => _Entry(
           'Create ${terms.short}',
           LucideIcons.gitPullRequest,
-          () => unawaited(_run(context, git, .createPullRequest)),
+          () => unawaited(_run(context, git, status, .createPullRequest)),
           reason: reason,
         ),
       },
@@ -228,7 +228,7 @@ List<_Entry> _menu(
       _Entry(
         'Publish repository…',
         LucideIcons.cloudUpload,
-        () => unawaited(showPublishDialog(context, state, git.backend)),
+        () => unawaited(showPublishDialog(context, state, git.backend, status)),
       ),
   ];
 }
@@ -295,23 +295,27 @@ IconData _quickIcon(QuickAction quick) => switch (quick.kind) {
   .showHint => LucideIcons.info,
 };
 
-Future<void> _run(BuildContext context, GitState git, GitAction action) async {
-  final status = git.status.value;
-  final branch = status?.branch;
-  if (status == null ||
-      branch == null ||
-      !status.defaultBranch ||
-      action == .commit) {
-    unawaited(git.run(action));
+Future<void> _run(
+  BuildContext context,
+  GitState git,
+  BridgeGitStatus status,
+  GitAction action,
+) async {
+  final branch = status.branch;
+  final stacked = action == .commitPush || action == .commitPushPullRequest;
+  if ((stacked && status.defaultBranch) ||
+      ((stacked || action == .commit) && hasFolders(status.changes))) {
+    await showCommitDialog(context, git, status, action: action);
     return;
   }
-  final includesCommit =
-      (action == .commitPush || action == .commitPushPullRequest) &&
-      status.changes.isNotEmpty;
+  if (branch == null || !status.defaultBranch || action == .commit) {
+    await git.run(action, status);
+    return;
+  }
   final copy = defaultBranchCopy(
     action,
     branch,
-    includesCommit: includesCommit,
+    includesCommit: false,
     terms: terminologyFor(status),
   );
   final unavailable = featureBranchUnavailable(
@@ -319,32 +323,57 @@ Future<void> _run(BuildContext context, GitState git, GitAction action) async {
     branch,
     changes: status.changes.isNotEmpty,
   );
-  final featureBranch = await showOwnedDialog<bool>(
+  String? failure;
+  await showOwnedDialog<void>(
     context: context,
-    builder: (context) => ActionDialog(
-      title: copy.title,
-      dismiss: 'Abort',
-      actions: [
-        PrimaryButton(
-          label: 'Check out feature branch & continue',
-          onPressed: unavailable == null
-              ? () => Navigator.of(context).pop(true)
-              : null,
-          disabledReason: unavailable,
-        ),
-        SecondaryButton(
-          label: copy.continueLabel,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-      ],
-      children: [
-        Text(copy.description, style: DangerDialog.text(context)),
-        if (unavailable case final reason?)
-          Text(reason, style: DangerDialog.text(context)),
-      ],
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) {
+        Future<void> run(bool featureBranch) async {
+          if (git.busy) return;
+          final error = await git.run(
+            action,
+            status,
+            featureBranch: featureBranch,
+          );
+          if (!context.mounted || ModalRoute.isCurrentOf(context) != true) {
+            return;
+          }
+          if (error == null) {
+            Navigator.of(context).pop();
+          } else {
+            update(() => failure = error);
+          }
+        }
+
+        return ListenableBuilder(
+          listenable: git.running,
+          builder: (context, _) => ActionDialog(
+            title: copy.title,
+            dismiss: git.busy ? 'Hide' : 'Abort',
+            actions: [
+              PrimaryButton(
+                label: 'Check out feature branch & continue',
+                onPressed: unavailable == null && !git.busy
+                    ? () => run(true)
+                    : null,
+                disabledReason: unavailable ?? 'Git action in progress.',
+              ),
+              SecondaryButton(
+                label: copy.continueLabel,
+                disabledReason: 'Git action in progress.',
+                onPressed: git.busy ? null : () => run(false),
+              ),
+            ],
+            children: [
+              if (git.running.value case final running?) Text(running.label),
+              Text(copy.description, style: DangerDialog.text(context)),
+              if (unavailable case final reason?)
+                Text(reason, style: DangerDialog.text(context)),
+              if (failure case final error?) WarningNotice(error, danger: true),
+            ],
+          ),
+        );
+      },
     ),
   );
-  if (featureBranch != null) {
-    unawaited(git.run(action, featureBranch: featureBranch));
-  }
 }

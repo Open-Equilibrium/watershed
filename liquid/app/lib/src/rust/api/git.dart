@@ -173,6 +173,7 @@ abstract class GitCheckout implements RustOpaqueInterface {
 
   Stream<BridgeGitProgress> run({
     required GitAction action,
+    String? expectedBranch,
     String? message,
     List<String>? files,
     required bool featureBranch,
@@ -208,7 +209,7 @@ abstract class GitCheckout implements RustOpaqueInterface {
     required List<BridgeViewedChange> changes,
   });
 
-  Future<BridgeGitStatus> status();
+  Future<BridgeGitStatus> status({required bool localOnly});
 
   Future<void> submitPullRequestReview({
     required int number,
@@ -234,6 +235,10 @@ abstract class GitCheckout implements RustOpaqueInterface {
     required int number,
     required String comment,
     required String body,
+  });
+
+  Future<Map<String, PullRequestSummary>> verifiedBranchLinks({
+    required List<String> names,
   });
 
   Stream<BridgeGitStatus> watch();
@@ -331,6 +336,7 @@ enum BridgeGitProgressKind { phase, hook, output, finished, failed }
 class BridgeGitStatus {
   final bool repository;
   final String? branch;
+  final String? headSha;
   final bool defaultBranch;
   final bool remote;
   final String? provider;
@@ -349,6 +355,7 @@ class BridgeGitStatus {
   const BridgeGitStatus({
     required this.repository,
     this.branch,
+    this.headSha,
     required this.defaultBranch,
     required this.remote,
     this.provider,
@@ -369,6 +376,7 @@ class BridgeGitStatus {
   int get hashCode =>
       repository.hashCode ^
       branch.hashCode ^
+      headSha.hashCode ^
       defaultBranch.hashCode ^
       remote.hashCode ^
       provider.hashCode ^
@@ -391,6 +399,7 @@ class BridgeGitStatus {
           runtimeType == other.runtimeType &&
           repository == other.repository &&
           branch == other.branch &&
+          headSha == other.headSha &&
           defaultBranch == other.defaultBranch &&
           remote == other.remote &&
           provider == other.provider &&

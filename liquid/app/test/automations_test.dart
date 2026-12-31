@@ -152,6 +152,38 @@ List<String> _described(BridgeAutomationSetup setup, CoreKit kit) {
 }
 
 void main() {
+  testWidgets('a live rule keeps its last steps until a value is chosen', (
+    tester,
+  ) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(tester, kit);
+    addAutomation(kit, 'Flag expenses');
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag expenses'));
+    await choose(tester, 'add action', 'set a field');
+    await choose(tester, 'set field 1', 'Category');
+    expect(automation(kit).on_, isTrue);
+    expect(saved(kit).steps, hasLength(1));
+    expect(kit.applied(.setAutomation), isEmpty);
+    await choose(tester, 'set value 1', 'empty');
+    expect(saved(kit).steps.last.value?.kind, BridgeCellKind.empty);
+    await choose(tester, 'set field 1', 'Amount');
+    expect(saved(kit).steps.last.field, kit.id('category'));
+    await tester.enterText(keyed('set value 1'), '0');
+    await pressDone(tester);
+    expect(saved(kit).steps.last.value?.kind, BridgeCellKind.number);
+    await addCondition(tester, 'Date');
+    await pickTest(tester, 'is between');
+    await typeValue(tester, '2026-10-12');
+    expect(saved(kit).conditions, isEmpty);
+    await typeValue(tester, '2026-10-14', box: 'until');
+    expect(saved(kit).conditions.single.until, '2026-10-14');
+    await choose(tester, 'when', 'a date comes');
+    await choose(tester, 'field', 'Date');
+    expect(saved(kit).trigger?.kind, BridgeTriggerKind.fieldChanged);
+  });
+
   testWidgets('a new Automation is built as a sentence: when, if and '
       'then', (tester) async {
     final kit = CoreKit(statusBar: true);
@@ -287,6 +319,9 @@ void main() {
       ('name', 'name', null),
     );
     await choose(tester, 'cell source 0 0', 'a value');
+    expect(saved(kit).steps.single.cells.single.from, kit.id('name'));
+    await tester.enterText(keyed('cell value 0 0'), 'Rent');
+    await pressDone(tester);
     expect(lastSetup(kit).steps.single.cells.single.from, isNull);
   });
 
@@ -315,8 +350,15 @@ void main() {
     expect(condition.matches, BridgeMatch.anyOf);
     expect(options(condition.value), ['food', 'home']);
 
+    await tap(tester, keyed('automation on'));
+    expect(automation(kit).on_, isTrue);
     await choose(tester, 'add action', 'add or remove values');
+    expect(saved(kit).steps, isEmpty);
+    await choose(tester, 'change field 0', 'Category');
+    expect(saved(kit).steps, isEmpty);
     await choose(tester, 'remove values 0', 'Home');
+    expect(options(saved(kit).steps.single.value), isEmpty);
+    await choose(tester, 'add values 0', 'Food');
     var step = lastSetup(kit).steps.single;
     expect(
       (step.kind, kit.nameOf(step.field)),
@@ -429,12 +471,15 @@ void main() {
   ) async {
     final kit = await showHeld(tester);
     await choose(tester, 'add action', 'add a row');
+    await choose(tester, 'row table 3', 'Expenses');
     for (final part in parts) {
       final add = find.byKey(const Key('token add cell 3'));
       await tester.ensureVisible(add);
       await tap(tester, add);
       await tap(tester, inside(find.byType(Menu), find.text(part)));
     }
+    await tester.enterText(keyed('cell value 3 1'), '0');
+    await pressDone(tester);
     final typed = find.byKey(const Key('cell value 3 0'));
     await tester.ensureVisible(typed);
     await tester.enterText(typed, 'Rent');
@@ -468,6 +513,7 @@ void main() {
 
     await release(tester, kit);
     final now = saved(kit);
+    await choose(tester, 'set field 0', 'Category');
     kit.change(
       mutation(
         .setAutomation,
@@ -481,6 +527,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await choose(tester, 'set value 0', 'Home');
+    expect(saved(kit).steps.first.field, now.steps.first.field);
     final name = find.byKey(const Key('automation name'));
     expect(tester.widget<TextField>(name).controller?.text, 'Elsewhere');
   });

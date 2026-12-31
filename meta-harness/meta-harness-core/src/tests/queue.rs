@@ -47,7 +47,7 @@ async fn a_queued_message_is_listed_only_once_its_text_is_known_and_holds_the_th
     fake.send_events(vec![event(4, "message.updated", message)]);
     let told = until_sequence(&fake, &mut events, 5).await;
     let shown = AgentEvent::TurnsChanged {
-        turns: vec![thread.turns().remove(1)],
+        turns: vec![thread.known_turns().remove(1)],
         order: None,
     };
     assert!(told.contains(&shown), "{told:?}");
@@ -80,6 +80,6 @@ async fn a_queued_message_of_the_host_says_so_shows_a_lost_file_and_moves_only_b
         vec![event(2, "message.updated", message(json!([])))],
     );
     let told = until_sequence(&fake, &mut events, 3).await;
-    let turns = thread.turns();
+    let turns = thread.known_turns();
     assert_eq!(told, [AgentEvent::TurnsChanged { turns, order: None }]);
 }

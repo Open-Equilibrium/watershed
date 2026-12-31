@@ -35,8 +35,9 @@ extension _ValueEditing on _AutomationEditorState {
     BridgeField field,
     BridgeCell? value,
     String none,
-    ValueChanged<BridgeCell> onSet,
-  ) {
+    ValueChanged<BridgeCell> onSet, {
+    bool clear = false,
+  }) {
     final held = heldValues(value);
     final names = [
       for (final option in field.options)
@@ -46,6 +47,7 @@ extension _ValueEditing on _AutomationEditorState {
       name: key,
       label: names.isEmpty ? none : names.join(', '),
       choices: [
+        if (clear) ('empty', value?.kind == .empty, () => onSet(emptyValue)),
         for (final option in field.options)
           (
             option.name,
@@ -64,9 +66,10 @@ extension _ValueEditing on _AutomationEditorState {
     bool clear = false,
   }) {
     if (field == null) return const SizedBox.shrink();
+    final label = value?.kind == .empty ? 'empty' : 'Choose a value';
     switch (field.kind.valueKind) {
       case .select when _holdsSeveral(field):
-        return _values(key, field, value, clear ? 'empty' : 'an option', onSet);
+        return _values(key, field, value, label, onSet, clear: clear);
       case .select:
         return Token(
           name: key,
@@ -75,7 +78,7 @@ extension _ValueEditing on _AutomationEditorState {
                   .where((option) => option.id == value?.text)
                   .firstOrNull
                   ?.name ??
-              (clear ? 'empty' : 'an option'),
+              label,
           choices: [
             if (clear)
               ('empty', value?.kind == .empty, () => onSet(emptyValue)),
@@ -90,7 +93,11 @@ extension _ValueEditing on _AutomationEditorState {
       case .checkbox:
         return Token(
           name: key,
-          label: value?.checked ?? false ? 'checked' : 'not checked',
+          label: value?.kind != .checkbox
+              ? label
+              : value!.checked
+              ? 'checked'
+              : 'not checked',
           choices: [
             (
               'checked',
@@ -99,7 +106,7 @@ extension _ValueEditing on _AutomationEditorState {
             ),
             (
               'not checked',
-              !(value?.checked ?? false),
+              value?.kind == .checkbox && !value!.checked,
               () => onSet(checkedValue(false)),
             ),
           ],
@@ -110,22 +117,31 @@ extension _ValueEditing on _AutomationEditorState {
           .date => shownDay(value!.text ?? '', days),
           _ => typedText(field, value, numbers),
         };
-        return _typedValue(
+        final input = _typedValue(
           key,
           stored,
           switch (field.kind.valueKind) {
             .number => '0',
             .date => shownDays(days).format(.now()),
-            _ => clear ? 'empty' : 'text',
+            _ => value?.kind == .empty ? 'empty' : 'text',
           },
           (typed) {
             if (typed == stored) return;
-            final cell = !clear && field.kind == .text
-                ? textValue(.text, typed)
-                : typedValue(field.kind, typed, numbers, days);
+            if (typed.isEmpty) {
+              _update(() {});
+              return;
+            }
+            final cell = typedValue(field.kind, typed, numbers, days);
             if (cell == null) return _state.report(misfit(field.kind, typed));
-            if (clear || cell.kind != .empty) onSet(cell);
+            if (cell.kind != .empty) onSet(cell);
           },
+        );
+        if (!clear || value?.kind == .empty) return input;
+        return Wrap(
+          children: [
+            input,
+            GhostButton(label: 'Clear', onPressed: () => onSet(emptyValue)),
+          ],
         );
     }
   }

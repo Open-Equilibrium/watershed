@@ -68,7 +68,7 @@ pub(super) fn extended(mut value: Value, fields: Value) -> Value {
 
 fn local(file: &str) -> Value {
     json!({
-        "isRepo": true, "hasPrimaryRemote": true, "isDefaultRef": true, "refName": "main",
+        "isRepo": true, "hasPrimaryRemote": true, "isDefaultRef": true, "refName": "main", "headSha":"abc",
         "sourceControlProvider": {"name": "GitHub"},
         "workingTree": {"files": [{"path": file, "insertions": 2, "deletions": 1}],
             "insertions": 5, "deletions": 3},
@@ -93,7 +93,7 @@ async fn status_is_read_whole_and_watched_part_by_part_until_the_watcher_leaves(
     assert_eq!(
         json!(git.status().await.unwrap()),
         json!({
-            "repository": true, "branch": "main", "default_branch": true, "remote": true,
+            "repository": true, "branch": "main", "head_sha":"abc", "default_branch": true, "remote": true,
             "provider": "GitHub",
             "changes": [{"path": "README.md", "added": 2, "removed": 1}],
             "working_tree_lines": {"added": 5, "removed": 3},
@@ -188,8 +188,12 @@ async fn acting() -> (Fake, Git) {
 fn request(action: GitAction) -> GitActionRequest {
     GitActionRequest {
         action,
+        expected_branch: Some("feature".to_owned()),
         message: None,
-        files: None,
+        files: match action {
+            GitAction::Push | GitAction::CreatePullRequest => None,
+            _ => Some(vec!["README.md".to_owned()]),
+        },
         feature_branch: false,
     }
 }
@@ -203,6 +207,20 @@ async fn progress(mut receiver: Receiver<GitProgress>) -> Vec<GitProgress> {
         all
     })
     .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn checking_detached_head_before_a_commit_needs_no_remote_refresh() {
+    let (fake, git) = checkout(vec![("vcs.refreshStatus", Reply::Value(local("a")))]).await;
+    let mut asked = request(GitAction::Commit);
+    asked.expected_branch = None;
+    assert!(
+        git.run(asked)
+            .await
+            .unwrap_err()
+            .contains("no longer detached")
+    );
+    assert_eq!(fake.payloads("vcs.refreshStatus")[0]["localOnly"], true);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -221,6 +239,7 @@ async fn each_stacked_action_is_sent_under_its_t3_name_and_stops_with_its_listen
         let receiver = git.run(request(action)).await.unwrap();
         fake.received(RUN, sent + 1).await;
         assert_eq!(fake.payloads(RUN)[sent]["action"], name);
+        assert_eq!(fake.payloads(RUN)[sent]["expectedBranch"], "feature");
         let id = fake.request_id(RUN);
         drop(receiver);
         fake.interrupted(&id).await;
@@ -243,7 +262,7 @@ async fn a_stacked_action_reports_its_phases_hooks_and_how_it_ended() {
     assert_eq!(
         sent,
         json!({"actionId": null, "cwd": "/repo", "action": "commit_push_pr",
-            "filePaths": ["README.md"], "featureBranch": true, "threadId": "thread-1"})
+            "filePaths": ["README.md"], "expectedBranch":"feature", "featureBranch": true, "threadId": "thread-1"})
     );
     let finished = json!({"toast": {"title": "Committed 3f2a91c", "description": "to feature"},
         "pr": {"url": "https://example.test/1"}});
@@ -311,7 +330,7 @@ async fn a_stacked_action_is_never_sent_again_after_t3_drops_the_connection() {
 async fn an_open_pull_request_from_a_later_page_replaces_a_closed_one_of_its_branch() {
     let page = |number: u64, state: &str, next: Value| {
         Reply::Value(json!({"nextCursors": next,
-            "entries": [{"number": number, "state": state, "headBranch": "feature"}]}))
+            "entries": [{"number": number, "state": state, "headBranch": "feature", "repository": "owner/repo"}]}))
     };
     let (_fake, git) = checkout(vec![
         (SHELL, shell()),
@@ -320,9 +339,156 @@ async fn an_open_pull_request_from_a_later_page_replaces_a_closed_one_of_its_bra
             page(5, "closed", json!({"project-1": "page-2"})),
         ),
         ("pullRequests.list", page(42, "open", json!({}))),
+        ("pullRequests.detail", Reply::Value(head_in("owner/repo"))),
+        ("pullRequests.checks", Reply::Value(json!({}))),
+        ("server.getConfig", Reply::Value(json!({}))),
     ])
     .await;
     let read = git.branch_pull_requests().await.unwrap();
-    let numbers: Vec<_> = read.pull_requests.iter().map(|pull| pull.number).collect();
-    assert_eq!(numbers, [42]);
+    let heads = crate::remote::branch_heads::BranchHeads::default();
+    let links = heads
+        .verified(read.ambiguous, |number| git.pull_request(number))
+        .await;
+    assert_eq!(links.first().unwrap().number, 42);
+}
+
+fn head_in(repository: &str) -> Value {
+    json!({"headBranch": "feature", "headRepositoryNameWithOwner": repository})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_cannot_claim_a_branch_with_the_same_name() {
+    use crate::t3::answer::Answer;
+    let (fake, git) = checkout(vec![
+        (SHELL, shell()),
+        (
+            "pullRequests.list",
+            Reply::Value(json!({"entries": [
+                {"number": 1, "headBranch": "gone", "repository": "owner/repo"},
+                {"number": 4, "headBranch": "other", "repository": "owner/repo"},
+                {"number": 5, "headBranch": "other", "repository": "owner/repo"},
+                {"number": 2, "headBranch": "feature", "repository": "owner/repo", "state": "open"},
+                {"number": 3, "headBranch": "feature", "repository": "owner/repo", "state": "open"}
+            ]})),
+        ),
+    ])
+    .await;
+    let read = git.branch_pull_requests().await.unwrap();
+    assert_eq!(read.pull_requests.len(), 1);
+    assert_eq!(read.pull_requests[0].number, 1);
+    assert!(fake.payloads("pullRequests.detail").is_empty());
+    let heads = crate::remote::branch_heads::BranchHeads::default();
+    let calls = &std::cell::Cell::new(0);
+    let lookup = |number| async move {
+        calls.set(calls.get() + 1);
+        tokio::task::yield_now().await;
+        assert!(calls.get() >= 2);
+        let head = head_in(if number == 2 {
+            "fork/repo"
+        } else {
+            "OWNER/REPO"
+        });
+        Ok(crate::PullRequestDetail::of(&head))
+    };
+    let mut both = read.ambiguous_on(&["feature".to_owned()]);
+    for _ in 0..2 {
+        let linked = heads.verified(both.clone(), lookup).await;
+        assert_eq!(linked.len(), 1);
+        assert_eq!(linked[0].number, 3);
+    }
+    assert_eq!(calls.get(), 2);
+    let mut single = crate::BranchPullRequests {
+        pull_requests: both.clone(),
+        ..Default::default()
+    };
+    heads.apply(&mut single);
+    assert_eq!(single.pull_requests.len(), 1);
+    assert_eq!(single.pull_requests[0].number, 3);
+    both[0].updated = "newer".into();
+    heads.verified(both, lookup).await;
+    assert_eq!(calls.get(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn branch_links_need_no_ref_scan_or_head_repository_for_a_unique_name() {
+    for provider in ["github", "gitlab", "azure-devops"] {
+        let failed_page = if provider == "github" {
+            Reply::Value(json!({"errors": [{"reason": "not-found"}]}))
+        } else {
+            Reply::Fail(json!("later page failed"))
+        };
+        let (fake, git) = checkout(vec![
+            (SHELL, shell_on("example.test", provider)),
+            ("vcs.listRefs", Reply::Value(json!({"nextCursor": 1}))),
+            ("vcs.listRefs", Reply::Fail(json!("later page failed"))),
+            (
+                "pullRequests.list",
+                Reply::Value(json!({"entries": [
+                {"number": 7, "headBranch": "feature", "repository": "Owner/Repo", "state": "open"}
+            ], "nextCursors": {"project-1": "page-2"}})),
+            ),
+            ("pullRequests.list", failed_page),
+            (
+                "pullRequests.detail",
+                Reply::Value(json!({"headBranch":"feature"})),
+            ),
+        ])
+        .await;
+        let read = git.branch_pull_requests().await.unwrap();
+        assert_eq!(read.pull_requests[0].number, 7);
+        assert!(read.problems.is_empty());
+        assert!(read.reason.is_none());
+        assert!(fake.payloads("pullRequests.detail").is_empty());
+        assert!(fake.payloads("vcs.listRefs").is_empty());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_push_is_refused_when_the_reviewed_branch_has_moved() {
+    let fake = Fake::start(|tag, sent, id| {
+        assert_eq!(tag, RUN);
+        let event = if sent["expectedBranch"] == "feature" {
+            json!({"kind":"action_failed","message":"feature is no longer checked out"})
+        } else {
+            json!({"kind":"action_finished","result":{"toast":{"title":"Pushed main"}}})
+        };
+        vec![chunk(id, vec![event])]
+    })
+    .await;
+    let git = Git::new(fake.client().await, "/repo".to_owned(), None);
+    let steps = progress(git.run(request(GitAction::Push)).await.unwrap()).await;
+    assert!(
+        matches!(steps.as_slice(), [GitProgress::Failed(why)] if why.contains("feature")),
+        "{steps:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_empty_commit_selection_never_stages_the_whole_checkout() {
+    let (fake, git) = acting().await;
+    for files in [None, Some(Vec::new())] {
+        let asked = GitActionRequest {
+            files,
+            ..request(GitAction::Commit)
+        };
+        assert!(git.run(asked).await.is_err());
+    }
+    assert!(fake.payloads(RUN).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn finishing_an_operation_commits_the_whole_index_without_a_pathspec() {
+    let (fake, git) = acting().await;
+    let asked = serde_json::from_value(json!({
+        "action": "FinishOperation", "expected_branch": "feature", "message": "Resolve",
+        "feature_branch": false
+    }))
+    .unwrap();
+    let _stream = git.run(asked).await.unwrap();
+    fake.received(RUN, 1).await;
+    let sent = &fake.payloads(RUN)[0];
+    assert_eq!(sent["action"], "commit");
+    assert_eq!(sent["expectedBranch"], "feature");
+    assert_eq!(sent["commitMessage"], "Resolve");
+    assert!(sent.get("filePaths").is_none());
 }

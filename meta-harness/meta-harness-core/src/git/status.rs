@@ -58,6 +58,7 @@ answers! {
 pub struct GitStatus {
     pub repository: bool,
     pub branch: Option<String>,
+    pub head_sha: Option<String>,
     pub default_branch: bool,
     pub remote: bool,
     pub provider: Option<String>,
@@ -86,6 +87,7 @@ impl GitStatus {
         Self {
             repository: local["isRepo"] == true,
             branch: optional(&local["refName"]),
+            head_sha: optional(&local["headSha"]),
             default_branch: local["isDefaultRef"] == true,
             remote: local["hasPrimaryRemote"] == true,
             provider: optional(&local["sourceControlProvider"]["name"]),
@@ -107,7 +109,15 @@ fn changed_lines(value: &Value) -> LineCount {
 
 impl Git {
     pub async fn status(&self) -> Result<GitStatus, String> {
-        let result = self.call("vcs.refreshStatus", json!({})).await?;
+        self.refresh_status(json!({})).await
+    }
+
+    pub async fn local_status(&self) -> Result<GitStatus, String> {
+        self.refresh_status(json!({"localOnly": true})).await
+    }
+
+    async fn refresh_status(&self, options: Value) -> Result<GitStatus, String> {
+        let result = self.call("vcs.refreshStatus", options).await?;
         Ok(GitStatus::of(&result, &result))
     }
 

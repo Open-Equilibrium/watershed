@@ -86,11 +86,14 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   late BridgeTriggerKind? _kind = widget.starts;
   String? _table;
   String? _field;
-  bool _choosingField = false;
+  BridgeAutomationSetup? _draft;
+  BridgeAutomationSetup? _base;
+  bool _choosingTrigger = false;
+  bool get _editing => _draft != null || _choosingTrigger;
   BridgeTrigger? _stored;
-  int _minute = 540;
-  BridgeRepeat _repeat = .daily;
-  int _onDay = 1;
+  int? _minute;
+  BridgeRepeat? _repeat;
+  int? _onDay;
 
   late final _hosts = _state.rowAgents;
 
@@ -109,7 +112,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     });
   }
 
-  BridgeAutomationSetup get _setup => _pending.value;
+  BridgeAutomationSetup get _setup => _draft ?? _pending.value;
 
   BridgeDatabase? get _database => _databases[_table];
 
@@ -158,14 +161,15 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     final trigger = _setup.trigger;
     final left = _stored;
     if (trigger == left) return;
+    _choosingTrigger = false;
     _stored = trigger;
     if (trigger != null) {
       _kind = trigger.kind;
       _table = trigger.table;
       _field = trigger.field;
-      _minute = trigger.minute ?? 540;
-      _repeat = trigger.repeat?.$1 ?? .daily;
-      _onDay = trigger.repeat?.$2 ?? 1;
+      _minute = trigger.minute;
+      _repeat = trigger.repeat?.$1;
+      _onDay = trigger.repeat?.$2;
     } else if ((_kind, _table, _field) ==
         (left!.kind, left.table, left.field)) {
       _field == null ? _table = null : _field = null;
@@ -208,14 +212,38 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   Future<void> _write(
     BridgeAutomationSetup Function(BridgeAutomationSetup now) change,
   ) {
-    final (state, automation) = (_state, widget.automation);
-    final saved = _pending.edit(
-      change,
+    final automation = _automation;
+    if (automation == null) return Future.value();
+    final pending = _pending;
+    final now = pending.value;
+    if (_base != null && !sameContent(_base, now)) {
+      _base = _draft = null;
+      _state.report(
+        'This Automation changed elsewhere. Reopen it to edit it again.',
+      );
+      _update(_sync);
+      return Future.value();
+    }
+    final next = change(_draft ?? now);
+    if (_choosingTrigger ||
+        unfinishedAutomation(setup: next, on_: automation.on_)) {
+      _base ??= now;
+      _update(() => _draft = next);
+      for (final step in next.steps) {
+        if (step.table case final table? when !_follows.containsKey(table)) {
+          _need(table);
+        }
+      }
+      return Future.value();
+    }
+    _base = _draft = null;
+    final saved = pending.edit(
+      (_) => next,
       (next) =>
-          () => state.apply(
+          () => _state.apply(
             mutation(
               .setAutomation,
-              automation: automation,
+              automation: widget.automation,
               automationSetup: next,
             ),
             inTurn: true,
@@ -235,56 +263,31 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   }
 
   List<Choice> _actions(BridgeAutomationSetup setup) {
-    Choice step(String label, BridgeStep? Function() make) => (
+    Choice step(String label, BridgeStepKind kind) => (
       label,
       false,
-      () {
-        final next = make();
-        if (next != null) _editStep(setup.steps.length)((_) => next);
-      },
+      () => _editStep(setup.steps.length)(
+        (_) => BridgeStep(
+          kind: kind,
+          row: kind == .createPage && _kind != .timeComes,
+          cells: const [],
+          message: kind == .notify ? '' : null,
+        ),
+      ),
     );
     return [
       if (_canFill)
         ('fill in fields with AI', false, () => unawaited(_addFill())),
-      ('set a field', false, () => setState(() => _choosingField = true)),
-      if (_fields((field) => _holdsSeveral(field) && field.options.isNotEmpty)
-              .firstOrNull
-          case final field?)
-        step(
-          'add or remove values',
-          () => BridgeStep(
-            kind: .change,
-            field: field.id,
-            value: _firstValue(field),
-            remove: emptyValue,
-            cells: const [],
-          ),
-        ),
-      for (final (label, kind) in const [
-        ('add a row', BridgeStepKind.addRow),
-        ('change rows', BridgeStepKind.changeRows),
-      ])
-        step(
-          label,
-          () => BridgeStep(kind: kind, table: _table, cells: const []),
-        ),
+      step('set a field', .set_),
+      if (_fields(_holdsSeveral).any((field) => field.options.isNotEmpty))
+        step('add or remove values', .change),
+      step('add a row', .addRow),
+      step('change rows', .changeRows),
       if (_agents != null && !setup.steps.any((step) => step.assign != null))
         ('assign to an agent', false, () => unawaited(_addAssign())),
-      if (_state.templates.listed.firstOrNull case final template?)
-        step(
-          'create a Page',
-          () => BridgeStep(
-            kind: .createPage,
-            template: template.id,
-            area: template.area ?? _state.shownArea,
-            row: true,
-            cells: const [],
-          ),
-        ),
-      step(
-        'show a notification',
-        () => const BridgeStep(kind: .notify, cells: [], message: ''),
-      ),
+      if (_state.templates.usableIn(_automation?.template).isNotEmpty)
+        step('create a Page', .createPage),
+      step('show a notification', .notify),
     ];
   }
 
@@ -295,7 +298,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     if (!_asked.toList().every((conditions) => conditions.settle())) return;
     final stored = await Future.wait(_saves);
     await _state.settled;
-    if (mounted && !stored.contains(false)) await act();
+    if (mounted && !_editing && !stored.contains(false)) await act();
   }());
 
   @override
@@ -306,8 +309,10 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     final setup = _setup;
     final BridgeWorkspaceAutomation(:attention, :missing, :template) =
         automation;
-    final stays = _choosingField
-        ? 'Choose a field first.'
+    final stays = _editing
+        ? automation.on_
+              ? 'Finish this edit to save it. The saved Automation still runs.'
+              : 'Finish this edit to save it. Closing discards unfinished edits.'
         : template != null
         ? 'This Automation belongs to a template. Each Page made from it gets '
               'its own, which you can switch on there.'
@@ -348,18 +353,18 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
             TapRegion(
               groupId: _asked,
               child: switch (_fillNow) {
-                final fill? when template == null => _tryIt(fill),
+                final fill? when template == null && !_editing => _tryIt(fill),
                 _ => SecondaryButton(
                   label: 'Test',
                   icon: LucideIcons.play,
                   onPressed:
                       template != null ||
-                          _choosingField ||
+                          _editing ||
                           automation.setup.trigger == null ||
                           missing.isNotEmpty
                       ? null
                       : () => _whenAsked(_test),
-                  disabledReason: template != null || _choosingField
+                  disabledReason: template != null || _editing
                       ? stays
                       : missing.isEmpty
                       ? 'Choose a trigger first'
@@ -461,19 +466,13 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                   ],
                   _Line(
                     keyword: setup.steps.isEmpty ? 'Then' : 'and',
-                    onRemove: _choosingField
-                        ? () => setState(() => _choosingField = false)
-                        : null,
                     children: [
-                      if (_choosingField)
-                        _setField(setup.steps.length, null)
-                      else
-                        Token(
-                          name: 'add action',
-                          label: 'action',
-                          add: true,
-                          choices: _actions(setup),
-                        ),
+                      Token(
+                        name: 'add action',
+                        label: 'action',
+                        add: true,
+                        choices: _actions(setup),
+                      ),
                     ],
                   ),
                   if (_offered case final fields?)

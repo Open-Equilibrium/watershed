@@ -104,4 +104,18 @@ void main() {
     expect(git.calls, isEmpty);
     expectNone(find.byKey(const Key('branch-search')));
   });
+
+  testWidgets('a switch refuses unseen changes', (tester) async {
+    await pump(tester);
+    await openPicker(tester);
+    git.current = gitStatusOf(
+      branch: 'feature',
+      defaultBranch: false,
+      changes: [fileOf('late')],
+    );
+    await tap(tester, find.text('main'));
+    expect(git.calls, isEmpty);
+    await tap(tester, find.text('Switch branch'));
+    expect(git.calls, ['switch main']);
+  });
 }

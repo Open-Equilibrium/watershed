@@ -1002,3 +1002,20 @@ async fn a_newest_turn_longer_than_the_window_keeps_its_prompt() {
     assert_eq!(prompts, ["ask 1", "ask 2"]);
     assert_same(&host, "opened").await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn assignment_lookup_includes_prompts_above_the_window() {
+    let (host, mut pages) = Host::paged(long(2, WINDOW)).await;
+    let _held = within("background recall", pages.recv()).await.unwrap();
+    let broken = async {
+        let asked = within("lookup", pages.recv()).await.unwrap();
+        asked
+            .answer
+            .send(json!({"items": [], "hasMoreHistory": true}))
+            .unwrap();
+    };
+    let (read, ()) = tokio::join!(host.thread.turns(), broken);
+    assert_refused(read, "cursor");
+    host.there.lock().unwrap().asked = None;
+    assert_eq!(host.thread.turns().await.unwrap()[0].prompt, "ask 1");
+}

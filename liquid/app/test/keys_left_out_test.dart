@@ -199,7 +199,7 @@ final _leavesKeysOut = <String, _Open>{
     addTearDown(state.dispose);
     return _asked(
       find.byType(TextField),
-      (context) => showPublishDialog(context, state, FakeGit()),
+      (context) => showPublishDialog(context, state, FakeGit(), gitStatusOf()),
     )(tester);
   },
   'pull request checkout': (tester) async {

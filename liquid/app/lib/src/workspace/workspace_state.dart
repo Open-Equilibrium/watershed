@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../comment_draft.dart';
 import '../format.dart' show counted;
 import '../random_hex.dart';
 import '../rust/api/automation.dart';
@@ -2179,7 +2180,7 @@ class WorkspaceState(
   }
 
   final finishing = Finishing();
-  final commentDrafts = <String, String>{};
+  var commentDrafts = <String, CommentDraft>{};
 
   bool get quitting => _quitting;
   bool _quitting = false;

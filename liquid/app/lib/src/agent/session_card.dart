@@ -56,6 +56,25 @@ class _SessionCardState() extends State<SessionCard> {
 
   Map<CardDensity, double> _heights = const {};
   String? _measuredFor;
+  int? _nextReset;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  void _refreshAt(int? next, int now) {
+    if (next == _nextReset) return;
+    _nextReset = next;
+    _reset?.cancel();
+    if (next == null) return;
+    _reset = Timer(Duration(milliseconds: next - now), () {
+      setState(() => _nextReset = null);
+      unawaited(widget.state.thread.readUsage());
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -153,15 +172,17 @@ class _SessionCardState() extends State<SessionCard> {
     final lineage = state.thread.lineage.value;
     final limits = shown.shows(.usage) ? state.thread.limits.value : null;
     final model = state.thread.model.value;
-    final limitRows = shown.shows(.usage)
+    final now = state.clock().millisecondsSinceEpoch;
+    final (rows: limitRows, :next) = shown.shows(.usage)
         ? cardLimits(
             limits,
             state.thread.sourceLimits.value ?? const [],
             instance: model?.instance,
             model: model?.model,
-            now: state.clock().millisecondsSinceEpoch,
+            now: now,
           )
-        : const <CardLimit>[];
+        : const (rows: <CardLimit>[], next: null);
+    _refreshAt(next, now);
     final window = shown.shows(.context)
         ? state.thread.contextWindow.value
         : null;

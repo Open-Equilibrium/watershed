@@ -395,7 +395,16 @@ class Misfit {
           text == other.text;
 }
 
-enum MissingPart { agent, project, access }
+enum MissingPart {
+  agent,
+  project,
+  access,
+  trigger,
+  message,
+  task,
+  change,
+  condition,
+}
 
 class OpenRow {
   final String automation;

@@ -23,7 +23,7 @@ requests! {
         [Nothing] Snapshot { reach: Reach } => snapshot_through -> Snapshot, by_service;
         [Nothing] Earlier(cursor: String) => earlier -> EarlierItems, by_service;
         [Nothing] Requests => requests -> Vec<PendingRequest>, at_once;
-        [Nothing] Turns => turns -> Vec<Turn>, at_once;
+        [Nothing] Turns => turns -> Vec<Turn>;
         [Nothing] Statistics => statistics -> Statistics;
         [Nothing] Context => context -> Option<ContextWindow>, at_once;
         [Nothing] Model => model -> Option<ModelChoice>, at_once;

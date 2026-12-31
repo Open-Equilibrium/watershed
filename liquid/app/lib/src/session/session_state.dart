@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../comment_draft.dart';
 import '../agent/chat_settings.dart';
 import '../agent/composer_attachments.dart' show attachmentOnlyPrompt;
 import '../agent_hosts/agent_hosts.dart';
@@ -407,7 +408,8 @@ class SessionState {
 
   final PromptStash stash;
 
-  final replyDrafts = <(PullRequestPlace, String), String>{};
+  final editDrafts = <(PullRequestPlace, String), CommentDraft>{};
+  final replyDrafts = <(PullRequestPlace, String), CommentDraft>{};
 
   late final ValueNotifier<int> toolsChanged =
       main?.toolsChanged ?? ValueNotifier(0);

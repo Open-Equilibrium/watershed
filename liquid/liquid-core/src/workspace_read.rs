@@ -848,6 +848,16 @@ impl<S: Store> Workspace<S> {
         Ok(rows)
     }
 
+    pub fn other_table_pages(&mut self, table: &BlockId, page: &PageId) -> Result<usize, Error> {
+        let views = self
+            .table_views(table)?
+            .into_iter()
+            .chain(self.joined_views(table)?);
+        let mut pages: HashSet<_> = views.map(|(page, _)| page).collect();
+        pages.remove(page);
+        Ok(pages.len())
+    }
+
     pub fn table_views(&mut self, table: &BlockId) -> Result<Vec<(PageId, ViewId)>, Error> {
         if self.table_name(table)?.is_none() {
             return Err(Error::NotFound);

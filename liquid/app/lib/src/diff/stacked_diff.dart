@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../comment_draft.dart';
 import '../controls.dart';
 import '../highlight.dart';
 import '../rust/api/events.dart';
@@ -64,26 +65,37 @@ class const DiffComments({
   required final List<BridgeReviewComment> comments,
   required final ReviewDraft? draft,
   required final ReviewSection section,
-  required final void Function(String path, int index, {required bool extend})
+  required final bool alreadyPlaced,
+  required final void Function(
+    String path,
+    DiffLines lines,
+    int index, {
+    required bool extend,
+  })
   onSelect,
   required final VoidCallback onCancel,
   required final ValueChanged<BridgeReviewComment> onSubmit,
   required final ValueChanged<BridgeReviewComment> onDelete,
   final String submitLabel = 'Comment',
   final String? note,
-  final TextEditingController? text,
+  required final (Map<Object, CommentDraft>, Object) text,
 }) {
-  Iterable<BridgeReviewComment> endingAt(String path, int index) =>
-      comments.where(
-        (comment) =>
-            comment.sectionId == section.id &&
-            comment.filePath == path &&
-            comment.endIndex == index,
-      );
+  Iterable<BridgeReviewComment> endingAt(
+    String path,
+    DiffLines lines,
+    int index,
+  ) => comments.where(
+    (comment) =>
+        comment.sectionId == section.id &&
+        comment.filePath == path &&
+        (alreadyPlaced
+            ? comment.endIndex == index
+            : savedCommentAt(comment, lines, index)),
+  );
 
-  ({int start, int end})? draftOn(String path) => switch (draft) {
+  ReviewRange? draftOn(String path, DiffLines lines) => switch (draft) {
     final draft? when draft.section == section.id && draft.path == path =>
-      draftRange(draft),
+      draft.rangeOn(lines),
     _ => null,
   };
 }
@@ -375,7 +387,7 @@ class const _Row({
   }
 
   bool _selected(int index) {
-    final range = comments?.draftOn(change.path);
+    final range = comments?.draftOn(change.path, patch.result.lines);
     return range != null && index >= range.start && index <= range.end;
   }
 
@@ -385,14 +397,14 @@ class const _Row({
           key == LogicalKeyboardKey.shiftLeft ||
           key == LogicalKeyboardKey.shiftRight,
     );
-    comments!.onSelect(change.path, index, extend: shift);
+    comments!.onSelect(change.path, patch.result.lines, index, extend: shift);
   }
 
   Iterable<Widget> _commentsEndingAt(int index) sync* {
     final shared = comments;
     if (shared == null) return;
     final lines = patch.result.lines;
-    for (final comment in shared.endingAt(change.path, index)) {
+    for (final comment in shared.endingAt(change.path, lines, index)) {
       yield Padding(
         padding: const .all(WsMetrics.space3),
         child: ReviewCommentBlock(
@@ -402,11 +414,12 @@ class const _Row({
         ),
       );
     }
-    final range = shared.draftOn(change.path);
+    final range = shared.draftOn(change.path, patch.result.lines);
     if (range == null || range.end != index) return;
     yield Padding(
       padding: const .all(WsMetrics.space3),
       child: ReviewCommentBox(
+        key: ValueKey(shared.section.id),
         rangeLabel: reviewCommentOf(
           section: shared.section,
           filePath: change.path,

@@ -625,6 +625,11 @@ impl<'a> Asked<'a> {
                     });
                 }
             }
+            Kind::TableViews if self.query.page.is_some() => {
+                answer.count = workspace
+                    .other_table_pages(&self.block()?, &self.page()?)?
+                    .mirror();
+            }
             Kind::TableViews => {
                 let table = self.block()?;
                 let (page, opened) = workspace.table_view(&Permission::Owner, &table)?;

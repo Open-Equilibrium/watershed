@@ -1,24 +1,37 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../dialog_form.dart';
 import '../owned_subtree.dart';
 import '../rust/api/events.dart';
+import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../text.dart' show OwnsText;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-Future<void> showCommitDialog(BuildContext context, GitState git) =>
-    showOwnedDialog<void>(
-      context: context,
-      builder: (_) => _CommitDialog(git: git),
-    );
+Future<void> showCommitDialog(
+  BuildContext context,
+  GitState git,
+  BridgeGitStatus shown, {
+  GitAction action = .commit,
+}) async {
+  final files = await commitFiles(git.backend, shown.changes);
+  if (!context.mounted) return;
+  await showOwnedDialog<void>(
+    context: context,
+    builder: (_) =>
+        _CommitDialog(git: git, shown: shown, files: files, action: action),
+  );
+}
 
-class const _CommitDialog({required final GitState git})
-    extends StatefulWidget {
+class const _CommitDialog({
+  required final GitState git,
+  required final BridgeGitStatus shown,
+  required final List<BridgeFileChange> files,
+  required final GitAction action,
+}) extends StatefulWidget {
   @override
   State<_CommitDialog> createState() => _CommitDialogState();
 }
@@ -26,57 +39,135 @@ class const _CommitDialog({required final GitState git})
 class _CommitDialogState() extends State<_CommitDialog> with OwnsText {
   @override
   final input = TextEditingController();
-  final _excluded = <String>{};
+  late final _excluded = {
+    for (final file in _files)
+      if (file.path.endsWith('/')) file.path,
+  };
   bool _editing = false;
+  late BridgeGitStatus _shown = widget.shown;
+  late List<BridgeFileChange> _files = widget.files;
 
-  void _commit({bool onNewBranch = false}) {
-    final files = widget.git.status.value?.changes ?? const [];
-    final chosen = [
-      for (final file in files)
-        if (!_excluded.contains(file.path)) file.path,
-    ];
+  void _refresh(BridgeGitStatus status, List<BridgeFileChange> next) {
+    if (!mounted) return;
+    final known = {for (final file in _files) file.path};
+    setState(() {
+      _excluded.addAll(
+        next.map((file) => file.path).where((path) => !known.contains(path)),
+      );
+      if (status.headSha != _shown.headSha) _operation = null;
+      _shown = status;
+      _files = next;
+    });
+  }
+
+  String? _error;
+  String? _operation;
+
+  Future<void> _commit(
+    List<BridgeFileChange> chosen, {
+    bool onNewBranch = false,
+  }) async {
     final text = input.text.trim();
-    Navigator.of(context).pop();
-    unawaited(
-      widget.git.run(
-        .commit,
-        message: text.isEmpty ? null : text,
-        files: chosen.length == files.length ? null : chosen,
-        featureBranch: onNewBranch,
-      ),
+    final error = await widget.git.run(
+      _operation == null ? widget.action : .finishOperation,
+      _shown,
+      message: text.isEmpty ? null : text,
+      files: chosen,
+      reviewed: _files,
+      refresh: _refresh,
+      featureBranch: onNewBranch,
     );
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    if (error == null) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        _error = error;
+        for (final name in ['merge', 'cherry-pick', 'revert']) {
+          if (error.endsWith(
+            'Cannot commit selected files during a $name. Commit all files to finish the $name.',
+          )) {
+            _operation = name;
+            _error = null;
+          }
+        }
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.git.status,
+    listenable: widget.git.running,
     builder: (context, _) {
       final ws = context.ws;
-      final status = widget.git.status.value;
-      final files = status?.changes ?? const <BridgeFileChange>[];
+      final status = _shown;
+      final files = _files;
+      final label = switch (widget.action) {
+        .commitPush => 'Commit & push',
+        .commitPushPullRequest =>
+          'Commit, push & ${terminologyFor(status).short}',
+        _ => 'Commit',
+      };
+      final confirm =
+          widget.action != .commit &&
+              status.defaultBranch &&
+              status.branch != null
+          ? defaultBranchCopy(
+              widget.action,
+              status.branch!,
+              includesCommit: true,
+              terms: terminologyFor(status),
+            )
+          : null;
+      final busy = widget.git.busy;
       final chosen = [
         for (final file in files)
           if (!_excluded.contains(file.path)) file,
       ];
       final all = chosen.length == files.length;
       final none = chosen.isEmpty;
+      final operation = _operation;
+      final partial = operation != null && !all;
       final muted = compactStyle(ws.textMuted);
       const noChange = 'Choose at least one change to commit';
       return ActionDialog(
-        title: 'Commit changes',
+        title: operation == null
+            ? confirm?.title ?? 'Commit changes'
+            : 'Finish $operation?',
+        cancelFirst: operation != null || confirm != null,
+        dismiss: busy ? 'Hide' : (confirm != null ? 'Abort' : null),
         actions: [
           PrimaryButton(
-            label: 'Commit',
-            onPressed: none ? null : () => _commit(),
-            disabledReason: noChange,
+            label: operation == null
+                ? confirm?.continueLabel ?? label
+                : 'Finish $operation',
+            onPressed: none || busy || partial ? null : () => _commit(chosen),
+            disabledReason: partial
+                ? 'Select all changes to continue.'
+                : busy
+                ? 'Commit in progress.'
+                : noChange,
           ),
-          SecondaryButton(
-            label: 'Commit on new branch',
-            onPressed: none ? null : () => _commit(onNewBranch: true),
-            disabledReason: noChange,
-          ),
+          if (operation == null)
+            SecondaryButton(
+              label: confirm == null
+                  ? '$label on new branch'
+                  : 'Check out feature branch & continue',
+              onPressed: none || busy
+                  ? null
+                  : () => _commit(chosen, onNewBranch: true),
+              disabledReason: busy ? 'Commit in progress.' : noChange,
+            ),
         ],
         children: [
+          if (widget.git.running.value case final running?) Text(running.label),
+          if (operation == null && confirm != null)
+            Text(confirm.description, style: DangerDialog.text(context)),
+          if (operation != null)
+            WarningNotice(
+              'Finishing this $operation commits all changes in this checkout, including any added before Git finishes. Review them and select every file to continue.',
+            ),
+          if (_error case final error?) WarningNotice(error, danger: true),
           Text(
             'Review and confirm your commit. Leave the message blank to auto-generate one.',
             style: DangerDialog.text(context),
@@ -94,11 +185,11 @@ class _CommitDialogState() extends State<_CommitDialog> with OwnsText {
                     Text('Branch', style: muted),
                     Expanded(
                       child: OneLine(
-                        status?.branch ?? '(detached HEAD)',
+                        status.branch ?? '(detached HEAD)',
                         compactStyle(ws.text, WsMetrics.fwMedium),
                       ),
                     ),
-                    if (status?.defaultBranch ?? false)
+                    if (status.defaultBranch)
                       Text('Default branch', style: smallStyle(ws.warning)),
                   ],
                 ),
@@ -109,13 +200,17 @@ class _CommitDialogState() extends State<_CommitDialog> with OwnsText {
                       Checkbox(
                         tristate: true,
                         value: none ? false : (all ? true : null),
-                        onChanged: (_) => setState(() {
-                          if (all) {
-                            _excluded.addAll(files.map((file) => file.path));
-                          } else {
-                            _excluded.clear();
-                          }
-                        }),
+                        onChanged: widget.git.busy
+                            ? null
+                            : (_) => setState(() {
+                                if (all) {
+                                  _excluded.addAll(
+                                    files.map((file) => file.path),
+                                  );
+                                } else {
+                                  _excluded.clear();
+                                }
+                              }),
                       ),
                     Text('Files', style: muted),
                     if (!all && !_editing)
@@ -158,6 +253,7 @@ class _CommitDialogState() extends State<_CommitDialog> with OwnsText {
             controller: input,
             maxLines: 4,
             placeholder: 'Leave empty to auto-generate',
+            enabled: !busy,
           ),
         ],
       );
@@ -194,18 +290,27 @@ class _CommitDialogState() extends State<_CommitDialog> with OwnsText {
         if (_editing)
           Checkbox(
             value: !excluded,
-            onChanged: (_) => setState(() {
-              if (excluded) {
-                _excluded.remove(file.path);
-              } else {
-                _excluded.add(file.path);
-              }
-            }),
+            onChanged: widget.git.busy
+                ? null
+                : (_) => setState(() {
+                    if (excluded) {
+                      _excluded.remove(file.path);
+                    } else {
+                      _excluded.add(file.path);
+                    }
+                  }),
           ),
         Expanded(
-          child: OneLine(
-            file.shown,
-            monoStyle(context, color: excluded ? ws.textMuted : null),
+          child: Column(
+            crossAxisAlignment: .start,
+            children: [
+              OneLine(
+                file.shown,
+                monoStyle(context, color: excluded ? ws.textMuted : null),
+              ),
+              if (file.path.endsWith('/'))
+                Text('Git could not list files', style: muted),
+            ],
           ),
         ),
         if (excluded) Text('Excluded', style: muted) else _counts([file]),

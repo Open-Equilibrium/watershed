@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/workspace/history_ways.dart' show RestoreDialog;
 import 'package:liquid/src/workspace/host_names.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
@@ -359,6 +360,97 @@ void main() {
       '“Mine at REAL” at \u2068fake\u2069',
     );
   });
+
+  for (final hidden in [true, false]) {
+    testWidgets(
+      'Shared Table restore ${hidden ? 'asks first' : 'counts every Page'}',
+      (tester) async {
+        final kit = CoreKit();
+        await kit.budget(tester, [
+          const TextPart('May'),
+          TablePart(expenses, hidden: 'expenses'),
+        ]);
+        final section = kit.blockAt(0);
+        final table = kit.id('expenses');
+        final area = kit.core.areas.first.id;
+        void show(String page) {
+          kit.change(
+            mutation(.addTableView, page: page, block: table, text: ''),
+          );
+        }
+
+        for (var i = 0; i < (hidden ? 1 : 51); i++) {
+          final page = kit
+              .change(mutation(.createPage, area: area, text: 'Overview $i'))
+              .page!;
+          if (i == 50) {
+            final other = kit.change(
+              mutation(.addDatabaseBlock, page: page, text: 'Costs'),
+            );
+            kit.change(
+              mutation(
+                .setViewTables,
+                page: page,
+                view: other.view,
+                tables: [other.block!, table],
+              ),
+            );
+          } else {
+            show(page);
+            if (i == 0) show(page);
+          }
+        }
+        if (!hidden) show(kit.page);
+        kit.later(const Duration(minutes: 10));
+        kit.change(
+          mutation(
+            .editSection,
+            page: kit.page,
+            block: section,
+            edits: [edit(.insert, at: 1, text: 'In ')],
+          ),
+        );
+        kit.later(const Duration(minutes: 10));
+        if (hidden) show(kit.page);
+        kit.change(
+          mutation(
+            .setCell,
+            block: table,
+            row: kit.id(expenses.first.id),
+            field: kit.id('amount'),
+            cell: cell(.number, number: 99),
+          ),
+        );
+        await tap(tester, find.byTooltip('Page history'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        await tap(tester, inHistory(find.text(textEdited)).first);
+        Future<void> ask() => tap(tester, find.text('Restore version…'));
+        await ask();
+        double amount() => kit.core
+            .rowsOf(table)
+            .first
+            .cells
+            .singleWhere((c) => c.field == kit.id('amount'))
+            .value
+            .number;
+        expect(amount(), 99);
+        expectOne(
+          inside(
+            find.byType(RestoreDialog),
+            find.textContaining(RegExp('Expenses.*\\b${hidden ? 1 : 51}\\b')),
+          ),
+        );
+        if (hidden) {
+          await key(tester, .escape);
+          expect(amount(), 99);
+          await ask();
+        }
+        await tap(tester, find.text('Restore version'));
+        expect(amount(), 84.2);
+      },
+    );
+  }
 
   testWidgets('Restore tells that a View waits for its Table', (tester) async {
     final kit = CoreKit();

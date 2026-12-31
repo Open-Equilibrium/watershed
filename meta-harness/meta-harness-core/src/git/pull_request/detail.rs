@@ -42,6 +42,8 @@ answers! {
         pub default_merge_method: Option<String> => later,
         pub auto_merge: Option<bool> = "autoMergeEnabled",
         pub auto_merge_method: Option<String> = "autoMergeMethod",
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub head_repository: Option<String> = "headRepositoryNameWithOwner",
         pub head_sha: Option<String> = "headSha",
         pub abilities: PullRequestAbilities => Answer::of,
         pub author: Option<String> = "author.login",

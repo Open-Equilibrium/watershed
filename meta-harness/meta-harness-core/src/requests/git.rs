@@ -15,6 +15,7 @@ use crate::{
 requests! {
     GitCall of Git answered by crate::Git {
         [Nothing] Status => status -> GitStatus;
+        [Nothing] LocalStatus => local_status -> GitStatus;
         [Nothing] Refs { query: String, cursor: u64, limit: u64 } => refs -> Refs;
         [Nothing] RemoteBranches { query: String, cursor: u64, limit: u64 }
             => remote_branch_page -> RemoteBranches;

@@ -87,7 +87,7 @@ extension _FillEditing on _AutomationEditorState {
   }
 
   List<(IconData, String, VoidCallback)> get _fillActions => [
-    if (_fillNow != null) ...[
+    if (_fillNow != null && !_editing) ...[
       (
         LucideIcons.play,
         'Test',

@@ -543,14 +543,15 @@ impl<S: Store> Workspace<S> {
         shown: &[RowShown],
     ) -> Result<Vec<RowId>, Error> {
         let copy = BlockId::stored(&names.of(table.as_str()));
-        let rows = self.table_index(table)?.1.row_ids();
-        for row in &rows {
-            names.set(id_of(table, row).as_str(), id_of(&copy, row).as_str());
+        let (_, index) = self.table_index(table)?;
+        for row in &index.rows {
+            let new = id_of(&copy, &row.id);
+            names.set(row.page_in(table).as_str(), new.as_str());
         }
         for shown in shown {
             name_views(names, &shown.views)?;
         }
-        Ok(rows)
+        Ok(index.row_ids())
     }
 
     fn read_group(

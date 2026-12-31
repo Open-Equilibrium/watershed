@@ -7,6 +7,9 @@ extension _SentenceEditing on _AutomationEditorState {
     _update(() {
       if (kind != null && kind != _kind) {
         _kind = kind;
+        _minute = null;
+        _repeat = null;
+        _onDay = null;
         _field = null;
       }
       if (table != null && table != _table) {
@@ -21,7 +24,7 @@ extension _SentenceEditing on _AutomationEditorState {
         kind: .timeComes,
         table: table,
         minute: _minute,
-        repeat: (_repeat, _onDay),
+        repeat: _repeat != null && _onDay != null ? (_repeat!, _onDay!) : null,
       ),
       (.dateComes, final table?, final field?) => BridgeTrigger(
         kind: .dateComes,
@@ -40,6 +43,7 @@ extension _SentenceEditing on _AutomationEditorState {
       ),
       _ => null,
     };
+    _choosingTrigger = trigger == null;
     if (trigger == null) return;
     final left = _setup.trigger?.table;
     final moved = left != trigger.table;
@@ -213,7 +217,7 @@ extension _SentenceEditing on _AutomationEditorState {
   Widget _clockToken() {
     return _typedValue(
       'time',
-      formatClock(DateTime(2000, 1, 1, _minute ~/ 60, _minute % 60)),
+      _minute == null ? '' : formatClock(DateTime(2000, 1, 1, 0, _minute!)),
       '09:00',
       (typed) {
         final time = dateInput(typed, 'en_US');
@@ -269,7 +273,7 @@ extension _SentenceEditing on _AutomationEditorState {
         ] else if (_kind == .timeComes) ...[
           Token(
             name: 'repeat',
-            label: _repeat.name,
+            label: _repeat?.name ?? 'Choose when',
             choices: [
               for (final cycle in BridgeRepeat.values)
                 (
@@ -277,7 +281,7 @@ extension _SentenceEditing on _AutomationEditorState {
                   cycle == _repeat,
                   () {
                     _repeat = cycle;
-                    _onDay = 1;
+                    _onDay = cycle == .weekly || cycle == .monthly ? null : 1;
                     _setTrigger();
                   },
                 ),
@@ -286,7 +290,7 @@ extension _SentenceEditing on _AutomationEditorState {
           if (_repeat == .weekly || _repeat == .monthly)
             Token(
               name: 'on day',
-              label: label(_onDay),
+              label: _onDay == null ? 'Choose a day' : label(_onDay!),
               choices: [
                 for (int i = 1; i <= (_repeat == .weekly ? 7 : 31); i++)
                   (
@@ -378,7 +382,11 @@ extension _SentenceEditing on _AutomationEditorState {
         if (field.kind != .link)
           ('a value', cell.from == null, () => set(_firstCell(field))),
         if (_linksHere(field))
-          ('this row', cell.fromRow, () => set(_firstCell(field))),
+          (
+            'this row',
+            cell.fromRow,
+            () => set(BridgeStepCell(field: field.id, fromRow: true)),
+          ),
         ..._fieldChoices(
           _fields(
             (known) => known.kind == field.kind && known.kind.rules.copied,
@@ -419,9 +427,12 @@ extension _SentenceEditing on _AutomationEditorState {
             cell.from,
             _fieldOf(cell.from),
             sources,
-            unset: 'a value',
+            unset: field?.kind == .link ? 'Choose a source' : 'a value',
           ),
-        if (cell.from == null && !cell.fromRow && field != null)
+        if (cell.from == null &&
+            !cell.fromRow &&
+            field != null &&
+            field.kind != .link)
           _value(
             'cell value $index $at',
             field,
@@ -438,14 +449,8 @@ extension _SentenceEditing on _AutomationEditorState {
     id,
     _fieldOf(id),
     _fieldChoices(_fields((known) => known.kind.rules.set), id, (field) {
-      if (id == null) _update(() => _choosingField = false);
       _editStep(index)(
-        (_) => BridgeStep(
-          kind: .set_,
-          field: field.id,
-          value: emptyValue,
-          cells: const [],
-        ),
+        (_) => BridgeStep(kind: .set_, field: field.id, cells: const []),
       );
     }),
     unset: 'Choose a field',
@@ -516,11 +521,16 @@ extension _SentenceEditing on _AutomationEditorState {
             step.field,
             field,
             _fieldChoices(
-              _fields(_holdsSeveral),
+              _fields(
+                (field) => _holdsSeveral(field) && field.options.isNotEmpty,
+              ),
               step.field,
-              (known) =>
-                  set(known, _firstValue(known) ?? emptyValue, emptyValue),
+              (known) => edit(
+                (_) =>
+                    BridgeStep(kind: .change, field: known.id, cells: const []),
+              ),
             ),
+            unset: 'Choose a field',
           ),
           if (field != null) ...[
             const Text('add'),
@@ -609,7 +619,7 @@ extension _SentenceEditing on _AutomationEditorState {
           const Text('create a Page from'),
           Token(
             name: 'page template $index',
-            label: chosen?.title ?? 'a template',
+            label: chosen?.title ?? 'Choose a template',
             reference: true,
             danger: step.template != null && chosen == null,
             choices: _choices(
@@ -618,7 +628,9 @@ extension _SentenceEditing on _AutomationEditorState {
               step.template,
               (known) => set(
                 template: known.id,
-                area: step.area ?? known.area ?? _state.shownArea,
+                area:
+                    step.area ??
+                    (step.row ? known.area ?? _state.shownArea : null),
               ),
             ),
           ),
@@ -629,7 +641,12 @@ extension _SentenceEditing on _AutomationEditorState {
             reference: true,
             danger: !step.row && step.area != null && area == null,
             choices: [
-              ('This row', step.row, () => set(row: true)),
+              if (_kind != .timeComes)
+                (
+                  'This row',
+                  step.row,
+                  () => set(row: true, area: step.area ?? _state.shownArea),
+                ),
               ..._choices(
                 _state.areas.value,
                 (known) =>

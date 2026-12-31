@@ -12,6 +12,11 @@ String _missing(MissingPart missing) => switch (missing) {
   .agent => 'an agent',
   .project => 'a project',
   .access => 'an access',
+  .trigger => 'a trigger',
+  .message => 'a message',
+  .task => 'a task',
+  .change => 'a change',
+  .condition => 'a condition value',
 };
 
 String missingText(Iterable<MissingPart> missing) =>

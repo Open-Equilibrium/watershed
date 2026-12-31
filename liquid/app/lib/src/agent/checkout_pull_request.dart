@@ -45,6 +45,37 @@ bool refusedWhileRunning(SessionState state, ThreadSession thread) {
   return true;
 }
 
+bool refusedLocalCheckout(SessionState state, StartPlace start) {
+  final host = state.hostOf(start.address, start.environment);
+  final active = state.thread;
+  if (active.worktree.value == null &&
+      startOf(active) == start &&
+      refusedWhileRunning(state, active)) {
+    return true;
+  }
+  final running = state.recent.value.any(
+    (entry) =>
+        identical(entry.host, host) &&
+        entry.root == start.root &&
+        entry.thread.worktree == null &&
+        entry.thread.running,
+  );
+  if (!running) return false;
+  state.notify(
+    .warning,
+    'Stop the running turn in this repository before switching branches.',
+  );
+  return true;
+}
+
+Future<BridgeGitStatus?> localCheckoutStatus(GitBackend git) async {
+  try {
+    return await git.status(localOnly: true);
+  } on Object {
+    return null;
+  }
+}
+
 Future<void> showCheckoutPullRequestDialog(
   BuildContext context,
   SessionState state,
@@ -53,10 +84,12 @@ Future<void> showCheckoutPullRequestDialog(
   ThreadSession? thread,
   GitBackend? git,
   StartPlace? start,
-}) {
+}) async {
   final shown = thread ?? state.thread;
   final checkout = git ?? shown.git.value.backend;
   final place = start ?? startOf(shown);
+  status ??= await localCheckoutStatus(checkout);
+  if (!context.mounted || state.thread != shown) return;
   return showOwnedDialog<void>(
     context: context,
     builder: (_) => _CheckoutPullRequest(
@@ -101,7 +134,8 @@ class _CheckoutPullRequestState()
     final reference = _lookup.reference;
     if (reference == null || !_ready) return;
     final state = widget.state;
-    if (refusedWhileRunning(state, widget.thread)) {
+    if (refusedWhileRunning(state, widget.thread) ||
+        !worktree && refusedLocalCheckout(state, widget.start)) {
       if (mounted) Navigator.of(context).pop();
       return;
     }
@@ -110,6 +144,14 @@ class _CheckoutPullRequestState()
     _worktree = worktree;
     await waitFor(
       () async {
+        if (!worktree) {
+          await checkCheckout(widget.git, widget.status);
+          if (!mounted ||
+              refusedWhileRunning(state, widget.thread) ||
+              refusedLocalCheckout(state, widget.start)) {
+            return;
+          }
+        }
         final checked = await widget.git.checkOutPullRequest(
           reference,
           worktree: worktree,

@@ -442,7 +442,10 @@ class ThreadSession._(
   GitState _gitFor(GitBackend backend) {
     final state = GitState(
       backend,
-      onError: (title, message) => _state.notify(.error, '$title: $message'),
+      onError: (title, message) {
+        final name = sessionTitle.value ?? listed?.thread.title ?? key.thread;
+        _state.notify(.error, '$title in “$name”: $message');
+      },
     );
     state.status.addListener(() {
       final scope = diff.scope.value;

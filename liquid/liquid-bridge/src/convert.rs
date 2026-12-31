@@ -672,6 +672,7 @@ pub(crate) fn git_status(status: GitStatus) -> BridgeGitStatus {
     BridgeGitStatus {
         repository: status.repository,
         branch: status.branch,
+        head_sha: status.head_sha,
         default_branch: status.default_branch,
         remote: status.remote,
         provider: status.provider,

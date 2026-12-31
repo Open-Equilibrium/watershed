@@ -76,4 +76,15 @@ void main() {
       expectOne(find.text(text));
     }
   });
+
+  testWidgets('reverting files refuses changes made during confirmation', (
+    tester,
+  ) async {
+    final chat = await showFinished(tester, files: 1);
+    await chat.hover(find.text('Fix login'));
+    await tap(tester, find.byTooltip('Edit from here'));
+    chat.git.current = gitStatusOf(changes: [fileOf('late')]);
+    await tap(tester, find.text('Revert files too'));
+    expect(chat.actions, isEmpty);
+  });
 }

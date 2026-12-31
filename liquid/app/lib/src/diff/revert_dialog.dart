@@ -32,24 +32,61 @@ Future<void> confirmRevert(
       'This chat cannot go back to before this message, because its state from '
           'then was not kept.',
   };
+  final git = thread.git.value;
+  final status = git.status.value;
+  final turns = thread.turns.value;
+  bool checking = false;
+  String? failure;
   final restoreFiles = await showOwnedDialog<bool>(
     context: context,
-    builder: (context) => ActionDialog(
-      title: 'Edit from here?',
-      actions: [
-        if (kept != .no)
-          PrimaryButton(
-            label: 'Revert and keep changes',
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-        if (kept == .files)
-          SecondaryButton(
-            label: 'Revert files too',
-            color: context.ws.danger,
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-      ],
-      children: [Text(text, style: DangerDialog.text(context))],
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) {
+        Future<void> confirm(bool files) async {
+          if (checking) return;
+          update(() => checking = true);
+          try {
+            if (files) await checkCheckout(git.backend, status);
+            if (!context.mounted) return;
+            if (git != thread.git.value ||
+                thread.status.value != RunStatus.idle ||
+                turns != thread.turns.value) {
+              throw StateError('The thread changed. Review the turn again.');
+            }
+            Navigator.of(context).pop(files);
+          } on Object catch (error) {
+            if (!context.mounted) return;
+            update(() {
+              failure = '$error';
+              checking = false;
+            });
+          }
+        }
+
+        return ActionDialog(
+          dismissible: !checking,
+          dismissReason: 'Checking the checkout…',
+          title: 'Edit from here?',
+          actions: [
+            if (kept != .no)
+              PrimaryButton(
+                label: 'Revert and keep changes',
+                disabledReason: 'Checking the checkout…',
+                onPressed: checking ? null : () => confirm(false),
+              ),
+            if (kept == .files)
+              SecondaryButton(
+                label: 'Revert files too',
+                color: context.ws.danger,
+                disabledReason: 'Checking the checkout…',
+                onPressed: checking ? null : () => confirm(true),
+              ),
+          ],
+          children: [
+            Text(text, style: DangerDialog.text(context)),
+            if (failure case final error?) WarningNotice(error, danger: true),
+          ],
+        );
+      },
     ),
   );
   if (restoreFiles != null && context.mounted) {

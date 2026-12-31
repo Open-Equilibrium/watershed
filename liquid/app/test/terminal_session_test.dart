@@ -63,4 +63,27 @@ void main() {
     await terminal.resize(100, 30);
     expect(session.calls, isEmpty);
   });
+
+  test('an ended stream clears stale output and can attach again without closing the shell', () async {
+    final session = FakeSession();
+    final errors = <String>[];
+    final terminal = ThreadTerminal(
+      'term-1',
+      session,
+      onError: errors.add,
+      onExit: () => fail('still running'),
+    );
+    addTearDown(terminal.dispose);
+    await terminal.attach();
+    session.emitTerminal('term-1', _event(.output, 'stale'));
+    await session.terminalOutput.remove('term-1')!.close();
+    final shown = terminal.controller.createFormatter(format: .plain);
+    addTearDown(shown.dispose);
+    expect(shown.format(), isNot(contains('stale')));
+    expect(errors.single, contains('Terminal 1'));
+    await terminal.attach();
+    session.emitTerminal('term-1', _event(.output, 'fresh'));
+    await pumpEventQueue();
+    expect(shown.format(), contains('fresh'));
+  });
 }

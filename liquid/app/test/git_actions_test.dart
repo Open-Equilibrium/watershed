@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/checkout_pull_request.dart';
 import 'package:liquid/src/agent/git_actions.dart';
 import 'package:liquid/src/agent/publish_dialog.dart';
+import 'package:liquid/src/agent/pull_request_checkout.dart';
 import 'package:liquid/src/agent/pull_request_rows.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/owned_subtree.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -54,6 +56,7 @@ Future<SessionState> pumpCheckout(
   WidgetTester tester,
   FakeGit git, {
   String? reference,
+  bool listed = false,
 }) async {
   final state = await pumpIn(
     tester,
@@ -63,7 +66,8 @@ Future<SessionState> pumpCheckout(
         onPressed: () => showCheckoutPullRequestDialog(
           context,
           state,
-          gitStatusOf(),
+          listed ? null : gitStatusOf(),
+          git: git,
           reference: reference,
         ),
         child: const Text('Open'),
@@ -76,6 +80,28 @@ Future<SessionState> pumpCheckout(
     await tester.pumpAndSettle();
   }
   return state;
+}
+
+class _SlowAction({super.status}) extends FakeGit {
+  final out = StreamController<BridgeGitProgress>();
+  @override
+  Stream<BridgeGitProgress> run(
+    GitAction action, {
+    required String? expectedBranch,
+    String? message,
+    List<String>? files,
+    bool featureBranch = false,
+  }) => out.stream;
+}
+
+class _Checking() extends FakeGit {
+  Completer<void>? reading;
+
+  @override
+  Future<BridgeGitStatus> status({bool localOnly = false}) async {
+    await reading?.future;
+    return current;
+  }
 }
 
 class _SlowCheckout() extends FakeGit {
@@ -138,10 +164,10 @@ void main() {
       );
       await tap(tester, find.text('Abort'));
       expect(git.calls, isEmpty);
-      await tapTexts(tester, ['Push', 'Push to main']);
-      expect(git.calls, [
-        'run commitPush message=null files=null feature=false',
-      ]);
+      await tap(tester, find.text('Push'));
+      git.current = gitStatusOf(ahead: 1, changes: [fileOf('later')]);
+      await tap(tester, find.text('Push to main'));
+      expect(git.calls, ['run push message=null files=null feature=false']);
       await state.dispose();
     },
   );
@@ -188,7 +214,7 @@ void main() {
       git,
       (state) => Builder(
         builder: (context) => TextButton(
-          onPressed: () => showPublishDialog(context, state, git),
+          onPressed: () => showPublishDialog(context, state, git, git.current),
           child: const Text('Open'),
         ),
       ),
@@ -246,6 +272,20 @@ void main() {
     state.pullRequest.removeListener(shown);
   });
 
+  testWidgets(
+    'a turn starting during the checkout check prevents a local switch',
+    (tester) async {
+      final git = _Checking();
+      final state = await pumpCheckout(tester, git, reference: '42');
+      final gate = git.reading = Completer<void>();
+      await tester.tap(find.widgetWithText(SecondaryButton, 'Local'));
+      await tester.pump();
+      state.thread.status.value = RunStatus.running;
+      await letArrive(tester, gate);
+      expect(git.calls, ['resolve 42']);
+    },
+  );
+
   testWidgets('a turn that starts before a pull request checkout is chosen '
       'checks nothing out', (tester) async {
     final git = FakeGit();
@@ -276,4 +316,193 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'a pull refuses a different checkout even before the watcher reports it',
+    (tester) async {
+      final git = FakeGit(status: gitStatusOf(behind: 1));
+      final state = await pumpGit(tester, git);
+      git.current = gitStatusOf(branch: 'release');
+      await tap(tester, find.text('Pull'));
+      expect(git.localRefresh, isFalse);
+      expect(git.calls, isEmpty);
+      expect(state.notice.value?.text, contains('main'));
+    },
+  );
+
+  testWidgets('a stacked commit refreshes vanished paths before retry', (
+    tester,
+  ) async {
+    final git = FakeGit(
+      status: gitStatusOf(changes: [fileOf('keep'), fileOf('gone')]),
+    );
+    final state = await pumpGit(tester, git);
+    await tap(tester, find.text('Commit & push'));
+    git.current = gitStatusOf(changes: [fileOf('keep'), fileOf('later')]);
+    final confirm = find.text('Commit & push to main');
+    await tap(tester, confirm);
+    expect(git.calls, isEmpty);
+    expectOne(find.text('later'));
+    await tap(tester, confirm);
+    expect(git.calls, ['run commitPush message=null files=keep feature=false']);
+    await state.dispose();
+  });
+
+  testWidgets('a stacked commit uses only the files on the confirmation', (
+    tester,
+  ) async {
+    final git = FakeGit(status: gitStatusOf(changes: [fileOf('a')]));
+    final state = await pumpGit(tester, git);
+    await tap(tester, find.text('Commit & push'));
+    git.change(gitStatusOf(changes: [fileOf('a'), fileOf('later')]));
+    await tester.pump();
+    await tap(tester, find.text('Commit & push to main'));
+    expect(git.calls, ['run commitPush message=null files=a feature=false']);
+    await state.dispose();
+  });
+
+  testWidgets(
+    'publish keeps the chosen visibility and name if the checkout moves',
+    (tester) async {
+      final git = FakeGit(status: gitStatusOf(remote: false, upstream: false));
+      await pumpGit(tester, git);
+      await tap(tester, find.text('Publish repository'));
+      await typeInto(tester, find.byType(TextField), 'owner/project');
+      await tap(tester, find.text('Public'));
+      git.current = gitStatusOf(
+        branch: 'release',
+        remote: false,
+        upstream: false,
+      );
+      await tap(tester, find.text('Publish'));
+      expect(git.calls, isEmpty);
+      expectTextWith('main');
+      expectTexts(['owner/project', 'Anyone on the web']);
+    },
+  );
+
+  testWidgets(
+    'a local checkout refuses changes made while choosing a pull request',
+    (tester) async {
+      final git = FakeGit();
+      await pumpCheckout(tester, git, reference: '42');
+      git.current = gitStatusOf(changes: [fileOf('late')]);
+      await tap(tester, find.text('Local'));
+      expect(git.calls, ['resolve 42']);
+      expectTextWith('changes');
+      expectText('Checkout pull request');
+    },
+  );
+
+  testWidgets('a refused push stays on the branch named by the confirmation', (
+    tester,
+  ) async {
+    final git = FakeGit(status: gitStatusOf(ahead: 1));
+    await pumpGit(tester, git);
+    await tap(tester, find.text('Push'));
+    git.change(gitStatusOf(branch: 'release'));
+    git.steps = [progressOf(.failed, 'main is no longer checked out')];
+    await tester.pump();
+    await tap(tester, find.text('Push to main'));
+    expect(git.expectedBranch, 'main');
+    expectTextWith('main is no longer checked out');
+    expectText('Push to main');
+  });
+
+  testWidgets(
+    'a listed pull request checks out locally without watched status',
+    (tester) async {
+      final git = FakeGit();
+      await pumpCheckout(tester, git, reference: '42', listed: true);
+      await tap(tester, find.text('Local'));
+      expect(git.calls, contains('check out 42 worktree=false'));
+    },
+  );
+
+  testWidgets('In this repository refuses a checkout changed under the menu', (
+    tester,
+  ) async {
+    final git = FakeGit();
+    final state = await pumpIn(
+      tester,
+      git,
+      (state) => PullRequestCheckOut(
+        state: state,
+        git: git,
+        url: '42',
+        start: startOf(state.thread),
+      ),
+    );
+    await tap(tester, find.text('Check out'));
+    git.current = gitStatusOf(branch: 'release');
+    await tap(tester, find.text('In this repository'));
+    expect(git.calls, isEmpty);
+    expect(state.notice.value?.text, contains('main'));
+    await tap(tester, find.text('Check out'));
+    await tap(tester, find.text('In this repository'));
+    expect(git.calls, ['check out 42 worktree=false']);
+  });
+
+  testWidgets('an outside file edit does not prevent a pull or publication', (
+    tester,
+  ) async {
+    final git = FakeGit(status: gitStatusOf(behind: 1));
+    final state = await pumpGit(tester, git);
+    git.current = gitStatusOf(behind: 1, changes: [fileOf('late')]);
+    await tap(tester, find.text('Pull'));
+    expect(git.calls, ['pull']);
+    await tester.pump(const Duration(seconds: 10));
+    git.change(gitStatusOf(remote: false, upstream: false));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Publish repository'));
+    await typeInto(tester, find.byType(TextField), 'owner/project');
+    git.current = gitStatusOf(
+      remote: false,
+      upstream: false,
+      changes: [fileOf('late')],
+    );
+    await tap(tester, find.text('Publish'));
+    expect(git.calls.last, 'publish github owner/project public=false');
+    await state.dispose();
+  });
+
+  testWidgets('a failed commit still names its original thread after leaving', (
+    tester,
+  ) async {
+    final git = _SlowAction(status: gitStatusOf(changes: [fileOf('a')]));
+    final owner = ValueNotifier(true);
+    final state = await pumpIn(
+      tester,
+      git,
+      (state) => OwnedSubtree<bool>(
+        owner: owner,
+        builder: (shown) =>
+            shown ? GitActionsControl(state: state) : const SizedBox.shrink(),
+      ),
+    );
+    state.thread.sessionTitle.value = 'Before switching';
+    await tester.pump();
+    await tap(tester, find.byTooltip('Git action options'));
+    await tap(tester, find.text('Commit'));
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Commit'));
+    await tester.pump(const Duration(milliseconds: 300));
+    git.out.add(progressOf(.hook, 'lint'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expectOne(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.textContaining('lint'),
+      ),
+    );
+    owner.value = false;
+    await tester.pump(const Duration(milliseconds: 300));
+    expectNone(find.byType(Dialog));
+    git.out.add(progressOf(.failed, 'pre-commit hook failed'));
+    unawaited(git.out.close());
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      state.notice.value?.text,
+      allOf(contains('pre-commit hook failed'), contains('Before switching')),
+    );
+  });
 }

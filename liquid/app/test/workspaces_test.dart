@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/settings_file.dart';
+import 'package:liquid/src/workspace/comments.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'core_kit.dart';
+import 'core_library.dart';
 import 'core_workspace.dart';
 import 'fill_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   late Directory dir;
@@ -51,6 +55,13 @@ void main() {
     return workspaces;
   }
 
+  Future<void> replica(String name) async {
+    final folder = await Directory('${dir.path}/$name').create();
+    final core = CoreLibrary.instance;
+    core.open(folder.path, core.keychain).dispose();
+    await File('${folder.path}/replica.keyname').writeAsString(newId());
+  }
+
   test('every Workspace stays when their list cannot be read', () async {
     var workspaces = await load();
     await workspaces.create();
@@ -59,7 +70,7 @@ void main() {
     await workspaces.saved;
     final made = workspaces.entries.last.dir;
     for (final name in ['Workspace', made, 'browser-artifacts']) {
-      await Directory('${dir.path}/$name').create();
+      await replica(name);
     }
     await workspaces.switchTo(0);
     await workspaces.saved;
@@ -77,14 +88,82 @@ void main() {
     expect(await File('${list.path}.unread').readAsString(), '{"open":');
   });
 
-  test('a list of Workspaces that is not saved is told', () async {
+  test('an unreadable list still exposes a missing replica', () async {
+    final made = 'Workspace-${newId()}';
+    await replica('Workspace');
+    await replica(made);
+    await File('${dir.path}/$made/replica.db').delete();
+    await file().file.writeAsString('{');
+    final restarted = await load();
+    expect(restarted.entries.map((entry) => entry.dir), ['Workspace', made]);
+    expect(await File('${dir.path}/$made/replica.db').exists(), isFalse);
+  });
+
+  test('a failed list save warns and restart finds the Workspace', () async {
     final workspaces = await load();
+    await workspaces.create();
     await workspaces.saved;
-    await File('${dir.path}/workspaces.json').delete();
-    await Directory('${dir.path}/workspaces.json').create();
+    final previous = workspaces.entries;
+    final list = file().file;
+    final saved = await list.rename('${list.path}.old');
+    await Directory(list.path).create();
     await workspaces.create();
     await workspaces.saved;
     expect(told, [startsWith('Could not save the list of Workspaces: ')]);
+    final made = workspaces.entries.last.dir;
+    await replica(made);
+    await replica('Trash-123-Workspace-${newId()}');
+    for (final marker in ['creating', 'deleting']) {
+      final pending = 'Workspace-${newId()}';
+      await replica(pending);
+      await File('${dir.path}/$pending/replica.$marker').create();
+    }
+    await Directory('${dir.path}/Workspace-${newId()}').create();
+    await Directory(list.path).delete();
+    await saved.rename(list.path);
+    final before = await list.readAsString();
+    final restarted = await load();
+    await restarted.saved;
+    expect(restarted.at, 1);
+    expect(restarted.entries, [...previous, (dir: made, name: '', icon: '')]);
+    expect(await list.readAsString(), before);
+  });
+
+  testWidgets('comment drafts stay with their Workspace until quit', (
+    tester,
+  ) async {
+    var workspaces = (await tester.runAsync(load))!;
+    final field = find.byType(TextField);
+    Future<void> check(String expected, [String? type]) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: CommentBox(
+            state: workspaces.current!,
+            draft: 'page',
+            hint: 'Comment',
+            send: 'Send',
+            onSend: (_) async => false,
+          ),
+        ),
+      );
+      expect(textIn(tester, field).controller.text, expected);
+      if (type != null) await typeInto(tester, field, type);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    await check('', 'First');
+    await tester.runAsync(workspaces.create);
+    await check('', 'Second');
+    await tester.runAsync(() => workspaces.switchTo(0));
+    await check('First');
+    await tester.runAsync(() => workspaces.switchTo(1));
+    await check('Second');
+    workspaces = (await tester.runAsync(() async {
+      await workspaces.saved;
+      return load();
+    }))!;
+    await check('');
   });
 
   test('switching opens the other, and a restart opens the last one', () async {

@@ -349,6 +349,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Map<String, int> dco_decode_Map_String_CastedPrimitive_u_64_None(dynamic raw);
 
   @protected
+  Map<String, PullRequestSummary>
+  dco_decode_Map_String_pull_request_summary_None(dynamic raw);
+
+  @protected
   AgentHost
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAgentHost(
     dynamic raw,
@@ -3855,6 +3859,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<(String, PullRequestSummary)>
+  dco_decode_list_record_string_pull_request_summary(dynamic raw);
+
+  @protected
   List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
 
   @protected
@@ -4795,6 +4803,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, int) dco_decode_record_string_casted_primitive_u_64(dynamic raw);
 
   @protected
+  (String, PullRequestSummary) dco_decode_record_string_pull_request_summary(
+    dynamic raw,
+  );
+
+  @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
 
   @protected
@@ -5234,6 +5247,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Map<String, int> sse_decode_Map_String_CastedPrimitive_u_64_None(
     SseDeserializer deserializer,
   );
+
+  @protected
+  Map<String, PullRequestSummary>
+  sse_decode_Map_String_pull_request_summary_None(SseDeserializer deserializer);
 
   @protected
   AgentHost
@@ -9828,6 +9845,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<(String, PullRequestSummary)>
+  sse_decode_list_record_string_pull_request_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<(String, String)> sse_decode_list_record_string_string(
     SseDeserializer deserializer,
   );
@@ -11090,6 +11113,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (String, PullRequestSummary) sse_decode_record_string_pull_request_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   (String, String) sse_decode_record_string_string(
     SseDeserializer deserializer,
   );
@@ -11584,6 +11612,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_Map_String_CastedPrimitive_u_64_None(
     Map<String, int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_String_pull_request_summary_None(
+    Map<String, PullRequestSummary> self,
     SseSerializer serializer,
   );
 
@@ -17670,6 +17704,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_record_string_pull_request_summary(
+    List<(String, PullRequestSummary)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_record_string_string(
     List<(String, String)> self,
     SseSerializer serializer,
@@ -19225,6 +19265,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_record_string_casted_primitive_u_64(
     (String, int) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_pull_request_summary(
+    (String, PullRequestSummary) self,
     SseSerializer serializer,
   );
 

@@ -130,3 +130,28 @@ fn a_step_that_makes_a_page_marks_the_rows_that_have_one() {
         "{refused:?}"
     );
 }
+
+#[test]
+fn copied_links_follow_a_row_that_moved_between_tables() {
+    let (mut w, _, page) = private_page("Board");
+    let (from, _) = table(&mut w, &page, "Requests");
+    let (to, _) = table(&mut w, &page, "Tickets");
+    let other = row(&mut w, &to);
+    let first = row(&mut w, &from);
+    let kept = w.row_page(&from, &first).unwrap();
+    section(&mut w, &kept, None, "Steps");
+    let moved = MoveRows {
+        from,
+        rows: vec![first],
+        to: to.clone(),
+        fields: vec![],
+        apart: false,
+    };
+    let ids = id_of!(Rows, created(&mut w, moved));
+    let source = w.row_page(&to, &other).unwrap();
+    link_to(&mut w, &source, &kept);
+    let (copy, _) = block(&mut w, duplicate_table(&page, &to, "Copy"));
+    let target = w.row_page(&copy, &ids[0]).unwrap();
+    let copied = w.row_page(&copy, &other).unwrap();
+    assert_eq!(links(&mut w, &copied), [target.to_string()]);
+}

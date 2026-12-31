@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -55,6 +56,68 @@ typedef PendingLineComment = ({
 });
 
 typedef GitRunning = ({String label, String? output, DateTime since});
+
+Future<BridgeGitStatus> checkCheckout(
+  GitBackend git,
+  BridgeGitStatus? shown, {
+  bool checkFiles = true,
+  bool checkHead = true,
+  bool checkRemote = false,
+}) async {
+  if (shown == null) throw StateError('Git status is unavailable. Try again.');
+  final now = await git.status(localOnly: !checkRemote);
+  if (shown.repository != now.repository || shown.branch != now.branch) {
+    throw StateError(
+      '${shown.branch ?? 'Detached HEAD'} is no longer checked out. Review the checkout again.',
+    );
+  }
+  if (checkHead && shown.headSha != now.headSha) {
+    throw StateError('The checked-out commit changed. Review it again.');
+  }
+  if (checkRemote &&
+      (shown.remote != now.remote || shown.upstream != now.upstream)) {
+    throw StateError('The remote or upstream changed. Review it again.');
+  }
+  if (checkFiles && !listEquals(shown.changes, now.changes)) {
+    throw StateError('The working tree changed. Review the changes again.');
+  }
+  return now;
+}
+
+bool hasFolders(List<BridgeFileChange> files) =>
+    files.any((file) => file.path.endsWith('/'));
+
+Future<List<BridgeFileChange>> commitFiles(
+  GitBackend git,
+  List<BridgeFileChange> changes,
+) async {
+  if (!hasFolders(changes)) return changes;
+  final BridgeDiffFiles diff;
+  try {
+    diff = await git.diffFiles(
+      const .new(kind: .workingTree),
+      hideWhitespace: false,
+    );
+  } on Object {
+    return changes;
+  }
+  if (diff.incomplete) return changes;
+  final files = <String, BridgeFileChange>{};
+  for (final change in changes) {
+    if (!change.path.endsWith('/')) {
+      files[change.path] = change;
+      continue;
+    }
+    final inside = diff.files.where(
+      (file) => file.path.startsWith(change.path) && !file.path.endsWith('/'),
+    );
+    if (inside.isEmpty) files[change.path] = change;
+    for (final file in inside) {
+      files[file.path] = file;
+    }
+  }
+  return files.values.toList();
+}
 
 Future<bool> inGitRepository(GitState git) async {
   if (git.status.value != null || git.problem.value != null) {
@@ -170,43 +233,109 @@ class GitState(
   List<(MenuItem, String?)> menuItems() =>
       buildMenuItems(status.value, busy: busy);
 
-  Future<void> run(
-    GitAction action, {
+  Future<String?> run(
+    GitAction action,
+    BridgeGitStatus shown, {
     String? message,
-    List<String>? files,
+    List<BridgeFileChange>? files,
+    List<BridgeFileChange>? reviewed,
+    void Function(BridgeGitStatus, List<BridgeFileChange>)? refresh,
     bool featureBranch = false,
   }) async {
-    if (busy) return;
+    if (busy) return 'Git action in progress.';
     _showResult(null);
-    await _whileBusy(
-      'Starting source control action…',
-      'Action failed',
-      () async {
-        await for (final step in _git.run(
-          action,
-          message: message,
-          files: files,
-          featureBranch: featureBranch,
-        )) {
-          switch (step.kind) {
-            case .phase:
-              _progress(step.text);
-            case .hook:
-              _progress('Running ${step.text}…');
-            case .output:
-              _progress(running.value!.label, step.text);
-            case .finished:
-              _showResult((title: step.text, description: step.description));
-            case .failed:
-              onError('Action failed', step.text);
+    _progress('Starting source control action…');
+    String? failure =
+        'Git stopped reporting progress. Check the branch before trying again.';
+    try {
+      List<String>? paths;
+      if (action == .commit ||
+          action == .commitPush ||
+          action == .commitPushPullRequest ||
+          action == .finishOperation) {
+        final before = reviewed ?? shown.changes;
+        final now = await checkCheckout(
+          _git,
+          shown,
+          checkFiles: false,
+          checkHead: refresh == null || shown.branch == null,
+        );
+        final moved = shown.headSha != now.headSha;
+        final current = await commitFiles(_git, now.changes);
+        if (!_git.open) {
+          throw StateError('The checkout closed before the commit.');
+        }
+        final names = {for (final file in current) file.path};
+        final chosen = files ?? before;
+        final missing = [
+          for (final file in chosen)
+            if (!names.contains(file.path)) file.shown,
+        ];
+        final added = names.difference({for (final file in before) file.path});
+        if (moved ||
+            missing.isNotEmpty ||
+            (added.isNotEmpty &&
+                (hasFolders(shown.changes) || action == .finishOperation))) {
+          refresh?.call(now, current);
+          status.value = now;
+          throw StateError(
+            [
+              if (moved) 'The checked-out commit changed.',
+              if (missing.isNotEmpty)
+                'No longer changed: ${missing.join(", ")}.',
+              if (added.isNotEmpty) 'New files are excluded.',
+              'Review the updated list.',
+            ].join(' '),
+          );
+        }
+        for (final file in chosen) {
+          if (file.path.endsWith('/')) {
+            throw StateError(
+              'Deselect ${file.shown} before committing. Git could not list its files.',
+            );
           }
         }
-      },
-    );
+        if (action == .finishOperation) {
+          if (!setEquals(names, {for (final file in chosen) file.path})) {
+            throw StateError('Select every file to finish the operation.');
+          }
+        } else {
+          paths = [for (final file in chosen) file.path];
+        }
+      }
+      await for (final step in _git.run(
+        action,
+        expectedBranch: shown.branch,
+        message: message,
+        files: paths,
+        featureBranch: featureBranch,
+      )) {
+        switch (step.kind) {
+          case .phase:
+            _progress(step.text);
+          case .hook:
+            _progress('Running ${step.text}…');
+          case .output:
+            _progress(running.value!.label, step.text);
+          case .finished:
+            _showResult((title: step.text, description: step.description));
+            failure = null;
+          case .failed:
+            failure = step.text;
+        }
+      }
+    } on Object catch (error) {
+      failure = '$error';
+    } finally {
+      running.value = null;
+    }
+    if (failure != null) onError('Git action failed', failure);
+    return failure;
   }
 
-  Future<void> pull() =>
+  Future<void> pull(BridgeGitStatus shown) =>
       _whileBusy('Pulling latest changes…', 'Pull failed', () async {
+        await checkCheckout(_git, shown, checkFiles: false, checkRemote: true);
         final (title, description) = await _git.pull();
         _showResult((title: title, description: description));
       });
@@ -268,7 +397,7 @@ QuickAction resolveQuickAction(BridgeGitStatus? status, {required bool busy}) {
   final defaultRef = status.defaultBranch;
   const upToDate = QuickAction.hint('Branch is up to date. No action needed.');
   QuickAction pushOrCreate() => openPr || defaultRef
-      ? .run('Push', defaultRef ? .commitPush : .push)
+      ? const .run('Push', .push)
       : .run('Push & create ${terms.short}', .createPullRequest);
   if (status.branch == null) {
     return .hint(

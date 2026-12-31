@@ -18,7 +18,7 @@ class CardLimit {
   CardLimit.ofWindow(UsageWindow window, int now, {this.account})
     : label = window.label,
       remaining = window.remainingPercent,
-      resetsAt = window.resetsAtMs,
+      resetsAt = resetOf(window),
       pace = paceOfWindow(window, now) ?? window.pace,
       accounts = 1,
       restores = null,
@@ -70,13 +70,22 @@ List<CardLimit> _pooled(PoolWindow window, int now) {
   ];
 }
 
-List<CardLimit> cardLimits(
+({List<CardLimit> rows, int? next}) cardLimits(
   UsageLimits? own,
   List<BridgeProviderLimits> sources, {
   required String? instance,
   required String? model,
   required int now,
 }) {
+  int? next;
+  bool current(UsageWindow window) {
+    final at = resetOf(window);
+    if (at == null) return true;
+    if (at <= now) return false;
+    if (next == null || at < next!) next = at;
+    return true;
+  }
+
   final provider = sources
       .where(
         (entry) => entry.source == null && entry.account?.instance == instance,
@@ -85,20 +94,21 @@ List<CardLimit> cardLimits(
   final hubs = own?.notice == null
       ? const <String>{}
       : hubsOf(provider, sources);
-  return [
+  final rows = <CardLimit>[
     ...hubs.isEmpty
         ? const <CardLimit>[]
-        : _hubPool(provider!, hubs, sources, model, now),
+        : _hubPool(provider!, hubs, sources, model, now, current),
     if (own != null && own.notice == null)
-      for (final window in own.windows) .ofWindow(window, now),
+      for (final window in own.windows.where(current)) .ofWindow(window, now),
     for (final entry in sources)
       if (entry.source case final source?
           when source.kind == .http &&
               source.instance != null &&
               source.instance == instance)
-        for (final window in entry.limits.windows)
+        for (final window in entry.limits.windows.where(current))
           .ofWindow(window, now, account: entry.provider),
   ];
+  return (rows: rows, next: next);
 }
 
 List<CardLimit> _hubPool(
@@ -107,6 +117,7 @@ List<CardLimit> _hubPool(
   List<BridgeProviderLimits> all,
   String? model,
   int now,
+  bool Function(UsageWindow) current,
 ) {
   final driver = provider.account!.driver;
   final accounts = hubAccounts(all, hubs);
@@ -135,7 +146,7 @@ List<CardLimit> _hubPool(
         label: '',
         limits: [...all.where(signedIn), ...routed],
       ),
-    ]),
+    ], include: current),
     now,
   );
   return [

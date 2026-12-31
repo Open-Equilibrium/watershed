@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/comment_draft.dart';
 import 'package:liquid/src/comment_field.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
@@ -26,7 +27,7 @@ void main() {
 
   testWidgets('a refused comment waits for its field to be shown again, and '
       'esc gives it up', (tester) async {
-    final drafts = <String, String>{};
+    final drafts = <String, CommentDraft>{};
     final asked = <String>[];
     var left = 0;
     Future<void> show() => pumpApp(
@@ -57,6 +58,53 @@ void main() {
     expect(left, 1);
     expect(drafts, isEmpty);
   });
+
+  for (final (timing, next) in [
+    ('after success', null),
+    ('before success', ''),
+    ('and editing', 'Looks good '),
+    ('and retyping', 'Looks good'),
+  ]) {
+    testWidgets('reopening a comment $timing keeps only new text', (
+      tester,
+    ) async {
+      final drafts = <String, CommentDraft>{};
+      final sending = Completer<bool>();
+      final field = find.byType(TextField);
+      Future<void> show() => pumpApp(
+        tester,
+        Scaffold(
+          body: CommentField(
+            draft: (drafts, 'page'),
+            hint: 'Comment',
+            send: 'Send',
+            lockedWhileSending: true,
+            onSend: (_) => sending.future,
+          ),
+        ),
+      );
+      await show();
+      await typeInto(tester, field, 'Looks good');
+      await chord(tester, .controlLeft, .enter);
+      expect(tester.widget<TextField>(field).readOnly, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      if (next != null) {
+        await show();
+        if (next.isNotEmpty) {
+          await typeInto(tester, field, 'New');
+          await typeInto(tester, field, next);
+        }
+      }
+      sending.complete(true);
+      await tester.pumpAndSettle();
+      if (next != null) {
+        expect(textIn(tester, field).controller.text, next);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+      await show();
+      expect(textIn(tester, field).controller.text, next ?? '');
+    });
+  }
 
   testWidgets('a comment is sent once, and a locked field waits for it', (
     tester,

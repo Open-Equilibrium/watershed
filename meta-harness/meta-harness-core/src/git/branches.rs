@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -48,11 +49,21 @@ pub struct RemoteBranches {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct BranchPullRequests {
     pub pull_requests: Vec<PullRequestSummary>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ambiguous: Vec<PullRequestSummary>,
     pub problems: Vec<String>,
     pub reason: Option<ReadProblem>,
 }
 
 impl BranchPullRequests {
+    pub(crate) fn ambiguous_on(&self, names: &[String]) -> Vec<PullRequestSummary> {
+        self.ambiguous
+            .iter()
+            .filter(|pull| names.iter().any(|name| pull.head == **name))
+            .cloned()
+            .collect()
+    }
+
     pub fn attach(&self, page: &mut RemoteBranches) {
         for branch in &mut page.branches {
             let mut pulls = self.pull_requests.iter();
@@ -60,14 +71,6 @@ impl BranchPullRequests {
         }
         page.problems.clone_from(&self.problems);
         page.reason = self.reason;
-    }
-
-    fn keep(&mut self, pull: PullRequestSummary) {
-        match self.pull_requests.iter_mut().find(|p| p.head == pull.head) {
-            None => self.pull_requests.push(pull),
-            Some(known) if pull.state == "open" && known.state != "open" => *known = pull,
-            Some(_) => {}
-        }
     }
 }
 
@@ -111,31 +114,53 @@ impl Git {
     pub async fn branch_pull_requests(&self) -> Result<BranchPullRequests, String> {
         let shell = crate::host::shell_snapshot(&self.client).await?;
         let mut read = BranchPullRequests::default();
+        let mut candidates = Vec::new();
         let mut query = PullRequestQuery {
             state: "all".to_owned(),
             involvement: "all".to_owned(),
             ..PullRequestQuery::default()
         };
-        for _ in 0..BRANCH_PULL_REQUEST_PAGES {
+        for page in 0..BRANCH_PULL_REQUEST_PAGES {
             let listed = match self.pull_requests_in(&shell, &query).await {
                 Ok(listed) => listed,
                 Err(error) => {
-                    read.problems.push(error);
+                    if page == 0 {
+                        read.problems.push(error);
+                    }
                     break;
                 }
             };
-            for pull in listed.pull_requests {
-                read.keep(pull);
-            }
-            for problem in listed.problems {
-                if !read.problems.contains(&problem) {
-                    read.problems.push(problem);
+            candidates.extend(listed.pull_requests);
+            if !listed.problems.is_empty() || listed.reason.is_some() {
+                if page == 0 {
+                    read.problems = listed.problems;
+                    read.reason = listed.reason;
                 }
+                break;
             }
-            read.reason = read.reason.or(listed.reason);
             query.cursors = listed.next_cursors;
             if query.cursors.is_empty() {
                 break;
+            }
+        }
+        if candidates.is_empty() {
+            return Ok(read);
+        }
+        let (_, repository) = self.pull_request_project(&shell)?;
+        let mut branches = BTreeMap::<_, Vec<_>>::new();
+        for pull in candidates {
+            if pull.repository.eq_ignore_ascii_case(&repository) {
+                branches.entry(pull.head.clone()).or_default().push(pull);
+            }
+        }
+        let project = self.project_in(&shell)?.unwrap_or(&Value::Null);
+        let provider = &project["repositoryIdentity"]["provider"];
+        for mut pulls in branches.into_values() {
+            if pulls.len() == 1 {
+                read.pull_requests.extend(pulls);
+            } else if provider == "github" {
+                pulls.sort_by_key(|pull| pull.state != "open");
+                read.ambiguous.extend(pulls);
             }
         }
         Ok(read)

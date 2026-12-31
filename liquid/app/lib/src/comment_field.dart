@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'comment_draft.dart';
 import 'controls.dart';
 import 'spelling/spelling.dart';
 import 'pasted_keys/key_pastes.dart';
@@ -15,7 +16,7 @@ class const CommentField({
   final Key? fieldKey,
   final TextEditingController? text,
   final String initial = '',
-  final (Map<Object, String> drafts, Object name)? draft,
+  final (Map<Object, CommentDraft> drafts, Object name)? draft,
   required final String hint,
   final String? label,
   required final String send,
@@ -41,14 +42,14 @@ class const CommentField({
 }
 
 class _CommentFieldState() extends State<CommentField> {
-  late final _own = TextEditingController(text: _kept ?? widget.initial);
-  late final _text = widget.text ?? _own;
-  var _busy = false;
-
-  String? get _kept => switch (widget.draft) {
-    (final drafts, final name) => drafts[name],
+  late final _target = widget.draft;
+  late final _draft = switch (_target) {
+    (final drafts, final name) => drafts[name] ?? CommentDraft(widget.initial),
     null => null,
   };
+  late final _own = TextEditingController(text: _draft?.text ?? widget.initial);
+  late final _text = widget.text ?? _own;
+  var _busy = false;
 
   String get _said => _text.text.trim();
 
@@ -56,25 +57,40 @@ class _CommentFieldState() extends State<CommentField> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
+    _draft?.addListener(_changed);
   }
 
   @override
   void dispose() {
+    _draft?.removeListener(_changed);
     _text.removeListener(_typed);
     _own.dispose();
     super.dispose();
   }
 
+  void _changed() {
+    final text = _draft!.text;
+    if (_text.text != text) _text.text = text;
+  }
+
   void _typed() {
     setState(() {});
-    if (_text.text.isEmpty || _text.text == widget.initial) return _drop();
-    if (widget.draft case (final drafts, final name)) {
-      drafts[name] = _text.text;
+    if (_target case (final drafts, final name)) {
+      final draft = _draft!;
+      if (_text.text == draft.text) return;
+      if (_text.text.isEmpty || _text.text == widget.initial) {
+        _drop();
+      } else {
+        drafts[name] = draft;
+      }
+      draft.write(_text.text);
     }
   }
 
   void _drop() {
-    if (widget.draft case (final drafts, final name)) drafts.remove(name);
+    if (_target case (final drafts, final name) when drafts[name] == _draft) {
+      drafts.remove(name);
+    }
   }
 
   bool get _ready =>
@@ -85,11 +101,16 @@ class _CommentFieldState() extends State<CommentField> {
     final said = _said;
     if (_busy || !_ready) return;
     setState(() => _busy = true);
+    final draft = _draft;
+    final revision = draft?.revision;
     final sent = await widget.onSend(said);
-    if (sent && _kept?.trim() == said) _drop();
+    if (sent && draft != null && draft.revision == revision) {
+      _drop();
+      draft.write('');
+    }
     if (!mounted) return;
     setState(() => _busy = false);
-    if (sent && _said == said) _text.clear();
+    if (sent && draft == null && _said == said) _text.clear();
   }
 
   void _cancel() {

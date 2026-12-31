@@ -25,6 +25,11 @@ pub enum MissingPart {
     Agent,
     Project,
     Access,
+    Trigger,
+    Message,
+    Task,
+    Change,
+    Condition,
 }
 
 pub(crate) enum Copying {
@@ -99,14 +104,46 @@ impl Assign {
 
 impl AutomationSetup {
     pub fn missing(&self) -> Vec<MissingPart> {
-        self.assigns().map(Assign::missing).unwrap_or_default()
+        let mut missing = self.assigns().map(Assign::missing).unwrap_or_default();
+        let mut need = |part| {
+            if !missing.contains(&part) {
+                missing.push(part);
+            }
+        };
+        if self.trigger.is_none() {
+            need(MissingPart::Trigger);
+        }
+        let blank = |filter: &crate::Filter| matches!(&filter.matches, Match::Contains(text) if text.is_empty());
+        if self.filters().any(blank) {
+            need(MissingPart::Condition);
+        }
+        for step in &self.steps {
+            match &step.act {
+                Step::Notify { message } if message.trim().is_empty() => need(MissingPart::Message),
+                Step::Assign(assign) if assign.task.trim().is_empty() => need(MissingPart::Task),
+                Step::ChangeRows(change) => {
+                    if change.cells.is_empty() {
+                        need(MissingPart::Change);
+                    }
+                    if change.filters.iter().any(blank) {
+                        need(MissingPart::Condition);
+                    }
+                }
+                _ => {}
+            }
+        }
+        missing
+    }
+
+    pub(crate) fn starts_on_its_own(&self) -> bool {
+        !self.asks_first() && self.missing().is_empty()
     }
 
     pub(crate) fn check_complete(&self) -> Result<(), Error> {
         match self.missing().is_empty() {
             true => Ok(()),
             false => Err(Error::Refused(
-                "the step does not say yet which agent, project or access it uses".into(),
+                "finish the Automation before running it".into(),
             )),
         }
     }

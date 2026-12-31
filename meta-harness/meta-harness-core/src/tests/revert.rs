@@ -24,7 +24,11 @@ pub(super) fn records(worktree: Value) -> Value {
 #[tokio::test]
 async fn a_turn_whose_files_were_not_kept_still_gives_back_the_chat_and_only_that_turn() {
     let (fake, thread) = follow(records(json!("/w")), 1).await;
-    let offered: Vec<_> = thread.turns().iter().map(|turn| turn.revertible).collect();
+    let offered: Vec<_> = thread
+        .known_turns()
+        .iter()
+        .map(|turn| turn.revertible)
+        .collect();
     assert_eq!(
         offered,
         [
@@ -62,7 +66,7 @@ async fn files_are_offered_once_the_thread_has_a_worktree_of_its_own() {
     let mut own = shared["thread"].clone();
     own["worktreePath"] = json!("/w");
     let (fake, thread) = follow(shared, 1).await;
-    let offered = || thread.turns()[1].revertible;
+    let offered = || thread.known_turns()[1].revertible;
     assert_eq!(offered(), Some(Revertible::SharedFolder));
     assert_refused(thread.revert(2, true).await, "worktree of the thread's own");
     assert!(fake.payloads(COMMAND).is_empty());

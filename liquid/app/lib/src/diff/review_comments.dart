@@ -7,7 +7,56 @@ import 'diff_model.dart';
 
 typedef ReviewSection = ({String id, String title});
 
-typedef ReviewDraft = ({String section, String path, int anchor, int end});
+typedef ReviewRange = ({int start, int end});
+
+class ReviewDraft(
+  final String section,
+  final String path,
+  DiffLines lines,
+  int anchor,
+  int end,
+) {
+  this
+    : _backwards = anchor > end,
+      _selected = lines.sublist(
+        math.min(anchor, end),
+        math.max(anchor, end) + 1,
+      );
+  final bool _backwards;
+  final List<DiffLine> _selected;
+  DiffLines? _placed;
+  ReviewRange? _range;
+
+  int? anchorOn(DiffLines lines) {
+    final range = rangeOn(lines);
+    return _backwards ? range?.end : range?.start;
+  }
+
+  ReviewRange? rangeOn(DiffLines lines) {
+    if (!identical(_placed, lines)) {
+      _placed = lines;
+      _range = _locate(lines);
+    }
+    return _range;
+  }
+
+  ReviewRange? _locate(DiffLines lines) {
+    final first = _selected.first;
+    final start = first.newNumber == null
+        ? lines.before.indexOf(first.oldNumber!)
+        : lines.after.indexOf(first.newNumber!);
+    if (start < 0 || start + _selected.length > lines.length) return null;
+    for (final (offset, was) in _selected.indexed) {
+      final now = lines[start + offset];
+      if (now.oldNumber != was.oldNumber ||
+          now.newNumber != was.newNumber ||
+          now.text != was.text) {
+        return null;
+      }
+    }
+    return (start: start, end: start + _selected.length - 1);
+  }
+}
 
 ReviewSection fileSection(String path) =>
     (id: 'file:$path', title: 'File comment');
@@ -36,10 +85,23 @@ ReviewSection diffSection(
         );
 }
 
-({int start, int end}) draftRange(ReviewDraft draft) => (
-  start: math.min(draft.anchor, draft.end),
-  end: math.max(draft.anchor, draft.end),
-);
+bool savedCommentAt(BridgeReviewComment comment, DiffLines lines, int end) {
+  final start = end - (comment.endIndex - comment.startIndex);
+  if (start < 0 ||
+      start > end ||
+      !comment.rangeLabel.endsWith('${lineNumberOf(lines[end])}')) {
+    return false;
+  }
+  final found = reviewCommentOf(
+    section: (id: comment.sectionId, title: comment.sectionTitle),
+    filePath: comment.filePath,
+    lines: lines,
+    start: start,
+    end: end,
+    text: '',
+  );
+  return found.rangeLabel == comment.rangeLabel && found.diff == comment.diff;
+}
 
 BridgeReviewComment reviewCommentOf({
   required ReviewSection section,

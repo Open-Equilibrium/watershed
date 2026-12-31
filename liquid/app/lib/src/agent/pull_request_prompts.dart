@@ -139,11 +139,10 @@ void fillComposer(
     ...added,
   ];
   if (fill.prompt.trim().isEmpty) return;
-  if (into == null) {
-    state.composerDrafts.replace(fill.prompt);
-  } else {
-    state.composerDrafts.merge(draftOfThread(into.key), fill.prompt);
-  }
+  state.composerDrafts.merge(
+    into == null ? state.composerDrafts.key : draftOfThread(into.key),
+    fill.prompt,
+  );
 }
 
 ComposerFill askPullRequest(

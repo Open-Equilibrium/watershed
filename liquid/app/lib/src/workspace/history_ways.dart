@@ -197,11 +197,9 @@ class _RestoreDialogState() extends State<RestoreDialog> {
     final elsewhere = <String, int>{};
     for (final table in tables) {
       final shown = await _state.read(
-        query(.tableViews, block: table, limit: 50),
+        query(.tableViews, page: widget.page, block: table),
       );
-      final pages = {for (final place in shown.shown) place.page}
-        ..remove(widget.page);
-      if (pages.isNotEmpty) elsewhere[table] = pages.length;
+      if (shown.count > 0) elsewhere[table] = shown.count;
     }
     return (told: told, elsewhere: elsewhere, changed: changed);
   }
@@ -242,7 +240,7 @@ class _RestoreDialogState() extends State<RestoreDialog> {
       final count = elsewhere[block];
       if (count == null || !tables.add(block!)) return null;
       return Text(
-        'Also on ${plural(count, 'other Page')}, changes there too',
+        '“${titled(_state.tables.value.byId(block)?.name)}” also changes on ${plural(count, 'other Page')}.',
         style: text,
       );
     }

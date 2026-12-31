@@ -129,6 +129,7 @@ void main() {
     await choose(tester, 'add cell 0', 'For');
     expect(_offered(tester, 'cell source 0 0'), ['empty', 'this row', 'Next']);
     await choose(tester, 'cell change 0 0', 'remove');
+    await choose(tester, 'cell source 0 0', 'this row');
     await choose(tester, 'add cell 0', 'For');
     expect(_offered(tester, 'cell change 0 1'), ['add']);
     await choose(tester, 'cell source 0 1', 'Next');
@@ -181,6 +182,7 @@ void main() {
     await _begin(tester);
     await choose(tester, 'add cell 0', 'For');
     await choose(tester, 'cell change 0 0', 'add');
+    await choose(tester, 'cell source 0 0', 'this row');
     expect(_struck(tester), isEmpty);
     kit.change(
       mutation(
@@ -247,6 +249,8 @@ void main() {
     await addCondition(tester, 'Status', _where);
     await pickValue(tester, 'Done');
     await choose(tester, 'add cell 0', 'Task');
+    await tester.enterText(keyed('cell value 0 0'), 'Call');
+    await pressDone(tester);
     kit.change(
       mutation(.removeField, block: kit.blockAt(1), field: kit.id('status')),
     );

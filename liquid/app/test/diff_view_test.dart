@@ -245,10 +245,12 @@ void main() {
       await tap(tester, inside(find.byType(Menu), find.text(name)));
     }
 
+    await typeInto(tester, field, 'Only here');
     await pick('api');
     expectNone(find.text('In this one.'));
     expectNone(field);
     await tap(tester, find.bySemanticsLabel('Comment on line 2'));
+    expectNone(find.text('Only here'));
     await typeInto(tester, field, 'In api.');
     await tap(tester, find.text('Comment'));
     expectOne(find.text('In api.'));
@@ -315,6 +317,37 @@ void main() {
     expect(textIn(tester, field).controller.selection.baseOffset, 2);
   });
 
+  testWidgets('a draft follows its line and survives a missing target', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('a.txt')],
+      patches: {'a.txt': '@@ -1 +1,2 @@\n a\n+b\n'},
+    );
+    final state = tester.widget<AgentShell>(find.byType(AgentShell)).state!;
+    final field = find.byKey(const Key('diff-comment-field'));
+    await tap(tester, find.bySemanticsLabel('Comment on line 2'));
+    await typeInto(tester, field, 'Keep this');
+    Future<void> read(String patch) async {
+      project.session.patches = {'a.txt': patch};
+      await state.thread.readChanges();
+      await tester.pumpAndSettle();
+    }
+
+    await read('@@ -1 +1,2 @@\n-a\n+a\n+b\n');
+    expectText('Keep this');
+    await read('@@ -1 +1,2 @@\n a\n+c\n');
+    expectNone(field);
+    await tap(tester, find.bySemanticsLabel('Comment on line 2'));
+    expectText('Keep this');
+    await tap(tester, find.text('Comment'));
+    expect(state.thread.diff.comments.value.single.diff, '+c');
+    await read('@@ -1 +1,2 @@\n a\n+b\n');
+    expectNone(find.text('Keep this'));
+  });
+
   testWidgets('a comment on lines goes with the next message to the agent', (
     tester,
   ) async {
@@ -337,6 +370,16 @@ void main() {
     );
     await tester.tap(find.text('Comment'));
     await tester.pumpAndSettle();
+    final state = tester.widget<AgentShell>(find.byType(AgentShell)).state!;
+    project.session.patches = {'a.txt': '@@ -1 +1,3 @@\n-a\n+a\n+b\n+c\n'};
+    await state.thread.readChanges();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Rename this.')).dy,
+      greaterThan(
+        tester.getTopLeft(find.bySemanticsLabel('Comment on line 3')).dy,
+      ),
+    );
     expect(
       find.text('Rename this.'),
       findsOneWidget,

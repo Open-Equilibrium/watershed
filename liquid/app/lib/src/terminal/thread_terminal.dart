@@ -99,8 +99,21 @@ class ThreadTerminal(
         .terminalEvents(id, cols: _cols, rows: _rows)
         .listen(
           _show,
-          onError: (Object error) => onError('$label failed: $error'),
+          onError: (Object error) => _lost('$label failed: $error'),
+          onDone: () => _lost(
+            '$label stopped receiving output. Reopen the panel to reconnect.',
+          ),
+          cancelOnError: true,
         );
+  }
+
+  void _lost(String reason) {
+    _events = null;
+    _attached = false;
+    _shown = false;
+    _pending.clear();
+    _clearScreen();
+    onError(reason);
   }
 
   Future<void> resize(int cols, int rows) async {
@@ -146,10 +159,12 @@ class ThreadTerminal(
       ..scheduleFrame();
   }
 
+  void _clearScreen() => controller.write(_bytes('\x1b[2J\x1b[3J\x1b[H'));
+
   void _show(BridgeTerminalEvent event) {
     switch (event.kind) {
       case .snapshot:
-        controller.write(_bytes('\x1b[2J\x1b[3J\x1b[H'));
+        _clearScreen();
         controller.write(_bytes(event.text));
       case .output:
         controller.write(_bytes(event.text));
@@ -178,6 +193,7 @@ class ThreadTerminal(
   void type(String text) => _typed(_bytes(text));
 
   void _typed(Uint8List bytes) {
+    if (_opened && !_attached) return;
     if (_shown) {
       unawaited(_send(bytes));
     } else {
