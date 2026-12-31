@@ -43,7 +43,7 @@ Open milestone-relevant question → `docs/decisions/open-decisions.html` → ma
 - **Performance** is a design KPI per `PERFORMANCE.md`.
 - **Changes:** small, scoped commits on short-lived topic branches from `main`, which is PR-only ([git skill](.agents/skills/git/SKILL.md), [CONTRIBUTING.md](CONTRIBUTING.md)). One Goal/PR covers one risk boundary; mechanical renames stay apart from behavior changes.
 - **Dependency changes:** a PR that adds a dependency or moves a pin runs the [supply-chain check](SECURITY.md#supply-chain) and states its result in the PR.
-- **Definition of Done:** code, tests and coverage per `TESTING.md`, performance evidence per `PERFORMANCE.md`, green CI, updated docs, and a `GLOSSARY.md` entry for every new term.
+- **Definition of Done:** code, tests and coverage per `TESTING.md`, green CI, updated docs, and a `GLOSSARY.md` entry for every new term. Only speed changes need their own measurements. Run the release performance check in `PERFORMANCE.md` before each release.
 - **Repository agent setup:** `AGENTS.md`, `.codex/**` and `.agents/**` are maintainer-owned inputs that only Codex CLI parses and loads, not Watershed surfaces. They are outside Watershed tests, coverage, performance, KPIs, release promises, the Definition of Done and every closeout review, Autoreview and Clawpatch included; a change limited to them triggers none of those gates. Keep automated checks of it optional and sparse; build no parallel validator. Instead, the consuming agent verifies in its live session that required instructions, skills, MCPs and tools loaded and work and that it followed these conventions, and reports setup failures directly.
 
 ## Session workflow
