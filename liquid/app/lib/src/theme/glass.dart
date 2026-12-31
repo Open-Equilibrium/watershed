@@ -24,6 +24,7 @@ class const WebCover({required super.child, super.key})
     extends SingleChildRenderObjectWidget {
   static bool overlaps(Rect hole) => _covers.any(
     (cover) =>
+        cover.shown &&
         cover.hasSize &&
         hole.overlaps(
           MatrixUtils.transformRect(
@@ -33,10 +34,16 @@ class const WebCover({required super.child, super.key})
         ),
   );
   @override
-  RenderObject createRenderObject(BuildContext context) => _Cover();
+  RenderObject createRenderObject(BuildContext context) =>
+      _Cover(Visibility.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _Cover).shown = Visibility.of(context);
+  }
 }
 
-class _Cover() extends RenderProxyBox {
+class _Cover(var bool shown) extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
