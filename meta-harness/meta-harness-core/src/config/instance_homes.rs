@@ -600,6 +600,18 @@ impl Homes {
         Ok(wanted.iter().map(place).collect())
     }
 
+    pub(super) fn all(&self) -> Vec<(Harness, PathBuf)> {
+        let added = lock(&self.added);
+        let added = added
+            .iter()
+            .map(|home| (home.harness, self.folder(&home.instance, home.harness)));
+        let own = [
+            (Harness::Claude, self.claude.clone()),
+            (Harness::Codex, self.codex.clone()),
+        ];
+        own.into_iter().chain(added).collect()
+    }
+
     fn folder(&self, instance: &str, harness: Harness) -> PathBuf {
         let mut name = format!("{}-", harness.name());
         for letter in instance.chars() {
