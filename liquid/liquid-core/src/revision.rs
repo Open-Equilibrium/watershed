@@ -5,10 +5,9 @@ use automerge::legacy::Key;
 use crate::ai_mark::beside_cell;
 use crate::database::{CELLS, Indexed, ROWS};
 use crate::import_write::imported_into;
-use crate::model::{
-    self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN,
-};
+use crate::model::{self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS};
 use crate::mutation::Cells;
+use crate::patch::is_mark_key;
 use crate::revision_undo::{carrier, reverters};
 use crate::row_move::RowAt;
 use crate::row_move_offer::moved_fields;
@@ -1546,9 +1545,8 @@ impl<S: Store> Workspace<S> {
                 let named = paths
                     .iter()
                     .any(|path| match path.get(4).map(String::as_str) {
-                        Some(SORT | WRITTEN) => false,
-                        Some(key) if beside_cell(key).is_some() => false,
-                        Some(key) if crate::numbering::is_number(key) => false,
+                        Some(SORT) => false,
+                        Some(key) if beside_cell(key).is_some() || is_mark_key(key) => false,
                         Some(CELLS) => path.get(5).is_none_or(|key| {
                             first.as_ref().map(FieldId::as_str) == Some(field_of(key))
                         }),

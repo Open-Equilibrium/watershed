@@ -8,6 +8,7 @@ use automerge::{
 };
 
 use crate::Error;
+use crate::editors::{EDITED, MADE};
 use crate::model::{self, DELETED, WRITTEN};
 use crate::numbering;
 use crate::section::{lay, letters};
@@ -21,7 +22,7 @@ pub(crate) fn key(patch: &Patch) -> Option<&str> {
 }
 
 pub(crate) fn is_mark_key(key: &str) -> bool {
-    key == WRITTEN || numbering::is_number(key)
+    [MADE, EDITED, WRITTEN].contains(&key) || numbering::is_number(key)
 }
 
 pub(crate) fn is_mark(patch: &Patch) -> bool {

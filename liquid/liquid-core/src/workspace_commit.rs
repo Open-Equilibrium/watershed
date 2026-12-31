@@ -431,14 +431,14 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
-        self.record_noted(action, touched, (new, Vec::new()), index, changed)
+        self.record_noted(action, touched, (new, Recorded::default()), index, changed)
     }
 
     pub(crate) fn record_noted(
         &mut self,
         action: Action,
         touched: &[Document],
-        (new, noted): (Vec<(Document, AutoCommit)>, Vec<Document>),
+        (new, recorded): (Vec<(Document, AutoCommit)>, Recorded),
         index: Vec<IndexWrite>,
         changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
@@ -447,10 +447,6 @@ impl<S: Store> Workspace<S> {
             .inspect_err(|_| self.rollback())?;
         let mut touched = touched.to_vec();
         touched.extend(settled.into_iter().take(1));
-        let recorded = Recorded {
-            noted,
-            ..Recorded::default()
-        };
         self.record_with(action, &touched, new, index, recorded, changed)
     }
 
@@ -474,6 +470,9 @@ impl<S: Store> Workspace<S> {
         for (document, doc) in new {
             self.docs.insert(document, Loaded::new(doc, 0));
         }
+        let beside = self
+            .stamp_rows(&action, recorded.edited, touched, changed)
+            .inspect_err(|_| self.rollback())?;
         let merged = recorded.merged.iter().map(|(document, ..)| document);
         let written = recorded.writes.iter().filter_map(Write::document);
         let named = touched.iter().chain(&recorded.dropped).chain(merged);
@@ -556,7 +555,16 @@ impl<S: Store> Workspace<S> {
             }
             append(loaded, document, hash, &mut writes);
         }
-        for document in merged.iter().chain(touched) {
+        for document in &beside {
+            if let Some(loaded) = self.docs.get_mut(document)
+                && let Some(hash) = loaded
+                    .doc
+                    .commit_with(CommitOptions::default().with_time(time))
+            {
+                append(loaded, document, hash, &mut writes);
+            }
+        }
+        for document in merged.iter().chain(touched).chain(&beside) {
             if let Some(loaded) = self.docs.get_mut(document) {
                 oversized |= outgrows(loaded, document, cap, &mut writes);
             }
@@ -592,7 +600,12 @@ impl<S: Store> Workspace<S> {
             _ => self.commented = None,
         }
         if let Err(error) = stored {
-            for document in touched.iter().chain(&recorded.dropped).chain(&merged) {
+            for document in touched
+                .iter()
+                .chain(&recorded.dropped)
+                .chain(&merged)
+                .chain(&beside)
+            {
                 self.docs.remove(document);
             }
             return Err(error);

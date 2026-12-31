@@ -33,7 +33,7 @@ fn read<T>(ask: impl FnOnce() -> T) -> (T, [usize; 2]) {
 }
 
 #[test]
-fn one_row_move_or_edit_does_not_read_every_rows_history() {
+fn opening_and_editing_rows_does_not_replay_history() {
     let super::table_reads::Tasks {
         mut workspace,
         tasks,
@@ -46,13 +46,11 @@ fn one_row_move_or_edit_does_not_read_every_rows_history() {
         let page = w.row_page(&tasks, row).unwrap();
         add_text(w, &page, None, "Note");
     }
-    HISTORY_READS.set(0);
-    let credit = w.carried_edits(&tasks, &ids[..1]).unwrap();
-    let read = HISTORY_READS.get();
-    assert_eq!(credit.len(), 1);
-    assert!(read < 10, "{read}");
     field(w, &tasks, "Edited", FieldKind::EditedBy);
+    w.docs.clear();
+    HISTORY_READS.set(0);
     w.rows(&tasks, &every_row()).unwrap();
+    assert_eq!(HISTORY_READS.get(), 0);
     apply(
         w,
         Mutation::SetCell {

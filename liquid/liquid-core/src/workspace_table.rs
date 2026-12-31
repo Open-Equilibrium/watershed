@@ -630,7 +630,8 @@ impl<S: Store> Workspace<S> {
         let doc = self.table_doc(block)?;
         let changed = doc.pending_ops() > before;
         if again != Cell::Empty {
-            database::add_again(doc, block, row, field, &again)?;
+            let (doc, index) = self.table_index(block)?;
+            database::add_again(doc, index, block, row, field, &again)?;
         }
         Ok(changed)
     }

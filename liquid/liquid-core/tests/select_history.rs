@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::common;
 
-use automerge::{AutoCommit, ROOT, ReadDoc};
+use automerge::legacy::Key;
+use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
-    ActionId, Actor, Answer, Applied, Asking, AutomationSetup, BlockId,
+    Action, ActionId, Actor, Answer, Applied, Asking, AutomationSetup, BlockId,
     Cell::{self, *},
     Commit, Created, Document, Error, FieldId, FieldKind, Fill, FillLimit, MemoryStore,
     Mutation::{self, *},
@@ -19,25 +20,35 @@ struct Board {
     table: BlockId,
     name: FieldId,
     field: FieldId,
+    credits: [FieldId; 4],
     kind: FieldKind,
     options: Vec<OptionId>,
     row: RowId,
     other: RowId,
     agent: Actor,
     steps: Vec<ActionId>,
+    minute: u64,
     went: Vec<ActionId>,
 }
 
 fn board(kind: FieldKind) -> Board {
+    liquid_core::passed::on_this_thread(0);
     let (mut w, _, page) = private_page("Board");
     w.set_computer("Work Mac");
     let table = table(&mut w, &page, "Tickets").0;
     let name = first_field(&mut w, &table);
-    let field = field(&mut w, &table, "Priority", kind);
+    let field = self::field(&mut w, &table, "Priority", kind);
     let names = ["High", "Low", "Later"].into_iter();
     let names = names.filter(|_| kind == FieldKind::Select);
     let options = names.map(|name| option(&mut w, &table, &field, name));
     let options: Vec<OptionId> = options.collect();
+    let credits = [
+        FieldKind::CreatedTime,
+        FieldKind::CreatedBy,
+        FieldKind::EditedTime,
+        FieldKind::EditedBy,
+    ];
+    let credits = credits.map(|kind| self::field(&mut w, &table, "", kind));
     let other = row(&mut w, &table);
     if matches!(kind, FieldKind::Select | FieldKind::Checkbox) {
         let setup = AutomationSetup {
@@ -69,12 +80,14 @@ fn board(kind: FieldKind) -> Board {
         table,
         name,
         field,
+        credits,
         kind,
         options,
         row,
         other,
         agent,
         steps: Vec::new(),
+        minute: 0,
         went: Vec::new(),
     }
 }
@@ -189,6 +202,8 @@ impl Board {
     }
 
     fn act(&mut self, at: usize, step: char, on: &str) -> Result<ActionId, Error> {
+        self.minute += 1;
+        liquid_core::passed::on_this_thread(self.minute * 60_000);
         if step == 'f' {
             return Ok(self.answers(at, on.parse().unwrap()));
         }
@@ -304,6 +319,54 @@ impl Board {
         doc.get(&row, note).unwrap().is_none()
     }
 
+    fn shows_who_edited_last(&mut self, at: usize) -> bool {
+        let table = Document::Table(self.table.clone());
+        let mut copy = self.copy(at);
+        let history = copy.history(None, usize::MAX).unwrap();
+        let rows = copy.rows(&self.table, &all()).unwrap().rows;
+        let row = rows.iter().find(|row| row.id == self.row).unwrap();
+        let shown = self.credits.each_ref().map(|field| row.cell(field));
+        let doc = AutoCommit::load(&copy.into_store().chunks(&table).unwrap().concat()).unwrap();
+        let below = |at: ObjId, key: &str| doc.get(&at, key).unwrap().unwrap().1;
+        let path = ["blocks", self.table.as_str(), "rows", self.row.as_str()];
+        let entry = path.into_iter().fold(ROOT, below);
+        let cells = below(entry.clone(), "cells");
+        let edits = history.iter().filter(|action| {
+            let hashes = action.changes.iter().filter(|(on, _)| *on == table);
+            let mut changes = hashes.filter_map(|(_, hash)| doc.get_change_by_hash(hash));
+            changes.any(|change| {
+                let is_revert = matches!(
+                    action.operation,
+                    Operation::Revert { .. } | Operation::Restore { .. }
+                );
+                let mut wrote = change.decode().operations.into_iter();
+                wrote.any(|wrote| {
+                    let is_beside = matches!(&wrote.key, Key::Map(key)
+                        if key.starts_with("ai.") || key.starts_with("not_sorted."));
+                    let on = wrote.obj.to_string();
+                    on == cells.to_string() || is_revert && is_beside && on == entry.to_string()
+                })
+            })
+        });
+        let counted = |action: &&Action| {
+            !matches!(action.operation, Operation::Mutation(RemoveOption { .. }))
+        };
+        let mut edits: Vec<&Action> = edits.filter(counted).collect();
+        edits.sort_by_key(|action| action.at);
+        let credit = |action: &Action| {
+            let time = jiff::Timestamp::from_millisecond(action.at).unwrap();
+            let time = time.strftime("%Y-%m-%dT%H:%M[UTC]").to_string();
+            let time = liquid_core::local_minute(&time).unwrap();
+            let is_person = matches!(action.actor, Actor::Person(_));
+            (format!("{time}[{}]", liquid_core::device_zone()), is_person)
+        };
+        let [first, last] = [edits[0], edits[edits.len() - 1]].map(credit);
+        let is = |[time, by]: [Option<&Cell>; 2], (at, is_person): (String, bool)| {
+            time == Some(&Date(at)) && (by == Some(&Text("You".into()))) == is_person
+        };
+        is([shown[0], shown[1]], first) && is([shown[2], shown[3]], last)
+    }
+
     fn undone(&mut self) -> String {
         let entries = entries(&mut self.w[0]).into_iter();
         let undone = entries.filter(|entry| entry.undone);
@@ -354,6 +417,9 @@ impl Board {
                     let done = self.act(at, step, on);
                     let done = done.unwrap_or_else(|error| panic!("{error:?} {context}"));
                     self.steps.push(done);
+                    if step != 'D' {
+                        assert!(self.shows_who_edited_last(at), "{context}");
+                    }
                 }
             }
         }
@@ -657,6 +723,7 @@ fn any_order_of_writes_and_reverts_on_two_devices_leaves_what_the_rule_says() {
                 b.w[at] = undone;
             }
             b.steps.push(action);
+            assert!(b.shows_who_edited_last(at), "{seed}{line}");
             let rule = left_by(&wrote, &orders[at], true);
             checked += 1;
             if b.agrees(at, &rule) {

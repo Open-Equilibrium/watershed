@@ -1,12 +1,16 @@
-use crate::database::{CELLS, ROWS};
-use crate::revision_changes::{Reading, written_by};
+use crate::database;
+use crate::model::{self, Entry};
+use crate::workspace::Loaded;
 use crate::{
     Action, Actor, BlockId, Cell, Document, Error, Field, FieldKind, Mutation, Operation,
     Permission, RowId, Store, Workspace, told_name::ToldName,
 };
-use automerge::ReadDoc;
-use automerge::transaction::Transactable;
-use std::collections::{HashMap, HashSet};
+use automerge::{AutoCommit, ObjId, ReadDoc, transaction::Transactable};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+pub(crate) const MADE: &str = "row-made";
+pub(crate) const EDITED: &str = "row-edited";
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 enum By {
     You,
@@ -16,39 +20,69 @@ enum By {
     App(BlockId),
 }
 type Credit = (i64, By);
-#[derive(Default, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Default, Clone)]
 pub(crate) struct Credits {
     first: Option<Credit>,
     last: Option<Credit>,
 }
-struct Edits {
-    rows: HashMap<RowId, Credits>,
-    latest: Option<crate::ActionId>,
-    incremental: bool,
+impl Credits {
+    pub(crate) fn read((doc, rows): (&AutoCommit, &ObjId), row: &Entry) -> Self {
+        let credit = |stored: &str| serde_json::from_str::<Credit>(stored).ok();
+        let one = |key| row.get(key).and_then(credit);
+        let newest = || {
+            let entry = model::child(doc, rows, &row.id)?;
+            let held = doc.get_all(entry, EDITED).ok()?.into_iter();
+            held.filter_map(|(held, _)| credit(held.as_str()?))
+                .max_by_key(|(at, _)| *at)
+        };
+        Self {
+            first: one(MADE),
+            last: row.merged.then(newest).flatten().or_else(|| one(EDITED)),
+        }
+    }
+
+    fn last(&self) -> Option<&Credit> {
+        self.last.as_ref().or(self.first.as_ref())
+    }
+
+    pub(crate) fn write(&self, doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
+        for (key, credit) in [(MADE, &self.first), (EDITED, &self.last)] {
+            match credit {
+                Some(credit) => put(doc, entry, key, credit)?,
+                None => crate::database::drop_key(doc, entry, key)?,
+            }
+        }
+        Ok(())
+    }
 }
+
+fn put(doc: &mut AutoCommit, entry: &ObjId, key: &str, credit: &Credit) -> Result<(), Error> {
+    let stored = serde_json::to_string(credit).map_err(|_| Error::WrongKind)?;
+    Ok(doc.put(entry, key, stored)?)
+}
+
+fn minute((at, _): &Credit) -> i64 {
+    at.div_euclid(60_000)
+}
+
 pub(crate) struct EditHead {
     fields: Vec<crate::FieldId>,
     stamp: (u64, u64),
-    latest: Option<crate::ActionId>,
-    zone: String,
     reader: Option<Permission>,
-    rows: HashMap<RowId, Credits>,
+    zone: String,
     names: HashMap<By, String>,
-    unshown: Vec<RowId>,
+    unshown: HashSet<RowId>,
 }
 impl EditHead {
-    pub(crate) fn reread(mut self, rows: &[RowId]) -> Option<Self> {
-        self.unshown.extend_from_slice(rows);
-        rows.iter()
-            .all(|row| self.rows.contains_key(row))
-            .then_some(self)
+    pub(crate) fn reread(&mut self, rows: &[RowId]) {
+        self.unshown.extend(rows.iter().cloned());
     }
-    pub(crate) fn authors(&self, row: &RowId) -> [Option<&'static str>; 2] {
-        let Some(edits) = self.rows.get(row) else {
-            return [None; 2];
-        };
-        [&edits.first, &edits.last].map(|credit| {
-            Some(match &credit.as_ref()?.1 {
+}
+impl crate::database::Indexed {
+    pub(crate) fn authors(&self) -> [Option<&'static str>; 2] {
+        let credits = &self.credits;
+        [credits.first.as_ref(), credits.last()].map(|credit| {
+            Some(match &credit?.1 {
                 By::Import => "import",
                 By::App(_) => "app",
                 By::Automation(_) => "automation",
@@ -150,6 +184,84 @@ impl<S: Store> Workspace<S> {
         let (_, by) = action.credit();
         matches!(by, By::App(_) | By::Import).then(|| self.editor(&by))
     }
+
+    pub(crate) fn stamp_rows(
+        &mut self,
+        action: &Action,
+        edited: Vec<(BlockId, RowId)>,
+        touched: &[Document],
+        changed: &mut Vec<crate::Changed>,
+    ) -> Result<Vec<Document>, Error> {
+        let mut beside = Vec::new();
+        let mut rows: BTreeMap<BlockId, BTreeMap<RowId, bool>> = BTreeMap::new();
+        for (table, row) in edited {
+            rows.entry(table).or_default().insert(row, false);
+        }
+        for document in touched {
+            let is_written = |loaded: &Loaded| loaded.doc.pending_ops() > 0;
+            if !self.docs.get(document).is_some_and(is_written) {
+                continue;
+            }
+            match document {
+                Document::Table(table) => {
+                    let is_new = self.docs[document].chunks == 0;
+                    let (_, index) = self.database_index(table)?;
+                    let mut pending = std::mem::take(&mut index.pending);
+                    if is_new {
+                        pending.extend(index.rows.iter().map(|row| (row.id.clone(), true)));
+                    }
+                    rows.entry(table.clone()).or_default().extend(pending);
+                }
+                Document::Page(page) => {
+                    if let Some((table, row)) = self.row_of(page)? {
+                        rows.entry(table).or_default().entry(row).or_default();
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !action.is_edit() {
+            return Ok(beside);
+        }
+        let credit = action.credit();
+        for (table, rows) in rows {
+            let (doc, index) = self.database_index(&table)?;
+            let before = doc.pending_ops();
+            let map = database::map(doc, &database::entry(doc, &table)?, database::ROWS)?;
+            for (row, is_made) in rows {
+                let Some(&at) = index.positions.get(&row) else {
+                    continue;
+                };
+                let credits = &mut index.rows[at].credits;
+                let same = |last: &Credit| last.1 == credit.1 && minute(last) == minute(&credit);
+                if !is_made && credits.last().is_some_and(same) {
+                    continue;
+                }
+                let (key, held) = match is_made {
+                    true => (MADE, &mut credits.first),
+                    false => (EDITED, &mut credits.last),
+                };
+                let entry = model::child(doc, &map, row.as_str()).ok_or(Error::NotFound)?;
+                put(doc, &entry, key, &credit)?;
+                *held = Some(credit.clone());
+                if let Some(head) = &mut index.edits {
+                    head.unshown.insert(row);
+                }
+            }
+            if doc.pending_ops() > before {
+                let document = Document::Table(table.clone());
+                if !touched.contains(&document) {
+                    beside.push(document);
+                }
+                let shown = crate::Changed::Table(table);
+                if !changed.contains(&shown) {
+                    changed.push(shown);
+                }
+            }
+        }
+        Ok(beside)
+    }
+
     pub(crate) fn show_edits(&mut self, table: &BlockId, fields: &[Field]) -> Result<(), Error> {
         let fields: Vec<_> = fields.iter().filter(|f| f.kind.from_history()).collect();
         if fields.is_empty() {
@@ -159,30 +271,17 @@ impl<S: Store> Workspace<S> {
         let stamp = self.changes;
         let reader = self.reader.clone();
         let zone = crate::device_zone();
-        let (doc, index) = self.database_index(table)?;
-        let pending = doc.pending_ops();
+        let (_, index) = self.database_index(table)?;
         let old = index
             .edits
-            .as_ref()
+            .take()
             .filter(|e| e.fields == ids && e.zone == zone);
-        if old.is_some_and(|e| e.reader == reader && e.stamp == (stamp, index.stamp)) {
-            return Ok(());
-        }
-        let stop = old.and_then(|e| e.latest.clone());
-        let Edits {
-            mut rows,
-            latest,
-            incremental,
-        } = self.edits_since(table, stop)?;
-        let (doc, index) = self.database_index(table)?;
-        debug_assert_eq!(doc.pending_ops(), pending);
-        let previous = index.edits.take().filter(|_| incremental);
-        let mut all = HashMap::new();
         let mut names = HashMap::new();
-        if let Some(old) = previous {
-            all = old.rows;
-            for row in old.unshown {
-                rows.entry(row).or_default();
+        let mut changed = None;
+        if let Some(old) = old {
+            if old.stamp == (stamp, index.stamp) && old.unshown.is_empty() && old.reader == reader {
+                index.edits = Some(old);
+                return Ok(());
             }
             let mut renamed = false;
             for (by, prior) in old.names {
@@ -190,35 +289,32 @@ impl<S: Store> Workspace<S> {
                 renamed |= prior != name;
                 names.insert(by, name);
             }
-            if renamed {
-                for row in all.keys() {
-                    rows.entry(row.clone()).or_default();
-                }
-            }
-        } else {
-            for row in &index.rows {
-                rows.entry(row.id.clone()).or_default();
-            }
+            changed = (!renamed).then(|| old.unshown.into_iter().collect());
         }
         let (_, index) = self.database_index(table)?;
-        rows.retain(|row, _| all.contains_key(row) || index.positions.contains_key(row));
-        let changed: Vec<_> = rows.keys().cloned().collect();
+        let changed = changed.unwrap_or_else(|| index.row_ids());
         let mut times = HashMap::new();
-        for (row, update) in rows {
-            let edits = all.entry(row.clone()).or_default();
-            edits.first = update.first.or_else(|| edits.first.take());
-            edits.last = update.last.or_else(|| edits.last.take());
-            for (_, by) in [&edits.first, &edits.last].into_iter().flatten() {
-                names.entry(by.clone()).or_insert_with(|| self.editor(by));
+        let changed: Vec<_> = changed
+            .into_iter()
+            .filter_map(|row| {
+                let edits = index.at(&row)?.credits.clone();
+                for (_, by) in [&edits.first, &edits.last].into_iter().flatten() {
+                    names.entry(by.clone()).or_default();
+                }
+                Some((row, edits))
+            })
+            .collect();
+        for (by, name) in &mut names {
+            if name.is_empty() {
+                *name = self.editor(by);
             }
         }
         let (_, index) = self.database_index(table)?;
-        for row in changed {
-            let edits = &all[&row];
+        for (row, edits) in changed {
             for field in &fields {
                 let edit = match field.kind {
-                    FieldKind::CreatedTime | FieldKind::CreatedBy => &edits.first,
-                    _ => &edits.last,
+                    FieldKind::CreatedTime | FieldKind::CreatedBy => edits.first.as_ref(),
+                    _ => edits.last(),
                 };
                 let value = match edit {
                     Some((_, by)) if field.kind.value_kind() == FieldKind::Text => {
@@ -243,183 +339,11 @@ impl<S: Store> Workspace<S> {
         index.edits = Some(EditHead {
             fields: ids,
             stamp: (stamp, index.stamp),
-            latest,
             zone,
             reader,
-            rows: all,
             names,
-            unshown: Vec::new(),
+            unshown: HashSet::new(),
         });
         Ok(())
-    }
-    pub(crate) fn carried_edits(
-        &mut self,
-        table: &BlockId,
-        rows: &[RowId],
-    ) -> Result<HashMap<RowId, Credits>, Error> {
-        let mut out = HashMap::new();
-        for row in rows {
-            let (doc, index) = self.database_index(table)?;
-            if let Some(credits) = index.edits.as_ref().and_then(|e| e.rows.get(row)) {
-                out.insert(row.clone(), credits.clone());
-                continue;
-            }
-            let entry = crate::database::any_row(doc, table, row).ok_or(Error::NotFound)?;
-            let cells = crate::database::map(doc, &entry, CELLS)?;
-            let indexed = index.at(row).ok_or(Error::NotFound)?;
-            let page = indexed
-                .written
-                .then(|| Document::Page(indexed.page_in(table)));
-            let mut credits = indexed
-                .kept
-                .as_ref()
-                .and_then(|k| k.credits.clone())
-                .unwrap_or_default();
-            let mut changes = std::iter::once(entry)
-                .chain(doc.map_range(&cells, ..).map(|item| item.id()))
-                .filter_map(|id| doc.hash_for_opid(&id));
-            let first = changes.next();
-            let hashes: HashSet<_> = first.into_iter().chain(changes).collect();
-            let actions: Vec<_> = hashes
-                .iter()
-                .filter_map(|hash| {
-                    let change = ReadDoc::get_change_by_hash(&*doc, hash)?;
-                    Some(
-                        serde_json::from_str::<crate::history::Header>(change.message()?)
-                            .ok()?
-                            .action,
-                    )
-                })
-                .collect();
-            let mut history = self.store.actions(&actions)?;
-            if let Some(page) = page {
-                history.extend(self.store.history_of(&[page], None, 1)?);
-            }
-            for action in history.iter().filter(|a| a.is_edit()) {
-                let edit = action.credit();
-                if action.changes.iter().any(|(_, h)| Some(*h) == first) {
-                    credits.first = Some(edit.clone());
-                }
-                if credits.last.as_ref().is_none_or(|(at, _)| *at <= action.at) {
-                    credits.last = Some(edit);
-                }
-            }
-            out.insert(row.clone(), credits);
-        }
-        Ok(out)
-    }
-    fn edits_since(
-        &mut self,
-        table: &BlockId,
-        stop: Option<crate::ActionId>,
-    ) -> Result<Edits, Error> {
-        let (_, index) = self.database_index(table)?;
-        let mut rows: HashMap<RowId, Credits> = HashMap::new();
-
-        let table_doc = Document::Table(table.clone());
-        let mut pages = HashMap::new();
-        if stop.is_none() {
-            for row in index.rows.iter().filter(|row| row.written) {
-                pages.insert(Document::Page(row.page_in(table)), row.id.clone());
-            }
-        }
-        let documents: Vec<_> = pages.keys().cloned().chain([table_doc.clone()]).collect();
-        let mut reader = Reading::default();
-
-        let mut before = None;
-        let mut latest = None;
-        let mut incremental = false;
-        let limit = if stop.is_some() {
-            8
-        } else {
-            documents.len() + 256
-        };
-        'read: loop {
-            let batch = if stop.is_some() {
-                self.store.history(before.as_ref(), limit)?
-            } else {
-                self.store.history_of(&documents, before.as_ref(), limit)?
-            };
-            if before.is_none() {
-                latest = batch.first().map(|a| a.id.clone());
-            }
-            let done = batch.len() < limit;
-            before = batch.last().map(|a| a.id.clone());
-            for action in batch {
-                if Some(&action.id) == stop.as_ref() {
-                    incremental = true;
-                    break 'read;
-                }
-                if !action.is_edit() {
-                    continue;
-                }
-                let mut made = HashSet::new();
-                let mut changed = HashSet::new();
-                for (doc, hash) in &action.changes {
-                    if doc != &table_doc {
-                        if let Some(row) = pages.get(doc) {
-                            changed.insert(row.clone());
-                        } else if stop.is_some()
-                            && let Document::Page(page) = doc
-                            && let Some((home, row)) = self.row_of(page)?
-                            && home == *table
-                        {
-                            changed.insert(row);
-                        }
-                        continue;
-                    }
-                    let Some(held) = self.held(doc)? else {
-                        continue;
-                    };
-                    written_by(held, hash, &mut reader, |path, key, _| {
-                        if path.get(2).map(String::as_str) != Some(ROWS) {
-                            return;
-                        }
-                        let Some(id) = path.get(3).map(String::as_str).or(key) else {
-                            return;
-                        };
-                        let Some(row) = RowId::parse(id) else { return };
-                        if path.len() == 3 {
-                            made.insert(row.clone());
-                        } else if path.get(4).map(String::as_str) != Some(CELLS)
-                            || key.is_some_and(crate::patch::is_mark_key)
-                        {
-                            return;
-                        }
-                        changed.insert(row);
-                    });
-                }
-                changed.retain(|row| rows.get(row).is_none_or(|e| e.last.is_none()));
-                if made.is_empty() && changed.is_empty() {
-                    continue;
-                }
-                let edit = action.credit();
-                for row in changed {
-                    rows.entry(row).or_default().last = Some(edit.clone());
-                }
-                for row in made {
-                    rows.entry(row).or_default().first = Some(edit.clone());
-                }
-            }
-            if done {
-                break;
-            }
-        }
-
-        if !incremental {
-            let (_, index) = self.database_index(table)?;
-            for row in &index.rows {
-                if let Some(kept) = row.kept.as_ref().and_then(|k| k.credits.as_ref()) {
-                    let edits = rows.entry(row.id.clone()).or_default();
-                    edits.first = edits.first.take().or_else(|| kept.first.clone());
-                    edits.last = edits.last.take().or_else(|| kept.last.clone());
-                }
-            }
-        }
-        Ok(Edits {
-            rows,
-            latest,
-            incremental,
-        })
     }
 }

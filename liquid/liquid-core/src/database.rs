@@ -16,6 +16,7 @@ use crate::ai_mark::{
     not_sorted_key,
 };
 use crate::distinct::Distinct;
+use crate::editors::{Credits, EditHead};
 use crate::loss::Altered;
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, Siblings, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
@@ -264,7 +265,8 @@ pub(crate) fn number(cell: Option<&Cell>, computed: Option<&crate::Value>) -> Op
 pub(crate) struct Index {
     pub(crate) rows: Vec<Indexed>,
     pub(crate) positions: HashMap<RowId, usize>,
-    pub(crate) edits: Option<crate::editors::EditHead>,
+    pub(crate) pending: HashMap<RowId, bool>,
+    pub(crate) edits: Option<EditHead>,
     pub(crate) stamp: u64,
     pub(crate) links: u64,
     pub(crate) members: u64,
@@ -310,6 +312,7 @@ pub(crate) struct Indexed {
     pub(crate) written: bool,
     pub(crate) number: Option<u64>,
     pub(crate) kept: Option<Box<Kept>>,
+    pub(crate) credits: Credits,
 }
 
 impl Ordered for Indexed {
@@ -344,6 +347,7 @@ impl Index {
             rows,
             gone,
             positions: HashMap::new(),
+            pending: HashMap::new(),
             edits: None,
             stamp: stamp(),
             links: stamp(),
@@ -379,7 +383,9 @@ impl Index {
         let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
         let before = self.rows.len();
         let mut from = before;
-        self.edits = self.edits.take().and_then(|edits| edits.reread(rows));
+        if let Some(edits) = &mut self.edits {
+            edits.reread(rows);
+        }
         self.stamp = stamp();
         let beside = rows.iter().filter(|row| !self.positions.contains_key(row));
         let beside: HashSet<&str> = beside.map(RowId::as_str).collect();
@@ -403,11 +409,6 @@ impl Index {
             });
             if read.is_none() {
                 self.gone.extend(stored.and_then(|row| row.gone()));
-            }
-            if let (Some(known), Some(read)) = (known, &read)
-                && known.written != read.written
-            {
-                self.edits = None;
             }
             renumbered |= known.map(|row| row.number) != read.as_ref().map(|row| row.number);
             match (self.positions.get(row), read) {
@@ -647,6 +648,7 @@ impl Index {
             written: false,
             number,
             kept: None,
+            credits: Default::default(),
         };
         row.show_ids(&self.ids, false);
         self.place(row);
@@ -862,7 +864,7 @@ impl<'a> Walk<'a> {
                     self.parts.insert(item.id(), Part::Cells(*row));
                 }
             }
-            Part::Row(row) => self.rows[*row].0.take(&item.key, &item.value),
+            Part::Row(row) => self.rows[*row].0.take(item),
             Part::Cells(row) => {
                 self.rows[*row].1.take(self.doc, self.shapes, item);
             }
@@ -939,6 +941,7 @@ impl Indexed {
                 .filter(|number| (1..=MAX_NUMBER).contains(number)),
             written: row.get(WRITTEN) == Some("true"),
             kept: Kept::read(row),
+            credits: Credits::read((doc, rows), row),
         }
     }
 
@@ -1368,7 +1371,11 @@ fn replace_kind(
             row.set(id, (*cell).clone());
             continue;
         }
+        let before = doc.pending_ops();
         put_cell(doc, &map(doc, &entry, CELLS)?, id.as_str(), &Cell::Empty)?;
+        if doc.pending_ops() > before {
+            index.pending.entry(row.id.clone()).or_default();
+        }
         row.note(doc, &entry, id, (&[], &[]))?;
         row.set(id, Cell::Empty);
     }
@@ -1568,6 +1575,7 @@ pub(crate) fn set_kind(
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
         let cells = map(doc, &entry, CELLS)?;
         let cell = row.cells.get(key).cloned().unwrap_or(Cell::Empty);
+        let before = doc.pending_ops();
         if from == FieldKind::Select {
             values::clear(doc, &cells, key)?;
         }
@@ -1588,6 +1596,9 @@ pub(crate) fn set_kind(
             values::put(doc, &cells, key, &converted, &hidden)?;
         } else {
             put_plain(doc, &cells, key, &converted)?;
+        }
+        if doc.pending_ops() > before {
+            index.pending.entry(row.id.clone()).or_default();
         }
         if noted {
             let hidden: Vec<&str> = hidden.iter().map(String::as_str).collect();
@@ -1701,7 +1712,9 @@ pub(crate) fn set_several(
             set_cell(doc, index, block, &row, field_id, &first, (false, &[]))?;
         }
     }
+    let pending = std::mem::take(&mut index.pending);
     *index = Index::read(doc, block)?;
+    index.pending = pending;
     Ok(())
 }
 
@@ -2057,6 +2070,7 @@ pub(crate) fn add_row_as(
         true => None,
         false => numbering::number_row(doc, &table, &entry)?,
     };
+    index.pending.insert(row.clone(), true);
     index.insert(sort, row.clone(), number);
     Ok(())
 }
@@ -2518,7 +2532,11 @@ fn write_cell(
     }
     let was = index.cell(row_id, field_id);
     let same = was == stored;
+    let before = doc.pending_ops();
     let shown = put_values(doc, &field_entry, &cells, key, stored, kind, gone)?;
+    if doc.pending_ops() > before {
+        index.pending.entry(row_id.clone()).or_default();
+    }
     if same && !by_person {
         return Ok(());
     }
@@ -2536,6 +2554,7 @@ pub(crate) fn write_one(
     (by_person, keyed, several): (bool, bool, bool),
 ) -> Result<(), Error> {
     let key = field.as_str();
+    let before = doc.pending_ops();
     let was = index.cell(row, field);
     let same = was == *stored;
     if same && by_person && matches!(stored, Cell::Date(_)) {
@@ -2557,6 +2576,9 @@ pub(crate) fn write_one(
         put_cell(doc, cells, key, stored)?;
     } else {
         put_plain(doc, cells, key, stored)?;
+    }
+    if doc.pending_ops() > before {
+        index.pending.entry(row.clone()).or_default();
     }
     if same && !by_person {
         return Ok(());
@@ -2752,13 +2774,16 @@ pub(crate) fn clear_mark(
 
 pub(crate) fn add_again(
     doc: &mut AutoCommit,
+    index: &mut Index,
     block: &BlockId,
     row_id: &RowId,
     field_id: &FieldId,
     added: &Cell,
 ) -> Result<(), Error> {
     let cells = map(doc, &row(doc, block, row_id)?, CELLS)?;
-    values::put_again(doc, &cells, field_id.as_str(), added)
+    values::put_again(doc, &cells, field_id.as_str(), added)?;
+    index.pending.entry(row_id.clone()).or_default();
+    Ok(())
 }
 
 fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> Result<(), Error> {

@@ -743,7 +743,7 @@ fn a_page_takes_the_imported_tables_as_blocks_in_their_order() {
 }
 
 #[test]
-fn editors_are_read_from_history_and_cannot_be_overwritten() {
+fn imported_rows_keep_their_creator_and_only_edits_change_the_editor() {
     let (mut desk, table) = invoices();
     let added = desk
         .w

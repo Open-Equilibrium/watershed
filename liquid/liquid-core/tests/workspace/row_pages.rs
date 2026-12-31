@@ -797,3 +797,63 @@ fn a_row_page_written_before_its_row_was_deleted_offers_no_version_from_then() {
     assert_eq!(versions[0].after, back);
     assert!(versions.iter().all(|version| version.actor == owner()));
 }
+
+#[test]
+fn a_row_names_who_wrote_it_through_page_text_a_move_and_a_copy() {
+    let (mut w, _, page) = private_page("Office");
+    let tasks = table(&mut w, &page, "Tasks").0;
+    let done = table(&mut w, &page, "Done").0;
+    for table in [&tasks, &done] {
+        field(&mut w, table, "Created by", FieldKind::CreatedBy);
+        field(&mut w, table, "Last edited by", FieldKind::EditedBy);
+    }
+    let agent = scribe(&mut w, liquid_core::Template::CanEdit);
+    let title = first_field(&mut w, &tasks);
+    let row = row(&mut w, &tasks);
+    let own = w.row_page(&tasks, &row).unwrap();
+    let writes = |w: &mut Workspace, text: &str| {
+        let change = cell_change(&tasks, &row, &title, Cell::Text(text.into()));
+        apply_as(w, &agent, change).unwrap();
+    };
+    let shown = |w: &mut Workspace, table: &BlockId| -> [String; 2] {
+        let known = w.database(table).unwrap().unwrap();
+        let by = [FieldKind::CreatedBy, FieldKind::EditedBy];
+        let by = by.map(|kind| {
+            known
+                .fields
+                .iter()
+                .find(|field| field.kind == kind)
+                .unwrap()
+        });
+        let rows = w.rows(table, &all()).unwrap().rows;
+        by.map(|field| match rows[0].cell(&field.id) {
+            Some(Cell::Text(name)) => name.clone(),
+            _ => String::new(),
+        })
+    };
+    let listed = |w: &mut Workspace| {
+        let page = Some(page.clone());
+        w.entries(&EntryQuery {
+            page,
+            ..newest(100)
+        })
+        .unwrap()
+    };
+    section(&mut w, &own, None, "Steps");
+    writes(&mut w, "Book");
+    assert_eq!(shown(&mut w, &tasks), ["You", "An agent"]);
+    let before = listed(&mut w).entries.len();
+    section(&mut w, &own, None, "Then");
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(shown(&mut w, &tasks), ["You", "You"]);
+    assert_eq!(listed(&mut w).entries.len(), before);
+    writes(&mut w, "Pay");
+    apply(&mut w, duplicate_table(&page, &tasks, "Copy")).unwrap();
+    let copy = table_id(&mut w, "Copy");
+    assert_eq!(shown(&mut w, &copy), ["You", "You"]);
+    apply(&mut w, moved_rows(&tasks, vec![row.clone()], &done)).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(shown(&mut w, &done), ["You", "An agent"]);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut w, &tasks), ["You", "An agent"]);
+}
