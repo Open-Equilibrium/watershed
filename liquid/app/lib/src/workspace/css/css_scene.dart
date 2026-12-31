@@ -165,7 +165,9 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     if (_strays || _straying) _handDown();
     if (anew) {
       _unlaid();
-    } else if (old == null || _layout == null || !keepLayout(old, next)) {
+    } else if (old == null ||
+        _layout == null ||
+        !keepLayout(old, next, _unword)) {
       _layout = null;
       relayout = true;
     }
