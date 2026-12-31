@@ -67,6 +67,7 @@ class const AutomationEditor({
   required final String automation,
   required final VoidCallback onBack,
   required final VoidCallback onClose,
+  final BridgeTriggerKind? starts,
 }) extends StatefulWidget {
   @override
   State<AutomationEditor> createState() => _AutomationEditorState();
@@ -82,7 +83,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   final _hostChoices = <String, HostChoices>{};
   final _choicesRead = <String>{};
   late final _role = own(AutomationRole(_state)..addListener(_roleRead));
-  BridgeTriggerKind? _kind;
+  late BridgeTriggerKind? _kind = widget.starts;
   String? _table;
   String? _field;
   bool _choosingField = false;
@@ -422,7 +423,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
               crossAxisAlignment: .stretch,
               spacing: WsMetrics.space4,
               children: [
-                if (attention != null) _Attention(attention: attention),
+                if (attention != null) WarningNotice(attentionText(attention)),
                 if (stays != null)
                   WarningNotice(
                     key: const Key('stays off'),
@@ -512,7 +513,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                           'Workspace · stays when Tables it uses are deleted',
                       }),
                     ),
-                    ('Last run', Text(lastRun(automation.last))),
+                    ('Last run', Text(runResult(automation.last).join(' · '))),
                   ],
                 ),
               ],

@@ -149,7 +149,7 @@ class _ComposerQueueState() extends State<ComposerQueue> with Waits {
                 .where((task) => task.id == queued.routine)
                 .firstOrNull
                 ?.title ??
-            'Routine',
+            'Automation',
       ),
       .agent => (
         LucideIcons.messagesSquare,

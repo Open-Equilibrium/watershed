@@ -371,7 +371,7 @@ class AgentsState(final SessionState _state) {
     );
     await loadOf(hosted.address);
     return added;
-  }, 'add the routine');
+  }, 'add the Automation');
 
   Future<void> onSameRoutine(
     ThreadSession thread,
@@ -389,7 +389,7 @@ class AgentsState(final SessionState _state) {
         hosted.host,
         task,
         () => hosted.host.deleteScheduledTask(task),
-        'delete the routine',
+        'delete the Automation',
       );
 
   Future<void> remove(HostAgent hosted) async {

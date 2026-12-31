@@ -118,6 +118,46 @@ async fn a_list_says_which_agent_may_miss_routines_until_its_switch_ends() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_list_holds_what_came_with_a_move_until_a_person_starts_it_and_only_counts_others() {
+    let scene = with(&[]).await;
+    let mut came = routine("mail");
+    came["enabled"] = json!(false);
+    let shared = &scene.session.shared;
+    crate::routines::arrived(&shared.store.db(), &scene.agent.id, &came, true).unwrap();
+    let left = routine("left");
+    liquid::record(&shared.store.db(), &left, &left).unwrap();
+    crate::routines::moved(&shared.store.db(), std::slice::from_ref(&left)).unwrap();
+    let mut passed = routine("passed");
+    passed["enabled"] = json!(false);
+    crate::routines::arrived(&shared.store.db(), &scene.agent.id, &passed, true).unwrap();
+    crate::routines::moved(&shared.store.db(), std::slice::from_ref(&passed)).unwrap();
+    let mut foreign = routine("foreign");
+    foreign["title"] = json!("Payroll");
+    crate::util::lock(&scene.tasks).extend([came, left, passed, foreign]);
+    scene
+        .watched(async |shown| {
+            let first = &next(&mut shown.0).await["ok"];
+            assert_eq!(ids(&first["tasks"]), [""; 0]);
+            let waiting = &first["waiting"][0];
+            assert_eq!(waiting["agent"], scene.agent.id);
+            assert_eq!(waiting["arrived"]["routine"]["id"], "mail");
+            assert_eq!(waiting["arrived"]["starts"], true);
+            assert_eq!(first["outside"], 1);
+            assert!(!first.to_string().contains("Payroll"));
+
+            let came = routine("mail");
+            let identity = ("mail", came["createdAt"].as_str().unwrap());
+            crate::routines::give_to_liquid(&shared.store.db(), identity).unwrap();
+            scene.list(&["mail"]);
+            let started = &next(&mut shown.0).await["item"];
+            assert_eq!(ids(&started["tasks"]), ["mail"]);
+            assert_eq!(started["waiting"], json!([]));
+            assert_eq!(started["outside"], 0);
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_routine_deleted_from_a_living_thread_is_not_missing() {
     let scene = with(&["feeds", "mail"]).await;
     let none = json!([]);
@@ -144,6 +184,7 @@ async fn an_agent_without_a_routine_of_liquid_is_never_named() {
         .watched(async |shown| {
             shown.is(&[], &none).await;
             scene.list(&[]);
+            shown.is(&[], &none).await;
             scene.switches("thread-2");
             shown.stays().await;
         })

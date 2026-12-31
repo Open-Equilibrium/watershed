@@ -77,7 +77,7 @@ class _WebhookDeliveriesDialogState() extends State<WebhookDeliveriesDialog> {
       children: [
         if (opened == null) ...[
           Text(
-            'Recent requests to this task’s webhook URL.',
+            'Recent requests to this Automation’s webhook URL.',
             style: DangerDialog.text(context),
           ),
           _shown(_listed, 'Loading deliveries…', _list),

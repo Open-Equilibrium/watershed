@@ -381,12 +381,6 @@ abstract class AgentHost implements RustOpaqueInterface {
     required bool enabled,
   });
 
-  Future<void> setScheduledTaskDelivery({
-    required String id,
-    required String createdAt,
-    required Delivery delivery,
-  });
-
   Future<void> setScheduledTaskEnabled({
     required String id,
     required String createdAt,

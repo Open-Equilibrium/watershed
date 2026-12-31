@@ -259,7 +259,7 @@ class _NextRunState() extends State<_NextRun> {
   @override
   Widget build(BuildContext context) => Tooltip(
     key: _tip,
-    message: 'Next task created in Liquid. Others may run sooner.',
+    message: 'Next Automation managed by Liquid. Others may run sooner.',
     child: Text(widget.text, style: widget.style),
   );
 }
@@ -331,7 +331,7 @@ Future<void> confirmRemoveAgent(
     title: 'Remove agent “${hosted.name}”?',
     action: 'Remove agent',
     text:
-        'Only its scheduled tasks managed by Liquid end. Tasks created '
+        'Only its Automations managed by Liquid end. Tasks created '
         'directly in T3 Code may continue. Its memory folder stays on the '
         'agent host, and its threads stay in the list of threads.',
   );

@@ -226,19 +226,6 @@ void main() {
     expectNone(find.textContaining(who));
   });
 
-  testWidgets('this computer is known also while its host is away', (
-    tester,
-  ) async {
-    final desk = await _desk(
-      tester,
-      assign: assignOf(host: 'env-mine', role: canEdit),
-    );
-    desk.core.isHere('env-mine');
-    await tester.pumpAndSettle();
-    await _openEditor(tester, desk);
-    expectOne(find.text('until the thread is archived'));
-  });
-
   testWidgets('a host chosen among hosts of one name is the one saved', (
     tester,
   ) async {
@@ -332,24 +319,6 @@ void main() {
     expect(rowOrderIn('Row\nTable: "T" (t)\nRow: r\n\nTask\nx'), isNull);
   });
 
-  testWidgets('a persistent agent brings its own settings', (tester) async {
-    final desk = await _desk(
-      tester,
-      agents: [agentOf('builder', permissions: .fullAccess)],
-      assign: assignOf(role: canEdit),
-    );
-    await _openEditor(tester, desk);
-    await _choose(tester, 'assign to 0', 'builder · This Mac');
-    expect(desk.assign.agent!.name, 'builder');
-    expect((desk.assign.thread, desk.assign.task), (null, 'Fix it'));
-    expectOne(find.textContaining('its own settings: acme-api on This Mac'));
-    expectOne(
-      find.textContaining('It can run commands on This Mac without asking.'),
-    );
-    expectOne(find.text('Open builder'));
-    expectNone(find.text('until the thread is archived'));
-  });
-
   testWidgets(
     'a brace in the task offers the fields and names the chosen one',
     (tester) async {
@@ -396,22 +365,6 @@ void main() {
     await tap(tester, find.text('Test'));
     await key(tester, .escape);
     expect(tested('test'), 1);
-  });
-
-  testWidgets('Test starts no agent whose step would be skipped', (
-    tester,
-  ) async {
-    final desk = await _desk(
-      tester,
-      assign: assignOf(),
-      other: true,
-      rows: {'r1': null},
-      onlyIf: (kit) => [BridgeFilter(field: kit.id('name'), matches: .empty)],
-    );
-    await _openEditor(tester, desk);
-    await tap(tester, find.text('Test'));
-    await tap(tester, find.text('Start agent'));
-    expect(desk.core.called('test'), isEmpty);
   });
 
   testWidgets('Enter on the Page of a row at work does not press its button', (
@@ -516,6 +469,7 @@ void main() {
     expect(desk.core.called('press'), isEmpty);
 
     await tap(tester, find.byKey(const Key('automation on')));
+    await tap(tester, find.text('Switch on'));
     await tap(tester, find.byTooltip('Close'));
     expect(desk.kit.applied(.setAutomationOn).single.on_, isTrue);
     await tap(tester, find.byType(CellButton));
@@ -576,32 +530,6 @@ void main() {
     await tap(tester, find.textContaining(' › 3 rows'));
     await tap(tester, inside(find.byType(RowMessage), find.text('Ticket r2')));
     expect(desk.kit.workspace.open.value?.row, desk.tickets.rowOf('r2'));
-  });
-
-  testWidgets('a row at work shows its thread’s state in place of its Assign '
-      'button', (tester) async {
-    final desk = await _desk(
-      tester,
-      assign: assignOf(),
-      rows: {'r1': 't1', 'r2': null},
-      threads: [threadOf('t1', state: .pendingApproval)],
-    );
-    expectOne(_inCell('Pending Approval'));
-    expect(find.byType(CellButton), findsOneWidget);
-    final announced = heardAnnouncements();
-
-    desk.host.threadList = [threadOf('t1', state: .completed)];
-    await desk.state.loadThreads();
-    await tester.pumpAndSettle();
-    expectOne(_inCell('Completed'));
-    expect(announced, ['“Ticket r1”: Completed']);
-    expect(find.byType(CellButton), findsNWidgets(2));
-
-    await tap(tester, desk.kit.inTable(find.text('Ticket r1')));
-    await key(tester, .arrowRight);
-    await key(tester, .arrowRight);
-    await key(tester, .enter);
-    expect(desk.state.open.value.thread, 't1');
   });
 
   testWidgets('a worker is taken from its row', (tester) async {

@@ -115,7 +115,7 @@ pub use host::provider_update::{ProviderUpdate, UpdateState};
 pub use host::scheduled_tasks::{
     FilterTest, MissingRoutines, NewTask, ScheduledTask, ScheduledTasks, SignatureEdit,
     TASK_CHANGED, TASK_UNAVAILABLE, TaskChange, TaskDestination, TaskEdit, TaskProject, TaskSetup,
-    TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings,
+    TaskWorkspace, WaitingRoutine, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings,
     WebhookSignature,
 };
 pub use host::tool_approvals::ToolApproval;

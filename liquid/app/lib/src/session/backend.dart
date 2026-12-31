@@ -351,15 +351,6 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     enabled: enabled,
   );
 
-  Future<void> setScheduledTaskDelivery(
-    BridgeAutomation task,
-    Delivery delivery,
-  ) => _host.setScheduledTaskDelivery(
-    id: task.id,
-    createdAt: task.createdAt,
-    delivery: delivery,
-  );
-
   Future<String?> editScheduledTask(
     BridgeAutomation task,
     BridgeTaskEdit edit,

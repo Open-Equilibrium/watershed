@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import '../third_party/meta_harness_core.dart';
+import 'agents.dart';
 import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -12,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'session.dart';
 
 // These functions are ignored because they are not marked as `pub`: `change_task`, `enters_secret`, `filters`, `into_core`, `into_core`, `to_core`, `to_core`, `to_core`, `told_if_lost`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 String taskUnavailable() =>
     RustLib.instance.api.crateApiScheduledTasksTaskUnavailable();
@@ -106,11 +107,19 @@ class BridgeScheduledTask {
 class BridgeScheduledTasks {
   final List<BridgeScheduledTask> tasks;
   final List<MissingRoutines> mayMiss;
+  final List<BridgeWaitingRoutine> waiting;
+  final int outside;
 
-  const BridgeScheduledTasks({required this.tasks, required this.mayMiss});
+  const BridgeScheduledTasks({
+    required this.tasks,
+    required this.mayMiss,
+    required this.waiting,
+    required this.outside,
+  });
 
   @override
-  int get hashCode => tasks.hashCode ^ mayMiss.hashCode;
+  int get hashCode =>
+      tasks.hashCode ^ mayMiss.hashCode ^ waiting.hashCode ^ outside.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -118,7 +127,9 @@ class BridgeScheduledTasks {
       other is BridgeScheduledTasks &&
           runtimeType == other.runtimeType &&
           tasks == other.tasks &&
-          mayMiss == other.mayMiss;
+          mayMiss == other.mayMiss &&
+          waiting == other.waiting &&
+          outside == other.outside;
 }
 
 class BridgeSignatureEdit {
@@ -251,6 +262,24 @@ class BridgeTaskWorkspace {
           base == other.base &&
           fromOrigin == other.fromOrigin &&
           path == other.path;
+}
+
+class BridgeWaitingRoutine {
+  final String agent;
+  final BridgeArrivedRoutine arrived;
+
+  const BridgeWaitingRoutine({required this.agent, required this.arrived});
+
+  @override
+  int get hashCode => agent.hashCode ^ arrived.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWaitingRoutine &&
+          runtimeType == other.runtimeType &&
+          agent == other.agent &&
+          arrived == other.arrived;
 }
 
 class BridgeWebhookHeader {

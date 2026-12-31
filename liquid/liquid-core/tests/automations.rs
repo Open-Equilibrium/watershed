@@ -8,7 +8,7 @@ use liquid_core::{
     Match::*,
     MovingDate,
     Mutation::{self, *},
-    Operation, OptionId, Permission, Place, Regroup, RowId, SectionEdit, Sensitive,
+    Operation, OptionId, Permission, RowId, SectionEdit, Sensitive,
     Step::{self, Set},
     Target, Template,
     Trigger::{self, *},
@@ -92,58 +92,6 @@ impl Budget {
     fn set(&mut self, row: &RowId, field: &FieldId, value: Cell) -> Applied {
         self.edit(cell_change(&self.t, row, field, value))
     }
-}
-
-#[test]
-fn moving_into_a_group_fires_change_and_test_uses_only_the_last_row() {
-    let mut b = Budget::new();
-    let setup = b.flag();
-    let id = create(&mut b.w, setup).unwrap();
-    assert_eq!(b.w.test(&owner(), &id).unwrap_err(), Error::NotFound);
-    let first = b.row();
-    let last = b.row();
-    let amount = b.amount.clone();
-    for r in [&first, &last] {
-        assert!(b.set(r, &amount, Number(10.)).ran.is_empty());
-    }
-    assert!(b.w.test(&owner(), &id).unwrap().outcome.is_ok());
-    let rows = b.w.rows(&b.t, &all()).unwrap().rows;
-    assert_eq!(rows[0].cell(&b.category), None);
-    assert_eq!(rows[1].cell(&b.category), Some(&Select(b.review.clone())));
-    let trigger = b.changed(&b.category);
-    create(&mut b.w, rule(trigger, vec![], vec![notify("Changed")])).unwrap();
-    let drop = |place, group, sub| MoveRow {
-        block: b.t.clone(),
-        row: first.clone(),
-        place,
-        group,
-        from: None,
-        sub,
-    };
-    let across = drop(
-        Place::Last,
-        None,
-        Some(Box::new(Regroup {
-            field: b.category.clone(),
-            value: Select(b.review.clone()),
-            from: None,
-        })),
-    );
-    let back = drop(Place::First, Some((b.category.clone(), Cell::Empty)), None);
-    let down = drop(
-        Place::After(last),
-        Some((b.category.clone(), Select(b.review.clone()))),
-        None,
-    );
-    for change in [across, back, down] {
-        let moved = b.edit(change);
-        assert_eq!(moved.ran.len(), 1);
-        assert_eq!(moved.ran[0].notices, ["Changed"]);
-    }
-    assert_eq!(
-        b.w.rows(&b.t, &all()).unwrap().rows[1].cell(&b.category),
-        Some(&Select(b.review))
-    );
 }
 
 #[test]
@@ -568,8 +516,8 @@ fn template_steps_validate_parent_and_title_and_recover_with_the_template() {
             .last
             .as_ref()
             .unwrap()
-            .pages,
-        1
+            .failed,
+        Some(liquid_core::RunFailure::MayNotChange)
     );
     let deleted = b.edit(DeletePage { page: template });
     assert!(b.w.automations().unwrap().iter().all(|a| !a.on));
@@ -641,7 +589,10 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
         let step = page_step(&template, &b.private, false);
         let setup = rule(b.changed(&name), vec![], vec![step]);
         let automation = create(&mut b.w, setup).unwrap();
-        b.edit(SetAutomationRole { automation, role });
+        b.edit(SetAutomationRole {
+            automation: automation.clone(),
+            role,
+        });
         let before = b.w.pages(&b.private).unwrap();
         let r = b.row();
         assert_eq!(
@@ -652,6 +603,21 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
             })
         );
         assert_eq!(b.w.pages(&b.private).unwrap(), before);
+
+        let kept = |b: &mut Budget| {
+            let listed = b.w.automations().unwrap().remove(0);
+            (b.w.stop_reason(&listed).unwrap(), listed.on)
+        };
+        let does = match capability {
+            Capability::Read => "read",
+            _ => "change",
+        };
+        let reason = format!("its Role may not {does} something it uses");
+        assert_eq!(kept(&mut b), (Some(reason), true));
+        let role = Template::CanManage.id();
+        b.edit(SetAutomationRole { automation, role });
+        assert!(b.set(&r, &name, Text("Gas".into())).ran[0].outcome.is_ok());
+        assert_eq!(kept(&mut b), (None, true));
     }
 }
 

@@ -18,7 +18,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Right panel.** The Devices tab.
 - **Voice and files.** Add T3's microphone and speech models to the composer. Add database previews to Windows with its [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
-- **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
+- **Automations at a time or on a webhook.** Filters and a signature while adding an Automation, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Remote transfer.** Measure it again now that a thread opens as a thread window, then decide on compression: before, it would have cut a typical hour from 1.28 MB to 0.34 MB, but 94 % of those bytes were opening one long thread and the first thread list, and it needs a dependency and leaves message sizes as a signal.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
 - **Provider setup.** Pick a saved ChatGPT account, add agents of the ACP registry, remove or reinstall a CLI T3 manages, and reset a built-in provider. Edit an instance's binary path, launch arguments and environment variables, and a custom model's name and options. Offer T3's Turn off and Don't ask again beside an MCP server's sign-in in the Chat.

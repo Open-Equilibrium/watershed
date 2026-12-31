@@ -18,6 +18,7 @@ class BridgeAutomation {
   final bool enabled;
   final int? nextRunMs;
   final BridgeRunStatus lastRun;
+  final int? lastRunMs;
   final String? blockedByPolicy;
   final Delivery? delivery;
 
@@ -29,6 +30,7 @@ class BridgeAutomation {
     required this.enabled,
     this.nextRunMs,
     required this.lastRun,
+    this.lastRunMs,
     this.blockedByPolicy,
     this.delivery,
   });
@@ -42,6 +44,7 @@ class BridgeAutomation {
       enabled.hashCode ^
       nextRunMs.hashCode ^
       lastRun.hashCode ^
+      lastRunMs.hashCode ^
       blockedByPolicy.hashCode ^
       delivery.hashCode;
 
@@ -57,6 +60,7 @@ class BridgeAutomation {
           enabled == other.enabled &&
           nextRunMs == other.nextRunMs &&
           lastRun == other.lastRun &&
+          lastRunMs == other.lastRunMs &&
           blockedByPolicy == other.blockedByPolicy &&
           delivery == other.delivery;
 }

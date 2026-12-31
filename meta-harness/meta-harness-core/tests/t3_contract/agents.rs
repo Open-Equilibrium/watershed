@@ -903,7 +903,7 @@ async fn liquid_agent_actions_exclude_foreign_routines_and_restricted_profiles()
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].id, own.id);
     assert_eq!(shown[0].delivery, Some(Delivery::SteerOrStart));
-    let unavailable = "This task is unavailable in Liquid.";
+    let unavailable = "This Automation is unavailable in Liquid.";
     let outside = stamp_of(&other, &foreign.id).await;
     for (id, made, missing) in [
         ("missing", &outside, TASK_CHANGED),

@@ -48,6 +48,8 @@ class _Host({super.session}) extends FakeAgentHost {
     (routine) => BridgeScheduledTasks(
       tasks: [BridgeScheduledTask(automation: routine, prompt: '')],
       mayMiss: const [],
+      waiting: const [],
+      outside: 0,
     ),
   );
 
@@ -82,7 +84,7 @@ void main() {
 
   Iterable<String> warnings() => [
     for (final notice in state.notices.value)
-      if (notice.text.contains('the scheduled tasks')) notice.text,
+      if (notice.text.contains('the Automations')) notice.text,
   ];
 
   setUp(() async {
@@ -105,9 +107,7 @@ void main() {
     await refresh();
     await refresh();
     await session.readings.fail(1);
-    expect(warnings(), [
-      'Could not read the scheduled tasks: T3 did not answer.',
-    ]);
+    expect(warnings(), ['Could not read the Automations: T3 did not answer.']);
     await session.readings.tell(0, 'news');
     expect(inDetails(), 'news');
     await session.readings.tell(2, 'third');

@@ -51,8 +51,8 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/automations.dart' show tableName;
 import '../workspace/assign_dialogs.dart';
-import '../workspace/automations.dart';
 import '../workspace/chat_code.dart';
 import '../workspace/command_center.dart';
 import '../workspace/history_dialog.dart';
@@ -71,6 +71,7 @@ import '../workspace/workspace_state.dart';
 import '../workspace/workspace_switcher.dart' show shownWorkspace;
 import '../workspace/workspaces.dart';
 import 'action_area.dart';
+import 'automations_dialog.dart';
 import 'agent_cards.dart';
 import 'archive_pane.dart';
 import 'chat_drop.dart';
@@ -100,7 +101,6 @@ import 'pull_request_actions.dart' show mergeMethodPicks;
 import 'rail.dart';
 import 'recent_threads.dart';
 import 'right_panels.dart';
-import 'scheduled_tasks_pane.dart';
 import 'server_browser_tab.dart' show FocusBrowserAddressIntent;
 import 'session_card_area.dart';
 import 'session_card_settings.dart';
@@ -185,7 +185,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
           state: widget.state!,
           workspace: widget.workspace!,
           showsThread: _threadShows,
-          openScheduledTasks: () => _settings.value = .scheduledTasks,
+          openAutomations: _showAutomations,
         );
   late final _areas = FocusAreas(
     shared: {.details: _card.card, .panel: ?_panels?.focus},
@@ -374,7 +374,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         ..revealThread = _reveal;
       listen(state.taskAsked, () {
         if (state.taskAsked.value != null) {
-          _settings.value = .scheduledTasks;
+          _showAutomations();
         }
       });
       listen(state.findAsked, () {
@@ -1221,6 +1221,20 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _automations.value = true;
   }
 
+  Widget _automationList() => Positioned.fill(
+    child: AutomationsDialog(
+      workspace: widget.workspace,
+      state: widget.state,
+      cards: _cards,
+      first: _firstAutomation,
+      onHosts: () {
+        _closeOverlay(_automations, false);
+        _settings.value = .agentHosts;
+      },
+      onClose: () => _closeOverlay(_automations, false),
+    ),
+  );
+
   bool _keyDown(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       _dropPendingPlacements();
@@ -1729,6 +1743,10 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                 child: SettingsPage(
                   shortcuts: _shortcuts,
                   section: section,
+                  onAutomations: () {
+                    _toggleSettings();
+                    _showAutomations();
+                  },
                   onSection: (next) => _settings.value = next,
                   appearance: widget.appearance,
                   cardSettings: _cardSettings,
@@ -1823,14 +1841,6 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                     widget.workspace,
                     (workspace) => RolesPane(state: workspace),
                   ),
-                  scheduledTasks: _pane(
-                    widget.state,
-                    (state) => ScheduledTasksPane(
-                      state: state,
-                      cards: _cards,
-                      onLeave: _toggleSettings,
-                    ),
-                  ),
                   archive: _pane(
                     widget.state,
                     (state) => ArchivedThreadsPane(state: state),
@@ -1862,7 +1872,13 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   Widget _withCommandCenter(Widget child) {
     final workspace = widget.workspace;
-    if (workspace == null) return child;
+    if (workspace == null) {
+      return ValueListenableBuilder(
+        valueListenable: _automations,
+        builder: (context, shown, _) =>
+            Stack(children: [child, if (shown) _automationList()]),
+      );
+    }
     return ListenableBuilder(
       listenable: .merge([
         _commandCenter,
@@ -1883,14 +1899,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                 onClose: () => _closeOverlay(workspace.history, null),
               ),
             ),
-          if (_automations.value)
-            Positioned.fill(
-              child: AutomationsDialog(
-                state: workspace,
-                first: _firstAutomation,
-                onClose: () => _closeOverlay(_automations, false),
-              ),
-            ),
+          if (_automations.value) _automationList(),
           if (_commandCenter.value)
             Positioned.fill(
               child: CommandCenter(

@@ -43,8 +43,8 @@ class const UnfinishedMoveNotice({
     final from = state.hostLabel?.call(address) ?? state.hostNameOf(address);
     final missing = switch (move.agent) {
       null => 'it',
-      _ when move.limited => 'its memory, routines and capability set',
-      _ => 'its memory and routines',
+      _ when move.limited => 'its memory, Automations and capability set',
+      _ => 'its memory and Automations',
     };
     final thread = switch (move.agent) {
       _ when arrived => 'This thread continues here',

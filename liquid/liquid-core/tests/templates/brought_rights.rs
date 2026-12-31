@@ -98,9 +98,15 @@ fn a_template_below_another_starts_no_row_elsewhere() {
         r.b.w
             .agent_actor("desk", "t", Some(&profile), &mut vec![])
             .unwrap();
-    let state = |w: &mut Workspace| (w.every_table().unwrap().len(), w.automations().unwrap());
+    let state = |w: &mut Workspace| {
+        (
+            w.every_table().unwrap().len(),
+            w.automations().unwrap().len(),
+        )
+    };
     let step = fills(&r.b, &nested);
     on_new_row(&mut r.b, &ideas, step);
+    let fills = r.b.w.automations().unwrap().last().unwrap().id.clone();
     let before = state(&mut r.b.w);
     for actor in [agent, owner()] {
         let request = Request {
@@ -114,7 +120,6 @@ fn a_template_below_another_starts_no_row_elsewhere() {
         };
         assert_eq!(r.b.w.apply(request).unwrap_err(), Error::NotAllowed);
     }
-    let fills = before.1.last().unwrap().id.clone();
     let ran = r.b.w.test(&owner(), &fills).unwrap();
     assert_eq!(ran.outcome, Err(Error::NotAllowed));
     assert_eq!(state(&mut r.b.w), before);

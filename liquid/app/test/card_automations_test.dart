@@ -80,7 +80,7 @@ void main() {
       ];
     await pumpCard(tester, session: session);
     expect(find.text('Automations'), findsOneWidget);
-    expect(find.text('Only routines managed by Liquid'), findsOneWidget);
+    expect(find.text('Only Automations managed by Liquid'), findsOneWidget);
     expect(find.text('Nightly check'), findsOneWidget);
     expect(find.text('Daily at 09:30 · next in 3d'), findsOneWidget);
 

@@ -1033,6 +1033,9 @@ impl<S: Store> Workspace<S> {
             let stopped = current.as_ref().zip(broken.as_ref());
             ran.changed
                 .extend(self.record_workers(&group, settled, stopped, run)?);
+            if let (Some(automation), None) = (&current, &broken) {
+                self.keep_failure(automation, &mut ran);
+            }
         }
         ran.changed.push(Changed::Starts);
         Ok(Some(ran))

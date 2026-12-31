@@ -23,7 +23,7 @@ class AgentCards({
   required final SessionState state,
   required final WorkspaceState workspace,
   required final bool Function() showsThread,
-  required final VoidCallback openScheduledTasks,
+  required final VoidCallback openAutomations,
 }) {
   this {
     _seen = _news().keys.toSet();
@@ -209,7 +209,7 @@ class AgentCards({
   void open(ThreadKey thread, {required bool request}) {
     final hosted = _hostedOf(thread);
     final listed = this.listed(thread);
-    if (request && listed == null) return openScheduledTasks();
+    if (request && listed == null) return openAutomations();
     state.revealThread?.call();
     unawaited(switch ((hosted, listed)) {
       (final hosted?, _) => state.agents.show(hosted, thread.thread),

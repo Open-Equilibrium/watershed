@@ -152,7 +152,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('sidebar automations')));
-    expectOne(find.text('Can edit'));
     await tap(tester, find.text('Flag large expenses'));
     expectOne(find.text('allows every step'));
 

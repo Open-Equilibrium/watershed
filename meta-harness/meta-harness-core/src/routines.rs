@@ -11,7 +11,7 @@ CREATE TABLE routine (
     thread TEXT, instance TEXT, digest TEXT, PRIMARY KEY (id, created));
 ";
 
-const UNKNOWN: &str = "Invalid routine identity.";
+const UNKNOWN: &str = "Invalid Automation identity.";
 
 #[derive(Default)]
 struct Known {
@@ -54,6 +54,11 @@ pub(crate) fn is_liquids(db: &Connection, task: &Value) -> Result<bool, String> 
 pub(crate) fn is_or_was_liquids(db: &Connection, task: &Value) -> Result<bool, String> {
     let known = known(db, task)?;
     Ok(known.liquid && (known.here() || known.state == "former"))
+}
+
+pub(crate) fn ever_liquids(db: &Connection, task: &Value) -> Result<bool, String> {
+    let known = known(db, task)?;
+    Ok(known.liquid || known.moved_with.is_some() && known.state == "moved")
 }
 
 pub(crate) fn has_arrived(db: &Connection, agent: &str, task: &Value) -> Result<bool, String> {

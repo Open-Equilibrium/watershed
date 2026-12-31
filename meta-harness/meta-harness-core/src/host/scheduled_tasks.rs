@@ -62,6 +62,14 @@ impl TaskEdit {
 pub struct ScheduledTasks {
     pub tasks: Vec<ScheduledTask>,
     pub may_miss: Vec<MissingRoutines>,
+    pub waiting: Vec<WaitingRoutine>,
+    pub outside: usize,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct WaitingRoutine {
+    pub agent: String,
+    pub arrived: crate::ArrivedRoutine,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -110,6 +118,8 @@ impl Host {
             Some(ScheduledTasks {
                 tasks: tasks.filter_map(scheduled_task).collect(),
                 may_miss: Vec::new(),
+                waiting: Vec::new(),
+                outside: 0,
             })
         })
         .await
@@ -195,7 +205,7 @@ pub(crate) fn find(list: &Value, id: &str) -> Result<Value, String> {
 }
 
 pub const TASK_CHANGED: &str = "This task is no longer available.";
-pub const TASK_UNAVAILABLE: &str = "This task is unavailable in Liquid.";
+pub const TASK_UNAVAILABLE: &str = "This Automation is unavailable in Liquid.";
 
 pub(crate) fn same<'a>(list: &'a Value, identity: (&str, &str)) -> Result<&'a Value, &'static str> {
     each(&list["tasks"])

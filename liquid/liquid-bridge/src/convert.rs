@@ -960,6 +960,7 @@ pub(crate) fn automation(task: Automation) -> BridgeAutomation {
             RunStatus::Succeeded => BridgeRunStatus::Succeeded,
             RunStatus::Failed => BridgeRunStatus::Failed,
         },
+        last_run_ms: task.last_run_ms.map(int),
         blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
         delivery: task.delivery,
     }

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
-import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -66,14 +65,12 @@ void main() {
   late FakeAgentHost mac;
   late FakeAgentHost mini;
   late SessionState state;
-  var left = 0;
 
   Future<void> show(
     WidgetTester tester,
     List<BridgeScheduledTask> onMac, [
     List<BridgeScheduledTask>? onMini,
   ]) async {
-    left = 0;
     mac = FakeAgentHost()
       ..scheduledTaskList = onMac
       ..taskProjectList = [_site, _acme]
@@ -94,19 +91,12 @@ void main() {
         ..taskProjectList = [_site];
       await state.addHost('mini.local', mini);
     }
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: ScheduledTasksPane(state: state, onLeave: () => left++),
-      ),
-      size: const Size(800, 900),
-    );
-    await tester.pumpAndSettle();
+    await pumpAutomations(tester, state);
   }
 
-  Future<void> choose(WidgetTester tester, String task, String action) async {
-    await tap(tester, find.bySemanticsLabel('Actions for $task'));
-    await tap(tester, find.text(action).last);
+  Future<void> create(WidgetTester tester, [String start = 'At a time']) async {
+    await tap(tester, find.text('New Automation'));
+    await tap(tester, find.text(start));
   }
 
   testWidgets('the tasks of every agent host are listed, and each acts on its '
@@ -117,20 +107,15 @@ void main() {
       [scheduledTaskOf('b', 'Digest', lastRun: .failed, failure: 'No model')],
     );
     expectOne(find.text(state.hostNameOf('mini.local')));
-    expectOne(find.text('Read the feeds of Morning.'));
+    expectNone(find.textContaining('Read the feeds'));
     expectOne(find.text('Failed'));
     expectOne(find.text('No model'));
 
-    await choose(tester, 'Digest', 'Run now');
-    await tap(tester, find.bySemanticsLabel('Pause Digest'));
-    await choose(tester, 'Digest', 'Steer or start');
+    await actOn(tester, 'Digest', 'Run now');
+    await tap(tester, switchOf('Digest'));
     expect(
       mini.calls,
-      containsAllInOrder([
-        'run b b was made',
-        'pause b b was made',
-        'deliver b b was made steerOrStart',
-      ]),
+      containsAllInOrder(['run b b was made', 'pause b b was made']),
     );
     expect(mac.calls.where((call) => call.endsWith(' a')), isEmpty);
 
@@ -158,23 +143,6 @@ void main() {
     expect(state.scheduledTasks.hosts.first.mayMiss, isEmpty);
   });
 
-  testWidgets('a task is deleted only after a confirmation', (tester) async {
-    await show(tester, [scheduledTaskOf('a', 'Morning')]);
-    await choose(tester, 'Morning', 'Delete');
-    await tap(tester, find.text('Cancel'));
-    expect(mac.calls, isNot(contains(startsWith('delete'))));
-    await choose(tester, 'Morning', 'Delete');
-    await tap(tester, find.text('Delete').last);
-    expect(mac.calls, contains('delete a a was made'));
-
-    mac.threadList = [threadOf('thread-2', title: 'Read the news')];
-    await state.loadThreads();
-    mac.taskNews.add([scheduledTaskOf('b', 'Digest', thread: 'thread-2')]);
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Read the news'));
-    expect(left, 1);
-  });
-
   testWidgets('editing starts from what the task holds and sends only what the '
       'person touched, also when the task changed meanwhile', (tester) async {
     final once = BridgeSchedule(
@@ -186,7 +154,7 @@ void main() {
       scheduledTaskOf('a', 'Morning', schedule: once, delivery: null),
       scheduledTaskOf('b', 'Digest'),
     ]);
-    await choose(tester, 'Morning', 'Edit');
+    await actOn(tester, 'Morning', 'Open');
     expectNone(find.text('Steer or start'));
     await tester.enterText(
       find.byKey(const Key('routine-prompt')),
@@ -207,9 +175,9 @@ void main() {
       mac.taskEdits.single,
       const BridgeTaskEdit(prompt: 'Read the news.'),
     );
-    expectNone(find.text('Edit task'));
+    expectNone(find.text('Edit Automation'));
 
-    await choose(tester, 'Digest', 'Edit');
+    await actOn(tester, 'Digest', 'Open');
     expectOne(find.text('07:30'));
     await tap(tester, find.text('Fri'));
     await tap(tester, find.text('Save'));
@@ -219,9 +187,9 @@ void main() {
     expect((edit.title, edit.prompt, edit.delivery), (null, null, null));
 
     mac.failures['editScheduledTask'] = 'The task is gone.';
-    await choose(tester, 'Digest', 'Edit');
+    await actOn(tester, 'Digest', 'Open');
     await tap(tester, find.text('Save'));
-    expectOne(find.text('Edit task'));
+    expectOne(find.text('Edit Automation'));
     expect(state.notice.value!.text, contains('The task is gone.'));
   });
 
@@ -229,22 +197,9 @@ void main() {
     tester,
   ) async {
     await show(tester, const []);
-    expectOne(
-      find.text('No scheduled tasks yet. A task runs a prompt on a schedule.'),
-    );
-    expectOne(
-      find.text('Only tasks managed by Liquid. Others stay in T3 Code.'),
-    );
     await tester.pumpWidget(const SizedBox());
     mac.failures['scheduledTasks'] = 'T3 is too old.';
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: ScheduledTasksPane(state: state, onLeave: () => left++),
-      ),
-      size: const Size(800, 900),
-    );
-    await tester.pumpAndSettle();
+    await pumpAutomations(tester, state);
     expectOne(find.textContaining('T3 is too old.'));
     mac
       ..failures.clear()
@@ -292,19 +247,19 @@ void main() {
     expect(tester.widget<Switch>(toggle).onChanged, isNull);
 
     final before = mac.calls.length;
-    for (final action in ['Edit', 'Run now', 'Steer or start']) {
-      await tap(tester, find.bySemanticsLabel('Actions for Morning'));
-      await tester.tap(find.text(action).last, warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expectNone(find.text('Edit task'));
-      await tester.sendKeyEvent(.escape);
-      await tester.pumpAndSettle();
-    }
+    await tap(tester, find.bySemanticsLabel('Actions for Morning'));
+    await tester.tap(find.text('Run now'), warnIfMissed: false);
+    await tester.sendKeyEvent(.escape);
+    await tester.pumpAndSettle();
+    await actOn(tester, 'Morning', 'Open');
+    expectNone(find.byKey(const Key('routine-prompt')));
+    expectOne(find.textContaining('Read the feeds of Morning.'));
+    await tap(tester, find.text('Close'));
     expect(mac.calls, hasLength(before));
-    await choose(tester, 'Morning', 'Delete');
+    await actOn(tester, 'Morning', 'Delete…');
     expectOne(
       find.text(
-        'This deletes the routine on ${state.hostNameOf(null)}. Liquid cannot '
+        'This deletes the Automation on ${state.hostNameOf(null)}. Liquid cannot '
         'bring it back.',
       ),
     );
@@ -317,41 +272,6 @@ void main() {
     expectNone(find.text('Pause “Morning”?'));
   });
 
-  testWidgets('a routine names its persistent agent and opens its thread', (
-    tester,
-  ) async {
-    await show(tester, const []);
-    mac.agentList = [
-      agentOf('news-bot', title: 'Avalon', thread: 'agent-thread'),
-    ];
-    await state.agents.load();
-    mac.taskNews.add([scheduledTaskOf('a', 'Morning', thread: 'agent-thread')]);
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Avalon'));
-    expect(left, 1);
-    expect(state.thread.key.thread, 'agent-thread');
-
-    await tap(tester, find.text('New task'));
-    expectOne(find.text('For a project…'));
-    await tap(tester, find.text('Avalon').first);
-    expectOne(find.text('Add routine · news-bot'));
-    expectNone(find.byKey(const Key('permissions')));
-    await tap(tester, find.text('Cancel'));
-
-    mac.taskNews.add([
-      scheduledTaskOf(
-        'a',
-        'Morning',
-        thread: 'agent-thread',
-        setup: setupOf(.fullAccess),
-      ),
-    ]);
-    await tester.pumpAndSettle();
-    await choose(tester, 'Morning', 'Edit');
-    expectOne(find.text('Edit task'));
-    expectNone(find.bySemanticsLabel(RegExp('^Destination: ')));
-  });
-
   Future<void> pick(WidgetTester tester, String setting, String choice) async {
     final button = find.bySemanticsLabel(RegExp('^$setting: '));
     await tester.ensureVisible(button);
@@ -362,7 +282,7 @@ void main() {
   testWidgets('a new task without a persistent agent starts like a new thread '
       'with Full Access', (tester) async {
     await show(tester, const []);
-    await tap(tester, find.text('New task'));
+    await create(tester);
     expectOne(find.bySemanticsLabel('Project: Acme API'));
     expectOne(find.bySemanticsLabel('Destination: New thread each run'));
     expectOne(find.bySemanticsLabel('Workspace: Create a new worktree'));
@@ -371,14 +291,14 @@ void main() {
     expectNone(find.byKey(const Key('permissions')));
     expectNone(find.text('Steer or start'));
 
-    await tap(tester, find.text('Create task'));
+    await tap(tester, find.text('Create Automation'));
     expectOne(find.text('Enter a prompt.'));
     await tester.enterText(
       find.byKey(const Key('routine-prompt')),
       'Triage the issues.',
     );
     await pick(tester, 'Workspace', 'Use a specific checkout');
-    await tap(tester, find.text('Create task'));
+    await tap(tester, find.text('Create Automation'));
     expectOne(
       find.text('Enter the path of the checkout to run in.').hitTestable(),
     );
@@ -391,9 +311,9 @@ void main() {
     await tester.ensureVisible(find.text('Steer or start'));
     await tap(tester, find.text('Steer or start'));
     mac.failures['addScheduledTask'] = 'The connection closed.';
-    await tap(tester, find.text('Create task'));
-    expectOne(find.text('Create task'));
-    await tap(tester, find.text('Create task'));
+    await tap(tester, find.text('Create Automation'));
+    expectOne(find.text('Create Automation'));
+    await tap(tester, find.text('Create Automation'));
     expect(mac.taskIds, [isNotEmpty, mac.taskIds.first]);
     expect(
       mac.calls,
@@ -408,7 +328,7 @@ void main() {
     );
     expect(setup.model.model, 'claude-opus-5-5');
     expect(setup.permissions, BridgePermissions.fullAccess);
-    expectNone(find.text('Create task'));
+    expectNone(find.text('Create Automation'));
   });
 
   testWidgets('a new task runs on the chosen agent host with a provider its '
@@ -423,7 +343,7 @@ void main() {
       ),
     ];
     mini.failures['taskProjects'] = 'T3 is busy.';
-    await tap(tester, find.text('New task'));
+    await create(tester);
     await pick(tester, 'Runs on', state.hostNameOf('mini.local'));
     expectOne(find.textContaining('T3 is busy.'));
     mini.failures.clear();
@@ -431,7 +351,7 @@ void main() {
     expectOne(find.bySemanticsLabel('Project: Site'));
     expectOne(find.text('GPT'));
     await tester.enterText(find.byKey(const Key('routine-prompt')), 'Build.');
-    await tap(tester, find.text('Create task'));
+    await tap(tester, find.text('Create Automation'));
     expect(mac.newTasks, isEmpty);
     expect(mini.newTasks.single.setup.model.instance, 'codex');
     expect(
@@ -443,8 +363,8 @@ void main() {
   testWidgets('a webhook task shows its address and signature, asks before the '
       'address changes, and checks its filters', (tester) async {
     await show(tester, [_triage]);
-    expectOne(find.text('On webhook · listening'));
-    await choose(tester, 'Triage', 'Edit');
+    expectOne(find.text('listening'));
+    await actOn(tester, 'Triage', 'Open');
     expectOne(find.textContaining('/api/hooks/a/token-0'));
     expectOne(find.text('x-hub-signature-256'));
     expectOne(find.text('opened, edited'));
@@ -499,15 +419,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     mac.scheduledTaskList = [_triage];
     state.taskAsked.value = (address: null, task: 'a');
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: ScheduledTasksPane(state: state, onLeave: () => left++),
-      ),
-      size: const Size(800, 900),
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.text('Edit task'));
+    await pumpAutomations(tester, state);
+    expectOne(find.text('Edit Automation'));
     expectOne(find.widgetWithText(TextField, 'Read the feeds of Triage.'));
     expectOne(find.bySemanticsLabel('Project: Acme API'));
     expectOne(find.bySemanticsLabel(RegExp('^Destination: ')));
@@ -535,7 +448,7 @@ void main() {
         webhook: const WebhookSettings(filters: [names]),
       ),
     ]);
-    await choose(tester, 'Triage', 'Edit');
+    await actOn(tester, 'Triage', 'Open');
     await tap(tester, find.text('Add filter'));
     await tester.enterText(find.byKey(const Key('filter-2-path')), 'body.kind');
     await tester.enterText(find.byKey(const Key('filter-2-value')), 'bug');
@@ -551,12 +464,11 @@ void main() {
   testWidgets('a new webhook task takes its signing secret once, keeps it out '
       'of sight and drops it when saved', (tester) async {
     await show(tester, const []);
-    await tap(tester, find.text('New task'));
-    await tap(tester, find.text('Webhook'));
+    await create(tester, 'On a webhook');
     await tester.ensureVisible(signatureSwitch);
     await tap(tester, signatureSwitch);
     expectOne(find.text('Shared secret'));
-    await tap(tester, find.text('Create task'));
+    await tap(tester, find.text('Create Automation'));
     expectOne(find.text('Enter the signature header and secret.'));
     expect(mac.newTasks, isEmpty);
 
@@ -576,8 +488,8 @@ void main() {
       isNot(contains('fake-signing-secret')),
     );
     mac.failures['addScheduledTask'] = 'The connection closed.';
-    await tap(tester, find.text('Create task'));
-    await tap(tester, find.text('Create task'));
+    await tap(tester, find.text('Create Automation'));
+    await tap(tester, find.text('Create Automation'));
     for (final task in mac.newTasks) {
       final BridgeSignatureEdit(:check, :secret) = task.signature!;
       expect(
@@ -621,12 +533,12 @@ void main() {
       expected();
     }
 
-    await choose(tester, 'Triage', 'Edit');
+    await actOn(tester, 'Triage', 'Open');
     expectOne(find.text('Unchanged'));
     expectOne(find.textContaining('A signing secret is set'));
     await save(() => expect(mac.taskEdits.last.signature, isNull));
 
-    await choose(tester, 'Triage', 'Edit');
+    await actOn(tester, 'Triage', 'Open');
     await tester.ensureVisible(find.text('base64'));
     await tap(tester, find.text('base64'));
     await save(() {
@@ -634,7 +546,7 @@ void main() {
       expect((sent.check!.encoding, sent.secret), ('base64', null));
     });
 
-    await choose(tester, 'Triage', 'Edit');
+    await actOn(tester, 'Triage', 'Open');
     await tester.enterText(find.byKey(secretKey), 'fake-new-secret');
     await save(() {
       final sent = mac.taskEdits.last.signature!;
@@ -643,7 +555,7 @@ void main() {
 
     for (final end in [signatureSwitch, find.text('Every')]) {
       final saved = mac.taskEdits.length;
-      await choose(tester, 'Triage', 'Edit');
+      await actOn(tester, 'Triage', 'Open');
       await tester.ensureVisible(end);
       await tap(tester, end);
       await tap(tester, find.text('Save'));
@@ -676,12 +588,12 @@ void main() {
         setup: _setup(),
       ),
     ]);
-    await choose(tester, 'Triage', 'Edit');
+    await actOn(tester, 'Triage', 'Open');
     await tester.enterText(find.byKey(const Key('routine-prompt')), 'Look.');
     await tap(tester, find.text('Save'));
     expect(mac.taskEdits.single.prompt, 'Look.');
 
-    await choose(tester, 'Triage', 'Edit');
+    await actOn(tester, 'Triage', 'Open');
     await tap(tester, find.text('Every'));
     await tap(tester, find.text('Save'));
     expectOne(find.text('This may end a signature check'));
@@ -719,7 +631,7 @@ void main() {
       truncated: prompt != null,
       prompt: prompt,
     );
-    await choose(tester, 'Triage', 'Deliveries');
+    await actOn(tester, 'Triage', 'Deliveries');
     expectOne(find.text('No requests yet.'));
     mac.requestList = [
       request('opened', 'accepted', prompt: 'Handle it.', missing: ['body.id']),

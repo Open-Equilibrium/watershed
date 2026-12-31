@@ -64,7 +64,7 @@ usage: meta <command>
                             memory folder here; MODE is approval-required (the default),
                             auto-accept-edits, auto or full-access
   agent list                print the persistent agents as JSON
-  agent remove NAME         remove an agent and its routines; its memory folder stays
+  agent remove NAME         remove an agent and its Automations; its memory folder stays
   run MESSAGE --model INSTANCE/MODEL [--option ID=VALUE] [--permissions MODE]
         [--project PATH] [--worktree BASE [--branch NAME]] [--title TEXT] [--detach]
                             start a thread in this folder's project and follow it: replies go to

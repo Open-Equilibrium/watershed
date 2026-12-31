@@ -27,7 +27,7 @@ impl Asking {
             .unwrap_or_else(PoisonError::into_inner);
         match busy.insert(id.to_owned()) {
             true => Ok(Self(id.to_owned())),
-            false => Err("Another check of this routine did not end in time.".into()),
+            false => Err("Another check of this Automation did not end in time.".into()),
         }
     }
 }
@@ -89,7 +89,7 @@ fn its_host(host: &AgentHost, request: &RoutineRequest) -> Result<Host, String> 
     let (here, host) = asked(host.host.identified())?;
     match here == request.host {
         true => Ok(host),
-        false => Err("This routine was asked for on another agent host.".into()),
+        false => Err("This Automation was asked for on another agent host.".into()),
     }
 }
 
@@ -203,7 +203,7 @@ impl LiquidWorkspace {
         let _asking = Asking::alone(&id)?;
         let request = self.ask(|workspace| workspace.open_routine(&id))?;
         if request.declined {
-            return Err("You declined this routine.".into());
+            return Err("You declined this Automation.".into());
         }
         let host = its_host(host, &request)?;
         if request.state.tried() {
@@ -294,7 +294,7 @@ impl LiquidWorkspace {
     fn tried(&self, host: &AgentHost, id: &str) -> Result<(Host, RoutineRequest), String> {
         let request = self.ask(|workspace| workspace.open_routine(id))?;
         if !request.state.tried() {
-            return Err("Nobody tried to add this routine yet.".into());
+            return Err("Nobody tried to add this Automation yet.".into());
         }
         Ok((its_host(host, &request)?, request))
     }

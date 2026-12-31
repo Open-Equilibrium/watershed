@@ -131,7 +131,6 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
             "not stopped at a usage limit",
         );
     }
-    blocked(host.set_scheduled_task_delivery(task(), made(), Delivery::SteerOrStart));
     blocked(host.run_scheduled_task(task(), made()));
     blocked(add(2).map(|_| ()));
     assert_eq!(
@@ -147,7 +146,6 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
         BridgePermissions::Supervised
     );
     blocked(current.recover_from_limit(Some(true), None));
-    blocked(host.set_scheduled_task_delivery(task(), made(), Delivery::SteerOrStart));
     blocked(current.set_automation_delivery(task(), made(), Delivery::SteerOrStart));
     current
         .set_automation_enabled(task(), made(), false)
@@ -167,7 +165,8 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     current
         .set_automation_enabled(task(), made(), true)
         .unwrap();
-    host.set_scheduled_task_delivery(task(), made(), Delivery::SteerOrStart)
+    current
+        .set_automation_delivery(task(), made(), Delivery::SteerOrStart)
         .unwrap();
     let resumed = routine();
     assert!(resumed.enabled);

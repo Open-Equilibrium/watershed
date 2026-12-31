@@ -39,8 +39,8 @@ Future<void> showAddRoutine(
 ) => showOwnedDialog<void>(
   context: context,
   builder: (_) => RoutineDialog(
-    title: 'Add routine · ${hosted.name}',
-    action: 'Add routine',
+    title: 'Add Automation · ${hosted.name}',
+    action: 'Add Automation',
     save: (id, routine) => agents.addRoutine(
       hosted,
       id,
@@ -64,6 +64,7 @@ class const RoutineDialog({
   final BridgeScheduledTask? task,
   final TaskSetupDraft Function()? setup,
   final Widget? address,
+  final Runs runs = .atTime,
 }) extends StatefulWidget {
   @override
   State<RoutineDialog> createState() => _RoutineDialogState();
@@ -72,12 +73,16 @@ class const RoutineDialog({
 class _RoutineDialogState() extends State<RoutineDialog> with Owns {
   late final _id =
       widget.task?.automation.id ?? 'scheduled-task-${randomHex(12)}';
-  var _runs = Runs.atTime;
+  late var _runs = widget.runs;
   late final _every = own(TextEditingController(text: '60'));
   late final _time = own(TextEditingController(text: '07:30'));
   late final _once = own(TextEditingController());
   late final _title = own(TextEditingController());
-  late final _prompt = own(TextEditingController());
+  late final _prompt = own(
+    TextEditingController(
+      text: widget.runs == .webhook ? defaultWebhookPrompt : '',
+    ),
+  );
   final _weekdays = <int>{1, 2, 3, 4, 5};
   String? _problem;
   final _problemKey = GlobalKey();
@@ -231,7 +236,7 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
           title: 'End the signature check?',
           action: 'End signature check',
           text: _runs == Runs.webhook
-              ? 'Then anyone who has the URL can start this task. T3 deletes '
+              ? 'Then anyone who has the URL can start this Automation. T3 deletes '
                     'the signing secret.'
               : 'T3 deletes the signing secret. A later webhook needs it '
                     'entered again.',

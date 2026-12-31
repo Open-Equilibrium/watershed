@@ -66,7 +66,10 @@ class const CommandItem({
   final String? disabled,
   final bool searched = false,
   final bool always = false,
-});
+  final String also = '',
+}) {
+  bool finds(String typed) => '${label.toLowerCase()}\n$also'.contains(typed);
+}
 
 typedef CommandThread = ({
   HostThread listed,
@@ -401,6 +404,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
         group: 'Workspace',
         icon: LucideIcons.zap,
         label: 'Automations',
+        also: 'new automation scheduled tasks',
         run: () async => widget.onAutomations(),
       ),
       if (views != null)
@@ -417,7 +421,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
         keys: Keymap.of(context).label(.settings),
         run: () async => widget.onSettings(),
       ),
-    ].where((item) => item.label.toLowerCase().contains(filter)).toList();
+    ].where((item) => item.finds(filter)).toList();
   }
 
   List<CommandItem> _asks(String typed) {

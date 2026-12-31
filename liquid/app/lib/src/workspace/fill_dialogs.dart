@@ -151,7 +151,10 @@ Future<bool> askOutside(BuildContext context, BridgeAssign assign) =>
       text: outsideRisk(assign),
     );
 
-Future<({bool outside})?> askSwitchOnFill(
+bool asksToSwitchOn(BridgeAutomationSetup setup) =>
+    setup.steps.any((step) => step.fill != null || step.assign != null);
+
+Future<({bool outside})?> askSwitchOn(
   BuildContext context, {
   required BridgeAutomationSetup setup,
   required BridgeDatabase? database,
@@ -159,8 +162,11 @@ Future<({bool outside})?> askSwitchOnFill(
   context: context,
   builder: (context) {
     var outside = setup.outside;
-    final fill = fillOf(setup)!;
+    final fill = fillOf(setup);
     final assign = setup.steps.map((step) => step.assign).nonNulls.firstOrNull;
+    final row = setup.trigger?.kind == .rowAdded
+        ? 'new row'
+        : 'row it runs for';
     return StatefulBuilder(
       builder: (context, setState) => ActionDialog(
         title: 'Switch on “${titled(setup.name)}” on $thisComputer?',
@@ -174,19 +180,25 @@ Future<({bool outside})?> askSwitchOnFill(
           _Facts([
             (
               'Reads',
-              '${namesOf(database, fill.read)} of each '
-                  '${setup.trigger?.kind == .rowAdded ? 'new row' : 'row it runs for'}',
+              fill == null
+                  ? 'The fields of each $row that its Role can read'
+                  : '${namesOf(database, fill.read)} of each $row',
             ),
             (
               'Sends',
-              'Nothing. The local model does the work on $thisComputer.',
+              assign == null
+                  ? 'Nothing. The local model does the work on $thisComputer.'
+                  : 'Each row as a message to '
+                        '${assign.agent?.name ?? 'a new thread'} on '
+                        '${assign.hostName}. It can run commands there without '
+                        'asking you.',
             ),
             (
               'Runs',
               'While Liquid is open on $thisComputer. Otherwise rows wait.',
             ),
           ]),
-          if (assign != null)
+          if (assign != null && fill != null)
             Ticked(
               key: const Key('agents on rows from outside'),
               on: outside,

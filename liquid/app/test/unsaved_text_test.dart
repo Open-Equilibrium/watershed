@@ -124,6 +124,7 @@ void main() {
       open: (tester) async {
         await tap(tester, find.byKey(const Key('sidebar automations')));
         await tap(tester, find.text('New Automation'));
+        await tap(tester, find.text('A row changes'));
       },
       field: find.byKey(const Key('automation name')),
       stored: () => kit.core.ask(.automations).automations.last.setup.name,

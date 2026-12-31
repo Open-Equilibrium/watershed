@@ -50,7 +50,7 @@ class const NewAgentPage({super.key, required final SessionState state})
                 ),
                 Text(
                   'Write its job. It names itself, saves its instructions and '
-                  'sets its own routines; you change all of it later by '
+                  'sets its own Automations; you change all of it later by '
                   'writing to it or in its card.',
                   textAlign: .center,
                   style: TextStyle(color: ws.textMuted),

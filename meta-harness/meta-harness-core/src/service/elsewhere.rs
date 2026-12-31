@@ -111,23 +111,23 @@ pub(super) fn not_elsewhere(shared: &Shared, agent: &Agent) -> Result<(), String
     };
     Err(match standing {
         ElsewhereStanding::Arrived => {
-            format!("{title} arrived on {host}. Start its routines there.")
+            format!("{title} arrived on {host}. Start its Automations there.")
         }
         ElsewhereStanding::Silent => format!(
-            "{host} did not answer whether {title} is there already. The routines stay paused, so \
+            "{host} did not answer whether {title} is there already. The Automations stay paused, so \
              that none runs on both hosts. If {host} is gone, say so in Liquid."
         ),
         ElsewhereStanding::Unlinked => format!(
-            "{host} is not linked here, so it cannot say whether {title} is there. The routines \
+            "{host} is not linked here, so it cannot say whether {title} is there. The Automations \
              stay paused, so that none runs on both hosts. If {host} is gone, say so in Liquid."
         ),
         ElsewhereStanding::Unclear => format!(
-            "{host} answers, but cannot say yet whether {title} is there. The routines stay \
+            "{host} answers, but cannot say yet whether {title} is there. The Automations stay \
              paused, so that none runs on both hosts. Try again later, or update Meta-Harness on \
              {host}."
         ),
         ElsewhereStanding::Forgotten => format!(
-            "{host} can no longer say whether {title} is there. The routines stay paused, so that \
+            "{host} can no longer say whether {title} is there. The Automations stay paused, so that \
              none runs on both hosts. Look there. If {title} is not there, unlink {host} here and \
              try again."
         ),
@@ -145,7 +145,7 @@ pub(super) fn go_on_without(shared: &Shared, agent: &Agent, job: &str) -> Result
         _ => {
             not_elsewhere(shared, agent)?;
             Err(format!(
-                "{} answered: {} is not there. Its routines can be started here.",
+                "{} answered: {} is not there. Its Automations can be started here.",
                 host_of(shared, &sent)?,
                 agent.title
             ))
@@ -189,7 +189,7 @@ async fn ask_again(shared: &Shared) -> Result<(), String> {
                     match carry::pause_again(shared, &agent.id, &given_up.sent.carried).await {
                         Ok(()) => settle(GivenUpState::Paused)?,
                         Err(error) => eprintln!(
-                            "meta: the routines of {} are not paused again yet: {error}",
+                            "meta: the Automations of {} are not paused again yet: {error}",
                             agent.name
                         ),
                     }

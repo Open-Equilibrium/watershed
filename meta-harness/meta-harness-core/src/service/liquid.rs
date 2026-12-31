@@ -92,6 +92,22 @@ pub(super) fn owned_list(shared: &Shared, list: &Value) -> Result<Value, String>
     Ok(json!({"tasks": owned(&shared.store, tasks)?}))
 }
 
+fn count_outside(
+    shared: &Shared,
+    list: &Value,
+    waiting: &[crate::WaitingRoutine],
+) -> Result<usize, String> {
+    let db = shared.store.db();
+    let mut outside = 0;
+    for task in each(&list["tasks"]) {
+        let mut waiting = waiting.iter().map(|waiting| &waiting.arrived.routine);
+        if !waiting.any(|routine| task["id"] == routine.id) && !routines::ever_liquids(&db, task)? {
+            outside += 1;
+        }
+    }
+    Ok(outside)
+}
+
 pub(super) fn incomplete(shared: &Shared, owned: &Value) -> Result<Vec<crate::Agent>, String> {
     let db = shared.store.db();
     let shown: Vec<&Value> = each(&owned["tasks"]).collect();
@@ -125,18 +141,23 @@ pub(super) async fn watch(
     let serial = &shared.agents.serial;
     let read = |list: &Value, missing: &mut Missing| {
         scheduled_tasks::tasks(list)?;
+        let every = list;
         let list = owned_list(shared, list)?;
         if let Some(thread) = &thread {
             return to(crate::thread::details::automations(&list, thread));
         }
         let tasks = each(&list["tasks"]);
+        let waiting = super::arrived::waiting(shared, every)?;
         to(ScheduledTasks {
             tasks: tasks.filter_map(scheduled_tasks::scheduled_task).collect(),
             may_miss: missing.routines(&list)?,
+            outside: count_outside(shared, every, &waiting)?,
+            waiting,
         })
     };
     let mut missing = Missing::new(shared);
-    let list = if thread.is_some() {
+    let all = thread.is_none();
+    let list = if !all {
         let first = tokio::time::timeout(crate::t3::FIRST_WAIT, stream.recv()).await;
         first.map_err(|_| "T3 did not answer in time.")?
     } else {
@@ -166,7 +187,10 @@ pub(super) async fn watch(
                     _ = serial.lock(), if recording => false,
                     () = missing.answered() => recording,
                 };
-                let now = read(&list, &mut missing);
+                let mut now = read(&list, &mut missing);
+                if let (true, Ok(now)) = (recording && all, &mut now) {
+                    now["outside"] = shown["outside"].clone();
+                }
                 if now.as_ref() != Ok(&shown) {
                     let next = now.clone().unwrap_or(shown);
                     return Some((now, (stream, announced, list, next, recording, missing)));

@@ -56,7 +56,7 @@ class const RoutineHeading({
             .where((task) => task.id == item.routine)
             .firstOrNull
             ?.title ??
-        'Routine';
+        'Automation';
     final started = state.thread.turns.value
         .where((turn) => turn.number == item.turn)
         .firstOrNull
@@ -302,15 +302,15 @@ class const _ChangeLine({
       ),
       .routineAdded => (
         LucideIcons.calendarClock,
-        routineText('Routine added'),
+        routineText('Automation added'),
       ),
       .routineRemoved => (
         LucideIcons.calendarClock,
-        routineText('Routine removed'),
+        routineText('Automation removed'),
       ),
       .routineChanged => (
         LucideIcons.calendarClock,
-        routineText('Routine changed'),
+        routineText('Automation changed'),
       ),
     };
     Widget action(String label, VoidCallback onTap) =>

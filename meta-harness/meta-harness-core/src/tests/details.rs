@@ -81,10 +81,10 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_pa
         json!([
             {"id":"task-1","created_at":"2026-01-01T00:00:00.000Z","title":"Nightly\u{202e}check","enabled":true,"runtime_mode":"full-access",
              "schedule":{"kind":"FixedTime","every_ms":null,"time_of_day":"09:30","weekdays":[1,3],"run_at":null},
-             "next_run_ms":4070943000000_u64,"last_run":"Never","blocked_by_policy":null,"delivery":"queue"},
+             "next_run_ms":4070943000000_u64,"last_run":"Never","last_run_ms":null,"blocked_by_policy":null,"delivery":"queue"},
             {"id":"task-2","created_at":"2026-01-02T00:00:00.000Z","title":"Poll","enabled":false,"runtime_mode":"approval-required",
              "schedule":{"kind":"Interval","every_ms":300000,"time_of_day":null,"weekdays":[],"run_at":null},
-             "next_run_ms":null,"last_run":"Failed","blocked_by_policy":"Webhooks are disabled by policy.","delivery":"queue"}
+             "next_run_ms":null,"last_run":"Failed","last_run_ms":1794736800000_u64,"blocked_by_policy":"Webhooks are disabled by policy.","delivery":"queue"}
         ])
     );
     let enable = |id: &str, created_at: &str| SetAutomationEnabled {

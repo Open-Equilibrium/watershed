@@ -156,6 +156,7 @@ mod row_move_undo;
 mod row_order;
 mod row_page;
 mod rows_deed;
+mod run_failure;
 mod run_history;
 mod search;
 mod section;
@@ -370,6 +371,7 @@ pub use rows_deed::{
     AgentsAgreed, AgentsAnswer, AgentsAsked, AskedBy, GroupsShown, NamedStart, RowsDeed, RowsDone,
     RowsShown,
 };
+pub use run_failure::RunFailure;
 pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, block_of, is_chunk_of,
     search_words,

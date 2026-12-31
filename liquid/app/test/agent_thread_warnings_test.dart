@@ -24,7 +24,7 @@ const _direct = 'Any tasks created directly in T3 Code';
 const _soon = 'News bot will continue in a new thread soon';
 const _now = 'Continuing in a new thread when this turn ends';
 const _current =
-    'News bot continues in a new thread with its scheduled tasks managed by '
+    'News bot continues in a new thread with its Automations managed by '
     'Liquid. Liquid does not move or recreate tasks created directly in T3 '
     'Code.';
 const _history = 'This permanently clears conversation history for';
@@ -42,7 +42,7 @@ const _moves =
     'and may continue there.';
 const _readOnly = 'This copy is read-only.';
 const _mayRun =
-    '$_readOnly Its routines managed by Liquid are paused here; start them on '
+    '$_readOnly Its Automations managed by Liquid are paused here; start them on '
     'Studio. Tasks created directly in T3 Code may still run here.';
 
 BridgeAgent _bot({String thread = 'current', List<String>? threads}) => agentOf(
@@ -190,7 +190,7 @@ void main() {
     expectOne(
       find.text(
         '$here, release-bot, $there continue in new threads with their '
-        'scheduled tasks managed by Liquid. Liquid does not move or recreate '
+        'Automations managed by Liquid. Liquid does not move or recreate '
         'tasks created directly in T3 Code.',
       ),
     );

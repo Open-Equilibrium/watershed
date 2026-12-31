@@ -987,11 +987,18 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   );
 
   List<MissingRoutines> mayMiss = const [];
+  List<BridgeWaitingRoutine> waiting = const [];
+  int outside = 0;
 
   BridgeScheduledTasks _listed(List<BridgeScheduledTask> tasks) =>
-      BridgeScheduledTasks(tasks: tasks, mayMiss: mayMiss);
+      BridgeScheduledTasks(
+        tasks: tasks,
+        mayMiss: mayMiss,
+        waiting: waiting,
+        outside: outside,
+      );
 
-  static const changed = 'The routine is another one now.';
+  static const changed = 'The Automation is another one now.';
 
   @override
   bool routineChanged(Object error) => '$error' == changed;
@@ -1026,15 +1033,6 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }) async {
     calls.add('${enabled ? 'resume' : 'pause'} ${task.id} ${task.createdAt}');
     await hook('setScheduledTaskEnabled');
-  }
-
-  @override
-  Future<void> setScheduledTaskDelivery(
-    BridgeAutomation task,
-    Delivery delivery,
-  ) async {
-    calls.add('deliver ${task.id} ${task.createdAt} ${delivery.name}');
-    await hook('setScheduledTaskDelivery');
   }
 
   @override

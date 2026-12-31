@@ -185,7 +185,11 @@ impl<S: Store> Workspace<S> {
         match self.permitted(automation, &run.table) {
             Ok(()) => Ok(None),
             Err(error) if interrupted(&error) => Err(error),
-            Err(error) => Ok(Some(self.ended(run, Err(error))?)),
+            Err(error) => {
+                let mut ended = self.ended(run, Err(error))?;
+                self.keep_failure(automation, &mut ended);
+                Ok(Some(ended))
+            }
         }
     }
 
@@ -261,6 +265,7 @@ impl<S: Store> Workspace<S> {
         if !ran.changed.contains(&Changed::Asks) {
             ran.changed.push(Changed::Asks);
         }
+        self.keep_failure(automation, &mut ran);
         Ok(ran)
     }
 
@@ -348,7 +353,9 @@ impl<S: Store> Workspace<S> {
             Ok(Way::Waiting) => return refused(self, "already waits for AI in this Automation"),
             Err(error) => return vec![failed(automation, error)],
         }
-        ran.push(self.run_steps(automation, row, course, Given::Nothing));
+        let mut now = self.run_steps(automation, row, course, Given::Nothing);
+        self.keep_failure(automation, &mut now);
+        ran.push(now);
         ran
     }
 

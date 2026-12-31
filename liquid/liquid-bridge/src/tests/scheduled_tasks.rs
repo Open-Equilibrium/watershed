@@ -31,6 +31,7 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
             runtime_mode: "full-access".into(),
             next_run_ms: None,
             last_run: RunStatus::Failed,
+            last_run_ms: Some(500),
             blocked_by_policy: None,
             delivery: Some(Delivery::SteerOrStart),
         },
@@ -71,6 +72,8 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
             title: "news\u{202e}bot".into(),
             unfinished: true,
         }],
+        waiting: Vec::new(),
+        outside: 0,
     }
     .mirror();
     assert_wire!(

@@ -310,7 +310,7 @@ class ThreadSession._(
       if (current()) {
         _state.notify(
           .warning,
-          'Could not read the routines that came with the move.',
+          'Could not read the Automations that came with the move.',
         );
       }
     }
@@ -376,7 +376,7 @@ class ThreadSession._(
         },
         onError: (Object error) => _warn(
           'Could not ${read.isCompleted ? 'follow' : 'read'} '
-          'the scheduled tasks: $error',
+          'the Automations: $error',
         ),
         onDone: () {
           _follows.remove(heard);
@@ -384,7 +384,7 @@ class ThreadSession._(
         },
       );
     } on Object catch (error) {
-      _warn('Could not read the scheduled tasks: $error');
+      _warn('Could not read the Automations: $error');
       return false;
     }
     _follows.add(heard);

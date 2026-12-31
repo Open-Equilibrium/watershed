@@ -214,13 +214,17 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         runtime_mode: "approval-required".into(),
         next_run_ms: Some(1_000),
         last_run: RunStatus::Failed,
+        last_run_ms: Some(500),
         blocked_by_policy: Some("Off\u{202e} by policy".into()),
         delivery: Some(Delivery::SteerOrStart),
     }]);
     let routine = &routine[0];
     assert_eq!(routine.delivery, Some(Delivery::SteerOrStart));
     let blocked = routine.blocked_by_policy.as_deref();
-    assert_eq!(routine.next_run_ms, Some(1_000));
+    assert_eq!(
+        (routine.next_run_ms, routine.last_run_ms),
+        (Some(1_000), Some(500))
+    );
     assert_eq!(routine.created_at, "2026-01-01T00:00:00.000Z");
     assert_eq!(routine.last_run, BridgeRunStatus::Failed);
     let kept = (

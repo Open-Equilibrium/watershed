@@ -2701,6 +2701,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeWaiting dco_decode_bridge_waiting(dynamic raw);
 
   @protected
+  BridgeWaitingRoutine dco_decode_bridge_waiting_routine(dynamic raw);
+
+  @protected
   BridgeWebhookHeader dco_decode_bridge_webhook_header(dynamic raw);
 
   @protected
@@ -3643,6 +3646,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeWaiting> dco_decode_list_bridge_waiting(dynamic raw);
+
+  @protected
+  List<BridgeWaitingRoutine> dco_decode_list_bridge_waiting_routine(
+    dynamic raw,
+  );
 
   @protected
   List<BridgeWebhookHeader> dco_decode_list_bridge_webhook_header(dynamic raw);
@@ -8258,6 +8266,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeWaiting sse_decode_bridge_waiting(SseDeserializer deserializer);
 
   @protected
+  BridgeWaitingRoutine sse_decode_bridge_waiting_routine(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeWebhookHeader sse_decode_bridge_webhook_header(
     SseDeserializer deserializer,
   );
@@ -9540,6 +9553,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeWaiting> sse_decode_list_bridge_waiting(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeWaitingRoutine> sse_decode_list_bridge_waiting_routine(
     SseDeserializer deserializer,
   );
 
@@ -15669,6 +15687,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_waiting(BridgeWaiting self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_waiting_routine(
+    BridgeWaitingRoutine self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_webhook_header(
     BridgeWebhookHeader self,
     SseSerializer serializer,
@@ -17276,6 +17300,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_waiting(
     List<BridgeWaiting> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_waiting_routine(
+    List<BridgeWaitingRoutine> self,
     SseSerializer serializer,
   );
 

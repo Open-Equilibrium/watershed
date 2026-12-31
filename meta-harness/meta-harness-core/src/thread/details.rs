@@ -113,6 +113,7 @@ pub struct Automation {
     pub runtime_mode: String,
     pub next_run_ms: Option<u64>,
     pub last_run: RunStatus,
+    pub last_run_ms: Option<u64>,
     pub blocked_by_policy: Option<String>,
     pub delivery: Option<Delivery>,
 }
@@ -171,7 +172,7 @@ pub(crate) fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item 
 
 async fn task_list(client: &Client) -> Result<Value, String> {
     let list = client.first("scheduledTasks.subscribe").await?;
-    list.ok_or("T3 sent no routines".to_owned())
+    list.ok_or("T3 sent no Automations".to_owned())
 }
 
 pub(crate) async fn checked_task_list(client: &Client) -> Result<Value, String> {
@@ -222,6 +223,7 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
             Some("failed") => RunStatus::Failed,
             _ => RunStatus::Never,
         },
+        last_run_ms: millis(&t["lastRunAt"]),
         blocked_by_policy: optional(&t["blockedByPolicy"]),
         delivery: continues(t).then(|| match t["sendMode"].as_str() {
             Some("auto") => Delivery::SteerOrStart,

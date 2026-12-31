@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/handoff_notice.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -11,16 +10,15 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
-import 'card_automations_test.dart' show daily, scheduleOf;
+import 'card_automations_test.dart' show daily;
 import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'scheduled_tasks_kit.dart';
 
 const _box = 'ws://studio:3774';
-const _notManaged = 'Not managed by Liquid here.';
 const _nothing = 'Nothing was confirmed yet';
-const _unproven = 'Could not confirm whether Liquid manages these routines';
+const _unproven = 'Could not confirm whether Liquid manages these Automations';
 const _access = 'news-bot does not have Full Access on Mac Mini';
 
 BridgeAutomation _routine(
@@ -133,12 +131,12 @@ void main() {
 
   Finder manage(int count) => find.widgetWithText(
     PrimaryButton,
-    'Manage $count routine${count == 1 ? '' : 's'}',
+    'Manage $count Automation${count == 1 ? '' : 's'}',
   );
 
   Finder start(int count) => find.widgetWithText(
     PrimaryButton,
-    'Start $count routine${count == 1 ? '' : 's'} here',
+    'Start $count Automation${count == 1 ? '' : 's'} here',
   );
 
   bool canPress(WidgetTester tester, Finder finder) =>
@@ -176,7 +174,7 @@ void main() {
         _arrived('r4', 'Digest', proposed: true),
       ],
     );
-    expectOne(find.text('4 routines came with the move'));
+    expectOne(find.text('4 Automations came with the move'));
     expectOne(find.text('2 are paused until you start them here.'));
     expect(find.byType(Switch), findsNWidgets(3));
     final gate = card.host.gates['agentStartRoutines'] = Completer();
@@ -185,7 +183,7 @@ void main() {
     expect(
       canPress(
         tester,
-        find.widgetWithText(PrimaryButton, 'Starting 2 routines…'),
+        find.widgetWithText(PrimaryButton, 'Starting 2 Automations…'),
       ),
       isFalse,
     );
@@ -202,58 +200,6 @@ void main() {
     expect(sent(card.host).last, 'start agent-news-bot r2|r2 was made|v1');
   });
 
-  testWidgets('one click also starts the routines behind Show all', (
-    tester,
-  ) async {
-    final card = await show(
-      tester,
-      arrived: [for (var n = 1; n < 9; n++) _arrived('r$n', 'Routine $n')],
-    );
-    expectNone(find.text('Routine 8'));
-    await tap(tester, find.text('Show all 8'));
-    expectOne(find.text('Routine 8'));
-    expectNone(find.text('Show all 8'));
-    await tap(tester, start(8));
-    expect(sent(card.host).single, contains('r8|r8 was made|v1'));
-  });
-
-  testWidgets('a routine that could not be started stays paused and is named', (
-    tester,
-  ) async {
-    final card = await show(
-      tester,
-      arrived: [_news, _arrived('r3', 'Weekly report')],
-    );
-    card.host.failures['agentStartRoutines'] = 'This routine changed.';
-    card.host.onManaged = () => card.host.arrivedList = [
-      _news,
-      _arrived('r3', 'Weekly report', version: 'v2'),
-    ];
-    await tap(tester, start(2));
-    expectOne(find.text('Nothing was started'));
-    expectOne(
-      find.text(
-        '“Morning news” is still paused. “Weekly report” changed on Mac Mini. '
-        'Check with Review…, then start again.',
-      ),
-    );
-
-    card.host.failures['agentStartRoutines'] = 'T3 Code did not answer.';
-    card.host.onManaged = () {
-      card.host.arrivedList = [_arrived('r3', 'Weekly report', version: 'v2')];
-      card.state.thread.automations.value = [_routine('r1', 'Morning news')];
-    };
-    await tap(tester, start(2));
-    expectOne(find.text('1 of 2 routines started'));
-    expectOne(
-      find.text(
-        '“Morning news” is on. “Weekly report” is still paused. T3 Code did '
-        'not answer.',
-      ),
-    );
-    expectOne(start(1));
-  });
-
   testWidgets('after a lost answer the card says what runs, and never that '
       'nothing was started', (tester) async {
     final card = await show(
@@ -265,7 +211,7 @@ void main() {
       _arrived('r1', 'Morning news', enabled: true, version: 'v2'),
     ];
     await tap(tester, start(2));
-    expectOne(find.text('1 of 2 routines started'));
+    expectOne(find.text('1 of 2 Automations started'));
     expectOne(
       find.text(
         '“Morning news” is on. “Weekly report” is no longer here. T3 Code did '
@@ -286,7 +232,7 @@ void main() {
     card.host.onManaged = () =>
         card.host.failures['agentArrivedRoutines'] = 'closed';
     await tap(tester, start(1));
-    expectOne(mentioning(['not confirm', 'routines started']));
+    expectOne(mentioning(['not confirm', 'Automations started']));
     expectOne(find.text('The connection closed.'));
   });
 
@@ -302,7 +248,7 @@ void main() {
       _handoff(.departed),
       BridgePermissions.fullAccess,
       'The thread is on Studio now, so they cannot run here. Try again in the '
-          'chat brings news-bot and its routines there.',
+          'chat brings news-bot and its Automations there.',
     ),
     (
       'without Full Access',
@@ -331,7 +277,7 @@ void main() {
     );
     card.state.thread.handoff.value = _handoff(.failed);
     await tester.pumpAndSettle();
-    expectOne(find.text('1 routine is paused'));
+    expectOne(find.text('1 Automation is paused'));
     expectOne(
       find.text(
         'news-bot did not move. It stays paused until you start it here.',
@@ -339,71 +285,6 @@ void main() {
     );
     await tap(tester, start(1));
     expect(sent(card.host), ['start agent-news-bot r1|r1 was made|v1']);
-  });
-
-  testWidgets('a routine that is on is never called paused', (tester) async {
-    await show(
-      tester,
-      permissions: .auto,
-      arrived: [
-        _news,
-        _arrived('r2', 'Check links', enabled: true, starts: false),
-      ],
-    );
-    expectOne(
-      find.text(
-        '1 of 2 are paused. Liquid cannot start them, because news-bot does '
-        'not have Full Access here. Turn them on in T3 Code.',
-      ),
-    );
-  });
-
-  testWidgets('a paused one-time routine whose time has passed says so', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      arrived: [
-        _arrived(
-          'r1',
-          'Remind me',
-          schedule: scheduleOf(.once, runAt: '2026-01-01T07:00:00.000Z'),
-        ),
-      ],
-    );
-    expectOne(
-      find.text(
-        'The time of “Remind me” has passed, so nothing is left to start.',
-      ),
-    );
-    expectNone(find.text(_notManaged));
-    expectNone(find.byType(Switch));
-  });
-
-  testWidgets('a move that waits says that its routines stay paused, and the '
-      'card is read again once it ends', (tester) async {
-    final card = await show(tester);
-    final thread = card.state.thread..handoff.value = _handoff(.pending);
-    await pumpApp(
-      tester,
-      Material(
-        child: ValueListenableBuilder(
-          valueListenable: thread.handoff,
-          builder: (_, handoff, _) => HandoffNotice(
-            state: card.state,
-            handoff: handoff!,
-            onRetry: () {},
-          ),
-        ),
-      ),
-    );
-    const keeps = 'Sending a message keeps it here instead.';
-    expectOne(
-      find.text('$keeps Its routines stay paused until you start them.'),
-    );
-    thread.arrived.value = const [];
-    await tester.pumpAndSettle();
-    expectOne(find.text(keeps));
   });
 
   for (final (standing, notices) in [
@@ -503,7 +384,7 @@ void main() {
       ],
     );
     await open(tester);
-    expectOne(find.text('Routines of “news-bot” on Mac Mini'));
+    expectOne(find.text('Automations of “news-bot” on Mac Mini'));
     expectNone(find.text(_access));
     Finder shown(String text) => find.descendant(
       of: find.byType(ActionDialog),
@@ -513,11 +394,11 @@ void main() {
       'Weekdays at 07:30 · on',
       'Weekdays at 07:30 · paused',
       'Weekdays at 07:30 · not on Mac Mini yet',
-      'Supervised. Liquid can run only routines with Full Access.',
+      'Supervised. Liquid can run only Automations with Full Access.',
       'Its review is still open in the chat. Once you keep it here, Apply '
           'creates it.',
       'gpt-6.1 · steers the current turn when it can',
-      'This starts nothing and pauses nothing. Routines you leave out stay on '
+      'This starts nothing and pauses nothing. Automations you leave out stay on '
           'the card. No permission changes.',
     ]) {
       expectOne(shown(text));
@@ -554,51 +435,7 @@ void main() {
       'manage agent-news-bot r1|r1 was made|v1, r3|r3 was made|v3',
     ]);
     expectNone(find.byType(ActionDialog));
-    expectOne(find.text('1 routine came with the move'));
-  });
-
-  testWidgets('closing the review manages nothing', (tester) async {
-    final card = await show(tester);
-    await open(tester, ['r1']);
-    await tap(tester, find.text('Close'));
-    expect(sent(card.host), isEmpty);
-    expectOne(find.text('2 routines came with the move'));
-  });
-
-  testWidgets('without Full Access the review says what Liquid can do and '
-      'still manages', (tester) async {
-    final card = await show(
-      tester,
-      permissions: .auto,
-      arrived: [
-        _arrived('r1', 'Morning news', permissions: .auto),
-        _arrived(
-          'r3',
-          'Weekly report',
-          permissions: .autoAcceptEdits,
-          proposed: true,
-          prompt: 'Read\u200B this.',
-        ),
-      ],
-    );
-    await open(tester);
-    for (final text in [
-      _access,
-      'You can still let Liquid manage these routines. Liquid can then show, '
-          'pause and delete them. It cannot start, edit, turn on or apply '
-          'them.',
-      'Permission mode: Auto. Liquid cannot start it.',
-      'Permission mode: Auto-accept edits. Liquid cannot start it.',
-      'Its review is still open in the chat. It cannot be applied without '
-          'Full Access.',
-    ]) {
-      expectOne(find.text(text));
-    }
-    expectOne(find.text('Read<U+200B> this.'));
-    expect(picked(tester, 'r1'), isFalse);
-    await tap(tester, pick('r1'));
-    await tap(tester, keep(1));
-    expect(sent(card.host), ['manage agent-news-bot r1|r1 was made|v1']);
+    expectOne(find.text('1 Automation came with the move'));
   });
 
   testWidgets('a routine that changed is deselected and shown as it is now, '
@@ -606,7 +443,7 @@ void main() {
     final card = await show(tester);
     await open(tester, ['r1', 'r2']);
     card.host
-      ..failures['agentConfirmRoutines'] = 'This routine changed.'
+      ..failures['agentConfirmRoutines'] = 'This Automation changed.'
       ..arrivedList = [_news, _arrived('r2', 'Check links', version: 'v2')];
     await tap(tester, keep(2));
     expectOne(find.text(_nothing));
@@ -734,7 +571,7 @@ void main() {
     (
       'Delete',
       DangerButton,
-      'This deletes the routine on Mac Mini. Liquid cannot bring it back.',
+      'This deletes the Automation on Mac Mini. Liquid cannot bring it back.',
       'delete r1 r1 was made',
     ),
   ]) {

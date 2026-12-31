@@ -32,7 +32,7 @@ CREATE TABLE agent_arrived (thread TEXT PRIMARY KEY, handoff TEXT NOT NULL);
 ";
 
 pub(crate) const MAX_ARRIVED: i64 = 1000;
-pub(crate) const UNCONFIRMED: &str = "T3 did not confirm the routine.";
+pub(crate) const UNCONFIRMED: &str = "T3 did not confirm the Automation.";
 
 pub(crate) struct Arrival<'a> {
     pub job: &'a str,

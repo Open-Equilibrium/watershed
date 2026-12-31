@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../format.dart';
 import '../menu.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -12,6 +13,7 @@ import '../workspace/workspaces.dart';
 import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
+import 'automation_entry.dart';
 import 'folder_drop.dart';
 import 'host_pressure.dart';
 import 'provider_update_pill.dart';
@@ -99,7 +101,6 @@ class const Sidebar({
   Widget _library(BuildContext context) {
     final workspace = this.workspace;
     if (workspace == null) return const SizedBox.shrink();
-    final ws = context.ws;
     return _list(
       [
         Explorer(state: workspace, underRow: true, sessions: state),
@@ -121,34 +122,7 @@ class const Sidebar({
         ),
       ],
       [
-        ValueListenableBuilder(
-          valueListenable: workspace.automations,
-          builder: (context, automations, _) {
-            final attention = automations
-                .where((automation) => automation.attention != null)
-                .length;
-            return _FootRow(
-              key: const Key('sidebar automations'),
-              LucideIcons.zap,
-              'Automations',
-              onTap: onAutomations,
-              trailing: attention == 0
-                  ? null
-                  : Row(
-                      mainAxisSize: .min,
-                      spacing: WsMetrics.space1,
-                      children: [
-                        Icon(
-                          LucideIcons.triangleAlert,
-                          size: 12,
-                          color: ws.warning,
-                        ),
-                        Text('$attention', style: smallStyle(ws.warning)),
-                      ],
-                    ),
-            );
-          },
-        ),
+        _automations('sidebar automations'),
         _FootRow(
           key: const Key('sidebar history'),
           LucideIcons.clock,
@@ -158,6 +132,47 @@ class const Sidebar({
       ],
     );
   }
+
+  Widget _automations(String key) => WhileShown(
+    listenable: .merge([
+      workspace?.automations,
+      workspace?.starts,
+      state?.scheduledTasks,
+    ]),
+    builder: (context) {
+      final ws = context.ws;
+      final needing = automationEntries(
+        workspace,
+        state,
+      ).where((entry) => entry.needsYou).length;
+      return _FootRow(
+        key: Key(key),
+        LucideIcons.zap,
+        'Automations',
+        onTap: onAutomations,
+        trailing: needing == 0
+            ? null
+            : Semantics(
+                label:
+                    '${plural(needing, 'Automation')} '
+                    '${needing == 1 ? 'needs' : 'need'} you',
+                excludeSemantics: true,
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: WsMetrics.space1,
+                  children: [
+                    Icon(
+                      LucideIcons.triangleAlert,
+                      size: 12,
+                      color: ws.warning,
+                    ),
+                    Text('$needing', style: smallStyle(ws.warning)),
+                  ],
+                ),
+              ),
+      );
+    },
+  );
 
   Widget _messages(BuildContext context) {
     final state = this.state;
@@ -223,6 +238,7 @@ class const Sidebar({
             ],
           ),
         ),
+        _automations('messages automations'),
         page(LucideIcons.barChart3, 'Usage', .usage),
         page(LucideIcons.gitBranch, 'Workflows', .workflows),
         if (section == .messages) ...[

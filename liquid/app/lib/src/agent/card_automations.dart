@@ -92,17 +92,17 @@ String _daysLabel(List<int> days) {
   return days.map((day) => _weekdayNames[day]).join(', ');
 }
 
+String nextLine(BridgeAutomation task, DateTime now) => switch (task) {
+  BridgeAutomation(:final blockedByPolicy?) => blockedByPolicy,
+  _ when task.schedule.kind == .webhook => 'listening',
+  BridgeAutomation(:final nextRunMs?) => 'next ${_nextRun(nextRunMs, now)}',
+  _ => 'not scheduled',
+};
+
 String automationLine(BridgeAutomation task, DateTime now) {
-  final schedule = scheduleLabel(task.schedule);
-  final policy = task.blockedByPolicy;
-  if (policy != null) return '$schedule · $policy';
-  if (!task.enabled) return '$schedule · paused';
-  if (task.schedule.kind == .webhook) {
-    return '$schedule · listening';
-  }
-  final next = task.nextRunMs;
-  return '$schedule · '
-      '${next == null ? 'not scheduled' : 'next ${_nextRun(next, now)}'}';
+  final off = task.blockedByPolicy == null && !task.enabled;
+  return '${scheduleLabel(task.schedule)} · '
+      '${off ? 'paused' : nextLine(task, now)}';
 }
 
 const deliveryChoices = [
@@ -156,7 +156,7 @@ class const AutomationsSection({
     if (onAdd == null) return null;
     final refused = _addRefused;
     final text = Text(
-      'Add routine…',
+      'Add Automation…',
       key: const Key('add-routine'),
       style: smallStyle(
         refused == null ? context.ws.accent : context.ws.textDisabled,
@@ -187,7 +187,7 @@ class const AutomationsSection({
     divided: divided,
     children: [
       CardHeading(title: 'Automations', trailing: _add(context)),
-      const _Caption('Only routines managed by Liquid'),
+      const _Caption('Only Automations managed by Liquid'),
       for (final task in tasks)
         _AutomationRow(
           key: ValueKey(task.identity),
@@ -204,9 +204,9 @@ class const AutomationsSection({
           liveRegion: true,
           child: _Caption(
             missing.unfinished
-                ? 'Some routines may be missing here. The change to a new '
+                ? 'Some Automations may be missing here. The change to a new '
                       'thread is not finished.'
-                : 'Some routines may be missing here.',
+                : 'Some Automations may be missing here.',
           ),
         ),
       if (_restricted case final hosted? when tasks.isNotEmpty)
