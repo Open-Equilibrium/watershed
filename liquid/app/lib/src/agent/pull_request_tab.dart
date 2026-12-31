@@ -111,9 +111,14 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
   var _threadReads = 0;
   late Future<core.PullRequestActivity> _reading;
   core.PullRequestActivity? _activity;
-  late final _text = own(TextEditingController());
-  late final _title = own(RemoteEdit());
-  late final _description = own(RemoteEdit());
+  late final _texts = widget.state.pullRequestTexts.putIfAbsent(
+    _place,
+    () => (
+      comment: TextEditingController(),
+      title: RemoteEdit(),
+      description: RemoteEdit(),
+    ),
+  );
   late final _composer = own(FocusNode(debugLabel: 'Pull request composer'));
   Timer? _follow;
   BridgePullRequestDetail? _newer;
@@ -122,6 +127,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
   int _stackReads = 0;
   var _guidesOn = false;
   BridgeReviewGuide? _guide;
+  var _guideUnread = false;
   Timer? _guidePoll;
   var _guideWatch = 0;
   String? _commit;
@@ -199,6 +205,10 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
 
   @override
   void dispose() {
+    final (:comment, :title, :description) = _texts;
+    if (comment.text.isEmpty && !title.open && !description.open) {
+      widget.state.pullRequestTexts.remove(_place);
+    }
     _guidePoll?.cancel();
     _follow?.cancel();
     super.dispose();
@@ -239,10 +249,14 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
     try {
       final guide = await widget.git.reviewGuide(widget.pr.number);
       if (!mounted) return null;
-      setState(() => _guide = guide);
+      setState(() {
+        _guide = guide;
+        _guideUnread = false;
+      });
       if (watch && guide.run?.failed == false) _watchGuide(guide);
       return guide;
     } on Object {
+      if (mounted) setState(() => _guideUnread = true);
       return null;
     }
   }
@@ -293,7 +307,21 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
         return;
       }
       final waited = DateTime.now().difference(started);
-      if (waited >= (running ? guideWatchLimit : guideGiveUpAfter)) return;
+      if (waited >= (running ? guideWatchLimit : guideGiveUpAfter)) {
+        setState(() {
+          _guide = BridgeReviewGuide(
+            guide: _guide?.guide,
+            currentHeadSha: _guide?.currentHeadSha,
+          );
+          _guideUnread = true;
+        });
+        state.notify(
+          .warning,
+          'The review guide is taking too long',
+          open: _openGuide,
+        );
+        return;
+      }
       _guidePoll = Timer(guidePollEvery, () => unawaited(poll()));
     }
 
@@ -464,7 +492,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
                   Expanded(
                     child: RemoteText(
                       state: widget.state,
-                      edit: _title,
+                      edit: _texts.title,
                       text: detail?.rawTitle ?? detail?.title ?? pr.title,
                       canEdit: detail?.may.edit ?? false,
                       fieldLabel: 'Pull request title',
@@ -635,7 +663,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
                           state: widget.state,
                           git: widget.git,
                           detail: detail,
-                          edit: _description,
+                          edit: _texts.description,
                           activity: _activity,
                           onChanged: widget.onRefresh,
                           onReacted: _reloadTimeline,
@@ -646,6 +674,8 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
                     builder: (context, read) => read.connectionState == .done
                         ? PullRequestGuide(
                             guide: _guide,
+                            unread: _guideUnread,
+                            onRead: () => unawaited(_readGuide(watch: true)),
                             files: read.data?.files,
                             onWrite: () => unawaited(_writeGuide()),
                             onOpenCode: (path) => setState(() {
@@ -682,20 +712,26 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
             ),
           ),
         ),
-        PullRequestComposer(
-          state: widget.state,
-          git: widget.git,
-          number: pr.number,
-          place: _place,
-          text: _text,
-          focus: _composer,
-          detail: detail,
-          head: head,
-          refresh: _refresh,
-          onSent: () {
-            unawaited(_reloadTimeline());
-            unawaited(_readThreads());
-          },
+        FutureBuilder(
+          future: _guideFiles,
+          builder: (context, read) => PullRequestComposer(
+            state: widget.state,
+            git: widget.git,
+            number: pr.number,
+            place: _place,
+            text: _texts.comment,
+            focus: _composer,
+            detail: detail,
+            head: head,
+            files:
+                read.data?.files ??
+                (read.connectionState == .done ? const [] : null),
+            refresh: _refresh,
+            onSent: () {
+              unawaited(_reloadTimeline());
+              unawaited(_readThreads());
+            },
+          ),
         ),
       ],
     );
@@ -732,7 +768,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
           ),
         ),
         ListenableBuilder(
-          listenable: .merge([state.reviewDrafts, _text]),
+          listenable: .merge([state.reviewDrafts, _texts.comment]),
           builder: (context, _) => PullRequestApprove(
             state: state,
             git: git,
@@ -740,7 +776,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
             activity: _activity,
             head: head,
             drafting:
-                _text.text.trim().isNotEmpty ||
+                _texts.comment.text.trim().isNotEmpty ||
                 (state.reviewDrafts.value[_place]?.isNotEmpty ?? false),
             onFinish: _composer.requestFocus,
             refresh: _refresh,

@@ -11,6 +11,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'failures.dart';
 
+typedef PullRequestTexts = ({
+  TextEditingController comment,
+  RemoteEdit title,
+  RemoteEdit description,
+});
+
 class RemoteEdit() extends ChangeNotifier {
   final text = TextEditingController();
   ({String from, String to})? _saved;
@@ -20,6 +26,7 @@ class RemoteEdit() extends ChangeNotifier {
 
   bool get editing => _editing;
   bool get saving => _saving;
+  bool get open => _editing || _saving;
 
   @override
   void dispose() {

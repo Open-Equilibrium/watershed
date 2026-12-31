@@ -656,6 +656,46 @@ void main() {
     expectOne(find.textContaining('Pending.'));
   });
 
+  testWidgets('a typed review and title outlive opening another thread, and '
+      'the verdict is a comment again once sent', (tester) async {
+    final detail = pullRequestDetailOf(can: abilitiesOf(edit: true));
+    final (state, git) = await pumpTab(tester, detail: detail);
+    final title = find.byKey(const Key('Pull request title'));
+    await tap(tester, find.byTooltip('Edit title'));
+    await tester.enterText(title, 'A better title');
+    await typeInto(tester, keyed('pull request composer'), 'Two notes');
+
+    final thread = state.thread.git.value;
+    state.thread.git.value = GitState(FakeGit(), onError: (_, _) {});
+    thread.dispose();
+    await tester.pumpAndSettle();
+    expectNone(title);
+    state.thread.git.value = GitState(git, onError: (_, _) {});
+    await tester.pumpAndSettle();
+    expectTexts(['A better title', 'Two notes']);
+
+    await tapTexts(tester, ['Request changes', 'Send']);
+    expect(git.calls.last, 'pr 7 review requestChanges Two notes');
+    await typeInto(tester, keyed('pull request composer'), 'Thanks');
+    await tap(tester, find.text('Send'));
+    expect(git.calls.last, 'pr 7 comment Thanks');
+  });
+
+  testWidgets('a guide that cannot be read offers to read it again, not to '
+      'write another', (tester) async {
+    final git = await pump(
+      tester,
+      files: [aFile],
+      git: FakeGit()..failures['reviewGuide'] = StateError('offline'),
+    );
+    await tap(tester, find.text('Guide'));
+    expectNone(find.text('Write guide'));
+    git.failures.clear();
+    await tap(tester, find.text('Try again'));
+    expectOne(find.text('Write guide'));
+    expect(git.calls, isEmpty);
+  });
+
   testWidgets('a branch that moves to another pull request shows its files', (
     tester,
   ) async {
@@ -680,8 +720,8 @@ void main() {
     expectNone(find.text('src/a.rs'));
   });
 
-  testWidgets('after a refresh a pending comment stands on the line it is '
-      'sent to, or apart when the diff lost that line', (tester) async {
+  testWidgets('a pending comment follows its line and is sent there, but is '
+      'kept back once the line changed or stands there twice', (tester) async {
     final git = await pump(tester, files: [aFile]);
     await writeComment(tester, 'Rename');
     final pending = find.textContaining('Pending.');
@@ -689,21 +729,38 @@ void main() {
     git.changedFiles = [
       pullFileOf(
         'src/a.rs',
-        '@@ -0,0 +1,4 @@\n+first\n+second\n+third\n+fourth\n',
+        '@@ -0,0 +1,4 @@\n+first\n+second\n+more\n+fourth\n',
       ),
     ];
     await chooseMore(tester, 'Refresh');
     final at = tester.getTopLeft(pending).dy;
-    expect(at, greaterThan(tester.getTopLeft(find.text('second')).dy));
-    expect(at, lessThan(tester.getTopLeft(find.text('third')).dy));
+    expect(at, greaterThan(tester.getTopLeft(find.text('more')).dy));
+    expect(at, lessThan(tester.getTopLeft(find.text('fourth')).dy));
 
-    git.changedFiles = [pullFileOf('src/a.rs', '@@ -0,0 +9 @@\n+ninth\n')];
+    await tap(tester, find.text('Submit review (1)'));
+    expect(git.reviewed.single.single.position.newLine, 3);
+
+    git.changedFiles = [aFile];
     await chooseMore(tester, 'Refresh');
-    expectTextWith('Pending comments');
-    expectText('src/a.rs:2');
+    await writeComment(tester, 'Rename');
+    for (final patch in [
+      '@@ -0,0 +1,2 @@\n+first\n+changed\n',
+      '@@ -0,0 +1,3 @@\n+more\n+changed\n+more\n',
+    ]) {
+      git.changedFiles = [pullFileOf('src/a.rs', patch)];
+      await chooseMore(tester, 'Refresh');
+      expectTextWith('Pending comments');
+      expectText('src/a.rs:2');
+      expectTextWith('will not be sent');
+      expectNone(find.text('Submit review (1)'));
+    }
+    await typeInto(tester, keyed('pull request composer'), 'Fine');
+    await tap(tester, find.text('Send'));
+    expect(git.calls.last, 'pr 7 comment Fine');
+    expect(git.reviewed, hasLength(1));
+    expectOne(find.text('Rename'));
     await tap(tester, find.byTooltip('Discard this comment'));
-    expectNone(pending);
-    expectNone(find.text('Submit review (1)'));
+    expectNone(find.text('Rename'));
   });
 
   testWidgets('a reply and a line comment being typed stay through a refresh '

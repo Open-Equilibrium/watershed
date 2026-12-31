@@ -116,6 +116,7 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
         focus: focus,
         detail: pullRequestDetailOf(),
         head: null,
+        files: const [],
         onSent: () {},
         refresh: () async {},
       ),

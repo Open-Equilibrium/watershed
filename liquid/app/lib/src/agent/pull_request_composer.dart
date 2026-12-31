@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../comment_field.dart';
 import '../controls.dart';
+import '../format.dart';
 import '../owns.dart';
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -17,6 +18,7 @@ import '../waits.dart';
 import 'armed_action.dart';
 import 'failures.dart';
 import 'pull_request_actions.dart';
+import 'pull_request_code.dart';
 import 'pull_request_review.dart';
 
 const _verdicts = [
@@ -35,6 +37,7 @@ class const PullRequestComposer({
   required final FocusNode focus,
   required final BridgePullRequestDetail? detail,
   required final String? head,
+  required final List<BridgePullRequestFile>? files,
   required final VoidCallback onSent,
   required final Future<void> Function() refresh,
 }) extends StatefulWidget {
@@ -52,11 +55,26 @@ class _PullRequestComposerState()
   @override
   void initState() {
     super.initState();
-    listen(_drafts, () => setState(() {}));
+    _place();
+    listen(_drafts, () => setState(_place));
+  }
+
+  @override
+  void didUpdateWidget(PullRequestComposer old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.files, widget.files)) _place();
   }
 
   List<PendingLineComment> get _pending =>
       _drafts.value[widget.place] ?? const [];
+
+  var _placed = const <({PendingLineComment entry, BridgeLineComment sent})>[];
+
+  void _place() => _placed = [
+    for (final entry in _pending)
+      if (placedIn(entry, widget.files ?? const []) case final placed?)
+        (entry: entry, sent: placed.sent),
+  ];
 
   List<(ReviewVerdict, String)> get _offered {
     final may = widget.detail?.may;
@@ -71,10 +89,11 @@ class _PullRequestComposerState()
   }
 
   Future<bool> _send(ReviewVerdict verdict, String body) async {
-    final pending = _pending;
-    final review = pending.isNotEmpty || verdict != .comment;
-    if (waiting) return false;
-    final PullRequestComposer(:state, :git, :number, :place, :onSent) = widget;
+    final placed = _placed;
+    final review = placed.isNotEmpty || verdict != .comment;
+    if (waiting || (widget.files == null && _pending.isNotEmpty)) return false;
+    final PullRequestComposer(:state, :git, :number, :place, :text, :onSent) =
+        widget;
     final head = widget.head;
     var sent = false;
     await waitFor(
@@ -88,12 +107,12 @@ class _PullRequestComposerState()
               number,
               verdict,
               body,
-              comments: [for (final entry in pending) entry.sent],
+              comments: [for (final (entry: _, :sent) in placed) sent],
               expectedHeadSha: head,
             );
             state.reviewDrafts.set(place, [
               for (final entry in _drafts.value[place] ?? const [])
-                if (!pending.any((sent) => identical(sent, entry))) entry,
+                if (!placed.any((sent) => identical(sent.entry, entry))) entry,
             ]);
           }
           onSent();
@@ -101,6 +120,11 @@ class _PullRequestComposerState()
         },
       ),
     );
+    if (sent && mounted) {
+      setState(() => _chosen = .comment);
+    } else if (sent && text.text.trim() == body) {
+      text.clear();
+    }
     return sent;
   }
 
@@ -110,14 +134,14 @@ class _PullRequestComposerState()
   ) async {
     final body = widget.text.text.trim();
     if (body.isEmpty) return;
-    final PullRequestComposer(:state, :git, :number, :refresh) = widget;
+    final PullRequestComposer(:state, :git, :number, :text, :refresh) = widget;
     await waitFor(() async {
       final posted = await state.reported(
         'Could not post the comment',
         () => git.commentOnPullRequest(number, body),
       );
       if (!posted) return;
-      if (mounted && widget.text.text.trim() == body) widget.text.clear();
+      if (text.text.trim() == body) text.clear();
       await runPullRequestActionFor(
         state,
         git,
@@ -155,7 +179,9 @@ class _PullRequestComposerState()
     final verdict = offered.any((option) => option.$1 == _chosen)
         ? _chosen
         : offered.first.$1;
-    final review = pending.isNotEmpty || verdict != .comment;
+    final placed = _placed.length;
+    final kept = pending.length - placed;
+    final review = placed > 0 || verdict != .comment;
     return Container(
       padding: const .all(WsMetrics.space3),
       decoration: BoxDecoration(color: ws.subtle),
@@ -163,16 +189,24 @@ class _PullRequestComposerState()
         fieldKey: const Key('pull request composer'),
         text: widget.text,
         focusNode: widget.focus,
-        hint: pending.isEmpty
+        hint: placed == 0
             ? 'Leave a comment…'
             : 'Summarize your review or add line comments',
-        send: pending.isEmpty ? 'Send' : 'Submit review (${pending.length})',
+        send: placed == 0 ? 'Send' : 'Submit review ($placed)',
         sendsEmpty: review,
         onSend: (body) => _send(verdict, body),
         layout: (text, field, send) => Column(
           crossAxisAlignment: .stretch,
           spacing: WsMetrics.space2,
           children: [
+            if (kept > 0)
+              WarningNotice(
+                widget.files == null
+                    ? 'You can send once the diff of your line comments is read.'
+                    : '${plural(kept, 'pending line comment')} will not be '
+                          'sent: the line changed or is not on this diff. See '
+                          'the end of Code.',
+              ),
             field,
             Row(
               spacing: WsMetrics.space2,

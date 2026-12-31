@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../comment_draft.dart';
 import '../agent/chat_settings.dart';
 import '../agent/composer_attachments.dart' show attachmentOnlyPrompt;
+import '../agent/remote_text.dart' show PullRequestTexts;
 import '../agent_hosts/agent_hosts.dart';
 import '../finishing.dart';
 import '../format.dart';
@@ -419,6 +420,7 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
+  final pullRequestTexts = <PullRequestPlace, PullRequestTexts>{};
 
   final PromptStash stash;
 
