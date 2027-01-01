@@ -3,6 +3,11 @@
 #include <glib/gstdio.h>
 #include <gdk/gdkwayland.h>
 
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <filesystem>
 #include <set>
 #include <tuple>
@@ -407,6 +412,35 @@ const Web::Launchers& Web::launcher() {
   return desktop;
 }
 
+static constexpr auto marker = ".liquid-web-cache-v1";
+
+static int lock_cache(const char* path) {
+  int fd = open(path, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) return -1;
+  struct stat info;
+  if (!fstat(fd, &info) && info.st_uid == geteuid() && (info.st_mode & 0777) == 0700 &&
+      !flock(fd, LOCK_EX | LOCK_NB))
+    return fd;
+  close(fd);
+  return -1;
+}
+
+static void clean_caches(const char* runtime) {
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(runtime, error), end; !error && it != end; it.increment(error)) {
+    const auto& path = it->path();
+    auto name = path.filename().string();
+    if (name.size() != sizeof("liquid-web-XXXXXX") - 1 || name.compare(0, 11, "liquid-web-")) continue;
+    int fd = lock_cache(path.c_str());
+    if (fd < 0) continue;
+    struct stat info;
+    if (!fstatat(fd, marker, &info, AT_SYMLINK_NOFOLLOW) && S_ISDIR(info.st_mode) && info.st_uid == geteuid())
+      std::filesystem::remove_all(path, error);
+    close(fd);
+    error.clear();
+  }
+}
+
 void Web::prepare() {
   launcher();
   for (auto name : {"GST_DEBUG_FILE", "GST_DEBUG_DUMP_DOT_DIR", "GST_PLUGIN_PATH", "GST_PLUGIN_PATH_1_0",
@@ -421,6 +455,7 @@ void Web::prepare() {
   if (pulse && g_str_has_prefix(pulse, "unix:") && g_file_test(pulse + 5, G_FILE_TEST_IS_DIR)) return;
   auto runtime = g_getenv("XDG_RUNTIME_DIR");
   if (!runtime || !g_path_is_absolute(runtime)) runtime = g_get_tmp_dir();
+  clean_caches(runtime);
   static auto cache = g_build_filename(runtime, "liquid-web-XXXXXX", nullptr);
   if (!g_mkdtemp(cache)) return;
   std::atexit([] {
@@ -428,6 +463,8 @@ void Web::prepare() {
     std::filesystem::remove_all(cache, error);
     g_free(cache);
   });
+  static int lock = lock_cache(cache);
+  if (lock >= 0) mkdirat(lock, marker, 0700);
   g_autofree char* media = g_build_filename(cache, "gstreamer", nullptr);
   g_autofree char* fonts = g_build_filename(cache, "fontconfig", nullptr);
   if (g_mkdir(media, 0700) || g_mkdir(fonts, 0700)) return;
