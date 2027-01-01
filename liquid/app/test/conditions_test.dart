@@ -73,7 +73,7 @@ void main() {
     await tap(tester, _strip);
     await pickTest(tester, 'is between');
     expectOne(inside(keyed('conditions'), find.byTooltip('Remove')));
-    expectOne(inside(keyed('condition test 1'), find.text('is between')));
+    expectOne(find.bySemanticsLabel('Test: is between'));
     expect(filters().single.matches, BridgeMatch.empty);
   });
 
