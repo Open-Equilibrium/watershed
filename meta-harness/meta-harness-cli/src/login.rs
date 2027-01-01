@@ -895,28 +895,12 @@ pub fn status_error(home: &Path, error: String) -> String {
             .is_ok_and(|recorded| recorded.as_deref() == Some(home))
     {
         let mut command = std::process::Command::new("systemctl");
-        command.args([
-            "--user",
-            "show",
-            "--property=ActiveState,Result,NRestarts",
-            UNIT,
-        ]);
-        if let Ok(reply) = crate::install::ask(command, "systemctl", Duration::from_secs(2))
-            && reply.success
-            && reply
-                .stdout
-                .lines()
-                .any(|line| line == "ActiveState=failed")
-            && reply.stdout.lines().any(|line| {
-                line == "Result=start-limit-hit"
-                    || line
-                        .strip_prefix("NRestarts=")
-                        .and_then(|n| n.parse::<u32>().ok())
-                        .is_some_and(|n| n > 0)
-            })
-        {
+        command.args(["--user", "show", "--property=SubState", "--value", UNIT]);
+        if crate::install::ask(command, "systemctl", Duration::from_secs(2)).is_ok_and(|reply| {
+            reply.success && matches!(reply.stdout.trim(), "auto-restart" | "failed")
+        }) {
             return format!(
-                "Meta-Harness stopped after repeated starts failed. Check `journalctl --user -u {UNIT}` for the cause. {error}"
+                "Meta-Harness keeps failing to start and will be tried again (see `journalctl --user -u {UNIT}` for the reason)."
             );
         }
     }
@@ -935,8 +919,7 @@ fn unit_of(plan: &Plan) -> String {
     format!(
         "[Unit]\n\
          Description=Meta-Harness\n\
-         StartLimitIntervalSec=600\n\
-         StartLimitBurst=6\n\
+         StartLimitIntervalSec=0\n\
          \n\
          [Service]\n\
          Type=exec\n\
@@ -947,6 +930,8 @@ fn unit_of(plan: &Plan) -> String {
          OOMPolicy=continue\n\
          Restart=always\n\
          RestartSec=5\n\
+         RestartSteps=6\n\
+         RestartMaxDelaySec=300\n\
          StandardOutput=journal\n\
          StandardError=journal\n\
          \n\
