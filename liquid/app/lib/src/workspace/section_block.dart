@@ -14,7 +14,6 @@ import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../text.dart' show messageOf;
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'web/web_embed_view.dart';
@@ -261,18 +260,17 @@ class SectionBlockState()
     _draft
       ..base = sectionText(stored)
       ..version = (announced ?? 0) + 1;
-    final before = model.field.text;
-    model.load(stored, _draft.substitutions);
-    _draft.substitutions = [];
-    if (_expression case final range? when before != model.field.text) {
-      final end = model.field.selection.extentOffset;
-      final start = end - (range.end - range.start);
-      if (start < 0 ||
-          !model.field.text.startsWith(range.textInside(before), start)) {
+    final field = model.field;
+    final typed = _expression?.textInside(field.text);
+    model.load(stored);
+    if (typed != null && typed.isNotEmpty) {
+      final end = field.selection.extentOffset;
+      final start = end - typed.length;
+      if (start < 0 || !field.text.startsWith(typed, start)) {
         _closeMenu();
-      } else {
+      } else if (end != _expression?.end) {
         _expression = TextRange(start: start, end: end);
-        if (!_submitted) _formulaAt(end, '');
+        _formulaAt(end, '');
       }
     }
     unawaited(_computeValues(block, stored));
@@ -668,7 +666,6 @@ class SectionBlockState()
 
   void _closeMenu() {
     _expression = null;
-    _submitted = false;
     _slash = null;
     if (_menu.isShowing) _menu.hide();
   }
@@ -1015,7 +1012,7 @@ class SectionBlockState()
   late Future<List<Suggestion>> _names;
   List<Suggestion> _suggestions = const [];
   String? _issue;
-  bool _submitted = false;
+  bool get _submitted => _expression?.isCollapsed ?? false;
 
   String _source(TextRange range) =>
       range.textInside(model.field.text).substring(1);
@@ -1024,33 +1021,24 @@ class SectionBlockState()
     if (inserted == '\n') return _submit();
     final field = model.field;
     final end = field.selection.extentOffset;
-    final active = _submitted && _issue == null ? null : _expression;
-    final at = active?.start ?? start;
+    final at = _submitted ? start : _expression?.start ?? start;
     if (end <= at ||
         inserted.contains('\n') ||
         !field.text.startsWith('=', at) ||
         end > at + 1 && RegExp(r'[\s=>]').hasMatch(field.text[at + 1])) {
       return false;
     }
-    if (active == null) {
-      if (!inserted.startsWith('=') ||
-          start > 0 &&
-              field.text[start - 1].trim().isNotEmpty &&
-              field.text[start - 1] != chipMark &&
-              !(_submitted && _expression?.end == start)) {
-        return false;
-      }
+    if (_submitted || _expression == null) {
+      if (!inserted.startsWith('=')) return false;
+      final left = start > 0 ? field.text[start - 1] : '';
+      if (left != chipMark && left.trim().isNotEmpty) return false;
       final pos = model.at(start);
       final marks = model.paras[pos.para].marksAt(pos.offset);
-      if (marks.containsKey(BridgeMarkKind.code) ||
-          marks.containsKey(BridgeMarkKind.link)) {
-        return false;
-      }
+      if (marks.keys.any((k) => k == .code || k == .link)) return false;
       _rows.currentState?.close();
       _names = sectionNames(_state, _page);
     }
     final range = _expression = TextRange(start: at, end: end);
-    _submitted = false;
     _suggestions = const [];
     _issue = null;
     _chosen = -1;
@@ -1071,7 +1059,7 @@ class SectionBlockState()
   Future<void> _suggest(TextRange range) async {
     try {
       final known = await _names;
-      if (!mounted || !identical(_expression, range) || _submitted) return;
+      if (!mounted || !identical(_expression, range)) return;
       if (!model.field.value.composing.isCollapsed) return;
       final source = _source(range);
       final word = _word(source).toLowerCase();
@@ -1085,7 +1073,7 @@ class SectionBlockState()
       _suggestions = suggestionsFor(word, matches);
       _issue = resolveNames(source, used).$2;
     } on Object catch (error) {
-      if (!mounted || !identical(_expression, range) || _submitted) return;
+      if (!mounted || !identical(_expression, range)) return;
       _issue = messageOf(error);
     }
     if (_issue != null || _suggestions.isNotEmpty) {
@@ -1096,8 +1084,7 @@ class SectionBlockState()
 
   bool _submit() {
     final range = _expression;
-    if (range == null) return false;
-    if (_submitted || range.end == range.start + 1) {
+    if (range == null || range.end <= range.start + 1) {
       _closeMenu();
       return false;
     }
@@ -1105,34 +1092,49 @@ class SectionBlockState()
       _takeName(_chosen);
       return true;
     }
-    _submitted = true;
+    model.endComposition();
+    final source = _source(range);
+    final chip = PendingSectionValue(source);
+    editor?.select(model.correct(range, chipMark, {.value: chip}));
+    final pending = _expression = TextRange.collapsed(range.start);
     _menu.hide();
     _suggestions = const [];
     _issue = null;
-    final field = model.field;
-    final source = _source(range);
     final names = _names;
     _pause?.cancel();
     final draft = _draft;
-    draft.step((_, _, _) async {
-      try {
-        final (formula, issue) = resolveNames(source, await names);
-        if (issue != null || formula.contains('{')) {
-          final fresh = await sectionNames(_state, _page);
-          final (current, problem) = resolveNames(source, fresh);
-          if (problem != null) throw problem;
-          if (current != formula) throw 'A reference changed. Choose it again.';
-        }
-        if (range.end <= field.text.length &&
-            field.text.startsWith('=$source', range.start)) {
+    draft.step(
+      (_, _, _) async {
+        try {
+          final (formula, issue) = resolveNames(source, await names);
+          if (issue != null || formula.contains('{')) {
+            final fresh = await sectionNames(_state, _page);
+            final (current, problem) = resolveNames(source, fresh);
+            if (problem != null) throw problem;
+            if (current != formula) throw 'A reference changed.';
+          }
           await draft.calculate(range.start + 1, range.end + 1, formula);
+          chip.saved = formula;
+        } on Object catch (error) {
+          if (mounted && identical(_expression, pending)) {
+            setState(() => _issue = messageOf(error));
+            _menu.show();
+          } else {
+            _state.report(messageOf(error));
+          }
+          rethrow;
         }
-      } on Object catch (error) {
-        if (!mounted || !identical(_expression, range)) return;
-        setState(() => _issue = messageOf(error));
-        _menu.show();
-      }
-    });
+      },
+      '\n${model.field.text}',
+      undo: () {
+        if (mounted) {
+          final at = TextRange(start: range.start, end: range.start + 1);
+          model.correct(at, '=$source', const {});
+          _closeMenu();
+        }
+        return '\n${model.field.text}';
+      },
+    );
     return true;
   }
 
@@ -1319,22 +1321,7 @@ class SectionBlockState()
                 2 * WsMetrics.space1,
       gap: 0,
       menu: (context) => _expression != null
-          ? _picker.menu(
-              (i, take) {
-                final item = _suggestions[i];
-                return MenuRow(
-                  icon: item.reference == null
-                      ? LucideIcons.functionSquare
-                      : LucideIcons.hash,
-                  label: item.name,
-                  detail: item.detail,
-                  onTap: take,
-                );
-              },
-              framed: true,
-              resetOn: _expression,
-              top: [if (_issue case final issue?) MenuHeading(issue)],
-            )
+          ? formulaMenu(_picker, _suggestions, _issue, reset: _expression)
           : SlashCommands(
               choices: _choices,
               chosen: _chosen,

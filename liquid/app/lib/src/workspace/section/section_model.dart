@@ -43,6 +43,25 @@ typedef Selection = ({Pos base, Pos extent});
 typedef Marks = Map<BridgeMarkKind, BridgeMark>;
 typedef Span = ({BridgeMark mark, int start, int end});
 typedef Run = ({int start, int end, Marks marks});
+
+class PendingSectionValue(String source) extends BridgeMark {
+  this : super(kind: .value, shown: '=$source');
+  String? saved;
+
+  String? expected(List<BridgeParagraph> stored, int at) {
+    if (saved == null) return shown;
+    for (final para in stored) {
+      at--;
+      for (final run in para.runs) {
+        at -= run.text.length;
+        if (at >= 0) continue;
+        return run.marks.any((m) => m.formula == saved) ? '\uFFFC' : null;
+      }
+    }
+    return null;
+  }
+}
+
 typedef ValueRun = ({int para, int start, int end, String formula});
 typedef LinkRun = ({int para, int start, int end, String url});
 typedef _Held = ({int at, String gone, int came, Marks marks});
@@ -382,10 +401,7 @@ class SectionModel(
     super.dispose();
   }
 
-  void load(
-    List<BridgeParagraph> paragraphs, [
-    List<(int, int)> values = const [],
-  ]) {
+  void load(List<BridgeParagraph> paragraphs) {
     final next = [
       for (final paragraph in paragraphs) Para.of(paragraph),
       if (paragraphs.isEmpty) Para(),
@@ -404,15 +420,9 @@ class SectionModel(
       ..insertAll(this.at(at).para + 1, [
         for (final _ in '\n'.allMatches(gone)) '',
       ]);
-    var input = field.value;
-    if (held == null) {
-      for (final (a, b) in values.reversed) {
-        input = input.replaced(TextRange(start: a - 1, end: b - 1), '\uFFFC');
-      }
-    }
     final (:value, change: mine) = joined(
-      input.text.replaceRange(at, at + came, gone),
-      input,
+      field.text.replaceRange(at, at + came, gone),
+      field.value,
       _shown(next),
       change: (
         start: at,
@@ -540,10 +550,10 @@ class SectionModel(
           .where((link) => link.start <= at.offset && at.offset < link.end)
           .firstOrNull;
 
-  Pos correct(TextRange range, String text) => change(() {
+  Pos correct(TextRange range, String text, [Marks? local]) => change(() {
     final start = at(range.start);
     final para = paras[start.para];
-    final marks = para.marksAt(start.offset).values;
+    final marks = (local ?? para.marksAt(start.offset)).values;
     final rest = para.tail(start.offset + range.end - range.start);
     para
       ..cut(start.offset)
@@ -551,11 +561,14 @@ class SectionModel(
       ..join(rest);
     final from = range.start + 1;
     final end = from + text.length;
-    write([
-      edit(.splice, at: from, end: range.end + 1, text: text),
-      edit(.clear, at: from, end: end),
-      for (final mark in marks) edit(.mark, at: from, end: end, marks: [mark]),
-    ]);
+    if (local == null) {
+      write([
+        edit(.splice, at: from, end: range.end + 1, text: text),
+        edit(.clear, at: from, end: end),
+        for (final mark in marks)
+          edit(.mark, at: from, end: end, marks: [mark]),
+      ]);
+    }
     return (para: start.para, offset: start.offset + text.length);
   });
 
@@ -575,7 +588,20 @@ class SectionModel(
   Pos delete(Pos a, Pos b) => change(() {
     if (compare(a, b) > 0) (a, b) = (b, a);
     if (compare(a, b) == 0) return a;
-    final gone = edit(.splice, at: flat(a), end: flat(b));
+    final gone = <BridgeSectionEdit>[];
+    var stop = flat(b);
+    for (final (i, start, end) in _parts(a, b).toList().reversed) {
+      for (var j = end - 1; j >= start; j--) {
+        if (paras[i].text[j] != '\uFFFC') continue;
+        final mark = paras[i].marksAt(j)[BridgeMarkKind.value];
+        if (mark is! PendingSectionValue) continue;
+        final at = marker(i) + j + 1;
+        if (stop > at + 1) gone.add(edit(.splice, at: at + 1, end: stop));
+        gone.add(edit(.splice, at: at, end: at + 1, marks: [mark]));
+        stop = at;
+      }
+    }
+    if (stop > flat(a)) gone.add(edit(.splice, at: flat(a), end: stop));
     final tail = paras[b.para].tail(b.offset);
     paras[a.para]
       ..cut(a.offset)
@@ -584,7 +610,7 @@ class SectionModel(
       paras.removeRange(a.para + 1, b.para + 1);
       _reshaped();
     }
-    write([gone]);
+    write(gone);
     return a;
   });
 

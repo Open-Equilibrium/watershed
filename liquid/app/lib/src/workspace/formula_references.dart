@@ -85,12 +85,8 @@ Future<List<Suggestion>> sectionNames(WorkspaceState state, String page) async {
         const {'TRUE', 'FALSE', 'ABOVE'}.contains(name.toUpperCase()) ||
         double.tryParse(name) != null ||
         RegExp(r'[^\p{L}\p{N}_. ]', unicode: true).hasMatch(name);
-    return suggestReference(
-      quote ? "'${name.replaceAll("'", "''")}'" : name,
-      detail,
-      token,
-      local: true,
-    );
+    if (quote) name = "'${name.replaceAll("'", "''")}'";
+    return suggestReference(name, detail, token, local: true);
   }
 
   return [
