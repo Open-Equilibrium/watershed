@@ -362,6 +362,7 @@ pub use review_work::WorkedOn;
 pub use revision::{Entry, EntryQuery, TYPING_PAUSE_MS};
 pub use revision_changes::{ChangePlace, ObjectChange, ProposedChanges};
 pub use revision_restore::VersionDocuments;
+pub use revision_undo::Revision;
 pub use revision_went::Went;
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,

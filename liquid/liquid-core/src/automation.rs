@@ -234,6 +234,7 @@ pub(crate) struct Course {
     pub(crate) open: Vec<FieldId>,
     pub(crate) filled: Vec<FieldId>,
     pub(crate) waited: Option<Box<WaitingRun>>,
+    pub(crate) groups: Option<Rc<crate::shared_start::Groups>>,
 }
 
 pub(crate) struct Run<'a> {
@@ -1375,12 +1376,16 @@ impl<S: Store> Workspace<S> {
         let mut stopped = HashSet::new();
         let course = Course {
             cause: Some(cause.clone()),
+            groups: Some(Rc::default()),
             ..Course::default()
         };
         for (trigger, row) in fired {
             let automations = known.by(self, trigger);
             let here = self.run_triggered(&automations, row, &course, &mut stopped);
-            if !here.is_empty() {
+            if here
+                .iter()
+                .any(|run| run.changed.contains(&Changed::Automations))
+            {
                 known = Triggered::default();
             }
             ran.extend(here);
@@ -1553,7 +1558,10 @@ impl<S: Store> Workspace<S> {
                 && (rows.len() > 1 || assign.shares())
             {
                 match ActionId::new() {
-                    Ok(press) => course.press = Some(press),
+                    Ok(press) => {
+                        course.press = Some(press);
+                        course.groups = Some(Rc::default());
+                    }
                     Err(error) => {
                         ran.push(failed(&automation, error));
                         continue;

@@ -6,6 +6,7 @@ use super::moving::BridgeFieldMove;
 use super::replica::LiquidWorkspace;
 use super::workspace::{BridgeApplied, BridgeQuery};
 use crate::answers::Asked;
+use crate::beside::if_large;
 use crate::given::{each, each_given, given};
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -208,10 +209,12 @@ impl LiquidWorkspace {
     ) -> Result<BridgeRowsDone, String> {
         let asked = Asked::new(&shown.query)?;
         let mut inner = self.writable().map_err(message)?;
-        let owner = inner.owner();
         let (_, shown) = asked.rows_shown(&mut inner.workspace, shown)?;
-        let workspace = &mut inner.workspace;
-        let done = workspace.change_together(&owner, Origin::Ui, deed, &shown, agents);
-        inner.settle(done).map(Mirror::mirror).map_err(message)
+        let size = agents.agreed.as_ref().map_or(deed.size(), |_| usize::MAX);
+        self.beside(inner, if_large(size), |workspace, owner| {
+            workspace.change_together(owner, Origin::Ui, deed.clone(), &shown, agents)
+        })
+        .map(Mirror::mirror)
+        .map_err(message)
     }
 }

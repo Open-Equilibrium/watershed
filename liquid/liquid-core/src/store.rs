@@ -44,7 +44,7 @@ impl Write {
         matches!(self, Self::Keep { kind, .. } if *kind == KeptKind::Run)
     }
 
-    pub(crate) fn document(&self) -> Option<&Document> {
+    pub fn document(&self) -> Option<&Document> {
         match self {
             Self::Append { document, .. }
             | Self::Replace { document, .. }
@@ -199,6 +199,9 @@ pub const LOOSE_CHUNKS: usize = 50;
 pub const MAX_LOOSE_BYTES: usize = 1024 * 1024;
 
 pub trait Store {
+    fn staged(&self) -> bool {
+        false
+    }
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
     fn begin_trial(&mut self) -> Result<(), Error>;

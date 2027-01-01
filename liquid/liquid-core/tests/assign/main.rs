@@ -324,19 +324,24 @@ fn a_start_that_cannot_be_read_never_lets_a_second_agent_work_on_its_row() {
     let mut t = Tickets::on();
     t.started("t1");
     let mut store = t.w.into_store();
-    let (id, _) = store.kept_under(KeptKind::Start, "").unwrap().remove(0);
-    let damaged = Write::Keep {
-        kind: KeptKind::Start,
-        id,
-        value: Some("{}".into()),
-    };
-    store.migrate(&[damaged]).unwrap();
+    let (id, saved) = store.kept_under(KeptKind::Start, "").unwrap().remove(0);
+    let misplaced = saved.replace(t.row.as_str(), RowId::new().unwrap().as_str());
+    for value in ["{}".to_owned(), misplaced] {
+        let damaged = Write::Keep {
+            kind: KeptKind::Start,
+            id: id.clone(),
+            value: Some(value),
+        };
+        store.migrate(&[damaged]).unwrap();
+        t.w = Workspace::open(store).unwrap();
+        let outcome = t.press().remove(0).outcome;
+        assert!(
+            matches!(&outcome, Err(Error::Refused(why)) if why.contains("cannot read")),
+            "{outcome:?}"
+        );
+        store = t.w.into_store();
+    }
     t.w = Workspace::open(store).unwrap();
-    let outcome = t.press().remove(0).outcome;
-    assert!(
-        matches!(&outcome, Err(Error::Refused(why)) if why.contains("cannot read")),
-        "{outcome:?}"
-    );
     t.row = row(&mut t.w, &t.table);
     t.asked();
 }

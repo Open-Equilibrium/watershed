@@ -93,6 +93,27 @@ impl Kept {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Groups {
+    open: std::cell::RefCell<HashMap<AutomationId, (String, String, usize)>>,
+}
+
+impl Groups {
+    pub(crate) fn next(&self, id: &AutomationId, setup: &str) -> Result<String, Error> {
+        let mut open = self.open.borrow_mut();
+        if let Some((print, group, count)) = open.get_mut(id)
+            && print == setup
+            && *count < MAX_ROWS_TOGETHER
+        {
+            *count += 1;
+            return Ok(group.clone());
+        }
+        let group = ActionId::new()?.to_string();
+        open.insert(id.clone(), (setup.to_owned(), group.clone(), 1));
+        Ok(group)
+    }
+}
+
 pub(crate) fn joined(
     known: &[Kept],
     (automation, setup): (&AutomationId, &str),

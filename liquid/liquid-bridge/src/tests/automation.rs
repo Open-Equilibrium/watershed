@@ -1,15 +1,17 @@
 use super::several_rows::{asks, every};
 use super::t3::assert_refused;
+use super::typing::Failing;
 use crate::api::several_rows::BridgeRowsPress;
 use crate::mirror::Mirror;
-use liquid_core::{Attention, Dependent, FieldKind};
+use crate::replica_store::Fails;
+use liquid_core::{Attention, Dependent, FieldKind, KeptKind, Store, Write};
 
 use super::space::{
     Space, all_of, cell, every_entry, filter, links_to, mutation, number, query, written,
 };
 use crate::api::automation::{
     BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
-    BridgeNamedAgent, BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell,
+    BridgeNamedAgent, BridgeNewThread, BridgeRepeat, BridgeStartState, BridgeStep, BridgeStepCell,
     BridgeStepKind, BridgeThreadPlace, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
 use crate::api::database::{BridgeCellKind, BridgeMatch};
@@ -643,4 +645,44 @@ fn a_step_changes_the_rows_that_match_and_the_test_names_them() {
         held(&note).is_some_and(|held| held.value == left) && held(&trip).is_none()
     };
     assert_eq!(shown.iter().filter(noted).count(), 22);
+}
+
+#[test]
+fn runs_that_were_saved_are_told_when_the_rest_cannot_be() {
+    let held = Failing::new("due-rest");
+    let space = &held.workspace;
+    let table = space.make(mutation!(CreateTable, area = &held.area, text = "Log"));
+    let table = table.block.unwrap();
+    for _ in 0..20 {
+        let message = BridgeStep {
+            message: Some("Water the plants".into()),
+            ..step(BridgeStepKind::Notify)
+        };
+        let mut setup = when(BridgeTriggerKind::TimeComes, &table, None, vec![message]);
+        let trigger = setup.trigger.as_mut().unwrap();
+        trigger.minute = Some(0);
+        trigger.repeat = Some((BridgeRepeat::Daily, 0));
+        let made = space.make(mutation!(CreateAutomation, automation_setup = setup));
+        let automation = made.automation.unwrap();
+        space.turn_on(&automation);
+        let clock = Write::Keep {
+            kind: KeptKind::Clock,
+            id: automation,
+            value: Some(r#"{"start":0,"scans":[],"partial":null}"#.into()),
+        };
+        let saved = space.with_core(|core| core.storage().write_indexed(&[clock], &[]));
+        saved.unwrap().unwrap();
+    }
+    space.make(mutation!(AddSection, page = &held.page, text = "Later"));
+    let fails = held.fails.clone();
+    let break_disk = move |_| {
+        *fails.lock().unwrap() = Fails::EveryWrite;
+        true
+    };
+    let automations = all_of(BridgeResourceKind::Automations);
+    space.watch(9, automations, break_disk).unwrap();
+    held.fail(Fails::Nothing);
+    assert_eq!(space.run_due().unwrap().len(), 16);
+    held.fail(Fails::Nothing);
+    assert_eq!(space.run_due().unwrap().len(), 4);
 }

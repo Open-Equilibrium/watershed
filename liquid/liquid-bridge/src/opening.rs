@@ -145,7 +145,7 @@ fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(),
     Sqlite::snapshot(file, key, &staged)
         .map_err(|error| format!("the chosen file {}: {}", file.display(), message(error)))?;
     Sqlite::open(&staged, key)
-        .and_then(|disk| Workspace::open(Replica::Disk(disk)).map(drop))
+        .and_then(|disk| Workspace::open(Replica::Disk(Box::new(disk))).map(drop))
         .map_err(|error| match error {
             Error::Unopened(Unopened::Older) => message(error),
             error => format!(
@@ -361,7 +361,7 @@ impl LiquidWorkspace {
         lock: SessionLock,
         runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
     ) -> Result<LiquidWorkspace, Error> {
-        let disk = || store().map(Replica::Disk);
+        let disk = || store().map(Box::new).map(Replica::Disk);
         let opened = match disk().and_then(Workspace::open) {
             Err(Error::NotFound) => {
                 let owner = PersonId::new(random_hex().map_err(Error::Storage)?);

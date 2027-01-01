@@ -326,7 +326,7 @@ fn closing_keeps_what_was_typed_as_an_action() {
 
 pub(super) struct Failing {
     pub(super) workspace: LiquidWorkspace,
-    fails: Arc<Mutex<Fails>>,
+    pub(super) fails: Arc<Mutex<Fails>>,
     pub(super) area: String,
     pub(super) page: String,
     pub(super) block: String,
@@ -340,7 +340,7 @@ impl Failing {
         std::fs::create_dir_all(&folder.0).unwrap();
         let store = liquid_storage::Sqlite::open(&folder.0.join("liquid.db"), &[7; 32]).unwrap();
         let fails = Arc::new(Mutex::new(Fails::Nothing));
-        let store = Replica::Failing(store, fails.clone());
+        let store = Replica::Failing(Box::new(store), fails.clone());
         let core = Workspace::create(PersonId::new("owner"), store).unwrap();
         let workspace = LiquidWorkspace::around(Inner::new(core, None), false);
         let area = workspace.make(mutation!(CreateArea, text = "Trips"));

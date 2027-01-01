@@ -144,45 +144,53 @@ fn rows_move_between_sub_groups_alone_and_together() {
 
 #[test]
 fn a_question_about_many_agents_leaves_nothing_on_the_disk() {
-    let space = Space::new("many-agents");
-    let table = space.table("Tickets");
-    let note = space.field(&table, "Note", FieldKind::Text);
-    let rows: Vec<String> = (0..6).map(|_| space.row(&table)).collect();
-    assign_when(&space, BridgeTriggerKind::FieldChanged, &table, Some(&note));
-    let heard = space.hear(9, all_of(BridgeResourceKind::Starts));
-    let told = heard.lock().unwrap().len();
-    let edit = BridgeRowsEdit {
-        table: table.clone(),
-        rows: vec![BridgeRowsChange {
-            rows: rows.clone(),
-            changes: vec![BridgeRegroup {
-                field: note,
-                value: written(BridgeCellKind::Text, "Taken"),
-                from: None,
+    for n in [6, 70] {
+        let space = Space::new("many-agents");
+        let table = space.table("Tickets");
+        let note = space.field(&table, "Note", FieldKind::Text);
+        let rows: Vec<String> = (0..n).map(|_| space.row(&table)).collect();
+        assign_when(&space, BridgeTriggerKind::FieldChanged, &table, Some(&note));
+        let heard = space.hear(9, all_of(BridgeResourceKind::Starts));
+        let told = heard.lock().unwrap().len();
+        let edit = BridgeRowsEdit {
+            table: table.clone(),
+            rows: vec![BridgeRowsChange {
+                rows: rows.clone(),
+                changes: vec![BridgeRegroup {
+                    field: note,
+                    value: written(BridgeCellKind::Text, "Taken"),
+                    from: None,
+                }],
             }],
-        }],
-        placed: false,
-        after: None,
-        carried: false,
-    };
-    let left = || {
-        let shown = space.find(query!(Rows, block = &table)).rows;
-        let cells = shown.iter().map(|row| row.cells.len()).sum::<usize>();
-        (cells, space.starts().unwrap().len())
-    };
-    let done = space.edit_rows(edit.clone(), every(&table), asks(None, 0));
-    let done = done.unwrap();
-    assert_eq!((done.applied, done.ran, done.left_out), (None, vec![], 0));
-    let asked = done.asked.unwrap();
-    let named: Vec<_> = asked.starts.iter().map(|start| start.row.clone()).collect();
-    assert_eq!((&named, asked.by[0].rows), (&rows, 6));
-    assert_eq!(left(), (0, 0));
-    assert_eq!(heard.lock().unwrap().len(), told, "nobody hears of it");
-    let agreed = asks(Some(asked.starts), 5);
-    let done = space.edit_rows(edit, every(&table), agreed).unwrap();
-    assert_eq!((done.applied.is_some(), done.asked), (true, None));
-    assert_eq!(left(), (6, 5));
-    assert_eq!(space.rows_shown(every(&table)).unwrap(), rows);
+            placed: false,
+            after: None,
+            carried: false,
+        };
+        let left = || {
+            let shown = space.find(query!(Rows, block = &table)).rows;
+            let cells = shown.iter().map(|row| row.cells.len()).sum::<usize>();
+            (cells, space.starts().unwrap().len())
+        };
+        let done = space.edit_rows(edit.clone(), every(&table), asks(None, 0));
+        let done = done.unwrap();
+        assert_eq!((done.applied, done.ran, done.left_out), (None, vec![], 0));
+        let asked = done.asked.unwrap();
+        let named: Vec<_> = asked.starts.iter().map(|start| start.row.clone()).collect();
+        assert_eq!((&named, asked.by[0].rows), (&rows, n));
+        assert_eq!(left(), (0, 0));
+        assert_eq!(heard.lock().unwrap().len(), told, "nobody hears of it");
+        let incomplete = asks(Some(asked.starts[1..].to_vec()), 5);
+        let again = space
+            .edit_rows(edit.clone(), every(&table), incomplete)
+            .unwrap();
+        assert_eq!(again.asked.as_ref(), Some(&asked));
+        assert_eq!(left(), (0, 0));
+        let agreed = asks(Some(asked.starts), 5);
+        let done = space.edit_rows(edit, every(&table), agreed).unwrap();
+        assert_eq!((done.applied.is_some(), done.asked), (true, None));
+        assert_eq!(left(), (n as usize, 5));
+        assert_eq!(space.rows_shown(every(&table)).unwrap(), rows);
+    }
 }
 
 #[test]

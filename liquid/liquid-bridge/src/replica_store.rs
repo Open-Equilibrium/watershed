@@ -5,11 +5,12 @@ use liquid_core::{
 use liquid_storage::Sqlite;
 
 pub(crate) enum Replica {
-    Disk(Sqlite),
+    Disk(Box<Sqlite>),
+    Preparing(Box<crate::stage::Stage>),
     Version(Box<MemoryStore>),
     Closed,
     #[cfg(test)]
-    Failing(Sqlite, std::sync::Arc<std::sync::Mutex<Fails>>),
+    Failing(Box<Sqlite>, std::sync::Arc<std::sync::Mutex<Fails>>),
 }
 
 #[cfg(test)]
@@ -66,6 +67,7 @@ macro_rules! each {
         match $self {
             Replica::Disk($store) => $call,
             Replica::Version($store) => $call,
+            Replica::Preparing(_) => Err(Error::NotAllowed),
             Replica::Closed => Err(closed()),
             #[cfg(test)]
             Replica::Failing($store, _) => $call,
@@ -73,13 +75,45 @@ macro_rules! each {
     };
 }
 
+macro_rules! read {
+    ($self:ident, $store:ident => $call:expr) => {
+        if let Replica::Preparing(work) = $self {
+            work.read(true, |$store| $call)
+        } else {
+            each!($self, $store => $call)
+        }
+    };
+}
+
+impl Replica {
+    fn lists(&mut self) {
+        if let Self::Preparing(work) = self {
+            work.listed = true;
+        }
+    }
+}
+
 impl Store for Replica {
+    fn staged(&self) -> bool {
+        matches!(self, Self::Preparing(_))
+    }
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
+        if let Self::Preparing(work) = self {
+            work.read.insert(document.clone());
+            return work.read(work.touches(document), |db| db.chunks(document));
+        }
         each!(self, store => store.chunks(document))
     }
 
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
         match self {
+            Self::Preparing(work) => {
+                if commit.redact.is_empty() {
+                    work.add(Some(commit.action), &commit.writes, &commit.index)
+                } else {
+                    Err(Error::NotAllowed)
+                }
+            }
             Self::Disk(store) => store.commit(commit),
             #[cfg(test)]
             Self::Failing(store, fails) => unless(fails, &commit.writes, || store.commit(commit)),
@@ -89,10 +123,16 @@ impl Store for Replica {
     }
 
     fn begin_trial(&mut self) -> Result<(), Error> {
+        if let Self::Preparing(work) = self {
+            return work.begin();
+        }
         each!(self, store => store.begin_trial())
     }
 
     fn end_trial(&mut self, keeps: bool) -> Result<(), Error> {
+        if let Self::Preparing(work) = self {
+            return work.end(keeps);
+        }
         each!(self, store => store.end_trial(keeps))
     }
 
@@ -102,6 +142,7 @@ impl Store for Replica {
 
     fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
         match self {
+            Self::Preparing(work) => work.add(None, writes, index),
             Self::Disk(store) => store.write_indexed(writes, index),
             #[cfg(test)]
             Self::Failing(store, fails) => {
@@ -119,6 +160,7 @@ impl Store for Replica {
         snapshot: Vec<u8>,
     ) -> Result<Option<usize>, Error> {
         match self {
+            Self::Preparing(_) => Ok(None),
             Self::Disk(store) => store.replace(document, chunks, snapshot),
             #[cfg(test)]
             Self::Failing(store, _) => store.replace(document, chunks, snapshot),
@@ -128,11 +170,12 @@ impl Store for Replica {
     }
 
     fn loose(&mut self) -> Result<Vec<Document>, Error> {
-        each!(self, store => store.loose())
+        read!(self, store => store.loose())
     }
 
     fn tidy(&mut self) -> Result<bool, Error> {
         match self {
+            Self::Preparing(_) => Ok(false),
             Self::Disk(store) => store.tidy(),
             #[cfg(test)]
             Self::Failing(store, _) => store.tidy(),
@@ -142,23 +185,23 @@ impl Store for Replica {
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
-        each!(self, store => store.history(before, limit))
+        read!(self, store => store.history(before, limit))
     }
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
-        each!(self, store => store.action(id))
+        read!(self, store => store.action(id))
     }
 
     fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        each!(self, store => store.actions(ids))
+        read!(self, store => store.actions(ids))
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        each!(self, store => store.targeting(ids))
+        read!(self, store => store.targeting(ids))
     }
 
     fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
-        each!(self, store => store.review_ids())
+        read!(self, store => store.review_ids())
     }
 
     fn history_of(
@@ -167,7 +210,10 @@ impl Store for Replica {
         before: Option<&ActionId>,
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
-        each!(self, store => store.history_of(documents, before, limit))
+        if let Self::Preparing(work) = self {
+            work.read.extend(documents.iter().cloned());
+        }
+        read!(self, store => store.history_of(documents, before, limit))
     }
 
     fn newest_of(
@@ -175,7 +221,10 @@ impl Store for Replica {
         documents: &[Document],
         before: &ActionId,
     ) -> Result<Vec<(Document, Action)>, Error> {
-        each!(self, store => store.newest_of(documents, before))
+        if let Self::Preparing(work) = self {
+            work.read.extend(documents.iter().cloned());
+        }
+        read!(self, store => store.newest_of(documents, before))
     }
 
     fn history_strict(
@@ -184,11 +233,14 @@ impl Store for Replica {
         before: Option<&ActionId>,
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
-        each!(self, store => store.history_strict(documents, before, limit))
+        if let Self::Preparing(work) = self {
+            work.read.extend(documents.into_iter().flatten().cloned());
+        }
+        read!(self, store => store.history_strict(documents, before, limit))
     }
 
     fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
-        each!(self, store => store.unreadable_after(actions))
+        read!(self, store => store.unreadable_after(actions))
     }
 
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
@@ -214,19 +266,19 @@ impl Store for Replica {
     }
 
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error> {
-        each!(self, store => store.attachment_size(attachment))
+        read!(self, store => store.attachment_size(attachment))
     }
 
     fn part(&mut self, attachment: &AttachmentId, index: u64) -> Result<Option<Vec<u8>>, Error> {
-        each!(self, store => store.part(attachment, index))
+        read!(self, store => store.part(attachment, index))
     }
 
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error> {
-        each!(self, store => store.remembered(key))
+        read!(self, store => store.remembered(key))
     }
 
     fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
-        each!(self, store => store.remembered_under(prefix))
+        read!(self, store => store.remembered_under(prefix))
     }
 
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
@@ -243,19 +295,30 @@ impl Store for Replica {
         {
             return Err(Error::Storage("the disk cannot be read".into()));
         }
+        if let Self::Preparing(work) = self {
+            return work.kept(kind, id);
+        }
         each!(self, store => store.kept(kind, id))
     }
 
     fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        if let Self::Preparing(work) = self {
+            return work.read(work.matches(kind, prefix), |db| db.kept_under(kind, prefix));
+        }
         each!(self, store => store.kept_under(kind, prefix))
     }
 
     fn keeps_under(&mut self, kind: KeptKind, prefix: &str) -> Result<bool, Error> {
+        if let Self::Preparing(work) = self {
+            return work.read(work.matches(kind, prefix), |db| {
+                db.keeps_under(kind, prefix)
+            });
+        }
         each!(self, store => store.keeps_under(kind, prefix))
     }
 
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
-        each!(self, store => store.source_path(source))
+        read!(self, store => store.source_path(source))
     }
 
     fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error> {
@@ -263,7 +326,7 @@ impl Store for Replica {
     }
 
     fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
-        each!(self, store => store.read_through(source))
+        read!(self, store => store.read_through(source))
     }
 
     fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error> {
@@ -275,15 +338,17 @@ impl Store for Replica {
     }
 
     fn index_version(&mut self) -> Result<u32, Error> {
-        each!(self, store => store.index_version())
+        read!(self, store => store.index_version())
     }
 
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
-        each!(self, store => store.indexed(found, id))
+        self.lists();
+        read!(self, store => store.indexed(found, id))
     }
 
     fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
-        each!(self, store => store.indexed_of(found))
+        self.lists();
+        read!(self, store => store.indexed_of(found))
     }
 
     fn matched(
@@ -292,11 +357,13 @@ impl Store for Replica {
         kinds: &[Found],
         limit: usize,
     ) -> Result<Vec<(Found, IndexMatch)>, Error> {
-        each!(self, store => store.matched(words, kinds, limit))
+        self.lists();
+        read!(self, store => store.matched(words, kinds, limit))
     }
 
     fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
-        each!(self, store => store.every_match(words, found))
+        self.lists();
+        read!(self, store => store.every_match(words, found))
     }
 
     fn excerpt(
@@ -305,6 +372,7 @@ impl Store for Replica {
         found: Found,
         texts: &[(String, String)],
     ) -> Result<Option<String>, Error> {
-        each!(self, store => store.excerpt(words, found, texts))
+        self.lists();
+        read!(self, store => store.excerpt(words, found, texts))
     }
 }

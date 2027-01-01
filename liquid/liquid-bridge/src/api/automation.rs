@@ -1,5 +1,7 @@
 use flutter_rust_bridge::frb;
-use liquid_core::{AssignedRow, Changed, ChosenPairing, FillLimit, MissingPart, TakenOut};
+use liquid_core::{
+    AssignedRow, Changed, ChosenPairing, FillLimit, ImportProgress, MissingPart, TakenOut,
+};
 
 use super::chart::BridgeMovedCell;
 use super::database::{BridgeCell, BridgeField, BridgeFilter, BridgeSaid};
@@ -18,6 +20,8 @@ pub enum BridgeTriggerKind {
     DateComes,
     TimeComes,
 }
+
+const FEW: usize = 17;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeRepeat {
@@ -341,8 +345,23 @@ pub struct BridgeTestPlan {
 impl LiquidWorkspace {
     pub fn run_due(&self) -> Result<Vec<BridgeRan>, String> {
         let mut inner = self.writable().map_err(message)?;
-        let runs = inner.workspace.run_due();
-        inner.settle(runs).map(Mirror::mirror).map_err(message)
+        if inner.changing.upgrade().is_some() {
+            return Ok(Vec::new());
+        }
+        let (first, more) = inner.workspace.few_due(FEW).map_err(message)?;
+        let mut ran = inner.settle(Ok(first)).map_err(message)?;
+        if more {
+            let rest = Some(ImportProgress::default());
+            match self.beside(inner, rest, |workspace, _| workspace.run_due()) {
+                Ok(mut rest) => {
+                    rest.retain(|run| run.outcome.is_ok() || !ran.contains(run));
+                    ran.extend(rest);
+                }
+                Err(error) if ran.is_empty() => return Err(message(error)),
+                Err(_) => {}
+            }
+        }
+        Ok(ran.mirror())
     }
 
     pub fn automation_denial(

@@ -159,9 +159,38 @@ pub(super) fn write_index(db: &Connection, writes: &[IndexWrite]) -> Result<(), 
     let select = "SELECT row FROM search_rows WHERE found = ?1 AND id = ?2";
     let add = "INSERT INTO search (found, id, page, text, held_by) VALUES (?1, ?2, ?3, ?4, ?5)";
     let link = "INSERT INTO search_rows (found, id, row) VALUES (?1, ?2, last_insert_rowid())";
-    for write in writes {
+    for group in
+        writes.chunk_by(|a, b| a.found == b.found && a.entry.is_none() && b.entry.is_none())
+    {
+        if group.len() > 1 {
+            let ids = crate::listed(group.iter().map(|one| one.id.as_str()));
+            let keys = [group[0].found.word(), &ids];
+            let remove = "DELETE FROM search WHERE rowid IN (SELECT row FROM search_rows
+                WHERE found=?1 AND id IN (SELECT value FROM json_each(?2)))";
+            execute(db, remove, keys)?;
+            execute(
+                db,
+                "DELETE FROM search_rows WHERE found=?1 AND id IN (SELECT value FROM json_each(?2))",
+                keys,
+            )?;
+            continue;
+        }
+        let write = &group[0];
         let key = [write.found.word(), write.id.as_str()];
         if let Some(row) = lookup::<i64>(db, select, key)? {
+            if let Some(entry) = &write.entry {
+                let page = entry.page.as_ref().map(PageId::as_str);
+                let table = entry.table.as_ref().map(BlockId::as_str);
+                let replace = "UPDATE search SET found=?1, id=?2, page=?3, text=?4, held_by=?5 WHERE rowid=?6";
+                if execute(
+                    db,
+                    replace,
+                    params![key[0], key[1], page, entry.text, table, row],
+                )? != 0
+                {
+                    continue;
+                }
+            }
             execute(db, "DELETE FROM search WHERE rowid = ?1", [row])?;
             execute(
                 db,

@@ -76,6 +76,14 @@ impl LiquidWorkspace {
         Ok(workspace)
     }
 
+    pub fn stop_change(&self) {
+        if let Ok(inner) = self.inner.lock()
+            && let Some(progress) = inner.changing.upgrade()
+        {
+            progress.cancel();
+        }
+    }
+
     pub fn channel_notice(&self) -> Option<String> {
         self.channel_notice.clone()
     }

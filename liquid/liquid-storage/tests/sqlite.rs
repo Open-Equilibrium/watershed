@@ -861,3 +861,42 @@ fn a_decomposed_word_at_a_chunk_border_is_found() {
     }
     assert!(missed.is_empty(), "missed {missed:?}");
 }
+
+#[test]
+fn observed_documents_follow_commits_undo_and_unrecorded_writes_only() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let doc = Document::Page(p.clone());
+    let read = std::collections::HashSet::from([doc.clone()]);
+    let snapshot = db.storage().chunks(&doc).unwrap().concat();
+    for step in 0..3 {
+        let before = db.storage().chunks(&doc).unwrap();
+        let watch = db.storage().watch();
+        match step {
+            0 => {
+                apply(&mut db, edit(&p, &b, 1, 0, "X"));
+            }
+            1 => {
+                db.undo(&owner()).unwrap().unwrap();
+            }
+            _ => {
+                let store = db.storage();
+                let writes = [Write::Replace {
+                    document: doc.clone(),
+                    snapshot: snapshot.clone(),
+                }];
+                for keep in [false, true] {
+                    store.begin_trial().unwrap();
+                    store.migrate(&writes).unwrap();
+                    assert!(!watch.overlaps(&read, false));
+                    store.end_trial(keep).unwrap();
+                    assert_eq!(watch.overlaps(&read, false), keep);
+                }
+            }
+        }
+        assert_ne!(before, db.storage().chunks(&doc).unwrap());
+        assert!(watch.overlaps(&read, false));
+        assert!(!watch.overlaps(&Default::default(), false));
+    }
+}
