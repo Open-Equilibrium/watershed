@@ -191,6 +191,13 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
     core.asked.clear();
   }
 
+  Future<void> showLastColumn(WidgetTester tester) async {
+    final grid = tester.widget<SingleChildScrollView>(keyed('table columns'));
+    final scroll = grid.controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+  }
+
   Finder inTable(Finder finder) => inside(find.byType(TableBlock), finder);
 
   BoardController boardOf(WidgetTester tester) {
