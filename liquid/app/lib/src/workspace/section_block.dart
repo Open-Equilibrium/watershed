@@ -431,13 +431,11 @@ class SectionBlockState()
     BridgeBlockKind kind, {
     String? code,
     String? language,
-    bool place = true,
   }) {
     final at = model.marker(para);
     model.cut(para);
     final id = newId();
     final window = widget.index + 1;
-    final epoch = _views.pasteEpoch;
     _then((block, view, version) async {
       final views = _views;
       final applied = await views.write(
@@ -464,7 +462,6 @@ class SectionBlockState()
           [made],
         );
       }
-      if (!place || epoch != views.pasteEpoch) return;
       views.seekTo(
         Caret(applied.view!, code == null ? 0 : caretEnd, kind: kind),
         window: window,
@@ -477,12 +474,7 @@ class SectionBlockState()
     return model.split(model.end(para)).para;
   }
 
-  void _insert(
-    int para,
-    Future<void> Function(String? after) add, {
-    bool paste = false,
-  }) {
-    final epoch = _views.pasteEpoch;
+  void _insert(int para, Future<void> Function(String? after) add) {
     final at = model.marker(para);
     final last = para == model.paras.length - 1;
     final blankOnly = _blankLine;
@@ -508,10 +500,6 @@ class SectionBlockState()
               [block],
             );
       await add(after);
-      if (paste && views.pasteEpoch == epoch) {
-        views.seekTo(Caret(broken?.view ?? view, 0), window: index + 1);
-        return;
-      }
       if (!last || stays) return;
       final left = at > 0 ? broken?.view : view;
       final blank = at > 0
@@ -763,98 +751,105 @@ class SectionBlockState()
     ).key(event);
   }
 
-  Future<void> _paste() => _views.paste((read, epoch, queued) async {
-    var target = this;
-    if (_views.lastFocused case final id? when queued) {
-      final focused = _views.keyFor(id).currentState;
-      if (focused is! SectionBlockState || !focused._focus.hasFocus) {
-        return _views.missedPaste(epoch);
-      }
-      target = focused;
+  Future<void> _paste() async {
+    final paste = _views.pendingPaste = _applyPaste(_views.pendingPaste)
+        .whenComplete(settled);
+    try {
+      await paste;
+    } finally {
+      if (_views.pendingPaste == paste) _views.pendingPaste = null;
     }
-    await target._applyPaste(read, epoch);
-    await target.settled();
-  });
+  }
 
-  Future<void> _applyPaste(Future<Pasted> read, int epoch) async {
+  Future<PastePoint?> _applyPaste(Future<PastePoint?>? previous) async {
+    const retry = 'Paste again: the first paste was still being inserted.';
     final views = _views;
     final editor = this.editor;
-    if (editor == null) return views.missedPaste(epoch);
-    final at = model.field.value;
+    if (editor == null) return null;
+    final inputs = _state.pendingPlacementsDropped.value;
+    final read = Future.sync(readClipboard).timeout(const Duration(seconds: 4))
+      ..ignore();
+    final at = previous == null
+        ? (editor, model.field.value, inputs)
+        : await previous;
     bool current() {
-      final unchanged =
-          mounted && this.editor == editor && model.field.value == at;
-      if (unchanged &&
+      final valid =
+          mounted &&
           !views.closed &&
-          (views.pasteEpoch == epoch ||
-              views.pasteEpoch == epoch + 1 &&
-                  !editor.focus.hasFocus &&
-                  !views.pasting)) {
-        return true;
-      }
-      views.missedPaste(epoch);
-      return false;
+          this.editor == editor &&
+          at == (editor, model.field.value, inputs) &&
+          (previous == null ||
+              _focus.hasFocus &&
+                  inputs == _state.pendingPlacementsDropped.value);
+      if (!valid && previous != null) _state.report(retry);
+      return valid;
     }
 
+    if (!current()) return null;
     final Pasted pasted;
     try {
       pasted = await read;
       await SectionMarkdown.check(pasted);
     } on Object catch (error) {
-      views.state.report('Liquid could not read the clipboard: $error');
-      return;
+      _state.report(
+        previous == null
+            ? 'Liquid could not read the clipboard: $error'
+            : retry,
+      );
+      return null;
     }
     final table = pasted.text == null && pasted.html == null
         ? null
         : await cellsForTable(clipboard: cellsOf(pasted));
     if (pasted.skippedNotice case final told?) _state.report(told);
-    if (!current()) return;
+    if (!current()) return null;
     if (pasted.files.isNotEmpty || pasted.image != null) {
       final image = pasted.image;
       final sources = image != null
           ? [MediaSource.bytes('Pasted image.png', image)]
           : await sourcesAt(_state, pasted.files);
-      if (sources.isEmpty || !current()) return;
-      return _insert(
+      if (sources.isEmpty || !current()) return null;
+      _insert(
         _emptyAt(editor.caret.para),
         (after) => addMedia(views, sources, after: after),
-        paste: views.pasteEpoch == epoch,
       );
+      return null;
     }
     if (pasted.code case final code?) {
-      return _turnInto(
+      _turnInto(
         _emptyAt(editor.caret.para),
         .code,
         code: code,
         language: pasted.language,
-        place: views.pasteEpoch == epoch,
       );
+      return null;
     }
     final text = pasted.text;
     if (_state.copiedView case final copied?
         when copied.text == text && copied.change == pasted.change) {
       await settled();
-      if (!current()) return;
-      if (await views.pasteCopy(copied, _view)) return;
-      if (!current()) return;
+      if (!current()) return null;
+      if (await views.pasteCopy(copied, _view)) return null;
+      if (!current()) return null;
       _state.copiedView = null;
     }
     if (_state.copiedBlock case final copied?
         when copied.text == text && copied.change == pasted.change) {
       await settled();
-      if (!current()) return;
-      if (await views.pasteBlock(copied, _view)) return;
-      if (!current()) return;
+      if (!current()) return null;
+      if (await views.pasteBlock(copied, _view)) return null;
+      if (!current()) return null;
       _state.copiedBlock = null;
     }
     if (table != null && mounted) {
       final region = regionIn(context);
-      return _insert(
+      _insert(
         _emptyAt(editor.caret.para),
         (after) => pasteTable(_views, table, region, text: text, after: after),
       );
+      return null;
     }
-    if (text == null || text.isEmpty || !current()) return;
+    if (text == null || text.isEmpty || !current()) return null;
     final plain = text.replaceAll('\r\n', '\n');
     final own = SectionMarkdown.copied(plain)?.own;
     final web =
@@ -871,16 +866,17 @@ class SectionBlockState()
       items = SectionMarkdown.read(plain, false);
     }
     if (items case [final only] when only.kind != .paragraph) {
-      return _turnInto(
+      _turnInto(
         _emptyAt(editor.caret.para),
         only.kind == .code ? .code : .math,
         code: only.text,
         language: only.language,
-        place: views.pasteEpoch == epoch,
       );
+      return null;
     }
     if (items.length > 1 && items.any((item) => item.kind != .paragraph)) {
-      return _pasteBlocks(editor, markdown, items, encoded, epoch);
+      _pasteBlocks(editor, markdown, items, encoded);
+      return null;
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
@@ -895,6 +891,7 @@ class SectionBlockState()
                   final title => title,
                 }),
     );
+    return (editor, model.field.value, inputs);
   }
 
   static bool _sameWebText(List<BridgePasted> items, String plain) {
@@ -930,7 +927,6 @@ class SectionBlockState()
     String text,
     List<BridgePasted> items,
     bool encoded,
-    int epoch,
   ) {
     final (a, b) = editor.ordered;
     final at = model.flat(a);
@@ -940,6 +936,7 @@ class SectionBlockState()
       .math => BridgeBlockKind.math,
       _ => BridgeBlockKind.section,
     };
+    final inputs = _state.pendingPlacementsDropped.value;
     var last = widget.index;
     for (final (index, item) in items.indexed) {
       if (item.kind != .paragraph ||
@@ -961,7 +958,7 @@ class SectionBlockState()
         ),
         [block],
       );
-      if (_views.pasteEpoch != epoch) return;
+      if (inputs != _state.pendingPlacementsDropped.value) return;
       _views.seekTo(
         Caret(applied.view!, applied.at!, kind: kind),
         window: last,
