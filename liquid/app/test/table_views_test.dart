@@ -283,39 +283,45 @@ void main() {
     },
   );
 
-  testWidgets('a found row opens a Table tab or explains the filter', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    kit.retab(
-      (tab) => copiedTab(
-        tab,
-        filters: [BridgeFilter(field: kit.id('name'), matches: .empty)],
-      ),
-    );
-    await tester.pumpAndSettle();
-    final table = view().block;
-    final row = kit.id('r1');
-    final notices = <String>[];
-    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
-        notices.add(text);
-    kit.workspace.openTable(table, row: row);
-    await tester.pumpAndSettle();
-    expect(notices, contains('A filter hides this row.'));
-    await kit.workspace.apply(
-      mutation(
-        .addTab,
-        page: kit.page,
-        view: view().id,
-        tabs: [tabOf(.table, name: 'All')],
-      ),
-    );
-    await tester.pumpAndSettle();
-    kit.workspace.openTable(table, row: row);
-    await tester.pumpAndSettle();
-    expectOne(find.text('Groceries'));
-  });
-
+  for (final layout in [BridgeLayout.table, BridgeLayout.list]) {
+    testWidgets('a found row opens a $layout tab or explains the filter', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(rows)]);
+      kit.retab(
+        (tab) => copiedTab(
+          tab,
+          filters: [BridgeFilter(field: kit.id('name'), matches: .empty)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final table = view().block;
+      final row = kit.id('r1');
+      final notices = <String>[];
+      kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+          notices.add(text);
+      kit.workspace.openTable(table, row: row);
+      await tester.pumpAndSettle();
+      expect(notices, contains('A filter hides this row.'));
+      await kit.workspace.apply(
+        mutation(
+          .addTab,
+          page: kit.page,
+          view: view().id,
+          after: view().tabs.first.id,
+          tabs: [tabOf(layout, name: 'All')],
+        ),
+      );
+      await tester.pumpAndSettle();
+      notices.clear();
+      kit.workspace.open.value = null;
+      await tester.pumpAndSettle();
+      kit.workspace.openTable(table, row: row);
+      await tester.pumpAndSettle();
+      expect(notices, isNot(contains('A filter hides this row.')));
+      expectOne(find.text('Groceries'));
+    });
+  }
   testWidgets(
     'the Table shares its parent View and keeps its tabs after removal',
     (tester) async {
@@ -373,6 +379,21 @@ void main() {
     await key(tester, .space);
     expect(view().tabs.first.sorts, isEmpty);
     expectOne(shows('table sort', 'Sort'));
+  });
+
+  testWidgets('rename a View tab at double text size in a narrow Page', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, inside(find.byType(TabStrip), find.text('Table')));
+    await tap(tester, menuText('Rename'));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.binding.setSurfaceSize(const Size(330, 700));
+    await tester.pumpAndSettle();
+    await tester.enterText(keyed('tab name'), 'Expenses');
+    await kit.workspace.drain();
+    expect(view().tabs.single.name, 'Expenses');
   });
 
   testWidgets('a new tab is remembered, deleted as chosen and keeps its name '

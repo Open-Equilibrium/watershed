@@ -29,6 +29,157 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  const md = 'A\n```sh\necho A\n```\nendA';
+  Future<void> start(WidgetTester tester) async {
+    await kit.show(tester, const [TextPart('LoldR')]);
+    await place(tester, 0, (para: 0, offset: 1));
+    editorOf(tester, 0).select((para: 0, offset: 1), (para: 0, offset: 4));
+    await tester.pump();
+  }
+
+  Future<void> press(WidgetTester tester) => chord(tester, .metaLeft, .keyV);
+
+  const code = 'A\n```sh\necho A\n```';
+  final next = md.replaceAll('A', 'B');
+  for (final (first, second, expected) in [
+    (md, 'B', 'LAendABR'),
+    (code, 'B', 'LABR'),
+    (code, next, 'LABendBR'),
+    (null, next, 'LBendBR'),
+  ]) {
+    testWidgets('the next paste follows the new caret in $expected', (
+      tester,
+    ) async {
+      await start(tester);
+      final a = Completer<Pasted>();
+      final b = Completer<Pasted>();
+      readClipboard = () => a.future;
+      await press(tester);
+      readClipboard = () => b.future;
+      await press(tester);
+      if (first == null) kit.core.refuseNext = 1;
+      a.complete(Pasted(text: first ?? md));
+      if (second == 'B') await tester.pumpAndSettle();
+      b.complete(Pasted(text: second));
+      await tester.pumpAndSettle();
+      expect(kit.core.textsOf(kit.page).join(), expected);
+    });
+  }
+
+  testWidgets('moving the caret during a Markdown write keeps the new focus', (
+    tester,
+  ) async {
+    await start(tester);
+    clipboard = const Pasted(text: md);
+    final gate = kit.core.gate = Completer<void>();
+    await press(tester);
+    await key(tester, .arrowLeft);
+    await key(tester, .home);
+    expect(editorOf(tester, 0).caret.offset, 0);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    expect(editorOf(tester, 0).caret.offset, 0);
+  });
+
+  testWidgets('an image pasted between two texts separates them', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    final a = Completer<Pasted>();
+    var n = 0;
+    readClipboard = () => switch (++n) {
+      1 => a.future,
+      2 => Future.value(Pasted(image: .fromList([137, 80]))),
+      _ => Future.value(const Pasted(text: 'B')),
+    };
+    await press(tester);
+    await press(tester);
+    await press(tester);
+    a.complete(const Pasted(text: 'A'));
+    await tester.pumpAndSettle();
+    expect(kit.core.textsOf(kit.page).join(), 'AB');
+    expect(kinds(), [
+      BridgeBlockKind.section,
+      BridgeBlockKind.media,
+      BridgeBlockKind.section,
+    ]);
+    expect(kit.core.sectionsOf(kit.page).last.join(), 'B');
+  });
+
+  testWidgets('returning to the same caret does not revive a pending paste', (
+    tester,
+  ) async {
+    await start(tester);
+    final a = Completer<Pasted>();
+    var n = 0;
+    readClipboard = () =>
+        ++n == 1 ? a.future : Future.value(const Pasted(text: 'B'));
+    await press(tester);
+    await key(tester, .arrowLeft);
+    editorOf(tester, 0).select((para: 0, offset: 1), (para: 0, offset: 4));
+    await tester.pump();
+    await press(tester);
+    final before = kit.core.textsOf(kit.page).join();
+    a.complete(const Pasted(text: 'A'));
+    await tester.pumpAndSettle();
+    expect([before, kit.core.textsOf(kit.page).join()], ['LBR', 'LBR']);
+  });
+
+  testWidgets(
+    'a stalled clipboard read releases the next paste and reports the failure',
+    (tester) async {
+      await kit.show(tester, const [TextPart('')]);
+      await place(tester, 0, (para: 0, offset: 0));
+      final notices = <String>[];
+      kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+          notices.add(text);
+      final first = Completer<Pasted>();
+      readClipboard = () => first.future;
+      await chord(tester, .metaLeft, .keyV);
+      readClipboard = () async => const Pasted(text: 'B');
+      await chord(tester, .metaLeft, .keyV);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      first.complete(const Pasted(text: 'A'));
+      await tester.pumpAndSettle();
+      expect(kit.core.textsOf(kit.page), ['B']);
+      expect(notices.single, contains('clipboard'));
+    },
+  );
+
+  for (final blocks in [false, true]) {
+    testWidgets('quick pastes keep their order (Blocks $blocks)', (
+      tester,
+    ) async {
+      await kit.show(tester, const [TextPart('')]);
+      await tapAndPump(tester, section(0));
+      await place(tester, 0, (para: 0, offset: 0));
+      final first = Completer<Pasted>();
+      var reads = 0;
+      Pasted item(String name) => Pasted(
+        text: blocks ? '$name\n```sh\necho $name\n```\nend$name' : name,
+      );
+      readClipboard = () =>
+          ++reads == 1 ? first.future : Future.value(item('B'));
+      if (blocks) {
+        kit.core.gate = Completer();
+        first.complete(item('A'));
+      }
+      await chord(tester, .metaLeft, .keyV);
+      await chord(tester, .metaLeft, .keyV);
+      if (blocks) {
+        kit.core.gate!.complete();
+      } else {
+        first.complete(item('A'));
+      }
+      await tester.pumpAndSettle();
+      expect(kit.core.textsOf(kit.page).join(), blocks ? 'AendABendB' : 'AB');
+      if (blocks) expect(kinds().where((kind) => kind == .code), hasLength(2));
+    });
+  }
+
   for (final (text, html) in [
     ('Approved ✅', '<b>Approved</b> <img alt="✅" src="emoji.png">'),
     ('Budget – €50', '<b>Budget</b> &ndash; &euro;50'),

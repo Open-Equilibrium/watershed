@@ -201,17 +201,21 @@ class _WithoutKeysState() extends State<WithoutKeys> {
   var _leftOut = false;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: .min,
-    crossAxisAlignment: .stretch,
-    spacing: WsMetrics.space2,
-    children: [
-      KeyPastes(keys: _keys, child: widget.builder(_keys)),
-      if (_leftOut)
-        Told(
-          keyLeftOut,
-          child: Text(keyLeftOut, style: smallStyle(context.ws.warning)),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final field = KeyPastes(keys: _keys, child: widget.builder(_keys));
+    if (widget.onLeftOut != null) return field;
+    return Column(
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
+      spacing: WsMetrics.space2,
+      children: [
+        field,
+        if (_leftOut)
+          Told(
+            keyLeftOut,
+            child: Text(keyLeftOut, style: smallStyle(context.ws.warning)),
+          ),
+      ],
+    );
+  }
 }

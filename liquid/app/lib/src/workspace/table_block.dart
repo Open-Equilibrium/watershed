@@ -300,7 +300,9 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   final _margin = OverlayPortalController();
   final _marginAnchor = LayerLink();
   bool _marginHovered = false;
-  int? _reaching;
+  Future<int>? _reaching;
+  int? _selectingTurn;
+  Timer? _selecting;
   int _rowReads = 0;
 
   StreamSubscription<String>? _settled;
@@ -446,7 +448,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       final next = _tabs
           .skipWhile((tab) => tab.id != _shownTab.id)
           .skip(1)
-          .where((tab) => tab.layout == .table)
+          .where((tab) => tab.layout == .table || tab.layout == .list)
           .firstOrNull;
       if (next != null) {
         _choose(next.id);
@@ -562,11 +564,12 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _searchText.dispose();
     _searchFocus.dispose();
     _fieldMenus.renameTyped();
-    _endNaming();
+    _endNaming(closing: true);
     _newName.dispose();
     _newNameFocus.dispose();
     _fieldMenus.dispose();
     _rowHandles.dispose();
+    _stopSelecting();
     _picks.dispose();
     _announcing?.cancel();
     _grip.dispose();

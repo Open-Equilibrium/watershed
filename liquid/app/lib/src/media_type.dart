@@ -11,6 +11,7 @@ const _mediaTypes = {
   'pdf': 'application/pdf',
   'txt': 'text/plain',
   'csv': 'text/csv',
+  'tsv': 'text/tab-separated-values',
   'md': 'text/markdown',
   'eml': 'message/rfc822',
   'zip': 'application/zip',
