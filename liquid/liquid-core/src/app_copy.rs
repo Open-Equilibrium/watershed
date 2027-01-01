@@ -15,6 +15,7 @@ pub(crate) struct AppCopy {
     block: BlockId,
     call: AppCall,
     pub(crate) watched: BTreeMap<u64, (String, Value)>,
+    pub(crate) growth: Option<crate::app_run::Growth>,
     pub(crate) actions: usize,
 }
 
@@ -45,6 +46,7 @@ impl CopySource {
             block: self.block,
             call: self.call,
             watched: BTreeMap::new(),
+            growth: None,
             actions: 0,
         })
     }
@@ -66,8 +68,16 @@ impl AppCopy {
     }
 
     pub(crate) fn query(&mut self, name: &str, args: Value) -> Result<Value, AppError> {
+        let mut lease = self
+            .fork
+            .lease_query(&self.page, &self.block, &self.call, name, args)
+            .map_err(refusal)?;
+        lease.growth = self.growth.take();
+        let run = self.fork.run_lease(&mut lease);
+        self.growth = lease.growth.take();
+        let (worker, outcome) = run.map_err(refusal)?;
         self.fork
-            .run_query_with(&self.page, &self.block, &self.call, name, args)
+            .finish_query(lease, Some(worker), outcome)
             .map(|run| run.value)
             .map_err(refusal)
     }

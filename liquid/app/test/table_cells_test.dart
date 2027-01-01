@@ -23,6 +23,19 @@ void main() {
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
 
+  testWidgets('Shift+F10 opens the selected cell menu', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'name'));
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await key(tester, .f10);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Clear'));
+    await tap(tester, find.text('Clear'));
+    expectNone(find.text('Groceries'));
+    expectOne(find.text('Electricity'));
+  });
+
   testWidgets('the arrows and ⇥ move the selection', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));

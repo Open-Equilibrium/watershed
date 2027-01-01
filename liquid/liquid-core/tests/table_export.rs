@@ -235,3 +235,163 @@ fn a_linked_name_with_a_comma_is_written_in_quotes() {
     desk.row(&[(&who, Cell::Links(linked.to_vec()))]);
     assert_eq!(desk.lines()[3][1], "\"Lopez, Ana\", Maier");
 }
+
+#[test]
+fn workbook_keeps_untrusted_text_inert_and_dates_civil() {
+    let mut desk = desk();
+    let title = desk.title();
+    let date = desk.field("Date", FieldKind::Date);
+    let paid = desk.field("Paid", FieldKind::Checkbox);
+    let amount = desk.field("Amount", FieldKind::Number);
+    desk.format(&amount, NumberStyle::Currency("EUR".into()), Some(2));
+    let rate = desk.field("Rate", FieldKind::Number);
+    desk.format(&rate, NumberStyle::Percent, Some(1));
+    for day in [
+        "1899-12-31",
+        "1900-02-28",
+        "1900-03-01",
+        "2024-01-01T00:15[Asia/Tokyo]",
+    ] {
+        desk.row(&[
+            (&title, text("=1+1<&_x0041_😀שלום")),
+            (&date, Cell::Date(day.into())),
+            (&amount, Cell::Number(1240.25)),
+            (&rate, Cell::Number(0.125)),
+            (&paid, Cell::Checkbox(true)),
+        ]);
+    }
+    let (range, names) = desk.w.whole_table(&desk.table).unwrap();
+    let bytes = desk
+        .w
+        .export_part(&Permission::Owner, &range)
+        .unwrap()
+        .write(
+            &range,
+            &names,
+            liquid_core::ExportFormat::Excel("'a/b'".into()),
+        )
+        .unwrap()
+        .1
+        .unwrap();
+    let xml = sheet(&bytes, "xl/worksheets/sheet1.xml");
+    let styles = sheet(&bytes, "xl/styles.xml");
+    assert!(styles.contains("EUR") && styles.contains("0.0%"));
+    assert!(xml.contains("<v>1240.25</v>") && xml.contains("<v>0.125</v>"));
+    assert!(xml.contains("1899-12-31"));
+    assert!(!xml.contains("<f>"));
+    let quoted =
+        r#" s="2" t="inlineStr"><is><t xml:space="preserve">=1+1&lt;&amp;_x005F_x0041_😀שלום"#;
+    assert!(xml.contains(quoted) && styles.contains("quotePrefix"));
+    for serial in ["59", "61", "45292.010416666"] {
+        assert!(xml.contains(&format!("<v>{serial}")), "{xml}");
+    }
+    assert!(xml.contains("t=\"b\"><v>1</v>"));
+    assert!(sheet(&bytes, "xl/workbook.xml").contains("name=\"a-b\""));
+}
+
+fn sheet(mut bytes: &[u8], name: &str) -> String {
+    use std::io::Read;
+    while bytes.starts_with(b"PK\x03\x04") {
+        let size = u32::from_le_bytes(bytes[18..22].try_into().unwrap()) as usize;
+        let length = usize::from(u16::from_le_bytes(bytes[26..28].try_into().unwrap()));
+        let start = 30 + length;
+        if &bytes[30..start] == name.as_bytes() {
+            let mut xml = String::new();
+            flate2::read::DeflateDecoder::new(&bytes[start..start + size])
+                .read_to_string(&mut xml)
+                .unwrap();
+            return xml;
+        }
+        bytes = &bytes[start + size..];
+    }
+    panic!("missing {name}")
+}
+
+#[test]
+fn workbook_refuses_numbers_outside_excel_storage() {
+    let mut desk = desk();
+    let amount = desk.field("Amount", FieldKind::Number);
+    desk.row(&[(&amount, Cell::Number(1e-310))]);
+    desk.row(&[(&amount, Cell::Number(1e308))]);
+    let (mut range, names) = desk.w.whole_table(&desk.table).unwrap();
+    for row in std::mem::take(&mut range.rows) {
+        range.rows = vec![row];
+        let result = desk
+            .w
+            .export_part(&Permission::Owner, &range)
+            .unwrap()
+            .write(
+                &range,
+                &names,
+                liquid_core::ExportFormat::Excel("Orders".into()),
+            );
+        assert!(result.is_err_and(|reason| reason.contains("CSV")));
+    }
+}
+
+#[test]
+fn tiny_automatic_numbers_do_not_display_as_zero() {
+    let mut desk = desk();
+    let amount = desk.field("Amount", FieldKind::Number);
+    desk.row(&[(&amount, Cell::Number(1e-17))]);
+    let (range, names) = desk.w.whole_table(&desk.table).unwrap();
+    let (_, bytes) = desk
+        .w
+        .export_part(&Permission::Owner, &range)
+        .unwrap()
+        .write(
+            &range,
+            &names,
+            liquid_core::ExportFormat::Excel("Orders".into()),
+        )
+        .unwrap();
+    let bytes = bytes.unwrap();
+    let xml = sheet(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(xml.contains(r#"<c r="B2" s="3"><v>0.00000000000000001</v></c>"#));
+    assert!(sheet(&bytes, "xl/styles.xml").contains("E+00"));
+}
+
+#[test]
+fn workbook_omits_a_link_to_an_unreadable_table() {
+    let mut desk = desk();
+    let (other, title) = titled_table(&mut desk.w, &desk.area, "Private");
+    let hidden = filled_row(&mut desk.w, &other, &title, text("Withheld"));
+    let who = desk.field("Customer", FieldKind::Link);
+    set_field_link(&mut desk.w, &desk.table, &who, &other);
+    desk.row(&[(&who, Cell::Links(vec![hidden]))]);
+    let grants = vec![grant(liquid_core::Target::Table(desk.table.clone()), EDIT)];
+    let reader = Permission::Role(role(&mut desk.w, grants, Vec::new()));
+    let (range, names) = desk.w.whole_table(&desk.table).unwrap();
+    let (_, bytes) = desk
+        .w
+        .export_part(&reader, &range)
+        .unwrap()
+        .write(
+            &range,
+            &names,
+            liquid_core::ExportFormat::Excel("Orders".into()),
+        )
+        .unwrap();
+    let xml = sheet(&bytes.unwrap(), "xl/worksheets/sheet1.xml");
+    assert!(!xml.contains("Customer") && !xml.contains("Withheld"));
+}
+
+#[test]
+fn no_exportable_columns_omit_widths() {
+    let mut desk = desk();
+    let button = desk.field("Do it", FieldKind::Button);
+    let (mut range, _) = desk.w.whole_table(&desk.table).unwrap();
+    range.tables[0].fields = vec![Some(button)];
+    let (_, bytes) = desk
+        .w
+        .export_part(&Permission::Owner, &range)
+        .unwrap()
+        .write(
+            &range,
+            &["Do it".into()],
+            liquid_core::ExportFormat::Excel("Orders".into()),
+        )
+        .unwrap();
+    let xml = sheet(&bytes.unwrap(), "xl/worksheets/sheet1.xml");
+    assert!(!xml.contains("<cols>") && xml.contains("<sheetData>"));
+}

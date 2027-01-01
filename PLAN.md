@@ -51,12 +51,12 @@ Core features before sync and further platforms, with a first Linux app early (m
 3. **Everyday writing** (approved 2026-12-26).
    - [Spelling](docs/design/guidelines.md#patterns) on Windows and Android using their system checkers, one PR per system. Keep Android off by default and verify whether it keeps text on the device.
 4. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).
-5. **The rest of daily use** (approved 2026-12-26) with web embeds and the App engine, and what is left of T3's interface. Everything missing except dictation, Excel, sync and the phone comes before Windows and Android.
+5. **The rest of daily use** (approved 2026-12-26) with web embeds and the App engine, and what is left of T3's interface. Everything missing except dictation, sync and the phone comes before Windows and Android.
    - [Page printing](docs/concept/V-Spec_Liquid.html#page-printing) on Windows and Android.
    - [Web embeds](SECURITY.md#web-embeds): the Windows and Android engines. On Linux check scrolling, Orca and a real sign-in on hardware. Revisit uploads when the chooser can name the receiving frame and later navigation when WebKitGTK identifies the target frame. Decide whether to support older system engines.
    - Hide a View tab's groups by a condition on the linked row, such as finished Sprints (approved 2026-12-24).
 6. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
-7. **Linux stabilization**, the maintainer's main system, with [Excel](#after-m3a).
+7. **Linux stabilization**, the maintainer's main system.
 8. **Sync** with the Person field, then Windows and Android.
 
 **Before the Linux stabilization, position open:** [Script Block](docs/design/mockups/liquid-script-block.html) (approved 2026-12-26) and the Automation step “Run script”: bind the Block to App drafts, versions and restore; check linked inputs and results in the confined worker; editor, manual run and temporary result; Apply through the host's rights with Undo; then the Automation step.
@@ -112,8 +112,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Localize Liquid text. Remove the [removal of the Liquid key](docs/adr/ADR-LOG.md) (ADR-0432) and its tests before release.
 - Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
-- Left from the Tables concept (ADR-0244), next: more field kinds (person with sync) and layouts (list, gallery, timeline).
-- **Excel, in the Linux stabilization phase:** .xlsx export only if .csv turns out not to be enough, with formulas translated where Excel has the function and URL, Email and Phone cells clickable.
+- Left from the Tables concept (ADR-0244), next: more field kinds (person with sync) and the List layout.
 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message, as data like its fields; today the message only says that there is one. Access to only the assigned rows as a third choice, for one row too; every way in (cells, Pages, search, links, formulas, copies, Apps, new rows) must check it and refuse by default. Trusting a Source, so that rows showing its text start by themselves; today its text counts as from outside.
 - **Left from selecting rows (ADR-0413).** Selecting rows in a View over several Tables and in a Calendar; dragging several rows onto a group of a Table.
