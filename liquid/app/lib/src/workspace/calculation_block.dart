@@ -249,34 +249,48 @@ class const _Line({
   State<_Line> createState() => _LineState();
 }
 
+enum _Start() {
+  typing,
+  submit,
+}
+
 class _LineState() extends State<_Line> with Owns {
   late final _label = own(TextEditingController(text: widget.line.label));
   late final _labelFocus = own(FocusNode(debugLabel: 'Line label'));
   late final VoidCallback _finished;
   bool _hovered = false;
-  String? _first;
+  late final _input = own(FormulaText());
+  _Start? _start;
   late final _valueFocus = own(FocusNode(onKeyEvent: _valueKey));
   late final FirstLetters _letters;
 
-  void _edit([String? first]) {
-    _first = first;
+  void _type(String text) {
+    _input.value = textAtEnd(_start == null ? text : _input.text + text);
+    if (_start != null) return;
+    _start = .typing;
     widget.onEdit();
   }
 
   KeyEventResult _valueKey(FocusNode _, KeyEvent event) {
     if (_letters.takes(event)) return .skipRemainingHandlers;
     final keys = HardwareKeyboard.instance;
+    if (event is KeyUpEvent || keys.isMetaPressed || keys.isControlPressed) {
+      return .ignored;
+    }
+    final key = event.logicalKey;
+    if (_start == null && key == .space) return .ignored;
+    if (_start != null && (key == .enter || key == .numpadEnter)) {
+      _start = .submit;
+      return .handled;
+    }
     final typed = event.character;
-    if (event is! KeyDownEvent ||
-        keys.isMetaPressed ||
-        keys.isControlPressed ||
-        typed == null ||
+    if (typed == null ||
         typed.isEmpty ||
         typed.codeUnitAt(0) < 32 ||
         typed == '\x7f') {
       return .ignored;
     }
-    _edit(typed);
+    _type(typed);
     return .handled;
   }
 
@@ -299,7 +313,7 @@ class _LineState() extends State<_Line> with Owns {
   @override
   void initState() {
     super.initState();
-    _letters = FirstLetters(focus: _valueFocus, onText: _edit);
+    _letters = FirstLetters(focus: _valueFocus, onText: _type);
     _labelFocus.addListener(_leftLabel);
     _finished = widget.finishing.add(_saveLabel);
     _takeLabel();
@@ -308,6 +322,16 @@ class _LineState() extends State<_Line> with Owns {
   @override
   void didUpdateWidget(_Line old) {
     super.didUpdateWidget(old);
+    if (!widget.editing) _start = null;
+    if (!old.editing && _start != null) {
+      final pending = _letters.currentTextEditingValue;
+      if (!pending.composing.isCollapsed) {
+        _input.value = pending.replaced(
+          const TextRange.collapsed(0),
+          _input.text,
+        );
+      }
+    }
     final label = _setup.label;
     if (!_labelFocus.hasFocus && _label.text != label) {
       writeText(_label, TextEditingValue(text: label));
@@ -373,7 +397,7 @@ class _LineState() extends State<_Line> with Owns {
       controller: _label,
       focusNode: _labelFocus,
       style: text,
-      onSubmitted: (_) => heading ? null : _edit(),
+      onSubmitted: (_) => heading ? null : widget.onEdit(),
       decoration: .collapsed(hintText: heading ? 'Heading' : 'Label'),
     );
     return MouseRegion(
@@ -401,7 +425,8 @@ class _LineState() extends State<_Line> with Owns {
                 Expanded(
                   child: FormulaField(
                     finishing: widget.finishing,
-                    first: _first,
+                    input: _start == null ? null : _input,
+                    submit: _start == .submit,
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,
@@ -440,7 +465,7 @@ class _LineState() extends State<_Line> with Owns {
       key: ValueKey('value ${_line.id}'),
       label: empty ? 'Value' : null,
       focusNode: _valueFocus,
-      onTap: _edit,
+      onTap: widget.onEdit,
       child: SizedBox(
         width: valueWidth,
         child: Text(
