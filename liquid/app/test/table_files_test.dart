@@ -577,29 +577,37 @@ void main() {
     expect(enabled(), contains(true));
   });
 
-  testWidgets('a failed export leaves no file and names keep their slash', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      TablePart(expenseRows, name: 'Budget 2025/26', fields: expenseFields),
-    ]);
-    final move = moveToDownloads;
-    addTearDown(() => moveToDownloads = move);
-    final asked = <String>[];
-    moveToDownloads = (file, name) async {
-      asked.addAll([file, name]);
-      throw 'No Downloads folder was found.';
-    };
-    await tap(tester, find.byKey(const Key('view actions')));
-    await tapTexts(tester, ['Export…', 'The whole Table']);
-    await tester.tap(find.byKey(const Key('export table')));
-    final told = find.textContaining('Liquid did not export');
-    await answer(tester, 'The report', () => told.evaluate().isNotEmpty);
-    await tester.pumpAndSettle();
-    expect(asked.last, 'Budget 2025-26.csv');
-    expect(File(asked.first).parent.existsSync(), isFalse);
-    await tester.pump(noticeFade);
-  });
+  testWidgets(
+    'canceled and failed exports leave no file and names are portable',
+    (tester) async {
+      await kit.show(tester, [
+        TablePart(
+          expenseRows,
+          name: 'CON.Budget 2025/26?',
+          fields: expenseFields,
+        ),
+      ]);
+      final move = moveToDownloads;
+      addTearDown(() => moveToDownloads = move);
+      final asked = <String>[];
+      moveToDownloads = (file, name) async {
+        asked.addAll([file, name]);
+        throw 'No Downloads folder was found.';
+      };
+      await tap(tester, find.byKey(const Key('view actions')));
+      await tapTexts(tester, ['Export…', 'Cancel']);
+      expect(asked, isEmpty);
+      await tap(tester, find.byKey(const Key('view actions')));
+      await tapTexts(tester, ['Export…', 'The whole Table']);
+      await tester.tap(find.byKey(const Key('export table')));
+      final told = find.textContaining('Liquid did not export');
+      await answer(tester, 'The report', () => told.evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(asked.last, '_CON.Budget 2025-26-.xlsx');
+      expect(File(asked.first).parent.existsSync(), isFalse);
+      await tester.pump(noticeFade);
+    },
+  );
 
   testWidgets('grouped CSV export survives a cell edit while collecting rows', (
     tester,
@@ -664,7 +672,7 @@ void main() {
       await tap(tester, find.byKey(const Key('view actions')));
       await tap(tester, find.text('Export…'));
       expectOne(find.text('3 rows, 5 fields, in this order'));
-      await tap(tester, find.text('The whole Table'));
+      await tapTexts(tester, ['The whole Table', 'CSV (.csv)']);
       await tester.tap(find.byKey(const Key('export table')));
       final told = find.text('Exported 3 rows to “Expenses.csv”');
       await answer(tester, 'The notice', () => told.evaluate().isNotEmpty);

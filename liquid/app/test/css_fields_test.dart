@@ -16,6 +16,21 @@ void main() {
   final apps = LiveApps()..start();
   final mac = TargetPlatformVariant.only(.macOS);
 
+  testWidgets('a select advances from its choice and keeps focus', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" /><select className="b" defaultValue="two">'
+      '<option>one</option><option>two</option><option>three</option></select></div>',
+    );
+    await app.press('a');
+    await app.press('b');
+    await app.keys([LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.enter]);
+    expect(app.value('b'), 'three');
+    expect(app.page.input.focusOf(app.box('b')).hasFocus, isTrue);
+  });
+
   testWidgets('a date is typed field by field', variant: mac, (tester) async {
     final app = await apps.open(
       tester,

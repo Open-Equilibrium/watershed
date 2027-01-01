@@ -363,6 +363,21 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _cells.leavePick();
   }
 
+  void _enterGrid() {
+    if (!_read1 || widget.views.enterBlock.value != widget.view.id) return;
+    widget.views.enterBlock.value = null;
+    if (_cells.cellsFocus.context == null) {
+      Focus.of(context, createDependency: false).requestFocus();
+    } else {
+      if (!_cells.editing && !_cells.picking) {
+        _picks.clear();
+        if (_cells.selected != null) _cells.clear();
+      }
+      _cells.cellsFocus.requestFocus();
+    }
+    PageViews.show(context);
+  }
+
   void _takeCaret() {
     final caret = widget.views.caret.value;
     if (caret == null || caret.view != widget.view.id) return;
@@ -461,6 +476,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _settled = widget.views.settled
         .where((settled) => settled == _block)
         .listen((_) => unawaited(_read()));
+    widget.views.enterBlock.addListener(_enterGrid);
     widget.views.caret.addListener(_takeCaret);
     afterBuild(_takeCaret);
     if (_linkedTab == null) unawaited(_recall());
@@ -511,6 +527,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     if (_overTables) _followedTables.dispose();
     _joinedTables.dispose();
     unawaited(_settled?.cancel());
+    widget.views.enterBlock.removeListener(_enterGrid);
     widget.views.caret.removeListener(_takeCaret);
     _state.pendingPlacementsDropped.removeListener(_forgetRow);
     _state.pendingValues.removeListener(_valuesChanged);
@@ -608,6 +625,9 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final database = _database;
+    if (_read1 && widget.views.enterBlock.value == widget.view.id) {
+      afterBuild(_enterGrid);
+    }
     final numberFormat = NumberFormat.decimalPattern(numbersLocale(context));
     _cells.numbers = numberFormat;
     final days = daysLocale(context);

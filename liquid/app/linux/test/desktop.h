@@ -5,6 +5,9 @@ static void desktop(Web& web, const std::string& test) {
   gtk_widget_show(GTK_WIDGET(page));
   pause_ms(300);
   if (test == "mounts") {
+    load(page, "<body style=height:3000px>");
+    g_assert(system("xdotool mousemove 60 60 click --repeat 3 --delay 50 5") == 0);
+    WAIT(!gtk_widget_has_focus(GTK_WIDGET(page)) && script(page, "scrollY>0") == "true");
     load(page, "<p>Example</p>");
     g_autofree char* home = g_shell_quote(g_get_home_dir());
     g_autofree char* cache = g_shell_quote(g_get_user_cache_dir());

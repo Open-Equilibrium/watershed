@@ -298,12 +298,41 @@ extension _TableBlockRange on _TableBlockState {
   KeyEventResult? _rangeKey(KeyEvent event) {
     if (_naming != null) return null;
     if (_pickKey(event) case final done?) return done;
+    if (!widget.fullPage && !_range.several && !_picks.active) {
+      final row = _cells.selected?.$1;
+      final by = switch (event.logicalKey) {
+        .arrowUp when row == 0 || row == null && event is KeyRepeatEvent => -1,
+        .arrowDown
+            when row == (_rows.count ?? 0) - 1 ||
+                row == null && event is KeyRepeatEvent =>
+          1,
+        _ => 0,
+      };
+      if (by != 0 &&
+          Keys(event.logicalKey).repeating.accepts(event, .instance)) {
+        final index = widget.views.indexOf(widget.view.id);
+        if (index != null && widget.views.adjacent(index, by)) return .handled;
+      }
+    }
     if (_cells.selected == null) return null;
     final keys = HardwareKeyboard.instance;
     final alone = !keys.isOtherLeadPressed && !keys.isAltPressed;
     final meta = alone && keys.isLeadPressed && !keys.isShiftPressed;
     Future<void> Function()? run;
     switch (event.logicalKey) {
+      case .f10 when alone && !keys.isLeadPressed && keys.isShiftPressed:
+      case .contextMenu:
+        final (row, field) = _cells.selected!;
+        final box = _rowsKey.currentContext?.findRenderObject();
+        if (box is! RenderBox || field >= _starts.length) return null;
+        final line = _rows.lines?.lineOf(row) ?? row;
+        final at = box.localToGlobal(
+          Offset(
+            field == 0 ? _along : _starts[field],
+            (line + 1) * WsMetrics.rowTable - _down.offset,
+          ),
+        );
+        run = () => _rangeMenu(row, field, at);
       case .keyC when meta:
         run = _copyCells;
       case .keyX when meta:

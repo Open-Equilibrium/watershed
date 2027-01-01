@@ -649,6 +649,10 @@ void main() {
     Scrollable.of(tester.element(section(0))).position.jumpTo(0);
     await tester.pumpAndSettle();
     expectOne(find.bySemanticsLabel('Outline, Plan'));
+    outline.jump(outline.headings.last);
+    await tester.sendKeyEvent(.shiftLeft);
+    await tester.pumpAndSettle();
+    expectOne(find.bySemanticsLabel('Outline, Food'));
   });
 
   testWidgets('--- breaks a Section and ⌫ at its start joins it again', (

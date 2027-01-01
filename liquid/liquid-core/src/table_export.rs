@@ -8,7 +8,7 @@ use crate::{
     Permission, RangeRow, RangeTable, Row, Value, Workspace,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct TableExport {
     pub text: String,
     pub rows: usize,
@@ -45,58 +45,141 @@ impl<S: Store> Workspace<S> {
         range: &CellRange,
         names: &[String],
     ) -> Result<TableExport, Error> {
+        let read = self.export_part(reader, range)?;
+        let (export, _) = read
+            .write(range, names, ExportFormat::Csv)
+            .map_err(|_| Error::OutOfRange)?;
+        Ok(export)
+    }
+
+    pub fn export_part(
+        &mut self,
+        reader: &Permission,
+        range: &CellRange,
+    ) -> Result<ExportPart, Error> {
         range.whole()?;
-        if names.len() != range.width() {
-            return Err(Error::OutOfRange);
+        if !matches!(reader, Permission::Owner) {
+            for table in &range.tables {
+                if !self.reads_scope(reader, &crate::role::Scope::Table(table.table.clone()))? {
+                    return Err(crate::agent::unreadable());
+                }
+            }
         }
-        let shown = self.range_shown(range, Some(reader))?;
+        let mut shown = self.range_shown(range, Some(reader))?;
+        for (table, data) in range.tables.iter().zip(&mut shown) {
+            let hidden = self.hidden_fields(reader, &table.table, &data.database, &[])?;
+            data.database
+                .fields
+                .retain(|field| !hidden.contains(&field.id));
+        }
+        Ok(ExportPart(shown))
+    }
+}
+
+pub struct ExportPart(Vec<Shown>);
+
+pub enum ExportFormat {
+    Preview,
+    Csv,
+    Excel(String),
+}
+
+impl ExportPart {
+    pub fn write(
+        self,
+        range: &CellRange,
+        names: &[String],
+        format: ExportFormat,
+    ) -> Result<(TableExport, Option<Vec<u8>>), String> {
+        if names.len() != range.width() {
+            return Err("Field names do not match the selection.".into());
+        }
+        let shown = self.0;
+        let fields: Vec<_> = shown
+            .iter()
+            .map(|table| {
+                table
+                    .database
+                    .fields
+                    .iter()
+                    .map(|field| (&field.id, field))
+                    .collect::<std::collections::HashMap<_, _>>()
+            })
+            .collect();
         let field = |table: usize, at: usize| {
-            let id = range.tables[table].fields[at].as_ref()?;
-            let mut fields = shown[table].database.fields.iter();
-            fields.find(|field| field.id == *id)
+            fields[table]
+                .get(range.tables[table].fields[at].as_ref()?)
+                .copied()
         };
-        let holds = |at: &usize| {
-            let mut fields = (0..shown.len()).filter_map(|table| field(table, *at));
-            fields.any(|field| field.kind != FieldKind::Button)
-        };
-        let columns: Vec<usize> = (0..range.width()).filter(holds).collect();
+        let columns: Vec<_> = (0..range.width())
+            .filter(|at| {
+                (0..shown.len())
+                    .filter_map(|table| field(table, *at))
+                    .any(|field| field.kind != FieldKind::Button)
+            })
+            .collect();
         let rows = range.distinct();
-        let mut export = TableExport {
-            text: String::from('\u{feff}'),
-            rows: rows.len(),
-            fields: columns.len(),
-            pages: 0,
-            files: 0,
-            other_zones: 0,
+        let csv = matches!(format, ExportFormat::Csv);
+        let mut book = match format {
+            ExportFormat::Excel(_) if rows.len() > 1_048_575 => {
+                return Err("Excel accepts at most 1,048,575 data rows. Choose CSV.".into());
+            }
+            ExportFormat::Excel(name) => Some(crate::excel::Workbook::new(name)),
+            _ => None,
         };
-        let here = crate::device_zone();
-        let header = columns.iter().map(|at| names[*at].clone());
-        write_line(&mut export.text, header);
+        let mut export = TableExport {
+            fields: columns.len(),
+            ..TableExport::default()
+        };
         let mut files = HashSet::new();
+        let here = crate::device_zone();
+        if csv {
+            export.text.push('\u{feff}');
+            write_line(
+                &mut export.text,
+                columns.iter().map(|at| names[*at].clone()),
+            );
+        }
+        if let Some(book) = &mut book {
+            book.header(&columns, names)?;
+        }
         for RangeRow { table, row } in rows {
-            let Shown { rows, .. } = &shown[*table];
-            let row = &rows[row];
+            let row = &shown[*table].rows[row];
             export.pages += usize::from(row.page);
-            let cells = columns.iter().map(|at| {
-                let Some(field) = field(*table, *at) else {
-                    return String::new();
-                };
-                if let Some(Cell::Files(held)) = row.cell(&field.id) {
-                    let held = held.iter().cloned();
-                    files.extend(held.map(|file| (file.attachment, file.name)));
+            export.rows += 1;
+            let cells = columns.iter().map(|at| field(*table, *at));
+            if let Some(book) = &mut book {
+                book.row(export.rows + 1, row, cells.clone())?;
+            }
+            if csv {
+                write_line(
+                    &mut export.text,
+                    cells
+                        .clone()
+                        .map(|field| field.map_or_else(String::new, |field| plain(field, row))),
+                );
+            }
+            for field in cells.flatten() {
+                match row.cell(&field.id) {
+                    Some(Cell::Files(held)) => files.extend(
+                        held.iter()
+                            .cloned()
+                            .map(|file| (file.attachment, file.name)),
+                    ),
+                    Some(Cell::Date(date))
+                        if date.split_once('[').is_some_and(|(_, zone)| {
+                            zone.strip_suffix(']') != Some(here.as_str())
+                        }) =>
+                    {
+                        export.other_zones += 1
+                    }
+                    _ => {}
                 }
-                if let Some(Cell::Date(date)) = row.cell(&field.id)
-                    && let Some((_, zone)) = date.split_once('[')
-                    && zone.strip_suffix(']') != Some(&here)
-                {
-                    export.other_zones += 1;
-                }
-                plain(field, row)
-            });
-            write_line(&mut export.text, cells);
+            }
         }
         export.files = files.len();
-        Ok(export)
+        let book = book.map(crate::excel::Workbook::finish).transpose()?;
+        Ok((export, book))
     }
 }
 
