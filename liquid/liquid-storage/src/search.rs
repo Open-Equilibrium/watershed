@@ -1,4 +1,6 @@
-use liquid_core::{BlockId, Error, Found, IndexMatch, IndexWrite, PageId, block_of, is_chunk_of};
+use liquid_core::{
+    BlockId, Document, Error, Found, IndexMatch, IndexWrite, PageId, block_of, is_chunk_of,
+};
 use rusqlite::{Connection, params};
 use std::collections::{BTreeMap, HashMap};
 
@@ -206,4 +208,10 @@ pub(super) fn write_index(db: &Connection, writes: &[IndexWrite]) -> Result<(), 
         }
     }
     Ok(())
+}
+
+pub(super) fn tables(writes: &[IndexWrite]) -> impl Iterator<Item = Document> {
+    let rows = writes.iter().filter(|write| write.found == Found::Row);
+    rows.filter_map(|write| BlockId::parse(write.id.split_once('/')?.0))
+        .map(Document::Table)
 }
