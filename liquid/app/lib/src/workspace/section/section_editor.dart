@@ -316,6 +316,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       return;
     }
     if (now.selection == before.selection) return;
+    if (model.preview != null) _redraw();
     _calloutStart = null;
     _mentions?.close();
     final drawn = before.selection.isCollapsed && focus.hasFocus
@@ -1166,7 +1167,11 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
   @override
   Widget build(BuildContext context) {
     final range = FindOnPage.range(context, widget.view?.call());
-    model.preview = range == null ? null : model.at(range.start).para;
+    model.preview = focus.hasFocus && model.preview != null
+        ? caret.para
+        : range == null
+        ? null
+        : model.at(range.start).para;
     _look.prepare(context, inside: _inside, placeholder: widget.placeholder);
     final field = OverlayPortal(
       controller: _card,

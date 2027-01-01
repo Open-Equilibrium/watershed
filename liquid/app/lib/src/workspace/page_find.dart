@@ -24,25 +24,32 @@ class PageFind(final PageViews views) extends FileFind {
   int _generation = 0;
   ({String block, PageMatch hit, int step})? _wanted;
   FocusNode? _before;
-  int _revealed = -1;
+  KeepAliveHandle? _keep;
+  FindPlace? _block;
+  (int, FileMatch?)? _revealed;
   int _cancelled = -1;
   void cancelPlacement() => _cancelled = steps;
   bool get placing => _cancelled != steps;
-  bool keeps(FocusNode focus) => shown && _before == focus;
+  FocusNode? get origin => _before;
 
-  FindPlace? get place => match == null ? null : _places[match!.text];
+  int? indexOf(String view) =>
+      _places.where((place) => place.view == view).firstOrNull?.index;
+
+  FindPlace? get place => match == null ? _block : _places[match!.text];
 
   void start({PageMatch? hit, String? block}) {
-    if (!shown) _before = primaryFocus;
+    _block = null;
+    if (!shown && hit == null) {
+      _before = primaryFocus;
+      if (_before?.context case final context?) {
+        _keep = KeepAliveHandle();
+        KeepAliveNotification(_keep!).dispatch(context);
+      }
+    }
     if (hit != null) clear();
     open(query: hit?.word.textInside(hit.line));
     _wanted = hit == null ? null : (block: block!, hit: hit, step: steps);
-    final PageViews(:state, :page) = views;
-    _sources.sync([
-      BridgeResource(kind: .outline, page: page),
-      if (state.areaOfPage(page) case final area?)
-        BridgeResource(kind: .pages, area: area),
-    ]);
+    _sources.sync([BridgeResource(kind: .outline, page: views.page)]);
     _refresh();
   }
 
@@ -70,28 +77,30 @@ class PageFind(final PageViews views) extends FileFind {
       final texts = [state.titleOf(page), for (final row in rows) row.text];
       final wanted = _wanted;
       _wanted = null;
-      bool Function(FileMatch)? prefer;
-      if (wanted != null && wanted.step == steps) {
-        final at = _places.indexWhere((p) => p.block == wanted.block);
-        if (at >= 0) {
-          final PageMatch(:line, :word) = wanted.hit;
-          final before = line.startsWith('…') ? '' : '^';
-          final after = line.endsWith('…') ? '' : r'$';
-          final excerpt = line
-              .replaceFirst(RegExp('^…'), '')
-              .replaceFirst(RegExp(r'…$'), '');
-          final found = RegExp(
-            '$before${RegExp.escape(excerpt)}$after',
-            multiLine: true,
-          ).firstMatch(texts[at]);
-          final offset =
-              (found?.start ?? 0) + word.start - (before.isEmpty ? 1 : 0);
-          prefer = (match) =>
-              match.text == at &&
-              (found == null || match.range.start == offset);
-        }
+      if (wanted == null || wanted.step != steps) {
+        read(texts);
+        return;
       }
-      read(texts, prefer: prefer);
+      final at = _places.indexWhere((p) => p.block == wanted.block);
+      final PageMatch(:line, :word) = wanted.hit;
+      final excerpt = line
+          .replaceFirst(RegExp('^…'), '')
+          .replaceFirst(RegExp(r'…$'), '');
+      final offset = word.start - (line.startsWith('…') ? 1 : 0);
+      final token = RegExp(r'(?<![\p{L}\p{N}])[\p{L}\p{N}]+', unicode: true);
+      bool accepts(FileMatch match) {
+        if (match.text != at) return false;
+        final start = match.range.start - offset;
+        return start >= 0 &&
+            texts[at].startsWith(excerpt, start) &&
+            token.matchAsPrefix(texts[at], match.range.start)?.end ==
+                match.range.end;
+      }
+
+      if (!read(texts, prefer: accepts)) {
+        if (at >= 0) _block = _places[at];
+        close();
+      }
     } on Object catch (error) {
       if (generation != _generation) return;
       clear();
@@ -106,13 +115,15 @@ class PageFind(final PageViews views) extends FileFind {
     super.close();
     clear();
     _places = [];
-    if (_before?.context?.mounted ?? false) _before!.requestFocus();
+    _keep?.dispose();
+    _keep = null;
     _before = null;
   }
 
   @override
   void dispose() {
     _generation++;
+    _keep?.dispose();
     _sources.dispose();
     super.dispose();
   }
@@ -141,15 +152,15 @@ class const FindOnPage({
     final found = range(context, view);
     if (found == null) return other;
     final find = context.getInheritedWidgetOfExactType<FindOnPage>()!.notifier!;
-    if (find.placing && find._revealed != find.steps) {
+    if (find.placing && find._revealed != (find.steps, find.match)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted &&
             find.placing &&
             find.place?.view == view &&
             find.match?.range == found &&
-            find._revealed != find.steps &&
+            find._revealed != (find.steps, find.match) &&
             key.currentState != null) {
-          find._revealed = find.steps;
+          find._revealed = (find.steps, find.match);
           key.currentState!.reveal(found, alignment: 0.3);
         }
       });

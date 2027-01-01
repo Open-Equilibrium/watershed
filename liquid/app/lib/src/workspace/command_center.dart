@@ -273,7 +273,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
         if (word == null) continue;
         hitLine = (
           line: line,
-          word: TextRange(start: token.start, end: token.start + word.length),
+          word: TextRange(start: token.start, end: token.end),
         );
         break;
       }

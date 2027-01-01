@@ -258,17 +258,49 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   }
 
   final _blocks = GlobalKey();
-  (int, FileMatch?)? _lastMatch;
+  (int, FileMatch?, FindPlace?)? _lastMatch;
+
+  void _closeFind() {
+    final origin = _views.find.origin;
+    final context = origin?.context;
+    if (context == null || !context.mounted) return _views.find.close();
+    final view = context
+        .findAncestorWidgetOfExactType<MediaDropZone>()
+        ?.view
+        .id;
+    final index = view == null
+        ? null
+        : _views.indexOf(view) ?? _views.find.indexOf(view);
+    _views.find.close();
+    if (view != null && index == null) return;
+    origin!.requestFocus();
+    if (view == null) {
+      unawaited(Scrollable.ensureVisible(context));
+      return;
+    }
+    bool live() => mounted && origin.hasFocus;
+    if (_blocks.currentContext?.findRenderObject() case final _BlockList list) {
+      list.seek(index!, live);
+    }
+    afterBuild(() {
+      if (!live() || !context.mounted) return;
+      if (_views.caretRectOf(view) == null) {
+        unawaited(Scrollable.ensureVisible(context, alignment: 0.3));
+      } else {
+        unawaited(_settleCaret(view, live));
+      }
+    });
+  }
 
   void _found() {
     final find = _views.find;
-    final current = (find.steps, find.match);
+    final current = (find.steps, find.match, find.place);
     if (!find.placing || _lastMatch == current) return;
     _lastMatch = current;
-    if (find.place case final place?) unawaited(_showFound(place, find.match!));
+    if (find.place case final place?) unawaited(_showFound(place, find.match));
   }
 
-  Future<void> _showFound(FindPlace place, FileMatch match) async {
+  Future<void> _showFound(FindPlace place, FileMatch? match) async {
     bool live() =>
         mounted &&
         _views.find.placing &&
@@ -283,9 +315,10 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     if (_blocks.currentContext?.findRenderObject() case final _BlockList list) {
       list.seek(place.index, live);
     }
-    final shown = await _scrollTo(place.view, live);
-    if (shown != null && shown.mounted && live() && place.title) {
-      unawaited(Scrollable.ensureVisible(shown, alignment: 0.1));
+    if (match == null || place.title) {
+      await _settleCaret(place.view, live, top: true);
+    } else {
+      await _scrollTo(place.view, live);
     }
   }
 
@@ -295,20 +328,30 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     _views.outline.seeking(caret.heading);
     final serial = _views.caretSerial;
     bool live() => mounted && serial == _views.caretSerial;
-    var settled = 0;
-    for (var tries = 0; tries < 100 && settled < 3; tries++) {
-      final shown = await _scrollTo(caret.view, live);
-      if (shown == null || !shown.mounted || !live()) break;
-      if (!_inView(shown, caret.view)) _showCaret(shown, caret.view);
-      await WidgetsBinding.instance.endOfFrame;
-      if (!live()) break;
-      settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
-    }
+    final settled = await _settleCaret(caret.view, live);
     if (mounted && serial == _views.caretSerial) {
       _views.outline.land(
-        settled == 3 && _scroll.hasClients ? _scroll.offset : null,
+        settled && _scroll.hasClients ? _scroll.offset : null,
       );
     }
+  }
+
+  Future<bool> _settleCaret(
+    String view,
+    bool Function() live, {
+    bool top = false,
+  }) async {
+    final target = top ? null : view;
+    var settled = 0;
+    for (var tries = 0; tries < 100 && settled < 3; tries++) {
+      final shown = await _scrollTo(view, live);
+      if (shown == null || !shown.mounted || !live()) break;
+      if (!_inView(shown, target)) _showCaret(shown, target);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!live()) break;
+      settled = shown.mounted && _inView(shown, target) ? settled + 1 : 0;
+    }
+    return settled == 3;
   }
 
   Future<BuildContext?> _scrollTo(String view, [bool Function()? live]) async {
@@ -338,7 +381,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     _ => false,
   };
 
-  bool _inView(BuildContext context, String view) {
+  bool _inView(BuildContext context, String? view) {
     final box = context.findRenderObject();
     final scroll = RenderAbstractViewport.maybeOf(box) as RenderBox?;
     if (box is! RenderBox || scroll == null) return false;
@@ -350,10 +393,11 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
   }
 
-  Rect _shownRect(RenderBox box, String view) =>
-      _views.caretRectOf(view) ?? (box.localToGlobal(.zero) & box.size);
+  Rect _shownRect(RenderBox box, String? view) => view == null
+      ? box.localToGlobal(.zero) & const Size(1, 1)
+      : _views.caretRectOf(view) ?? (box.localToGlobal(.zero) & box.size);
 
-  void _showCaret(BuildContext context, String view) {
+  void _showCaret(BuildContext context, String? view) {
     final box = context.findRenderObject()! as RenderBox;
     final shown = _shownRect(box, view);
     final local = box.globalToLocal(shown.topLeft) & shown.size;
@@ -444,6 +488,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
       return;
     }
     if (_title.controller.text != title) _title.show(title);
+    _views.find.replaceFirst(title);
   }
 
   void _readied() {
@@ -916,7 +961,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                   child: FileFindBar(
                     find: _views.find,
                     hint: 'Find in the document',
-                    onClose: _views.find.close,
+                    onClose: _closeFind,
                   ),
                 )
               : const SizedBox.shrink(),

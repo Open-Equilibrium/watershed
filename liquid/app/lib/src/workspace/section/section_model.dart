@@ -686,6 +686,7 @@ class SectionModel(
   });
 
   int? _preview;
+  int? get preview => _preview;
   set preview(int? line) {
     if (line == _preview) return;
     _preview = line;

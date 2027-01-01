@@ -4,8 +4,10 @@ import 'package:liquid/src/menu.dart' show Menu;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/document_find.dart';
+import 'package:liquid/src/workspace/math_block.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
@@ -55,6 +57,183 @@ void _search() {
 
   final field = find.byKey(const Key('document find field'));
 
+  final title = find.byWidgetPredicate(
+    (w) => w is EditableText && w.controller.text == 'Expenses',
+  );
+
+  List<Part> distant(Part first, [String last = 'Refunds']) => [
+    first,
+    for (var i = 0; i < 80; i++) TextPart('Line $i'),
+    TextPart(last),
+  ];
+
+  Future<void> startFind(
+    WidgetTester tester, [
+    String query = 'refunds',
+  ]) async {
+    await chord(tester, .metaLeft, .keyF);
+    await tester.enterText(field, query);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Page find reaches the word in a mid-paragraph excerpt', (
+    tester,
+  ) async {
+    final text = 'Gingerbread ${'menu ' * 198}Bread today ${'menu ' * 300}';
+    await kit.show(tester, [TextPart(text)]);
+    await open(tester);
+    await type(tester, 'bread');
+    expectOne(inside(bar(), find.textContaining('Bread today')));
+    await enter(tester);
+    final hit = fieldOf(tester, 0).widget.marks.single.range;
+    expect(hit.start, text.lastIndexOf('Bread'));
+  });
+
+  testWidgets('Page find leaves repeated excerpts unmarked', (tester) async {
+    await kit.show(tester, const [TextPart('Bread today\nBread today')]);
+    await open(tester);
+    await type(tester, 'bread');
+    await enter(tester);
+    expect(field, findsNothing);
+    expect(fieldOf(tester, 0).widget.marks, isEmpty);
+  });
+
+  testWidgets(
+    'Page find reveals a distant Math result without opening the bar',
+    (tester) async {
+      await kit.show(tester, distant(const TextPart('Gingerbread'), 'bread'));
+      await kit.workspace.apply(
+        mutation(.turnIntoMath, page: kit.page, view: kit.views.last.id),
+      );
+      await tester.pumpAndSettle();
+      await open(tester);
+      await type(tester, 'bread');
+      await enter(tester);
+      expectOne(find.byType(MathBlock));
+      final rect = tester.getRect(find.byType(MathBlock));
+      expect(
+        tester.getRect(find.byType(WorkspacePage)).contains(rect.center),
+        isTrue,
+      );
+      expectNone(field);
+    },
+  );
+
+  testWidgets('Page find Escape leaves a removed origin unfocused', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Initial'), TextPart('Refunds')]);
+    await place(tester, 0, (para: 0, offset: 2));
+    await startFind(tester);
+    kit.change(mutation(.removeView, page: kit.page, view: kit.views.first.id));
+    await tester.pumpAndSettle();
+    await key(tester, .escape);
+    expectOne(sectionText('Refunds').hitTestable());
+    expect(editorOf(tester, 0).focus.hasFocus, isFalse);
+  });
+
+  testWidgets('Page find keeps edits inside a fold visible', (tester) async {
+    await kit.show(tester, const [TextPart('Plan\nHidden\nRefunds\nEnd')]);
+    final editor = editorOf(tester, 0);
+    final model = editor.model;
+    model.restyle(1, .folded);
+    model.indentTo(2, 1);
+    await tester.pumpAndSettle();
+    await place(tester, 0, (para: 0, offset: 1));
+    await startFind(tester);
+    expect(model.hidden[2], isFalse);
+    await place(tester, 0, (para: 2, offset: 7));
+    await key(tester, .backspace);
+    final hiddenBeforeTyping = model.hidden[editor.caret.para];
+    await typeIn(tester, 'ed');
+    expect(kit.core.sectionsOf(kit.page).single[2], 'Refunded');
+    expect(editor.focus.hasFocus, isTrue);
+    expect(hiddenBeforeTyping, isFalse);
+    expect(model.hidden[editor.caret.para], isFalse);
+    await place(tester, 0, (para: 3, offset: 0));
+    expect(model.hidden[2], isTrue);
+    await startFind(tester, 'refunded');
+    await place(tester, 0, (para: 2, offset: 8));
+    await tap(tester, find.byKey(const Key('document find close')));
+    expect(editor.caret.para, 1);
+    expect(model.hidden[2], isTrue);
+  });
+
+  testWidgets(
+    'Page find Escape reveals the initial Section selection after a long jump',
+    (tester) async {
+      await kit.show(tester, distant(const TextPart('Initial')));
+      final editor = editorOf(tester, 0);
+      await place(tester, 0, (para: 0, offset: 3));
+      editor.select((para: 0, offset: 2), (para: 0, offset: 5));
+      await tester.pumpAndSettle();
+      expectOne(sectionText('Initial').hitTestable());
+      final was = editor.selection;
+      await startFind(tester);
+      expectOne(sectionText('Refunds').hitTestable());
+      await key(tester, .escape);
+      expect(editor.focus.hasFocus, isTrue);
+      expect(editor.selection, was);
+      expectOne(sectionText('Initial').hitTestable());
+    },
+  );
+
+  testWidgets('Page find Escape returns to a distant Table title', (
+    tester,
+  ) async {
+    await kit.show(tester, distant(TablePart(expenses)));
+    await tap(tester, title);
+    final control = tester.widget<EditableText>(title).controller;
+    control.selection = const TextSelection.collapsed(offset: 2);
+    await startFind(tester);
+    expectOne(sectionText('Refunds').hitTestable());
+    await key(tester, .escape);
+    expectOne(title.hitTestable());
+    expect(tester.widget<EditableText>(title).focusNode.hasFocus, isTrue);
+    expect(
+      tester.widget<EditableText>(title).controller.selection.extentOffset,
+      2,
+    );
+  });
+
+  testWidgets('Page find follows a match moved by an edit', (tester) async {
+    await kit.show(tester, const [TextPart('Refunds')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    await startFind(tester);
+    kit.change(
+      mutation(
+        .editSection,
+        page: kit.page,
+        block: kit.blockAt(0),
+        edits: [edit(.insert, at: 1, text: 'Menu ' * 900)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final line = fieldOf(tester, 0);
+    final mark = line.widget.marks.single.range;
+    expect(mark.textInside(line.widget.controller.text), 'Refunds');
+    expect(
+      tester
+          .getRect(find.byType(WorkspacePage))
+          .contains(line.rectOf(mark)!.center),
+      isTrue,
+    );
+  });
+
+  testWidgets('Page find counts a late Page title', (tester) async {
+    await kit.show(tester, const [TextPart('Menu')]);
+    await place(tester, 0, (para: 0, offset: 1));
+    await startFind(tester);
+    kit.core.deferReads(.pages);
+    kit.change(mutation(.renamePage, page: kit.page, text: 'Refunds'));
+    await tester.pumpAndSettle();
+    expect(kit.core.deferred, isNotEmpty);
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(kit.workspace.titleOf(kit.page), 'Refunds');
+    expect(tester.widget<DocumentFind>(find.byType(DocumentFind)).matches, 1);
+  });
+
   testWidgets('Page find reveals a folded paragraph only while selected', (
     tester,
   ) async {
@@ -103,18 +282,12 @@ void _search() {
   testWidgets(
     'Page find returns to the code caret on Escape after a distant hit',
     (tester) async {
-      await kit.show(tester, [
-        const CodePart('initial'),
-        for (var i = 0; i < 80; i++) TextPart('Line $i'),
-        const TextPart('Refunds'),
-      ]);
+      await kit.show(tester, distant(const CodePart('initial')));
       final code = find.byKey(const Key('code'));
       await tap(tester, code);
       final focus = primaryFocus!;
       for (var attempt = 0; attempt < 2; attempt++) {
-        await chord(tester, .metaLeft, .keyF);
-        await tester.enterText(field, 'refunds');
-        await tester.pumpAndSettle();
+        await startFind(tester);
         expectOne(sectionText('Refunds').hitTestable());
         await key(tester, .escape);
         expect(primaryFocus, focus);
@@ -198,12 +371,7 @@ void _search() {
   ) async {
     await kit.show(tester, [TextPart('One line\n' * 100), TablePart(expenses)]);
     await place(tester, 0, (para: 0, offset: 2));
-    await chord(tester, .metaLeft, .keyF);
-    await tester.enterText(field, 'expenses');
-    await tester.pumpAndSettle();
-    final title = find.byWidgetPredicate(
-      (w) => w is EditableText && w.controller.text == 'Expenses',
-    );
+    await startFind(tester, 'expenses');
     expectOne(title.hitTestable());
     final span = tester.state<EditableTextState>(title).buildTextSpan();
     var marked = false;

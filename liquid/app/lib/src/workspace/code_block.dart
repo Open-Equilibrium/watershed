@@ -119,19 +119,17 @@ class _CodeBlockState()
   void initState() {
     super.initState();
     focus.addListener(_redraw);
-    widget.views.find.addListener(updateKeepAlive);
     widget.views.ready.addListener(_redraw);
   }
 
   @override
   void dispose() {
-    widget.views.find.removeListener(updateKeepAlive);
     widget.views.ready.removeListener(_redraw);
     super.dispose();
   }
 
   @override
-  bool get wantKeepAlive => focus.hasFocus || widget.views.find.keeps(focus);
+  bool get wantKeepAlive => focus.hasFocus;
   void _redraw() {
     updateKeepAlive();
     if (focus.hasFocus) _field.currentState?.revealCaret();
