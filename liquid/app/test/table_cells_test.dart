@@ -548,6 +548,54 @@ void main() {
     expect(tester.widget<TextField>(editor()).controller!.text, 'ét');
   }, variant: TargetPlatformVariant.only(.linux));
 
+  testWidgets('Leave applies only to the invalid amount shown at close', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'amount'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), '4x');
+    Future<bool>? retried;
+    void leave() => retried = kit.workspace.mayClose(leave);
+    expect(await kit.workspace.mayClose(leave), isFalse);
+    await tester.pumpAndSettle();
+    await tester.enterText(editor(), '5x');
+    await tap(tester, keyed('status open'));
+    expect(await retried, isFalse);
+    await tap(tester, keyed('status open'));
+    expect(await retried, isTrue);
+  });
+
+  testWidgets('probe an older Leave action protects a later invalid edit', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r2', 'name'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), 'Power');
+    kit.change(
+      mutation(
+        .removeField,
+        block: kit.views.single.block,
+        field: kit.id('name'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<bool>? retried;
+    expect(
+      await kit.workspace.mayClose(() {
+        retried = kit.workspace.mayClose(() {});
+      }),
+      isFalse,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, cellOf('r1', 'amount'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), '4x');
+    await tap(tester, keyed('status open'));
+    expect(await retried, isNot(true));
+  });
+
   testWidgets('a removed column leaves its draft unsent', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r2', 'name'));

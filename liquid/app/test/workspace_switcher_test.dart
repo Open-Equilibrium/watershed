@@ -6,6 +6,7 @@ import 'package:liquid/src/agent/status_bar.dart' show noticeFade;
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/pending_values.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
@@ -48,6 +49,31 @@ void main() {
     await tester.tap(target);
     await settle(tester);
   }
+
+  testWidgets('probe a stale Leave action cannot switch another Workspace', (
+    tester,
+  ) async {
+    final spaces = await show(tester);
+    unawaited(spaces.create('Second'));
+    await settle(tester);
+    unawaited(spaces.create('Third'));
+    await settle(tester);
+    final state = spaces.current!;
+    state.pendingValues.keep(
+      UnsentText('table', 'pending text', null)..refusal = 'The field is gone.',
+    );
+    await tap(tester, keyed('workspace 0'));
+    expect(spaces.at, 2);
+    await tap(tester, keyed('status open'));
+    expect(spaces.at, 0);
+    await tap(tester, keyed('workspace 1'));
+    expect(spaces.at, 1);
+    if (keyed('status open').evaluate().isNotEmpty) {
+      expectText('Leave without saving');
+      await tap(tester, keyed('status open'));
+    }
+    expect(spaces.at, 1);
+  });
 
   testWidgets('probe deleted Page after switch leaves an empty Area', (
     tester,

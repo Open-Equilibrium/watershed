@@ -35,7 +35,7 @@ class SaveOnBlur({
 
 class Finishing() {
   SaveOnBlur? _active;
-  final _held = <Object, bool Function()>{};
+  final _held = <Object, void Function(List<Object?>)>{};
   final _saves = <Future<void>>{};
 
   Future<void> get saved => Future.wait(_saves);
@@ -48,18 +48,24 @@ class Finishing() {
     return true;
   });
 
-  VoidCallback addFitting(bool Function() finish) {
+  VoidCallback addFitting(
+    bool Function() finish, {
+    Iterable<Object?> Function()? values,
+  }) {
     final place = Object();
-    _held[place] = finish;
+    _held[place] = (failed) {
+      if (!finish()) failed.addAll([place, ...?values?.call()]);
+    };
     return () => _held.remove(place);
   }
 
-  bool run() {
-    final results = [
-      for (final finish in [..._held.values]) finish(),
-    ];
+  List<Object?> run() {
+    final failed = <Object?>[];
+    for (final finish in [..._held.values]) {
+      finish(failed);
+    }
     _active?.save();
-    return results.every((fits) => fits);
+    return failed;
   }
 }
 

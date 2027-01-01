@@ -504,7 +504,15 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       ..addListener(_scrolled);
     _down.addListener(_scrolled);
     _finished = [
-      _state.finishing.addFitting(_cells.finish),
+      _state.finishing.addFitting(
+        _cells.finish,
+        values: () => [
+          _cells.selected,
+          _cells.editVersion,
+          _cells.edit.text,
+          _cells.pickText.text,
+        ],
+      ),
       _state.finishing.add(_fieldMenus.renameTyped),
       _state.finishing.add(_endNaming),
     ];

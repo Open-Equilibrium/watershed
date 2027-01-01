@@ -42,7 +42,7 @@ class UnsentText(
   final String? field,
 }) {
   String? refusal;
-  Object get _attempt => retry ?? this;
+  Object get _attempt => (retry ?? this, text);
   VoidCallback? retry;
 }
 
