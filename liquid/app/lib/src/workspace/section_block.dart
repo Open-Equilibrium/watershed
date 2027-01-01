@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../finishing.dart';
 import '../owns.dart';
+import '../pasted_html.dart';
 import '../menu.dart';
 import '../rust/api/cells.dart' show cellsForTable;
 import '../rust/api/markdown.dart' show BridgePasted;
@@ -810,7 +811,20 @@ class SectionBlockState()
       );
     }
     if (text == null || text.isEmpty || !current()) return;
-    final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
+    final plain = text.replaceAll('\r\n', '\n');
+    final own = SectionMarkdown.copied(plain)?.own;
+    final web =
+        own == null && pasted.cells == null && pastedAddress(plain) == null
+        ? pageMarkdown(pasted.html)
+        : null;
+    var markdown = own ?? web ?? plain;
+    var encoded = own != null || web != null;
+    var items = SectionMarkdown.read(markdown, encoded);
+    if (web != null && !items.every(_webItem)) {
+      markdown = plain;
+      encoded = false;
+      items = SectionMarkdown.read(plain, false);
+    }
     if (items case [final only] when only.kind != .paragraph) {
       return _turnInto(
         _emptyAt(editor.caret.para),
@@ -820,11 +834,12 @@ class SectionBlockState()
       );
     }
     if (items.length > 1 && items.any((item) => item.kind != .paragraph)) {
-      return _pasteBlocks(editor, text, items);
+      return _pasteBlocks(editor, markdown, items, encoded);
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
       text,
+      parsed: items,
       linkTitle:
           pasted.linkTitle ??
           (page == null
@@ -836,15 +851,28 @@ class SectionBlockState()
     );
   }
 
+  static bool _webItem(BridgePasted item) {
+    for (final run in item.paragraph.runs) {
+      for (final mark in run.marks) {
+        if (mark.kind == .mention || mark.kind == .value) return false;
+        if (mark.kind == .link) {
+          final url = pastedAddress(mark.url ?? '');
+          if (url == null || url.startsWith('liquid:')) return false;
+        }
+      }
+    }
+    return true;
+  }
+
   void _pasteBlocks(
     SectionEditorState editor,
     String text,
     List<BridgePasted> items,
+    bool encoded,
   ) {
     final (a, b) = editor.ordered;
     final at = model.flat(a);
     final delete = model.flat(b) - at;
-    final own = SectionMarkdown.copied(text)?.own;
     final kind = switch (items.last.kind) {
       .code => BridgeBlockKind.code,
       .math => BridgeBlockKind.math,
@@ -866,8 +894,8 @@ class SectionBlockState()
           version: version,
           at: at,
           delete: delete,
-          text: own ?? text,
-          on: own != null,
+          text: text,
+          on: encoded,
         ),
         [block],
       );
