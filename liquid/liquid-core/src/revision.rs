@@ -114,10 +114,6 @@ pub(crate) struct Listed {
 impl Listed {
     fn page(&mut self, page: PageId, table: Option<&BlockId>) {
         self.ids.insert((crate::Found::Page, page.to_string()));
-        self.place(page, table);
-    }
-
-    fn place(&mut self, page: PageId, table: Option<&BlockId>) {
         self.pages.insert(page, table.cloned());
     }
 
@@ -138,7 +134,7 @@ impl Listed {
         if row.written {
             self.page(row.page_in(table), Some(table));
         } else {
-            self.place(row.page_in(table), Some(table));
+            self.pages.insert(row.page_in(table), Some(table.clone()));
         }
     }
 }
@@ -1785,13 +1781,13 @@ impl<S: Store> Workspace<S> {
             changed.extend(self.reckoned(page)?);
         }
         for (page, table) in &after.pages {
-            if before.pages.get(page).is_some_and(|was| was != table) {
+            let was = before.pages.get(page);
+            if was != Some(table) {
                 index.extend(self.comment_writes(page, None)?);
+                if was.is_none() {
+                    changed.extend(self.reckoned(page)?);
+                }
             }
-        }
-        for page in after.without(&before) {
-            index.extend(self.comment_writes(page, None)?);
-            changed.extend(self.reckoned(page)?);
         }
         changed.dedup();
         Ok((changed, index))

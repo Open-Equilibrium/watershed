@@ -202,6 +202,17 @@ fn a_restored_table_skips_the_reverted_move_and_keeps_other_changes_reversible()
     let moved = apply(&mut w, moved_rows(&from, vec![row], &to)).unwrap();
     let undone = w.revert(&owner, slice::from_ref(&moved.action)).unwrap();
     let other = id_of!(Row, created(&mut w, new_row(&to, Vec::new())));
+    let crate::Restored::Asks(told) = w
+        .restore_told(&owner, (&on, &moved.action), false, None)
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(!told.mark.is_empty());
+    assert_eq!(
+        told.left.unwrap().notices,
+        ["Moved rows stay in their current Tables."]
+    );
     let restored = w.restore(&owner, &on, &moved.action).unwrap();
     assert!(
         restored
@@ -493,4 +504,232 @@ fn a_moved_page_survives_purging_the_origin_and_an_undone_destination() {
         }
         agrees(&mut w, "purge");
     }
+}
+
+#[test]
+fn restoring_a_reverted_stop_cannot_make_the_row_visible_to_its_reader() {
+    check_reverted_stop(true);
+}
+
+#[test]
+fn purging_a_reverted_stop_preserves_the_page_and_comment() {
+    check_reverted_stop(false);
+}
+
+fn check_reverted_stop(restore: bool) {
+    let mut shop = Shop::new();
+    let w = &mut shop.w;
+    let owner = Actor::Person(w.owner().clone());
+    let (area, on) = super::new_page(w);
+    let a = super::new_table(w, &area, "A");
+    let c = super::new_table(w, &area, "C");
+    let Created::Block { block: b, .. } = created(w, table_block(&on, "B")) else {
+        panic!()
+    };
+    let setup = RoleSetup {
+        name: "Narrow".into(),
+        grants: vec![Grant {
+            target: Target::Table(b.clone()),
+            allows: Allows {
+                read: true,
+                ..Default::default()
+            },
+        }],
+        sensitive: vec![],
+    };
+    apply(
+        w,
+        Mutation::SetRole {
+            role: shop.role.clone(),
+            setup,
+        },
+    )
+    .unwrap();
+    let title = w.first_field(&a).unwrap().unwrap();
+    let row = id_of!(
+        Row,
+        created(w, new_row(&a, vec![(title, Cell::Text("Juniper".into()))]))
+    );
+    let page = w.row_page(&a, &row).unwrap();
+    add_text(w, &page, None, "Acacia");
+    let add = Mutation::AddComment {
+        page: page.clone(),
+        text: "Tree".into(),
+        id: None,
+        answers: None,
+    };
+    apply(w, add).unwrap();
+    let first = apply(w, moved_rows(&a, vec![row.clone()], &b)).unwrap();
+    let Some(Created::Rows(rows)) = first.created else {
+        panic!()
+    };
+    let last = apply(w, moved_rows(&b, rows, &c)).unwrap();
+    w.revert(&owner, &[last.action, first.action.clone()])
+        .unwrap();
+    apply(w, moved_rows(&a, vec![row], &c)).unwrap();
+    let gone = apply(w, Mutation::DeleteTable { block: a }).unwrap();
+    w.purge_trash(&owner, &gone.action).unwrap();
+    if restore {
+        let result = w.restore(&owner, &on, &first.action);
+        let filter = json!({"table":b.to_string(),"search":"Juniper"});
+        let rows = w.cli(shop.actor.clone(), "table rows", filter).unwrap().0;
+        assert_eq!(rows["count"], 0);
+        assert_eq!(shop.found(json!({"search":"Acacia"})), json!({"pages":[]}));
+        assert_eq!(result, Err(crate::Error::NoChange));
+    } else {
+        let gone = apply(w, Mutation::DeleteTable { block: b }).unwrap();
+        w.purge_trash(&owner, &gone.action).unwrap();
+    }
+    let mut w = Workspace::open(shop.w.into_store()).unwrap();
+    assert_eq!(w.row_place(&page).unwrap().unwrap().table, c);
+    assert_eq!(w.page_excerpt(&page).unwrap().as_deref(), Some("Acacia"));
+    assert_eq!(w.comments(&page).unwrap()[0].text, "Tree");
+}
+
+#[test]
+fn restoring_the_version_between_undo_and_redo_keeps_the_moved_row() {
+    let (mut w, area, on) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let a = super::new_table(&mut w, &area, "A");
+    let Created::Block { block: b, .. } = created(&mut w, table_block(&on, "B")) else {
+        panic!()
+    };
+    let row = id_of!(Row, created(&mut w, new_row(&a, Vec::new())));
+    let page = w.row_page(&a, &row).unwrap();
+    add_text(&mut w, &page, None, "Acacia");
+    apply(&mut w, moved_rows(&a, vec![row], &b)).unwrap();
+    let undone = w.undo(&owner).unwrap().unwrap();
+    w.redo(&owner).unwrap().unwrap();
+    let result = w.restore(&owner, &on, &undone.action);
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.rows(&b, &super::row_query()).unwrap().rows.len(), 1);
+    assert_eq!(w.row_place(&page).unwrap().unwrap().table, b);
+    assert_eq!(result, Err(crate::Error::NoChange));
+}
+
+#[test]
+fn reverting_an_undo_after_moving_back_never_leaves_both_tables_empty() {
+    let (mut w, area, _) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let [a, b] = ["A", "B"].map(|name| super::new_table(&mut w, &area, name));
+    let row = id_of!(Row, created(&mut w, new_row(&a, Vec::new())));
+    let page = w.row_page(&a, &row).unwrap();
+    add_text(&mut w, &page, None, "Acacia");
+    let rows = id_of!(Rows, created(&mut w, moved_rows(&a, vec![row], &b)));
+    let undone = w.undo(&owner).unwrap().unwrap();
+    w.redo(&owner).unwrap().unwrap();
+    apply(&mut w, moved_rows(&b, rows, &a)).unwrap();
+    assert_eq!(
+        w.revert(&owner, &[undone.action]),
+        Err(crate::Error::Conflict)
+    );
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.row_place(&page).unwrap().unwrap().table, a);
+}
+
+#[test]
+fn reverting_a_trash_restore_keeps_a_row_moved_into_the_table_since() {
+    let (mut w, area, _) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let [a, b] = ["A", "B"].map(|name| super::new_table(&mut w, &area, name));
+    let row = id_of!(Row, created(&mut w, new_row(&a, Vec::new())));
+    let page = w.row_page(&a, &row).unwrap();
+    add_text(&mut w, &page, None, "Acacia");
+    let deleted = apply(&mut w, Mutation::DeleteTable { block: b.clone() }).unwrap();
+    let returned = w.restore_trash(&owner, &deleted.action).unwrap();
+    apply(&mut w, moved_rows(&a, vec![row], &b)).unwrap();
+    assert_eq!(
+        w.revert(&owner, &[returned.action]),
+        Err(crate::Error::Conflict)
+    );
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.row_place(&page).unwrap().unwrap().table, b);
+    assert_eq!(w.page_excerpt(&page).unwrap().as_deref(), Some("Acacia"));
+}
+
+#[test]
+fn reverting_a_duplicate_keeps_later_arrivals_after_their_origins_are_purged() {
+    let (mut w, area, on) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let [a, c] = ["A", "C"].map(|name| super::new_table(&mut w, &area, name));
+    let row = id_of!(Row, created(&mut w, new_row(&a, Vec::new())));
+    let page = w.row_page(&a, &row).unwrap();
+    add_text(&mut w, &page, None, "Acacia");
+    let copy = Mutation::DuplicateTable {
+        id: None,
+        page: on,
+        after: None,
+        table: c,
+        name: "B".into(),
+        tabs: Vec::new(),
+    };
+    let made = apply(&mut w, copy).unwrap();
+    let Some(Created::Block { block: b, .. }) = made.created else {
+        panic!()
+    };
+    apply(&mut w, moved_rows(&a, vec![row], &b)).unwrap();
+    let gone = apply(&mut w, Mutation::DeleteTable { block: a }).unwrap();
+    w.purge_trash(&owner, &gone.action).unwrap();
+    assert_eq!(
+        w.revert(&owner, &[made.action]),
+        Err(crate::Error::Conflict)
+    );
+    assert_eq!(w.row_place(&page).unwrap().unwrap().table, b);
+}
+
+#[test]
+fn comparing_a_destination_shows_only_rows_that_restore_would_bring_back() {
+    let (mut w, area, on) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let from = super::new_table(&mut w, &area, "Open");
+    let Created::Block { block: to, .. } = created(&mut w, table_block(&on, "Done")) else {
+        panic!()
+    };
+    let row = id_of!(Row, created(&mut w, new_row(&from, Vec::new())));
+    let moved = apply(&mut w, moved_rows(&from, vec![row], &to))
+        .unwrap()
+        .action;
+    w.revert(&owner, slice::from_ref(&moved)).unwrap();
+    let crate::Restored::Asks(told) = w.restore_told(&owner, (&on, &moved), false, None).unwrap()
+    else {
+        panic!()
+    };
+    assert!(told.mark.is_empty());
+    assert_eq!(
+        told.left.unwrap().notices,
+        ["Moved rows stay in their current Tables."]
+    );
+    let (docs, changes) = w.compared_documents(&on, &moved).unwrap();
+    assert!(changes.is_empty());
+    let mut preview = Workspace::open_unsearched(crate::MemoryStore::holding(docs)).unwrap();
+    assert!(
+        preview
+            .rows(&to, &super::row_query())
+            .unwrap()
+            .rows
+            .is_empty()
+    );
+}
+
+#[test]
+fn reverting_a_table_and_its_incoming_move_returns_the_written_row() {
+    let (mut w, area, on) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let a = super::new_table(&mut w, &area, "A");
+    let row = id_of!(Row, created(&mut w, new_row(&a, Vec::new())));
+    let page = w.row_page(&a, &row).unwrap();
+    add_text(&mut w, &page, None, "Acacia");
+    let made = apply(&mut w, table_block(&on, "B")).unwrap();
+    let Some(Created::Block { block: b, .. }) = made.created else {
+        panic!()
+    };
+    let moved = apply(&mut w, moved_rows(&a, vec![row], &b)).unwrap();
+    w.revert(&owner, &[moved.action, made.action]).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.row_place(&page).unwrap().unwrap().table, a);
+    assert_eq!(w.page_excerpt(&page).unwrap().as_deref(), Some("Acacia"));
+    assert_eq!(w.search("Acacia", crate::Found::Text, 2).unwrap().len(), 1);
+    w.undo(&owner).unwrap().unwrap();
+    assert_eq!(w.row_place(&page).unwrap().unwrap().table, b);
+    assert_eq!(w.search("Acacia", crate::Found::Text, 2).unwrap().len(), 1);
 }

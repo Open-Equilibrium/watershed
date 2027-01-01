@@ -725,6 +725,24 @@ impl<S: Store> Workspace<S> {
         };
         let others = past.tell_others(actions, &replayed);
         self.refuse_moved_since(actions, &past.actions[..others])?;
+        if !past.several
+            && others > 0
+            && (stepped.contains(&Document::Workspace)
+                || actions
+                    .iter()
+                    .any(|a| matches!(a.operation, Operation::Revert { .. })))
+        {
+            let arrivals = self.moved_in(actions, &past.actions[..others])?;
+            let held = self.with_holders(arrivals)?;
+            if !held.is_empty() {
+                let mut readings = HashMap::new();
+                for action in actions {
+                    if !self.made(action, &mut readings)?.is_disjoint(&held) {
+                        return Err(Error::Conflict);
+                    }
+                }
+            }
+        }
         let later = match kind {
             RevertKind::Revert => past.actions[..since].to_vec(),
             RevertKind::Undo | RevertKind::Redo => Vec::new(),
@@ -1159,6 +1177,19 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&holder)?;
         let undone = model::is_undone(doc, &entry);
         model::revive(doc, &entry)?;
+        if undone && let Document::Table(table) = document {
+            for row in row_move::came_in(self.doc(document)?, table) {
+                if !self.owns_arrival(table, &row)? {
+                    let doc = self.doc(document)?;
+                    if let Some(entry) = crate::database::any_row(doc, table, &row)
+                        && !model::deleted(doc, &entry)
+                    {
+                        model::mark_undone(doc, &entry)?;
+                        self.reread(document, None)?;
+                    }
+                }
+            }
+        }
         let written = match document {
             Document::Page(page) => self.write_delete_page(page)?,
             Document::Source(source) => self.write_remove_source(source)?,

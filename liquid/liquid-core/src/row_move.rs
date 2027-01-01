@@ -128,7 +128,9 @@ pub(crate) fn moved_since(doc: &AutoCommit, table: &BlockId, past: &AutoCommit) 
         .map(|(row, _)| row.clone())
         .collect();
     for row in came_in(past, table).into_iter().chain(came_in(doc, table)) {
-        if kept(past, table, &row) != kept(doc, table, &row) {
+        if database::any_row(past, table, &row).is_some_and(|entry| model::is_undone(past, &entry))
+            || kept(past, table, &row) != kept(doc, table, &row)
+        {
             rows.insert(row);
         }
     }

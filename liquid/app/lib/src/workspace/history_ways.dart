@@ -18,6 +18,7 @@ import 'workspace_state.dart';
 const _changeLimit = 8;
 typedef _RestoreList = ({
   BridgeRestoring told,
+  List<String> notices,
   Map<String, int> elsewhere,
   bool changed,
 });
@@ -45,9 +46,7 @@ class const RefusedNotice({
         (_, final title?) => 'A later change touched the same thing: $title.',
         _ => 'A later change touched the same thing.',
       },
-      if (page != null)
-        'Restore version returns the whole Page to how it was. The '
-            'later change stays in History.',
+      if (page != null) 'Restore version shows what would change. The later change stays in History.',
     ].join(' ');
     return Told(
       text,
@@ -201,19 +200,17 @@ class _RestoreDialogState() extends State<RestoreDialog> {
     return _placed(await _ask(fields: _fields));
   }
 
-  static bool _differs(BridgeRestoring told) =>
-      told.changes.isNotEmpty || told.arranged;
+  static bool _differs(BridgeRestored result) =>
+      result.asks!.changes.isNotEmpty || result.asks!.arranged;
 
-  Future<BridgeRestoring> _ask({bool fields = false}) async {
-    final workspace = _state.workspace;
-    final page = widget.page;
-    return (await workspace.restore(page: page, to: _to, fields: fields)).asks!;
-  }
+  Future<BridgeRestored> _ask({bool fields = false}) =>
+      _state.workspace.restore(page: widget.page, to: _to, fields: fields);
 
   Future<_RestoreList> _placed(
-    BridgeRestoring told, {
+    BridgeRestored result, {
     bool changed = false,
   }) async {
+    final told = result.asks!;
     final tables = {
       for (final change in told.changes)
         if (_state.tables.value.byId(change.place.block) case final table?)
@@ -226,7 +223,12 @@ class _RestoreDialogState() extends State<RestoreDialog> {
       );
       if (shown.count > 0) elsewhere[table] = shown.count;
     }
-    return (told: told, elsewhere: elsewhere, changed: changed);
+    return (
+      told: told,
+      notices: result.left?.notices ?? const [],
+      elsewhere: elsewhere,
+      changed: changed,
+    );
   }
 
   Future<_RestoreList> _restore(_RestoreList list) async {
@@ -241,10 +243,10 @@ class _RestoreDialogState() extends State<RestoreDialog> {
         ),
         (_) => null,
       );
-      _state.tellLeft(restored.left);
-      if (restored.asks case final asks?) {
-        return await _placed(asks, changed: true);
+      if (restored.asks != null) {
+        return await _placed(restored, changed: true);
       }
+      _state.tellLeft(restored.left);
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (error) {
       _state.report('Liquid did not restore this version: $error');
@@ -255,8 +257,12 @@ class _RestoreDialogState() extends State<RestoreDialog> {
     return list;
   }
 
+  static String _nothing(_RestoreList list) => list.notices.isEmpty
+      ? 'Nothing differs from now'
+      : 'Nothing else would change';
+
   List<Widget> _shown(_RestoreList list) {
-    final (:told, :elsewhere, :changed) = list;
+    final (:told, :notices, :elsewhere, :changed) = list;
     final text = DangerDialog.text(context);
     final more = told.changes.length - _changeLimit;
     final tables = <String>{};
@@ -282,14 +288,18 @@ class _RestoreDialogState() extends State<RestoreDialog> {
         _moreChanges(more, () => setState(() => _all = true)),
       if (told.arranged)
         Text('Order, layout or formatting changes back.', style: text),
-      if (told.mark.isEmpty) Text('Nothing differs from now.', style: text),
-      Text(
-        [
-          if (_both != true && !_fields) 'The whole Page returns to this time.',
-          'This adds a new entry; later changes stay in History.',
-        ].join(' '),
-        style: text,
-      ),
+      for (final notice in notices) Text(notice, style: text),
+      if (told.mark.isEmpty)
+        Text('${_nothing(list)}.', style: text)
+      else
+        Text(
+          [
+            if (_both != true && !_fields && notices.isEmpty)
+              'The whole Page returns to this time.',
+            'This adds a new entry. Later changes stay in History.',
+          ].join(' '),
+          style: text,
+        ),
     ];
   }
 
@@ -321,7 +331,7 @@ class _RestoreDialogState() extends State<RestoreDialog> {
                   }),
             disabledReason: list == null
                 ? 'Wait until the list is read'
-                : 'Nothing differs from now',
+                : _nothing(list),
           ),
         ],
         children: [

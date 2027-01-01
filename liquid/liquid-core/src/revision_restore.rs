@@ -449,15 +449,34 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         to: &ActionId,
     ) -> Result<Applied, Error> {
+        self.restore_part(actor, (page, to), false, &mut false)
+    }
+
+    pub(crate) fn restore_part(
+        &mut self,
+        actor: &Actor,
+        (page, to): (&PageId, &ActionId),
+        fields: bool,
+        moved: &mut bool,
+    ) -> Result<Applied, Error> {
+        if fields {
+            return self.restore_fields(actor, page, to);
+        }
         self.permit(actor)?;
-        let restored = self.restoring(actor, page, to);
+        let restored = self.restoring(actor, page, to, moved);
         if restored.is_err() {
             self.rollback();
         }
         restored
     }
 
-    fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
+    fn restoring(
+        &mut self,
+        actor: &Actor,
+        page: &PageId,
+        to: &ActionId,
+        moved: &mut bool,
+    ) -> Result<Applied, Error> {
         self.readable_after(std::slice::from_ref(to))?;
         let action = self.target(to)?;
         let shown = Document::Page(page.clone());
@@ -493,7 +512,6 @@ impl<S: Store> Workspace<S> {
         let mut copied = Vec::new();
         let mut recorded = Recorded::default();
         let mut hides = Vec::new();
-        let mut moved = false;
         for (document, target) in targets {
             let doc = self.doc(&document)?;
             if root_map::heads(doc) == target {
@@ -518,7 +536,7 @@ impl<S: Store> Workspace<S> {
                 }
                 let doc = self.doc(&document)?;
                 for row in skipped {
-                    moved |= database::row_exists(&past, table, &row).is_ok()
+                    *moved |= database::row_exists(&past, table, &row).is_ok()
                         || database::row_exists(doc, table, &row).is_ok();
                     apart.insert((database::ROWS, row.to_string()));
                 }
@@ -589,7 +607,7 @@ impl<S: Store> Workspace<S> {
         let read_otherwise = connection::read_otherwise(&connected, &lost);
         let waiting = self.views_on(&linked)?;
         let mut left = waiting.left(|(_, view)| hides.contains(view));
-        if moved {
+        if *moved {
             left.notices
                 .push("Rows moved between Tables stayed where they are.".into());
         }
