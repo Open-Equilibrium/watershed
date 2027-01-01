@@ -170,20 +170,6 @@ impl LiquidWorkspace {
         let done = match mutation.kind {
             LinkRow => self.link_row(&mutation),
             ChangeValues if names_files(&mutation) => self.change_files(&mutation),
-            _ if mutation.replace.is_some() => {
-                let replace = given::<liquid_core::ViewId>(&mutation.replace, "replace")?;
-                let change = mutation.to_core()?;
-                self.change_at(|workspace, owner| {
-                    workspace.insert(
-                        liquid_core::Request {
-                            actor: owner.clone(),
-                            origin: liquid_core::Origin::Ui,
-                            mutation: change,
-                        },
-                        Some(&replace),
-                    )
-                })
-            }
             _ => self.mutate_at(mutation.to_core()?, Some(&mutation)),
         };
         match (done, mutation.kind) {

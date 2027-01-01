@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit();
@@ -34,6 +37,26 @@ void main() {
     await key(tester, .enter);
     await key(tester, .enter);
     expect(kinds(), [BridgeBlockKind.database, BridgeBlockKind.section]);
+  });
+
+  testWidgets('typing during an image upload keeps the Section', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart(''), TextPart('After')]);
+    await tapAndPump(tester, section(0));
+    final waiting = kit.core.holds['add_bytes'] = Completer<void>();
+    readClipboard = () async => Pasted(image: .fromList([137, 80]));
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyV);
+    await tester.sendKeyUpEvent(.metaLeft);
+    await tester.pump();
+    expect(kit.core.calls.any((call) => call.name == 'add_bytes'), isTrue);
+    await (macOf(tester)..hear()).type('Draft');
+    await tester.pump();
+    waiting.complete();
+    await tester.pumpAndSettle();
+    expect(kinds(), contains(BridgeBlockKind.media));
+    expect(kit.texts, contains('Draft'));
   });
 
   final ways = <String, (BridgeBlockKind, Future<void> Function(WidgetTester))>{

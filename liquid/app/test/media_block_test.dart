@@ -30,7 +30,7 @@ void main() {
 
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
 
-  testWidgets('a file dropped on a blank Section replaces it in one step', (
+  testWidgets('a file dropped above a blank Section preserves it', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart(''), TextPart('After')]);
@@ -50,7 +50,11 @@ void main() {
       'The file',
       () => kinds().contains(BridgeBlockKind.media),
     );
-    expect(kinds(), [BridgeBlockKind.media, BridgeBlockKind.section]);
+    expect(kinds(), [
+      BridgeBlockKind.media,
+      BridgeBlockKind.section,
+      BridgeBlockKind.section,
+    ]);
     await kit.workspace.undo();
     await tester.pumpAndSettle();
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);

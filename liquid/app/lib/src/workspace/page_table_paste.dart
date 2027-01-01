@@ -2,17 +2,17 @@ import 'dart:async';
 
 import '../format.dart';
 import '../rust/api/cells.dart';
+import 'block_insert.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
 Future<void> pasteTable(
-  PageViews views,
+  BlockInsertion place,
   BridgeTableCells cells,
   BridgeRegion region, {
   required String? text,
-  required String? after,
-  String? replace,
 }) async {
+  final views = place.views;
   final state = views.state;
   final BridgeMadeTable made;
   try {
@@ -21,8 +21,8 @@ Future<void> pasteTable(
       (write) => write(
         (workspace) => workspace.pasteTable(
           page: views.page,
-          after: after,
-          replace: replace,
+          after: place.after,
+          replace: place.replace?.call(),
           name: '',
           cells: cells,
           region: region,

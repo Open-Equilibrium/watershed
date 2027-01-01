@@ -21,6 +21,7 @@ import '../theme/tokens.g.dart';
 import '../whiteboard/board_controller.dart';
 import '../whiteboard/drawn_copy.dart';
 import 'block_bar.dart';
+import 'block_insert.dart';
 import 'document_block.dart';
 import 'import_files.dart';
 import 'lookup.dart';
@@ -203,17 +204,15 @@ Future<void> saveCopy(
 }
 
 Future<String?> addMedia(
-  PageViews views,
-  List<MediaSource> sources, {
-  required String? after,
-  String? replace,
-}) async {
+  BlockInsertion place,
+  List<MediaSource> sources,
+) async {
+  final views = place.views;
   final state = views.state;
   String? first;
-  var follows = after;
   for (final source in sources) {
     if (!_fits(state, source)) continue;
-    final pending = PendingUpload(source.name, source.size, follows);
+    final pending = PendingUpload(source.name, source.size, place.after);
     views.addUpload(pending);
     try {
       final attachment = await attach(
@@ -221,19 +220,13 @@ Future<String?> addMedia(
         source,
         (written) => pending.written.value = written,
       );
-      final added = await views.write(
-        mutation(
-          .addMediaBlock,
-          page: views.page,
-          after: follows,
-          replace: first == null ? replace : null,
-          text: source.name,
-          mediaType: mediaTypeOf(source.name),
-          attachment: attachment,
-        ),
-        const [],
+      final added = await place.add(
+        .addMediaBlock,
+        text: source.name,
+        mediaType: mediaTypeOf(source.name),
+        attachment: attachment,
       );
-      follows = added.view;
+      place = BlockInsertion(views, added.view);
       first ??= added.view;
     } on Object catch (error) {
       state.report('Liquid did not add “${source.name}”: $error');
@@ -605,25 +598,15 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
     setState(() => _above = null);
     final views = widget.views;
     if (inCell) {
-      return cell!.drop(
-        await _sources(views.state, details),
-        details.globalPosition,
-      );
+      return cell!.drop(await _sources(details), details.globalPosition);
     }
     final paths = [for (final item in details.files) item.path];
     if (_table case final table? when onlyTables(paths)) {
       return importRows(context, views.state, table: table, paths: paths);
     }
     final index = widget.index;
-    final target = widget.view;
-    final replace =
-        target.kind == .section &&
-            index + 1 < (views.count ?? 0) &&
-            await _blankSection(views, target.block)
-        ? target.id
-        : null;
-    String? after = target.id;
-    if (above || replace != null) {
+    String? after = widget.view.id;
+    if (above) {
       final previous = index > 0 ? await views.viewAt(index - 1) : null;
       if (index > 0 && previous == null) {
         views.state.report(
@@ -633,29 +616,11 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
       }
       after = previous?.id;
     }
-    await addMedia(
-      views,
-      await _sources(views.state, details),
-      after: after,
-      replace: replace,
-    );
+    await addMedia(BlockInsertion(views, after), await _sources(details));
   }
 
-  Future<bool> _blankSection(PageViews views, String block) async {
-    final answer = await views.state.read(
-      query(.section, page: views.page, block: block),
-    );
-    return switch (answer.section) {
-      [final only] =>
-        only.style == .paragraph && only.runs.every((run) => run.text.isEmpty),
-      _ => false,
-    };
-  }
-
-  Future<List<MediaSource>> _sources(
-    WorkspaceState state,
-    DropDoneDetails details,
-  ) {
+  Future<List<MediaSource>> _sources(DropDoneDetails details) {
+    final state = widget.views.state;
     for (final item in details.files.whereType<DropItemDirectory>()) {
       state.report('Liquid adds files, not folders: “${item.name}”.');
     }

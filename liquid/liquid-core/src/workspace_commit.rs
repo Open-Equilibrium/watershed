@@ -196,62 +196,58 @@ fn append(loaded: &mut Loaded, document: &Document, made: ChangeHash, writes: &m
 }
 
 impl<S: Store> Workspace<S> {
+    pub fn apply(&mut self, request: Request) -> Result<Applied, Error> {
+        self.insert(request, None)
+    }
+
     pub fn insert(
         &mut self,
         mut request: Request,
         replace: Option<&crate::ViewId>,
     ) -> Result<Applied, Error> {
-        let Some(view) = replace else {
-            return self.apply(request);
-        };
-        let (page, after) = match &mut request.mutation {
-            Mutation::AddMediaBlock { page, after, .. }
-            | Mutation::AddCalculationBlock { page, after, .. }
-            | Mutation::AddChartBlock { page, after, .. }
-            | Mutation::AddWhiteboardBlock { page, after, .. }
-            | Mutation::AddConversationBlock { page, after, .. }
-            | Mutation::AddEmbed { page, after, .. }
-            | Mutation::AddAppView { page, after, .. }
-            | Mutation::AddTableView { page, after, .. }
-            | Mutation::AddDatabaseBlock { page, after, .. }
-            | Mutation::PasteTable { page, after, .. }
-            | Mutation::InsertTemplate { page, after, .. } => (page, after),
-            _ => return Err(Error::WrongKind),
-        };
-        let permission = self.authority(&request.actor)?;
-        if !matches!(permission, Permission::Owner) {
-            return Err(Error::NotAllowed);
-        }
-        let (doc, order) = self.page(page)?;
-        let Some(shown) = order.view(view) else {
-            return self.apply(request);
-        };
-        if !matches!(crate::model::section(doc, shown.block.as_str()).as_deref(),
-            Some([line]) if line.style == crate::TextStyle::Paragraph && line.runs.iter().all(|run| run.text.is_empty()))
-        {
-            *after = Some(view.clone());
-            return self.apply(request);
-        }
-        *after = order.above(view).map(|v| v.id.clone());
-        let prelude = self
-            .write_remove_views(page, view, view, Some(&request.actor))
-            .inspect_err(|_| self.rollback())?;
-        self.commit(Turn {
-            actor: request.actor,
-            origin: request.origin,
-            permission,
-            approver: None,
-            mutation: request.mutation,
-            prelude,
-        })
-    }
-
-    pub fn apply(&mut self, request: Request) -> Result<Applied, Error> {
         let permission = self.authority(&request.actor)?;
         let owner = matches!(permission, Permission::Owner);
         let held = !owner && self.gate(&permission, &request.mutation)? == Gate::Propose;
         let mut prelude = Written::default();
-        if let Some(merge) = request.mutation.merging() {
+        if let Some(view) = replace {
+            if !owner || request.origin != Origin::Ui {
+                return Err(Error::NotAllowed);
+            }
+            let (page, after) = match &mut request.mutation {
+                Mutation::AddMediaBlock { page, after, .. }
+                | Mutation::AddCalculationBlock { page, after, .. }
+                | Mutation::AddChartBlock { page, after, .. }
+                | Mutation::AddWhiteboardBlock { page, after, .. }
+                | Mutation::AddConversationBlock { page, after, .. }
+                | Mutation::AddEmbed { page, after, .. }
+                | Mutation::AddAppView { page, after, .. }
+                | Mutation::AddTableView { page, after, .. }
+                | Mutation::AddDatabaseBlock { page, after, .. }
+                | Mutation::PasteTable { page, after, .. } => (page, after),
+                _ => return Err(Error::WrongKind),
+            };
+            let (doc, order) = self.page(page)?;
+            if let Some(shown) = order.view(view)
+                && shown.kind == crate::BlockKind::Section
+            {
+                let text = crate::model::section_object(doc, shown.block.as_str())
+                    .ok_or(Error::NotFound)?;
+                let lines = crate::section::paragraphs(doc, &text)?;
+                if !matches!(lines.as_slice(), [line] if line.style == crate::TextStyle::Paragraph
+                    && line.callout.is_none() && line.indent == 0 && line.runs.iter().all(|run| run.text.is_empty()))
+                {
+                    *after = Some(view.clone());
+                } else if order.below(view).is_some() {
+                    *after = order.above(view).map(|v| v.id.clone());
+                    let (touched, changed, _) = self
+                        .remove_view(page, view)
+                        .inspect_err(|_| self.rollback())?;
+                    prelude = Written::views(page);
+                    prelude.touched.extend(touched);
+                    prelude.changed.extend(changed);
+                }
+            }
+        } else if let Some(merge) = request.mutation.merging() {
             let (gate, mut steps) = self.merge_settings(&permission, merge)?;
             if held || !owner && gate == Gate::Propose {
                 steps.insert(0, crate::proposal::Staged::of(request.mutation));

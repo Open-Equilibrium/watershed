@@ -488,8 +488,9 @@ class SectionBlockState()
 
   void _insert(
     int para,
-    Future<void> Function(String? after, String? replace) add,
-  ) {
+    Future<void> Function(BlockInsertion place) add, {
+    bool template = false,
+  }) {
     final at = model.marker(para);
     final last = para == model.paras.length - 1;
     final blankOnly = _blankLine;
@@ -514,10 +515,40 @@ class SectionBlockState()
               ),
               [block],
             );
-      final replace = last && !stays ? (at > 0 ? broken?.view : view) : null;
-      await add(after, replace);
+      final left = at > 0 ? broken?.view : view;
+      String? replace() {
+        if (!last || stays || left == null) return null;
+        final section = at > 0 ? views.keyFor(left).currentState : this;
+        return section is SectionBlockState && !section._canReplace
+            ? null
+            : left;
+      }
+
+      await add(BlockInsertion(views, after, replace));
+      if (!template || replace() == null) return;
+      if (at > 0) {
+        final answer = await _state.read(
+          query(.section, page: _page, block: broken?.block),
+        );
+        final lines = answer.section;
+        if (lines.length != 1 ||
+            lines.single.style != .paragraph ||
+            lines.single.runs.any((run) => run.text.isNotEmpty)) {
+          return;
+        }
+      }
+      await views.write(
+        mutation(.removeView, page: _page, view: left),
+        const [],
+      );
     });
   }
+
+  bool get _canReplace =>
+      mounted &&
+      _blankLine &&
+      !model.holding &&
+      !model.field.value.composing.isValid;
 
   bool get _blankLine => switch (model.paras) {
     [final only] => only.style == .paragraph && only.text.isEmpty,
@@ -640,8 +671,8 @@ class SectionBlockState()
     if (choice.template case final template?) {
       return _insert(
         para,
-        (after, replace) =>
-            views.insertTemplate(template, after, replace: replace),
+        (place) => views.insertTemplate(template, place.after),
+        template: true,
       );
     }
     switch (choice.block) {
@@ -650,46 +681,24 @@ class SectionBlockState()
       case .media:
         final picked = await _pickFiles();
         if (picked.isEmpty || !mounted) return;
-        return _insert(
-          para,
-          (after, replace) =>
-              addMedia(views, picked, after: after, replace: replace),
-        );
+        return _insert(para, (place) => addMedia(place, picked));
       case .whiteboard || .conversation:
         final added = newId();
         views.focusBlock.value = added;
         return _insert(
           para,
-          (after, replace) => views.addBlock(
-            addedBlocks[choice.block]!,
-            after,
-            replace: replace,
-            id: added,
-          ),
+          (place) => place.add(addedBlocks[choice.block]!, id: added),
         );
       case .embed:
         final link = await pickLink(context, embed: true);
         if (link == null || !mounted) return;
-        return _insert(
-          para,
-          (after, replace) => views.addEmbed(link, after, replace: replace),
-        );
+        return _insert(para, (place) => place.add(.addEmbed, link: link));
       case .chart || .calculation:
-        return _insert(
-          para,
-          (after, replace) => views.addBlock(
-            addedBlocks[choice.block]!,
-            after,
-            replace: replace,
-          ),
-        );
+        return _insert(para, (place) => place.add(addedBlocks[choice.block]!));
       case .app:
         final app = await pickApp(context, _state, page: _page);
         if (app == null || !mounted) return;
-        return _insert(
-          para,
-          (after, replace) => views.addAppView(app, after, replace: replace),
-        );
+        return _insert(para, (place) => place.add(.addAppView, app: app));
       default:
     }
     TableChoice? picked;
@@ -699,12 +708,11 @@ class SectionBlockState()
     }
     final id = newId();
     final window = widget.index + 1;
-    _insert(para, (after, replace) async {
-      final added = await views.addTable(
-        picked,
-        choice.layout,
-        after,
-        replace: replace,
+    _insert(para, (place) async {
+      final added = await place.add(
+        .addDatabaseBlock,
+        picked: picked,
+        layout: choice.layout,
         id: id,
       );
       if (!mounted || _focus.hasFocus) {
@@ -728,10 +736,7 @@ class SectionBlockState()
     if (link.title == model.paras[run.para].text.trim()) {
       model.delete((para: run.para, offset: 0), model.end(run.para));
     }
-    _insert(
-      _emptyAt(run.para),
-      (after, replace) => _views.addEmbed(link, after, replace: replace),
-    );
+    _insert(_emptyAt(run.para), (place) => place.add(.addEmbed, link: link));
   }
 
   Widget? _under(String paragraph) {
@@ -834,11 +839,7 @@ class SectionBlockState()
           ? [MediaSource.bytes('Pasted image.png', image)]
           : await sourcesAt(_state, pasted.files);
       if (sources.isEmpty || !current()) return null;
-      _insert(
-        _emptyAt(editor.caret.para),
-        (after, replace) =>
-            addMedia(views, sources, after: after, replace: replace),
-      );
+      _insert(_emptyAt(editor.caret.para), (place) => addMedia(place, sources));
       return null;
     }
     if (pasted.code case final code?) {
@@ -871,14 +872,7 @@ class SectionBlockState()
       final region = regionIn(context);
       _insert(
         _emptyAt(editor.caret.para),
-        (after, replace) => pasteTable(
-          _views,
-          table,
-          region,
-          text: text,
-          after: after,
-          replace: replace,
-        ),
+        (place) => pasteTable(place, table, region, text: text),
       );
       return null;
     }

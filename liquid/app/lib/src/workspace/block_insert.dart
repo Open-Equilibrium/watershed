@@ -14,89 +14,46 @@ const addedBlocks = {
   BridgeBlockKind.calculation: BridgeMutationKind.addCalculationBlock,
 };
 
-extension BlockInsertion on PageViews {
-  Future<BridgeApplied> addBlock(
-    BridgeMutationKind kind,
-    String? after, {
-    String? replace,
+class BlockInsertion(
+  final PageViews views,
+  final String? after, [
+  final String? Function()? replace,
+]) {
+  Future<BridgeApplied> add(
+    BridgeMutationKind kind, {
     String? id,
-    String? text,
-  }) => write(
-    mutation(
-      kind,
-      page: page,
-      after: after,
-      replace: replace,
-      id: id,
-      text: text,
-    ),
-    const [],
-  );
-
-  Future<void> addEmbed(LinkChoice link, String? after, {String? replace}) =>
-      write(
-        mutation(
-          .addEmbed,
-          page: page,
-          after: after,
-          replace: replace,
-          embed: embedOf(link),
-        ),
-        const [],
-      );
-
-  Future<void> insertTemplate(
-    String template,
-    String? after, {
-    String? replace,
-  }) => write(
-    mutation(
-      .insertTemplate,
-      page: page,
-      after: after,
-      replace: replace,
-      template: template,
-    ),
-    const [],
-  );
-
-  Future<void> addAppView(AppEntry app, String? after, {String? replace}) =>
-      write(
-        mutation(
-          .addAppView,
-          page: page,
-          after: after,
-          replace: replace,
-          block: app.id,
-          text: app.name,
-        ),
-        const [],
-      );
-
-  Future<BridgeApplied> addTable(
+    String text = '',
+    AppEntry? app,
+    LinkChoice? link,
     TableChoice? picked,
-    BridgeLayout layout,
-    String? after, {
-    String? replace,
-    String? id,
-  }) => write(switch (picked) {
-    (table: final table?, :final tabs, :final name) => mutation(
-      .addTableView,
-      page: page,
-      after: after,
-      replace: replace,
-      block: table.id,
-      text: name,
-      tabs: tabs,
+    BridgeLayout layout = .table,
+    String? mediaType,
+    String? attachment,
+  }) => views.state.turn(
+    () => views.write(
+      mutation(
+        picked?.table == null ? kind : .addTableView,
+        page: views.page,
+        after: after,
+        replace: replace?.call(),
+        id: picked?.table == null ? id : null,
+        text: app?.name ?? picked?.name ?? text,
+        block: app?.id ?? picked?.table?.id,
+        embed: link == null ? null : embedOf(link),
+        layout: layout,
+        tabs: picked?.tabs ?? const [],
+        mediaType: mediaType,
+        attachment: attachment,
+      ),
+      const [],
+      inTurn: true,
     ),
-    _ => mutation(
-      .addDatabaseBlock,
-      page: page,
-      after: after,
-      replace: replace,
-      text: picked?.name ?? '',
-      layout: layout,
-      id: id,
-    ),
-  }, const []);
+  );
+}
+
+extension TemplateInsertion on PageViews {
+  Future<void> insertTemplate(String template, String? after) => write(
+    mutation(.insertTemplate, page: page, after: after, template: template),
+    const [],
+  );
 }
