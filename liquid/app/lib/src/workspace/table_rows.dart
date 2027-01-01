@@ -401,6 +401,7 @@ class TableRows({
             : withTotals(apart.groups, whole.groups),
         (value) => folds(tab.folded, value),
         subtotals: tab.totals.isNotEmpty,
+        entries: tab.layout == .list,
         subs: apart?.subs ?? const [],
         subFolded: (value) => folds(tab.subFolded, value),
         hides: (value) => hidesGroup(tab, grouped, value),

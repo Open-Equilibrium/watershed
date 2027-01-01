@@ -86,6 +86,8 @@ extension _TableBlockTabs on _TableBlockState {
     final (before, now) = (_shownTab, _tab);
     _shownTab = now;
     if (before.id != now.id || before.layout != now.layout) {
+      _listEntry = null;
+      _newSelected = null;
       afterBuild(_picks.clear);
     }
     if (!sameContent(before.totals, now.totals)) unawaited(_totalsChanged());

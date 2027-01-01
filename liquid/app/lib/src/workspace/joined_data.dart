@@ -67,8 +67,10 @@ class JoinedData(
 
   late final namesTables = joined.column(tableColumn)?.shown ?? true;
 
+  @override
   String nameOf(String? table) => titled(joined.table(table)?.name);
 
+  @override
   TableData table(String id) =>
       _tables[id] ?? _tableOf(id, '', const <BridgeField>[]);
 
@@ -198,43 +200,6 @@ class JoinedData(
       }.length >
       1;
 
-  Map<String, BridgeCell>? titleFor(String table, String title) {
-    final field = _titleOf(table);
-    final cell = switch (field?.kind) {
-      .text => textValue(.text, title),
-      .number => switch (numbers.tryParse(title)) {
-        final number? => numberValue(number),
-        null => null,
-      },
-      .date => switch (parseDay(title, days)) {
-        final day? => textValue(.date, storedDays.format(day)),
-        null => null,
-      },
-      .select => switch (field!.options
-          .where((option) => option.name.toLowerCase() == title.toLowerCase())
-          .firstOrNull) {
-        final option? => textValue(.select, option.id),
-        null => null,
-      },
-      _ => null,
-    };
-    return cell == null ? null : {field!.id: cell};
-  }
-
-  String titleRefusal(String table) {
-    final field = _titleOf(table);
-    final takes = switch (field?.kind) {
-      .number => 'a number',
-      .date => 'a date',
-      .select => 'one of its values',
-      _ => 'no text',
-    };
-    return '“${titled(field?.name)}” in ${nameOf(table)} takes $takes';
-  }
-
-  BridgeField? _titleOf(String table) =>
-      this.table(table).database.fields.title;
-
   Map<String, Map<String, BridgeCell>> offered(
     Map<String, List<BridgeCell>> wanted,
   ) => {
@@ -329,6 +294,7 @@ class JoinedData(
     ),
   );
 
+  @override
   Future<String> addTo(
     String table,
     Map<String, BridgeCell> cells,

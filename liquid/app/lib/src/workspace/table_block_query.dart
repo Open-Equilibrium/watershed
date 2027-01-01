@@ -123,6 +123,7 @@ extension _TableBlockQuery on _TableBlockState {
     ];
     return QueryAnchor(
       anchor: (toggle, _) => SetupControl(
+        compact: _tab.layout == .list,
         key: Key('table ${label.toLowerCase()}'),
         icon: icon,
         label: label,
@@ -131,7 +132,7 @@ extension _TableBlockQuery on _TableBlockState {
       ),
       menu: (close) => queryMenu([
         MenuHeading(calendar ? label : '$label by'),
-        if (group != null || _tab.layout == .table)
+        if (group != null || _showsTable)
           queryChoice(
             close,
             LucideIcons.x,
@@ -178,6 +179,7 @@ extension _TableBlockQuery on _TableBlockState {
 
   Widget _cardsControl(BridgeDatabase database) {
     Widget button(VoidCallback open) => SetupControl(
+      compact: _tab.layout == .list,
       key: const Key('table fields'),
       icon: LucideIcons.layoutList,
       label: 'Fields',
@@ -224,6 +226,7 @@ extension _TableBlockQuery on _TableBlockState {
           _edit((now) => copiedTab(now, filters: change(now.filters))),
       look: ConditionMenu(
         anchor: (toggle, said) => SetupControl(
+          compact: _tab.layout == .list,
           key: const Key('table filter'),
           icon: LucideIcons.filter,
           label: 'Filter',
@@ -288,6 +291,7 @@ extension _TableBlockQuery on _TableBlockState {
                             sorts.isNotEmpty,
                             QueryAnchor(
                               anchor: (toggle, _) => SetupControl(
+                                compact: _tab.layout == .list,
                                 key: const Key('table sort'),
                                 icon: LucideIcons.arrowDownUp,
                                 label: 'Sort',

@@ -30,7 +30,7 @@ extension _TableBlockData on _TableBlockState {
       };
 
   BridgeField? get _grouping => switch (_database) {
-    final database? when _tab.layout == .table => _groupOf(database),
+    final database? when _showsTable => _groupOf(database),
     _ => null,
   };
 
@@ -170,7 +170,7 @@ extension _TableBlockData on _TableBlockState {
     try {
       final opening =
           _rows.count == null &&
-          _shownTab.layout == .table &&
+          _showsTable &&
           _rowsSetup.sorts.isEmpty &&
           _rowsSetup.filters.isEmpty &&
           _rowsSetup.grouped == null &&

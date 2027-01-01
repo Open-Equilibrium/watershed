@@ -36238,6 +36238,7 @@ impl SseDecode for crate::api::database::BridgeLayout {
             0 => crate::api::database::BridgeLayout::Table,
             1 => crate::api::database::BridgeLayout::Board,
             2 => crate::api::database::BridgeLayout::Calendar,
+            3 => crate::api::database::BridgeLayout::List,
             _ => unreachable!("Invalid variant for BridgeLayout: {}", inner),
         };
     }
@@ -60577,6 +60578,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeLayout {
             Self::Table => 0.into_dart(),
             Self::Board => 1.into_dart(),
             Self::Calendar => 2.into_dart(),
+            Self::List => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -75864,6 +75866,7 @@ impl SseEncode for crate::api::database::BridgeLayout {
                 crate::api::database::BridgeLayout::Table => 0,
                 crate::api::database::BridgeLayout::Board => 1,
                 crate::api::database::BridgeLayout::Calendar => 2,
+                crate::api::database::BridgeLayout::List => 3,
                 _ => {
                     unimplemented!("");
                 }

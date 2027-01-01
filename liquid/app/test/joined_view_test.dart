@@ -352,6 +352,21 @@ void main() {
     expectNone(find.text('Requests has no field “Owner”.'));
   });
 
+  testWidgets('List adds to the chosen Table and opens its row', (
+    tester,
+  ) async {
+    await showBoth(tester, layout: .list);
+    await tap(tester, keyed('list new'));
+    await tap(tester, find.byKey(Key('new in $requests')));
+    await tester.enterText(keyed('new row title'), 'Export');
+    await key(tester, .enter);
+    final added = kit.applied(.addViewRow).single;
+    expect((added.block, added.cells.single.value.text), (requests, 'Export'));
+    await key(tester, .escape);
+    await tap(tester, find.text('Export'));
+    expectOne(keyed('row page table'));
+  });
+
   testWidgets('quit submits a new row with a chosen Table', (tester) async {
     await showBoth(tester);
     await tap(tester, find.text('New'));

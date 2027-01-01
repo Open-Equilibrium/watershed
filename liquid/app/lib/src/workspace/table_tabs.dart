@@ -16,6 +16,7 @@ import 'table_query.dart';
 const layouts = [
   (BridgeLayout.table, LucideIcons.table, 'Table'),
   (BridgeLayout.board, LucideIcons.kanban, 'Board'),
+  (BridgeLayout.list, LucideIcons.list, 'List'),
   (BridgeLayout.calendar, LucideIcons.calendar, 'Calendar'),
 ];
 
