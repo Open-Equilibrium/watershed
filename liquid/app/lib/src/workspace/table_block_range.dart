@@ -188,11 +188,18 @@ extension _TableBlockRange on _TableBlockState {
     final CellRange(:top, :left, :height, :width) = range;
     final picked = _picked(range);
     final into = _cells.target;
+    final editing = _cells.editing;
     Pasted? files;
     try {
       final done = await _answered('Paste', () async {
         final read = await readClipboard();
         if (read.skippedNotice case final told?) _state.report(told);
+        if (editing &&
+            (!mounted ||
+                _cells.target != into ||
+                !_cells.pasteIntoEmpty(read, plain: plain))) {
+          return null;
+        }
         final file = into?.$2.kind == .file;
         if (file && (read.files.isNotEmpty || read.image != null)) {
           files = read;

@@ -171,6 +171,17 @@ void main() {
   Future<void> command(WidgetTester tester, LogicalKeyboardKey pressed) =>
       chord(tester, .metaLeft, pressed);
 
+  testWidgets('a sheet fills cells from the empty New editor', (tester) async {
+    await show(tester, rows: []);
+    await tap(tester, kit.inTable(find.text('New')));
+    held = const Pasted(text: 'Aster\t10\nBirch\t20');
+    await command(tester, .keyV);
+    expect(stored().map((row) => row.take(2).join(' ')), [
+      'Aster 10',
+      'Birch 20',
+    ]);
+  });
+
   testWidgets('cells are selected by dragging, with ⇧ and with the keys', (
     tester,
   ) async {

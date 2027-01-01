@@ -10,6 +10,7 @@ import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../text.dart';
 import '../theme/theme.dart';
 import 'ai_value.dart';
@@ -476,6 +477,24 @@ class CellSelection({
   void read(int? Function(String row) rowIndex) => _unwritten.removeWhere((
     at,
     kept,
+  bool pasteIntoEmpty(Pasted read, {required bool plain}) {
+    if (!editing || edit.text.isNotEmpty) return false;
+    final text = read.text ?? '';
+    if (text.contains('\t') ||
+        text.trimRight().contains(RegExp(r'[\r\n]')) ||
+        !plain &&
+            RegExp(
+                  r'<t[dh]\b',
+                  caseSensitive: false,
+                ).allMatches(read.html ?? '').length >
+                1) {
+      _endEdit(stay: true);
+      return true;
+    }
+    edit.value = textAtEnd(text);
+    return false;
+  }
+
   ) {
     final index = rowIndex(at.$1);
     final row = index == null ? null : rowAt(index);
@@ -511,6 +530,9 @@ class CellSelection({
     if (picking) {
       if (pickKeys?.call(event) == .handled) {
         return .handled;
+    if (edit.text.isEmpty && (isPaste(event) || isPlainPaste(event))) {
+      return rangeKeys?.call(event) ?? .ignored;
+    }
       }
       final typed = event.character;
       if (typed == null || !_printable(typed)) return .ignored;
