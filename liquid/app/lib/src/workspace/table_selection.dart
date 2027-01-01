@@ -400,6 +400,7 @@ class CellSelection({
   }
 
   void clear() {
+    if (editing) editVersion++;
     onNew = false;
     selected = null;
     onPlaced?.call();
@@ -564,6 +565,7 @@ class CellSelection({
           _tab(back: back);
         }
       case .escape:
+        editVersion++;
         _endEdit(stay: true);
       default:
         return .ignored;

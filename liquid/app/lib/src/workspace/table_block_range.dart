@@ -191,16 +191,29 @@ extension _TableBlockRange on _TableBlockState {
     final CellRange(:top, :left, :height, :width) = range;
     final picked = _picked(range);
     final into = _cells.target;
-    final edit = _cells.editing ? _cells.editVersion : null;
+    final state = _state;
+    final tab = _tab.id;
+    final fill = _newRowCells();
+    final edit = _cells.editing
+        ? (_cells.editVersion, _cells.edit.value)
+        : null;
     Pasted? files;
     try {
       final done = await _answered('Paste', () async {
         final read = await readClipboard();
-        if (read.skippedNotice case final told?) _state.report(told);
-        if (mounted &&
+        if (read.skippedNotice case final told?) state.report(told);
+        if (!mounted ||
+            tab != _tab.id ||
+            edit != null &&
+                (edit != (_cells.editVersion, _cells.edit.value) ||
+                    !_cells.editing && into == null)) {
+          state.report(
+            'Paste again: the first paste was still being inserted.',
+          );
+          return null;
+        }
+        if (edit != null &&
             _cells.editing &&
-            _cells.editVersion == edit &&
-            _cells.edit.text.isEmpty &&
             !_cells.pasteIntoEmpty(read, plain: plain)) {
           return null;
         }
@@ -228,7 +241,7 @@ extension _TableBlockRange on _TableBlockState {
           height: height,
           width: width,
           grows: !_overTables,
-          fill: _newRowCells(),
+          fill: fill,
         );
         return (LiquidWorkspace workspace, BridgeAnswers? answers) =>
             workspace.pasteCells(

@@ -171,8 +171,69 @@ void main() {
   Future<void> command(WidgetTester tester, LogicalKeyboardKey pressed) =>
       chord(tester, .metaLeft, pressed);
 
-  for (final leave in ['Enter', 'click']) {
-    testWidgets('$leave after paste keeps the pasted value', (tester) async {
+  testWidgets('a late paste cannot add a row after the draft changes', (
+    tester,
+  ) async {
+    await show(tester, rows: []);
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .enter);
+    final reading = Completer<void>();
+    readClipboard = () async {
+      await reading.future;
+      return const Pasted(text: 'First');
+    };
+    await command(tester, .keyV);
+    tester.testTextInput.enterText('Last');
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    reading.complete();
+    await tester.pumpAndSettle();
+    expect(stored().map((row) => row.first), ['Last']);
+    expectOne(find.textContaining('Paste again:'));
+  });
+
+  testWidgets('a late paste cannot use another tab’s defaults', (tester) async {
+    await show(tester, rows: []);
+    final view = kit.views.first;
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [
+          BridgeFilter(
+            field: kit.id('paid'),
+            matches: .is_,
+            value: cell(.checkbox, checked: true),
+          ),
+        ],
+      ),
+    );
+    kit.change(
+      mutation(
+        .addTab,
+        page: kit.page,
+        view: view.id,
+        after: view.tabs.first.id,
+        tabs: [tabOf(.table, name: 'Other')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .enter);
+    final reading = Completer<void>();
+    readClipboard = () async {
+      await reading.future;
+      return const Pasted(text: 'Aster\nBirch');
+    };
+    await command(tester, .keyV);
+    await tap(tester, find.text('Other'));
+    reading.complete();
+    await tester.pumpAndSettle();
+    expect(stored(), isEmpty);
+    expectOne(find.textContaining('Paste again:'));
+  });
+
+  for (final leave in ['Enter', 'click', 'Escape']) {
+    testWidgets('a pending paste respects $leave', (tester) async {
       await show(
         tester,
         rows: [_invoice('Aster', null), _invoice('Birch', 20)],
@@ -188,12 +249,17 @@ void main() {
       await command(tester, .keyV);
       if (leave == 'Enter') {
         await key(tester, .enter);
+      } else if (leave == 'Escape') {
+        await key(tester, .escape);
       } else {
         await click(tester, 1, 1);
       }
       reading.complete();
       await tester.pumpAndSettle();
-      expect(stored().map((row) => row[1]), ['42', '20']);
+      expect(stored().map((row) => row[1]), [
+        leave == 'Escape' ? '' : '42',
+        '20',
+      ]);
     });
   }
   testWidgets('one quoted multiline value stays in the editor', (tester) async {
