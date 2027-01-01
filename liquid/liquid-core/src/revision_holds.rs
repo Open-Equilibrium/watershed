@@ -116,6 +116,21 @@ impl<S: Store> Workspace<S> {
             standing.contains(&later.id) && actions.iter().all(|action| action.id != later.id)
         };
         for action in later.iter().filter(others) {
+            if matches!(action.operation, crate::Operation::Purged { .. }) {
+                for made in self.made(action, &mut HashMap::new())? {
+                    if let Spot::Row(table, row) = &made
+                        && self.table_name(table)?.is_some()
+                        && self
+                            .table_index(table)?
+                            .1
+                            .at(row)
+                            .is_some_and(|r| r.kept.is_some())
+                    {
+                        needed.insert(made);
+                    }
+                }
+                continue;
+            }
             let changes = action.changes.iter();
             let tables = changes.filter(|(document, _)| matches!(document, Document::Table(_)));
             if tables.count() < 2 {

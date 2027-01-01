@@ -78,12 +78,21 @@ fn a_count_of_links_agrees_with_the_list_of_each_reader() {
     assert_eq!(w.linked_from(&owner, &prices, 0, 0).unwrap().count, 4);
     assert_eq!(w.linked_from(&owner, &prices, 0, 9).unwrap().links.len(), 4);
 
-    let two = vec![prices.clone(), sources[1].clone()];
-    let only = role(&mut w, two.into_iter().map(Target::Page).collect());
-    let reader = Permission::Role(only);
+    let table = new_table(&mut w, &area, "Orders");
+    let row = id_of!(Row, created(&mut w, new_row(&table, Vec::new())));
+    let page = w.row_page(&table, &row).unwrap();
+    links(&mut w, &page, "See prices.", &prices);
+    without_table_hint(&mut w, &page);
+    let grants = vec![
+        Target::Page(prices.clone()),
+        Target::Page(sources[1].clone()),
+        Target::Table(table),
+    ];
+    let reader = Permission::Role(role(&mut w, grants));
     let found = w.linked_from(&reader, &prices, 0, 9).unwrap();
-    assert_eq!((found.count, found.links.len()), (1, 1));
-    assert_eq!(w.linked_from(&reader, &prices, 0, 0).unwrap().count, 1);
+    assert_eq!((found.count, found.links.len()), (2, 2));
+    assert!(found.links.iter().any(|link| link.context == "Orders"));
+    assert_eq!(w.linked_from(&reader, &prices, 0, 0).unwrap().count, 2);
 }
 
 #[test]

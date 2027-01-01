@@ -200,7 +200,7 @@ fn file_id(path: &Path) -> Option<((u64, u64), u64)> {
 }
 
 #[cfg(windows)]
-fn file_id(path: &Path) -> Option<((u64, u64), u64)> {
+pub(crate) fn file_id(path: &Path) -> Option<((u64, u64), u64)> {
     let held = std::fs::symlink_metadata(path).ok()?;
     held.is_file().then(|| windows::file_id(path))?
 }

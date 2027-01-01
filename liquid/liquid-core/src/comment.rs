@@ -386,15 +386,6 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
-    pub(crate) fn row_comments(&mut self, table: &BlockId) -> Result<Vec<IndexWrite>, Error> {
-        let mut writes = Vec::new();
-        let pages: Vec<PageId> = self.table_index(table)?.1.pages(table).collect();
-        for page in pages {
-            writes.extend(self.comment_writes(&page, None)?);
-        }
-        Ok(writes)
-    }
-
     pub(crate) fn comments_changed(&mut self, page: &PageId) -> Result<Changed, Error> {
         let table = self.row_of(page)?.map(|(table, _)| table);
         Ok(Changed::Comments(page.clone(), table))

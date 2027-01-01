@@ -221,7 +221,9 @@ pub(crate) fn remove(doc: &mut AutoCommit, obj: &ObjId, key: &str) -> Result<(),
     {
         if model::is_lost(doc, &entry) {
             doc.delete(&entry, model::LOST)?;
-        } else if deleted.as_bool() == Some(true) {
+        } else if deleted.as_bool() == Some(true)
+            && doc.get(&entry, crate::row_move::CAME_FROM)?.is_none()
+        {
             return Ok(());
         }
         return model::mark_undone(doc, &entry);

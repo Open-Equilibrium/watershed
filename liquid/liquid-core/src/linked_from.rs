@@ -294,7 +294,10 @@ impl<S: Store> Workspace<S> {
                 place.blocks.push(hit.id);
                 continue;
             }
-            let shown = match &hit.table {
+            let Ok(holder) = self.live_row_page(&key.0) else {
+                continue;
+            };
+            let shown = match &holder {
                 Some(table) => {
                     if !tables.contains_key(table) {
                         let name = self.shown_table(reader, table).ok().flatten();
@@ -309,7 +312,7 @@ impl<S: Store> Workspace<S> {
             if key.1.is_some() {
                 place.link.kind = LinkKind::Comment;
             }
-            place.table = hit.table;
+            place.table = holder;
             place.comment = key.1.clone();
             place.blocks.push(hit.id);
             places.insert(key, place);

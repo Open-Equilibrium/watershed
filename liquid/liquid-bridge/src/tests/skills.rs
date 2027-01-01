@@ -125,6 +125,7 @@ fn review_tracks_the_host_version_and_installs_only_the_raw_files() {
     };
     let raw = "<!-- raw\u{200b} -->\r\n";
     let proposal = meta_harness_core::Submission {
+        reviewed_import: None,
         changes: vec![skill(raw)],
         sources: [(
             "proofread".to_owned(),

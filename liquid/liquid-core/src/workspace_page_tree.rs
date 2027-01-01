@@ -49,7 +49,6 @@ impl<S: Store> Workspace<S> {
             written.changed.extend(self.drawn_from(source));
         }
         for id in &pages {
-            written.index.push(removed(Found::Page, id.as_str()));
             self.leave_page(id, &mut written)?;
             written.index.extend(self.uncommented(id)?);
         }

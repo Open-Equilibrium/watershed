@@ -986,3 +986,41 @@ fn an_agent_writes_changes_and_removes_callouts_as_github_writes_them() {
         assert_eq!(desk.read().1, read.replacen(old, new, 1), "{new:?}");
     }
 }
+
+#[test]
+fn a_search_drops_a_match_when_only_its_calculated_value_becomes_hidden() {
+    let text = ["Total @ euros."; 19].join("\n\n---\n\n");
+    let (mut desk, _) = payroll_in(&text, true);
+    let args = json!({"search": "4711"});
+    let mut search = desk.w.page_search(&desk.agent, &args).unwrap().unwrap();
+    assert_eq!(desk.w.search_on(&mut search).unwrap(), None);
+    let grants = vec![grant(Target::Page(desk.page.clone()), READ)];
+    let role = desk
+        .w
+        .roles()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.setup.name == "Narrow")
+        .unwrap();
+    let setup = liquid_core::RoleSetup {
+        grants,
+        ..role.setup
+    };
+    apply(
+        &mut desk.w,
+        Mutation::SetRole {
+            role: role.id,
+            setup,
+        },
+    )
+    .unwrap();
+    assert!(desk.read().1.contains("hidden"));
+    let expected = desk.w.cli(desk.agent.clone(), "pages", args).unwrap().0;
+    assert_eq!(expected, json!({"pages": []}));
+    loop {
+        if let Some(answer) = desk.w.search_on(&mut search).unwrap() {
+            assert_eq!(answer, expected);
+            break;
+        }
+    }
+}

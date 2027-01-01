@@ -471,7 +471,7 @@ impl<S: Store> Workspace<S> {
             .and_then(|entry| model::string(doc, &entry, model::PARENT));
         let shown = self.table_views(table)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let rows = self.row_keys(table)?;
+        let rows = self.removed_rows(table)?;
         let index = self.table_index(table)?.1;
         let pages: Vec<PageId> = index.pages(table).collect();
         let own: Vec<PageId> = index.written_pages(table).collect();
@@ -507,9 +507,7 @@ impl<S: Store> Workspace<S> {
             written.absorb(Written::pages(&area));
         }
         written.index.push(removed(Found::Table, table.as_str()));
-        written
-            .index
-            .extend(rows.iter().map(|(found, key)| removed(*found, key)));
+        written.index.extend(rows);
         for page in &pages {
             written.index.extend(self.uncommented(page)?);
         }

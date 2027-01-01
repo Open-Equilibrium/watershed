@@ -181,6 +181,12 @@ fn spec(server: &McpServer) -> Option<(Manager, usize, &str)> {
     Some((manager, at, args.get(at)?))
 }
 
+pub(super) fn package_argument(server: &McpServer) -> Option<usize> {
+    let (manager, at, name) = spec(server)?;
+    let name = name.strip_suffix("@latest").unwrap_or(name);
+    (manager.names(name) || pinned(server).is_some()).then_some(at)
+}
+
 fn pinned(server: &McpServer) -> Option<Pinned<'_>> {
     let (manager, at, spec) = spec(server)?;
     let (name, version) = match manager {
