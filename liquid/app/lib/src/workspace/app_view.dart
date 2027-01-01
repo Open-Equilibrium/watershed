@@ -61,6 +61,7 @@ class AppView(
   required final String page,
   required final String block,
   required final void Function(String message) refused,
+  final ValueChanged<String>? openRow,
   final Set<VoidCallback>? recent,
 }) extends ChangeNotifier {
   static int _opened = 0;
