@@ -362,10 +362,14 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   static Future<void> deleteOlder({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceDeleteOlder(dir: dir);
 
-  static Future<void> deleteTrashedWorkspace({required String dir}) => RustLib
-      .instance
-      .api
-      .crateApiReplicaLiquidWorkspaceDeleteTrashedWorkspace(dir: dir);
+  static Future<void> deleteTrashedWorkspace({
+    required String dir,
+    required bool resume,
+  }) =>
+      RustLib.instance.api.crateApiReplicaLiquidWorkspaceDeleteTrashedWorkspace(
+        dir: dir,
+        resume: resume,
+      );
 
   Future<String> deny({required String proposal});
 

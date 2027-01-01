@@ -451,7 +451,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     _data.views.state,
     _data.block,
     widget.row.id,
-    field.id,
+    field,
     child,
   );
 

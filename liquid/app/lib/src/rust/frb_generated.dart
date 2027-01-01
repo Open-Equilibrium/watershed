@@ -2373,6 +2373,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiReplicaLiquidWorkspaceDeleteTrashedWorkspace({
     required String dir,
+    required bool resume,
   });
 
   Future<String> crateApiReplicaLiquidWorkspaceDeny({
@@ -19542,12 +19543,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<void> crateApiReplicaLiquidWorkspaceDeleteTrashedWorkspace({
     required String dir,
+    required bool resume,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dir, serializer);
+          sse_encode_bool(resume, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -19561,7 +19564,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         ),
         constMeta:
             kCrateApiReplicaLiquidWorkspaceDeleteTrashedWorkspaceConstMeta,
-        argValues: [dir],
+        argValues: [dir, resume],
         apiImpl: this,
       ),
     );
@@ -19571,7 +19574,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiReplicaLiquidWorkspaceDeleteTrashedWorkspaceConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_delete_trashed_workspace",
-        argNames: ["dir"],
+        argNames: ["dir", "resume"],
       );
 
   @override

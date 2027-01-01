@@ -308,7 +308,7 @@ class _RowPageState() extends State<RowPage> with Owns {
                   _state,
                   _table,
                   _rowId,
-                  first.id,
+                  first,
                   reviewedCell(
                     context,
                     _table,

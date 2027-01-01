@@ -37,7 +37,8 @@ class const SourceText(
   State<SourceText> createState() => _SourceTextState();
 }
 
-class _SourceTextState() extends State<SourceText> {
+class _SourceTextState() extends State<SourceText> with Owns {
+  late final _selection = own(_SourceSelection(() => widget.text));
   late var _pieces = _piecesOf(widget.text);
 
   @override
@@ -48,28 +49,46 @@ class _SourceTextState() extends State<SourceText> {
 
   @override
   Widget build(BuildContext context) => SelectionArea(
-    child: SourceScroll([
-      SliverToBoxAdapter(
-        child: SelectionContainer.disabled(
-          child: Column(crossAxisAlignment: .stretch, children: widget.head),
+    child: SelectionContainer(
+      delegate: _selection,
+      child: SourceScroll([
+        SliverToBoxAdapter(
+          child: SelectionContainer.disabled(
+            child: Column(crossAxisAlignment: .stretch, children: widget.head),
+          ),
         ),
-      ),
-      DecoratedSliver(
-        key: const Key('source text'),
-        decoration: roundedBox(null, border: context.ws.border),
-        sliver: SliverPadding(
-          padding: const .all(WsMetrics.space4),
-          sliver: SliverList.builder(
-            itemCount: _pieces.length,
-            itemBuilder: (context, index) => _PieceText(
-              _pieces[index],
-              key: ValueKey((index, _pieces[index])),
+        DecoratedSliver(
+          key: const Key('source text'),
+          decoration: roundedBox(null, border: context.ws.border),
+          sliver: SliverPadding(
+            padding: const .all(WsMetrics.space4),
+            sliver: SliverList.builder(
+              itemCount: _pieces.length,
+              itemBuilder: (context, index) => _PieceText(
+                _pieces[index],
+                key: ValueKey((index, _pieces[index])),
+              ),
             ),
           ),
         ),
-      ),
-    ]),
+      ]),
+    ),
   );
+}
+
+class _SourceSelection(final String Function() text)
+    extends StaticSelectionContainerDelegate {
+  bool _all = false;
+
+  @override
+  SelectionResult dispatchSelectionEvent(SelectionEvent event) {
+    _all = event is SelectAllSelectionEvent;
+    return super.dispatchSelectionEvent(event);
+  }
+
+  @override
+  SelectedContent? getSelectedContent() =>
+      _all ? SelectedContent(plainText: text()) : super.getSelectedContent();
 }
 
 class const _PieceText(final _Piece piece, {super.key}) extends StatefulWidget {

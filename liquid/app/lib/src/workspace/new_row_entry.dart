@@ -85,25 +85,18 @@ enum _Stage() {
   refused,
 }
 
-class _Entry(var String? table, void Function(_Entry) changed) {
-  this {
-    text.addListener(() {
-      if (text.text == _known) return;
-      _known = text.text;
-      changed(this);
-    });
-  }
-
+class _Entry(var String? table) {
   final text = TextEditingController();
+  TextEditingValue value = .empty;
   _Stage stage = .typing;
   String? refusal;
-  String _known = '';
 
-  String get title => text.text.trim();
+  String get title => value.text.trim();
 }
 
 class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   late _Entry _shown = _entry();
+  TextEditingController? _attached;
   late final _focus = own(FocusNode(debugLabel: 'New row', onKeyEvent: _key));
   final _list = OverlayPortalController();
   String? _table;
@@ -187,7 +180,11 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
         : (now + by) % _tables.length;
   });
 
-  void _typed(_Entry entry) {
+  void _typed() {
+    final entry = _shown;
+    final before = entry.value;
+    entry.value = _attached!.value;
+    if (before.text == entry.value.text) return;
     _leaving = false;
     if (entry.stage != .refused) return;
     setState(() {
@@ -198,7 +195,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   }
 
   _Entry _entry() {
-    final entry = _Entry(_table, _typed);
+    final entry = _Entry(_table);
     _entries.add(entry);
     return entry;
   }
@@ -217,6 +214,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
     final next = waiting.firstOrNull ?? (sending ? _entry() : _shown);
     if (!sending && next != _shown) _drop(_shown);
     _shown = next;
+    _attached?.value = next.value;
   }
 
   void _add() {
@@ -297,7 +295,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   }
 
   void _discard() {
-    _shown.text.clear();
+    _attached?.clear();
     setState(_showNext);
     _leaving = true;
     _closeWhenDone();
@@ -310,7 +308,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent || !_shown.text.value.composing.isCollapsed) {
+    if (event is KeyUpEvent || !_shown.value.composing.isCollapsed) {
       return .ignored;
     }
     _leaving = false;
@@ -408,9 +406,21 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
     );
   }
 
+  TextEditingController _attach() {
+    final text = _shown.text;
+    if (_attached != text) {
+      _attached?.removeListener(_typed);
+      _attached = text;
+      text
+        ..value = _shown.value
+        ..addListener(_typed);
+    }
+    return text;
+  }
+
   Widget _field() => TextField(
     key: const Key('new row title'),
-    controller: _shown.text,
+    controller: _attach(),
     focusNode: _focus,
     selectAllOnFocus: false,
     style: compactStyle(context.ws.text),

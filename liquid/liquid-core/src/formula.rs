@@ -47,7 +47,9 @@ impl Reference {
 pub trait Resolve {
     fn resolve(&mut self, reference: &Reference) -> Operand;
 
-    fn reads_clock(&mut self, _minute: bool) {}
+    fn now(&mut self, _minute: bool) -> String {
+        crate::zone::now()
+    }
 
     fn above(&mut self) -> Operand {
         Operand::Value(Value::Error(Failure::Name))
@@ -841,8 +843,7 @@ impl Eval<'_> {
         let n = Value::Number;
         Ok(match name {
             "NOW" | "TODAY" => {
-                self.resolver.borrow_mut().reads_clock(name == "NOW");
-                let now = crate::zone::now();
+                let now = self.resolver.borrow_mut().now(name == "NOW");
                 Value::Text(if name == "NOW" {
                     now
                 } else {
