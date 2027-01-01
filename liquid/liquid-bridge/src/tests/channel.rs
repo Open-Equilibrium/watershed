@@ -12,9 +12,10 @@ use liquid_core::{
 };
 use serde_json::{Value, json};
 
-use super::app::held_app;
+use super::app::{app_on_new_page, held_app, test_app_runtime};
 use super::opening::Memory;
 use super::space::{all_of, mutation, query};
+use super::t3::until;
 use super::workspace::Folder;
 use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::replica::LiquidWorkspace;
@@ -469,6 +470,32 @@ fn a_workspace_closes_without_waiting_for_the_apps_it_runs() {
     let began = Instant::now();
     drop(served.workspace);
     assert!(began.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_client_that_never_reads_its_answer_gives_its_place_back() {
+    let served = Served::new("unread");
+    let workspace = &served.workspace;
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let app = "import {app} from 'liquid:app'; export default app({queries: {}, actions: {}});";
+    let long = format!("//{}", "x".repeat(250_000));
+    let files = [("app.ts", app), ("notes.ts", &long)];
+    let (_, _, app) = app_on_new_page(workspace, "Notes", &files);
+    served.remember("maker", "scribe");
+    served.allow("maker", "scribe", Some(threads::now_ms() + 3_600_000));
+    let args = json!({"app": app, "path": "notes.ts"});
+    let read = json!({"thread": "maker", "command": "app read", "args": args});
+    let unread = (0..MAX_CLIENTS).map(|_| {
+        let mut client = UnixStream::connect(&served.path).unwrap();
+        writeln!(client, "{read}").unwrap();
+        client
+    });
+    let _unread: Vec<_> = unread.collect();
+    let full = || served.send(b"{}").error.unwrap().code == "busy";
+    assert!(full());
+    until(|| !full());
 }
 
 #[test]

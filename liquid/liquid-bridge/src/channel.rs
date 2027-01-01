@@ -185,6 +185,7 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
 fn serve(stream: &UnixStream, door: &Door, caller: &Caller<'_>) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
+    let _ = stream.set_write_timeout(Some(CLIENT_WAIT));
     if !owner_only(stream) {
         let forbidden = Failure::new(
             "forbidden",
