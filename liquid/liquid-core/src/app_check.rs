@@ -102,14 +102,21 @@ impl AppCheck {
             .map_err(error_text)?;
         let mut results = Vec::new();
         for rows in [450, 2000] {
-            copy.growth = Some((rows, false));
+            copy.growth = Some(crate::app_run::Growth {
+                target: rows,
+                ..Default::default()
+            });
             let result = worker.open_view(REHEARSAL, &mut copy);
             worker.close_view(REHEARSAL);
             if let Err(error) = result {
                 results.push(format!("{rows} rows: {}", error.message()));
                 break;
             }
-            if copy.growth == Some((rows, true)) {
+            if copy
+                .growth
+                .as_ref()
+                .is_some_and(|growth| !growth.originals.is_empty())
+            {
                 results.push(format!("{rows} rows: opened"));
             } else {
                 results.push(format!(
@@ -491,7 +498,7 @@ fn dead_link_note(tree: &Value) -> Option<String> {
     let found = dead_links(tree);
     let first = found.first()?.chars().take(80).collect::<String>();
     Some(format!(
-        "{} <a href> of this App open nothing, for example {first}; use a whole address with https:// of at most {LONGEST_ADDRESS} characters, or \"#id\" for a place in the App",
+        "{} <a href> of this App open nothing, for example {first}; use a whole address with https:// of at most {LONGEST_ADDRESS} characters, \"row:alias/id\" for the Page of a connected row, or \"#id\" for a place in the App",
         found.len()
     ))
 }

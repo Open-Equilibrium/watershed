@@ -15,7 +15,7 @@ pub(crate) struct AppCopy {
     block: BlockId,
     call: AppCall,
     pub(crate) watched: BTreeMap<u64, (String, Value)>,
-    pub(crate) growth: Option<(usize, bool)>,
+    pub(crate) growth: Option<crate::app_run::Growth>,
     pub(crate) actions: usize,
 }
 
@@ -72,9 +72,10 @@ impl AppCopy {
             .fork
             .lease_query(&self.page, &self.block, &self.call, name, args)
             .map_err(refusal)?;
-        lease.growth = self.growth;
-        let (worker, outcome) = self.fork.run_lease(&mut lease).map_err(refusal)?;
-        self.growth = lease.growth;
+        lease.growth = self.growth.take();
+        let run = self.fork.run_lease(&mut lease);
+        self.growth = lease.growth.take();
+        let (worker, outcome) = run.map_err(refusal)?;
         self.fork
             .finish_query(lease, Some(worker), outcome)
             .map(|run| run.value)

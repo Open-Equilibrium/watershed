@@ -1309,19 +1309,24 @@ class WorkspaceState(
     return left.row;
   }
 
+  int _appRows = 0;
+
   Future<void> openAppRow(AppEntry app, String href) async {
+    final from = open.value;
+    final press = ++_appRows;
+    bool left() => _disposed || press != _appRows || open.value != from;
     try {
       final answer = await read(
         query(.app, page: app.page, block: app.id, search: href),
       );
-      if (_disposed) return;
+      if (left()) return;
       if (answer.rowPage case final place?) {
         openRowPage(place);
       } else {
         report('This row was deleted, moved or is no longer available.');
       }
     } on Object {
-      if (!_disposed) report('Liquid could not open this row.');
+      if (!left()) report('Liquid could not open this row.');
     }
   }
 

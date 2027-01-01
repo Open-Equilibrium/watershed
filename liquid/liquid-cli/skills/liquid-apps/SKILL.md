@@ -7,7 +7,7 @@ description: For building or changing Liquid Apps.
 
 Arrange a fixed selection in Arrange mode. For a Gallery or Timeline that follows a Table, build an App.
 Link a row’s Page with `` <a href={`row:projects/${row.id}`}>Open</a> `` using the connection alias and the row’s id.
-If `growth` names a limit, page the query and draw only the visible page, then check again. A skipped size gives no assurance.
+If `growth` names a limit, page the query and draw only the visible page, then check again. A skipped size gives no assurance. The check repeats your rows, so an error about single rows can come from the repetition.
 
 Run `"{{LIQ}}" help apps` and follow its workflow: it has the commands, the authoring guide, the App SDK and the limits. Quote the path: it contains spaces.
 

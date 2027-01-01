@@ -143,6 +143,12 @@ void main() {
         table: table,
       ),
     );
+    final page = kit.workspace.open.value;
+    final late = open();
+    kit.workspace.open.value = null;
+    await late;
+    expect(kit.workspace.open.value, isNull);
+    kit.workspace.open.value = page;
     await open();
     expect(kit.workspace.open.value?.row, row);
     await tester.pumpAndSettle();
