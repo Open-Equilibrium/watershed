@@ -45,6 +45,9 @@ import 'workspace.dart';
 // These functions are ignored because they are not marked as `pub`: `acted`, `app_at`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
+Future<bool> workspaceTrashKeyUnavailable({required String dir}) =>
+    RustLib.instance.api.crateApiReplicaWorkspaceTrashKeyUnavailable(dir: dir);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>>
 abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<bool> acceptMention({required String start});

@@ -152,6 +152,7 @@ pub enum BridgeLayout {
     Table,
     Board,
     Calendar,
+    List,
 }
 
 #[derive(Debug, Clone, PartialEq)]

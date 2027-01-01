@@ -260,6 +260,7 @@ fn workbook_keeps_untrusted_text_inert_and_dates_civil() {
             (&paid, Cell::Checkbox(true)),
         ]);
     }
+    desk.row(&[(&title, text("Open"))]);
     let (range, names) = desk.w.whole_table(&desk.table).unwrap();
     let bytes = desk
         .w
@@ -278,7 +279,7 @@ fn workbook_keeps_untrusted_text_inert_and_dates_civil() {
     assert!(styles.contains("EUR") && styles.contains("0.0%"));
     assert!(xml.contains("<v>1240.25</v>") && xml.contains("<v>0.125</v>"));
     assert!(xml.contains("1899-12-31"));
-    assert!(!xml.contains("<f>"));
+    assert!(!xml.contains("<f>") && !xml.contains(r#""preserve"></t>"#));
     let quoted =
         r#" s="2" t="inlineStr"><is><t xml:space="preserve">=1+1&lt;&amp;_x005F_x0041_😀שלום"#;
     assert!(xml.contains(quoted) && styles.contains("quotePrefix"));

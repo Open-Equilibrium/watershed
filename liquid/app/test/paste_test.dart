@@ -29,6 +29,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final (text, html) in [
+    ('Approved ✅', '<b>Approved</b> <img alt="✅" src="emoji.png">'),
+    ('Budget – €50', '<b>Budget</b> &ndash; &euro;50'),
+    (
+      'first\nsecond',
+      '<span style="white-space:pre"><b>first</b>\nsecond</span>',
+    ),
+    ('Best,\nSam', '<b>Best,</b><span><br></span>Sam'),
+    (
+      'Files\nfoo.txt\nbar.txt',
+      '<b>Files</b><ul><li>foo.txt</li><li>bar.txt</li></ul>',
+    ),
+  ]) {
+    testWidgets('Page paste keeps the copied text of $text', (tester) async {
+      await kit.show(tester, const [TextPart('')]);
+      clipboard = Pasted(text: text, html: html);
+      await paste(tester, 0, 0);
+      expect(kit.core.textsOf(kit.page).join('\n'), text);
+    });
+  }
+
   group('the clipboard', () {
     test('files come first, then an image, then code an editor marked', () {
       final png = Uint8List.fromList([137, 80, 78, 71]);
@@ -80,6 +101,7 @@ void main() {
 
       final vscode = pastedFrom({
         'vscode': '{"version":1,"mode":"rust"}',
+        'html': '<div style="font-family:monospace"><span style="color:red">fn</span> main() {}</div>',
         'text': 'fn main() {}',
       });
       expect((vscode.code, vscode.language), ('fn main() {}', 'rust'));
@@ -93,6 +115,64 @@ void main() {
         reason: 'a language the picker does not know is plain text',
       );
     });
+  });
+
+  testWidgets('Shift paste in a Page reads only plain text', (tester) async {
+    await kit.show(tester, const [TextPart('')]);
+    clipboard = const Pasted(text: 'Hello', html: '<b>Hello</b>');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async =>
+          call.method == 'Clipboard.getData' ? {'text': 'Hello'} : null,
+    );
+    await place(tester, 0, (para: 0, offset: 0));
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await chord(tester, .metaLeft, .keyV);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(kit.core.textsOf(kit.page), ['Hello']);
+    expect(editorOf(tester, 0).model.paras.single.marksAt(2), isEmpty);
+  });
+
+  testWidgets('Docs resets bold and keeps marks inside a list item', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('ab', .bullet)]);
+    clipboard = const Pasted(
+      text: 'one two',
+      html:
+          '<b style="font-weight:normal" id="docs-internal-guid-x">'
+          '<span>one </span><span style="font-weight:700;font-style:italic">two</span></b>',
+    );
+    await paste(tester, 0, 1);
+    final line = editorOf(tester, 0).model.paras.single;
+    expect(kit.core.textsOf(kit.page), ['aone twob']);
+    expect(line.style, BridgeTextStyle.bullet);
+    expect(line.marksAt(2), isEmpty);
+    expect(
+      line.marksAt(6).keys,
+      unorderedEquals([BridgeMarkKind.bold, BridgeMarkKind.italic]),
+    );
+  });
+
+  testWidgets('a web article keeps its structure in one Undo', (tester) async {
+    await kit.show(tester, const [TextPart('')]);
+    clipboard = const Pasted(
+      text: 'News\nRead this\nMore',
+      html:
+          '<h2>News</h2><p>Read <strong>this</strong></p>'
+          '<blockquote><p>More</p></blockquote>',
+    );
+    await paste(tester, 0, 0);
+    final lines = editorOf(tester, 0).model.paras;
+    expect(lines.map((line) => line.style), [
+      BridgeTextStyle.heading2,
+      BridgeTextStyle.paragraph,
+      BridgeTextStyle.quote,
+    ]);
+    expect(lines[1].marksAt(6).keys, [BridgeMarkKind.bold]);
+    await undo(tester);
+    expect(kit.core.textsOf(kit.page), ['']);
   });
 
   testWidgets('files left out of a paste are told', (tester) async {
