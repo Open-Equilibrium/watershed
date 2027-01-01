@@ -446,7 +446,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       final next = _tabs
           .skipWhile((tab) => tab.id != _shownTab.id)
           .skip(1)
-          .where((tab) => tab.layout == .table)
+          .where((tab) => tab.layout == .table || tab.layout == .list)
           .firstOrNull;
       if (next != null) {
         _choose(next.id);
