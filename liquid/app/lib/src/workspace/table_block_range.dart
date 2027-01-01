@@ -467,6 +467,10 @@ extension _TableBlockRange on _TableBlockState {
   }
 
   Future<void> _rangeMenu(int row, int field, Offset at) async {
+    if (_picks.count > 1 && _isPicked(_rows.at(row))) {
+      await _tools.currentState?.menuAt(at);
+      return;
+    }
     if (!(_range.range?.holds(row, field) ?? false)) _cells.select(row, field);
     if (_cells.editing) return;
     _cells.cellsFocus.requestFocus();

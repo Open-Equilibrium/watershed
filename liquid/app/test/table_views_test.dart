@@ -244,6 +244,21 @@ void main() {
     expect(kit.core.tables.map((table) => table.id), contains(table));
   });
 
+  testWidgets('an empty filtered Table offers to clear its filters', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [BridgeFilter(field: kit.id('name'), matches: .empty)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Clear filters');
+    expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
+  });
+
   testWidgets(
     'clearing Linked from keeps local search and sort off the saved tab',
     (tester) async {

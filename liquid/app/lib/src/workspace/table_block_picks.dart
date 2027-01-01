@@ -209,6 +209,7 @@ extension _TableBlockPicks on _TableBlockState {
   }
 
   Widget _picksBar(TableData data) => RowPicksBar(
+    key: _tools,
     data: data,
     picks: _picks,
     revision: _showsTable ? _rows.reads : _revision,

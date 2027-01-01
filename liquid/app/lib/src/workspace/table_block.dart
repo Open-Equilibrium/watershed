@@ -293,6 +293,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   bool _hovered = false;
   bool _headerHovered = false;
 
+  final _tools = GlobalKey<RowPicksBarState>();
   late final _picks = RowPicks(
     table: PickSource(rows: _listedRows, shown: _rowsShown),
     page: widget.views.picks,
@@ -728,6 +729,20 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                       'setup',
                       0,
                       (_) => _setupLine(database, sorts, days),
+                    ),
+                  if (_showsTable &&
+                      filters.isNotEmpty &&
+                      _rows.count != null &&
+                      held == 0 &&
+                      _search.isEmpty)
+                    TablePlaceholder(
+                      'No rows match these filters.',
+                      action: GhostButton(
+                        label: 'Clear filters',
+                        onPressed: () => unawaited(
+                          _edit((tab) => copiedTab(tab, filters: const [])),
+                        ),
+                      ),
                     ),
                   if (_rows.incomplete || (_joined?.incomplete ?? false))
                     const ClosedTablesNote(),

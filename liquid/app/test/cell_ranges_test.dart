@@ -1094,6 +1094,15 @@ void main() {
     expect(amounts(), [10, 20, 30, 40]);
   });
 
+  testWidgets('deleting a single row by key offers Undo', (tester) async {
+    await show(tester);
+    await click(tester, 0, 1);
+    await command(tester, .backspace);
+    expect(status(tester), 'Deleted 1 row');
+    await tap(tester, keyed('status undo'));
+    expect(amounts(), [10, 20, 30, 40]);
+  });
+
   testWidgets('a failed Delete read reports the error once', (tester) async {
     await show(tester);
     final place = await kit.workspace.rowPages.read(table(), kit.id('birch'));
