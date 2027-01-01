@@ -40,7 +40,15 @@ Future<void> main(List<String> args) async {
   if (Platform.isLinux) systemFormats = Platform.environment;
   if (args.contains(renderFlag)) return renderApp();
   LiquidBinding();
-  runApp(const OpeningLiquid());
+  final settings = settingsDirectory(
+    Platform.environment,
+    defaultTargetPlatform,
+  );
+  final unread = SavedSettings<void>(null, null, 'the settings');
+  SettingsFile kept(String name) =>
+      SettingsFile(File('$settings/$name.json'), unread.problem);
+  final appearance = await AppearanceController.load(kept('appearance'));
+  runApp(OpeningLiquid(appearance.value));
   if (Platform.isLinux) LinuxPages.install();
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
@@ -50,10 +58,6 @@ Future<void> main(List<String> args) async {
           ? '@executable_path/../Frameworks/$stem.framework/$stem'
           : 'lib$stem.so',
     ),
-  );
-  final settings = settingsDirectory(
-    Platform.environment,
-    defaultTargetPlatform,
   );
   if (Platform.isMacOS || Platform.isLinux) {
     final data = dataDirectory(Platform.environment, defaultTargetPlatform);
@@ -68,9 +72,6 @@ Future<void> main(List<String> args) async {
       stderr.writeln('Liquid could not remove old print copies.');
     }
   }
-  final unread = SavedSettings<void>(null, null, 'the settings');
-  SettingsFile kept(String name) =>
-      SettingsFile(File('$settings/$name.json'), unread.problem);
   unawaited(deleteSettings(settings, 'browser_history'));
   final agentHostsFile = kept('agent_hosts');
   final agentHosts = await AgentHostsSettings.load(agentHostsFile);
@@ -182,7 +183,7 @@ Future<void> main(List<String> args) async {
         kept('session_card'),
       ),
       layout: await LayoutSettingsController.load(kept('layout')),
-      appearance: await AppearanceController.load(kept('appearance')),
+      appearance: appearance,
       otherSettings: [
         unread,
         inks,

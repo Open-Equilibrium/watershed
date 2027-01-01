@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/app.dart';
+import 'package:liquid/src/appearance.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/session/backend.dart';
@@ -60,7 +61,7 @@ void main() {
   testWidgets('a slow launch shows loading after half a second', (
     tester,
   ) async {
-    await tester.pumpWidget(const OpeningLiquid());
+    await tester.pumpWidget(const OpeningLiquid(Appearance()));
     await tester.pump(const Duration(milliseconds: 450));
     expectNone(find.text('Loading…'));
     await tester.pump(const Duration(milliseconds: 50));

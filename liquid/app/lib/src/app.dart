@@ -25,11 +25,14 @@ import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
 import 'owns.dart';
 
-class const OpeningLiquid({super.key}) extends StatelessWidget {
+class const OpeningLiquid(final Appearance chosen, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: liquidTheme(MediaQuery.platformBrightnessOf(context)),
+    theme: liquidTheme(.light, chosen.look),
+    darkTheme: liquidTheme(.dark, chosen.look),
+    themeMode: chosen.theme.mode,
     home: const Scaffold(
       body: Center(
         child: IntrinsicWidth(
