@@ -111,12 +111,14 @@ final class CssKit(
 }) {
   final workspace = CssWorkspace();
   final reported = <String>[];
+  final rows = <String>[];
   int _opened = 0;
   late final app = AppView(
     workspace,
     page: 'p',
     block: 'b',
     refused: reported.add,
+    openRow: rows.add,
     recent: recent,
   )..open();
 

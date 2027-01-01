@@ -19,6 +19,7 @@ pub(crate) struct AppCheck {
     copy: AppCopy,
     worker: Option<AppWorker>,
     built: bool,
+    growth: String,
     declaration: Value,
     tree: Value,
     presses: usize,
@@ -44,6 +45,7 @@ impl AppCheck {
             copy,
             worker: None,
             built: false,
+            growth: "Skipped: the App did not open".into(),
             declaration: Value::Null,
             tree: Value::Null,
             presses: 0,
@@ -75,12 +77,57 @@ impl AppCheck {
         self.notes.extend(fonts.notes);
         self.note(&self.tree["css"].clone());
         self.exercise();
-        self.rehearse(source);
+        self.rehearse(&source);
         self.review();
+        self.growth = if app.connections.is_empty() {
+            "Skipped: no connected Tables".into()
+        } else if self.errors.is_empty() {
+            liquid_app_runtime::at_most(std::time::Duration::from_secs(3), || {
+                self.try_growth(source)
+            })
+            .unwrap_or_else(|error| format!("Skipped: {error}"))
+        } else {
+            "Skipped: fix the current errors first".into()
+        };
         Ok(())
     }
 
-    fn rehearse(&mut self, source: CopySource) {
+    fn try_growth(&self, source: CopySource) -> Result<String, String> {
+        let mut copy = source.open().map_err(error_text)?;
+        let (runtime, app) = copy.runtime_and_app().map_err(error_text)?;
+        let (mut worker, _) = runtime
+            .load(&app.entry, app.files.source())
+            .map_err(error_text)?;
+        copy.reconcile(self.declaration.clone())
+            .map_err(error_text)?;
+        let mut results = Vec::new();
+        for rows in [450, 2000] {
+            copy.growth = Some(crate::app_run::Growth {
+                target: rows,
+                ..Default::default()
+            });
+            let result = worker.open_view(REHEARSAL, &mut copy);
+            worker.close_view(REHEARSAL);
+            if let Err(error) = result {
+                results.push(format!("{rows} rows: {}", error.message()));
+                break;
+            }
+            if copy
+                .growth
+                .as_ref()
+                .is_some_and(|growth| !growth.originals.is_empty())
+            {
+                results.push(format!("{rows} rows: opened"));
+            } else {
+                results.push(format!(
+                    "{rows} rows: skipped, no additional connected rows listed"
+                ));
+            }
+        }
+        Ok(results.join("; "))
+    }
+
+    fn rehearse(&mut self, source: &CopySource) {
         let timers = match self.tree["css"]["timers"].as_array() {
             Some(timers) if !timers.is_empty() => timers.clone(),
             _ => return,
@@ -88,7 +135,7 @@ impl AppCheck {
         let Some(mut worker) = self.worker.take() else {
             return;
         };
-        let copy = source.open().and_then(|mut copy| {
+        let copy = source.clone().open().and_then(|mut copy| {
             copy.reconcile(self.declaration.clone())?;
             Ok(copy)
         });
@@ -231,6 +278,7 @@ impl AppCheck {
     pub(crate) fn report(&self) -> Value {
         json!({
             "built": self.built,
+            "growth": self.growth,
             "errors": self.errors,
             "notes": self.notes.iter().chain(&self.reading).cloned().chain(dead_link_note(&self.tree)).chain(untried_note(self.places)).collect::<Vec<_>>(),
             "declaration": self.declaration,
@@ -435,7 +483,9 @@ fn refs(node: &Value) -> Vec<u64> {
 fn dead_links(node: &Value) -> Vec<&str> {
     let opens = |address: &str| {
         let short = address.len() <= LONGEST_ADDRESS;
-        address.starts_with('#') || short && is_web_address(address.trim_start())
+        address.starts_with('#')
+            || crate::app::row_link(address).is_some()
+            || short && is_web_address(address.trim_start())
     };
     let own = node["props"]["href"].as_str();
     own.into_iter()
@@ -448,7 +498,7 @@ fn dead_link_note(tree: &Value) -> Option<String> {
     let found = dead_links(tree);
     let first = found.first()?.chars().take(80).collect::<String>();
     Some(format!(
-        "{} <a href> of this App open nothing, for example {first}; use a whole address with https:// of at most {LONGEST_ADDRESS} characters, or \"#id\" for a place in the App",
+        "{} <a href> of this App open nothing, for example {first}; use a whole address with https:// of at most {LONGEST_ADDRESS} characters, \"row:alias/id\" for the Page of a connected row, or \"#id\" for a place in the App",
         found.len()
     ))
 }

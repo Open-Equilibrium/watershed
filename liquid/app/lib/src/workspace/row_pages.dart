@@ -53,6 +53,13 @@ class RowPages(
     return _learn(own, answer, asked: (table: table, row: row));
   }
 
+  Future<BridgeRowPage?> ofApp(String page, String app, String href) async {
+    final answer = await _workspace.query(
+      query: query(.app, page: page, block: app, search: href),
+    );
+    return _learn(answer.rowPage?.page, answer);
+  }
+
   BridgeRowPage? _learn(String? page, BridgeAnswer answer, {RowOf? asked}) {
     final place = answer.rowPage;
     if (_disposed || page == null) return place;

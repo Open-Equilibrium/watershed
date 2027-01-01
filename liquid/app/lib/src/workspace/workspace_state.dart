@@ -1309,6 +1309,21 @@ class WorkspaceState(
     return left.row;
   }
 
+  Future<void> openAppRow(AppEntry app, String href) async {
+    final row = href.split('/').last;
+    try {
+      final found = await _whenFound(
+        _Wanted((place, _) => place.row == row),
+        () => rowPages.ofApp(app.page, app.id, href),
+      );
+      if (!found) {
+        report('This row was deleted, moved or is no longer available.');
+      }
+    } on Object catch (error) {
+      report('Liquid did not open this row: $error');
+    }
+  }
+
   Future<void> openRow(
     String table,
     String row, {
