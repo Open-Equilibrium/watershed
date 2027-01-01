@@ -924,7 +924,10 @@ class const CloseArea({
   );
 }
 
-class const LoadingRow({super.key}) extends StatefulWidget {
+class const LoadingRow({
+  super.key,
+  final Duration delay = WsMetrics.motionPanel,
+}) extends StatefulWidget {
   @override
   State<LoadingRow> createState() => _LoadingRowState();
 }
@@ -936,7 +939,7 @@ class _LoadingRowState() extends State<LoadingRow> {
   @override
   void initState() {
     super.initState();
-    _delay = Timer(WsMetrics.motionPanel, () => setState(() => _shown = true));
+    _delay = Timer(widget.delay, () => setState(() => _shown = true));
   }
 
   @override

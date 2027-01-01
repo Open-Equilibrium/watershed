@@ -40,6 +40,7 @@ Future<void> main(List<String> args) async {
   if (Platform.isLinux) systemFormats = Platform.environment;
   if (args.contains(renderFlag)) return renderApp();
   LiquidBinding();
+  runApp(const OpeningLiquid());
   if (Platform.isLinux) LinuxPages.install();
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
