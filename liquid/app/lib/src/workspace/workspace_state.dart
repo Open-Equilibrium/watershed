@@ -1651,21 +1651,7 @@ class WorkspaceState(
   };
 
   Future<BridgeAnswer> read(BridgeQuery asked) async {
-    final session = rowAgents?.session;
-    final drafts = asked.kind == .views && asked.start == 0
-        ? session?.unsentBlocks
-        : null;
     final answer = await workspace.query(query: asked);
-    if (drafts != null &&
-        drafts.isNotEmpty &&
-        answer.views.length == answer.count) {
-      for (final MapEntry(key: at, :value) in drafts.entries) {
-        if (at.page == asked.page &&
-            !answer.views.any((view) => view.block == at.block)) {
-          session!.forgetBlock(at, value);
-        }
-      }
-    }
     readSucceeded();
     pendingValues.read(answer);
     return answer;

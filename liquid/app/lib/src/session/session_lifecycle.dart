@@ -201,26 +201,17 @@ extension SessionLifecycle on SessionState {
         matching.firstOrNull;
   }
 
-  Map<BlockPlace, DraftKey> get unsentBlocks => {
+  Map<BlockPlace, DraftKey> get _unsentBlocks => {
     ...blockDrafts,
     for (final beside in _beside)
       if (beside.block case final at? when beside.thread.draft)
         at: draftOfThread(beside.thread.key),
   };
 
-  void forgetBlock(BlockPlace at, DraftKey key) {
-    if (unsentBlocks[at] != key ||
-        _beside.any((s) => s.block == at && s.thread.starting.value)) {
-      return;
-    }
-    blockDrafts.remove(at);
-    composerDrafts.drop(key);
-  }
-
   void forgetEnvironment(String environment) {
     final local = {
       for (final draft in _drafts) draftOfThread(draft.key),
-      ...unsentBlocks.values,
+      ..._unsentBlocks.values,
     };
     for (final key in composerDrafts.unsent.keys) {
       if (key.environment == environment && !local.contains(key)) {
@@ -235,7 +226,8 @@ extension SessionLifecycle on SessionState {
         if (!draft.newAgent) draftOfThread(draft.key): draft,
     };
     final blocks = {
-      for (final MapEntry(key: at, value: key) in unsentBlocks.entries) key: at,
+      for (final MapEntry(key: at, value: key) in _unsentBlocks.entries)
+        key: at,
     };
     final unsent = composerDrafts.unsent;
     return [

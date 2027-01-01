@@ -81,10 +81,13 @@ void main() {
     await before.open('one');
     before.session.sendError = 'The host closed before it answered.';
     await before.submit('Then test it');
+    await before.state.finish();
 
     final after = await start();
     await after.open('one');
     expect(after.draft.text, 'Then test it');
+    await after.type('Changed');
+    await after.type('Then test it');
     await after.submit();
     expect(after.session.sendIds.single, before.session.sendIds.single);
     await tap(tester, _row('Plan the release'));

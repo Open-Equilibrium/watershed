@@ -325,19 +325,28 @@ void main() {
     expect(saved(kit).conditions.single.value?.number, 95);
   });
 
-  testWidgets('quit saves a rename without publishing an unfinished step', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await showBudget(tester, kit);
-    addAutomation(kit, 'Flag expenses');
-    await openAutomations(tester);
-    await tap(tester, find.text('Flag expenses'));
-    await choose(tester, 'add action', 'set a field');
-    await tester.enterText(keyed('automation name'), 'Review expenses');
-    expect(await kit.workspace.mayClose(() {}), isTrue);
-    expect((saved(kit).name, saved(kit).steps.length), ('Review expenses', 1));
-  });
+  for (final on in [true, false]) {
+    testWidgets(
+      'quit saves only the rename with an unfinished step (on: $on)',
+      (tester) async {
+        final kit = CoreKit();
+        await showBudget(tester, kit);
+        final id = addAutomation(kit, 'Flag expenses');
+        if (!on) {
+          kit.change(mutation(.setAutomationOn, automation: id, on: false));
+        }
+        final before = _described(saved(kit), kit);
+        await openAutomations(tester);
+        await tap(tester, find.text('Flag expenses'));
+        await choose(tester, 'add action', 'set a field');
+        await tester.enterText(keyed('automation name'), 'Review expenses');
+        expect(await kit.workspace.mayClose(() {}), isTrue);
+        expect(saved(kit).name, 'Review expenses');
+        expect(automation(kit).on_, on);
+        expect(_described(saved(kit), kit), before);
+      },
+    );
+  }
 
   testWidgets('a live rule keeps its last steps until a value is chosen', (
     tester,

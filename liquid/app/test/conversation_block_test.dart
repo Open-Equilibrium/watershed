@@ -738,9 +738,13 @@ void main() {
     await kit.session.delete(listed, worktree: false);
     await tester.pumpAndSettle();
     expect(kit.session.composerDrafts.unsent, isEmpty);
+    await kit.session.openListed(listed, inMain: true);
+    await tester.pumpAndSettle();
+    expect(kit.session.composerDrafts.composer.text, isEmpty);
+    expect(kit.session.composerDrafts.unsent, isEmpty);
   });
 
-  testWidgets('removing a conversation Block clears its unsent draft', (
+  testWidgets('undoing removal of a conversation Block restores its draft', (
     tester,
   ) async {
     final kit = _Kit(tester);
@@ -749,7 +753,13 @@ void main() {
     final views = kit.workspace.currentPage.value!;
     await views.removeBlock(views.at(0)!);
     await tester.pumpAndSettle();
-    expect(kit.session.composerDrafts.unsent, isEmpty);
+    expect(
+      kit.session.composerDrafts.unsent.values.single.text,
+      'Half a thought',
+    );
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(textIn(tester, composerIn(tiles)).controller.text, 'Half a thought');
   });
 
   testWidgets('unsent text outlives leaving and ⌘⏎ stays on the Page', (

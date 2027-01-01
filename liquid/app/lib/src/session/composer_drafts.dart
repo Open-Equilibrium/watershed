@@ -414,6 +414,10 @@ class ComposerDrafts({
     _kept.tell();
     _dropped.add(key);
     unconfirmed.remove(key);
+    if (_liveAt(key) case final live?) {
+      live._files.clear();
+      live._write(.empty);
+    }
     _kept.edits.remove(key);
     _kept.answers.remove(key);
     _stored.remove(key);
@@ -543,6 +547,7 @@ class ComposerDrafts({
   }
 
   void merge(DraftKey target, String draft) {
+    if (_dropped.contains(target)) return;
     if (_kept.edits[target] case final edit?) {
       edit.aside = _merged(edit.aside, draft);
       return;
