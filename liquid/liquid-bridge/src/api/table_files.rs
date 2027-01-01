@@ -8,7 +8,6 @@ use crate::beside::if_large;
 use crate::given::given;
 use crate::import::table_files;
 use crate::mirror::Mirror;
-use crate::state::Inner;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeImportPlace {
@@ -195,42 +194,14 @@ impl LiquidWorkspace {
             Some(name) => liquid_core::ExportFormat::Excel(name),
             None => liquid_core::ExportFormat::Csv,
         };
-        let read = |state: &mut Inner, part: &liquid_core::CellRange| {
-            let read = state.workspace.export_part(&Permission::Owner, part);
-            read.map_err(crate::message::message)
-        };
-        for _ in 0..3 {
-            let watch = self
-                .state()?
-                .workspace
-                .storage()
-                .disk()
-                .map_err(crate::message::message)?
-                .watch();
-            let mut changed = false;
-            let done = liquid_core::export_table(range.clone(), &names, format.clone(), |part| {
-                let mut state = self.state()?;
-                changed = watch.overlaps(&Default::default(), true);
-                if changed {
-                    return Err(String::new());
-                }
-                read(&mut state, part)
-            });
-            if !changed {
-                return done.map(exported);
-            }
+        let read = (self.state()?.workspace)
+            .export_part(&Permission::Owner, &range)
+            .map_err(crate::message::message)?;
+        let (export, workbook) = read.write(&range, &names, format)?;
+        let mut result: BridgeTableExport = export.mirror();
+        if let Some(bytes) = workbook {
+            result.bytes = bytes;
         }
-        let mut state = self.state()?;
-        let export =
-            liquid_core::export_table(range, &names, format, |part| read(&mut state, part));
-        export.map(exported)
+        Ok(result)
     }
-}
-
-fn exported((export, workbook): (liquid_core::TableExport, Option<Vec<u8>>)) -> BridgeTableExport {
-    let mut result: BridgeTableExport = export.mirror();
-    if let Some(bytes) = workbook {
-        result.bytes = bytes;
-    }
-    result
 }

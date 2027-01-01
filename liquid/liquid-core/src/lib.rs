@@ -419,7 +419,7 @@ pub use tab::{
     TabSetup,
 };
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
-pub use table_export::{ExportFormat, ExportPart, TableExport, export_table};
+pub use table_export::{ExportFormat, ExportPart, TableExport};
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
 pub use table_import::{
     ColumnCheck, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit, ImportPlace,

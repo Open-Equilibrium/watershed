@@ -101,7 +101,8 @@ fn number_code(format: &NumberFormat, value: f64) -> String {
         .decimals
         .or_else(|| matches!(format.style, NumberStyle::Currency(_)).then_some(2));
     match decimals {
-        None if shown.fract() == 0.0 || shown.abs() < 5e-16 => {}
+        None if shown.fract() == 0.0 => {}
+        None if shown.abs() < 1e-15 => code = "0.##############E+00".into(),
         None => code.push_str(".###############"),
         Some(0) => {}
         Some(count) => {
@@ -149,6 +150,9 @@ impl Workbook {
             return Err("Excel accepts at most 16,384 fields. Choose CSV.".into());
         }
         self.sheet.push(parts::START)?;
+        if !columns.is_empty() {
+            self.sheet.push("<cols>")?;
+        }
         for (i, at) in columns.iter().enumerate() {
             let n = i + 1;
             let width = (names[*at].chars().count() + 4).clamp(20, 50);
@@ -157,7 +161,10 @@ impl Workbook {
             ))?;
             self.columns.push(column(n));
         }
-        self.sheet.push("</cols><sheetData><row r=\"1\">")?;
+        if !columns.is_empty() {
+            self.sheet.push("</cols>")?;
+        }
+        self.sheet.push("<sheetData><row r=\"1\">")?;
         for (letter, at) in self.columns.iter().zip(columns) {
             self.line.clear();
             let _ = write!(self.line, r#"<c r="{letter}1" s="1""#);
@@ -201,6 +208,11 @@ impl Workbook {
                 _ => None,
             };
             if let Some((number, code)) = number {
+                if number != 0.0
+                    && !(f64::MIN_POSITIVE..=9.99999999999999e307).contains(&number.abs())
+                {
+                    return Err("A number is outside Excel's range. Choose CSV.".into());
+                }
                 let style = if let Some(at) = self.formats.iter().position(|old| *old == code) {
                     at + 3
                 } else {

@@ -261,15 +261,18 @@ fn workbook_keeps_untrusted_text_inert_and_dates_civil() {
         ]);
     }
     let (range, names) = desk.w.whole_table(&desk.table).unwrap();
-    let bytes = liquid_core::export_table(
-        range,
-        &names,
-        liquid_core::ExportFormat::Excel("'a/b'".into()),
-        |part| Ok(desk.w.export_part(&Permission::Owner, part).unwrap()),
-    )
-    .unwrap()
-    .1
-    .unwrap();
+    let bytes = desk
+        .w
+        .export_part(&Permission::Owner, &range)
+        .unwrap()
+        .write(
+            &range,
+            &names,
+            liquid_core::ExportFormat::Excel("'a/b'".into()),
+        )
+        .unwrap()
+        .1
+        .unwrap();
     let xml = sheet(&bytes, "xl/worksheets/sheet1.xml");
     let styles = sheet(&bytes, "xl/styles.xml");
     assert!(styles.contains("EUR") && styles.contains("0.0%"));
@@ -305,6 +308,50 @@ fn sheet(mut bytes: &[u8], name: &str) -> String {
 }
 
 #[test]
+fn workbook_refuses_numbers_outside_excel_storage() {
+    let mut desk = desk();
+    let amount = desk.field("Amount", FieldKind::Number);
+    desk.row(&[(&amount, Cell::Number(1e-310))]);
+    desk.row(&[(&amount, Cell::Number(1e308))]);
+    let (mut range, names) = desk.w.whole_table(&desk.table).unwrap();
+    for row in std::mem::take(&mut range.rows) {
+        range.rows = vec![row];
+        let result = desk
+            .w
+            .export_part(&Permission::Owner, &range)
+            .unwrap()
+            .write(
+                &range,
+                &names,
+                liquid_core::ExportFormat::Excel("Orders".into()),
+            );
+        assert!(result.is_err_and(|reason| reason.contains("CSV")));
+    }
+}
+
+#[test]
+fn tiny_automatic_numbers_do_not_display_as_zero() {
+    let mut desk = desk();
+    let amount = desk.field("Amount", FieldKind::Number);
+    desk.row(&[(&amount, Cell::Number(1e-17))]);
+    let (range, names) = desk.w.whole_table(&desk.table).unwrap();
+    let (_, bytes) = desk
+        .w
+        .export_part(&Permission::Owner, &range)
+        .unwrap()
+        .write(
+            &range,
+            &names,
+            liquid_core::ExportFormat::Excel("Orders".into()),
+        )
+        .unwrap();
+    let bytes = bytes.unwrap();
+    let xml = sheet(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(xml.contains(r#"<c r="B2" s="3"><v>0.00000000000000001</v></c>"#));
+    assert!(sheet(&bytes, "xl/styles.xml").contains("E+00"));
+}
+
+#[test]
 fn workbook_omits_a_link_to_an_unreadable_table() {
     let mut desk = desk();
     let (other, title) = titled_table(&mut desk.w, &desk.area, "Private");
@@ -315,13 +362,36 @@ fn workbook_omits_a_link_to_an_unreadable_table() {
     let grants = vec![grant(liquid_core::Target::Table(desk.table.clone()), EDIT)];
     let reader = Permission::Role(role(&mut desk.w, grants, Vec::new()));
     let (range, names) = desk.w.whole_table(&desk.table).unwrap();
-    let (_, bytes) = liquid_core::export_table(
-        range,
-        &names,
-        liquid_core::ExportFormat::Excel("Orders".into()),
-        |part| Ok(desk.w.export_part(&reader, part).unwrap()),
-    )
-    .unwrap();
+    let (_, bytes) = desk
+        .w
+        .export_part(&reader, &range)
+        .unwrap()
+        .write(
+            &range,
+            &names,
+            liquid_core::ExportFormat::Excel("Orders".into()),
+        )
+        .unwrap();
     let xml = sheet(&bytes.unwrap(), "xl/worksheets/sheet1.xml");
     assert!(!xml.contains("Customer") && !xml.contains("Withheld"));
+}
+
+#[test]
+fn no_exportable_columns_omit_widths() {
+    let mut desk = desk();
+    let button = desk.field("Do it", FieldKind::Button);
+    let (mut range, _) = desk.w.whole_table(&desk.table).unwrap();
+    range.tables[0].fields = vec![Some(button)];
+    let (_, bytes) = desk
+        .w
+        .export_part(&Permission::Owner, &range)
+        .unwrap()
+        .write(
+            &range,
+            &["Do it".into()],
+            liquid_core::ExportFormat::Excel("Orders".into()),
+        )
+        .unwrap();
+    let xml = sheet(&bytes.unwrap(), "xl/worksheets/sheet1.xml");
+    assert!(!xml.contains("<cols>") && xml.contains("<sheetData>"));
 }

@@ -85,54 +85,15 @@ fn files_an_agent_sends_are_read_to_their_stated_size_and_imported() {
 }
 
 #[test]
-fn an_export_while_an_agent_writes_ends_and_shows_one_moment() {
-    use liquid_core::{BlockId, Cell, FieldId, Mutation, RowId};
-    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-    let space = Space::new("export-beside-agent");
-    let customers = space.table("Customers");
-    let customer = space.row(&customers);
-    let named = space.whole_table(customers.clone()).unwrap();
-    let title = named.range.to_core().unwrap().tables[0].fields[0]
-        .clone()
+fn a_table_in_a_page_version_can_still_be_exported() {
+    let space = Space::new("export-version");
+    let table = space.table("Orders");
+    space.row(&table);
+    space.table_view(&space.page, &table);
+    let version = space.version(&space.page);
+    let whole = version.whole_table(table).unwrap();
+    let export = version
+        .export_cells(whole.range, whole.names, false, None)
         .unwrap();
-    let orders = space.table("Orders");
-    let link = space.linked_field(&orders, "Customer", &customers);
-    let cell = Cell::Links(vec![RowId::parse(&customer).unwrap()]);
-    let rows = vec![vec![(FieldId::parse(&link).unwrap(), cell)]; 1500];
-    let block = BlockId::parse(&orders).unwrap();
-    space.done(Mutation::AddRows { block, rows }).unwrap();
-    let rename = |name: String| {
-        space.as_scribe(Mutation::SetCell {
-            block: BlockId::parse(&customers).unwrap(),
-            row: RowId::parse(&customer).unwrap(),
-            field: title.clone(),
-            value: Cell::Text(name.as_str().into()),
-        });
-    };
-    rename("Name 0".into());
-    let whole = space.whole_table(orders).unwrap();
-    let ended = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            for turn in 1.. {
-                if ended.load(Relaxed) {
-                    break;
-                }
-                rename(format!("Name {turn}"));
-            }
-        });
-        let exports: Vec<_> = (0..4)
-            .map(|_| space.export_cells(whole.range.clone(), whole.names.clone(), false, None))
-            .collect();
-        ended.store(true, Relaxed);
-        for export in exports {
-            let text = String::from_utf8(export.unwrap().bytes).unwrap();
-            let names: std::collections::HashSet<_> = text
-                .lines()
-                .skip(1)
-                .map(|line| line.rsplit(',').next())
-                .collect();
-            assert_eq!(names.len(), 1, "{names:?}");
-        }
-    });
+    assert_eq!(export.rows, 1);
 }

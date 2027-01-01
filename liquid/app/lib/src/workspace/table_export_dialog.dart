@@ -61,7 +61,10 @@ Future<void> exportTable(
   );
   if (chosen == null) return;
   try {
-    final cells = (chosen.whole ? wholeCells : viewCells)!;
+    await state.settled;
+    final cells = chosen.whole
+        ? await workspace.wholeTable(table: table!)
+        : (await view!()).cells;
     final export = await workspace.exportCells(
       range: cells.range,
       names: cells.names,
