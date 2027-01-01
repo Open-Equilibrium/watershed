@@ -762,6 +762,7 @@ class SectionBlockState()
     final table = pasted.text == null && pasted.html == null
         ? null
         : await cellsForTable(clipboard: cellsOf(pasted));
+    if (pasted.skippedNotice case final told?) _state.report(told);
     if (!current()) return;
     if (pasted.files.isNotEmpty || pasted.image != null) {
       final image = pasted.image;

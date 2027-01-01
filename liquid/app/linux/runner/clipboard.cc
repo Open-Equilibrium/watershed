@@ -132,9 +132,11 @@ struct Read {
     for (auto uri = uris; *uri; ++uri) {
       g_autofree char* host = nullptr;
       g_autofree char* path = g_filename_from_uri(*uri, &host, nullptr);
-      if (path && (!host || !g_ascii_strcasecmp(host, "localhost")) &&
-          g_utf8_validate(path, -1, nullptr))
+      if (!path || (host && g_ascii_strcasecmp(host, "localhost"))) continue;
+      if (g_utf8_validate(path, -1, nullptr))
         paste.files.emplace_back(path);
+      else
+        ++paste.skipped;
     }
   }
 
@@ -203,6 +205,7 @@ struct Read {
   bool wanted(const std::string& key) {
     if (paste.values.count(key)) return false;
     if (!paste.files.empty()) return key == "text";
+    if (paste.skipped) return false;
     auto text = paste.values.find("text");
     return key != "image" || text == paste.values.end() || text->second.size() < 8192;
   }

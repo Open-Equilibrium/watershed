@@ -74,6 +74,7 @@ class const ComposerIntake(
       _state.notify(.error, 'Liquid could not read the clipboard');
       return const [];
     }
+    if (pasted.skippedNotice case final told?) _state.notify(.error, told);
     final (:files, :folders) = _sorted(pasted.files);
     if (drafts.key == key) _mentionFolders(folders);
     return [

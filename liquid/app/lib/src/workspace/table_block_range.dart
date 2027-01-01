@@ -192,6 +192,7 @@ extension _TableBlockRange on _TableBlockState {
     try {
       final done = await _answered('Paste', () async {
         final read = await readClipboard();
+        if (read.skippedNotice case final told?) _state.report(told);
         final file = into?.$2.kind == .file;
         if (file && (read.files.isNotEmpty || read.image != null)) {
           files = read;
