@@ -1045,14 +1045,14 @@ impl<S: Store> Workspace<S> {
                     if gone.contains(&within) {
                         continue;
                     }
-                    let turns = match self.turned_views(&page) {
+                    let turns = match self.turned_views(&page, false) {
                         Err(Error::NotFound) => false,
                         turned => !turned?.0.is_empty(),
                     };
                     if !turns || !self.page_lives(&page)? {
                         continue;
                     }
-                    self.settle_lost(&page)?;
+                    self.settle_lost(&page, false)?;
                     touched.push(within);
                 }
             }
