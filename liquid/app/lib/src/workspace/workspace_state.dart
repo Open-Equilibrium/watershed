@@ -2063,7 +2063,7 @@ class WorkspaceState(
   bool _scheduled = false;
 
   void checkDue() {
-    if (_scheduled && !_disposed) unawaited(_checks());
+    if (_scheduled && !_disposed) unawaited(track(_checks()));
   }
 
   Future<void> _checkDue() async {
