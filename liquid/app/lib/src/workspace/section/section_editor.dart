@@ -511,6 +511,10 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
         if (left.isNotEmpty || !leaves) {
           return model.split(at);
         }
+        if (listed(para.style) && para.indent > 0) {
+          model.indentTo(at.para, para.indent - 1);
+          return at;
+        }
         para.style == .paragraph
             ? model.setCallout(at.para, at.para, null)
             : model.restyle(at.para, .paragraph);

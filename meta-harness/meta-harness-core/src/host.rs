@@ -66,7 +66,7 @@ impl Host {
             &binary,
             &config.home,
             &config.acp_agents,
-            &BTreeSet::new(),
+            &Default::default(),
             || (),
         )
         .await
@@ -76,7 +76,7 @@ impl Host {
         binary: &crate::t3::Verified,
         home: &Path,
         agents: &[AcpAgent],
-        managed: &BTreeSet<String>,
+        managed: &crate::config::Managed,
         started: impl FnOnce(),
     ) -> Result<Self, String> {
         std::fs::create_dir_all(home)
@@ -1290,9 +1290,9 @@ impl Project {
 pub(crate) fn write_settings(
     home: &Path,
     agents: &[AcpAgent],
-    managed: &BTreeSet<String>,
+    managed: &crate::config::Managed,
 ) -> Result<(), String> {
-    if agents.is_empty() && managed.is_empty() {
+    if agents.is_empty() && managed.servers.is_empty() && managed.pending.is_empty() {
         return Ok(());
     }
     let dir = home.join("userdata");
@@ -1317,7 +1317,10 @@ pub(crate) fn write_settings(
         Err(error) => return Err(format!("Could not read T3's settings: {error}")),
     };
     let mut commands: BTreeSet<_> = managed
-        .iter()
+        .servers
+        .keys()
+        .chain(managed.pending.keys())
+        .filter(|name| managed.owns(name, &settings))
         .filter(|name| settings["mcpServers"][*name]["transport"]["type"] == "stdio")
         .map(String::as_str)
         .collect();

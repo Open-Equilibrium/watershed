@@ -59,6 +59,7 @@ class _ChartBlockState() extends State<ChartBlock> {
     failed: _report,
   );
   final _panel = OverlayPortalController();
+  final _panelFocus = FocusNode();
 
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
@@ -78,6 +79,7 @@ class _ChartBlockState() extends State<ChartBlock> {
 
   @override
   void dispose() {
+    _panelFocus.dispose();
     _changes.dispose();
     _sourcesFollowed.dispose();
     _namesFollowed.dispose();
@@ -277,6 +279,7 @@ class _ChartBlockState() extends State<ChartBlock> {
     unawaited(_loadRowDates());
     unawaited(_read());
     setState(_panel.show);
+    _panelFocus.requestFocus();
   }
 
   @override
@@ -287,68 +290,72 @@ class _ChartBlockState() extends State<ChartBlock> {
       ..maximumFractionDigits = 2;
     final days = daysLocale(context);
     final faint = smallStyle(ws.textFaint);
-    return AnchoredMenu(
+    Widget data(Widget button) => AnchoredMenu(
       controller: _panel,
       group: _panel,
-      beside: chartPanelWidth,
-      minLeft: WsMetrics.widthSide,
-      height: 600,
+      fitWidth: chartPanelWidth,
       onClose: () {
         if (_panel.isShowing) setState(_panel.hide);
       },
-      menu: (_) => ChartPanel(
-        group: _panel,
-        title: widget.view.title,
-        setup: _setup,
-        source: _sourceName(chart),
-        database: _setup.table == chart?.setup.table ? _database : null,
-        columns: chart != null && _setup.source == chart.setup.source
-            ? chart.columns
-            : const [],
-        sources: _sources,
-        usedBy: _users,
-        onClose: _togglePanel,
-        onEdit: _set,
-        locale: days,
-        state: _state,
-        page: _page,
-        rowDates: _rowDates,
+      menu: (_) => Focus(
+        focusNode: _panelFocus,
+        child: ChartPanel(
+          group: _panel,
+          title: widget.view.title,
+          setup: _setup,
+          source: _sourceName(chart),
+          database: _setup.table == chart?.setup.table ? _database : null,
+          columns: chart != null && _setup.source == chart.setup.source
+              ? chart.columns
+              : const [],
+          sources: _sources,
+          usedBy: _users,
+          onClose: _togglePanel,
+          onEdit: _set,
+          locale: days,
+          state: _state,
+          page: _page,
+          rowDates: _rowDates,
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          SizedBox(
-            height: 32,
-            child: Row(
-              children: [
-                Icon(LucideIcons.barChart3, size: 16, color: ws.textFaint),
-                const SizedBox(width: WsMetrics.space3),
-                Expanded(
-                  child: ViewTitle(views: widget.views, view: widget.view),
+      child: button,
+    );
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        SizedBox(
+          height: 32,
+          child: Row(
+            children: [
+              Icon(LucideIcons.barChart3, size: 16, color: ws.textFaint),
+              const SizedBox(width: WsMetrics.space3),
+              Expanded(
+                child: ViewTitle(views: widget.views, view: widget.view),
+              ),
+              QueryAnchor(
+                height: null,
+                menu: choosing([
+                  for (final kind in chartKinds(_setup))
+                    (
+                      chartKindName(kind),
+                      kind == _setup.kind,
+                      () => _set((now) => copiedChart(now, kind: kind)),
+                    ),
+                ]),
+                anchor: (toggle, _) => _Chip(
+                  key: const Key('chart kind'),
+                  label: chartKindName(_setup.kind),
+                  onTap: toggle,
                 ),
-                QueryAnchor(
-                  height: null,
-                  menu: choosing([
-                    for (final kind in chartKinds(_setup))
-                      (
-                        chartKindName(kind),
-                        kind == _setup.kind,
-                        () => _set((now) => copiedChart(now, kind: kind)),
-                      ),
-                  ]),
-                  anchor: (toggle, _) => _Chip(
-                    key: const Key('chart kind'),
-                    label: chartKindName(_setup.kind),
-                    onTap: toggle,
-                  ),
-                ),
-                if (chart case BridgeChart(problem: _?, points: [])) ...[
-                  if (chart.source case final source?) ...[
-                    const SizedBox(width: WsMetrics.space3),
-                    Text('from ${titled(source)}', style: faint),
-                  ],
-                ] else ...[
+              ),
+              if (chart case BridgeChart(problem: _?, points: [])) ...[
+                if (chart.source case final source?) ...[
                   const SizedBox(width: WsMetrics.space3),
+                  Text('from ${titled(source)}', style: faint),
+                ],
+              ] else ...[
+                const SizedBox(width: WsMetrics.space3),
+                data(
                   TapButton(
                     key: const Key('chart data'),
                     onTap: _togglePanel,
@@ -357,90 +364,92 @@ class _ChartBlockState() extends State<ChartBlock> {
                       null => 'Choose data',
                     }, style: faint),
                   ),
-                ],
+                ),
               ],
-            ),
+            ],
           ),
-          SizedBox(
-            height: chartHeight,
-            child: switch (chart) {
-              null => const SizedBox.shrink(),
-              BridgeChart(:final problem?, points: []) => Center(
-                child: Wrap(
-                  alignment: .center,
-                  crossAxisAlignment: .center,
-                  spacing: WsMetrics.space3,
-                  runSpacing: WsMetrics.space2,
-                  children: [
-                    Text(
-                      problem,
-                      textAlign: .center,
-                      style: compactStyle(ws.textMuted),
-                    ),
+        ),
+        SizedBox(
+          height: chartHeight,
+          child: switch (chart) {
+            null => const SizedBox.shrink(),
+            BridgeChart(:final problem?, points: []) => Center(
+              child: Wrap(
+                alignment: .center,
+                crossAxisAlignment: .center,
+                spacing: WsMetrics.space3,
+                runSpacing: WsMetrics.space2,
+                children: [
+                  Text(
+                    problem,
+                    textAlign: .center,
+                    style: compactStyle(ws.textMuted),
+                  ),
+                  data(
                     GhostButton(
                       key: const Key('chart data'),
                       label: 'Choose data',
                       onPressed: _togglePanel,
                     ),
-                  ],
-                ),
-              ),
-              BridgeChart(source: null) => Center(
-                child: Text(
-                  'Choose its data from a Table, a calculation or a Source',
-                  style: faint,
-                ),
-              ),
-              BridgeChart(:final points) when points.isEmpty => Center(
-                child: Text(
-                  chart.setup.overTime
-                      ? 'Nothing is known for this time'
-                      : 'No data yet',
-                  style: faint,
-                ),
-              ),
-              BridgeChart(:final axis?, setup: BridgeChartSetup(:final kind))
-                  when kind != .pie =>
-                Semantics(
-                  label:
-                      '${chartKindName(kind)} chart: '
-                      '${TimeScale(chart, axis, numbers, days).summary}',
-                  child: TimeChart(
-                    picture: _picture,
-                    chart: chart,
-                    axis: axis,
-                    numbers: numbers,
-                    locale: days,
-                    moves: _movesOf,
-                    fields: _database?.fields ?? const [],
                   ),
-                ),
-              BridgeChart(:final points, setup: BridgeChartSetup(kind: .line))
-                  when points.length < 2 =>
-                Center(child: Text('A line needs two points', style: faint)),
-              final chart => Semantics(
-                label: chartSummary(chart, numbers),
-                child: CustomPaint(
-                  painter: ChartPainter(
-                    points: chart.points,
-                    kind: chart.setup.kind,
-                    colors: [ws.data1, ws.data2, ws.data3],
-                    text: DefaultTextStyle.of(context).style.copyWith(
-                      fontSize: WsMetrics.fsCaption,
-                      color: ws.textFaint,
-                      fontFeatures: const [.tabularFigures()],
-                    ),
-                    line: ws.border,
-                    numbers: numbers,
-                  ),
-                  size: .infinite,
+                ],
+              ),
+            ),
+            BridgeChart(source: null) => Center(
+              child: Text(
+                'Choose its data from a Table, a calculation or a Source',
+                style: faint,
+              ),
+            ),
+            BridgeChart(:final points) when points.isEmpty => Center(
+              child: Text(
+                chart.setup.overTime
+                    ? 'Nothing is known for this time'
+                    : 'No data yet',
+                style: faint,
+              ),
+            ),
+            BridgeChart(:final axis?, setup: BridgeChartSetup(:final kind))
+                when kind != .pie =>
+              Semantics(
+                label:
+                    '${chartKindName(kind)} chart: '
+                    '${TimeScale(chart, axis, numbers, days).summary}',
+                child: TimeChart(
+                  picture: _picture,
+                  chart: chart,
+                  axis: axis,
+                  numbers: numbers,
+                  locale: days,
+                  moves: _movesOf,
+                  fields: _database?.fields ?? const [],
                 ),
               ),
-            },
-          ),
-          for (final note in _notes(chart)) Text(note, style: faint),
-        ],
-      ),
+            BridgeChart(:final points, setup: BridgeChartSetup(kind: .line))
+                when points.length < 2 =>
+              Center(child: Text('A line needs two points', style: faint)),
+            final chart => Semantics(
+              label: chartSummary(chart, numbers),
+              child: CustomPaint(
+                painter: ChartPainter(
+                  points: chart.points,
+                  kind: chart.setup.kind,
+                  colors: [ws.data1, ws.data2, ws.data3],
+                  text: DefaultTextStyle.of(context).style.copyWith(
+                    fontSize: WsMetrics.fsCaption,
+                    color: ws.textFaint,
+                    fontFeatures: const [.tabularFigures()],
+                  ),
+                  line: ws.border,
+                  numbers: numbers,
+                ),
+                size: .infinite,
+              ),
+            ),
+          },
+        ),
+        for (final note in _notes(chart)) Text(note, style: faint),
+      ],
     );
   }
 }

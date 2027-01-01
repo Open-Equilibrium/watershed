@@ -220,14 +220,7 @@ impl Service {
         };
         let managed = crate::config::tools::load(&store.db())?;
         let host = Arc::new(
-            Host::start_then(
-                &binary,
-                &t3_home,
-                &config.acp_agents,
-                &managed.servers,
-                started,
-            )
-            .await?,
+            Host::start_then(&binary, &t3_home, &config.acp_agents, &managed, started).await?,
         );
         let _ = std::fs::remove_file(home.join(undo::CREATING));
         let name = host.environment_name().await?.to_lowercase();

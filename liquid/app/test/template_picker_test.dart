@@ -178,6 +178,11 @@ void main() {
     await tester.tapAt(at);
     await tester.pumpAndSettle();
     expect(kit.applied(.createPageFrom), hasLength(1));
+    final views = kit.core.viewsOf(named('CRM'));
+    expect(
+      views.where((view) => view.kind == .database).map((view) => view.title),
+      ['Deals', 'Companies', 'People', 'Handovers'],
+    );
     await pick(tester);
     await tabTo(tester, row);
     await tester.sendKeyDownEvent(.enter);

@@ -207,6 +207,7 @@ impl Mirror<BridgeDependent> for Dependent {
             Self::View(name) => (BridgeDependentKind::View, name),
             Self::OwnAutomation(name) => (BridgeDependentKind::OwnAutomation, name),
             Self::WorkspaceAutomation(name) => (BridgeDependentKind::WorkspaceAutomation, name),
+            Self::Unreadable => (BridgeDependentKind::Unreadable, String::new()),
         };
         BridgeDependent {
             kind,

@@ -52,21 +52,56 @@ void main() {
     expectOne(find.byKey(const Key('language search')));
   });
 
-  testWidgets('arrows open options and clicking out saves the rename', (
+  testWidgets('Escape leaves option composition to the input method', (
     tester,
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');
-    await key(tester, .arrowDown);
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
+    await tap(tester, inMenu(find.text('Options')));
     await tap(tester, inMenu(find.text('Home')));
-    await tester.enterText(find.byKey(const Key('option name')), 'House');
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-    expectNone(menu);
-    expect(kit.applied(.setOption).single.text, 'House');
+    final name = find.byKey(const Key('option name'));
+    await tester.showKeyboard(name);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'House',
+        selection: TextSelection.collapsed(offset: 5),
+        composing: TextRange(start: 0, end: 5),
+      ),
+    );
+    await tester.pump();
+    final value = tester.widget<TextField>(name).controller!.value;
+    expect(value.composing.isCollapsed, isFalse);
+    await key(tester, .escape);
+    expect(kit.applied(.setOption).map((edit) => edit.text), isEmpty);
+    expectOne(menu);
   });
+
+  for (final escape in [true, false]) {
+    testWidgets(
+      escape
+          ? 'Escape discards the option name'
+          : 'arrows open options and clicking out saves the rename',
+      (tester) async {
+        await kit.show(tester, [TablePart(expenses)]);
+        await open(tester, 'Category');
+        await key(tester, .arrowDown);
+        await key(tester, .arrowDown);
+        await key(tester, .enter);
+        await tap(tester, inMenu(find.text('Home')));
+        await tester.enterText(find.byKey(const Key('option name')), 'House');
+        if (escape) {
+          await key(tester, .escape);
+        } else {
+          await tester.tapAt(const Offset(5, 5));
+          await tester.pumpAndSettle();
+        }
+        expectNone(menu);
+        expect(kit.applied(.setOption).map((edit) => edit.text), [
+          if (!escape) 'House',
+        ]);
+      },
+    );
+  }
 
   testWidgets(
     'Remove option clears the option from the column once confirmed',

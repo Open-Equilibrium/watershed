@@ -25,6 +25,17 @@ void main() {
     await key(tester, .enter);
   }
 
+  testWidgets('Backspace restores slash choices after a typo', (tester) async {
+    await kit.show(tester, const [TextPart('')]);
+    await tapAndPump(tester, section(0));
+    await typeIn(tester, '/');
+    await typeIn(tester, 'tablx');
+    await key(tester, .backspace);
+    await key(tester, .enter);
+    await key(tester, .enter);
+    expect(kinds(), [BridgeBlockKind.database, BridgeBlockKind.section]);
+  });
+
   final ways = <String, (BridgeBlockKind, Future<void> Function(WidgetTester))>{
     '/table': (
       .database,

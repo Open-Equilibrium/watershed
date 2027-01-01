@@ -426,6 +426,7 @@ class _AreaState() extends State<_Area> {
     final key = _key(source, inside);
     final opening = !_expanded.remove(key);
     if (opening) _expanded.add(key);
+    widget.state.saveLayout();
     _follow(source);
     if (opening) return _rereadOpen(source);
     if (mounted) setState(() {});
@@ -483,8 +484,15 @@ class _AreaState() extends State<_Area> {
     if (mounted) setState(() {});
   }
 
+  void _expand(String? parent) {
+    if (parent != null && _expanded.add(parent)) {
+      setState(widget.state.saveLayout);
+    }
+  }
+
   void _toggle(String id) => setState(() {
     if (!_expanded.remove(id)) _expanded.add(id);
+    widget.state.saveLayout();
   });
 
   void _sourceRows(
@@ -743,7 +751,7 @@ class _AreaState() extends State<_Area> {
     for (var at = parent; at != null; at = parents[at]) {
       if (_expanded.add(at)) changed = true;
     }
-    if (changed) setState(() {});
+    if (changed) setState(state.saveLayout);
   }
 
   void _returnTo(int index) {
@@ -787,7 +795,7 @@ class _AreaState() extends State<_Area> {
     bool first = false,
   }) {
     if (dragged.area != widget.area.id) return;
-    if (parent != null) setState(() => _expanded.add(parent));
+    _expand(parent);
     unawaited(
       dragged.kind == .source
           ? widget.state.moveSource(dragged.id, parent: parent, after: after)
@@ -891,7 +899,7 @@ class _AreaState() extends State<_Area> {
   }
 
   void _addSource(String parent, {bool folder = false}) {
-    setState(() => _expanded.add(parent));
+    _expand(parent);
     unawaited(
       widget.state.pickSource(widget.area.id, parent: parent, folder: folder),
     );
@@ -912,7 +920,7 @@ class _AreaState() extends State<_Area> {
     if (widget.state.folded.value.contains(widget.area.id)) {
       widget.state.toggleFold(widget.area.id);
     }
-    if (parent != null) setState(() => _expanded.add(parent));
+    _expand(parent);
     widget.state.newPage(widget.area.id, parent: parent);
   }
 

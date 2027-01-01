@@ -46,6 +46,16 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('the project picker has choices even without saved projects', (
+    tester,
+  ) async {
+    final state = SessionState(host, projects: ProjectList());
+    await show(tester, state);
+    await chooseNewThread(tester, 'New thread');
+    expectOne(find.byKey(const Key('project no project')));
+    expectNone(find.text('No results'));
+  });
+
   testWidgets(
     'Add project… opens the folder panel, remembers the folder and starts there',
     (tester) async {

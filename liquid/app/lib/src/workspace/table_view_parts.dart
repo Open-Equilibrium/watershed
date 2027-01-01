@@ -234,13 +234,14 @@ class const DependentsList(
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: .start,
     children: [
-      Padding(
-        padding: const .only(top: WsMetrics.space3),
-        child: Text(
-          'Deleting $deleting also removes or changes:',
-          style: DangerDialog.text(context),
+      if (dependents.any((d) => d.kind != .unreadable))
+        Padding(
+          padding: const .only(top: WsMetrics.space3),
+          child: Text(
+            'Deleting $deleting also removes or changes:',
+            style: DangerDialog.text(context),
+          ),
         ),
-      ),
       for (final dependent in dependents)
         Padding(
           padding: const .only(top: WsMetrics.space1),
@@ -262,6 +263,7 @@ class const DependentsList(
       .view => 'View “$name”, loses its rows',
       .calculation => 'Calculation “$name”, shows an error',
       .ownAutomation => 'Automation “$name”, deleted',
+      .unreadable => 'Unreadable',
       .workspaceAutomation => 'Automation “$name”, turned off, needs attention',
     };
   }
