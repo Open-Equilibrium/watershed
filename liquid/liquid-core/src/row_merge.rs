@@ -49,7 +49,7 @@ pub(crate) fn merge_in(tables: &[TableChange]) -> Option<(&BlockId, &RowMerge)> 
         .find_map(|it| Some((&it.table, it.merged.as_ref()?)))
 }
 
-fn unreachable() -> Error {
+pub(crate) fn unreachable() -> Error {
     Error::Refused(UNREACHABLE.into())
 }
 
@@ -221,8 +221,9 @@ impl<S: Store> Workspace<S> {
         &mut self,
         reader: &Permission,
         table: &BlockId,
-        RowMerge { keep, other, .. }: &RowMerge,
+        merge: &RowMerge,
     ) -> Result<Vec<TableChange>, Error> {
+        let RowMerge { keep, other, .. } = merge;
         let only = BTreeSet::from([other.clone()]);
         let mut tables = Vec::new();
         for linker in self.link_dependents(table)? {
@@ -247,11 +248,8 @@ impl<S: Store> Workspace<S> {
                     ));
                 }
                 let (_, index) = self.table_index(&linker)?;
-                let held = index.cell(&row, &field);
-                let (from, to) = (other.as_str(), keep.as_str());
-                let named = values::ids(&held).into_iter();
-                let named = values::distinct(named.map(|id| if id == from { to } else { id }));
-                let mut value = values::holding(FieldKind::Link, true, &named);
+                let mut value = index.cell(&row, &field);
+                merge.redirect(&mut value);
                 self.drop_gone_links(&linker, &field, &mut value, &Cell::Empty)?;
                 match change.rows.last_mut().filter(|last| last.row == row) {
                     Some(last) => last.cells.push((field, value)),
