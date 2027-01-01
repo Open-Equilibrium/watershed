@@ -633,7 +633,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     ),
     option: (field, option, name, color) => _writeField(
       _table.change(
-        .setOption,
+        option == null ? .addOption : .setOption,
         field: field,
         option: option,
         text: name,
