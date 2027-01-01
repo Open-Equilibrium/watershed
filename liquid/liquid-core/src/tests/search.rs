@@ -187,7 +187,7 @@ fn hits_the_agent_may_not_read_never_cut_its_search_short() {
 }
 
 #[test]
-fn a_revert_that_leaves_a_shared_row_page_to_one_table_indexes_its_text_there() {
+fn a_restored_table_skips_the_reverted_move_and_keeps_other_changes_reversible() {
     let (mut w, area, _) = started::<Flaky>();
     let owner = Actor::Person(w.owner().clone());
     let [(from, _), (to, on)] = ["Open", "Done"].map(|name| {
@@ -201,14 +201,24 @@ fn a_revert_that_leaves_a_shared_row_page_to_one_table_indexes_its_text_there() 
     let page = w.row_page(&from, &row).unwrap();
     let moved = apply(&mut w, moved_rows(&from, vec![row], &to)).unwrap();
     let undone = w.revert(&owner, slice::from_ref(&moved.action)).unwrap();
-    let shared = w.restore(&owner, &on, &moved.action).unwrap();
+    let other = id_of!(Row, created(&mut w, new_row(&to, Vec::new())));
+    let restored = w.restore(&owner, &on, &moved.action).unwrap();
+    assert!(
+        restored
+            .left
+            .notices
+            .iter()
+            .any(|line| line.contains("moved"))
+    );
+    assert!(w.rows(&to, &super::row_query()).unwrap().rows.is_empty());
     add_text(&mut w, &page, None, "The budget of last year.");
     let text = w.history(None, 1).unwrap().remove(0).id;
     add_text(&mut w, &page, None, "The budget of the year.");
     assert_eq!(w.row_of(&page).unwrap().unwrap().0, from);
-    let turn = [undone.action, shared.action, text];
+    let turn = [undone.action, restored.action, text];
     w.revert(&owner, &turn).unwrap();
     assert_eq!(w.row_of(&page).unwrap().unwrap().0, to);
+    assert!(w.row_page(&to, &other).is_ok());
     agrees(&mut w, "the revert");
 }
 
@@ -241,7 +251,7 @@ fn removing_a_moved_row_updates_links_to_its_first_table() {
 }
 
 #[test]
-fn a_shared_page_stays_searchable_when_one_row_leaves_or_moves_on() {
+fn a_restored_destination_never_shares_the_page_even_after_another_move() {
     for change in ["back", "onward", "remove", "origin", "comment"] {
         let (mut w, area, target) = started::<Flaky>();
         let owner = Actor::Person(w.owner().clone());
@@ -267,7 +277,27 @@ fn a_shared_page_stays_searchable_when_one_row_leaves_or_moves_on() {
             panic!()
         };
         w.revert(&owner, slice::from_ref(&moved.action)).unwrap();
-        w.restore(&owner, &on, &moved.action).unwrap();
+        assert_eq!(
+            w.restore(&owner, &on, &moved.action),
+            Err(crate::Error::NoChange)
+        );
+        assert_eq!(w.row_page(&from, &row).unwrap(), page);
+        assert!(matches!(
+            w.row_page(&to, &rows[0]),
+            Err(crate::Error::NotFound)
+        ));
+        let rows = if change == "origin" {
+            rows
+        } else {
+            let again = moved_rows(&from, vec![row.clone()], &to);
+            let rows = id_of!(Rows, created(&mut w, again));
+            assert_eq!(
+                w.restore(&owner, &on, &moved.action),
+                Err(crate::Error::NoChange)
+            );
+            assert_eq!(w.rows(&to, &super::row_query()).unwrap().rows.len(), 1);
+            rows
+        };
         match change {
             "back" => {
                 add_text(&mut w, &page, None, "Budget");
@@ -374,4 +404,93 @@ fn removing_an_unmoved_row_needs_no_unrelated_table() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn reverting_disconnected_moves_cannot_give_two_rows_the_same_page() {
+    let (mut w, area, _) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let [a, b, c] = ["A", "B", "C"].map(|name| super::new_table(&mut w, &area, name));
+    let row = id_of!(Row, created(&mut w, new_row(&a, Vec::new())));
+    let page = w.row_page(&a, &row).unwrap();
+    let first = apply(&mut w, moved_rows(&a, vec![row], &b)).unwrap();
+    let Some(Created::Rows(rows)) = first.created else {
+        panic!()
+    };
+    let rows = id_of!(Rows, created(&mut w, moved_rows(&b, rows, &c)));
+    let last = apply(&mut w, moved_rows(&c, rows, &b)).unwrap();
+    assert_eq!(
+        w.revert(&owner, &[first.action, last.action]),
+        Err(crate::Error::Conflict)
+    );
+    assert_eq!(w.row_place(&page).unwrap().unwrap().table, b);
+    for table in [a, c] {
+        assert!(w.rows(&table, &super::row_query()).unwrap().rows.is_empty());
+    }
+}
+
+#[test]
+fn purging_the_destination_after_undo_keeps_the_original_page() {
+    let (mut w, area, _) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let [a, b] = ["A", "B"].map(|name| super::new_table(&mut w, &area, name));
+    let row = id_of!(Row, created(&mut w, new_row(&a, Vec::new())));
+    let page = w.row_page(&a, &row).unwrap();
+    add_text(&mut w, &page, None, "Budget");
+    apply(&mut w, moved_rows(&a, vec![row], &b)).unwrap();
+    w.undo(&owner).unwrap().unwrap();
+    let gone = apply(&mut w, Mutation::DeleteTable { block: b }).unwrap();
+    w.purge_trash(&owner, &gone.action).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.page_excerpt(&page).unwrap().as_deref(), Some("Budget"));
+    agrees(&mut w, "purge after undo");
+}
+
+#[test]
+fn a_moved_page_survives_purging_the_origin_and_an_undone_destination() {
+    let (mut w, area, on) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let from = super::new_table(&mut w, &area, "Open");
+    let Created::Block { block: to, .. } = created(&mut w, table_block(&on, "Done")) else {
+        panic!()
+    };
+    let last = super::new_table(&mut w, &area, "Archive");
+    let row = id_of!(Row, created(&mut w, new_row(&from, Vec::new())));
+    let page = w.row_page(&from, &row).unwrap();
+    add_text(&mut w, &page, None, "Budget");
+    let add = Mutation::AddComment {
+        page: page.clone(),
+        text: "Budget".into(),
+        id: None,
+        answers: None,
+    };
+    apply(&mut w, add).unwrap();
+    let moved = apply(&mut w, moved_rows(&from, vec![row.clone()], &to)).unwrap();
+    w.revert(&owner, slice::from_ref(&moved.action)).unwrap();
+    assert_eq!(
+        w.restore(&owner, &on, &moved.action),
+        Err(crate::Error::NoChange)
+    );
+    apply(&mut w, moved_rows(&from, vec![row], &last)).unwrap();
+    for (block, count) in [(from, 1), (to, 1), (last, 0)] {
+        let deleted = apply(&mut w, Mutation::DeleteTable { block }).unwrap();
+        w.purge_trash(&owner, &deleted.action).unwrap();
+        w = Workspace::open(w.into_store()).unwrap();
+        if count == 1 {
+            assert_eq!(w.views(&page, 0, 9).unwrap().len(), 1);
+            assert_eq!(w.comments(&page).unwrap().len(), 1);
+        } else {
+            use crate::Store;
+            for doc in [
+                Document::Page(page.clone()),
+                Document::Comments(page.clone()),
+            ] {
+                assert!(w.store.chunks(&doc).unwrap().is_empty());
+            }
+        }
+        for kind in [crate::Found::Text, crate::Found::Comment] {
+            assert_eq!(w.search("Budget", kind, 9).unwrap().len(), count);
+        }
+        agrees(&mut w, "purge");
+    }
 }

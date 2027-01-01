@@ -1605,7 +1605,6 @@ impl<S: Store> Workspace<S> {
         index.extend(self.block_entries(joined)?);
         index.extend(self.rows_left(&written.index)?);
         index.extend(written.index);
-        self.shared_pages(&mut index)?;
         let (mut changed, untouched): (Vec<_>, Vec<_>) =
             listed.into_iter().partition(|changed| match changed {
                 Changed::Table(table) => touched.contains(&Document::Table(table.clone())),

@@ -13,7 +13,6 @@ stored_words::stored_words! {
         Text = "text",
         Source = "source",
         Row = "row",
-        Holder = "holder",
         Media = "media",
         View = "view",
         Comment = "comment",

@@ -493,6 +493,7 @@ impl<S: Store> Workspace<S> {
         let mut copied = Vec::new();
         let mut recorded = Recorded::default();
         let mut hides = Vec::new();
+        let mut moved = false;
         for (document, target) in targets {
             let doc = self.doc(&document)?;
             if root_map::heads(doc) == target {
@@ -508,8 +509,21 @@ impl<S: Store> Workspace<S> {
             };
             let mut apart = Gone::new();
             if let Document::Table(table) = &document {
-                apart.extend(row_move::moved_since(doc, table, &target)?);
+                let past = model::earlier(doc, &target)?;
+                let mut skipped = row_move::moved_since(doc, table, &past);
+                for row in row_move::came_in(doc, table) {
+                    if !skipped.contains(&row) && !self.owns_arrival(table, &row)? {
+                        skipped.insert(row);
+                    }
+                }
+                let doc = self.doc(&document)?;
+                for row in skipped {
+                    moved |= database::row_exists(&past, table, &row).is_ok()
+                        || database::row_exists(doc, table, &row).is_ok();
+                    apart.insert((database::ROWS, row.to_string()));
+                }
             }
+            let doc = self.doc(&document)?;
             let (runs, rows) = inverse::restore(doc, (&document, &apart), target)?;
             copied.extend(runs);
             recorded.edited.extend(rows);
@@ -574,7 +588,11 @@ impl<S: Store> Workspace<S> {
         connected.extend(waiting);
         let read_otherwise = connection::read_otherwise(&connected, &lost);
         let waiting = self.views_on(&linked)?;
-        let left = waiting.left(|(_, view)| hides.contains(view));
+        let mut left = waiting.left(|(_, view)| hides.contains(view));
+        if moved {
+            left.notices
+                .push("Rows moved between Tables stayed where they are.".into());
+        }
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
         let apps: Vec<BlockId> = lost
@@ -636,7 +654,6 @@ impl<S: Store> Workspace<S> {
         let (mut changed, mut index) = self.reindex(&held, before, &Parts::new())?;
         index.extend(self.rows_left(&left_apps.index)?);
         index.extend(left_apps.index);
-        self.shared_pages(&mut index)?;
         changed.append(&mut linked_changes);
         self.record_noted(
             action,

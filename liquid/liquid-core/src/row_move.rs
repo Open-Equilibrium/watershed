@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, Change, ChangeHash, ObjId, ReadDoc};
+use automerge::{AutoCommit, Change, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::ai_mark::{AiMark, Chance, Choice, MarkState, choices};
@@ -120,24 +120,19 @@ pub(crate) fn kept(doc: &AutoCommit, table: &BlockId, row: &RowId) -> Option<Box
     }))
 }
 
-pub(crate) fn moved_since(
-    doc: &mut AutoCommit,
-    table: &BlockId,
-    then: &[ChangeHash],
-) -> Result<Vec<(&'static str, String)>, Error> {
-    let past = model::earlier(doc, then)?;
-    let mut apart = HashSet::new();
-    let (before, now) = (all_moved(&past, table), all_moved(doc, table));
-    let differs = |known: &[(RowId, RowAt)], one: &(RowId, RowAt)| !known.contains(one);
-    apart.extend(now.iter().filter(|one| differs(&before, one)));
-    apart.extend(before.iter().filter(|one| differs(&now, one)));
-    let mut rows: HashSet<String> = apart.into_iter().map(|(row, _)| row.to_string()).collect();
-    for row in came_in(doc, table) {
-        if kept(&past, table, &row) != kept(doc, table, &row) {
-            rows.insert(row.to_string());
+pub(crate) fn moved_since(doc: &AutoCommit, table: &BlockId, past: &AutoCommit) -> HashSet<RowId> {
+    let before: HashSet<_> = all_moved(past, table).into_iter().collect();
+    let now: HashSet<_> = all_moved(doc, table).into_iter().collect();
+    let mut rows: HashSet<_> = before
+        .symmetric_difference(&now)
+        .map(|(row, _)| row.clone())
+        .collect();
+    for row in came_in(past, table).into_iter().chain(came_in(doc, table)) {
+        if kept(past, table, &row) != kept(doc, table, &row) {
+            rows.insert(row);
         }
     }
-    Ok(rows.into_iter().map(|row| (database::ROWS, row)).collect())
+    rows
 }
 
 pub(crate) fn left_alone(
@@ -810,20 +805,8 @@ impl<S: Store> Workspace<S> {
         for row in rows {
             made.push(self.move_row_over((from, row), &over, &mut pointed, &mut written)?);
         }
-        let mut displaced = HashSet::new();
         for (table, rows) in pointed {
             let (doc, index) = self.database_index(&table)?;
-            for row in index.named(&rows) {
-                written.index.extend(row.left_holder(&table));
-                if table != *from {
-                    if row.written {
-                        displaced.insert(row.page_in(&table));
-                    }
-                    written
-                        .index
-                        .push(crate::workspace_index::removed_row(&table, &row.id));
-                }
-            }
             index.reread(doc, &table, &rows)?;
             written.touched.push(Document::Table(table.clone()));
             written.changed.push(Changed::Table(table));
@@ -837,13 +820,9 @@ impl<S: Store> Workspace<S> {
                 .at(row)
                 .is_some_and(|row| row.written)
             {
-                displaced.remove(&page);
                 written.index.extend(self.page_text(&page)?);
                 written.changed.extend(self.reckoned(&page)?);
             }
-        }
-        for page in displaced {
-            written.index.extend(self.unindexed_page(&page)?);
         }
         self.relink_table(to)?;
         written.touched.push(Document::Workspace);
@@ -997,16 +976,6 @@ impl<S: Store> Workspace<S> {
             id,
             from: trail.clone(),
         };
-        if let Some(row) = &known
-            && let Some(previous) = self.table_index(to)?.1.at(row)
-        {
-            written.index.extend(previous.left_holder(to));
-            let had_previous = previous.written;
-            let previous = previous.page_in(to);
-            if had_previous && (previous != page || !had_text) {
-                written.index.extend(self.unindexed_page(&previous)?);
-            }
-        }
         let (doc, index) = self.table_index(to)?;
         let made = take_in(
             doc,
@@ -1017,9 +986,6 @@ impl<S: Store> Workspace<S> {
             &credits,
             had_text && !apart,
         )?;
-        written
-            .index
-            .extend(index.at(&made).and_then(|row| row.holder_entry(to)));
         let entry = database::any_row(doc, to, &made).ok_or(Error::NotFound)?;
         for date in dates {
             crate::due::carry(doc, &entry, &date, true)?;

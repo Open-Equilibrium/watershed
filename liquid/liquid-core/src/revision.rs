@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, hash_map};
+use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
@@ -109,8 +109,6 @@ pub(crate) type Parts = HashMap<Document, Part>;
 pub(crate) struct Listed {
     ids: HashSet<(crate::Found, String)>,
     pages: HashMap<PageId, Option<BlockId>>,
-    shared: Vec<PageId>,
-    holders: HashMap<String, IndexWrite>,
 }
 
 impl Listed {
@@ -120,12 +118,7 @@ impl Listed {
     }
 
     fn place(&mut self, page: PageId, table: Option<&BlockId>) {
-        match self.pages.entry(page) {
-            hash_map::Entry::Occupied(known) => self.shared.push(known.key().clone()),
-            hash_map::Entry::Vacant(free) => {
-                free.insert(table.cloned());
-            }
-        }
+        self.pages.insert(page, table.cloned());
     }
 
     fn without<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a PageId> {
@@ -142,10 +135,6 @@ impl Listed {
     fn row(&mut self, table: &BlockId, row: &Indexed) {
         let key = row_key(table, &row.id);
         self.ids.insert((crate::Found::Row, key));
-        if let Some(holder) = row.holder_entry(table) {
-            self.ids.insert((holder.found, holder.id.clone()));
-            self.holders.insert(holder.id.clone(), holder);
-        }
         if row.written {
             self.page(row.page_in(table), Some(table));
         } else {
@@ -1718,10 +1707,6 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        for page in std::mem::take(&mut held.shared) {
-            let table = self.row_of(&page)?.map(|(table, _)| table);
-            held.pages.insert(page, table);
-        }
         Ok(held)
     }
 
@@ -1777,11 +1762,6 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::Capabilities);
         }
         let after = self.indexed(documents, parts)?;
-        for (id, holder) in &after.holders {
-            if before.holders.get(id) != Some(holder) {
-                index.push(holder.clone());
-            }
-        }
         for (found, id) in before.ids.difference(&after.ids) {
             if *found == crate::Found::Page {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
@@ -1932,7 +1912,7 @@ impl<S: Store> Workspace<S> {
             Document::App(app) => changed.push(Changed::App(app.clone())),
             Document::Code(_) => {}
             Document::Comments(page) => {
-                if self.page_lives(page)? || self.shared_page_written(page, None)?.is_some() {
+                if self.page_lives(page)? {
                     changed.push(self.comments_changed(page)?);
                     index.extend(self.comment_writes(page, None)?);
                 }

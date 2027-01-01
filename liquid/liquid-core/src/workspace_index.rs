@@ -19,28 +19,6 @@ pub(crate) fn removed_row(table: &BlockId, row: &RowId) -> IndexWrite {
     removed(Found::Row, &row_key(table, row))
 }
 
-impl database::Indexed {
-    pub(crate) fn holder_entry(&self, table: &BlockId) -> Option<IndexWrite> {
-        let kept = self.kept.as_ref()?;
-        let page = kept.page.as_ref()?;
-        let (first, row) = kept.from.iter().find(|(t, r)| id_of(t, r) == *page)?;
-        Some(IndexWrite {
-            found: Found::Holder,
-            id: format!("{page}/{table}/{}", self.id),
-            entry: Some(IndexEntry {
-                page: Some(page.clone()),
-                table: Some(table.clone()),
-                text: row_key(first, row),
-            }),
-        })
-    }
-
-    pub(crate) fn left_holder(&self, table: &BlockId) -> Option<IndexWrite> {
-        let held = self.holder_entry(table)?;
-        Some(removed(Found::Holder, &held.id))
-    }
-}
-
 fn row_text(fields: &[Field], row: &database::Row) -> String {
     fields
         .iter()
@@ -176,7 +154,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let mut old = HashSet::new();
-        for found in [Found::Row, Found::Text, Found::Link, Found::Holder] {
+        for found in [Found::Row, Found::Text, Found::Link] {
             old.extend(
                 self.store
                     .indexed_of(found)?
@@ -228,7 +206,6 @@ impl<S: Store> Workspace<S> {
             };
             let mut pages = Vec::with_capacity(index.rows.len());
             for row in &index.rows {
-                batch.extend(row.holder_entry(&table.id));
                 pages.push((row.page_in(&table.id), row.written));
             }
             for (page, written) in pages {
@@ -417,9 +394,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut writes = Vec::new();
         for (page, blocks) in pages {
-            if (self.page_lives(&page)? && !self.is_closed(&page)?)
-                || self.shared_page_written(&page, None)? == Some(true)
-            {
+            if self.page_lives(&page)? && !self.is_closed(&page)? {
                 writes.extend(self.entries_on(&page, &blocks, false)?);
             }
         }
@@ -506,17 +481,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn removed_rows(&mut self, table: &BlockId) -> Result<Vec<IndexWrite>, Error> {
-        let listed = self.table_template(table)?.is_none();
+        if self.table_template(table)?.is_some() {
+            return Ok(Vec::new());
+        }
         let (_, index) = self.table_index(table)?;
         Ok(index
             .rows
             .iter()
-            .flat_map(|row| {
-                listed
-                    .then(|| removed_row(table, &row.id))
-                    .into_iter()
-                    .chain(row.left_holder(table))
-            })
+            .map(|row| removed_row(table, &row.id))
             .collect())
     }
 
@@ -951,7 +923,6 @@ impl<S: Store> Workspace<S> {
             writes.extend(self.row_writes(&table, Some(&ids))?);
         }
         writes.extend(self.rows_left(&written.index)?);
-        self.shared_pages(&mut writes)?;
         let mut pages: Vec<PageId> = Vec::new();
         for changed in &written.changed {
             match changed {
@@ -986,81 +957,6 @@ impl<S: Store> Workspace<S> {
             writes.push(table_entry(&table, name.as_deref()));
         }
         Ok(writes)
-    }
-
-    pub(crate) fn shared_pages(&mut self, writes: &mut Vec<IndexWrite>) -> Result<(), Error> {
-        if !writes
-            .iter()
-            .any(|write| matches!(write.found, Found::Row | Found::Holder) && write.entry.is_none())
-        {
-            return Ok(());
-        }
-        let mut left = HashSet::new();
-        let mut added = HashMap::<PageId, Vec<(String, String)>>::new();
-        for write in writes.iter() {
-            match (write.found, &write.entry) {
-                (Found::Page, None) => {
-                    left.insert(PageId::stored(&write.id));
-                }
-                (Found::Comment, None) => {
-                    if let Some(id) = self.commented()?.comment_at(&write.id)
-                        && let Some(page) = self.page_of_comment(&id)?
-                    {
-                        left.insert(page);
-                    }
-                }
-                (Found::Holder, Some(entry)) => {
-                    if let Some(page) = &entry.page {
-                        added
-                            .entry(page.clone())
-                            .or_default()
-                            .push((write.id.clone(), entry.text.clone()));
-                    }
-                }
-                _ => {}
-            }
-        }
-        for page in left {
-            if let Some(written) = self.shared_page_written(&page, added.remove(&page))? {
-                if written {
-                    writes.extend(self.page_text(&page)?);
-                }
-                writes.extend(self.comment_writes(&page, None)?);
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn shared_page_written(
-        &mut self,
-        page: &PageId,
-        added: Option<Vec<(String, String)>>,
-    ) -> Result<Option<bool>, Error> {
-        let prefix = format!("{page}/");
-        let mut held = self.store.indexed(Found::Holder, &prefix)?;
-        held.extend(added.into_iter().flatten());
-        let mut written = None;
-        for (id, origin) in &held {
-            let Some(current) = id.strip_prefix(&prefix) else {
-                continue;
-            };
-            for key in [current, origin] {
-                let Some((table, row)) = key.split_once('/') else {
-                    continue;
-                };
-                let table = BlockId::stored(table);
-                if self.table_name(&table)?.is_some()
-                    && let Some(row) = self.table_index(&table)?.1.at(&RowId::stored(row))
-                    && row.page_in(&table) == *page
-                {
-                    if row.written {
-                        return Ok(Some(true));
-                    }
-                    written = Some(false);
-                }
-            }
-        }
-        Ok(written)
     }
 
     pub(crate) fn rows_left(&mut self, writes: &[IndexWrite]) -> Result<Vec<IndexWrite>, Error> {
