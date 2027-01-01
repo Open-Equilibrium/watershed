@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../comment_draft.dart';
+import '../reveal_file.dart';
 import '../rust/api/replica.dart';
 import '../settings_file.dart';
 import 'workspace_state.dart';
@@ -342,6 +343,19 @@ class Workspaces._(
     _entries.add((dir: dir, name: entry.name, icon: entry.icon));
     await _openAt(_entries.length - 1);
   });
+
+  Future<bool> keyUnavailable(WorkspaceEntry entry) =>
+      workspaceTrashKeyUnavailable(dir: '$root/${entry.dir}');
+
+  Future<void> showFolder(WorkspaceEntry entry) async {
+    final path = '$root/${entry.dir}';
+    if (!_trashed.contains(entry) ||
+        await FileSystemEntity.type(root, followLinks: false) != .directory ||
+        await FileSystemEntity.type(path, followLinks: false) != .directory) {
+      throw StateError('The Workspace folder has changed.');
+    }
+    if (await revealFile(path) case final error?) throw StateError(error);
+  }
 
   Future<void> deleteForGood(WorkspaceEntry entry) => _queued(() async {
     if (!_trashed.contains(entry)) return;

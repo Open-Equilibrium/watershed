@@ -198,6 +198,24 @@ impl LiquidWorkspace {
         sync_folder(root).map_err(|e| e.to_string())
     }
 
+    pub(crate) fn trash_key_unavailable(dir: &Path, keys: &dyn Keys) -> bool {
+        if trashed(dir).is_none()
+            || dir
+                .parent()
+                .is_none_or(|root| check_own(root, fs::Metadata::is_dir).is_err())
+            || check_own(dir, fs::Metadata::is_dir).is_err()
+            || check_own(&dir.join(DATABASE_FILE), fs::Metadata::is_file).is_err()
+        {
+            return false;
+        }
+        let name = crate::keys::read_name_with(&dir.join(KEY_NAME_FILE), plain_files::Link::Refuse);
+        match name {
+            Ok(Some(name)) => !matches!(keys.read(&name), Ok(Some(_))),
+            Ok(None) => true,
+            Err(_) => false,
+        }
+    }
+
     pub(crate) fn empty_trashed(dir: &Path, keys: &dyn Keys) -> Result<(), String> {
         trashed(dir).ok_or("Choose a Workspace in Trash")?;
         let root = dir.parent().ok_or("Missing Workspace folder")?;

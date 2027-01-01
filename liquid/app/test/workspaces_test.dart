@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/comment_draft.dart';
+import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/settings_file.dart';
@@ -63,6 +65,42 @@ void main() {
     loaded.add(workspaces);
     return workspaces;
   }
+
+  test(
+    'Show folder selects only the Trash folder and refuses a replacement link',
+    () async {
+      final folder = await Directory('${dir.path}/Trash-123-Workspace')
+          .create();
+      final spaces = await load();
+      final run = SystemOpener.run;
+      const channel = MethodChannel('liquid/window');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final shown = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        shown.add(call.arguments);
+        return true;
+      });
+      SystemOpener.run = (_, args) async {
+        shown.add(args.last);
+        return ProcessResult(0, 0, '', '');
+      };
+      addTearDown(() {
+        SystemOpener.run = run;
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      await spaces.showFolder(spaces.trashed.single);
+      await folder.delete();
+      await Link(folder.path).create(dir.parent.path);
+      await expectLater(
+        spaces.showFolder(spaces.trashed.single),
+        throwsStateError,
+      );
+      expect(shown, [
+        Platform.isWindows ? '/select,${folder.path}' : folder.path,
+      ]);
+    },
+  );
 
   Future<void> replica(String name) async {
     final folder = await Directory('${dir.path}/$name').create();
