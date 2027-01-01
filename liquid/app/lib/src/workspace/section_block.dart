@@ -134,7 +134,7 @@ class SectionBlockState()
       active.select(model.end(line));
     });
     listen(model, _edited);
-    listen(model.field, _moveFormulas);
+    model.onSplice = _splice;
     _finished = _state.finishing.add(model.settle);
     _views.caret.addListener(_takeCaret);
     _views.state.pendingPlacementsDropped.addListener(_forgetPending);
@@ -264,7 +264,11 @@ class SectionBlockState()
     _draft
       ..base = sectionText(stored)
       ..version = (announced ?? 0) + 1;
+    final before = model.field.text;
+    model.onSplice = null;
     model.load(stored);
+    model.onSplice = _splice;
+    _moveFormulas(before);
     _swap();
     unawaited(_computeValues(block, stored));
     if (!_loaded) {
@@ -383,7 +387,7 @@ class SectionBlockState()
   }
 
   void _moved() {
-    if (_expression != null) _closeMenu();
+    if (_expression != null) _formulaAt();
     _wanted = null;
     _rows.currentState?.moved();
   }
@@ -1006,23 +1010,23 @@ class SectionBlockState()
   List<Suggestion> _suggestions = const [];
   String? _issue;
 
-  String _source(TextRange range) =>
-      range.textInside(model.field.text).substring(1);
-
-  bool _formulaAt(int start, String inserted) {
-    if (inserted == '\n') return _submit();
+  bool _formulaAt([int start = 0, String inserted = '']) {
     final field = model.field;
-    final end = field.selection.extentOffset;
+    if (inserted == '\n') return _submit();
     final fresh = _expression?.isCollapsed ?? true;
     final at = fresh ? start : _expression!.start;
-    if (end <= at ||
+    final end = fresh ? field.selection.end : _expression!.end;
+    if (fresh && !inserted.startsWith('=') ||
+        end <= at ||
+        field.selection.start < at ||
+        field.selection.end > end ||
         inserted.contains('\n') ||
         !field.text.startsWith('=', at) ||
         end > at + 1 && RegExp(r'[\s=>]').hasMatch(field.text[at + 1])) {
+      if (_expression != null) _closeMenu();
       return false;
     }
     if (fresh) {
-      if (!inserted.startsWith('=')) return false;
       final left = start > 0 ? field.text[start - 1] : '';
       if (left != chipMark && left.trim().isNotEmpty) return false;
       final pos = model.at(start);
@@ -1040,23 +1044,25 @@ class SectionBlockState()
     return true;
   }
 
-  static final _parts = RegExp(r"""'[^']*'?|"[^"]*"?|([(),;+\-−*/^&=<>%])""");
-  String _word(String text) {
-    var at = 0;
-    for (final part in _parts.allMatches(text)) {
-      if (part[1] != null) at = part.end;
-    }
-    return text.substring(at).trimLeft();
-  }
+  late TextRange _word;
 
   Future<void> _suggest(TextRange range) async {
     try {
       final known = await _names;
       if (!mounted || !identical(_expression, range)) return;
-      if (!model.field.value.composing.isCollapsed) return;
-      final source = _source(range);
-      final word = _word(source);
-      if (word.isNotEmpty) _suggestions = suggestionsFor(word, known);
+      final field = model.field;
+      if (!field.value.composing.isCollapsed) return;
+      final source = range.textInside(field.text).substring(1);
+      final caret = field.selection.extentOffset - range.start - 1;
+      final words = RegExp(r"""(?:'[^']*'?|"[^"]*"?|[^'"(),;+−*/^&=<>%-])+""");
+      for (final part in words.allMatches(source)) {
+        if (part.start > caret || part.end < caret) continue;
+        final word = part[0]!.trimLeft();
+        final end = range.start + 1 + part.end;
+        _word = TextRange(start: end - word.length, end: end);
+        if (word.isNotEmpty) _suggestions = suggestionsFor(word, known);
+        break;
+      }
       final lower = source.toLowerCase();
       final used = known.where((s) => lower.contains(s.name.toLowerCase()));
       _issue = resolveNames(source, used).$2;
@@ -1083,37 +1089,50 @@ class SectionBlockState()
     final text = range.textInside(model.field.text);
     final item = SubmittedFormula(range.end, text);
     _state.submissions[item] = _draft;
-    _expression = TextRange.collapsed(range.start);
-    _menu.hide();
+    _closeMenu();
     _suggestions = const [];
+    editor?.select(model.at(range.end));
+    _expression = TextRange.collapsed(range.start);
     unawaited(_resolve(item));
     return true;
   }
 
-  String _before = '';
-  void _moveFormulas() {
+  void _splice(int start, int end, int length) {
+    final delta = start + length - end;
+    _state.submissions.removeWhere((item, draft) {
+      if (draft != _draft || start >= item.end) return false;
+      if (end > item.start) return true;
+      item.end += delta;
+      return false;
+    });
+    final range = _expression;
+    if (range == null || range.isCollapsed || start > range.end) return;
+    final before = start < range.start;
+    if (end > (before ? range.start : range.end)) return _closeMenu();
+    final at = before ? range.start + delta : range.start;
+    _expression = TextRange(start: at, end: range.end + delta);
+  }
+
+  void _moveFormulas(String before) {
     final text = model.field.text;
-    final before = _before;
     if (text == before) return;
-    _before = text;
     late final moves = TextMoves(before, text);
     _state.submissions.removeWhere((item, draft) {
       if (draft != _draft) return false;
       final start = moves.placed(item.start + 1) - 1;
+      if (start < 0) return true;
       item.end = moves.placed(item.end);
-      return item.start != start ||
-          start < 0 ||
-          !text.startsWith(item.text, start);
+      return start != item.start || !text.startsWith(item.text, start);
     });
     final range = _expression;
-    if (!model.writing || range == null || range.isCollapsed) return;
+    if (range == null || range.isCollapsed) return;
     final end = moves.placed(range.end);
     final start = end - (range.end - range.start);
     if (start < 0 || !text.startsWith(range.textInside(before), start)) {
       _closeMenu();
     } else if (end != range.end) {
       _expression = TextRange(start: start, end: end);
-      _formulaAt(end, '');
+      _formulaAt();
     }
   }
 
@@ -1157,14 +1176,12 @@ class SectionBlockState()
     queue.remove(item);
     final range = TextRange(start: item.start, end: item.end);
     model.correct(range, chipMark, item.value);
+    if (_expression?.isCollapsed == false) _formulaAt();
   }
 
   void _takeName(int index) {
-    final range = _expression!;
-    final item = _suggestions[index];
-    final start = range.end - _word(_source(range)).length;
-    final name = item.reference == null ? '${item.name}(' : item.name;
-    editor?.typeText(name, TextRange(start: start, end: range.end));
+    final Suggestion(:name, :reference) = _suggestions[index];
+    editor?.typeText(reference == null ? '$name(' : name, _word);
   }
 
   Picker get _picker => Picker(
@@ -1343,7 +1360,7 @@ class SectionBlockState()
             ),
       child: Padding(
         padding: const .only(bottom: WsMetrics.space1),
-        child: editor,
+        child: TapRegion(groupId: _menu, child: editor),
       ),
     );
   }

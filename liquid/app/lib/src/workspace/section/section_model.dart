@@ -305,6 +305,7 @@ class SectionModel(
     const TextEditingValue(selection: .collapsed(offset: 0)),
   );
   final void Function(List<BridgeSectionEdit> edits) _send = send;
+  void Function(int start, int end, int length)? onSplice;
   List<Para> paras = [Para()];
   _Held? _held;
   var _depth = 0;
@@ -536,6 +537,7 @@ class SectionModel(
     final para = paras[start.para];
     final marks = value == null ? para.marksAt(start.offset).values : [value];
     final offset = start.offset;
+    onSplice?.call(range.start, range.end, text.length);
     para.replace(offset, offset + range.end - range.start, text, marks);
     final from = range.start + 1;
     final end = from + text.length;
@@ -555,8 +557,10 @@ class SectionModel(
   Pos insert(Pos at, String text, Marks wanted) => change(() {
     if (text.isEmpty) return at;
     text = text.replaceAll(softBreak, '\n');
+    final from = flat(at);
+    onSplice?.call(from - 1, from - 1, text.length);
     paras[at.para].replace(at.offset, at.offset, text, wanted.values);
-    write([edit(.insert, at: flat(at), text: text, marks: wanted.values)]);
+    write([edit(.insert, at: from, text: text, marks: wanted.values)]);
     return (para: at.para, offset: at.offset + text.length);
   });
 
@@ -569,6 +573,7 @@ class SectionModel(
           if (mark.kind == .value && start < hi && end > lo) mark,
     ];
     final gone = edit(.splice, at: flat(a), end: flat(b), marks: values);
+    onSplice?.call(gone.at - 1, gone.end - 1, 0);
     final tail = paras[b.para].tail(b.offset);
     paras[a.para]
       ..cut(a.offset)
@@ -587,6 +592,7 @@ class SectionModel(
         ? BridgeTextStyle.paragraph
         : style ?? continued(para.style);
     final made = edit(.split, at: flat(at), style: next);
+    onSplice?.call(made.at - 1, made.at - 1, 1);
     if (at.offset == 0) {
       paras.insert(at.para, Para(next, para.indent, para.callout));
     } else {
@@ -617,6 +623,8 @@ class SectionModel(
 
   void cut(int para) => change(() {
     endComposition();
+    final end = para == 0 && paras.length > 1 ? marker(1) : length - 1;
+    onSplice?.call(para == 0 ? 0 : marker(para) - 1, end, 0);
     if (para > 0) {
       paras.removeRange(para, paras.length);
     } else if (paras.length > 1) {

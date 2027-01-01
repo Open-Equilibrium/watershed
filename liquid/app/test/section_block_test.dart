@@ -1136,6 +1136,80 @@ void main() {
     expect(sections().single.single, field(t));
   }
 
+  testWidgets(
+    'inline formulas submit the whole corrected expression from inside',
+    (t) async {
+      await showAt(t, 'Sum end', 4);
+      await typeIn(t, '=5+10');
+      await key(t, .arrowLeft);
+      await typeIn(t, '2');
+      await key(t, .arrowRight);
+      await key(t, .arrowLeft);
+      await key(t, .backspace);
+      await key(t, .delete);
+      final editor = editorOf(t, 0);
+      editor.select((para: 0, offset: 5), (para: 0, offset: 6));
+      await typeIn(t, '12');
+      await key(t, .arrowLeft);
+      await key(t, .enter);
+      await typeIn(t, '!');
+      expect(sections().single.single, 'Sum 13!end');
+    },
+  );
+
+  testWidgets(
+    'inline formulas allow Home and End and stop when the equals is removed',
+    (t) async {
+      await showAt(t, '', 0);
+      await typeIn(t, '=5+10');
+      await key(t, .home);
+      await key(t, .end);
+      await key(t, .home);
+      await key(t, .arrowRight);
+      await key(t, .enter);
+      expect(sections().single.single, '15');
+      await typeIn(t, ' ');
+      await typeIn(t, '=3+4');
+      await place(t, 0, (para: 0, offset: 3));
+      await key(t, .backspace);
+      await key(t, .enter);
+      expect(sections().single, ['15 ', '3+4']);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
+  testWidgets('inline formulas complete at a click and preserve the rest', (
+    t,
+  ) async {
+    await showAt(t, 'Sum end', 4);
+    await typeIn(t, '=SU+2');
+    final word = fieldOf(t, 0).rectOf(const TextRange(start: 6, end: 7))!;
+    await t.tapAt(word.centerRight - const Offset(1, 0));
+    await t.pumpAndSettle();
+    await key(t, .tab);
+    await typeIn(t, '3)');
+    await key(t, .enter);
+    expect(sections().single.single, 'Sum 5end');
+  });
+
+  for (final action in ['append', 'insert', 'paste']) {
+    testWidgets('inline formulas distinguish equal digits on $action', (
+      t,
+    ) async {
+      await submit(t, '=5+10');
+      final inside = action != 'append';
+      if (inside) await key(t, .arrowLeft);
+      if (action == 'paste') {
+        editorOf(t, 0).paste('0');
+      } else {
+        await typeIn(t, '0');
+      }
+      kit.core.resumeReads();
+      await outlined(t);
+      expect(sections().single.single, inside ? 'Sum =5+100end' : 'Sum 150end');
+    });
+  }
+
   for (final undo in [false, true]) {
     testWidgets('inline formulas keep corrections with undo=$undo', (t) async {
       await submit(t, '=1+2');
