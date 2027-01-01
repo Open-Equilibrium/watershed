@@ -216,7 +216,7 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    fn reads_row(
+    pub(crate) fn reads_row(
         &mut self,
         role: &Permission,
         target: &BlockId,

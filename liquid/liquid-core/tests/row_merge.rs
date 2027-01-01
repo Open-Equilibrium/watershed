@@ -716,3 +716,49 @@ fn reverting_chained_merges_in_either_order_restores_values_and_links_once() {
         assert_eq!(s.shown(), before);
     }
 }
+
+#[test]
+fn restoring_a_view_and_chart_keeps_only_links_to_surviving_rows_in_filters() {
+    use liquid_core::{ChartSetup, ChartSource, Layout, Match, TabSetup};
+    let mut s = shop();
+    let page = page(&mut s.w, &s.area, "Sales");
+    let chart = chart_block(&mut s.w, &page);
+    let setup = ChartSetup {
+        source: Some(ChartSource::Table(s.orders.clone())),
+        filters: vec![filter(&s.buyers, Match::Is(links([&s.other])))],
+        ..Default::default()
+    };
+    apply(&mut s.w, chart_change(&page, &chart, setup)).unwrap();
+    let setup = TabSetup {
+        filters: vec![
+            filter(&s.buyers, Match::Is(links([&s.other]))),
+            filter(&s.buyers, Match::AnyOf(links([&s.other, &s.kept]))),
+        ],
+        ..TabSetup::of(Layout::Table)
+    };
+    let (_, view) = block(
+        &mut s.w,
+        Mutation::AddTableView {
+            page: page.clone(),
+            after: None,
+            table: s.orders.clone(),
+            title: String::new(),
+            tabs: vec![setup],
+        },
+    );
+    let old = versions(&mut s.w, &page).remove(0);
+    s.merge(&[]).unwrap();
+    s.w.restore(&owner(), &page, &old).unwrap();
+    let tab = s.w.view(&page, &view).unwrap().unwrap().tabs.remove(0);
+    assert_eq!(
+        tab.setup.filters,
+        [filter(&s.buyers, Match::AnyOf(links([&s.kept])))]
+    );
+    let filters = |w: &mut Workspace| w.chart(&page, &chart).unwrap().unwrap().setup.filters;
+    assert!(filters(&mut s.w).is_empty());
+    s.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(
+        filters(&mut s.w),
+        [filter(&s.buyers, Match::Is(links([&s.kept])))]
+    );
+}

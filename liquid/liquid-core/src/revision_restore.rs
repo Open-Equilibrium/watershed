@@ -581,7 +581,9 @@ impl<S: Store> Workspace<S> {
         if workspace_changed {
             touched.push(Document::Workspace);
         }
-        touched.extend(self.remark_row_pages(&touched.clone(), &rows, &mut Parts::new())?);
+        let marked = self.remark_row_pages(&touched, &rows, &mut Parts::new())?;
+        self.restore_filters(&touched)?;
+        touched.extend(marked);
         let returned: Vec<Document> = revived.iter().cloned().map(Document::Table).collect();
         lost.extend(self.stale_views(&returned)?);
         let mut linked = shown.clone();
