@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/paste.dart';
@@ -25,6 +26,19 @@ void main() {
   }
 
   List<String> blocks() => [for (final view in kit.views) view.id];
+
+  testWidgets('Shift+Tab leaves the Section below a Table', (tester) async {
+    await kit.show(tester, [TablePart(expenses), const TextPart('Later')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    await shifted(tester, .tab);
+    await tester.pumpAndSettle();
+    await shifted(tester, .tab);
+    await tester.pumpAndSettle();
+    expect(
+      kit.inTable(find.byType(Focus)).evaluate(),
+      contains(FocusManager.instance.primaryFocus!.context),
+    );
+  });
 
   testWidgets(
     '⇧↓ past a Section’s end takes the next Blocks whole, and ⌫ removes them as one Action',

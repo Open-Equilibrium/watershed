@@ -1621,6 +1621,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       builder: (context, _) => Semantics(
         container: true,
         child: StatusBar(
+          conversations: _conversations?.status,
           state: state,
           keys: _panels.shows(.diff) ? diffKeys() : '',
           cells: widget.workspace?.selectedCells,

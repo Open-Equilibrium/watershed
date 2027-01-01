@@ -27,6 +27,21 @@ class ConversationBlocks({
 }) {
   final _held = <(String, String), ConversationBlockSession>{};
   Future<bool>? _listing;
+  final status = ValueNotifier(RunStatus.idle);
+
+  void _updateStatus() {
+    var next = RunStatus.idle;
+    for (final held in _held.values) {
+      if (!held.visible || held.place != .shown) continue;
+      final value = held.session?.thread.status.value;
+      if (value == RunStatus.waitingForYou) {
+        next = RunStatus.waitingForYou;
+        break;
+      }
+      if (value == RunStatus.running) next = RunStatus.running;
+    }
+    status.value = next;
+  }
 
   Future<bool> _list() =>
       _listing ??= main.loadThreads().whenComplete(() => _listing = null);
@@ -41,6 +56,7 @@ class ConversationBlocks({
     page,
     block,
     _list,
+    _updateStatus,
     () => _held.remove((page, block))?.close(),
   );
 
@@ -56,6 +72,7 @@ class ConversationBlocks({
       held.close();
     }
     _held.clear();
+    status.dispose();
   }
 }
 
@@ -65,8 +82,24 @@ class ConversationBlockSession._(
   final String page,
   final String block,
   super.list,
+  final VoidCallback _updateStatus,
   super.done,
 ) extends ThreadBeside {
+  ValueListenable<RunStatus>? _status;
+
+  @override
+  void sync() {
+    if (closed) return;
+    super.sync();
+    final next = bound?.status;
+    if (_status != next) {
+      _status?.removeListener(_updateStatus);
+      _status = next;
+      next?.addListener(_updateStatus);
+    }
+    _updateStatus();
+  }
+
   Conversation? _record;
   var _fresh = false;
   var _reads = 0;
@@ -159,6 +192,8 @@ class ConversationBlockSession._(
 
   @override
   void drop() {
+    _status?.removeListener(_updateStatus);
+    _status = null;
     if (session case final session?
         when session.thread.draft && !session.composerDrafts.idle) {
       main.blockDrafts[_at] = session.composerDrafts.key;
