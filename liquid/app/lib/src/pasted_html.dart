@@ -1,4 +1,4 @@
-part 'page_markdown.dart';
+part 'pasted_html/page_markdown.dart';
 
 final _token = RegExp(
   r'<!--.*?-->|<![dD][oO][cC][tT][yY][pP][eE][^>]*>|<(/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'
