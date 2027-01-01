@@ -46,10 +46,9 @@ Future<void> addFrom(WidgetTester tester, String key) async {
 }
 
 void main() {
-  late StreamController<void> changed;
+  late StreamController<String> changed;
 
   final kit = CoreKit();
-  final watched = <String>[];
 
   String area() => kit.core.areas.single.id;
 
@@ -65,12 +64,8 @@ void main() {
   }
 
   setUp(() {
-    changed = StreamController<void>.broadcast();
-    watched.clear();
-    SourcePlatform.watch = (path) {
-      watched.add(path);
-      return changed.stream;
-    };
+    changed = StreamController<String>.broadcast();
+    SourcePlatform.watchFolder = (_) => changed.stream;
   });
 
   tearDown(() async {
@@ -116,11 +111,12 @@ void main() {
       contains('1 row'),
     );
 
-    write(
-      'bank-export.csv',
-      'Date,Amount\n2026-11-01,-84.20\n2026-11-02,-950.00\n',
+    changed.add(
+      write(
+        'bank-export.csv',
+        'Date,Amount\n2026-11-01,-84.20\n2026-11-02,-950.00\n',
+      ),
     );
-    changed.add(null);
     await tester.pump(const Duration(milliseconds: 300));
     await settle(tester);
     expectOne(inSource(find.text('-950.00')));
@@ -167,8 +163,7 @@ void main() {
     await settle(tester);
     expectOne(inSidebar('packing-list.md'));
     expectOne(inSidebar('drafts'));
-    write('docs/receipt.md', '');
-    changed.add(null);
+    changed.add(write('docs/receipt.md', ''));
     await tester.pump(const Duration(milliseconds: 300));
     await settle(tester);
     expectOne(inSidebar('receipt.md'));
@@ -286,7 +281,11 @@ void main() {
     await tester.tap(find.text('Choose file…'));
     await settle(tester);
     expect(kit.core.called('locate_source').single['path'], moved);
-    expect(watched.last, moved);
+    final reads = kit.core.called('source_file').length;
+    changed.add(moved);
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle(tester);
+    expect(kit.core.called('source_file'), hasLength(greaterThan(reads)));
     expectOne(
       inSource(find.text('Liquid shows no preview for this kind of file.')),
     );
@@ -317,7 +316,7 @@ void main() {
       expectOne(inSource(find.text('Liquid reads at most 50 MiB of a file.')));
       file.deleteSync();
       Directory(file.path).createSync();
-      changed.add(null);
+      changed.add(file.path);
       await tester.pump(const Duration(milliseconds: 300));
       await settle(tester);
       expectOne(inSource(find.text('Liquid can’t read this file as text.')));

@@ -657,6 +657,21 @@ fn a_board_splits_every_column_by_its_sub_group() {
             lane("None", 1, &[("Backlog", 1, &[0])]),
         ]
     );
+    let mut hidden = open(&epic);
+    hidden.hidden.push(b.state(1));
+    let found = b.within(hidden, 9);
+    assert_eq!(
+        b.lanes(&found),
+        [
+            lane(
+                "Import and export",
+                2,
+                &[("In progress", 1, &[]), ("Done", 1, &[3])]
+            ),
+            lane("Sign-in", 3, &[("In progress", 3, &[])]),
+            lane("None", 1, &[("Backlog", 1, &[0])]),
+        ]
+    );
     let found = b.within(open(&labels), 1);
     assert_eq!(
         b.lanes(&found),

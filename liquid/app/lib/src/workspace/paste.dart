@@ -15,7 +15,16 @@ class const Pasted({
   final String? html,
   final String? cells,
   final int? change,
-});
+  final int skipped = 0,
+}) {
+  String? get skippedNotice => switch (skipped) {
+    0 => null,
+    1 => '1 file was not pasted because its name is not valid UTF-8.',
+    _ =>
+      '$skipped files were not pasted because their names are not valid '
+          'UTF-8.',
+  };
+}
 
 Future<void> Function(String text) writeClipboard = (text) =>
     Clipboard.setData(ClipboardData(text: text));
@@ -73,6 +82,7 @@ Pasted pastedFrom(Map<String, Object?> read) {
     html: read['html'] as String?,
     cells: read['cells'] as String?,
     change: change,
+    skipped: read['skipped'] as int? ?? 0,
   );
 }
 

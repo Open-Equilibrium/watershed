@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -407,8 +408,7 @@ class _AreaState() extends State<_Area> {
   Set<String> get _expanded =>
       widget.state.unfolded.putIfAbsent(widget.area.id, () => {});
   final _folders = <String, BridgeFolder>{};
-  final _watches = <String, StreamSubscription<void>>{};
-  final _settles = <String, Timer>{};
+  Set<String> _followed = const {};
   final _looks = KeptLooks<String>();
 
   String _key(String source, String inside) => 'source:$source:$inside';
@@ -427,31 +427,58 @@ class _AreaState() extends State<_Area> {
     final opening = !_expanded.remove(key);
     if (opening) _expanded.add(key);
     _follow(source);
-    if (opening) await _read(source, inside);
+    if (opening) return _rereadOpen(source);
     if (mounted) setState(() {});
   }
 
-  void _follow(String source) {
+  List<String> _shownFolders(String source) {
     final prefix = _key(source, '');
-    if (_expanded.any((key) => key.startsWith(prefix))) {
-      _watches[source] ??= widget.state.watchSource(source).listen((_) {
-        _settles[source]?.cancel();
-        _settles[source] = Timer(
-          const Duration(milliseconds: 200),
-          () => unawaited(_rereadOpen(source)),
-        );
-      });
-      return;
+    bool shown(String inside) =>
+        _expanded.contains('$prefix$inside') &&
+        (inside.isEmpty ||
+            shown(inside.substring(0, max(0, inside.lastIndexOf('/')))));
+    return [
+      for (final key in _expanded)
+        if (key.startsWith(prefix))
+          if (key.substring(prefix.length) case final inside when shown(inside))
+            inside,
+    ];
+  }
+
+  void _follow(String source) {
+    final shown = _shownFolders(source);
+    final files = widget.state.sourceFiles;
+    final by = (this, source);
+    if (shown.isEmpty) return files.hide(by);
+    files.show(by, source, shown, () => _rereadOpen(source));
+  }
+
+  void _followSources() {
+    final state = widget.state;
+    final here = {
+      for (final source in state.placedSources(widget.area.id).value)
+        if (!source.gone) source.id,
+    };
+    for (final source in _followed.difference(here)) {
+      state.sourceFiles.hide((this, source));
     }
-    unawaited(_watches.remove(source)?.cancel());
-    _settles.remove(source)?.cancel();
+    for (final source in here.difference(_followed)) {
+      _follow(source);
+      unawaited(_rereadOpen(source));
+    }
+    _followed = here;
+  }
+
+  void _unfollowSources(WorkspaceState state) {
+    for (final source in _followed) {
+      state.sourceFiles.hide((this, source));
+    }
+    _followed = const {};
   }
 
   Future<void> _rereadOpen(String source) async {
-    final prefix = _key(source, '');
-    for (final key
-        in _expanded.where((key) => key.startsWith(prefix)).toList()) {
-      await _read(source, key.substring(prefix.length));
+    for (final inside in _shownFolders(source)) {
+      await _read(source, inside);
     }
     if (mounted) setState(() {});
   }
@@ -634,18 +661,24 @@ class _AreaState() extends State<_Area> {
       widget.state.pages(widget.area.id),
       widget.state.placedSources(widget.area.id),
     ]);
-    _changes.addListener(_revealOpen);
+    _changes
+      ..addListener(_revealOpen)
+      ..addListener(_followSources);
     _revealOpen();
+    _followSources();
+  }
+
+  void _unlisten(WorkspaceState state) {
+    _changes
+      ..removeListener(_revealOpen)
+      ..removeListener(_followSources);
+    _unfollowSources(state);
   }
 
   @override
   void initState() {
     super.initState();
     _listen();
-    for (final source in widget.state.sources(widget.area.id).value) {
-      _follow(source.id);
-      unawaited(_rereadOpen(source.id));
-    }
   }
 
   @override
@@ -660,7 +693,7 @@ class _AreaState() extends State<_Area> {
       }
     }
     if (widget.state != old.state || widget.area.id != old.area.id) {
-      _changes.removeListener(_revealOpen);
+      _unlisten(old.state);
       _listen();
       _looks.clear();
     }
@@ -668,13 +701,7 @@ class _AreaState() extends State<_Area> {
 
   @override
   void dispose() {
-    _changes.removeListener(_revealOpen);
-    for (final watch in _watches.values) {
-      unawaited(watch.cancel());
-    }
-    for (final settle in _settles.values) {
-      settle.cancel();
-    }
+    _unlisten(widget.state);
     super.dispose();
   }
 

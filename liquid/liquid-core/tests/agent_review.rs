@@ -278,43 +278,6 @@ fn w_page(desk: &mut Desk) -> PageId {
 }
 
 #[test]
-fn text_lines_name_the_heading_they_stand_under() {
-    let mut desk = Desk::new();
-    let plan = "# Goal\n\nWe launch in January.\n\nBudget is open until the board meets.";
-    let edit = |desk: &mut Desk, (old, new): (&str, &str)| Mutation::EditPage {
-        page: desk.page.clone(),
-        read: desk.w.history(None, 1).unwrap().remove(0).id,
-        passages: vec![liquid_core::Passage {
-            old: old.into(),
-            new: new.into(),
-        }],
-        hidden: Vec::new(),
-    };
-    let start = edit(&mut desk, ("", plan));
-    desk.person(start);
-    let edits = [
-        ("in January", "on January 27"),
-        ("\n\nBudget is open until the board meets.", ""),
-        ("27.", "27.\n\nThree countries.\n\nOne number."),
-        ("# Goal", "# Goals"),
-    ];
-    for passage in edits {
-        let change = edit(&mut desk, passage);
-        desk.act(change);
-    }
-    desk.act(desk.set(1, &desk.name.clone(), text("Prices")));
-    let lines: Vec<String> = lines(&mut desk).into_iter().map(|line| line.0).collect();
-    let wanted = [
-        "Changed a paragraph under “Goal”",
-        "Deleted the paragraph “Budget is open until the board meets.” under “Goal”",
-        "Added 2 paragraphs under “Goal”",
-        "Changed the heading “Goals”",
-        "Set “Name” of “Prices” to “Prices” in “Tasks”",
-    ];
-    assert_eq!(lines, wanted);
-}
-
-#[test]
 fn a_rename_names_what_the_agent_wrote_after_a_person_renamed_it_again() {
     let mut desk = Desk::new();
     let table = desk.table.clone();

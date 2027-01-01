@@ -12,10 +12,11 @@ using Flavors = std::map<std::string, std::string>;
 struct Paste {
   Flavors values;
   std::vector<std::string> files;
+  int skipped = 0;
   gint64 change = 0;
   const char* error = nullptr;
 
-  bool empty() const { return values.empty() && files.empty(); }
+  bool empty() const { return values.empty() && files.empty() && !skipped; }
 };
 
 void watch_clipboard(GtkClipboard* board);

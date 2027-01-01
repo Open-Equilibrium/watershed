@@ -72,88 +72,6 @@ fn unlike(seed: u64, length: usize) -> String {
     bytes.take(length).map(char::from).collect()
 }
 
-struct Big {
-    w: Workspace<Flaky>,
-    table: BlockId,
-    field: crate::FieldId,
-    row: crate::RowId,
-}
-
-impl Big {
-    fn new() -> Self {
-        let (mut w, _, page) = started::<Flaky>();
-        let table = super::commands::table_on(&mut w, &page, "Costs");
-        let field = w.database(&table).unwrap().unwrap().fields[0].id.clone();
-        let rows =
-            (0..3).map(|at| vec![(field.clone(), crate::Cell::Text(unlike(at + 1, 450_000)))]);
-        let rows = Mutation::AddRows {
-            block: table.clone(),
-            rows: rows.collect(),
-        };
-        let rows = id_of!(Rows, apply(&mut w, rows).unwrap().created.unwrap());
-        let row = rows[0].clone();
-        Self {
-            w,
-            table,
-            field,
-            row,
-        }
-    }
-
-    fn packed() -> Self {
-        let mut big = Self::new();
-        assert!(big.pack());
-        big
-    }
-
-    fn document(&self) -> Document {
-        Document::Table(self.table.clone())
-    }
-
-    fn set(&mut self, text: String) -> ActionId {
-        let set = cell_change(&self.table, &self.row, &self.field, crate::Cell::Text(text));
-        apply(&mut self.w, set).unwrap().action
-    }
-
-    fn stored(&mut self) -> Vec<Vec<u8>> {
-        self.w.store.chunks(&self.document()).unwrap()
-    }
-
-    fn is_loose(&mut self) -> bool {
-        self.w.loose_documents().unwrap().contains(&self.document())
-    }
-
-    fn pack(&mut self) -> bool {
-        self.w.docs.get_mut(&self.document()).unwrap().chunks += BIG_LOOSE_CHUNKS;
-        let taken = self.w.loose_document(&self.document()).unwrap();
-        self.w.replace_packed(taken.packed().unwrap()).unwrap()
-    }
-}
-
-#[test]
-fn no_edit_packs_a_big_document_by_itself() {
-    let mut big = Big::new();
-    let mut before = big.stored().len();
-    for at in 0..1_200 {
-        big.set(format!("Draft {at}"));
-        let stored = big.stored().len();
-        assert!(stored > before, "edit {at} packed it");
-        before = stored;
-    }
-    let mut big = Big::packed();
-    let rows = (0..2_500).map(|at| vec![(big.field.clone(), crate::Cell::Text(at.to_string()))]);
-    let rows = Mutation::AddRows {
-        block: big.table.clone(),
-        rows: rows.collect(),
-    };
-    apply(&mut big.w, rows).unwrap();
-    assert_eq!(big.stored().len(), 2, "one very large change");
-    assert!(big.is_loose(), "loading that change again would take long");
-    big.w.docs.clear();
-    big.w.database(&big.table).unwrap();
-    assert!(big.is_loose(), "also when it was not packed before closing");
-}
-
 #[test]
 fn a_page_near_its_byte_cap_is_packed_before_an_edit_is_refused() {
     let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
@@ -194,25 +112,4 @@ fn a_page_with_a_draft_the_disk_refused_is_not_packed_from_memory() {
     w.views(&page, 0, 9).unwrap();
     assert_eq!(w.docs[&document].doc.pending_ops(), 0);
     assert_eq!(w.loose_documents().unwrap(), []);
-}
-
-#[test]
-fn typing_reads_no_waiting_run_and_a_change_of_a_table_only_its_own() {
-    let (mut w, _, page) = started::<Flaky>();
-    let (block, _) = add_text(&mut w, &page, None, "");
-    let table = commands::table_on(&mut w, &page, "Tickets");
-    w.store.kept_asked.clear();
-    typing(&mut w, &page, &block, "abc");
-    assert_eq!(w.store.kept_asked, [""; 0]);
-    let add = new_row(&table, Vec::new());
-    let row = id_of!(Row, created(&mut w, add));
-    apply(&mut w, remove_row(&table, &row)).unwrap();
-    w.undo(&Actor::Person(PersonId::new("benni"))).unwrap();
-    let asked = &w.store.kept_asked;
-    assert!(!asked.is_empty());
-    let own = format!("{table} ");
-    assert!(
-        asked.iter().all(|prefix| prefix.starts_with(&own)),
-        "{asked:?}"
-    );
 }

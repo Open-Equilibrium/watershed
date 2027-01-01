@@ -293,6 +293,7 @@ class BoardController(final PageViews views, final BridgeView view)
       _state.report('Liquid could not read the clipboard: $error');
       return;
     }
+    if (pasted.skippedNotice case final told?) _state.report(told);
     final sources = switch (pasted.image) {
       final image? => [MediaSource.bytes('Pasted image.png', image)],
       _ => await sourcesOfPaths(pasted.files, _state.report),
