@@ -8,11 +8,11 @@ import '../rust/api/history.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../told.dart';
-import '../waits.dart';
 import 'history_line.dart';
 import 'history_words.dart';
 import 'lookup.dart';
 import 'moved_rows.dart';
+import 'undo_notice.dart';
 import 'workspace_state.dart';
 
 const _changeLimit = 8;
@@ -22,121 +22,150 @@ typedef _RestoreList = ({
   bool changed,
 });
 
-typedef WayOn = ({String? later, String? restore});
-
 Widget _moreChanges(int more, VoidCallback show) =>
     GhostButton(label: 'Show ${plural(more, 'more change')}', onPressed: show);
 
-class const RevertDialog({
+class const RefusedNotice({
   super.key,
   required final WorkspaceState state,
   required final HistoryLine line,
-  required final List<BridgeObjectChange> changes,
-}) extends StatefulWidget {
+  required final BridgeReverted refused,
+  required final ValueChanged<String> onLater,
+  required final ValueChanged<String> onRestore,
+}) extends StatelessWidget {
   @override
-  State<RevertDialog> createState() => _RevertDialogState();
+  Widget build(BuildContext context) {
+    final BridgeReverted(:page, :moved, laterAction: later) = refused;
+    final text = [
+      line.folded
+          ? 'These changes cannot be reverted alone.'
+          : 'This change cannot be reverted alone.',
+      switch ((moved, refused.laterTitle)) {
+        (final since?, _) => movedSinceText(state, since),
+        (_, final title?) => 'A later change touched the same thing: $title.',
+        _ => 'A later change touched the same thing.',
+      },
+      if (page != null)
+        'Restore version returns the whole Page to how it was. The '
+            'later change stays in History.',
+    ].join(' ');
+    return Told(
+      text,
+      child: WarningNotice(
+        text,
+        actions: [
+          if (moved?.back case final back?)
+            SecondaryButton(
+              label: 'Move back…',
+              onPressed: () => unawaited(moveBack(context, state, back)),
+            ),
+          if (page != null)
+            SecondaryButton(
+              label: 'Restore version…',
+              onPressed: () => onRestore(page),
+            ),
+          if (later != null)
+            SecondaryButton(
+              label: 'Show the later change',
+              onPressed: () => onLater(later),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-class _RevertDialogState() extends State<RevertDialog> with Waits {
-  BridgeReverted? _refused;
-  var _all = false;
+class const RevertedNotice({
+  super.key,
+  required final BridgeReverted reverted,
+  required final VoidCallback onUndo,
+}) extends StatelessWidget {
+  static String _what(BridgeStays stays) =>
+      stays.what.isEmpty ? plural(stays.count, 'change') : stays.what;
 
-  List<String> get _actions => widget.line.actions;
-
-  Future<void> _revert() async {
-    if (waiting) return;
-    BridgeReverted? answer;
-    await waitFor(
-      () async =>
-          answer = await widget.state.revertChanges(_actions, explain: false),
-    );
-    final reverted = answer;
-    final refused = reverted != null && reverted.refused;
-    if (!mounted) {
-      if (refused) widget.state.reportConflict(reverted);
-    } else if (!refused) {
-      Navigator.of(context).pop();
-    } else {
-      setState(() => _refused = reverted);
-    }
-  }
+  static String _why(BridgeStays stays) => switch (stays.why) {
+    .changed => 'changed since',
+    .rewritten => 'rewritten since',
+    .addedTo => 'others added to it',
+    .moved => 'its rows were moved or changed since',
+    .filled => 'its fields were filled since',
+    .purged =>
+      'deleted for good, so ${stays.count == 1 ? 'it' : 'they'} '
+          'cannot be reverted',
+  };
 
   @override
   Widget build(BuildContext context) {
-    final line = widget.line;
-    final changes = widget.changes;
-    final more = changes.length - _changeLimit;
-    final text = DangerDialog.text(context);
-    if (_refused case final refused?) return _refusedDialog(refused, text);
-    return ActionDialog(
-      title: line.folded
-          ? 'Revert these ${line.entries.length} changes?'
-          : 'Revert this change?',
-      actions: [
-        if (!waiting)
-          PrimaryButton(label: 'Revert', onPressed: () => unawaited(_revert())),
-      ],
-      children: [
-        if (waiting)
-          const LoadingRow()
-        else ...[
-          Text(line.title),
-          for (final change in _all ? changes : changes.take(_changeLimit))
-            changeRow(context, change, back: true),
-          if (!_all && more > 0)
-            _moreChanges(more, () => setState(() => _all = true)),
-          Text(
-            'This adds a new entry that undoes it. The original stays in '
-            'History.',
-            style: text,
-          ),
+    final ws = context.ws;
+    final BridgeReverted(:left, :went, :stays) = reverted;
+    Widget row(String what, String? why) => Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: what),
+          if (why != null)
+            TextSpan(
+              text: ': $why',
+              style: TextStyle(color: ws.textMuted),
+            ),
         ],
-      ],
+      ),
+      style: compactStyle(ws.text),
     );
-  }
-
-  Widget _refusedDialog(BridgeReverted refused, TextStyle text) {
-    final BridgeReverted(:page, :moved, laterAction: later) = refused;
-    void close([WayOn? way]) => Navigator.of(context).pop(way);
-    return ActionDialog(
-      title: widget.line.folded
-          ? 'These changes cannot be reverted alone'
-          : 'This change cannot be reverted alone',
-      actions: [
-        if (moved?.back case final back?)
-          PrimaryButton(
-            label: 'Move back…',
-            onPressed: () {
-              final page = Navigator.of(context).context;
-              close();
-              unawaited(moveBack(page, widget.state, back));
-            },
+    List<Widget> part(String title, List<Widget> rows) => [
+      if (rows.isNotEmpty)
+        Padding(
+          padding: const .only(top: WsMetrics.space2),
+          child: Text(title, style: compactStyle(ws.text, .w600)),
+        ),
+      ...rows,
+    ];
+    return Padding(
+      padding: const .only(bottom: WsMetrics.space4),
+      child: Told(
+        [
+          'Reverted.',
+          if (stays.isNotEmpty) 'Stays:',
+          for (final kept in stays) '${_what(kept)}: ${_why(kept)}.',
+        ].join(' '),
+        child: Container(
+          key: const Key('reverted'),
+          padding: const .symmetric(
+            horizontal: WsMetrics.space4,
+            vertical: WsMetrics.space3,
           ),
-        if (page != null)
-          PrimaryButton(
-            label: 'Restore version…',
-            onPressed: () => close((later: null, restore: page)),
+          decoration: roundedBox(ws.subtle),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: WsMetrics.space1,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Reverted',
+                      style: compactStyle(ws.text, .w600),
+                    ),
+                  ),
+                  ActionLink('Undo', onTap: onUndo),
+                ],
+              ),
+              ...part('Stays', [
+                for (final kept in stays) row(_what(kept), _why(kept)),
+              ]),
+              ...part('Gone with it', [
+                for (final gone in went)
+                  row(
+                    gone.byOthers ? '${gone.title} (by others)' : gone.title,
+                    gone.words,
+                  ),
+              ]),
+              if (left != null)
+                if (undoNotice(left, listed: true) case final more?)
+                  Text(more, style: compactStyle(ws.textMuted)),
+            ],
           ),
-        if (later != null)
-          SecondaryButton(
-            label: 'Show the later change',
-            onPressed: () => close((later: later, restore: null)),
-          ),
-      ],
-      children: [
-        Text(widget.line.title),
-        Text(switch ((moved, refused.laterTitle)) {
-          (final since?, _) => movedSinceText(widget.state, since),
-          (_, final title?) => 'A later change touched the same thing: $title.',
-          _ => 'A later change touched the same thing.',
-        }, style: text),
-        if (page != null)
-          Text(
-            'Restore version returns the whole Page to how it was. The '
-            'later change stays in History.',
-            style: text,
-          ),
-      ],
+        ),
+      ),
     );
   }
 }

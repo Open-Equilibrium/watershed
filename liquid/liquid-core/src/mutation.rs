@@ -1405,6 +1405,7 @@ pub struct Applied {
     pub ran: Vec<crate::Ran>,
     pub left: Left,
     pub went: Vec<crate::Went>,
+    pub stays: Vec<crate::Stays>,
 }
 
 impl Applied {
@@ -1416,6 +1417,7 @@ impl Applied {
             ran: Vec::new(),
             left: Left::default(),
             went: Vec::new(),
+            stays: Vec::new(),
         }
     }
 }

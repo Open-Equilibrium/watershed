@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 
 use liquid_core::{
-    Action, Commit, Document, Error, ImportProgress, IndexWrite, KeptKind, Store, Write,
+    Action, ActionId, Commit, Document, Error, ImportProgress, IndexWrite, KeptKind, Store, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -138,6 +138,15 @@ impl Stage {
             return Ok(value.clone());
         }
         self.read(false, |db| db.kept(kind, id))
+    }
+
+    pub(crate) fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let staged = self.batches.iter().rev();
+        let staged = staged.filter_map(|batch| batch.action.as_ref());
+        let staged = staged.filter(|action| ids.contains(&action.id));
+        let mut found: Vec<Action> = staged.cloned().collect();
+        found.extend(self.read(false, |db| db.actions(ids))?);
+        Ok(found)
     }
 
     pub(crate) fn matches(&self, kind: KeptKind, prefix: &str) -> bool {

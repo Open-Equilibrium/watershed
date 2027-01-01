@@ -405,6 +405,7 @@ impl World {
             _ => (None, false),
         };
         let changed = later.is_some_and(|later| apply(&mut self.w, later).is_ok());
+        let stood = read(&mut self.w);
         let undone = self.w.revert(&owner(), &actions);
         if changed && refuses {
             let refused = undone.unwrap_err();
@@ -417,6 +418,10 @@ impl World {
             assert!(written.contains("changed since"), "{written}");
         } else {
             assert_eq!(read(&mut self.w), before, "several moves undone");
+            self.w.undo(&owner()).unwrap().unwrap();
+            assert_eq!(read(&mut self.w), stood, "several moves done again");
+            self.w.redo(&owner()).unwrap().unwrap();
+            assert_eq!(read(&mut self.w), before, "several moves undone again");
         }
         Some("several moves undone")
     }
@@ -504,15 +509,19 @@ impl World {
 
     fn moves(&mut self, action: &ActionId) -> Option<bool> {
         let actions = self.w.history(None, usize::MAX).unwrap();
-        let mut id = action.clone();
-        loop {
+        let mut open = vec![action.clone()];
+        let mut moves = None;
+        while let Some(id) = open.pop() {
             let found = actions.iter().find(|known| known.id == id).unwrap();
             match &found.operation {
-                Operation::Mutation(Mutation::MoveRows { apart, .. }) => return Some(*apart),
-                Operation::Revert { reverted, .. } => id = reverted[0].clone(),
-                _ => return None,
+                Operation::Mutation(Mutation::MoveRows { apart, .. }) => {
+                    moves = Some(moves.unwrap_or(false) || *apart);
+                }
+                Operation::Revert { reverted, .. } => open.extend(reverted.iter().cloned()),
+                _ => {}
             }
         }
+        moves
     }
 
     fn newest(&mut self) -> ActionId {

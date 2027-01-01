@@ -637,6 +637,7 @@ impl<S: Store> Workspace<S> {
                         began: None,
                         approver: None,
                         quiet: false,
+                        turn: None,
                     };
                     let changed = &mut written.changed;
                     self.record(action, &written.touched, Vec::new(), index, changed)?;

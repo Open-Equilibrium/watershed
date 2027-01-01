@@ -1504,9 +1504,16 @@ impl Model {
         }
         let last = candidates.last().unwrap();
         let ends = self.passes(&last.0, &last.1);
+        let undone = self.done_with();
+        let acts = self.acts.iter().enumerate();
+        let gone = acts.filter(|(at, act)| {
+            act.own && act.stripped && matches!(act.kind, Kind::Revert(_)) && !undone.contains(at)
+        });
+        let gone: Vec<usize> = gone.map(|(at, _)| at).collect();
         match self.stepped(&[], |w| w.undo(&owner())) {
             Ok(Some(done)) => {
                 let took = self.took();
+                let newer = gone.iter().filter(|at| **at > took[0]).count();
                 let mut candidates = candidates.into_iter();
                 let mut passed = Vec::new();
                 let state = loop {
@@ -1518,7 +1525,9 @@ impl Model {
                     }
                     passed.extend(self.with_again(&group));
                 };
-                let state = state.unwrap_or_else(|key| panic!("a conflict at {key:?}"));
+                let mut state = state.unwrap_or_else(|key| panic!("a conflict at {key:?}"));
+                assert_eq!(done.left.notices.len(), newer);
+                state.left.notices.clone_from(&done.left.notices);
                 self.settle_left(Kind::Undo(took), state, &done.left);
                 self.acts.last_mut().unwrap().passed = passed;
             }

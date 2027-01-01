@@ -521,11 +521,13 @@ class WorkspaceState(
     } else if (reverted.refused && explain) {
       reportConflict(reverted);
     } else if (!reverted.refused) {
-      final BridgeReverted(:action, :left, :went) = reverted;
+      final BridgeReverted(:action, :left, :went, :stays) = reverted;
       if (action != null &&
           left != null &&
           (!undoes || went.isNotEmpty || undoNotice(left) != null)) {
-        _reverts[action] = _Reverted(undoNotice(left, went: went)!);
+        _reverts[action] = _Reverted(
+          undoNotice(left, went: went, stays: stays)!,
+        );
       }
       await _tellReverts(action);
       rowAgents?.reverted(actions);

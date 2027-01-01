@@ -193,7 +193,10 @@ impl Store for Replica {
     }
 
     fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        read!(self, store => store.actions(ids))
+        if let Self::Preparing(work) = self {
+            return work.actions(ids);
+        }
+        each!(self, store => store.actions(ids))
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {

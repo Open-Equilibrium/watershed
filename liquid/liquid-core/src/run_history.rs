@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::agent_turn::turn_of;
 use crate::store::Store;
 use crate::told_name::fields_later;
 use crate::{Action, ActionId, FieldId, Filled, Operation, RowId, SkippedStep, Workspace};
@@ -11,12 +12,17 @@ pub(crate) fn run_of(action: &Action) -> Option<&ActionId> {
     }
 }
 
+pub(crate) fn group_of(action: &Action, turns: bool) -> Option<&ActionId> {
+    run_of(action).or_else(|| turn_of(action).filter(|_| turns))
+}
+
 pub(crate) fn parts_of<'a>(
     newest_first: impl Iterator<Item = &'a Action>,
+    turns: bool,
 ) -> HashMap<ActionId, Vec<Action>> {
     let mut parts: HashMap<ActionId, Vec<Action>> = HashMap::new();
     for action in newest_first {
-        if let Some(run) = run_of(action) {
+        if let Some(run) = group_of(action, turns) {
             parts.entry(run.clone()).or_default().push(action.clone());
         }
     }

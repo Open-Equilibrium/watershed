@@ -133,6 +133,7 @@ requests! {
         [Nothing] SetGitHubHost { host: String, on: bool } => set_github_host -> ();
         [Nothing] LookupRepository { repository: String }
             => lookup_repository -> GitHubRepositoryLookup;
+        [Nothing] RunningTurn(thread: String) => running_turn -> Option<String>;
         [Nothing] ThreadsSince(since: Option<String>);
         [Nothing] SearchThreads { query: String } => search_threads -> Vec<ThreadMatch>
             = ask("orchestration.searchThreads", {"query": query.trim(), "limit": 50}) at "matches";

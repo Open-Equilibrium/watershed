@@ -531,7 +531,7 @@ impl<S: Store> Workspace<S> {
             to_review: false,
             limit: call.limit("history", holds, HISTORY_MAX, HISTORY_DEFAULT)?,
         };
-        let entries = self.entries_for(call.permission, &query)?.entries;
+        let entries = self.entries_for(call.permission, &query, false)?.entries;
         let listed = entries.iter().map(|entry| {
             json!({
                 "at": entry.at,

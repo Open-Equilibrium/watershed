@@ -894,6 +894,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         };
         let message = header(&action, false);
         let mut under = Vec::new();

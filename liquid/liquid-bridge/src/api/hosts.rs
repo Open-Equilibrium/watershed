@@ -162,6 +162,8 @@ impl AgentHost {
         let id = run(self.host.environment_id())?;
         if self.linked.is_none() {
             crate::threads::set_host(id.clone());
+            let host = self.host.clone();
+            crate::threads::read_turns(move |thread| crate::wire::turn_on(&host, thread));
         }
         Ok(id)
     }

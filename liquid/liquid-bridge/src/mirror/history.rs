@@ -1,18 +1,19 @@
 use std::ops::Range;
 
 use liquid_core::{
-    ActionId, Actor, BlockId, ChangeLine, ChangePlace, Entry, EntryQuery, Left, ObjectChange,
-    Origin, Pending, Permission, ProposedChanges, Restoring, ReviewMarks, ReviewState,
-    RevisedPlace, Role, RoleId, SkippedStep, ThreadChanges, Went,
+    ActionId, Actor, BlockId, ChangeLine, ChangePlace, Document, Entry, EntryQuery, EntryTurn,
+    Left, ObjectChange, Origin, Pending, Permission, ProposedChanges, Restoring, ReviewMarks,
+    ReviewState, RevisedPlace, Role, RoleId, SkippedStep, Stays, StaysWhy, ThreadChanges, Went,
 };
 use meta_harness_core::visible_name;
 
 use super::{Mirror, mirrors};
 use crate::api::history::{
     BridgeActor, BridgeActorHost, BridgeActorKind, BridgeChangeLine, BridgeChangePlace,
-    BridgeEntry, BridgeEntryQuery, BridgeLeft, BridgeObjectChange, BridgeOrigin, BridgePending,
-    BridgePlace, BridgeProposedChanges, BridgeRestoring, BridgeReviewMark, BridgeReviewMarkKind,
-    BridgeReviewMarks, BridgeSkippedStep, BridgeTextSpan, BridgeThreadChanges, BridgeWent,
+    BridgeEntry, BridgeEntryQuery, BridgeEntryTurn, BridgeLeft, BridgeObjectChange, BridgeOrigin,
+    BridgePending, BridgePlace, BridgeProposedChanges, BridgeRestoring, BridgeReviewMark,
+    BridgeReviewMarkKind, BridgeReviewMarks, BridgeSkippedStep, BridgeStays, BridgeStaysWhy,
+    BridgeTextSpan, BridgeThreadChanges, BridgeWent,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;
@@ -38,6 +39,7 @@ mirrors! {
     (pending: Pending) -> BridgePending { action, at, actor, title, pages, tables }
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
     (went: Went) -> BridgeWent { title, words, by_others }
+    (stays: Stays) -> BridgeStays { what, why, count }
     (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by }
     (thread: ThreadChanges) -> BridgeThreadChanges { actor, at, lines, elsewhere }
     (found: ReviewMarks) -> BridgeReviewMarks {
@@ -164,6 +166,19 @@ impl Mirror<BridgeOrigin> for Origin {
     }
 }
 
+impl Mirror<BridgeStaysWhy> for StaysWhy {
+    fn mirror(self) -> BridgeStaysWhy {
+        match self {
+            Self::Changed => BridgeStaysWhy::Changed,
+            Self::Rewritten => BridgeStaysWhy::Rewritten,
+            Self::AddedTo => BridgeStaysWhy::AddedTo,
+            Self::Moved => BridgeStaysWhy::Moved,
+            Self::Filled => BridgeStaysWhy::Filled,
+            Self::Purged => BridgeStaysWhy::Purged,
+        }
+    }
+}
+
 impl Mirror<Origin> for BridgeOrigin {
     fn mirror(self) -> Origin {
         match self {
@@ -198,8 +213,38 @@ fn role_name(roles: &[Role], role: &RoleId) -> String {
         .map_or_else(|| "a deleted Role".into(), |kept| kept.setup.name.clone())
 }
 
+fn thread_of(actor: &Actor) -> String {
+    match actor {
+        Actor::Agent { thread, .. } => thread.clone(),
+        Actor::App { caller, .. } => thread_of(caller),
+        Actor::Person(_) | Actor::Automation(_) => String::new(),
+    }
+}
+
+impl BridgeEntryTurn {
+    fn of(turn: EntryTurn, thread: String) -> Self {
+        let (page, table) = match turn.place.at {
+            Document::Page(page) => (Some(page.mirror()), None),
+            Document::Table(table) => (None, Some(table.mirror())),
+            _ => (None, None),
+        };
+        Self {
+            id: turn.id.mirror(),
+            thread,
+            page,
+            table,
+            name: turn.place.name,
+            made: turn.place.made,
+            changes: turn.changes.mirror(),
+            pages: turn.pages.mirror(),
+            tables: turn.tables.mirror(),
+        }
+    }
+}
+
 impl BridgeEntry {
     pub(crate) fn of(entry: Entry, roles: &[Role]) -> Self {
+        let thread = thread_of(&entry.actor);
         Self {
             actions: entry.actions.mirror(),
             cursor: entry.cursor.mirror(),
@@ -234,6 +279,7 @@ impl BridgeEntry {
             },
             skipped: entry.skipped.mirror(),
             stopped: entry.stopped,
+            turn: entry.turn.map(|turn| BridgeEntryTurn::of(turn, thread)),
         }
     }
 }

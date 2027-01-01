@@ -108,6 +108,7 @@ impl Twins {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         }
     }
 

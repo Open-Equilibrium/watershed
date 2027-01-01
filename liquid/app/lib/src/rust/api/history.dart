@@ -13,7 +13,7 @@ import 'replica.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `edit_for`, `history_step`, `revised`, `trash_item`, `version_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -142,6 +142,7 @@ class BridgeEntry {
   final BridgeActor? keptBy;
   final List<BridgeSkippedStep> skipped;
   final String? stopped;
+  final BridgeEntryTurn? turn;
 
   const BridgeEntry({
     required this.actions,
@@ -164,6 +165,7 @@ class BridgeEntry {
     this.keptBy,
     this.skipped = const [],
     this.stopped,
+    this.turn,
   });
 
   @override
@@ -187,7 +189,8 @@ class BridgeEntry {
       toReview.hashCode ^
       keptBy.hashCode ^
       skipped.hashCode ^
-      stopped.hashCode;
+      stopped.hashCode ^
+      turn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -213,7 +216,8 @@ class BridgeEntry {
           toReview == other.toReview &&
           keptBy == other.keptBy &&
           skipped == other.skipped &&
-          stopped == other.stopped;
+          stopped == other.stopped &&
+          turn == other.turn;
 }
 
 class BridgeEntryQuery {
@@ -265,6 +269,57 @@ class BridgeEntryQuery {
           agents == other.agents &&
           toReview == other.toReview &&
           limit == other.limit;
+}
+
+class BridgeEntryTurn {
+  final String id;
+  final String thread;
+  final String? page;
+  final String? table;
+  final String name;
+  final bool made;
+  final int changes;
+  final int pages;
+  final int tables;
+
+  const BridgeEntryTurn({
+    required this.id,
+    required this.thread,
+    this.page,
+    this.table,
+    required this.name,
+    required this.made,
+    required this.changes,
+    required this.pages,
+    required this.tables,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      thread.hashCode ^
+      page.hashCode ^
+      table.hashCode ^
+      name.hashCode ^
+      made.hashCode ^
+      changes.hashCode ^
+      pages.hashCode ^
+      tables.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeEntryTurn &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          thread == other.thread &&
+          page == other.page &&
+          table == other.table &&
+          name == other.name &&
+          made == other.made &&
+          changes == other.changes &&
+          pages == other.pages &&
+          tables == other.tables;
 }
 
 class BridgeHistory {
@@ -561,6 +616,7 @@ class BridgeReverted {
   final String? page;
   final BridgeLeft? left;
   final List<BridgeWent> went;
+  final List<BridgeStays> stays;
   final BridgeMovedSince? moved;
 
   const BridgeReverted({
@@ -572,6 +628,7 @@ class BridgeReverted {
     this.page,
     this.left,
     required this.went,
+    required this.stays,
     this.moved,
   });
 
@@ -585,6 +642,7 @@ class BridgeReverted {
       page.hashCode ^
       left.hashCode ^
       went.hashCode ^
+      stays.hashCode ^
       moved.hashCode;
 
   @override
@@ -600,6 +658,7 @@ class BridgeReverted {
           page == other.page &&
           left == other.left &&
           went == other.went &&
+          stays == other.stays &&
           moved == other.moved;
 }
 
@@ -711,6 +770,32 @@ class BridgeSkippedStep {
           what == other.what &&
           reason == other.reason;
 }
+
+class BridgeStays {
+  final String what;
+  final BridgeStaysWhy why;
+  final int count;
+
+  const BridgeStays({
+    required this.what,
+    required this.why,
+    required this.count,
+  });
+
+  @override
+  int get hashCode => what.hashCode ^ why.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeStays &&
+          runtimeType == other.runtimeType &&
+          what == other.what &&
+          why == other.why &&
+          count == other.count;
+}
+
+enum BridgeStaysWhy { changed, rewritten, addedTo, moved, filled, purged }
 
 class BridgeTextSpan {
   final int start;

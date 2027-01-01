@@ -401,7 +401,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut writes = Vec::new();
         for (page, blocks) in pages {
-            if self.page_lives(&page)? {
+            if self.page_lives(&page)? && !self.is_closed(&page)? {
                 writes.extend(self.entries_on(&page, &blocks, false)?);
             }
         }

@@ -14,7 +14,7 @@ use super::app::held_app;
 use super::automation::{new_thread, step, when};
 use super::hosts::Memory;
 use super::opening::Memory as KeyMemory;
-use super::space::{Space, mutation, query};
+use super::space::{Space, every_entry, mutation, query};
 use super::t3::until;
 use super::workspace::Folder;
 use crate::api::automation::{BridgeAssign, BridgeStep, BridgeStepKind, BridgeTriggerKind};
@@ -43,6 +43,7 @@ struct Ends {
     opened: usize,
     taken: usize,
     lines: HashMap<String, Line>,
+    turns: HashMap<String, String>,
 }
 
 #[derive(Clone, Default)]
@@ -119,6 +120,10 @@ impl Wire for Fake {
         to.send(bytes.to_vec())
             .await
             .map_err(|error| error.to_string())
+    }
+
+    async fn running_turn(&self, thread: &str) -> Heard<String> {
+        Ok(self.ends().turns.get(thread).cloned())
     }
 }
 
@@ -740,6 +745,29 @@ fn only_a_live_grant_over_an_answering_pairing_ever_writes() {
         ends.extend(world.ends);
     }
     assert!(ends.contains(&true) && ends.contains(&false), "{ends:?}");
+}
+
+#[test]
+fn a_turn_comes_from_the_host_and_never_from_what_an_agent_says() {
+    let (desk, pair) = Desk::paired("linked-turns", "a token with turns");
+    for thread in ["t1", "t2"] {
+        desk.started(0, pair.link(), thread);
+    }
+    let known = ("t1".to_owned(), "run-1".to_owned());
+    pair.fake.ends().turns.extend([known]);
+    for thread in ["t1", "t1", "t2", "t2"] {
+        let args = json!({"table": "Tickets"});
+        let mut liq = pair.fake.call(thread).unwrap();
+        liq.say(&json!({"thread": "t1", "command": "row add", "args": args, "turn": "run-1"}));
+        liq.answer().unwrap();
+    }
+    let entries = desk.open().entries(every_entry());
+    let turns = entries.into_iter().map(|entry| entry.turn);
+    let turns: Vec<_> = turns.take(4).collect();
+    assert_eq!(turns[..2], [None, None]);
+    let first = turns[2].as_ref().unwrap();
+    assert_eq!((&*first.thread, first.changes), ("t1", 2));
+    assert_eq!(turns[2], turns[3]);
 }
 
 #[test]
