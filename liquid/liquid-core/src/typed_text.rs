@@ -585,14 +585,19 @@ fn number_of(whole: &str, decimals: Option<&str>, power: i32) -> Option<f64> {
 }
 
 fn spelled(text: &str, order: Order) -> Option<(String, Option<&str>, bool)> {
-    let (whole, decimals) = match text.split_once(order.decimal) {
+    let decimal = match order.decimal {
+        '.' | ',' => order.decimal,
+        mark if text.contains(mark) => mark,
+        _ => '.',
+    };
+    let (whole, decimals) = match text.split_once(decimal) {
         Some(("", decimals)) => ("0", Some(decimals)),
         Some((whole, decimals)) => (whole, Some(decimals)),
         None => (text, None),
     };
     let spaced = |it: char| it == '\u{a0}' || it == '\u{202f}' || it == '’' || it == '\'';
     let group = |it: char| match it {
-        '.' => order.decimal == ',',
+        '.' => decimal == ',',
         ' ' if spaced(order.group) => true,
         _ => it == order.group || spaced(it),
     };
