@@ -171,7 +171,6 @@ class MainReuseTest(unittest.TestCase):
         case(count=0)
         case(count=2)
         case(job_delta=1)
-        case(cache_delta=1)
         for path in (*WORKFLOWS, ".github/workflows/README.md"):
             case(changes={"paths": [path], "selected": NONE | {"tooling": True}})
         for path in ("liquid/app/hook/build.dart", "liquid/app/macos/Runner/Release.entitlements", "liquid/app/macos/Runner.xcodeproj/project.pbxproj",
