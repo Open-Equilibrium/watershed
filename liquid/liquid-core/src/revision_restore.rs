@@ -594,7 +594,7 @@ impl<S: Store> Workspace<S> {
         came.retain(|app| !known.contains(app));
         came.extend(returned);
         let mut live = pages.into_iter().map(Document::Page).collect();
-        let waiting = self.lost_views(&came, &mut live, &Parts::new())?;
+        let waiting = self.lost_views(&came, &mut live, &Parts::new(), false)?;
         linked.extend(
             live.iter()
                 .filter(|kept| !linked.contains(kept))
