@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart' show FieldKind;
+import 'cell_values.dart';
+import 'same_content.dart';
 import 'media_block.dart' show PendingUpload;
 import 'table_data.dart' show cellOf;
 
@@ -18,14 +21,37 @@ class UnsentText(
   String? refusal;
 }
 
+class CellRefusal(
+  final Object _error,
+  final PendingValue _edit,
+  final BridgeCell? conflict,
+) {
+  String? get typed => _edit.typed ?? _edit.cell?.text;
+
+  Object? get _shown => switch (conflict?.kind) {
+    .empty => 'empty',
+    .text || .date => conflict!.text,
+    .number => conflict!.number,
+    _ => null,
+  };
+
+  String get message => _shown == null ? '$_error' : '$_error: $_shown';
+
+  bool canRetry(BridgeField field) =>
+      (_edit.from == null || field.kind == _edit.kind) &&
+      (conflict == null || _shown != null && fits(field, conflict));
+}
+
 class PendingValue(
   final BridgeCell? cell,
-  var Future<BridgeApplied?> Function()? _write,
-  final BridgeCell? from,
+  var Future<BridgeApplied?> Function(BridgeCell? from)? _write,
+  var BridgeCell? from,
   final String? typed,
+  final FieldKind? kind,
+  final bool whole,
 ) {
   int? _revision;
-  Object? _refused;
+  CellRefusal? _refused;
   PendingValue? _before;
   PendingValue? _unsaved;
 
@@ -34,6 +60,7 @@ class PendingValue(
 
 class PendingValues(
   final bool Function() _keeps,
+  final Future<BridgeCell?> Function(RowPlace, String) _read,
   final Future<void> Function(Future<void> Function() work) _turn,
 ) extends ChangeNotifier {
   final _rows = <RowPlace, Map<String, PendingValue>>{};
@@ -57,7 +84,7 @@ class PendingValues(
         null => cellOf(row, field),
       };
 
-  Object? refusal(String table, String row, String field) =>
+  CellRefusal? refusal(String table, String row, String field) =>
       _rows[(table: table, row: row)]?[field]?._refused;
 
   final drafts = <UnsentText>{};
@@ -66,7 +93,7 @@ class PendingValues(
       drafts.map((draft) => draft.refusal).nonNulls.firstOrNull ??
       _rows.values
           .expand((fields) => fields.values)
-          .map((value) => value._refused)
+          .map((value) => value._refused?.message)
           .nonNulls
           .firstOrNull;
 
@@ -74,15 +101,23 @@ class PendingValues(
     RowPlace at,
     String field,
     BridgeCell? cell,
-    Future<BridgeApplied?> Function() write, {
+    Future<BridgeApplied?> Function(BridgeCell? from) write, {
     required bool whole,
+    required FieldKind? kind,
     BridgeCell? from,
     String? typed,
   }) {
     final before = _rows[at]?[field];
-    final value = PendingValue(cell, write, from, typed)
+    final value = PendingValue(cell, write, from, typed, kind, whole)
       .._before = before?._stored;
-    if (!whole && before?._revision == null) value._unsaved = before;
+    if (before != null && before._revision == null) {
+      if (!whole ||
+          from != null &&
+              before.from != null &&
+              sameContent(from, before.cell ?? emptyValue)) {
+        value._unsaved = before;
+      }
+    }
     return _send(at, field, value);
   }
 
@@ -98,23 +133,32 @@ class PendingValues(
             ? _put(at, field, value._stored)
             : last?._before = value._stored;
       } on Object catch (error) {
+        BridgeCell? conflict;
+        if (value.from != null && _rows[at]?[field] == value) {
+          final current = await _read(at, field).onError((_, _) => null);
+          if (!sameContent(current, value.from)) conflict = current;
+        }
         final last = _rows[at]?[field] == value;
         final keeps =
             value.from != null || again || value._unsaved != null || _keeps();
-        if (keeps) value._refused = error;
+        if (keeps) value._refused = CellRefusal(error, value, conflict);
         if (last) _put(at, field, keeps ? value : value._stored);
-        if (!again && !(last && keeps)) rethrow;
+        if (!again && value.from == null && !(last && keeps)) rethrow;
       }
     });
   }
 
   Future<void> _save(PendingValue value) async {
     if (value._unsaved case final earlier? when earlier._refused != null) {
-      await _save(earlier);
-      value._before = earlier._stored;
+      if (value.from == null) {
+        await _save(earlier);
+        value._before = earlier._stored;
+      } else {
+        value.from = earlier.from;
+      }
     }
     value._unsaved = null;
-    final revision = (await value._write!())?.revision ?? 0;
+    final revision = (await value._write!(value.from))?.revision ?? 0;
     value
       .._write = null
       .._refused = null;
@@ -124,11 +168,18 @@ class PendingValues(
       .._before = null;
   }
 
-  Future<void> tryAgain() => Future.wait([
+  Future<void> tryAgain(CellRefusal seen) => Future.wait([
     for (final MapEntry(key: at, value: fields) in {..._rows}.entries)
       for (final MapEntry(key: field, :value) in fields.entries)
-        if (value._refused != null) _send(at, field, value),
+        if (value._refused != null &&
+            (!value.whole || identical(value._refused, seen)))
+          _retry(at, field, value),
   ]);
+
+  Future<void> _retry(RowPlace at, String field, PendingValue value) {
+    value.from = value._refused?.conflict ?? value.from;
+    return _send(at, field, value);
+  }
 
   void discard([RowPlace? only, String? cell]) {
     if (only == null) drafts.removeWhere((draft) => draft.refusal != null);

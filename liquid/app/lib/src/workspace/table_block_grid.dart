@@ -876,7 +876,7 @@ extension _TableBlockGrid on _TableBlockState {
                               _state,
                               row.table ?? _block,
                               row.id,
-                              field.id,
+                              field,
                               shown,
                             );
                             if (index != titleAt) return marked;

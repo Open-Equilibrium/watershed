@@ -363,6 +363,7 @@ void main() {
       expectOne(find.text('Groceries'));
     });
   }
+
   testWidgets(
     'the Table shares its parent View and keeps its tabs after removal',
     (tester) async {

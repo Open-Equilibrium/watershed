@@ -596,19 +596,24 @@ class SectionBlockState()
     final para = _slash;
     if (para == null) return;
     final text = para < model.paras.length ? model.paras[para].text : '';
-    final choices = text.startsWith('/')
-        ? slashCommandsFor(
-            text.substring(1),
-            templates: [
-              for (final template in _state.templates.usableIn(
-                _state.templates.holdingPage(_page),
-              ))
-                if (template.id != _page) template,
-            ],
-            blank: _onFirstLine && (_views.count ?? 0) <= 1,
-          )
-        : const <SlashCommand>[];
-    if (choices.isEmpty || editor?.caret.para != para) return _closeMenu();
+    if (!text.startsWith('/') || editor?.caret.para != para) {
+      return _closeMenu();
+    }
+    final choices = slashCommandsFor(
+      text.substring(1),
+      templates: [
+        for (final template in _state.templates.usableIn(
+          _state.templates.holdingPage(_page),
+        ))
+          if (template.id != _page) template,
+      ],
+      blank: _onFirstLine && (_views.count ?? 0) <= 1,
+    );
+    if (choices.isEmpty) {
+      if (_menu.isShowing) _menu.hide();
+      return;
+    }
+    if (!_menu.isShowing) _menu.show();
     setState(() {
       _choices = choices;
       _chosen = _chosen.clamp(0, choices.length - 1);
@@ -619,7 +624,6 @@ class SectionBlockState()
     _slash = para;
     _chosen = 0;
     _offer();
-    if (_slash != null) _menu.show();
   }
 
   void _closeMenu() {
@@ -850,7 +854,7 @@ class SectionBlockState()
     final own = SectionMarkdown.copied(plain)?.own;
     final web =
         own == null && pasted.cells == null && pastedAddress(plain) == null
-        ? pageMarkdown(pasted.html)
+        ? pageMarkdown(pasted.html, plain: plain)
         : null;
     var markdown = own ?? web ?? plain;
     var encoded = own != null || web != null;
@@ -891,23 +895,18 @@ class SectionBlockState()
   }
 
   static bool _sameWebText(List<BridgePasted> items, String plain) {
-    final visible = items
-        .map(
-          (item) => item.kind == .paragraph
+    return sameWebText(
+      items.map(
+        (item) => (
+          text: item.kind == .paragraph
               ? item.paragraph.runs.map((run) => run.text).join()
               : item.text,
-        )
-        .join('\n');
-    if (visible == plain) return true;
-    String lines(String text) => text
-        .trim()
-        .replaceAll('\u00a0', ' ')
-        .replaceAll(RegExp(r'[ \t]*\n+'), '\n');
-    final expected = lines(visible);
-    final copied = lines(plain);
-    if (expected == copied) return true;
-    if (!items.any((item) => listed(item.paragraph.style))) return false;
-    return expected == withoutListMarkers(copied);
+          list: listed(item.paragraph.style),
+          quote: item.paragraph.style == .quote,
+        ),
+      ),
+      plain,
+    );
   }
 
   static bool _webItem(BridgePasted item) {

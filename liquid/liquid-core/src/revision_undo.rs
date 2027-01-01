@@ -696,14 +696,6 @@ impl<S: Store> Workspace<S> {
         self.readable_after(&affected)?;
         let (taken_back, since) = self.reaching_back(actions, past)?;
         let (stepped, mut parts) = self.stepped(actions, &taken_back)?;
-        let all = match past.several {
-            true => {
-                let all = self.everything()?;
-                let rows = self.rows_on(stepped.iter().filter(|on| all.contains(on)))?;
-                Some((all, rows))
-            }
-            false => None,
-        };
         let before = self.indexed(&stepped, &parts)?;
         let results = self.results_on(&stepped)?;
         let rows = self.rows_of(&stepped, &parts)?;
@@ -725,22 +717,31 @@ impl<S: Store> Workspace<S> {
         };
         let others = past.tell_others(actions, &replayed);
         self.refuse_moved_since(actions, &past.actions[..others])?;
-        if !past.several
-            && others > 0
-            && (stepped.contains(&Document::Workspace)
-                || actions
-                    .iter()
-                    .any(|a| matches!(a.operation, Operation::Revert { .. })))
-        {
+        let nested = actions
+            .iter()
+            .any(|a| matches!(a.operation, Operation::Revert { .. }));
+        let area = |on: &Document| matches!(on, Document::Area(_));
+        let placements = nested
+            && stepped.iter().any(area)
+            && past.actions[..others]
+                .iter()
+                .flat_map(|action| &action.changes)
+                .any(|(on, _)| area(on) && stepped.contains(on));
+        let all = if past.several || placements {
+            let all = self.everything()?;
+            let rows = past
+                .several
+                .then(|| self.rows_on(stepped.iter().filter(|on| all.contains(on))))
+                .transpose()?;
+            Some((all, rows))
+        } else {
+            None
+        };
+        if !past.several && others > 0 && (stepped.contains(&Document::Workspace) || nested) {
             let arrivals = self.moved_in(actions, &past.actions[..others])?;
             let held = self.with_holders(arrivals)?;
-            if !held.is_empty() {
-                let mut readings = HashMap::new();
-                for action in actions {
-                    if !self.made(action, &mut readings)?.is_disjoint(&held) {
-                        return Err(Error::Conflict);
-                    }
-                }
+            if !held.is_empty() && !self.made_together(actions)?.is_disjoint(&held) {
+                return Err(Error::Conflict);
             }
         }
         let later = match kind {
@@ -759,6 +760,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        let exact_undo = kind == RevertKind::Undo && nested && others == 0;
         let others = self.others_since(actor, &stepped, (actions, &past.actions[..others]))?;
         let is_open = later
             .iter()
@@ -822,7 +824,8 @@ impl<S: Store> Workspace<S> {
         if let Some(repositories) = &repositories {
             self.refuse_repository_clash(repositories)?;
         }
-        let mut written = self.reconnect(&stepped, (&shown, &results), held, &mut parts)?;
+        let mut written =
+            self.reconnect(&stepped, (&shown, &results), held, &mut parts, exact_undo)?;
         written.absorb(restored);
         if let Some(all) = &all {
             past.lost = self.wronged(all, (actions, &past.left), (&past.actions, &stepped))?;
@@ -1252,6 +1255,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn turned_views(
         &mut self,
         page: &PageId,
+        keep_placeholders: bool,
     ) -> Result<(Turned, Vec<Connection>), Error> {
         let doc = self.page_doc(page)?;
         let mut views = model::children(doc, VIEWS);
@@ -1270,6 +1274,18 @@ impl<S: Store> Workspace<S> {
             let lives =
                 |(map, block): &(&str, String)| model::shown(workspace, map, block).is_some();
             let gone = !holders.iter().any(lives);
+            if keep_placeholders
+                && gone
+                && !hidden
+                && let [(TABLES, table)] = holders.as_slice()
+                && let Some(entry) = model::child(workspace, &ROOT, TABLES)
+                    .and_then(|map| model::child(workspace, &map, table))
+                && model::deleted(workspace, &entry)
+                && !model::is_undone(workspace, &entry)
+                && !model::is_purged(workspace, TABLES, table)
+            {
+                continue;
+            }
             if gone != hidden {
                 turned.push((view, gone));
             }
@@ -1290,7 +1306,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn concerned(&mut self, page: &PageId, holder: &Document) -> Result<bool, Error> {
-        let (turned, lost) = match self.turned_views(page) {
+        let (turned, lost) = match self.turned_views(page, false) {
             Err(Error::NotFound) => return Ok(false),
             found => found?,
         };
@@ -1299,8 +1315,12 @@ impl<S: Store> Workspace<S> {
         Ok(!turned.is_empty() || lost.iter().any(on))
     }
 
-    pub(crate) fn settle_lost(&mut self, page: &PageId) -> Result<Vec<Connection>, Error> {
-        let (turned, lost) = self.turned_views(page)?;
+    pub(crate) fn settle_lost(
+        &mut self,
+        page: &PageId,
+        keep_placeholders: bool,
+    ) -> Result<Vec<Connection>, Error> {
+        let (turned, lost) = self.turned_views(page, keep_placeholders)?;
         if !turned.is_empty() {
             let doc = self.page_doc(page)?;
             for (view, gone) in &turned {
@@ -1321,6 +1341,7 @@ impl<S: Store> Workspace<S> {
         holders: &[Document],
         live: &mut Vec<Document>,
         parts: &Parts,
+        exact_undo: bool,
     ) -> Result<Vec<Connection>, Error> {
         let mut lost = Vec::new();
         for document in live.iter() {
@@ -1328,7 +1349,7 @@ impl<S: Store> Workspace<S> {
                 && !matches!(parts.get(document), Some(Part::Texts(_)))
                 && self.page_lives(page)?
             {
-                lost.extend(self.settle_lost(page)?);
+                lost.extend(self.settle_lost(page, exact_undo)?);
             }
         }
         for holder in holders {
@@ -1345,7 +1366,7 @@ impl<S: Store> Workspace<S> {
                     continue;
                 }
                 let before = self.pending_in(&document);
-                lost.extend(self.settle_lost(&page)?);
+                lost.extend(self.settle_lost(&page, false)?);
                 if !is_live && self.pending_in(&document) != before {
                     live.push(document);
                 }
@@ -1360,6 +1381,7 @@ impl<S: Store> Workspace<S> {
         (shown, results): (&HashSet<Document>, &Results),
         held: Vec<Connection>,
         parts: &mut Parts,
+        exact_undo: bool,
     ) -> Result<Written, Error> {
         for document in stepped {
             self.reread(document, parts.get(document))?;
@@ -1400,7 +1422,7 @@ impl<S: Store> Workspace<S> {
         live.extend(stepped.iter().cloned());
         let apps = left.iter().filter(|left| matches!(left, Document::App(_)));
         let holders: Vec<Document> = came.iter().chain(apps).cloned().collect();
-        let hidden = self.lost_views(&holders, &mut live, parts)?;
+        let hidden = self.lost_views(&holders, &mut live, parts, exact_undo)?;
         let connected = self.live_connections(&live, parts)?;
         written
             .changed

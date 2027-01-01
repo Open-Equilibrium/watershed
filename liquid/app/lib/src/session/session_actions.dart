@@ -593,8 +593,7 @@ extension ThreadActions on ThreadSession {
         }
         _mustAnswer();
         final content = [text, ...attachments, ...reviewComments, ...threads];
-        final hash = Object.hashAll(content);
-        final id = before?.content == hash
+        final id = listEquals(before?.content, content)
             ? before!.id
             : 'msg-${randomHex(12)}';
         unconfirmed.remove(draftOfThread(key));
@@ -611,7 +610,7 @@ extension ThreadActions on ThreadSession {
           );
         } on Object catch (error) {
           if (!session.outcomeUnknown(error)) rethrow;
-          unconfirmed[draftOfThread(key)] = (content: hash, id: id);
+          unconfirmed[draftOfThread(key)] = (content: content, id: id);
           _state.notify(
             .warning,
             'Liquid could not confirm whether the message arrived. Sending it '

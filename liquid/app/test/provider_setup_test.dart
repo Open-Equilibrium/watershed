@@ -746,6 +746,20 @@ void main() {
       ],
     );
 
+    testWidgets('a refusal after closing Settings reaches the Chat', (
+      tester,
+    ) async {
+      final bench = await chat(tester, _signedOut);
+      await tap(tester, find.text('Set up Claude'));
+      final gate = bench.host.gates['setProviderEnabled'] = Completer<void>();
+      await tap(tester, find.bySemanticsLabel('Enable Claude'));
+      await key(tester, .escape);
+      expectNone(find.byType(ProvidersPane));
+      gate.completeError('busy');
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining('Could not save Claude: busy'));
+    });
+
     testWidgets('goes once the provider is signed in from the settings, and '
         'can be dismissed', (tester) async {
       final bench = await chat(tester, _signedOut);
