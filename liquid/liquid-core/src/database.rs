@@ -6,7 +6,8 @@ use automerge::iter::{DocItem, DocObjItem, MapRangeItem};
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, Change, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef,
+    AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef,
+    Value, ValueRef,
 };
 use serde::{Deserialize, Serialize};
 
@@ -2938,6 +2939,28 @@ fn options_in(doc: &AutoCommit, field: &ObjId) -> Vec<SelectOption> {
             .unwrap_or_default(),
     });
     read.collect()
+}
+
+pub(crate) fn name_options_at(
+    doc: &AutoCommit,
+    block: &BlockId,
+    field: &mut Field,
+    (cell, hash): (&Cell, &ChangeHash),
+) {
+    let entry =
+        any_entry(doc, block).and_then(|entry| fields_entry(doc, &entry, field.id.as_str()));
+    let Some(options) = entry.and_then(|entry| model::child(doc, &entry, OPTIONS)) else {
+        return;
+    };
+    let chosen = values::ids(cell);
+    let known = field.options.iter_mut();
+    for option in known.filter(|option| chosen.contains(&option.id.as_str())) {
+        let entry = model::child(doc, &options, option.id.as_str());
+        let then = entry.and_then(|entry| doc.get_at(&entry, NAME, [*hash]).ok()?);
+        if let Some(name) = then.as_ref().and_then(|(name, _)| name.as_str()) {
+            name.clone_into(&mut option.name);
+        }
+    }
 }
 
 fn read_field(doc: &AutoCommit, fields: &ObjId, field: model::Entry) -> Option<Field> {
