@@ -2059,7 +2059,7 @@ fn a_template_with_the_pages_of_its_rows_is_indexed_as_a_fresh_read_finds_it() {
         id: None,
         area,
         parent: None,
-        template,
+        template: template.clone(),
     };
     apply(&mut workspace, make).unwrap();
     states.push(agrees(&mut workspace, "a Page from it"));
@@ -2067,6 +2067,13 @@ fn a_template_with_the_pages_of_its_rows_is_indexed_as_a_fresh_read_finds_it() {
     assert_eq!(agrees(&mut workspace, "undoing it"), states[0]);
     workspace.redo(&owner).unwrap().unwrap();
     assert_eq!(agrees(&mut workspace, "redoing it"), states[1]);
+    let Created::Block { block: to, .. } = created(&mut workspace, table_block(&template, "Done"))
+    else {
+        panic!()
+    };
+    apply(&mut workspace, moved_rows(&table, vec![row], &to)).unwrap();
+    apply(&mut workspace, Mutation::DeletePage { page: template }).unwrap();
+    agrees(&mut workspace, "deleting a template after a move");
 }
 
 #[test]

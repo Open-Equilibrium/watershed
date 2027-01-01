@@ -634,7 +634,9 @@ impl<S: Store> Workspace<S> {
         held.sort_by_key(Document::key);
         held.dedup();
         let (mut changed, mut index) = self.reindex(&held, before, &Parts::new())?;
+        index.extend(self.rows_left(&left_apps.index)?);
         index.extend(left_apps.index);
+        self.shared_pages(&mut index)?;
         changed.append(&mut linked_changes);
         self.record_noted(
             action,

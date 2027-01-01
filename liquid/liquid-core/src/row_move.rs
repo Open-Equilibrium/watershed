@@ -813,8 +813,9 @@ impl<S: Store> Workspace<S> {
         let mut displaced = HashSet::new();
         for (table, rows) in pointed {
             let (doc, index) = self.database_index(&table)?;
-            if table != *from {
-                for row in index.named(&rows) {
+            for row in index.named(&rows) {
+                written.index.extend(row.left_holder(&table));
+                if table != *from {
                     if row.written {
                         displaced.insert(row.page_in(&table));
                     }
@@ -997,10 +998,12 @@ impl<S: Store> Workspace<S> {
             from: trail.clone(),
         };
         if let Some(row) = &known
-            && let Some(previous) = self.table_index(to)?.1.at(row).filter(|row| row.written)
+            && let Some(previous) = self.table_index(to)?.1.at(row)
         {
+            written.index.extend(previous.left_holder(to));
+            let had_previous = previous.written;
             let previous = previous.page_in(to);
-            if previous != page || !had_text {
+            if had_previous && (previous != page || !had_text) {
                 written.index.extend(self.unindexed_page(&previous)?);
             }
         }
@@ -1014,6 +1017,9 @@ impl<S: Store> Workspace<S> {
             &credits,
             had_text && !apart,
         )?;
+        written
+            .index
+            .extend(index.at(&made).and_then(|row| row.holder_entry(to)));
         let entry = database::any_row(doc, to, &made).ok_or(Error::NotFound)?;
         for date in dates {
             crate::due::carry(doc, &entry, &date, true)?;

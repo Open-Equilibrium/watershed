@@ -242,8 +242,8 @@ fn removing_a_moved_row_updates_links_to_its_first_table() {
 
 #[test]
 fn a_shared_page_stays_searchable_when_one_row_leaves_or_moves_on() {
-    for change in ["back", "onward", "remove"] {
-        let (mut w, area, _) = started::<Flaky>();
+    for change in ["back", "onward", "remove", "origin", "comment"] {
+        let (mut w, area, target) = started::<Flaky>();
         let owner = Actor::Person(w.owner().clone());
         let from = super::new_table(&mut w, &area, "Open");
         let on = id_of!(Page, created(&mut w, create_page(&area, None, "Done")));
@@ -259,10 +259,10 @@ fn a_shared_page_stays_searchable_when_one_row_leaves_or_moves_on() {
             )
         );
         let page = w.row_page(&from, &row).unwrap();
-        if change != "back" {
+        if matches!(change, "onward" | "remove" | "origin") {
             add_text(&mut w, &page, None, "Budget");
         }
-        let moved = apply(&mut w, moved_rows(&from, vec![row], &to)).unwrap();
+        let moved = apply(&mut w, moved_rows(&from, vec![row.clone()], &to)).unwrap();
         let Some(Created::Rows(rows)) = moved.created else {
             panic!()
         };
@@ -275,11 +275,31 @@ fn a_shared_page_stays_searchable_when_one_row_leaves_or_moves_on() {
                 agrees(&mut w, "back");
                 add_text(&mut w, &page, None, "Next year");
             }
+            "origin" => {
+                let text = apply(&mut w, super::changes::new_section(&page, "Later")).unwrap();
+                let undo = w.revert(&owner, &[text.action]).unwrap();
+                let other = super::new_table(&mut w, &area, "Other");
+                w = Workspace::open(w.into_store()).unwrap();
+                w.store.unreadable = Some(Document::Table(other));
+                apply(&mut w, super::changes::remove_row(&from, &row)).unwrap();
+                w.store.unreadable = None;
+                agrees(&mut w, "origin removed");
+                w.revert(&owner, &[undo.action]).unwrap();
+            }
             "onward" => {
                 let next = super::new_table(&mut w, &area, "Next");
                 apply(&mut w, moved_rows(&to, rows, &next)).unwrap();
             }
             _ => {
+                if change == "comment" {
+                    let add = Mutation::AddComment {
+                        page,
+                        text: format!("Budget [link](liquid://page/{target})"),
+                        id: None,
+                        answers: None,
+                    };
+                    apply(&mut w, add).unwrap();
+                }
                 apply(&mut w, Mutation::RemoveRows { block: to, rows }).unwrap();
             }
         }
@@ -336,4 +356,22 @@ fn a_role_change_applies_to_the_whole_search_answer() {
         assert_eq!(shop.w.search_on(&mut search).unwrap(), None);
     }
     shop.withdraw(search);
+}
+
+#[test]
+fn removing_an_unmoved_row_needs_no_unrelated_table() {
+    let (mut w, area, _) = started::<Flaky>();
+    let table = super::new_table(&mut w, &area, "Orders");
+    let other = super::new_table(&mut w, &area, "Other");
+    let row = id_of!(Row, created(&mut w, new_row(&table, Vec::new())));
+    let page = w.row_page(&table, &row).unwrap();
+    add_text(&mut w, &page, None, "Budget");
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    w.store.unreadable = Some(Document::Table(other));
+    apply(&mut w, super::changes::remove_row(&table, &row)).unwrap();
+    assert!(
+        w.search("Budget", crate::Found::Text, 1)
+            .unwrap()
+            .is_empty()
+    );
 }

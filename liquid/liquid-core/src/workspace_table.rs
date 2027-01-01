@@ -839,6 +839,10 @@ impl<S: Store> Workspace<S> {
             pages.push(page);
         }
         let (doc, index) = self.table_index(block)?;
+        written.index.extend(
+            rows.iter()
+                .filter_map(|row| index.at(row)?.left_holder(block)),
+        );
         database::remove_rows(doc, index, block, rows)?;
         for page in &pages {
             self.leave_row_page(page, &mut written)?;
