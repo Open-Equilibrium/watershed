@@ -636,9 +636,7 @@ class FieldMenus({
         }),
         linked: linked,
         known: () => [
-          for (final other in fields())
-            if (other.id != field.id)
-              suggestReference(other.name, 'Field', '{${other.id}}'),
+          ...fieldNames(fields(), field.id),
           for (final name in formulaFunctions) Suggestion(name, 'Function'),
         ],
         write: (formula) => this.formula(field.id, formula),

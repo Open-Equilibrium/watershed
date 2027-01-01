@@ -59,6 +59,42 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Calculation values accept decimal commas and local names', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Unit price', ''), setup('Tax', '')]),
+    ]);
+    for (final (at, text) in ['12,5', '=Unit price*0.19'].indexed) {
+      await tap(tester, find.byKey(ValueKey('value ${kit.id('line $at')}')));
+      await type(tester, text);
+      await key(tester, .enter);
+    }
+    final lines = linesOf(0);
+    expect(lines.first.formula, '12.5');
+    expect(lines.last.formula, endsWith('.${lines.first.id}}*0.19'));
+    expectOne(inBlock(find.text('2.375')));
+  });
+
+  testWidgets('a name shared by two lines never picks one', (tester) async {
+    await kit.show(tester, [
+      CalculationPart([
+        setup('Price', '1'),
+        setup('Price', '2'),
+        setup('Tax', ''),
+      ]),
+    ]);
+    final tax = find.byKey(ValueKey('value ${kit.id('line 2')}'));
+    await tap(tester, tax);
+    await type(tester, '=Price*0.19');
+    await key(tester, .enter);
+    expectOne(inside(tax, find.text('#NAME?')));
+    expectOne(inside(tax, find.byTooltip('Ambiguous name “Price”')));
+    await tap(tester, tax);
+    await type(tester, '=Cost*0.19');
+    expectOne(find.text('Unknown name “Cost”'));
+  });
+
   testWidgets('/calc adds a Calculation Block whose line takes a label and a '
       'value', (tester) async {
     await kit.show(tester, [const TextPart('Trip'), const TextPart('')]);
@@ -110,7 +146,7 @@ void main() {
         setup('Total income', 'SUM(ABOVE)'),
       ], title: 'October budget'),
     ]);
-    expectOne(inBlock(find.text('3650')));
+    expectOne(inBlock(find.text('3,650')));
     expectOne(find.text('October budget'));
 
     kit.core.refuseQueries = 'the disk is gone';

@@ -57,6 +57,22 @@ void main() {
     ],
   );
 
+  testWidgets('typing a field name binds its ID and rounds only the result', (
+    tester,
+  ) async {
+    await kit.show(tester, [table]);
+    await tester.tap(kit.inTable(find.text('Half')), buttons: 2);
+    await tester.pumpAndSettle();
+    tester.testTextInput.enterText('=Amount*0.19+0.015');
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(
+      kit.applied(.setFieldFormula).single.text,
+      '{${kit.id(amount)}}*0.19+0.015',
+    );
+    expectOne(kit.inTable(find.text('180.61')));
+  });
+
   testWidgets('the field menu edits the formula with chips for fields', (
     tester,
   ) async {

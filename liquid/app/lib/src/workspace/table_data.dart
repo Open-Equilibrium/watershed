@@ -226,10 +226,12 @@ class TableData(
     final field = _titleOf(table);
     final cell = switch (field?.kind) {
       .text => textValue(.text, title),
-      .number => switch (numbers.tryParse(title)) {
-        final number? => numberValue(number),
-        null => null,
-      },
+      .number when title.trim().isNotEmpty => typedValue(
+        .number,
+        title,
+        numbers,
+        days,
+      ),
       .date => switch (parseDay(title, days)) {
         final day? => textValue(.date, storedDays.format(day)),
         null => null,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../after_build.dart';
 import '../controls.dart';
@@ -19,6 +20,7 @@ import 'formula_references.dart';
 import 'formula_text.dart';
 import 'page_block.dart';
 import 'pending_setup.dart';
+import 'table_cells.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
 import '../owns.dart';
@@ -167,7 +169,12 @@ class _CalculationBlockState() extends State<CalculationBlock> {
       if (line.id != editing.id &&
           line.label.isNotEmpty &&
           line.style != .heading)
-        suggestReference(line.label, 'Line', '{$_page.$_block.${line.id}}'),
+        suggestReference(
+          line.label,
+          'Line',
+          '{$_page.$_block.${line.id}}',
+          local: true,
+        ),
     ..._references,
     const Suggestion('ABOVE', 'The lines above, up to a heading'),
     for (final name in formulaFunctions) Suggestion(name, 'Function'),
@@ -406,25 +413,39 @@ class _LineState() extends State<_Line> with Owns {
 
   Widget _value(WsPalette ws, TextStyle text) {
     final empty = _line.value.isEmpty;
+    final style = text.copyWith(
+      color: _line.kind == .error
+          ? ws.danger
+          : empty
+          ? ws.textFaint
+          : null,
+      fontFeatures: const [.tabularFigures()],
+    );
+    Widget child = _line.kind == .number
+        ? NumberLabel(
+            numberText(
+              NumberFormat.decimalPattern(numbersLocale(context)),
+              double.parse(_line.value),
+            ),
+            style: style,
+          )
+        : Text(
+            empty && _hovered ? 'Value' : _line.value,
+            overflow: .ellipsis,
+            style: style,
+          );
+    if (_line.kind == .error && _line.value == '#NAME?') {
+      if (resolveNames(_line.formula, widget.known()).$2 case final message?) {
+        child = FormulaIssue(message, child);
+      }
+    }
     return TapButton(
       key: ValueKey('value ${_line.id}'),
       label: empty ? 'Value' : null,
       onTap: widget.onEdit,
       child: SizedBox(
         width: valueWidth,
-        child: Text(
-          empty && _hovered ? 'Value' : _line.value,
-          textAlign: .right,
-          overflow: .ellipsis,
-          style: text.copyWith(
-            color: _line.kind == .error
-                ? ws.danger
-                : empty
-                ? ws.textFaint
-                : null,
-            fontFeatures: const [.tabularFigures()],
-          ),
-        ),
+        child: Align(alignment: .centerRight, child: child),
       ),
     );
   }

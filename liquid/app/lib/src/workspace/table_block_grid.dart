@@ -101,8 +101,7 @@ extension _TableBlockGrid on _TableBlockState {
   List<Suggestion> _footerSuggestions() {
     final fields = _database?.fields ?? const <BridgeField>[];
     return [
-      for (final other in fields)
-        suggestReference(other.name, 'Field', '{${other.id}}'),
+      ...fieldNames(fields),
       for (final name in formulaFunctions) Suggestion(name, 'Function'),
     ];
   }
@@ -126,32 +125,43 @@ extension _TableBlockGrid on _TableBlockState {
     BridgeTotal total,
     BridgeComputed? value,
     NumberFormat numbers,
-  ) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(
-          text: '${totalName(total)} ',
-          style: smallStyle(context.ws.textFaint),
-        ),
-        TextSpan(
-          text: totalText(
-            field,
-            total,
-            value,
-            numbers,
-            mixesCurrencies: _joinedNow?.mixesCurrencies(field.id) ?? false,
-          ),
-          style: TextStyle(
-            fontSize: WsMetrics.fsCompact,
-            color: context.ws.text,
-            fontFeatures: const [.tabularFigures()],
-          ),
-        ),
-      ],
-    ),
-    maxLines: 1,
-    overflow: .ellipsis,
-  );
+  ) {
+    final text = totalText(
+      field,
+      total,
+      value,
+      numbers,
+      mixesCurrencies: _joinedNow?.mixesCurrencies(field.id) ?? false,
+    );
+    final prefix = TextSpan(
+      text: '${totalName(total)} ',
+      style: smallStyle(context.ws.textFaint),
+    );
+    final style = compactStyle(context.ws.text);
+    if (value?.kind == .number) {
+      return NumberLabel(text, prefix: prefix, style: style);
+    }
+    final label = Text.rich(
+      TextSpan(
+        children: [
+          prefix,
+          TextSpan(text: text, style: style),
+        ],
+      ),
+      maxLines: 1,
+      overflow: .ellipsis,
+    );
+    if (value?.kind == .error && text == '#NAME?') {
+      final formula = _tab.totals
+          .firstWhere((item) => item.field == field.id)
+          .formula;
+      if (resolveNames(formula ?? '', _footerSuggestions()).$2
+          case final message?) {
+        return FormulaIssue(message, label);
+      }
+    }
+    return label;
+  }
 
   Widget _totalFormula(BridgeField field, VoidCallback onDone) {
     final set = _tab.totals.where((total) => total.field == field.id);
@@ -847,6 +857,8 @@ extension _TableBlockGrid on _TableBlockState {
                                       row: row,
                                       field: field,
                                       value: data.of(row).shown(row, field.id),
+                                      selected:
+                                          _cells.selected == (rowIndex, index),
                                       uploading: _state.pendingValues.uploads(
                                         row.table ?? _block,
                                         row.id,

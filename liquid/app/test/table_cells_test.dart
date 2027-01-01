@@ -23,6 +23,18 @@ void main() {
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
 
+  testWidgets('a decimal comma never multiplies a cell', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'amount'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), '1,23,4');
+    await key(tester, .enter);
+    expect(written(), isEmpty);
+    await tester.enterText(editor(), '400,5');
+    await key(tester, .enter);
+    expect(written().single.$3.number, 400.5);
+  });
+
   testWidgets('Shift+F10 opens the selected cell menu', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));

@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../after_build.dart';
+import 'cell_values.dart';
+import 'table_cells.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -44,7 +47,9 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   );
   final _menu = OverlayPortalController();
   List<Suggestion> _suggestions = const [];
-  int _chosen = 0;
+  int? _chosen;
+  String? _issue;
+  late NumberFormat _numbers;
   bool _done = false;
   late final String _loaded;
   Future<void>? _inFlight;
@@ -62,7 +67,11 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       ..always = widget.always
       ..load(text, chips);
     _text.addListener(_typed);
-    afterBuild(_focus.requestFocus);
+    afterBuild(() {
+      if (!mounted) return;
+      _focus.requestFocus();
+      if (isComputed(widget.formula)) _typed();
+    });
   }
 
   @override
@@ -75,24 +84,47 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     if (!_done) unawaited(_commit());
   }
 
+  (String?, String?) _read(List<Suggestion> known) {
+    final typed = _text.text.trim();
+    if (!widget.always && !typed.startsWith('=') && typed.isNotEmpty) {
+      final read = readNumber(null, _numbers, typed);
+      if (read.number case final n?) {
+        return (n.toString().replaceFirst(RegExp(r'\.0$'), ''), null);
+      }
+      if (read.tooPrecise || RegExp(r'^[-−+]?[\d.,\s]+$').hasMatch(typed)) {
+        return (null, misfit(.number, typed));
+      }
+    }
+    final formula = storedFormula(
+      _text.text,
+      _text.chips,
+      always: widget.always,
+      literal: isLiteral(widget.formula),
+    );
+    return resolveNames(formula, known);
+  }
+
   void _typed() {
+    final known = widget.known();
+    final issue = _read(known).$2;
     final word = _text.word;
     final next = word == null
         ? const <Suggestion>[]
         : word.startsWith('.')
         ? _linked(word)
-        : suggestionsFor(word, widget.known());
+        : suggestionsFor(word, known);
     final same =
         next.length == _suggestions.length &&
         next.indexed.every(
           (item) => _suggestions[item.$1].name == item.$2.name,
         );
-    if (same) return;
+    if (same && issue == _issue) return;
     setState(() {
       _suggestions = next;
-      _chosen = 0;
+      _issue = issue;
+      _chosen = null;
     });
-    next.isEmpty ? _menu.hide() : _menu.show();
+    next.isEmpty && issue == null ? _menu.hide() : _menu.show();
   }
 
   List<Suggestion> _linked(String word) {
@@ -105,13 +137,15 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       _inFlight ??= _save().whenComplete(() => _inFlight = null);
 
   Future<void> _save() async {
-    if (_text.text == _loaded) return _finish();
-    final formula = storedFormula(
-      _text.text,
-      _text.chips,
-      always: widget.always,
-      literal: isLiteral(widget.formula),
-    );
+    if (_text.text == _loaded &&
+        (!_focus.hasFocus || !isComputed(widget.formula))) {
+      return _finish();
+    }
+    final (formula, _) = _read(widget.known());
+    if (formula == null) {
+      if (!_focus.hasFocus) _finish();
+      return;
+    }
     if (formula == widget.formula.trim()) return _finish();
     try {
       await widget.onCommit(formula);
@@ -140,8 +174,8 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     final key = event.logicalKey;
     final count = _suggestions.length;
     if (count > 0 && key == .tab) {
-      _take(_suggestions[_chosen]);
-    } else if (key == .enter && count == 0) {
+      _take(_suggestions[_chosen ?? 0]);
+    } else if (key == .enter && (count == 0 || _chosen == null)) {
       unawaited(_commit());
       widget.onBack?.call();
     } else if (key == .escape && count > 0) {
@@ -161,9 +195,12 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    _numbers = NumberFormat.decimalPattern(numbersLocale(context));
     return AnchoredMenu(
       controller: _menu,
-      height: WsMetrics.rowMenu * _suggestions.length + 2 * WsMetrics.space1,
+      height:
+          WsMetrics.rowMenu * (_suggestions.length + (_issue == null ? 0 : 1)) +
+          2 * WsMetrics.space1,
       menu: (_) => _list(ws),
       child: Container(
         height: 26,
@@ -194,15 +231,19 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     width: 280,
   );
 
-  Widget _list(WsPalette ws) => _choices.menu((index, take) {
-    final suggestion = _suggestions[index];
-    return MenuRow(
-      icon: suggestion.reference == null
-          ? LucideIcons.functionSquare
-          : LucideIcons.hash,
-      label: suggestion.name,
-      trailing: Text(suggestion.detail, style: smallStyle(ws.textFaint)),
-      onTap: take,
-    );
-  }, framed: true);
+  Widget _list(WsPalette ws) => _choices.menu(
+    (index, take) {
+      final suggestion = _suggestions[index];
+      return MenuRow(
+        icon: suggestion.reference == null
+            ? LucideIcons.functionSquare
+            : LucideIcons.hash,
+        label: suggestion.name,
+        trailing: Text(suggestion.detail, style: smallStyle(ws.textFaint)),
+        onTap: take,
+      );
+    },
+    framed: true,
+    top: [if (_issue case final issue?) MenuHeading(issue)],
+  );
 }

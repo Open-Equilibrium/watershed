@@ -18,6 +18,31 @@ import 'media_block.dart';
 import 'moved_rows.dart' show MovedLinks;
 import 'row_id.dart';
 
+BridgeTypedNumber readNumber(
+  BridgeNumberFormat? format,
+  NumberFormat numbers,
+  String typed,
+) {
+  final symbols = numbers.symbols;
+  final (decimal, group) = (symbols.DECIMAL_SEP, symbols.GROUP_SEP);
+  final zero = symbols.ZERO_DIGIT.codeUnitAt(0);
+  return typedNumber(
+    text: .fromCharCodes([
+      for (final unit in typed.codeUnits)
+        unit >= zero && unit < zero + 10 ? unit - zero + 0x30 : unit,
+    ]),
+    signs: [...signsOf(format, numbers), ?format?.currency],
+    decimal: decimal,
+    group: group,
+    percent: format?.style == .percent,
+  );
+}
+
+List<String> signsOf(BridgeNumberFormat? format, NumberFormat numbers) => [
+  if (format?.style == .currency) currencySign(format!, numbers) else '',
+  if (format?.style == .percent) '%' else '',
+];
+
 String numberText(NumberFormat format, double number, {int shift = 0}) {
   if (!number.isFinite) return format.format(number);
   final [mantissa, ...exponent] = number.abs().toString().split('e');
@@ -54,6 +79,12 @@ String typedText(BridgeField field, BridgeCell? cell, NumberFormat numbers) =>
       .text => cell!.text ?? '',
       .number when field.found && field.format?.style != .plain =>
         fieldNumberText(field.format, numbers, cell!.number),
+      .number when field.format?.style == .plain => fieldNumberText(
+        field.format,
+        numbers,
+        cell!.number,
+        exact: true,
+      ),
       .number => numberText(numbers, cell!.number),
       _ => '',
     };
@@ -62,10 +93,14 @@ String fieldNumberText(
   BridgeNumberFormat? format,
   NumberFormat numbers,
   double number, {
+  bool computed = false,
   bool exact = false,
   bool bare = false,
 }) {
   if (!number.isFinite) return numberText(numbers, number);
+  if (computed) {
+    number = double.parse(number.toStringAsPrecision(15));
+  }
   final style = format?.style ?? .plain;
   final decimals = format?.decimals ?? (style == .currency ? 2 : null);
   final whole = exact || decimals == null;
@@ -110,7 +145,12 @@ String cellPlainText(
   DateFormat days,
 ) => switch (cell.kind) {
   .text => cell.text ?? '',
-  .number => fieldNumberText(field.format, numbers, cell.number),
+  .number => fieldNumberText(
+    field.format,
+    numbers,
+    cell.number,
+    computed: field.kind == .formula,
+  ),
   .date => dateText(cell.text ?? '', days),
   .select =>
     field.options.where((option) => option.id == cell.text).firstOrNull?.name ??
@@ -207,6 +247,52 @@ class const CellButton({
   }
 }
 
+class const NumberLabel(
+  final String value, {
+  super.key,
+  final TextSpan? prefix,
+  final TextStyle? style,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final digits = (style ?? const TextStyle()).copyWith(
+        fontFeatures: const [.tabularFigures()],
+      );
+      final span = TextSpan(
+        style: DefaultTextStyle.of(context).style,
+        children: [
+          ?prefix,
+          TextSpan(text: value, style: digits),
+        ],
+      );
+      bool fits(TextSpan text) =>
+          TextPainter.computeWidth(
+            text: text,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          ) <=
+          box.maxWidth;
+      if (fits(span)) return Text.rich(span, softWrap: false);
+      final full = span.toPlainText();
+      final alone =
+          prefix != null &&
+          fits(TextSpan(text: value, style: span.style!.merge(digits)));
+      return Tooltip(
+        message: full,
+        excludeFromSemantics: true,
+        child: Text(
+          alone ? value : '###',
+          semanticsLabel: full,
+          style: digits,
+          softWrap: false,
+          overflow: .clip,
+        ),
+      );
+    },
+  );
+}
+
 class const CellView({
   final BridgeRow? row,
   super.key,
@@ -259,9 +345,13 @@ class const CellView({
         null => cellText(cell.text ?? ''),
       },
       .links => LinkChips(links: cell!.links, onOpen: onLink, moved: moved),
-      .number => cellText(
-        fieldNumberText(format, numbers, cell!.number),
-        style: const TextStyle(fontFeatures: [.tabularFigures()]),
+      .number => NumberLabel(
+        fieldNumberText(
+          format,
+          numbers,
+          cell!.number,
+          computed: kind == .formula,
+        ),
       ),
       .select => switch (options[cell!.text]) {
         final option? => OptionTag(option),

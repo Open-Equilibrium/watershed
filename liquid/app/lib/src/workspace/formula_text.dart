@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../rust/api/calculation.dart';
+import '../rust/api/database.dart' show BridgeField;
+import '../after_build.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -57,10 +60,34 @@ class const Suggestion(
   final String name,
   final String detail, {
   final Reference? reference,
+  final bool local = false,
 });
 
-Suggestion suggestReference(String name, String detail, String token) =>
-    Suggestion(name, detail, reference: Reference(token, name));
+Suggestion suggestReference(
+  String name,
+  String detail,
+  String token, {
+  bool local = false,
+}) => Suggestion(name, detail, reference: Reference(token, name), local: local);
+
+(String, String?) resolveNames(String formula, Iterable<Suggestion> known) =>
+    typedFormula(
+      formula: formula,
+      names: [
+        for (final suggestion in known)
+          if (suggestion.local) (suggestion.name, suggestion.reference!.token),
+      ],
+    );
+
+Iterable<Suggestion> fieldNames(
+  Iterable<BridgeField> fields, [
+  String? except,
+]) sync* {
+  for (final other in fields) {
+    if (other.id == except) continue;
+    yield suggestReference(other.name, 'Field', '{${other.id}}', local: true);
+  }
+}
 
 final _token = RegExp(r'"(?:[^"]|"")*"|\{[0-9a-f.]+\}');
 
@@ -164,6 +191,28 @@ String namedFormula(String formula, List<String?> names) => _tokens(
   formula,
   (_, at) => (at < names.length ? names[at] : null) ?? '#REF!',
 );
+
+class const FormulaIssue(
+  final String message,
+  final Widget child, {
+  super.key,
+  final bool selected = true,
+}) extends StatefulWidget {
+  @override
+  State<FormulaIssue> createState() => _FormulaIssueState();
+}
+
+class _FormulaIssueState() extends State<FormulaIssue> {
+  final _tip = GlobalKey<TooltipState>();
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.selected && Focus.of(context).hasFocus) {
+      afterBuild(() => _tip.currentState?.ensureTooltipVisible());
+    }
+    return Tooltip(key: _tip, message: widget.message, child: widget.child);
+  }
+}
 
 class FormulaText() extends TextEditingController {
   bool always = false;
