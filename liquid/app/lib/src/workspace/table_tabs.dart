@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owns.dart';
 import '../finishing.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
@@ -97,7 +98,9 @@ class const TabStrip({
   State<TabStrip> createState() => _TabStripState();
 }
 
-class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
+class _TabStripState() extends State<TabStrip> with TabName<TabStrip>, Owns {
+  late final _add = own(FocusNode());
+
   @override
   Finishing get finishing => widget.finishing;
 
@@ -202,8 +205,10 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
           children: [
             for (final tab in widget.tabs) _tab(tab),
             QueryAnchor(
+              key: const ValueKey('new tab anchor'),
               anchor: (toggle, open) => TapButton(
                 key: const Key('add tab'),
+                focusNode: _add,
                 label: 'New tab',
                 onTap: toggle,
                 child: Container(
@@ -216,7 +221,10 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
               menu: (close) => queryMenu([
                 const MenuHeading('New tab'),
                 for (final (layout, icon, name) in layouts)
-                  queryChoice(close, icon, name, () => widget.onAdd(layout)),
+                  queryChoice(close, icon, name, () {
+                    _add.requestFocus();
+                    widget.onAdd(layout);
+                  }),
               ]),
             ),
           ],

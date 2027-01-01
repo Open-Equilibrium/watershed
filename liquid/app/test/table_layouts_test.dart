@@ -41,6 +41,28 @@ void main() {
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
 
+  testWidgets('an inline Board sizes cards with numbers and formulas', (
+    tester,
+  ) async {
+    await layout(
+      .board,
+      tester,
+      rows,
+      fields: [
+        ...expenseFields,
+        const BridgeField(
+          id: 'half',
+          name: 'Half',
+          kind: .formula,
+          options: [],
+          formula: '{amount}/2',
+        ),
+      ],
+    );
+    expectOne(inside(card('Groceries'), find.text('84.2')));
+    expectOne(inside(card('Groceries'), find.text('42.1')));
+  });
+
   testWidgets('drop below the last card of a short Board column', (
     tester,
   ) async {
@@ -509,17 +531,22 @@ void main() {
           }
           await tester.pumpAndSettle();
           expect(kit.applied(.addRow).single.last, isTrue);
-          final set = cellsSet().single;
-          expect(kit.nameOf(set.row), core.rowsOf(view().block).last.id);
+          final added = core.rowsOf(view().block).last;
+          final set = added.cells.single;
           expect((
             kit.nameOf(set.field),
-            kit.nameOf(set.cell?.text),
+            kit.nameOf(set.value.text),
           ), board ? ('category', 'food') : ('date', date));
           final popup = find.byKey(const Key('row popover'));
           expect(popup, interrupted ? findsNothing : findsOneWidget);
           kit.workspace.dropPendingPlacements();
           await tester.pumpAndSettle();
           expect(popup, interrupted ? findsNothing : findsOneWidget);
+          await kit.workspace.undo();
+          expect(
+            core.rowsOf(view().block).map((r) => r.id),
+            isNot(contains(added.id)),
+          );
         },
       );
     }

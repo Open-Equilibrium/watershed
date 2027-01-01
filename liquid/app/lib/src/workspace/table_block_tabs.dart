@@ -95,7 +95,10 @@ extension _TableBlockTabs on _TableBlockState {
       });
     }
     if (!sameContent(before.totals, now.totals)) unawaited(_totalsChanged());
-    if (!sameSetup(before, now)) _tabChanged();
+    if (!sameSetup(before, now)) {
+      if (before.id == now.id) _toTop();
+      unawaited(_rows.reread());
+    }
   }
 
   String get _remembered => 'tab/${widget.view.id}';
@@ -120,11 +123,6 @@ extension _TableBlockTabs on _TableBlockState {
   void _select(String id) {
     _choose(id);
     _state.workspace.remember(key: _remembered, value: id).ignore();
-  }
-
-  void _tabChanged() {
-    _toTop();
-    unawaited(_rows.reread());
   }
 
   BridgeMutation _tabWrite(

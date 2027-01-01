@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart' show SecondaryButton;
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
@@ -154,6 +155,38 @@ List<String> _described(BridgeAutomationSetup setup, CoreKit kit) {
 }
 
 void main() {
+  testWidgets('a disconnected start explains itself without hovering', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, [
+      const TablePart([], fields: buttonFields),
+    ], session: SessionState(null));
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    expectOne(find.text('Needs a connected agent host'));
+  });
+
+  testWidgets('an empty row title has a name in a notification', (
+    tester,
+  ) async {
+    final kit = CoreKit(statusBar: true);
+    final table = await showBudget(tester, kit, rows: [rowWith('blank', {})]);
+    addAutomation(
+      kit,
+      'Flag',
+      trigger: BridgeTrigger(
+        kind: .clicked,
+        table: table,
+        field: kit.id('flag'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await kit.showLastColumn(tester);
+    await tapAndPump(tester, kit.inTable(find.byType(CellButton)).first);
+    expectOne(find.text('Large expense: Untitled'));
+  });
+
   testWidgets('moving a guarded rule stops unapproved rows', (tester) async {
     final kit = CoreKit();
     final log = await showBudget(tester, kit);
@@ -196,6 +229,43 @@ void main() {
     expect(saved(kit).conditions, isEmpty);
   });
 
+  testWidgets('a recovered scheduler delivers before the rule is disabled', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    final table = await showBudget(tester, kit);
+    final at = DateTime.now().add(const Duration(minutes: 2));
+    final id = addAutomation(
+      kit,
+      'Daily',
+      trigger: BridgeTrigger(
+        kind: .timeComes,
+        table: table,
+        repeat: (.daily, 1),
+        minute: at.hour * 60 + at.minute,
+      ),
+      steps: const [BridgeStep(kind: .notify, cells: [], message: 'Due')],
+    );
+    await tester.pumpAndSettle();
+    final notices = <String>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+        notices.add(text);
+    kit.core.failures['run_due'] = 'temporary read failure';
+    kit.core.switchTo(id, on: true);
+    await tester.pumpAndSettle();
+    expect(kit.core.called('run_due'), isNotEmpty);
+    kit.core.failures.remove('run_due');
+    for (var minute = 0; minute < 3; minute++) {
+      const elapsed = Duration(minutes: 1);
+      kit.core.pass(elapsed);
+      await tester.pump(elapsed);
+      await tester.pumpAndSettle();
+    }
+    kit.core.switchTo(id, on: false);
+    await tester.pumpAndSettle();
+    expect(notices.where((text) => text == 'Due'), hasLength(1));
+  });
+
   testWidgets(
     'an incomplete trigger waits and invalid time restores the saved value',
     (tester) async {
@@ -214,6 +284,19 @@ void main() {
       );
       await openAutomations(tester);
       await tap(tester, find.text('Daily'));
+      final message = inside(keyed('message 0'), find.byType(TextField));
+      await tester.enterText(message, 'Hello {Name}');
+      await pressDone(tester);
+      expect(textIn(tester, message).controller.text, 'Hello {Name}');
+      expectOne(find.textContaining('no row'));
+      expectNone(find.textContaining('{Field}'));
+      const literal = 'Send {"ok":false} to {Unknown}';
+      await tester.enterText(message, literal);
+      await pressDone(tester);
+      expect(saved(kit).steps.single.message, literal);
+      await tester.enterText(message, 'Hello again');
+      await pressDone(tester);
+      expect(saved(kit).steps.single.message, 'Hello again');
       final time = inside(keyed('time'), find.byType(TextField));
       final before = textIn(tester, time).controller.text;
       String? warning;
@@ -457,7 +540,9 @@ void main() {
     await pickField(tester, 'Amount');
     await typeValue(tester, '500');
 
+    final location = tester.getCenter(keyed('automation on'));
     await choose(tester, 'add action', 'show a notification');
+    expect(tester.getCenter(keyed('automation on')), location);
     await tester.enterText(keyed('message 0'), 'Large expense: {Name}');
     await pressDone(tester);
     expect(
@@ -496,6 +581,7 @@ void main() {
       );
       addAutomation(kit, 'Flag large expenses', trigger: flag);
       await tester.pumpAndSettle();
+      await kit.showLastColumn(tester);
       await tapAndPump(tester, kit.inTable(find.byType(CellButton)).first);
       expectOne(find.text('Large expense: Groceries'));
       await tester.pump(const Duration(seconds: 6));

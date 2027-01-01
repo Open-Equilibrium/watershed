@@ -236,6 +236,113 @@ enum Token {
     Ne,
 }
 
+fn starts_with(text: &[char], name: &str) -> Option<usize> {
+    let mut length = 0;
+    for letter in name.chars() {
+        let same = text.get(length)?.to_lowercase().eq(letter.to_lowercase());
+        same.then(|| length += 1)?;
+    }
+    let ends = text.get(length).is_none_or(|next| !in_word(*next));
+    (length > 0 && ends).then_some(length)
+}
+
+fn in_word(letter: char) -> bool {
+    letter.is_alphanumeric() || letter == '_'
+}
+
+const SIGNS: &str = "+-*/^&=<>(),;.%!|";
+
+fn is_name(name: &str) -> bool {
+    let tells = |it: char| !(it.is_ascii_digit() || it.is_whitespace() || SIGNS.contains(it));
+    !name.starts_with(|first| SIGNS.contains(first)) && name.contains(tells)
+}
+
+fn name_length(text: &[char]) -> usize {
+    let mut end = 0;
+    for (i, c) in text.iter().enumerate() {
+        if in_word(*c) || *c == '.' {
+            end = i + 1;
+        } else if end == 0 || !c.is_whitespace() {
+            break;
+        }
+    }
+    end
+}
+
+pub fn typed_formula(formula: &str, names: Vec<(String, String)>) -> (String, Option<String>) {
+    let mut known = HashMap::new();
+    for (name, token) in names {
+        let name = name.trim();
+        if is_name(name)
+            && name.parse::<f64>().is_err()
+            && !matches!(name.to_uppercase().as_str(), "TRUE" | "FALSE" | "ABOVE")
+        {
+            known
+                .entry(name.to_lowercase())
+                .and_modify(|held| *held = None)
+                .or_insert(Some(token));
+        }
+    }
+    let mut names: Vec<_> = known.keys().collect();
+    names.sort_by_key(|name| std::cmp::Reverse(name.len()));
+    let mut issue = None;
+    let text: Vec<char> = formula.trim().chars().collect();
+    let mut made = String::new();
+    let mut at = 0;
+    while let Some(&letter) = text.get(at) {
+        let closing = match letter {
+            '"' => Some('"'),
+            '{' => Some('}'),
+            _ => None,
+        };
+        let kept = if let Some(closing) = closing {
+            let rest = text[at + 1..].iter().position(|next| *next == closing);
+            rest.map_or(text.len() - at, |rest| rest + 2)
+        } else {
+            let rest = &text[at..];
+            let after = |length: usize| rest[length..].iter().find(|c| !c.is_whitespace()).copied();
+            let word = name_length(rest);
+            let found = if after(word) == Some('(') {
+                None
+            } else {
+                names.iter().find_map(|name| {
+                    let length = starts_with(rest, name)?;
+                    (length >= word && after(length) != Some('('))
+                        .then_some((length, &known[*name]))
+                })
+            };
+            if let Some((length, token)) = found {
+                if let Some(token) = token {
+                    made.push_str(token);
+                    at += length;
+                    continue;
+                }
+                let name: String = rest[..length].iter().collect();
+                issue.get_or_insert_with(|| format!("Ambiguous name “{name}”"));
+                length
+            } else {
+                let length = word;
+                if (letter.is_alphabetic() || letter == '_') && issue.is_none() {
+                    let name: String = rest[..length].iter().collect();
+                    let upper = name.to_uppercase();
+                    let unknown = if after(length) == Some('(') {
+                        arity(&upper).is_none()
+                    } else {
+                        !matches!(upper.as_str(), "TRUE" | "FALSE" | "ABOVE")
+                    };
+                    if unknown {
+                        issue = Some(format!("Unknown name “{name}”"));
+                    }
+                }
+                length.max(1)
+            }
+        };
+        made.extend(&text[at..at + kept]);
+        at += kept;
+    }
+    (made, issue)
+}
+
 fn lex(source: &str) -> Result<Vec<(Token, usize)>, Syntax> {
     let chars: Vec<char> = source.chars().collect();
     let mut tokens = Vec::new();
@@ -308,12 +415,7 @@ fn lex(source: &str) -> Result<Vec<(Token, usize)>, Syntax> {
                 Token::Ref(ids)
             }
             c if c.is_alphabetic() || c == '_' => {
-                while chars
-                    .get(i)
-                    .is_some_and(|c| c.is_alphanumeric() || *c == '_' || *c == '.')
-                {
-                    i += 1;
-                }
+                i += name_length(&chars[at..]);
                 Token::Name(chars[at..i].iter().collect::<String>().to_uppercase())
             }
             '<' if chars.get(i + 1) == Some(&'=') => {

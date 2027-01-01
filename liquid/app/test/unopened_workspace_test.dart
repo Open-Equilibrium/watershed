@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/app.dart';
+import 'package:liquid/src/appearance.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/reveal_file.dart';
@@ -55,7 +56,10 @@ void main() {
     return openWorkspace(dir, show: true);
   }, file: SettingsFile(File('$root/workspaces.json')));
 
-  Future<Workspaces> show(WidgetTester tester) async {
+  Future<Workspaces> show(
+    WidgetTester tester, {
+    AppearanceController? appearance,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     late final Workspaces workspaces;
     await IOOverrides.runZoned(
@@ -67,6 +71,7 @@ void main() {
     );
     await tester.pumpWidget(
       LiquidApp(
+        appearance: appearance,
         launch: ValueNotifier(Launch(SessionState(null), problem: null)),
         workspaces: workspaces,
       ),
@@ -101,6 +106,30 @@ void main() {
       expect((state!.weekBegins, core.weeksBegun.last), (begins, begins));
     });
   }
+
+  testWidgets('a fast failed open keeps the chosen dark background', (
+    tester,
+  ) async {
+    core.saveByAnotherLiquid(folder, newer: true);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final appearance = AppearanceController(const Appearance(theme: .dark));
+    await tester.pumpWidget(OpeningLiquid(appearance.value));
+    await tester.pump(const Duration(milliseconds: 100));
+    expectNone(find.text('Loading…'));
+    final first = Theme.of(tester.element(find.byType(LoadingRow)))
+        .scaffoldBackgroundColor;
+    await show(tester, appearance: appearance);
+    await tester.pump(const Duration(milliseconds: 600));
+    expectNone(find.text('Loading…'));
+    expectTexts([
+      title,
+      'It was last saved by a newer Liquid. Update Liquid to open it.',
+    ]);
+    final last = Theme.of(tester.element(find.byType(UnopenedWorkspace)))
+        .scaffoldBackgroundColor;
+    expect(first, last);
+  });
 
   testWidgets('a file a newer Liquid saved says to update, and stays as it is; '
       'the Chat goes on', (tester) async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'owns.dart';
+import 'text.dart' show textAtEnd;
 
 class SaveOnBlur({
   super.debugLabel,
@@ -65,6 +66,7 @@ class Finishing() {
 class const BlurEdit({
   super.key,
   required final Finishing? finishing,
+  final bool autofocus = false,
   required final String value,
   required final Future<bool> Function(String) save,
   required final Widget Function(TextEditingController, FocusNode) builder,
@@ -82,6 +84,15 @@ class _BlurEditState() extends State<BlurEdit> with Owns {
   String? _pending;
   var _refused = false;
   var _writes = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autofocus) {
+      _text.value = textAtEnd(_saved);
+      _focus.requestFocus();
+    }
+  }
 
   @override
   void didUpdateWidget(BlurEdit old) {

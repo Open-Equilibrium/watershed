@@ -247,6 +247,9 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
           _ProfileRow(shortcuts: _shortcuts, settings: settings),
           LayoutBuilder(
             builder: (context, constraints) {
+              if (left.isEmpty && right.isEmpty) {
+                return const Text('No shortcuts found');
+              }
               Widget column(List<ShortcutGroup> groups) => Column(
                 crossAxisAlignment: .stretch,
                 children: [

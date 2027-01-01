@@ -11,6 +11,7 @@ import 'agent_hosts/agent_hosts.dart';
 import 'appearance.dart';
 import 'capabilities/area_state.dart';
 import 'capabilities/connected.dart';
+import 'controls.dart';
 import 'diff/diff_settings.dart';
 import 'launch.dart';
 import 'linux_scroll.dart';
@@ -23,6 +24,24 @@ import 'theme/theme.dart';
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
 import 'owns.dart';
+
+class const OpeningLiquid(final Appearance chosen, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: liquidTheme(.light, chosen.look),
+    darkTheme: liquidTheme(.dark, chosen.look),
+    themeMode: chosen.theme.mode,
+    home: const Scaffold(
+      body: Center(
+        child: IntrinsicWidth(
+          child: LoadingRow(delay: Duration(milliseconds: 500)),
+        ),
+      ),
+    ),
+  );
+}
 
 class const LiquidApp({
   super.key,

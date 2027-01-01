@@ -344,14 +344,20 @@ class _TablePageState() extends State<TablePage> with Owns {
                                 (
                                   LucideIcons.download,
                                   'Export…',
-                                  () => unawaited(
-                                    exportTable(
-                                      context,
-                                      widget.state,
-                                      name: titled(table.name),
-                                      table: table.id,
-                                    ),
-                                  ),
+                                  () {
+                                    final live = _views
+                                        .tableQueries[_opened?.id]
+                                        ?.call();
+                                    if (live != null) return live.export();
+                                    unawaited(
+                                      exportTable(
+                                        context,
+                                        widget.state,
+                                        name: titled(table.name),
+                                        table: table.id,
+                                      ),
+                                    );
+                                  },
                                 ),
                               ],
                               items: [

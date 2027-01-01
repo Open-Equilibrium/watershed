@@ -53,7 +53,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 911994671;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1043905915;
 
 // Section: executor
 
@@ -30380,6 +30380,40 @@ fn wire__crate__api__cells__typed_date_impl(
         },
     )
 }
+fn wire__crate__api__calculation__typed_formula_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "typed_formula",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_formula = <String>::sse_decode(&mut deserializer);
+            let api_names = <Vec<(String, String)>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::calculation::typed_formula(
+                    api_formula,
+                    api_names,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__database__typed_number_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -32858,6 +32892,8 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
         let mut var_areas = <Vec<crate::api::workspace::BridgeArea>>::sse_decode(deserializer);
         let mut var_pages = <Vec<crate::api::workspace::BridgePage>>::sse_decode(deserializer);
         let mut var_views = <Vec<crate::api::workspace::BridgeView>>::sse_decode(deserializer);
+        let mut var_pageText =
+            <Vec<crate::api::workspace::BridgePageText>>::sse_decode(deserializer);
         let mut var_count = <i64>::sse_decode(deserializer);
         let mut var_arranged = <bool>::sse_decode(deserializer);
         let mut var_text = <Option<String>>::sse_decode(deserializer);
@@ -32924,6 +32960,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
             areas: var_areas,
             pages: var_pages,
             views: var_views,
+            page_text: var_pageText,
             count: var_count,
             arranged: var_arranged,
             text: var_text,
@@ -37945,6 +37982,22 @@ impl SseDecode for crate::api::workspace::BridgePage {
     }
 }
 
+impl SseDecode for crate::api::workspace::BridgePageText {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_view = <String>::sse_decode(deserializer);
+        let mut var_block = <String>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::workspace::BridgeBlockKind>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        return crate::api::workspace::BridgePageText {
+            view: var_view,
+            block: var_block,
+            kind: var_kind,
+            text: var_text,
+        };
+    }
+}
+
 impl SseDecode for crate::api::hosts::BridgePairing {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -38780,6 +38833,7 @@ impl SseDecode for crate::api::workspace::BridgeQueryKind {
             39 => crate::api::workspace::BridgeQueryKind::Comments,
             40 => crate::api::workspace::BridgeQueryKind::Outline,
             41 => crate::api::workspace::BridgeQueryKind::LinkedFrom,
+            42 => crate::api::workspace::BridgeQueryKind::PageText,
             _ => unreachable!("Invalid variant for BridgeQueryKind: {}", inner),
         };
     }
@@ -45130,6 +45184,20 @@ impl SseDecode for Vec<crate::api::workspace::BridgePage> {
     }
 }
 
+impl SseDecode for Vec<crate::api::workspace::BridgePageText> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::workspace::BridgePageText>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::section::BridgeParagraph> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -50928,6 +50996,15 @@ impl SseDecode for (crate::api::automation::BridgeRepeat, u8) {
     }
 }
 
+impl SseDecode for (Vec<crate::api::automation::BridgeRan>, Option<i64>) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <Vec<crate::api::automation::BridgeRan>>::sse_decode(deserializer);
+        let mut var_field1 = <Option<i64>>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
 impl SseDecode for (String, bool) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -50942,6 +51019,15 @@ impl SseDecode for (String, u64) {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_field0 = <String>::sse_decode(deserializer);
         let mut var_field1 = <u64>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
+impl SseDecode for (String, Option<String>) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <String>::sse_decode(deserializer);
+        let mut var_field1 = <Option<String>>::sse_decode(deserializer);
         return (var_field0, var_field1);
     }
 }
@@ -55082,7 +55168,7 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__table_files__read_table_files_impl(port, ptr, rust_vec_len, data_len)
         }
         575 => wire__crate__api__hosts__saved_pairing_impl(port, ptr, rust_vec_len, data_len),
-        584 => wire__crate__api__replica__workspace_trash_key_unavailable_impl(
+        585 => wire__crate__api__replica__workspace_trash_key_unavailable_impl(
             port,
             ptr,
             rust_vec_len,
@@ -55176,11 +55262,12 @@ fn pde_ffi_dispatcher_sync_impl(
         }
         579 => wire__crate__api__database__time_zones_impl(ptr, rust_vec_len, data_len),
         580 => wire__crate__api__cells__typed_date_impl(ptr, rust_vec_len, data_len),
-        581 => wire__crate__api__database__typed_number_impl(ptr, rust_vec_len, data_len),
-        582 => {
+        581 => wire__crate__api__calculation__typed_formula_impl(ptr, rust_vec_len, data_len),
+        582 => wire__crate__api__database__typed_number_impl(ptr, rust_vec_len, data_len),
+        583 => {
             wire__crate__api__automation__unfinished_automation_impl(ptr, rust_vec_len, data_len)
         }
-        583 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
+        584 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -56318,6 +56405,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAnswer {
             self.areas.into_into_dart().into_dart(),
             self.pages.into_into_dart().into_dart(),
             self.views.into_into_dart().into_dart(),
+            self.page_text.into_into_dart().into_dart(),
             self.count.into_into_dart().into_dart(),
             self.arranged.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
@@ -62770,6 +62858,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgePage>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgePageText {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.view.into_into_dart().into_dart(),
+            self.block.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgePageText
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgePageText>
+    for crate::api::workspace::BridgePageText
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgePageText {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::hosts::BridgePairing {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -63788,6 +63899,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeQueryKind {
             Self::Comments => 39.into_dart(),
             Self::Outline => 40.into_dart(),
             Self::LinkedFrom => 41.into_dart(),
+            Self::PageText => 42.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -73831,6 +73943,7 @@ impl SseEncode for crate::api::workspace::BridgeAnswer {
         <Vec<crate::api::workspace::BridgeArea>>::sse_encode(self.areas, serializer);
         <Vec<crate::api::workspace::BridgePage>>::sse_encode(self.pages, serializer);
         <Vec<crate::api::workspace::BridgeView>>::sse_encode(self.views, serializer);
+        <Vec<crate::api::workspace::BridgePageText>>::sse_encode(self.page_text, serializer);
         <i64>::sse_encode(self.count, serializer);
         <bool>::sse_encode(self.arranged, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
@@ -77311,6 +77424,16 @@ impl SseEncode for crate::api::workspace::BridgePage {
     }
 }
 
+impl SseEncode for crate::api::workspace::BridgePageText {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.view, serializer);
+        <String>::sse_encode(self.block, serializer);
+        <crate::api::workspace::BridgeBlockKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.text, serializer);
+    }
+}
+
 impl SseEncode for crate::api::hosts::BridgePairing {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -77859,6 +77982,7 @@ impl SseEncode for crate::api::workspace::BridgeQueryKind {
                 crate::api::workspace::BridgeQueryKind::Comments => 39,
                 crate::api::workspace::BridgeQueryKind::Outline => 40,
                 crate::api::workspace::BridgeQueryKind::LinkedFrom => 41,
+                crate::api::workspace::BridgeQueryKind::PageText => 42,
                 _ => {
                     unimplemented!("");
                 }
@@ -82614,6 +82738,16 @@ impl SseEncode for Vec<crate::api::workspace::BridgePage> {
     }
 }
 
+impl SseEncode for Vec<crate::api::workspace::BridgePageText> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::workspace::BridgePageText>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::section::BridgeParagraph> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -87136,6 +87270,14 @@ impl SseEncode for (crate::api::automation::BridgeRepeat, u8) {
     }
 }
 
+impl SseEncode for (Vec<crate::api::automation::BridgeRan>, Option<i64>) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::automation::BridgeRan>>::sse_encode(self.0, serializer);
+        <Option<i64>>::sse_encode(self.1, serializer);
+    }
+}
+
 impl SseEncode for (String, bool) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -87149,6 +87291,14 @@ impl SseEncode for (String, u64) {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.0, serializer);
         <u64>::sse_encode(self.1, serializer);
+    }
+}
+
+impl SseEncode for (String, Option<String>) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.0, serializer);
+        <Option<String>>::sse_encode(self.1, serializer);
     }
 }
 

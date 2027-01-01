@@ -148,6 +148,8 @@ class TableRows({
 
   BridgeRow? at(int index) => _window.at(index);
 
+  String? get shownTab => _window.head?.$2.tab.id;
+
   int get order => _window.head?.$1 ?? 0;
   int? _remembered;
   Map<int, BridgeRowId> _known = const {};

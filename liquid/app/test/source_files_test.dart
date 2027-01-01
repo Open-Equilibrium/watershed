@@ -130,6 +130,7 @@ void main() {
         inside(find.byType(SectionBlock), find.text(text));
     const missing = 'Liquid cannot read the file of this Source.';
     expectOne(inText('900'));
+    await kit.showLastColumn(tester);
     expectOne(inTable('900'));
     expectNone(inChart(missing));
     expect(folders.keys, [File(path).parent.path]);

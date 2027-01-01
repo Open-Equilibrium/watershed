@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/app_locale.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -65,13 +66,28 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('changing a filter shows just the unfinished replacement', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await store(tester, [on('date', .empty)]);
+    await tap(tester, _strip);
+    await pickTest(tester, 'is between');
+    expectOne(inside(keyed('conditions'), find.byTooltip('Remove')));
+    expectOne(find.bySemanticsLabel('Test: is between'));
+    expect(filters().single.matches, BridgeMatch.empty);
+  });
+
   testWidgets('quit saves an unfinished valid filter value', (tester) async {
+    final prior = systemFormats;
+    addTearDown(() => systemFormats = prior);
+    systemFormats = {'LC_NUMERIC': 'de_DE'};
     await kit.show(tester, [TablePart(expenses)]);
     await store(tester, [on('amount', .above, value: numberValue(100))]);
     await tap(tester, _strip);
-    await tester.enterText(find.byKey(const Key('condition value')), '55');
+    await tester.enterText(find.byKey(const Key('condition value')), '1.234');
     await kit.workspace.drain();
-    expect(filters().single.value?.number, 55);
+    expect(filters().single.value?.number, 1234);
   });
 
   testWidgets('what is no number stays with its reason, and the last value '

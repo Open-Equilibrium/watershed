@@ -225,6 +225,7 @@ extension _TableBlockQuery on _TableBlockState {
       onEdit: (change) =>
           _edit((now) => copiedTab(now, filters: change(now.filters))),
       look: ConditionMenu(
+        returnToButton: true,
         anchor: (toggle, said) => SetupControl(
           compact: _tab.layout == .list,
           key: const Key('table filter'),

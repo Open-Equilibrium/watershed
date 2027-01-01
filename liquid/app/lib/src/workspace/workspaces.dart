@@ -252,6 +252,8 @@ class Workspaces._(
     return next;
   }
 
+  final _expanded = <String, Map<String, Set<String>>>{};
+
   Future<void> _openAt(int index, {bool save = true}) async {
     if (_entries.isEmpty) {
       _at = 0;
@@ -267,6 +269,7 @@ class Workspaces._(
     _at = index;
     _current = opened.state;
     if (_current case final state?) {
+      state.unfolded.addAll(_expanded.remove(dir) ?? const {});
       state.commentDrafts = _drafts.of(dir);
       state.finishing.add(
         () => state.track(_drafts.keep().catchError(state.refused)),
@@ -408,6 +411,9 @@ class Workspaces._(
 
   Future<void> _close({Future<void> Function(LiquidWorkspace)? move}) async {
     final state = _current;
+    if (state != null && selected != null) {
+      _expanded[selected!.dir] = state.unfolded;
+    }
     state?.named.removeListener(_named);
     _current = null;
     _switching = true;

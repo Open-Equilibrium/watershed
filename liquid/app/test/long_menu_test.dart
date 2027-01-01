@@ -40,6 +40,19 @@ void _window(WidgetTester tester, double height) {
 }
 
 void main() {
+  testWidgets('only moving the pointer takes over a menu', (tester) async {
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: const Offset(50, 48));
+    addTearDown(mouse.removePointer);
+    final taken = <int>[];
+    await pumpApp(tester, _own(_rows(4, taken.add)));
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    await mouse.moveTo(tester.getCenter(find.text('Entry 1')));
+    await key(tester, .enter);
+    expect(taken, [0, 1]);
+  });
+
   for (final count in [30, 500]) {
     group('a menu of $count entries', () {
       testWidgets('takes ↑, ↓, Home, End and Enter and keeps the marked entry '

@@ -38,6 +38,10 @@ impl From<FieldKind> for FoundKind {
 }
 
 pub fn find_kind(cells: &[Given], region: &Region, tables: &[RowNames]) -> FoundKind {
+    detect(cells, region, tables, false)
+}
+
+fn detect(cells: &[Given], region: &Region, tables: &[RowNames], import: bool) -> FoundKind {
     let filled: Vec<&Given> = cells
         .iter()
         .filter(|cell| cell.filled().is_some())
@@ -47,7 +51,7 @@ pub fn find_kind(cells: &[Given], region: &Region, tables: &[RowNames]) -> Found
     }
     checkbox(&filled, region)
         .or_else(|| date(&filled, region))
-        .or_else(|| number(&filled, region))
+        .or_else(|| number(&filled, region, import))
         .or_else(|| link(&filled, tables))
         .or_else(|| address(&filled))
         .or_else(|| select(&filled))
@@ -55,7 +59,7 @@ pub fn find_kind(cells: &[Given], region: &Region, tables: &[RowNames]) -> Found
 }
 
 pub(crate) fn find_most(cells: &[Given], region: &Region, tables: &[RowNames]) -> FoundKind {
-    let found = find_kind(cells, region, tables);
+    let found = detect(cells, region, tables, true);
     let filled = cells.iter().filter(|cell| cell.filled().is_some());
     let count = filled.clone().count();
     if found.kind != FieldKind::Text || count < FEWEST {
@@ -66,7 +70,7 @@ pub(crate) fn find_most(cells: &[Given], region: &Region, tables: &[RowNames]) -
         if MISFITS * (count - fitting.len()) > count {
             return None;
         }
-        Some(find_kind(&fitting, region, &[])).filter(|found| found.kind == kind)
+        Some(detect(&fitting, region, &[], true)).filter(|found| found.kind == kind)
     };
     let days = region.day_orders().into_iter();
     let numbers = region.number_orders().into_iter();
@@ -126,14 +130,14 @@ fn date(filled: &[&Given], region: &Region) -> Option<FoundKind> {
     })
 }
 
-fn number(filled: &[&Given], region: &Region) -> Option<FoundKind> {
+fn number(filled: &[&Given], region: &Region, import: bool) -> Option<FoundKind> {
     let read = |order: Order| all(filled, |cell| region.number(cell, order)).and_then(one_style);
     let [own, other] = region.number_orders().map(read);
     let unsure = matches!((&own, &other), (Some(own), Some(other))
         if own.iter().zip(other).any(|(own, other)| own.number != other.number));
     let numbers = own.or(other)?;
     Some(FoundKind {
-        format: format_of(&numbers),
+        format: format_of(&numbers, import),
         unsure,
         ..FieldKind::Number.into()
     })
@@ -144,14 +148,20 @@ fn one_style(numbers: Vec<TypedNumber>) -> Option<Vec<TypedNumber>> {
     one.then_some(numbers)
 }
 
-fn format_of(numbers: &[TypedNumber]) -> NumberFormat {
+fn format_of(numbers: &[TypedNumber], import: bool) -> NumberFormat {
     let style = numbers[0].style.clone();
     let decimals = numbers[0].decimals;
     let even = numbers.iter().all(|read| read.decimals == decimals);
     let fixed = even && (decimals > 0 || matches!(style, NumberStyle::Currency(_)));
     NumberFormat {
         decimals: fixed.then_some(decimals.min(crate::database::MAX_DECIMALS)),
-        thousands: !numbers.iter().any(|read| read.grouped == Some(false)),
+        thousands: if import {
+            numbers
+                .iter()
+                .any(|read| read.grouped == Some(true) || read.decimals > 0)
+        } else {
+            !numbers.iter().any(|read| read.grouped == Some(false))
+        },
         style,
     }
 }

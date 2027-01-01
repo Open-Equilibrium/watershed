@@ -86,6 +86,7 @@ import 'page_block.dart';
 import 'page_template.dart';
 import 'page_views.dart';
 import 'several_values.dart';
+import 'pending_values.dart';
 import 'paste.dart';
 import 'paste_questions.dart';
 import 'pending_setup.dart';
@@ -182,7 +183,6 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   _FoundNote? _foundNote;
 
   var _rowAdded = false;
-  int _rowsWriting = 0;
   int _readsAtRowAdd = 0;
 
   String? _fieldAdded;
@@ -201,7 +201,16 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     report: (problem) => scheduleMicrotask(() => _state.report(problem)),
     save: (file) => saveCopy(_state, file),
     pressed: (event, command) => Keymap.of(context).pressed(event, command),
-    insertBelow: (row) => unawaited(_insertRow(row)),
+    hasNew: () => _tab.layout == .table && !_overTables && _rows.count != null,
+    insertBelow: (after, field) => unawaited(
+      _overTables || _tab.layout != .table
+          ? _insertRow(after)
+          : _addRow(after: after, field: field, edit: false),
+    ),
+    drafts: _state.pendingValues.drafts,
+    table: () => _block,
+    saveNew: (field, draft, next) =>
+        _state.track(_addRow(draft: (field, draft), field: next, edit: false)),
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
     openAgent: (row) => openRowAgent(_state, row.table ?? _block, row),
@@ -293,6 +302,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   bool _hovered = false;
   bool _headerHovered = false;
 
+  final _tools = GlobalKey<RowPicksBarState>();
   late final _picks = RowPicks(
     table: PickSource(rows: _listedRows, shown: _rowsShown),
     page: widget.views.picks,
@@ -319,7 +329,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
   String get _block => widget.view.block;
-  TableWriter get _table => TableWriter(widget.views, _block);
+  TableWriter get _table => TableWriter(widget.views, _block, fields: _fields);
 
   final _looks = KeptLooks<Object>();
 
@@ -410,7 +420,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _titleFocus.requestFocus();
   }
 
-  ({String row, bool Function()? stays})? _pending;
+  ({String row, String? field, bool edit})? _pending;
 
   void _forgetRow() => _pending = null;
 
@@ -422,11 +432,12 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     final row = pending.row;
     if (_rows.indexWhere((shown) => rowKey(shown) == row) case final at?) {
       _pending = null;
-      if (pending.stays case final stays?) {
-        if (stays()) _cells.enter(at, 0);
-        return;
-      }
-      _cells.select(at, _tab.layout == .list ? _titleIndex : 0);
+      final field = pending.field == null
+          ? (_tab.layout == .list ? _titleIndex : 0)
+          : _fields.indexWhere((f) => f.id == pending.field);
+      if (field < 0) return;
+      if (pending.edit) return _cells.enter(at, field);
+      _cells.select(at, field);
       _cells.cellsFocus.requestFocus();
     } else if (_broughtRow != row) {
       _broughtRow = row;
@@ -454,7 +465,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
         _choose(next.id);
         return;
       }
-      _state.hiddenByFilter();
+      _state.hiddenByFilter(_block, row);
     }
     _pending = null;
   }
@@ -473,7 +484,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       }
       _tabId = tab.id;
     }
-    _pending = (row: row, stays: null);
+    _pending = (row: row, field: null, edit: false);
     afterBuild(_findPendingRow);
   }
 
@@ -487,7 +498,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     widget.views.cellDrops[widget.view.id] = this;
     widget.views.blockRows[widget.view.id] = _viewRows;
     widget.views.tableQueries[widget.view.id] = () =>
-        (tab: _tab, search: _rowsSetup.search, month: _month);
+        (tab: _tab, search: _rowsSetup.search, month: _month, export: _export);
     _sideways
       ..addListener(_closeFieldMenu)
       ..addListener(_scrolled);
@@ -636,7 +647,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     ),
     option: (field, option, name, color) => _writeField(
       _table.change(
-        .setOption,
+        option == null ? .addOption : .setOption,
         field: field,
         option: option,
         text: name,
@@ -728,6 +739,22 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                       'setup',
                       0,
                       (_) => _setupLine(database, sorts, days),
+                    ),
+                  if (_showsTable &&
+                      filters.isNotEmpty &&
+                      _rows.count != null &&
+                      held == 0 &&
+                      _search.isEmpty)
+                    TablePlaceholder(
+                      'No rows match these filters.',
+                      action: GhostButton(
+                        label: _linkedTab == null
+                            ? 'Clear filters for everyone'
+                            : 'Clear filters',
+                        onPressed: () => unawaited(
+                          _edit((tab) => copiedTab(tab, filters: const [])),
+                        ),
+                      ),
                     ),
                   if (_rows.incomplete || (_joined?.incomplete ?? false))
                     const ClosedTablesNote(),
@@ -869,7 +896,8 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                   _belowCells(),
                   _foundChip(),
                   _pastedChip(),
-                  if (_cells.error case final error? when !_cells.picking)
+                  if (_cells.error ?? _cells.refused?.refusal case final error?
+                      when !_cells.picking)
                     Padding(
                       padding: const .only(top: WsMetrics.space2),
                       child: Text(error, style: smallStyle(ws.danger)),

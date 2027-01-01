@@ -66,10 +66,12 @@ class const ViewTitle({
   required final BridgeView view,
   final FocusNode? focusNode,
   final bool? selectAllOnFocus,
+  final VoidCallback? onSubmitted,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NameField(
     label: 'Title',
+    view: view.id,
     owner: views.state,
     stored: view.title,
     rename: (name) => views.write(
@@ -78,6 +80,7 @@ class const ViewTitle({
     ),
     focusNode: focusNode,
     selectAllOnFocus: selectAllOnFocus,
+    onSubmitted: onSubmitted,
     style: TextStyle(
       fontSize: WsMetrics.fsProse,
       fontWeight: WsMetrics.fwSemibold,
