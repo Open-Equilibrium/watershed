@@ -17,6 +17,8 @@ void main() {
       (.text, ' a ', textValue(.text, ' a ')),
       (.text, ' ', emptyValue),
       (.number, ' 1.234,5 ', numberValue(1234.5)),
+      (.number, '12,5%', numberValue(0.125)),
+      (.number, '1 234', numberValue(1234)),
       (.number, '', emptyValue),
       (.number, 'many', null),
       (.number, numbers.symbols.INFINITY, null),

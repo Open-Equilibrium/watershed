@@ -70,7 +70,10 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
     FocusNode(
       onKeyEvent: (_, event) {
         if (!_option.value.composing.isCollapsed) return .skipRemainingHandlers;
-        if (_option.text.isEmpty) return _keys.key(event);
+        if (event.logicalKey == .arrowDown || event.logicalKey == .arrowUp) {
+          _focus.requestFocus();
+          return _keys.key(event);
+        }
         if (event.logicalKey != .enter && event.logicalKey != .numpadEnter) {
           return .ignored;
         }
@@ -684,9 +687,7 @@ class FieldMenus({
         }),
         linked: linked,
         known: () => [
-          for (final other in fields())
-            if (other.id != field.id)
-              suggestReference(other.name, 'Field', '{${other.id}}'),
+          ...fieldNames(fields(), field.id),
           for (final name in formulaFunctions) Suggestion(name, 'Function'),
         ],
         write: (formula) => this.formula(field.id, formula),

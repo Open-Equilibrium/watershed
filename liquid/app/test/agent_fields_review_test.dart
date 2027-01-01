@@ -52,6 +52,7 @@ void main() {
     agent('field set', {'field': 'Amount', 'name': 'Cost'});
     agent('option add', {'field': 'Category', 'name': 'Travel'});
     await tester.pumpAndSettle();
+    await kit.showLastColumn(tester);
     final [added, renamed] = [
       for (final name in ['Effort', 'Cost']) mark('field', field(name)),
     ];

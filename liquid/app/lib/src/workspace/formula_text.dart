@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
+import '../rust/api/calculation.dart';
+import '../rust/api/database.dart' show BridgeField;
+import '../after_build.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'table_cells.dart' show numberText;
 
 const chipMark = '￼';
 
@@ -57,10 +62,34 @@ class const Suggestion(
   final String name,
   final String detail, {
   final Reference? reference,
+  final bool local = false,
 });
 
-Suggestion suggestReference(String name, String detail, String token) =>
-    Suggestion(name, detail, reference: Reference(token, name));
+Suggestion suggestReference(
+  String name,
+  String detail,
+  String token, {
+  bool local = false,
+}) => Suggestion(name, detail, reference: Reference(token, name), local: local);
+
+(String, String?) resolveNames(String formula, Iterable<Suggestion> known) =>
+    typedFormula(
+      formula: formula,
+      names: [
+        for (final suggestion in known)
+          if (suggestion.local) (suggestion.name, suggestion.reference!.token),
+      ],
+    );
+
+Iterable<Suggestion> fieldNames(
+  Iterable<BridgeField> fields, [
+  String? except,
+]) sync* {
+  for (final other in fields) {
+    if (other.id == except) continue;
+    yield suggestReference(other.name, 'Field', '{${other.id}}', local: true);
+  }
+}
 
 final _token = RegExp(r'"(?:[^"]|"")*"|\{[0-9a-f.]+\}');
 
@@ -96,12 +125,16 @@ bool isComputed(String formula) {
 (String, List<Reference>) editable(
   String formula,
   List<String?> names, {
+  required NumberFormat numbers,
   bool always = false,
 }) {
   final source = formula.trim();
-  if (always && source.isEmpty) return ('', const []);
+  if (source.isEmpty) return ('', const []);
   if (!always && !isComputed(source)) {
-    return (_literal(source) ?? source, const []);
+    return (
+      _literal(source) ?? numberText(numbers, double.parse(source)),
+      const [],
+    );
   }
   final chips = <Reference>[];
   final text = _tokens(source, (token, at) {
@@ -164,6 +197,28 @@ String namedFormula(String formula, List<String?> names) => _tokens(
   formula,
   (_, at) => (at < names.length ? names[at] : null) ?? '#REF!',
 );
+
+class const FormulaIssue(
+  final String message,
+  final Widget child, {
+  super.key,
+  final bool selected = true,
+}) extends StatefulWidget {
+  @override
+  State<FormulaIssue> createState() => _FormulaIssueState();
+}
+
+class _FormulaIssueState() extends State<FormulaIssue> {
+  final _tip = GlobalKey<TooltipState>();
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.selected && Focus.of(context).hasFocus) {
+      afterBuild(() => _tip.currentState?.ensureTooltipVisible());
+    }
+    return Tooltip(key: _tip, message: widget.message, child: widget.child);
+  }
+}
 
 class FormulaText() extends TextEditingController {
   bool always = false;

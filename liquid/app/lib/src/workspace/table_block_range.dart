@@ -512,7 +512,7 @@ extension _TableBlockRange on _TableBlockState {
       final cells = await _cellsIn(_picked(range), remember: true);
       final found = await _state.workspace.rangeSummary(range: cells);
       String shown(double number) =>
-          fieldNumberText(found.format, _cells.numbers, number);
+          fieldNumberText(found.format, _cells.numbers, number, computed: true);
       text = [
         counted(found.cells, 'cell'),
         if (found.sum case final sum?) 'Sum ${shown(sum)}',

@@ -9,6 +9,7 @@ import 'agent_review.dart';
 import 'ai_value.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
+import 'formula_text.dart';
 import 'media_block.dart';
 import 'moved_rows.dart' show movedLinks;
 import 'same_content.dart';
@@ -24,6 +25,7 @@ Widget cellFace(
   List<PendingUpload> uploading = const [],
   Widget? blank,
   bool onCard = false,
+  bool selected = true,
   VoidCallback? onUnassign,
 }) {
   final state = data.views.state;
@@ -104,5 +106,13 @@ Widget cellFace(
             ),
     ),
   );
+  if (field.kind == .formula &&
+      value?.text == '#NAME?' &&
+      row.computed.any((c) => c.field == field.id && c.kind == .error)) {
+    final names = fieldNames(data.database.fields, field.id);
+    if (resolveNames(field.formula, names).$2 case final message?) {
+      return FormulaIssue(message, face, selected: selected);
+    }
+  }
   return gap == .zero ? face : Padding(padding: gap, child: face);
 }

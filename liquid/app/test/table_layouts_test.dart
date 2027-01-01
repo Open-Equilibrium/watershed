@@ -49,6 +49,28 @@ void main() {
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
 
+  testWidgets('an inline Board sizes cards with numbers and formulas', (
+    tester,
+  ) async {
+    await layout(
+      .board,
+      tester,
+      rows,
+      fields: [
+        ...expenseFields,
+        const BridgeField(
+          id: 'half',
+          name: 'Half',
+          kind: .formula,
+          options: [],
+          formula: '{amount}/2',
+        ),
+      ],
+    );
+    expectOne(inside(card('Groceries'), find.text('84.2')));
+    expectOne(inside(card('Groceries'), find.text('42.1')));
+  });
+
   testWidgets('drop below the last card of a short Board column', (
     tester,
   ) async {

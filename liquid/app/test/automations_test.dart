@@ -182,6 +182,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await kit.showLastColumn(tester);
     await tapAndPump(tester, kit.inTable(find.byType(CellButton)).first);
     expectOne(find.text('Large expense: Untitled'));
   });
@@ -580,6 +581,7 @@ void main() {
       );
       addAutomation(kit, 'Flag large expenses', trigger: flag);
       await tester.pumpAndSettle();
+      await kit.showLastColumn(tester);
       await tapAndPump(tester, kit.inTable(find.byType(CellButton)).first);
       expectOne(find.text('Large expense: Groceries'));
       await tester.pump(const Duration(seconds: 6));

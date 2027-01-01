@@ -174,6 +174,13 @@ fn name_of(field: &liquid_core::Field, id: &liquid_core::OptionId) -> String {
 }
 
 #[test]
+fn pasting_another_decimal_mark_does_not_change_a_neighbouring_amount() {
+    let mut s = sheet(&[("Amount", FieldKind::Number)], 2);
+    s.written(s.target(0, 0), "A\t1,234\nB\t400,5\n");
+    assert_eq!(s.texts(), [["A", "1234"], ["B", "400.5"]]);
+}
+
+#[test]
 fn a_block_fills_the_rows_adds_the_missing_ones_and_goes_back_in_one_step() {
     let mut s = sheet(
         &[

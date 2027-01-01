@@ -314,6 +314,18 @@ void main() {
     expect(fields().last.kind, FieldKind.number);
   });
 
+  testWidgets('a late refusal leaves the next selection alone', (tester) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    final held = kit.core.holds['type_found'] = Completer<void>();
+    await type(tester, '= Amount * (');
+    await tapCell(tester, 2);
+    await letArrive(tester, held);
+    expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
+    await type(tester, '7');
+    expect(last(), [null, null, 7]);
+  });
+
   testWidgets('a refused text goes once its cell holds another value', (
     tester,
   ) async {
