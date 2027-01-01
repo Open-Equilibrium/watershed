@@ -597,6 +597,28 @@ pub(crate) fn set_value(
     mark(doc, text, run.start, run.end, &value)
 }
 
+pub(crate) fn editor_text(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
+    let mut raw = doc.text(text)?;
+    if let Some(line) = raw.strip_prefix(VALUE)
+        && !line.contains(VALUE)
+    {
+        raw.drain(..VALUE.len());
+        return Ok(raw);
+    }
+    raw.clear();
+    let mut lines = doc
+        .spans(text)?
+        .skip_while(|span| !matches!(span, Span::Block(_)));
+    lines.next();
+    for span in lines {
+        match span {
+            Span::Block(_) => raw.push('\n'),
+            Span::Text { text: part, .. } => raw.push_str(&part),
+        }
+    }
+    Ok(raw)
+}
+
 pub(crate) fn plain(
     doc: &AutoCommit,
     text: &ObjId,

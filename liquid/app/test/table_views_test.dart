@@ -307,17 +307,26 @@ void main() {
       final table = view().block;
       final row = kit.id('r1');
       final back = kit.workspace.open.value;
-      final notices = <String>[];
+      final saved = view().tabs;
+      VoidCallback? showRow;
+      var active = false;
       kit.workspace.notify = (_, text, {undo, open, openLabel, until}) {
-        notices.add(text);
-        until?.then((_) => notices.remove(text));
+        if (open == null) return;
+        showRow = open;
+        active = true;
+        until?.then((_) => active = false);
       };
       kit.workspace.openTable(table, row: row);
       await tester.pumpAndSettle();
-      expect(notices, contains('A filter hides this row.'));
+      expect(active, isTrue);
+      showRow!();
+      await tester.pumpAndSettle();
+      expect(kit.workspace.open.value?.rowOf, table);
+      expect(kit.workspace.open.value?.row, row);
+      expect(active, isFalse);
+      expect(sameContent(view().tabs, saved), isTrue);
       kit.workspace.open.value = back;
       await tester.pumpAndSettle();
-      expect(notices, isNot(contains('A filter hides this row.')));
       await kit.workspace.apply(
         mutation(
           .addTab,
@@ -328,12 +337,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      notices.clear();
+      showRow = null;
       kit.workspace.open.value = null;
       await tester.pumpAndSettle();
       kit.workspace.openTable(table, row: row);
       await tester.pumpAndSettle();
-      expect(notices, isNot(contains('A filter hides this row.')));
+      expect(showRow, isNull);
       expectOne(find.text('Groceries'));
     });
   }

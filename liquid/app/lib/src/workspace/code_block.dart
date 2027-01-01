@@ -18,6 +18,7 @@ import '../theme/tokens.g.dart';
 import 'language_picker.dart';
 import 'text_block.dart';
 import 'page_block.dart';
+import 'page_find.dart';
 import 'page_views.dart';
 import 'paste.dart' show writeClipboard;
 import 'workspace_state.dart';
@@ -88,7 +89,9 @@ class const CodeBlock({
   State<CodeBlock> createState() => _CodeBlockState();
 }
 
-class _CodeBlockState() extends TextBlockState<CodeBlock> {
+class _CodeBlockState()
+    extends TextBlockState<CodeBlock>
+    with AutomaticKeepAliveClientMixin<CodeBlock> {
   this : super(.code, 'Code Block');
 
   String _language = '';
@@ -125,7 +128,11 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
     super.dispose();
   }
 
+  @override
+  bool get wantKeepAlive => focus.hasFocus;
   void _redraw() {
+    updateKeepAlive();
+    if (focus.hasFocus) _field.currentState?.revealCaret();
     if (mounted) setState(() {});
   }
 
@@ -217,6 +224,7 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final ws = context.ws;
     final header = Container(
       height: _headerHeight,
@@ -264,6 +272,7 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
             child: KeyedSubtree(
               key: const Key('code'),
               child: LineField(
+                marks: FindOnPage.marks(context, widget.view.id, _field),
                 key: _field,
                 controller: controller,
                 focusNode: focus,

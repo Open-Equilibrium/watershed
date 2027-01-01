@@ -54,7 +54,8 @@ const window = 500;
 
 const _seenChanges = 'seen changes';
 
-typedef Reveal = ({String page, String block, int? offset});
+typedef PageMatch = ({String line, TextRange word});
+typedef Reveal = ({String page, String block, int? offset, PageMatch? find});
 
 typedef NoticeSink = void Function(
   NoticeLevel level,
@@ -648,10 +649,16 @@ class WorkspaceState(
 
   Completer<void>? _filterNotice;
 
-  void hiddenByFilter() {
+  void hiddenByFilter(String table, String row) {
     _filterNotice?.complete();
     final until = _filterNotice = Completer<void>();
-    _notify(.info, 'A filter hides this row.', until: until.future);
+    _notify(
+      .info,
+      'A filter hides this row.',
+      until: until.future,
+      openLabel: 'Open row',
+      open: () => unawaited(openRow(table, row)),
+    );
   }
 
   void clearViewStatus() {
@@ -1271,14 +1278,19 @@ class WorkspaceState(
     String page,
     String id, {
     required bool comment,
+    PageMatch? find,
     int? offset,
     bool aside = false,
   }) async {
+    final inputs = pendingPlacementsDropped.value;
     final opened = await openPageById(page, aside: aside);
+    if (find != null && pendingPlacementsDropped.value != inputs) return;
     if (comment) {
       commentReveal.value = opened ? (page: page, comment: id) : null;
     } else {
-      reveal.value = opened ? (page: page, block: id, offset: offset) : null;
+      reveal.value = opened
+          ? (page: page, block: id, offset: offset, find: find)
+          : null;
     }
   }
 

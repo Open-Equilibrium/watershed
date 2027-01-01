@@ -14,8 +14,8 @@ use crate::api::replica::LiquidWorkspace;
 use crate::api::role::BridgeRoleAllows;
 use crate::api::several_rows::BridgeRowsShown;
 use crate::api::workspace::{
-    BridgeAgentGrant, BridgeAnswer, BridgeChange, BridgeFound, BridgeHit, BridgeQuery,
-    BridgeQueryKind as Kind, BridgeResource, BridgeShown,
+    BridgeAgentGrant, BridgeAnswer, BridgeChange, BridgeFound, BridgeHit, BridgePageText,
+    BridgeQuery, BridgeQueryKind as Kind, BridgeResource, BridgeShown,
 };
 use crate::charts::Settled;
 use crate::given::{each, each_given, given, units, window};
@@ -324,6 +324,17 @@ impl<'a> Asked<'a> {
                 answer.count = workspace.view_count(&page)?.mirror();
                 answer.arranged = workspace.arranged(&page)?;
                 answer.views = workspace.views(&page, self.start, self.limit)?.mirror();
+            }
+            Kind::PageText => {
+                let page = self.page()?;
+                for (view, text) in workspace.view_texts(&page)? {
+                    answer.page_text.push(BridgePageText {
+                        view: view.id.to_string(),
+                        block: view.block.to_string(),
+                        kind: view.kind.mirror(),
+                        text,
+                    });
+                }
             }
             Kind::Outline => {
                 answer.outline = workspace
@@ -778,6 +789,7 @@ fn nothing() -> BridgeAnswer {
         areas: Vec::new(),
         pages: Vec::new(),
         views: Vec::new(),
+        page_text: Vec::new(),
         count: 0,
         arranged: false,
         text: None,

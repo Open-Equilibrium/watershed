@@ -7,6 +7,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../agent/file_find.dart';
+import '../shortcuts/keymap.dart';
+import 'page_find.dart';
 import '../pasted_keys/name_text.dart';
 import '../controls.dart';
 import '../editing/spell_checker.dart';
@@ -103,6 +106,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   late final VoidCallback _finished;
   late final _title = StoredName(
     _stored,
+    view: widget.open.page,
     live: widget.row == null,
     rename: (before, title) =>
         widget.row?.rename?.call(before, title) ??
@@ -198,6 +202,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     });
     _views.ready.addListener(_readied);
     listen(_views.caret, _seek);
+    listen(_views.find, _found);
     _views.addListener(() => _reveal(load: false));
     _views.addListener(_enterText);
     _views.addListener(_showComment);
@@ -252,26 +257,101 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     super.dispose();
   }
 
+  final _blocks = GlobalKey();
+  (int, FileMatch?, FindPlace?)? _lastMatch;
+
+  void _closeFind() {
+    final origin = _views.find.origin;
+    final context = origin?.context;
+    if (context == null || !context.mounted) return _views.find.close();
+    final view = context
+        .findAncestorWidgetOfExactType<MediaDropZone>()
+        ?.view
+        .id;
+    final index = view == null
+        ? null
+        : _views.indexOf(view) ?? _views.find.indexOf(view);
+    _views.find.close();
+    if (view != null && index == null) return;
+    origin!.requestFocus();
+    if (view == null) {
+      unawaited(Scrollable.ensureVisible(context));
+      return;
+    }
+    bool live() => mounted && origin.hasFocus;
+    if (_blocks.currentContext?.findRenderObject() case final _BlockList list) {
+      list.seek(index!, live);
+    }
+    afterBuild(() {
+      if (!live() || !context.mounted) return;
+      if (_views.caretRectOf(view) == null) {
+        unawaited(Scrollable.ensureVisible(context, alignment: 0.3));
+      } else {
+        unawaited(_settleCaret(view, live));
+      }
+    });
+  }
+
+  void _found() {
+    final find = _views.find;
+    final current = (find.steps, find.match, find.place);
+    if (!find.placing || _lastMatch == current) return;
+    _lastMatch = current;
+    if (find.place case final place?) unawaited(_showFound(place, find.match));
+  }
+
+  Future<void> _showFound(FindPlace place, FileMatch? match) async {
+    bool live() =>
+        mounted &&
+        _views.find.placing &&
+        _views.find.match == match &&
+        _views.find.place == place;
+    if (place.index < 0) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      return;
+    }
+    if (_views.indexOf(place.view) == null) await _views.viewAt(place.index);
+    if (!live()) return;
+    if (_blocks.currentContext?.findRenderObject() case final _BlockList list) {
+      list.seek(place.index, live);
+    }
+    if (match == null || place.title) {
+      await _settleCaret(place.view, live, top: true);
+    } else {
+      await _scrollTo(place.view, live);
+    }
+  }
+
   Future<void> _seek() async {
     final caret = _views.caret.value;
     if (caret == null) return;
     _views.outline.seeking(caret.heading);
     final serial = _views.caretSerial;
     bool live() => mounted && serial == _views.caretSerial;
-    var settled = 0;
-    for (var tries = 0; tries < 100 && settled < 3; tries++) {
-      final shown = await _scrollTo(caret.view, live);
-      if (shown == null || !shown.mounted || !live()) break;
-      if (!_inView(shown, caret.view)) _showCaret(shown, caret.view);
-      await WidgetsBinding.instance.endOfFrame;
-      if (!live()) break;
-      settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
-    }
+    final settled = await _settleCaret(caret.view, live);
     if (mounted && serial == _views.caretSerial) {
       _views.outline.land(
-        settled == 3 && _scroll.hasClients ? _scroll.offset : null,
+        settled && _scroll.hasClients ? _scroll.offset : null,
       );
     }
+  }
+
+  Future<bool> _settleCaret(
+    String view,
+    bool Function() live, {
+    bool top = false,
+  }) async {
+    final target = top ? null : view;
+    var settled = 0;
+    for (var tries = 0; tries < 100 && settled < 3; tries++) {
+      final shown = await _scrollTo(view, live);
+      if (shown == null || !shown.mounted || !live()) break;
+      if (!_inView(shown, target)) _showCaret(shown, target);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!live()) break;
+      settled = shown.mounted && _inView(shown, target) ? settled + 1 : 0;
+    }
+    return settled == 3;
   }
 
   Future<BuildContext?> _scrollTo(String view, [bool Function()? live]) async {
@@ -301,7 +381,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     _ => false,
   };
 
-  bool _inView(BuildContext context, String view) {
+  bool _inView(BuildContext context, String? view) {
     final box = context.findRenderObject();
     final scroll = RenderAbstractViewport.maybeOf(box) as RenderBox?;
     if (box is! RenderBox || scroll == null) return false;
@@ -313,10 +393,11 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
   }
 
-  Rect _shownRect(RenderBox box, String view) =>
-      _views.caretRectOf(view) ?? (box.localToGlobal(.zero) & box.size);
+  Rect _shownRect(RenderBox box, String? view) => view == null
+      ? box.localToGlobal(.zero) & const Size(1, 1)
+      : _views.caretRectOf(view) ?? (box.localToGlobal(.zero) & box.size);
 
-  void _showCaret(BuildContext context, String view) {
+  void _showCaret(BuildContext context, String? view) {
     final box = context.findRenderObject()! as RenderBox;
     final shown = _shownRect(box, view);
     final local = box.globalToLocal(shown.topLeft) & shown.size;
@@ -407,6 +488,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
       return;
     }
     if (_title.controller.text != title) _title.show(title);
+    _views.find.replaceFirst(title);
   }
 
   void _readied() {
@@ -871,6 +953,19 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                         outline: _views.outline,
                       ),
           ),
+        ListenableBuilder(
+          listenable: _views.find,
+          builder: (context, _) => _views.find.shown
+              ? Align(
+                  alignment: Alignment.centerRight,
+                  child: FileFindBar(
+                    find: _views.find,
+                    hint: 'Find in the document',
+                    onClose: _closeFind,
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
         if (_review case final review?) ReviewBanner(review: review),
         ValueListenableBuilder(
           valueListenable: widget.state.problem,
@@ -936,10 +1031,16 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
             }),
         child: child!,
       ),
-      child: switch (_review) {
-        final review? => ReviewScope(review: review, child: page),
-        null => page,
-      },
+      child: CallbackShortcuts(
+        bindings: Fixed.findInDocument.bind([_views.find.start]),
+        child: FindOnPage(
+          notifier: _views.find,
+          child: switch (_review) {
+            final review? => ReviewScope(review: review, child: page),
+            null => page,
+          },
+        ),
+      ),
     );
   }
 
@@ -1147,8 +1248,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                       block: _block,
                     )
                   else
-                    SliverList.builder(
-                      key: const ValueKey('Blocks'),
+                    _Blocks(
+                      key: _blocks,
                       itemCount: _views.count ?? 0,
                       findChildIndexCallback: (key) =>
                           _views.indexOf((key as ValueKey<String>).value),
@@ -1262,6 +1363,54 @@ const double _contentStart = 40;
 const double _titleTop = 6;
 const pageTitleTop = _titleTop + WsMetrics.sizeButton;
 const double _titleBottom = 14;
+
+class _Blocks({
+  super.key,
+  required super.itemCount,
+  required super.findChildIndexCallback,
+  required super.itemBuilder,
+}) extends SliverList {
+  this : super.builder();
+
+  @override
+  RenderSliverList createRenderObject(BuildContext context) =>
+      _BlockList(childManager: context as SliverMultiBoxAdaptorElement);
+}
+
+class _BlockList({required super.childManager}) extends RenderSliverList {
+  int? _index;
+  bool Function()? _live;
+
+  void seek(int index, bool Function() live) {
+    if (firstChild == null ||
+        index >= indexOf(firstChild!) - childCount &&
+            index <= indexOf(lastChild!) + childCount) {
+      return;
+    }
+    _index = index;
+    _live = live;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final index = _index;
+    final live = _live;
+    _index = null;
+    _live = null;
+    if (index != null && live!() && index < childManager.childCount) {
+      collectGarbage(childCount, 0);
+      addInitialChild(
+        index: index,
+        layoutOffset: index == 0
+            ? 0
+            : constraints.scrollOffset +
+                  constraints.viewportMainAxisExtent * 0.3,
+      );
+    }
+    super.performLayout();
+  }
+}
 
 class const _Floor({
   required final Size? floor,
