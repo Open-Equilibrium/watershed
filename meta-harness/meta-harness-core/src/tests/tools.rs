@@ -782,3 +782,76 @@ async fn a_kept_name_and_a_local_destination_are_still_occupied() {
         assert_eq!(f.store.current_in(&t.held()).unwrap(), before);
     }
 }
+
+#[test]
+fn leaving_a_server_on_the_host_preserves_its_identity() {
+    let north = super::thread_sets::north();
+    let other = command_server("docs", "other", &[]);
+    let leave = [other.block()];
+    let wanted = blocks(vec![other]);
+    for previous in [Sets::default(), identified("docs")] {
+        let f = Fixture::new();
+        take(&f, &docs("docs"), Some(&previous));
+        let mut next = identified("docs");
+        next.server_ids.insert("docs".into(), "new".into());
+        let result = f
+            .store
+            .apply(&north, &wanted, Some(&next), [&[], &leave], ok);
+        assert!(matches!(
+            state(&result.unwrap(), "docs"),
+            BlockState::Differs(_)
+        ));
+        let current = f.store.current().unwrap();
+        assert_eq!(current.blocks, docs("docs"));
+        assert_eq!(current.sets.unwrap().server_ids, previous.server_ids);
+    }
+}
+
+#[test]
+fn changing_workspaces_keeps_a_value_only_for_the_same_target() {
+    let north = super::thread_sets::north();
+    let south = Follows {
+        workspace: "w2".into(),
+        name: "South".into(),
+    };
+    let sets = |workspace: &Follows, id: &str| Sets {
+        server_ids: [("docs".into(), id.into())].into(),
+        sent: Some(crate::Sent {
+            workspace: workspace.workspace.clone(),
+            blocks: Vec::new(),
+            own: Vec::new(),
+        }),
+        ..Default::default()
+    };
+    for command in ["docs-mcp", "other"] {
+        let f = Fixture::new();
+        take(&f, &docs("docs"), Some(&sets(&north, "stable")));
+        let store = &f.store;
+        store
+            .remember_key("docs", ValueKind::Env, "DOCS_TOKEN")
+            .unwrap();
+        store.follow(&south).unwrap();
+        let wanted = blocks(vec![command_server("docs", command, &["DOCS_TOKEN"])]);
+        let next = sets(&south, "another");
+        let shown = store
+            .apply(&south, &wanted, Some(&next), [&[], &[]], ok)
+            .unwrap();
+        let same = command == "docs-mcp";
+        assert_eq!(shown.deletes.contains_key("docs"), !same);
+        assert!(shown.values.contains_key("docs"));
+        if let BlockState::Differs(host) = state(&shown, "docs") {
+            let choices = crate::config::Choices {
+                seen: vec![host],
+                deletes: shown.deletes,
+                ..Default::default()
+            };
+            store
+                .apply_placed(&south, &wanted, Some(&next), &choices, ok, None)
+                .unwrap();
+        }
+        let current = store.current().unwrap();
+        assert_eq!(current.blocks, wanted);
+        assert_eq!(current.sets.unwrap().server_ids, next.server_ids);
+        assert_eq!(current.values.contains_key("docs"), same);
+    }
+}
