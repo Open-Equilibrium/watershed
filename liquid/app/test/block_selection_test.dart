@@ -87,11 +87,15 @@ void main() {
         await kit.show(tester, [
           const TextPart('Plan'),
           TablePart(expenses),
-          const TextPart('Later'),
+          TextPart('Later ' * 1600),
         ]);
         await place(tester, backwards ? 1 : 0, (para: 0, offset: 2));
+        final scroll = Scrollable.of(tester.element(section(0))).position;
+        scroll.jumpTo(20);
+        await tester.pump();
         await tester.sendKeyEvent(backwards ? .arrowUp : .arrowDown);
         await tester.pump();
+        expect(scroll.pixels, 20);
         expect(
           kit.inTable(find.byType(Focus)).evaluate(),
           contains(FocusManager.instance.primaryFocus!.context),

@@ -89,6 +89,15 @@ class PageViews(final WorkspaceState state, final String page)
   PageComments? comments;
   VoidCallback? enterTitle;
 
+  static void show(BuildContext block) {
+    for (final edge in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      unawaited(Scrollable.ensureVisible(block, alignmentPolicy: edge));
+    }
+  }
+
   VoidCallback? _step;
 
   bool adjacent(int index, int by) {

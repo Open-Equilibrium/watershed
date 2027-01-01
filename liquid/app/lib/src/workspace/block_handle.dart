@@ -96,7 +96,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
     if (_views.enterBlock.value != _view.id || _view.kind == .database) return;
     _views.enterBlock.value = null;
     _focus.requestFocus();
-    unawaited(Scrollable.ensureVisible(context, alignment: 0.3));
+    PageViews.show(context);
   }
 
   void _selectionChanged() {

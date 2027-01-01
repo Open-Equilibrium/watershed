@@ -375,7 +375,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       }
       _cells.cellsFocus.requestFocus();
     }
-    unawaited(Scrollable.ensureVisible(context, alignment: 0.3));
+    PageViews.show(context);
   }
 
   void _takeCaret() {
