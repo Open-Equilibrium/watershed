@@ -394,6 +394,13 @@ class WorkspaceState(
 
   Future<void> _loadLayout() async {
     final json = await layout?.load();
+    if (json?['unfolded'] case final Map<String, Object?> areas) {
+      for (final area in areas.entries) {
+        if (area.value case final List<Object?> branches) {
+          unfolded[area.key] = branches.whereType<String>().toSet();
+        }
+      }
+    }
     if (json?['folded'] case final List<Object?> folded) {
       this.folded.value = {...folded.whereType<String>()};
     }
@@ -403,9 +410,19 @@ class WorkspaceState(
     final folded = {...this.folded.value};
     if (!folded.remove(section)) folded.add(section);
     this.folded.value = folded;
+    saveLayout();
+  }
+
+  void saveLayout() {
     final layout = this.layout;
     if (layout == null) return;
-    final json = {'folded': folded.toList()};
+    final json = {
+      'folded': folded.value.toList(),
+      'unfolded': {
+        for (final area in unfolded.entries)
+          if (area.value.isNotEmpty) area.key: area.value.toList(),
+      },
+    };
     _layoutSaving = track(
       _layoutSaving
           .then((_) => layout.save(json))
