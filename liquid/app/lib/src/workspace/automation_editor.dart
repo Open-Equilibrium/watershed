@@ -560,9 +560,11 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                     ),
                     (
                       'Started by',
-                      const Text(
-                        'A person’s change or click, never an agent’s',
-                      ),
+                      Text(switch (setup.trigger?.kind) {
+                        .timeComes => 'The time it names',
+                        .dateComes => 'A date a person entered, never an agent',
+                        _ => 'A person’s change or click, never an agent’s',
+                      }),
                     ),
                     (
                       'Belongs to',
