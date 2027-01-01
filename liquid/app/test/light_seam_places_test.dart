@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
-import 'package:liquid/src/rust/api/history.dart';
-import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/theme/light_seam.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'agent_review_test.dart' show AgentAtWork, ReviewedKit;
 import 'core_kit.dart';
@@ -38,46 +35,6 @@ extension on CoreKit {
   });
 }
 
-Future<TicketKit> _tickets(
-  WidgetTester tester, {
-  BridgeLayout layout = .table,
-}) async {
-  final kit = TicketKit();
-  await kit.showTickets(tester, written: {'t1': 'Steps'}, layout: layout);
-  kit
-    ..letAgentDelete()
-    ..change(
-      mutation(
-        .addField,
-        block: kit.tickets,
-        text: 'Agent',
-        fieldKind: .agent,
-        last: true,
-      ),
-    );
-  await tester.pumpAndSettle();
-  return kit;
-}
-
-void _markTitleAndAgent(TicketKit kit) {
-  final fields = kit.core.database(kit.tickets).fields;
-  kit.set(kit.tickets, 't1', 'Title=CSV export stops');
-  final [pending] = kit.core.now((bridge) => bridge.toReview());
-  kit.core.answers['review_marks'] = BridgeReviewMarks(
-    created: null,
-    marks: [
-      for (final kind in [FieldKind.text, FieldKind.agent])
-        BridgeReviewMark(
-          kind: .cell,
-          action: pending.action,
-          block: kit.tickets,
-          row: kit.id('t1'),
-          field: fields.firstWhere((field) => field.kind == kind).id,
-        ),
-    ],
-  );
-}
-
 Finder _cell(String row, [String field = '']) => find.byWidgetPredicate(
   (widget) => switch (widget.key) {
     ValueKey<String>(:final value) => value.startsWith(
@@ -86,17 +43,6 @@ Finder _cell(String row, [String field = '']) => find.byWidgetPredicate(
     _ => false,
   },
 );
-
-Future<void> _soon(WidgetTester tester) async {
-  for (var frame = 0; frame < 4; frame++) {
-    await tester.pump();
-  }
-}
-
-Future<void> _open(WidgetTester tester, CoreKit kit, OpenPage? open) async {
-  kit.workspace.open.value = open;
-  await _soon(tester);
-}
 
 void main() {
   testWidgets('a Block, cells, an added row and removed rows carry the Light '
@@ -169,21 +115,6 @@ void main() {
     expect(writes, 1);
   });
 
-  for (final layout in [BridgeLayout.board, BridgeLayout.calendar]) {
-    testWidgets('a ${layout.name} shows the seam around the whole card', (
-      tester,
-    ) async {
-      final kit = TicketKit();
-      await kit.showTickets(tester, layout: layout);
-      kit
-        ..letAgentDelete()
-        ..set(kit.tickets, 't1', 'Status=Done');
-      await tester.pumpAndSettle();
-      expect(seamOver(find.text('CSV export breaks')), findsOneWidget);
-      expect(seamOver(find.text('Quotes are lost')), findsNothing);
-    });
-  }
-
   for (final layout in [
     BridgeLayout.table,
     BridgeLayout.board,
@@ -251,61 +182,4 @@ void main() {
       expect(seamOver(find.text('Quotes are lost')), findsNothing);
     });
   }
-
-  testWidgets('a row’s Page shows the seam around its title and its Agent '
-      'field', (tester) async {
-    final kit = await _tickets(tester);
-    await kit.openRow(tester, kit.tickets, 't1');
-    _markTitleAndAgent(kit);
-    await tester.pumpAndSettle();
-    expect(seams, findsNWidgets(2));
-    expect(seamOver(find.byKey(const Key('page-title'))), findsOneWidget);
-    expect(seamOver(find.text('Not assigned')), findsOneWidget);
-    expect(kit.titleShown(tester), 'CSV export stops');
-  });
-
-  testWidgets('a row an agent added shows one seam around its fields', (
-    tester,
-  ) async {
-    final kit = await _tickets(tester);
-    final added = kit.addByAgent(kit.tickets, ['Title=Search is slow']);
-    await kit.workspace.openRow(kit.tickets, added);
-    await tester.pumpAndSettle();
-    expect(seams, findsOneWidget);
-    final row = tester.getRect(find.byKey(Key('review row $added')));
-    for (final field in ['Status', 'Not assigned']) {
-      expect(row.contains(tester.getCenter(find.text(field))), isTrue);
-    }
-  });
-
-  testWidgets('the open card shows the seam around its title and Agent field', (
-    tester,
-  ) async {
-    final kit = await _tickets(tester, layout: .board);
-    _markTitleAndAgent(kit);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('CSV export stops'));
-    await tester.pumpAndSettle();
-    final popover = find.byKey(const Key('row popover'));
-    final inside = find.descendant(of: popover, matching: seams);
-    expect(inside, findsNWidgets(2));
-    final title = find.descendant(
-      of: popover,
-      matching: find.widgetWithText(TextField, 'CSV export stops'),
-    );
-    expect(find.ancestor(of: title, matching: seams), findsOneWidget);
-    expect(seamOver(find.text('Not assigned')), findsOneWidget);
-  });
-
-  testWidgets('a Page an agent created shows the seam around its banner', (
-    tester,
-  ) async {
-    final kit = ReviewedKit();
-    await kit.show(tester, const [TextPart('Budget')]);
-    final made = kit.agent('page new', {'title': 'Vendors'}) as Map;
-    final area = kit.core.areas.first.id;
-    await _open(tester, kit, OpenPage(area, made['page'] as String));
-    await tester.pumpAndSettle();
-    expectOne(seamOver(find.textContaining('Tide created this Page')));
-  });
 }

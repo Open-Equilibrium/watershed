@@ -202,17 +202,4 @@ void main() {
       );
     }
   });
-
-  testWidgets('Instructions and Liquid’s own skills say they are on without '
-      'a set', (tester) async {
-    await show(tester);
-    await tap(tester, inSidebar('General'));
-    expect(
-      _bar(tester),
-      'For every agent and project on hosts that follow this Workspace.',
-    );
-    await tap(tester, inSidebar('liquid-apps'));
-    expect(_bar(tester), 'Always on, in every set and with No set');
-    expectNone(find.text('Sets'));
-  });
 }

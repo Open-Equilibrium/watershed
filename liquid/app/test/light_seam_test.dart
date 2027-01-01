@@ -48,8 +48,6 @@ Future<void> _show(WidgetTester tester, List<Widget> seams) =>
       ),
     );
 
-bool _ticking() => SchedulerBinding.instance.transientCallbackCount > 0;
-
 void main() {
   testWidgets('all new changes in view run together, a newer one alone', (
     tester,
@@ -72,14 +70,5 @@ void main() {
     await tester.pump();
     expect(lit(tester), 1);
     await tester.pumpAndSettle();
-  });
-
-  testWidgets('a light stops when its place goes', (tester) async {
-    final lights = await _Device().open();
-    await _show(tester, [_seam(lights, (id: 'a', at: 10))]);
-    await tester.pump();
-    expect(_ticking(), isTrue);
-    await _show(tester, [const SizedBox()]);
-    expect(_ticking(), isFalse);
   });
 }

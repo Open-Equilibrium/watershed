@@ -58,21 +58,13 @@ class CommentKit() extends CoreKit {
     String page,
     String text, {
     String? answers,
-    String? profile,
     String host = 'desk',
-    String thread = 'thread-1',
   }) {
     final (command, on) = answers == null
         ? ('comment add', {'page': page})
         : ('comment reply', {'comment': answers});
-    core.allowAgent(host: host, thread: thread, profile: profile);
-    final made = core.agent(
-      command,
-      {...on, 'text': text},
-      host: host,
-      thread: thread,
-      profile: profile,
-    );
+    core.allowAgent(host: host);
+    final made = core.agent(command, {...on, 'text': text}, host: host);
     return (made as Map)['comment'] as String;
   }
 }

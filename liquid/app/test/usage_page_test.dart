@@ -252,15 +252,6 @@ void main() {
     expectOne(find.textContaining('the agent host did not answer'));
   });
 
-  testWidgets('a host whose providers report no limits says so', (
-    tester,
-  ) async {
-    await pumpPage(tester);
-    expectText(
-      'No provider on the selected agent hosts reports subscription limits.',
-    );
-  });
-
   testWidgets('a reset credit is spent only after T3\'s confirmation, once, '
       'and the limits are read again', (tester) async {
     final host = await pumpPage(

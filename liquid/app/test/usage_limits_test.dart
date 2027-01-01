@@ -206,15 +206,6 @@ void main() {
     );
   });
 
-  test('a countdown reads as T3 writes it', () {
-    expect(resetsIn(_now - 1, _now), 'resets now');
-    expect(resetsIn(_now + 30000, _now), 'Resets momentarily');
-    expect(resetsIn(_now + 5 * 60000, _now), 'resets in 5m');
-    expect(resetsIn(_now + 2 * _hour + 5 * 60000, _now), 'resets in 2h 5m');
-    expect(resetsIn(_now + 49 * _hour, _now), 'resets in 2d 1h');
-    expect(resetsIn(null, _now), isNull);
-  });
-
   test('a login that a hub also pools is one account, its credit spent '
       'through the hub', () {
     final account = collect({

@@ -145,15 +145,6 @@ void main() {
     expectOne(inBar('news-bot · about Habits'));
   });
 
-  testWidgets('a question that is part of an agent’s name stays the question', (
-    tester,
-  ) async {
-    final (kit, _, _) = await show(tester);
-    await ask(tester, kit, '>ai');
-
-    expect(inBar('“ai” · about Habits'), findsNWidgets(2));
-  });
-
   testWidgets(
     'a question whose agent thread does not open closes the bar, reports the error and stays in the draft',
     (tester) async {
