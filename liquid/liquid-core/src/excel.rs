@@ -90,12 +90,18 @@ fn text(out: &mut String, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn number_code(format: &NumberFormat) -> String {
+fn number_code(format: &NumberFormat, value: f64) -> String {
+    let shown = match format.style {
+        NumberStyle::Percent => value * 100.0,
+        _ => value,
+    };
+    let shown = crate::formula::round15(shown);
     let mut code = String::from(if format.thousands { "#,##0" } else { "0" });
     let decimals = format
         .decimals
         .or_else(|| matches!(format.style, NumberStyle::Currency(_)).then_some(2));
     match decimals {
+        None if shown.fract() == 0.0 || shown.abs() < 5e-16 => {}
         None => code.push_str(".###############"),
         Some(0) => {}
         Some(count) => {
@@ -173,7 +179,7 @@ impl Workbook {
             let Some(field) = field else { continue };
             let _ = write!(self.line, r#"<c r="{letter}{n}""#);
             let number = match row.cell(&field.id) {
-                Some(Cell::Number(value)) => Some((*value, number_code(&field.format))),
+                Some(Cell::Number(value)) => Some((*value, number_code(&field.format, *value))),
                 Some(Cell::Date(value)) => {
                     date_value(value).map(|(number, code)| (number, code.to_owned()))
                 }
@@ -183,7 +189,8 @@ impl Workbook {
                 }
                 None => match row.computed(&field.id) {
                     Some(Value::Number(value)) => {
-                        Some((crate::formula::round15(*value), number_code(&field.format)))
+                        let value = crate::formula::round15(*value);
+                        Some((value, number_code(&field.format, value)))
                     }
                     Some(Value::Bool(value)) => {
                         boolean(&mut self.line, *value);
@@ -195,17 +202,21 @@ impl Workbook {
             };
             if let Some((number, code)) = number {
                 let style = if let Some(at) = self.formats.iter().position(|old| *old == code) {
-                    at + 2
+                    at + 3
                 } else {
                     if self.formats.len() >= 200 {
                         return Err("Too many number formats for Excel. Choose CSV.".into());
                     }
                     self.formats.push(code);
-                    self.formats.len() + 1
+                    self.formats.len() + 2
                 };
                 let _ = write!(self.line, r#" s="{style}"><v>{number}</v></c>"#);
             } else {
-                text(&mut self.line, &crate::table_export::plain(field, row))?;
+                let plain = crate::table_export::plain(field, row);
+                if plain.starts_with(['=', '+', '-', '@']) {
+                    self.line.push_str(" s=\"2\"");
+                }
+                text(&mut self.line, &plain)?;
             }
             if self.line.len() > 65536 {
                 self.sheet.push(&self.line)?;
@@ -244,5 +255,8 @@ mod tests {
         );
         assert_eq!(sheet_name(&"😀".repeat(16)), "😀".repeat(15));
         assert_eq!(sheet_name("History"), "Table");
+        let format = NumberFormat::default();
+        assert_eq!(number_code(&format, 5.0), "#,##0");
+        assert_eq!(number_code(&format, 5.5), "#,##0.###############");
     }
 }

@@ -78,6 +78,7 @@ impl<S: Store> Workspace<S> {
 
 pub struct ExportPart(Vec<Shown>);
 
+#[derive(Clone)]
 pub enum ExportFormat {
     Preview,
     Csv,

@@ -276,7 +276,9 @@ fn workbook_keeps_untrusted_text_inert_and_dates_civil() {
     assert!(xml.contains("<v>1240.25</v>") && xml.contains("<v>0.125</v>"));
     assert!(xml.contains("1899-12-31"));
     assert!(!xml.contains("<f>"));
-    assert!(xml.contains("=1+1&lt;&amp;_x005F_x0041_😀שלום"));
+    let quoted =
+        r#" s="2" t="inlineStr"><is><t xml:space="preserve">=1+1&lt;&amp;_x005F_x0041_😀שלום"#;
+    assert!(xml.contains(quoted) && styles.contains("quotePrefix"));
     for serial in ["59", "61", "45292.010416666"] {
         assert!(xml.contains(&format!("<v>{serial}")), "{xml}");
     }
