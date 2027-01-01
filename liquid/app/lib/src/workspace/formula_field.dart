@@ -35,7 +35,6 @@ class const FormulaField({
   required final VoidCallback onDone,
   final List<Suggestion>? Function(String token)? linked,
   final bool always = false,
-  final VoidCallback? onSpace,
   final VoidCallback? onBack,
 }) extends StatefulWidget {
   @override
@@ -227,8 +226,6 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     } else if (key == .escape) {
       _finish();
       widget.onBack?.call();
-    } else if (key == .space && _text.text.isEmpty && widget.onSpace != null) {
-      widget.onSpace!();
     } else {
       return _choices.key(event);
     }
@@ -243,7 +240,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       height:
           WsMetrics.rowMenu * (_suggestions.length + (_issue == null ? 0 : 1)) +
           2 * WsMetrics.space1,
-      menu: (_) => _list(ws),
+      menu: (_) => formulaMenu(_choices, _suggestions, _issue, ws: ws),
       child: Container(
         height: 26,
         padding: const .symmetric(horizontal: WsMetrics.space3),
@@ -281,20 +278,30 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     onTake: (index) => _take(_suggestions[index]),
     width: 280,
   );
-
-  Widget _list(WsPalette ws) => _choices.menu(
-    (index, take) {
-      final suggestion = _suggestions[index];
-      return MenuRow(
-        icon: suggestion.reference == null
-            ? LucideIcons.functionSquare
-            : LucideIcons.hash,
-        label: suggestion.name,
-        trailing: Text(suggestion.detail, style: smallStyle(ws.textFaint)),
-        onTap: take,
-      );
-    },
-    framed: true,
-    top: [if (_issue case final issue?) MenuHeading(issue)],
-  );
 }
+
+Widget formulaMenu(
+  Picker picker,
+  List<Suggestion> items,
+  String? problem, {
+  WsPalette? ws,
+  Object? reset,
+}) => picker.menu(
+  (index, take) {
+    final suggestion = items[index];
+    return MenuRow(
+      icon: suggestion.reference == null
+          ? LucideIcons.functionSquare
+          : LucideIcons.hash,
+      label: suggestion.name,
+      detail: ws == null ? suggestion.detail : null,
+      trailing: ws == null
+          ? null
+          : Text(suggestion.detail, style: smallStyle(ws.textFaint)),
+      onTap: take,
+    );
+  },
+  framed: true,
+  top: [if (problem != null) MenuHeading(problem)],
+  resetOn: reset,
+);

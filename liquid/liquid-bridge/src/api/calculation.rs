@@ -22,6 +22,16 @@ pub struct BridgeLine {
 }
 
 #[frb(sync)]
-pub fn typed_formula(formula: String, names: Vec<(String, String)>) -> (String, Option<String>) {
-    liquid_core::typed_formula(&formula, names)
+pub fn typed_formula(
+    formula: String,
+    names: Vec<(String, String)>,
+    check: bool,
+) -> (String, Option<String>) {
+    let (text, mut issue) = liquid_core::typed_formula(&formula, names);
+    if check && issue.is_none() {
+        issue = liquid_core::Formula::parse(&text)
+            .err()
+            .map(|e| crate::message::message(liquid_core::Error::Formula { at: e.at }));
+    }
+    (text, issue)
 }

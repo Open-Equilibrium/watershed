@@ -179,7 +179,7 @@ class _CalculationBlockState() extends State<CalculationBlock> {
         ),
     ..._references,
     const Suggestion('ABOVE', 'The lines above, up to a heading'),
-    for (final name in formulaFunctions) Suggestion(name, 'Function'),
+    ...formulaFunctions,
   ];
 
   @override

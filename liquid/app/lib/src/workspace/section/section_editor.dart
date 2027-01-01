@@ -140,7 +140,7 @@ class const SectionEditor({
   final void Function(int para, BridgeBlockKind kind)? onTurnInto,
   final KeyEventResult Function(KeyEvent event)? onKey,
   final void Function(String url)? onLink,
-  final void Function(Pos at, Rect rect)? onFormula,
+  final bool Function(int start, String inserted)? onFormula,
   final void Function(ValueRun run, Rect rect)? onValue,
   final void Function(String problem)? onReport,
   final void Function(int by)? onExtend,
@@ -310,6 +310,9 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     _last = now;
     if (model.holding && !_composing) {
       model.settle();
+      if (widget.onFormula?.call(now.selection.extentOffset, '') == true) {
+        return;
+      }
       _shortcut();
       _mentions?.typed();
       widget.onTyped?.call();
@@ -385,18 +388,9 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
         return select(at);
       }
     }
-    final formula = widget.onFormula;
-    if (!_composing && removed.isEmpty) {
-      final at = model.at(start);
-      if (inserted == '=' && formula != null && _startsWord(at)) {
-        final rect = _field?.rectAt(start) ?? .zero;
-        model.show();
-        select(at);
-        return formula(at, rect);
-      }
-    }
     if (!_composing && inserted == '\n') {
       model.show();
+      if (widget.onFormula?.call(start, inserted) == true) return;
       select(model.at(start), model.at(start + removed.length));
       return enter();
     }
@@ -409,6 +403,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     );
     _last = _text.value;
     _settle();
+    if (widget.onFormula?.call(start, inserted) == true) return;
     widget.onMove?.call();
     if (!_composing) _mentions?.typed();
     if (inserted.isNotEmpty && !_composing) {
@@ -417,11 +412,8 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     }
   }
 
-  void typeText(String text) =>
-      _field?.replace(_text.selection, text, .keyboard);
-
-  bool _startsWord(Pos at) =>
-      at.offset == 0 || model.paras[at.para].text[at.offset - 1].trim().isEmpty;
+  void typeText(String text, [TextRange? range]) =>
+      _field?.replace(range ?? _text.selection, text, .keyboard);
 
   void _shortcut() {
     if (!collapsed) return;
