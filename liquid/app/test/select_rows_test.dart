@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
@@ -230,6 +231,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(kit.workspace.finishing.length, lessThan(asked));
   }, variant: _mac);
+
+  testWidgets('right-click deletes the ticked rows together', (tester) async {
+    await show(tester);
+    await tick(tester, 'r1');
+    await tick(tester, 'r3');
+    await tester.tap(cell('r1'), kind: .mouse, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Delete 2 rows');
+    expect(order(), ['r2']);
+  }, variant: const TargetPlatformVariant({.linux}));
 
   testWidgets('Delete asks once when a row has a Page and names how many', (
     tester,

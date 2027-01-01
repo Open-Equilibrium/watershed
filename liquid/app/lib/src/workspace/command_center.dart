@@ -60,6 +60,7 @@ class const CommandItem({
   required final String group,
   required final Object icon,
   required final String label,
+  final TextRange? mark,
   final String? lead,
   final String? detail,
   final String? keys,
@@ -262,14 +263,52 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
 
   Future<void> _openPage(String page) => _state.openPageById(page);
 
-  Future<void> _openHit(BridgeHit hit) async {
+  CommandItem _textHit(BridgeHit hit, String typed) {
+    final tokens = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+    final words = tokens.allMatches(foldText(typed)).map((m) => m[0]!).toList();
+    PageMatch? hitLine;
+    for (final line in hit.text.split('\n')) {
+      for (final token in tokens.allMatches(foldText(line))) {
+        final word = words.where(token[0]!.startsWith).firstOrNull;
+        if (word == null) continue;
+        hitLine = (
+          line: line,
+          word: TextRange(start: token.start, end: token.end),
+        );
+        break;
+      }
+      if (hitLine != null) break;
+    }
+    final line = hitLine?.line ?? hit.text;
+    final range = hitLine?.word;
+    final start = range == null || range.start <= 16 ? 0 : range.start - 16;
+    final label = start == 0 ? line : '…${line.substring(start)}';
+    final shift = start == 0 ? 0 : start - 1;
+    return CommandItem(
+      id: hit.id,
+      group: 'Text',
+      icon: LucideIcons.text,
+      label: label,
+      mark: range == null
+          ? null
+          : TextRange(start: range.start - shift, end: range.end - shift),
+      detail: hit.rowPage != null
+          ? '${titled(hit.rowPage!.title)} · ${_inTable(hit.rowPage!)}'
+          : hit.page == null
+          ? null
+          : _titleOf(hit.page!),
+      run: () => _openHit(hit, find: hitLine),
+    );
+  }
+
+  Future<void> _openHit(BridgeHit hit, {PageMatch? find}) async {
     final page = hit.page;
     if (page == null) return;
     await _state.openPassage(
       page,
       hit.id,
       comment: hit.found == .comment,
-      offset: hit.found == .text ? 0 : null,
+      find: find,
     );
   }
 
@@ -746,22 +785,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                   }
                 },
               ),
-              .text when hit.rowPage != null => CommandItem(
-                id: hit.id,
-                group: 'Text',
-                icon: LucideIcons.fileText,
-                label: titled(hit.rowPage!.title),
-                detail: '${_inTable(hit.rowPage!)} · “${hit.text}”',
-                run: () => _openHit(hit),
-              ),
-              .text => CommandItem(
-                id: hit.id,
-                group: 'Text',
-                icon: LucideIcons.text,
-                label: hit.text,
-                detail: hit.page == null ? null : _titleOf(hit.page!),
-                run: () => _openHit(hit),
-              ),
+              .text => _textHit(hit, typed),
               .row
                   when hit.shownId != null && hit.rowPage != null ||
                       (hit.rowPage?.written ?? false) =>
@@ -980,6 +1004,18 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                             child: choices.menu(
                               (index, take) {
                                 final item = items[index];
+                                if (item.mark case final mark?) {
+                                  return MenuRow.custom(
+                                    label: item.label,
+                                    leading: _icon(item.icon, ws.textMuted),
+                                    child: MenuLabel(
+                                      item.label,
+                                      detail: item.detail,
+                                      mark: mark,
+                                    ),
+                                    onTap: take,
+                                  );
+                                }
                                 return MenuRow(
                                   leading: _icon(item.icon, ws.textMuted),
                                   lead: item.lead,

@@ -9,6 +9,7 @@ import 'addressed_text.dart';
 import 'after_build.dart';
 import 'app_locale.dart';
 import 'controls.dart';
+import 'found_text.dart';
 import 'kept_looks.dart';
 import 'owned_subtree.dart';
 import 'shortcuts/keymap.dart';
@@ -699,6 +700,7 @@ class _MenuState() extends State<Menu> with Owns {
 
 class const MenuLabel(
   final String label, {
+  final TextRange? mark,
   super.key,
   final String? lead,
   final String? detail,
@@ -714,7 +716,10 @@ class const MenuLabel(
         children: [
           if (lead case final lead?)
             TextSpan(text: '$lead  ', style: uiStyle(ws.textMuted)),
-          TextSpan(text: label),
+          if (mark case final range?)
+            markedText(TextSpan(text: label), [range], 0, ws.warning)
+          else
+            TextSpan(text: label),
         ],
       ),
       maxLines: 1,

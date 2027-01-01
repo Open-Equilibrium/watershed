@@ -119,6 +119,18 @@ class SectionBlockState()
     _onFirstLine = widget.view == null;
     _adopt(widget.view);
     listen(model, _offer);
+    listen(_views.find, () {
+      if (_views.find.shown || model.preview == null) return;
+      model.preview = null;
+      final active = editor;
+      if (active == null) return;
+      var line = active.caret.para;
+      if (!model.hidden[line]) return;
+      while (model.hidden[line]) {
+        line--;
+      }
+      active.select(model.end(line));
+    });
     listen(model, _edited);
     _finished = _state.finishing.add(model.settle);
     _views.caret.addListener(_takeCaret);

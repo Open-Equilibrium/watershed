@@ -338,7 +338,7 @@ enum Fixed(
   findInTerminal('Find in terminal', .terminal, '⌘F', [
     Keys(.keyF, meta: true),
   ], repeats: false),
-  nextOrPreviousTab('Next or previous tab', .app, '⌃⇥ ⌃⇧⇥', [
+  nextOrPreviousTab('Next or previous tab', .app, '⌃⇥ / ⌃⇧⇥', [
     Keys(.tab, control: true),
     Keys(.tab, control: true, shift: true),
   ]),

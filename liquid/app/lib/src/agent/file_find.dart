@@ -50,7 +50,11 @@ class FileFind() extends ChangeNotifier {
     _ => '${_at + 1}/${_matches.length}',
   };
 
-  void open() {
+  void open({String? query}) {
+    if (query != null) {
+      _field.text = query;
+      _search(query);
+    }
     shown = true;
     _field.selection = TextSelection(
       baseOffset: 0,
@@ -71,12 +75,23 @@ class FileFind() extends ChangeNotifier {
 
   void clear() => read(const []);
 
-  void read(List<String> texts) {
+  void replaceFirst(String text) {
+    if (hasText && _texts.first != text) read([text, ..._texts.skip(1)]);
+  }
+
+  bool read(List<String> texts, {bool Function(FileMatch)? prefer}) {
     _texts = texts;
-    if (pattern == null) return;
-    _matches = _find();
+    if (pattern == null) return true;
+    final matches = _find();
+    if (prefer != null) {
+      final hit = matches.indexed.where((pair) => prefer(pair.$2)).singleOrNull;
+      if (hit == null) return false;
+      _at = hit.$1;
+    }
+    _matches = matches;
     _at = _at.clamp(0, _matches.isEmpty ? 0 : _matches.length - 1);
     notifyListeners();
+    return true;
   }
 
   void _search(String query) {

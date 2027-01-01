@@ -3,6 +3,7 @@ import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
 import 'cell_values.dart';
+import 'field_rules.dart';
 import 'lookup.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
@@ -213,7 +214,7 @@ class JoinedData(
     final cells = <String, BridgeCell>{};
     for (final MapEntry(key: id, value: groups) in wanted.entries) {
       final column = joined.column(id)?.field;
-      if (column == null || column.kind == .id) continue;
+      if (column == null || column.kind.rules.entry == .shown) continue;
       final cell = groups
           .map((group) => cellFor(table, column, group))
           .nonNulls
@@ -313,11 +314,8 @@ class JoinedData(
             after: after?.id,
             afterTable: after?.table,
             last: last,
-            cells: [
-              for (final MapEntry(key: field, value: cell) in cells.entries)
-                BridgeFieldCell(field: field, value: cell),
-            ],
           ),
+          cells: cells,
           filters: [
             for (final filter in filters)
               if (filter.matches == .thisRow)

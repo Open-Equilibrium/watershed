@@ -1225,6 +1225,43 @@ void main() {
     expect(amounts(), [10, 20, 30, 40]);
   });
 
+  testWidgets('Undo takes the newer checkbox edit before a deletion notice', (
+    tester,
+  ) async {
+    await show(tester);
+    await click(tester, 0, 1);
+    await command(tester, .backspace);
+    await click(tester, 1, 2);
+    expect(stored().map((row) => row[2]), ['', 'yes', '']);
+    await command(tester, .keyZ);
+    expect(stored().map((row) => row[2]), ['', '', '']);
+  });
+
+  testWidgets('two keyboard Undos after two Deletes', (tester) async {
+    await show(tester);
+    for (var i = 0; i < 2; i++) {
+      await click(tester, 0, 1);
+      await command(tester, .backspace);
+    }
+    expect(amounts(), [30, 40]);
+    await command(tester, .keyZ);
+    expect(amounts(), [20, 30, 40]);
+    await command(tester, .keyZ);
+    expect(amounts(), [10, 20, 30, 40]);
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(amounts(), [20, 30, 40]);
+  });
+
+  testWidgets('deleting a single row by key offers Undo', (tester) async {
+    await show(tester);
+    await click(tester, 0, 1);
+    await command(tester, .backspace);
+    expect(status(tester), 'Deleted 1 row');
+    await tap(tester, keyed('status undo'));
+    expect(amounts(), [10, 20, 30, 40]);
+  });
+
   testWidgets('a failed Delete read reports the error once', (tester) async {
     await show(tester);
     final place = await kit.workspace.rowPages.read(table(), kit.id('birch'));

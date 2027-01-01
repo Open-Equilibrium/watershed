@@ -139,7 +139,9 @@ pub fn browser_keep_download(file: String, name: String) -> Result<String, Strin
 pub(crate) fn keep_file(downloads: &Path, file: &str, name: &str) -> Result<String, String> {
     let received = std::fs::File::open(file)
         .map_err(|error| format!("could not read the download: {error}"))?;
-    let kept = keep(downloads, name, received)
+    let kept = std::fs::create_dir_all(downloads)
+        .map_err(|error| format!("Could not create the Downloads folder: {error}"))
+        .and_then(|()| keep(downloads, name, received))
         .map_err(|error| format!("{error}. The download is still at {file}"))?;
     let _ = std::fs::remove_file(file);
     Ok(kept)

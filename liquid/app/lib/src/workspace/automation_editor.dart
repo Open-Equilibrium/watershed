@@ -244,6 +244,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     final next = change(_draft ?? now);
     final BridgeAutomationSetup toSave;
     if (_choosingTrigger ||
+        next.steps.any(_noRow) ||
         unfinishedAutomation(setup: next, on_: automation.on_)) {
       _base ??= now;
       _update(() => _draft = next);
@@ -486,7 +487,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
             ),
           ],
         ),
-        Flexible(
+        Expanded(
           child: SingleChildScrollView(
             padding: const .fromLTRB(
               WsMetrics.space7,

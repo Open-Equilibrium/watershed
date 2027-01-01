@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -75,6 +78,36 @@ void main() {
       expect((await after(tester, kit.workspace.redo))!.page, kit.page);
     },
   );
+
+  testWidgets('Workspace restore yields to an edit or a change of place', (
+    tester,
+  ) async {
+    final session = SessionState(null);
+    await kit.show(tester, [TablePart(expenses)], session: session);
+    final here = kit.workspace.open.value!;
+    area = here.area;
+    table = kit.blockAt(0);
+    final other = await page('Other');
+    for (final edit in [true, false]) {
+      session.notify(
+        .info,
+        'Moved the Workspace to Trash',
+        restoreWorkspace: true,
+        undo: () => fail('Restored'),
+      );
+      await tester.pumpAndSettle();
+      expectText('Undo Ctrl+Z');
+      if (edit) {
+        await pay(45);
+      } else {
+        kit.workspace.open.value = OpenPage(area, other);
+      }
+      await tester.pumpAndSettle();
+      expectNone(find.text('Undo Ctrl+Z'));
+      expectOne(keyed('status undo'));
+      await chord(tester, .controlLeft, .keyZ);
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   testWidgets('a notice about several changes goes once all are undone', (
     tester,

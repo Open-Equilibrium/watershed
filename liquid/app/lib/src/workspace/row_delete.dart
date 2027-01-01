@@ -107,7 +107,7 @@ Future<bool> removeRows(
       if (applied == null && rows > 0) return false;
       if (read?.place case final place?) {
         state.deletedRow(place, applied!);
-      } else if (!single) {
+      } else {
         state.tellRows(
           (rows) => 'Deleted $rows',
           rows: rows,

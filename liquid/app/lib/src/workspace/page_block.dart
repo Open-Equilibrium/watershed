@@ -71,6 +71,7 @@ class const ViewTitle({
   @override
   Widget build(BuildContext context) => NameField(
     label: 'Title',
+    view: view.id,
     owner: views.state,
     stored: view.title,
     rename: (name) => views.write(

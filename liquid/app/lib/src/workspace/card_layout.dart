@@ -125,20 +125,14 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     final cells = {
       for (final MapEntry(:key, :value) in values.entries) key: ?value,
       for (final MapEntry(key: field, value: offered) in filled.entries)
-        if (!values.containsKey(field) &&
-            widget.data.database.fields.byId(field)?.kind != .id)
-          field: offered.first,
+        if (!values.containsKey(field)) field: offered.first,
     };
     final data = widget.data;
     final filters = widget.tab.filters;
     final adding = NewCard(
       place,
       cells,
-      () => data.addRow(
-        data.change(.addRow, last: true),
-        cells: cells,
-        filters: filters,
-      ),
+      () => data.addTo(data.block, cells, filters, last: true),
     );
     setState(() {
       _clear();
