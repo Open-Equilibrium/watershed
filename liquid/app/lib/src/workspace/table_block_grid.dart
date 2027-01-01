@@ -405,16 +405,31 @@ extension _TableBlockGrid on _TableBlockState {
       0,
       fields.indexWhere((field) => field.kind != .id),
     );
+    double headerWidth(BridgeField field) {
+      final label = measureText(
+        field.name,
+        compactStyle(ws.textMuted),
+        MediaQuery.textScalerOf(context),
+      );
+      return math.min(180.0, label.width.ceilToDouble()) +
+          20 +
+          14 +
+          WsMetrics.space2 +
+          18 +
+          _rowSeam;
+    }
+
     final widths = [
       for (final field in fields)
         field.kind == .date && _rows.timed.contains(field.id)
             ? 232.0
-            : field.kind.rules.width,
+            : math.max(field.kind.rules.width, headerWidth(field)),
       _addWidth,
     ];
     widths[titleAt] = 0;
     final others = widths.fold(0.0, (sum, width) => sum + width);
-    widths[titleAt] = math.max(_firstWidth, width - others);
+    final room = width - others;
+    widths[titleAt] = room >= headerWidth(fields[titleAt]) ? room : _firstWidth;
     final first = widths.first;
     final starts = [0.0];
     for (final width in widths) {

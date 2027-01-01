@@ -74,6 +74,21 @@ void main() {
     expect(tester.getTopLeft(button), top);
   });
 
+  testWidgets('Number and Checkbox headers fit their names', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    for (final name in ['Amount', 'Paid']) {
+      final label = header(name);
+      expect(
+        tester.getSize(label).width,
+        greaterThanOrEqualTo(
+          tester
+              .renderObject<RenderBox>(label)
+              .getMaxIntrinsicWidth(double.infinity),
+        ),
+      );
+    }
+  });
+
   testWidgets('Tab and Enter open code languages', (tester) async {
     await pumpApp(
       tester,
