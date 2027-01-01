@@ -622,51 +622,115 @@ void main() {
     },
   );
 
-  testWidgets('a Table page exports shown rows in filter and sort order', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(expenseRows)]);
-    final amount = kit.id('amount');
-    kit.retab(
-      (tab) => copiedTab(
-        tab,
-        sorts: [BridgeSort(field: amount, descending: true)],
-        filters: [
-          BridgeFilter(
-            field: amount,
-            matches: .above,
-            value: cell(.number, number: 90),
+  for (final layout in [BridgeLayout.board, BridgeLayout.calendar]) {
+    testWidgets('Export offers only the whole Table on $layout', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenseRows)]);
+      kit.retab(
+        (tab) => copiedTab(
+          tab,
+          layout: layout,
+          group: (kit.id('category'),),
+          date: (kit.id('date'),),
+          cards: (const <String>[],),
+          hidden: [
+            BridgeHiddenGroup(
+              field: kit.id('category'),
+              value: cell(.select, text: kit.id('food')),
+            ),
+          ],
+        ),
+      );
+      kit.workspace.openTable(table());
+      await tester.pumpAndSettle();
+      expectNone(find.text('Groceries'));
+      await tap(tester, keyed('table actions'));
+      await tapText(tester, 'Export…');
+      expectOne(find.text('The whole Table'));
+      expectNone(find.text('Shown rows'));
+    });
+  }
+
+  for (final list in [false, true]) {
+    testWidgets(
+      'Export confirms changed ${list ? 'List rows' : 'Table order'}',
+      (tester) async {
+        await kit.show(tester, [TablePart(expenseRows)]);
+        final amount = kit.id('amount');
+        kit.retab(
+          (tab) => copiedTab(
+            tab,
+            layout: list ? .list : .table,
+            cards: list ? ([amount],) : null,
+            filters: [
+              BridgeFilter(
+                field: amount,
+                matches: .above,
+                value: cell(.number, number: 90),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+        kit.workspace.openTable(table());
+        await tester.pumpAndSettle();
+        final move = moveToDownloads;
+        addTearDown(() => moveToDownloads = move);
+        final saved = <String>[];
+        moveToDownloads = (file, name) async {
+          saved.addAll(File(file).readAsLinesSync());
+          return '/Downloads/$name';
+        };
+        await tap(tester, keyed('table actions'));
+        await tapText(tester, 'Export…');
+        expect(
+          tester
+              .widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>))
+              .groupValue,
+          isTrue,
+        );
+        await tapTexts(tester, ['Shown rows', 'CSV (.csv)']);
+        expectOne(find.text('2 rows, ${list ? 2 : 5} fields, in this order'));
+        kit.retab(
+          (tab) => list
+              ? copiedTab(tab, filters: const [])
+              : copiedTab(
+                  tab,
+                  sorts: [BridgeSort(field: amount, descending: true)],
+                ),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, keyed('export table'));
+        expect(saved, isEmpty);
+        expectOne(
+          find.text(
+            list
+                ? '3 rows, 2 fields, in this order'
+                : '2 rows, 5 fields, in this order',
+          ),
+        );
+        await tester.tap(keyed('export table'));
+        await answer(tester, 'The export', () => saved.isNotEmpty);
+        expect(
+          saved,
+          list
+              ? [
+                  endsWith('Name,Amount'),
+                  'Groceries,84.2',
+                  'Electricity,96',
+                  'Rent,950',
+                ]
+              : [
+                  contains('Name,Date'),
+                  startsWith('Rent,'),
+                  startsWith('Electricity,'),
+                ],
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(noticeFade);
+      },
     );
-    kit.workspace.openTable(table());
-    await tester.pumpAndSettle();
-    final move = moveToDownloads;
-    addTearDown(() => moveToDownloads = move);
-    final saved = <String>[];
-    moveToDownloads = (file, name) async {
-      saved.addAll(File(file).readAsLinesSync());
-      return '/Downloads/$name';
-    };
-    await tap(tester, keyed('table actions'));
-    await tap(tester, find.text('Export…'));
-    expectOne(find.text('Shown rows'));
-    expect(
-      tester.widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>)).groupValue,
-      isTrue,
-    );
-    await tapTexts(tester, ['Shown rows', 'CSV (.csv)']);
-    await tester.tap(keyed('export table'));
-    await answer(tester, 'The export', () => saved.isNotEmpty);
-    expect(saved, [
-      contains('Name,Date'),
-      startsWith('Rent,'),
-      startsWith('Electricity,'),
-    ]);
-    await tester.pumpAndSettle();
-    await tester.pump(noticeFade);
-  });
+  }
 
   testWidgets('grouped CSV export survives a cell edit while collecting rows', (
     tester,

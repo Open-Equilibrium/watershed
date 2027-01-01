@@ -11,9 +11,12 @@ import '../reveal_file.dart';
 import '../rust/api/table_files.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'same_content.dart';
 import 'workspace_state.dart';
 
 typedef ExportedView = ({String name, BridgeNamedRange cells});
+
+typedef _Choice = ({String file, bool whole, bool excel});
 
 typedef _Exports = ({BridgeTableExport? view, BridgeTableExport? whole});
 
@@ -84,43 +87,53 @@ Future<void> exportTable(
 
   void failed(Object error) =>
       state.report('Liquid did not export “$name”: $error');
-  late final loading = load();
-  final chosen = await showDialog<({String file, bool whole, bool excel})>(
-    context: context,
-    builder: (_) => LoadedDialog(
-      title: 'Export “$name”',
-      load: loading,
-      onError: failed,
-      builder: (_, exports) => TableExportDialog(
-        name: name,
-        viewName: viewName,
-        view: exports.view,
-        whole: exports.whole,
+  _Choice? previous;
+  while (true) {
+    if (!context.mounted) return;
+    late final loading = load();
+    final chosen = await showDialog<_Choice>(
+      context: context,
+      builder: (_) => LoadedDialog(
+        title: 'Export “$name”',
+        load: loading,
+        onError: failed,
+        builder: (_, exports) => _TableExportDialog(
+          name: name,
+          viewName: viewName,
+          view: exports.view,
+          whole: exports.whole,
+          previous: previous,
+        ),
       ),
-    ),
-  );
-  if (chosen == null) return;
-  try {
-    await state.settled;
-    final cells = chosen.whole
-        ? await workspace.wholeTable(table: table!)
-        : (await view!()).cells;
-    final export = await workspace.exportCells(
-      range: cells.range,
-      names: cells.names,
-      preview: false,
-      sheet: chosen.excel ? (chosen.whole ? name : viewName ?? name) : null,
     );
-    final kept = await save(chosen.file, export);
-    if (kept == null) return;
-    final rows = counted(export.rows, 'row');
-    state.inform(
-      'Exported $rows to “${kept.split(Platform.pathSeparator).last}”',
-      open: () => unawaited(_reveal(state, kept)),
-      openLabel: revealLabel,
-    );
-  } on Object catch (error) {
-    failed(error);
+    if (chosen == null) return;
+    try {
+      await state.settled;
+      final cells = chosen.whole
+          ? await workspace.wholeTable(table: table!)
+          : (await view!()).cells;
+      if (!sameContent(cells, chosen.whole ? wholeCells : viewCells)) {
+        previous = chosen;
+        continue;
+      }
+      final export = await workspace.exportCells(
+        range: cells.range,
+        names: cells.names,
+        preview: false,
+        sheet: chosen.excel ? (chosen.whole ? name : viewName ?? name) : null,
+      );
+      final kept = await save(chosen.file, export);
+      if (kept == null) return;
+      final rows = counted(export.rows, 'row');
+      state.inform(
+        'Exported $rows to “${kept.split(Platform.pathSeparator).last}”',
+        open: () => unawaited(_reveal(state, kept)),
+        openLabel: revealLabel,
+      );
+    } on Object catch (error) {
+      failed(error);
+    }
+    return;
   }
 }
 
@@ -130,20 +143,20 @@ Future<void> _reveal(WorkspaceState state, String path) async {
   }
 }
 
-class const TableExportDialog({
-  super.key,
+class const _TableExportDialog({
   required final String name,
   final String? viewName,
   final BridgeTableExport? view,
   final BridgeTableExport? whole,
+  final _Choice? previous,
 }) extends StatefulWidget {
   @override
-  State<TableExportDialog> createState() => _TableExportDialogState();
+  State<_TableExportDialog> createState() => _TableExportDialogState();
 }
 
-class _TableExportDialogState() extends State<TableExportDialog> {
-  bool _excel = true;
-  late bool _whole = widget.whole != null;
+class _TableExportDialogState() extends State<_TableExportDialog> {
+  late bool _excel = widget.previous?.excel ?? true;
+  late bool _whole = widget.previous?.whole ?? widget.whole != null;
 
   BridgeTableExport get _export => (_whole ? widget.whole : widget.view)!;
 
@@ -225,6 +238,8 @@ class _TableExportDialogState() extends State<TableExportDialog> {
         ),
       ],
       children: [
+        if (widget.previous != null)
+          const Text('The rows or fields changed. Check the export again.'),
         RadioGroup<bool>(
           groupValue: _whole,
           onChanged: _choose,
