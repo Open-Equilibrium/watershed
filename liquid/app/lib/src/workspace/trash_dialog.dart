@@ -679,6 +679,7 @@ class _TrashDialogState() extends State<TrashDialog> {
   Widget build(BuildContext context) => LargeDialog(
     onClose: _close,
     child: FloatingPanel(
+      dialog: true,
       width: 1060,
       constraints: .tightFor(
         height: MediaQuery.sizeOf(context).width < 800

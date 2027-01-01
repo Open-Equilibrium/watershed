@@ -186,6 +186,15 @@ void main() {
     await key(tester, .enter);
     expectOne(keyed('table query menu'));
   });
+  testWidgets('new Board tabs get distinct default names', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    for (var i = 0; i < 2; i++) {
+      await tap(tester, keyed('add tab'));
+      await tap(tester, menuText('Board'));
+    }
+    expect(view().tabs.map((tab) => tab.name), ['Table', 'Board', 'Board 2']);
+  });
+
   for (final button in ['Delete View', 'Delete View…']) {
     testWidgets('a View whose Table was deleted says so and goes with '
         '“$button”', (tester) async {
@@ -323,12 +332,18 @@ void main() {
       await tester.pumpAndSettle();
       final table = view().block;
       final row = kit.id('r1');
+      final back = kit.workspace.open.value;
       final notices = <String>[];
-      kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
-          notices.add(text);
+      kit.workspace.notify = (_, text, {undo, open, openLabel, until}) {
+        notices.add(text);
+        until?.then((_) => notices.remove(text));
+      };
       kit.workspace.openTable(table, row: row);
       await tester.pumpAndSettle();
       expect(notices, contains('A filter hides this row.'));
+      kit.workspace.open.value = back;
+      await tester.pumpAndSettle();
+      expect(notices, isNot(contains('A filter hides this row.')));
       await kit.workspace.apply(
         mutation(
           .addTab,

@@ -13,6 +13,7 @@ import '../rust/api/comment.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
+import '../shortcuts/keymap.dart' show shownKeys;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -259,6 +260,7 @@ class PageComments(
         ),
       );
     });
+    if (sent && to == null && question == null && !_disposed) onEnter?.call();
     if (sent) _leave(question);
     return sent;
   }
@@ -492,7 +494,7 @@ class const CommentsSliver({
           state: comments.state,
           draft: draft,
           initial: initial,
-          hint: 'Write a comment…',
+          hint: shownKeys('Write a comment… ⌘Enter to send'),
           send: 'Comment',
           focusNode: comments.writing,
           onCancel: question == null ? null : () => comments._leave(question),

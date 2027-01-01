@@ -227,6 +227,15 @@ void main() {
     });
   }
 
+  testWidgets('switching to a Board clears the cell count', (tester) async {
+    await show(tester);
+    await drag(tester, at(tester, 0, 0), at(tester, 2, 1));
+    expect(status(tester), startsWith('6 cells'));
+    await tap(tester, find.byKey(const Key('add tab')));
+    await tap(tester, find.text('Board').last);
+    expect(status(tester), isNot(contains('cells')));
+  });
+
   testWidgets('cells are selected by dragging, with ⇧ and with the keys', (
     tester,
   ) async {

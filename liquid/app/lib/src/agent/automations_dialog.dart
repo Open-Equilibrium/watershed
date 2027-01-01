@@ -288,6 +288,7 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
     child: Focus(
       focusNode: _root,
       child: FloatingPanel(
+        dialog: true,
         key: const Key('automations'),
         width: automationsWidth,
         constraints: const BoxConstraints(maxHeight: 640),
