@@ -5,6 +5,7 @@
 #include <gtk/gtk.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "opening.h"
 #include "web.h"
 
 GtkWidget* web_areas(FlView* view);
@@ -45,25 +46,14 @@ static void open_target(FlMethodCall* call) {
     fl_method_call_respond_error(call, "open", error->message, nullptr, nullptr);
     return;
   }
-  g_subprocess_communicate_utf8_async(
-      child, nullptr, nullptr,
-      [](GObject* object, GAsyncResult* result, gpointer data) {
-        g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
-        auto child = G_SUBPROCESS(object);
-        g_autofree char* message = nullptr;
-        g_autoptr(GError) error = nullptr;
-        if (!g_subprocess_communicate_utf8_finish(child, result, nullptr, &message, &error)) {
-          fl_method_call_respond_error(call, "open", error->message, nullptr, nullptr);
-          return;
-        }
-        auto status = g_subprocess_get_if_exited(child) ? g_subprocess_get_exit_status(child)
-                                                        : -g_subprocess_get_term_sig(child);
-        g_autoptr(FlValue) reply = fl_value_new_list();
-        fl_value_append_take(reply, fl_value_new_int(status));
-        fl_value_append_take(reply, fl_value_new_string(message ? message : ""));
-        fl_method_call_respond_success(call, reply, nullptr);
-      },
-      g_object_ref(call));
+  g_object_ref(call);
+  Opening::follow(child, [call](int status, const char* message) {
+    g_autoptr(FlMethodCall) held = call;
+    g_autoptr(FlValue) reply = fl_value_new_list();
+    fl_value_append_take(reply, fl_value_new_int(status));
+    fl_value_append_take(reply, fl_value_new_string(message));
+    fl_method_call_respond_success(held, reply, nullptr);
+  });
 }
 
 static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
