@@ -72,6 +72,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
   void initState() {
     super.initState();
     listen(_views.selected, _selectionChanged);
+    listen(_views.enterBlock, _enter);
     listen(_views.hovered, _sync);
     _focus.addListener(_focusChanged);
     if (_views.hovered.value == _view.id) _handle.show();
@@ -82,11 +83,20 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.views == widget.views) return;
     oldWidget.views
+      ..enterBlock.removeListener(_enter)
       ..selected.removeListener(_selectionChanged)
       ..hovered.removeListener(_sync);
     widget.views
+      ..enterBlock.addListener(_enter)
       ..selected.addListener(_selectionChanged)
       ..hovered.addListener(_sync);
+  }
+
+  void _enter() {
+    if (_views.enterBlock.value != _view.id || _view.kind == .database) return;
+    _views.enterBlock.value = null;
+    _focus.requestFocus();
+    unawaited(Scrollable.ensureVisible(context, alignment: 0.3));
   }
 
   void _selectionChanged() {
@@ -392,6 +402,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    if (_views.enterBlock.value == _view.id) afterBuild(_enter);
     final line = Container(height: 2, color: ws.accent);
     Widget slot = DragTarget<String>(
       onWillAcceptWithDetails: (details) =>

@@ -88,13 +88,27 @@ class PageViews(final WorkspaceState state, final String page)
 
   PageComments? comments;
   VoidCallback? enterTitle;
-  void Function(int index, int by)? onAdjacent;
+
+  VoidCallback? _step;
 
   bool adjacent(int index, int by) {
-    final move = onAdjacent;
+    final source = peek(index)?.id;
     final target = index + by;
-    if (move == null || target < 0 || target >= (count ?? 0)) return false;
-    move(index, by);
+    if (source == null || target < 0 || target >= (count ?? 0)) return false;
+    final view = at(target);
+    if (view == null) {
+      _step = () {
+        _step = null;
+        if (peek(index)?.id == source) adjacent(index, by);
+      };
+    } else if (takesCaret(view)) {
+      moveCaret(Caret(view.id, by < 0 ? caretEnd : 0, kind: view.kind));
+    } else {
+      clearPending();
+      outline.land(null);
+      _caretSerial++;
+      enterBlock.value = view.id;
+    }
     return true;
   }
 
@@ -361,6 +375,7 @@ class PageViews(final WorkspaceState state, final String page)
 
   final fullBoard = ValueNotifier<BridgeView?>(null);
 
+  final enterBlock = ValueNotifier<String?>(null);
   final focusBlock = ValueNotifier<String?>(null);
 
   final cellDrops = <String, CellDrop>{};
@@ -472,6 +487,8 @@ class PageViews(final WorkspaceState state, final String page)
     _after = null;
     _reveal = null;
     caret.value = null;
+    _step = null;
+    enterBlock.value = null;
     focusBlock.value = null;
   }
 
@@ -514,6 +531,7 @@ class PageViews(final WorkspaceState state, final String page)
 
   void _viewsChanged() {
     outline.discover();
+    _step?.call();
     _landSeek();
     _landAfter();
     _landReveal();
@@ -831,6 +849,7 @@ class PageViews(final WorkspaceState state, final String page)
       board.dispose();
     }
     fullBoard.dispose();
+    enterBlock.dispose();
     focusBlock.dispose();
     ready.dispose();
     unawaited(_settled.close());

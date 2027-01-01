@@ -190,7 +190,12 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
         if (!_titleFocus.hasFocus) _title.write();
       });
     }
-    _views.onAdjacent = _adjacent;
+    listen(_views.enterBlock, () {
+      final view = _views.enterBlock.value;
+      if (view != null && _views.keyFor(view).currentContext == null) {
+        unawaited(_scrollTo(view, () => _views.enterBlock.value == view));
+      }
+    });
     _views.ready.addListener(_readied);
     listen(_views.caret, _seek);
     _views.addListener(() => _reveal(load: false));
@@ -247,53 +252,12 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     super.dispose();
   }
 
-  int _blockMoves = 0;
-
-  Future<void> _adjacent(int index, int by) async {
-    final state = widget.state;
-    final open = state.open.value;
-    final source = _views.peek(index)?.id;
-    if (source == null) return;
-    final next = index + by;
-    final inputs = state.pendingPlacementsDropped;
-    final serial = inputs.value;
-    final view = await _views.viewAt(next);
-    if (view == null) return;
-    bool live() =>
-        mounted &&
-        state.currentPage.value == _views &&
-        state.open.value == open &&
-        inputs.value == serial &&
-        _views.peek(index)?.id == source &&
-        _views.peek(next)?.id == view.id;
-    if (!live()) return;
-    if (PageViews.takesCaret(view)) {
-      _views.moveCaret(Caret(view.id, by < 0 ? caretEnd : 0, kind: view.kind));
-      return;
-    }
-    _blockMoves++;
-    final shown = await _scrollTo(view.id, live);
-    if (shown == null || !shown.mounted || !live()) return;
-    if (!_inView(shown, view.id)) _showCaret(shown, view.id);
-    if (view.kind == .database) {
-      for (var i = 0; ; i++) {
-        if (TableBlock.enterGrid(_views, view.id)) return;
-        if (i == 2) break;
-        await WidgetsBinding.instance.endOfFrame;
-        if (!shown.mounted || !live()) return;
-      }
-    }
-    Focus.maybeOf(shown, createDependency: false)?.requestFocus();
-  }
-
   Future<void> _seek() async {
     final caret = _views.caret.value;
     if (caret == null) return;
     _views.outline.seeking(caret.heading);
     final serial = _views.caretSerial;
-    final start = _blockMoves;
-    bool live() =>
-        mounted && serial == _views.caretSerial && _blockMoves == start;
+    bool live() => mounted && serial == _views.caretSerial;
     var settled = 0;
     for (var tries = 0; tries < 100 && settled < 3; tries++) {
       final shown = await _scrollTo(caret.view, live);
