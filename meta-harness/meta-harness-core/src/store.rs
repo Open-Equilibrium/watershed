@@ -442,43 +442,46 @@ impl Store {
         let before = (&baseline, &deleted);
         let plan = desired::plan(&base.blocks, before, wanted, choices);
         check_size(&plan.target)?;
+        let same = previous
+            .as_ref()
+            .filter(|old| old.workspace().is_none_or(|id| id == workspace.workspace));
         let mut reconciled = sets.cloned();
-        if let Some((old, new)) = previous.as_ref().zip(reconciled.as_mut()) {
-            for (name, id) in &old.server_ids {
-                if plan.target.mcp_servers.contains_key(name) {
-                    new.server_ids
-                        .entry(name.clone())
-                        .or_insert_with(|| id.clone());
+        if let Some(new) = &mut reconciled {
+            let held = &plan.target.mcp_servers;
+            let placed = |name: &String| held.get(name) == wanted.mcp_servers.get(name);
+            if let Some(old) = same {
+                let old = &old.server_ids;
+                let bound = values::load(&tx)?.keys(&base.blocks);
+                for (name, id) in &new.server_ids {
+                    if !base.blocks.mcp_servers.contains_key(name) || old.get(name) == Some(id) {
+                        continue;
+                    }
+                    let replaced = placed(name)
+                        && bound.contains_key(name)
+                        && (old.contains_key(name) || old.values().any(|was| was == id));
+                    let displaced = bound
+                        .keys()
+                        .any(|from| old.get(from) == Some(id) && !held.contains_key(from));
+                    if replaced || displaced {
+                        return Err("Apply this change in two steps, first freeing the MCP server name and then reusing it.".to_owned());
+                    }
                 }
             }
-            for (name, id) in &new.server_ids {
-                let Some(server) = wanted.mcp_servers.get(name) else {
-                    continue;
-                };
-                let occupied = match old.server_ids.get(name) {
-                    Some(was) => was != id,
-                    None => base.blocks.mcp_servers.get(name).is_some_and(|local| {
-                        tools::intended(local) != tools::intended(server)
-                            && old.server_ids.values().any(|was| was == id)
-                    }),
-                };
-                if occupied {
-                    return Err("Apply this change in two steps, first freeing the MCP server name and then reusing it.".to_owned());
+            new.server_ids.retain(|name, _| placed(name));
+            if let Some(old) = same {
+                for (name, id) in &old.server_ids {
+                    if held.contains_key(name) {
+                        new.server_ids
+                            .entry(name.clone())
+                            .or_insert_with(|| id.clone());
+                    }
                 }
             }
         }
+        let requested = sets;
         let sets = reconciled.as_ref();
         desired::follow(&tx, workspace)?;
-        let same = base
-            .sets
-            .as_ref()
-            .and_then(Sets::workspace)
-            .is_none_or(|id| id == workspace.workspace);
-        let rename = previous
-            .as_ref()
-            .zip(sets)
-            .filter(|_| same)
-            .map(|(old, new)| [old, new]);
+        let rename = same.zip(sets).map(|(old, new)| [old, new]);
         values::prune(&tx, [&base.blocks, &plan.target], rename)?;
         if let Some(settings) = settings {
             let mut next = Catalog {
@@ -498,7 +501,7 @@ impl Store {
             let placed = left.map(|left| desired::baseline(&tx, left)).transpose()?;
             let placed = placed.as_ref().unwrap_or(&baseline);
             let blocks = [placed, &base.blocks, &plan.target];
-            thread_sets::follow(&tx, [&before, after], blocks)?;
+            thread_sets::follow(&tx, [&before, after], blocks, requested)?;
         }
         desired::set_baseline(&tx, &workspace.workspace, &plan, wanted)?;
         if let Some(sets) = sets {
