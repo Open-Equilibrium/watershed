@@ -601,19 +601,23 @@ class SectionBlockState()
     final para = _slash;
     if (para == null) return;
     final text = para < model.paras.length ? model.paras[para].text : '';
-    final choices = text.startsWith('/')
-        ? slashCommandsFor(
-            text.substring(1),
-            templates: [
-              for (final template in _state.templates.usableIn(
-                _state.templates.holdingPage(_page),
-              ))
-                if (template.id != _page) template,
-            ],
-            blank: _onFirstLine && (_views.count ?? 0) <= 1,
-          )
-        : const <SlashCommand>[];
-    if (choices.isEmpty || editor?.caret.para != para) return _closeMenu();
+    if (!text.startsWith('/') || editor?.caret.para != para)
+      return _closeMenu();
+    final choices = slashCommandsFor(
+      text.substring(1),
+      templates: [
+        for (final template in _state.templates.usableIn(
+          _state.templates.holdingPage(_page),
+        ))
+          if (template.id != _page) template,
+      ],
+      blank: _onFirstLine && (_views.count ?? 0) <= 1,
+    );
+    if (choices.isEmpty) {
+      if (_menu.isShowing) _menu.hide();
+      return;
+    }
+    if (!_menu.isShowing) _menu.show();
     setState(() {
       _choices = choices;
       _chosen = _chosen.clamp(0, choices.length - 1);
@@ -624,7 +628,6 @@ class SectionBlockState()
     _slash = para;
     _chosen = 0;
     _offer();
-    if (_slash != null) _menu.show();
   }
 
   void _closeMenu() {
