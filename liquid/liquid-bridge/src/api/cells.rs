@@ -436,15 +436,17 @@ impl LiquidWorkspace {
         &self,
         page: String,
         after: Option<String>,
+        replace: Option<String>,
         name: String,
         cells: BridgeTableCells,
         region: BridgeRegion,
     ) -> Result<BridgeMadeTable, String> {
         let (page, after) = (given(&page, "page")?, given(&after, "after")?);
+        let replace: Option<liquid_core::ViewId> = given(&replace, "replace")?;
         let region = region.mirror();
         self.change_with(|workspace, owner| {
             let (actor, after): (_, Option<liquid_core::ViewId>) = (owner.clone(), after);
-            let place = (&page, after.as_ref());
+            let place = (&page, after.as_ref(), replace.as_ref());
             let made = workspace.paste_table(actor, Origin::Ui, place, &name, cells.0, &region)?;
             Ok((Some(made.applied.clone()), made.mirror()))
         })

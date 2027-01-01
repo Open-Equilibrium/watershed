@@ -97,6 +97,7 @@ BridgeMutation mutation(
   String? view,
   String? id,
   String? after,
+  String? replace,
   bool last = false,
   String? text,
   int at = 0,
@@ -163,6 +164,7 @@ BridgeMutation mutation(
   view: view,
   id: id,
   after: after,
+  replace: replace,
   last: last,
   text: text,
   at: at,
@@ -1029,8 +1031,10 @@ class WorkspaceState(
     _remember(_filesKey, value());
   }
 
+  bool areaRead(String area) => _places.containsKey(area);
+
   void _forgetFiles() {
-    final read = areas.value.every((area) => _places.containsKey(area.id));
+    final read = areas.value.every((area) => areaRead(area.id));
     if (!read) return;
     final here = {
       for (final area in areas.value)
@@ -2063,7 +2067,7 @@ class WorkspaceState(
   bool _scheduled = false;
 
   void checkDue() {
-    if (_scheduled && !_disposed) unawaited(_checks());
+    if (_scheduled && !_disposed) unawaited(track(_checks()));
   }
 
   Future<void> _checkDue() async {
@@ -2361,7 +2365,8 @@ class WorkspaceState(
   bool get quitting => _quitting;
   bool _quitting = false;
   bool _closing = false;
-  bool _leaving = false;
+  List<Object?>? _leaving;
+  Completer<void>? _leaveOffer;
   bool _ended = false;
   String? _unsaved;
 
@@ -2389,21 +2394,20 @@ class WorkspaceState(
   }
 
   Future<bool> mayClose(VoidCallback leave) async {
-    if (_leaving) {
-      _leaving = false;
-      if (pendingValues.refusals.isEmpty && pendingValues.drafts.isEmpty) {
-        return true;
-      }
-    }
+    _leaveOffer?.complete();
+    _leaveOffer = null;
+    final accepted = _leaving;
+    _leaving = null;
     _quitting = _closing = true;
     _unsaved = null;
-    final fits = finishing.run();
+    final failed = finishing.run();
     await _finishText();
     await _emptied();
     _quitting = _closing = false;
     final seen = pendingValues.refusals;
     final why = {
-      if (!fits) 'a value you typed does not fit its field',
+      if (failed.isNotEmpty && !listEquals(accepted, failed))
+        'a value you typed does not fit its field',
       ?_unsaved,
       ...seen.values,
     };
@@ -2416,16 +2420,21 @@ class WorkspaceState(
       return false;
     }
     if (heldText.isNotEmpty) why.add('Some text is not saved.');
+    final offer = _leaveOffer = Completer<void>();
     _notify(
       .error,
       'This Workspace stays open, as not everything is saved: ${why.join('\n')}',
+      until: offer.future,
       open: () {
+        if (_disposed || offer.isCompleted) return;
+        offer.complete();
+        _leaveOffer = null;
         pendingValues.discardSeen(seen);
         if (pendingValues.refusals.isNotEmpty) {
           unawaited(mayClose(leave));
           return;
         }
-        _leaving = true;
+        _leaving = failed;
         leave();
       },
       openLabel: leaveUnsavedLabel,
@@ -2461,6 +2470,7 @@ class WorkspaceState(
 
   Future<void> dispose() async {
     _disposed = true;
+    _leaveOffer?.complete();
     final followed = [..._followed, ..._dated.values];
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));

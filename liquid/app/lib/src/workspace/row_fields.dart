@@ -78,7 +78,16 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     listen(_pending, () {
       if (_pending.touched.contains(_at)) setState(() {});
     });
-    _finished = _data.views.state.finishing.addFitting(_keepTyped);
+    _finished = _data.views.state.finishing.addFitting(
+      _keepTyped,
+      values: () => [
+        _at,
+        _day?.id,
+        _pickText.text,
+        for (final entry in _texts.entries)
+          if (entry.value.edited) (entry.key, entry.value.text),
+      ],
+    );
   }
 
   bool _keepTyped() {

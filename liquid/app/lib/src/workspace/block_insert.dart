@@ -14,59 +14,46 @@ const addedBlocks = {
   BridgeBlockKind.calculation: BridgeMutationKind.addCalculationBlock,
 };
 
-extension BlockInsertion on PageViews {
-  Future<BridgeApplied> addBlock(
-    BridgeMutationKind kind,
-    String? after, {
+class BlockInsertion(
+  final PageViews views,
+  final String? after, [
+  final String? Function()? replace,
+]) {
+  Future<BridgeApplied> add(
+    BridgeMutationKind kind, {
     String? id,
-    String? text,
-  }) => write(
-    mutation(kind, page: page, after: after, id: id, text: text),
-    const [],
+    String text = '',
+    AppEntry? app,
+    LinkChoice? link,
+    TableChoice? picked,
+    BridgeLayout layout = .table,
+    String? mediaType,
+    String? attachment,
+  }) => views.state.turn(
+    () => views.write(
+      mutation(
+        picked?.table == null ? kind : .addTableView,
+        page: views.page,
+        after: after,
+        replace: replace?.call(),
+        id: picked?.table == null ? id : null,
+        text: app?.name ?? picked?.name ?? text,
+        block: app?.id ?? picked?.table?.id,
+        embed: link == null ? null : embedOf(link),
+        layout: layout,
+        tabs: picked?.tabs ?? const [],
+        mediaType: mediaType,
+        attachment: attachment,
+      ),
+      const [],
+      inTurn: true,
+    ),
   );
+}
 
-  Future<void> addEmbed(LinkChoice link, String? after) => write(
-    mutation(.addEmbed, page: page, after: after, embed: embedOf(link)),
-    const [],
-  );
-
+extension TemplateInsertion on PageViews {
   Future<void> insertTemplate(String template, String? after) => write(
     mutation(.insertTemplate, page: page, after: after, template: template),
     const [],
   );
-
-  Future<void> addAppView(AppEntry app, String? after) => write(
-    mutation(
-      .addAppView,
-      page: page,
-      after: after,
-      block: app.id,
-      text: app.name,
-    ),
-    const [],
-  );
-
-  Future<BridgeApplied> addTable(
-    TableChoice? picked,
-    BridgeLayout layout,
-    String? after, {
-    String? id,
-  }) => write(switch (picked) {
-    (table: final table?, :final tabs, :final name) => mutation(
-      .addTableView,
-      page: page,
-      after: after,
-      block: table.id,
-      text: name,
-      tabs: tabs,
-    ),
-    _ => mutation(
-      .addDatabaseBlock,
-      page: page,
-      after: after,
-      text: picked?.name ?? '',
-      layout: layout,
-      id: id,
-    ),
-  }, const []);
 }

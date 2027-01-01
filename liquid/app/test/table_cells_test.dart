@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/table_tabs.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -520,6 +521,8 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));
     await tester.sendKeyEvent(.keyA);
+    await tester.sendKeyEvent(.keyC);
+    await tester.sendKeyEvent(.backspace);
     await key(tester, .keyB);
     expect(tester.widget<TextField>(editor()).controller!.text, 'ab');
   });
@@ -529,22 +532,101 @@ void main() {
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));
-    final system = tester.testTextInput;
-    system.updateEditingValue(
-      const TextEditingValue(
-        text: '´',
-        selection: .collapsed(offset: 1),
-        composing: TextRange(start: 0, end: 1),
-      ),
-    );
+    await key(tester, .enter);
+    final system = MacInput(tester)..hear();
+    expect(system.text, 'Groceries');
+    await key(tester, .escape);
+    system.hear();
+    await system.compose('´');
     await tester.sendKeyEvent(.keyE);
     expectNone(editor());
-    system.updateEditingValue(
-      const TextEditingValue(text: 'é', selection: .collapsed(offset: 1)),
-    );
+    await system.type('é');
     await key(tester, .keyT);
     expect(tester.widget<TextField>(editor()).controller!.text, 'ét');
-  }, variant: TargetPlatformVariant.only(.linux));
+  }, variant: const TargetPlatformVariant({.linux, .macOS}));
+
+  testWidgets('Leave applies only to the invalid amount shown at close', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'amount'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), '4x');
+    Future<bool>? retried;
+    void leave() => retried = kit.workspace.mayClose(leave);
+    expect(await kit.workspace.mayClose(leave), isFalse);
+    await tester.pumpAndSettle();
+    await tester.enterText(editor(), '5x');
+    await tap(tester, keyed('status open'));
+    expect(await retried, isFalse);
+    await tap(tester, keyed('status open'));
+    expect(await retried, isTrue);
+  });
+
+  testWidgets('probe an older Leave action protects a later invalid edit', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r2', 'name'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), 'Power');
+    kit.change(
+      mutation(
+        .removeField,
+        block: kit.views.single.block,
+        field: kit.id('name'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<bool>? retried;
+    expect(
+      await kit.workspace.mayClose(() {
+        retried = kit.workspace.mayClose(() {});
+      }),
+      isFalse,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, cellOf('r1', 'amount'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), '4x');
+    await tap(tester, keyed('status open'));
+    expect(await retried, isNot(true));
+  });
+
+  testWidgets('a removed column leaves its draft unsent', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r2', 'name'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), 'Power');
+    kit.change(
+      mutation(
+        .removeField,
+        block: kit.views.single.block,
+        field: kit.id('name'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final draft = kit.workspace.pendingValues.drafts.single;
+    expect(draft.text, 'Power');
+    expect(draft.refusal, isNotEmpty);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+  });
+
+  for (final amount in ['4x', '43']) {
+    testWidgets('a removed Table keeps $amount unsent', (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await tap(tester, cellOf('r1', 'amount'));
+      await key(tester, .enter);
+      await tester.enterText(editor(), amount);
+      final view = kit.views.single;
+      kit.change(mutation(.removeView, page: kit.page, view: view.id));
+      kit.change(mutation(.deleteTable, block: view.block));
+      await tester.pumpAndSettle();
+      final draft = kit.workspace.pendingValues.drafts.single;
+      expect(draft.text, amount);
+      expect(draft.refusal, isNotEmpty);
+    });
+  }
 
   testWidgets('an edit of a removed row is still sent', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
@@ -583,6 +665,21 @@ void main() {
       await tap(tester, cellOf(row, 'date'));
       await key(tester, .enter);
     }
+
+    testWidgets('a removed date field keeps the typed date', (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'r1');
+      await type(tester, '2026-10-');
+      kit.change(
+        mutation(
+          .removeField,
+          block: kit.views.single.block,
+          field: kit.id('date'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(kit.workspace.pendingValues.drafts.single.text, '2026-10-');
+    });
 
     for (final sorted in [false, true]) {
       testWidgets(

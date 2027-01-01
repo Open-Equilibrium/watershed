@@ -9,6 +9,7 @@ import '../rust/api/drawing.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../rust/third_party/liquid_core.dart';
+import '../workspace/block_insert.dart';
 import '../workspace/page_block.dart';
 import '../workspace/media_block.dart';
 import '../workspace/page_views.dart';
@@ -256,7 +257,7 @@ class BoardController(final PageViews views, final BridgeView view)
         if (!picture(source)) source,
     ];
     if (others.isNotEmpty) {
-      unawaited(addMedia(views, others, after: view.id));
+      unawaited(addMedia(BlockInsertion(views, view.id), others));
     }
     final files = await attachAll(_state, [
       for (final source in sources)

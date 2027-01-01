@@ -128,7 +128,10 @@ class ConditionsState() extends State<Conditions> with Owns {
   void initState() {
     super.initState();
     if (widget.look case final ConditionLines look) look.asked.add(this);
-    _finished = widget.state.finishing.addFitting(() => _keep(back: false));
+    _finished = widget.state.finishing.addFitting(
+      () => _keep(back: false),
+      values: () => [_draft?.now, _from.text, _until.text],
+    );
     _nameRows();
   }
 

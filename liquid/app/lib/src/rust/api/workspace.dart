@@ -921,6 +921,7 @@ class BridgeMutation {
   final String? view;
   final String? id;
   final String? after;
+  final String? replace;
   final bool last;
   final String? text;
   final int at;
@@ -988,6 +989,7 @@ class BridgeMutation {
     this.view,
     this.id,
     this.after,
+    this.replace,
     required this.last,
     this.text,
     required this.at,
@@ -1057,6 +1059,7 @@ class BridgeMutation {
       view.hashCode ^
       id.hashCode ^
       after.hashCode ^
+      replace.hashCode ^
       last.hashCode ^
       text.hashCode ^
       at.hashCode ^
@@ -1128,6 +1131,7 @@ class BridgeMutation {
           view == other.view &&
           id == other.id &&
           after == other.after &&
+          replace == other.replace &&
           last == other.last &&
           text == other.text &&
           at == other.at &&

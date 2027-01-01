@@ -158,6 +158,7 @@ class const AgentShell({
 
 class _AgentShellState() extends State<AgentShell> with Owns {
   late final _tabs = OpenTabs(
+    visits: widget.workspaces?.visits,
     session: widget.state,
     workspace: widget.workspace,
   );

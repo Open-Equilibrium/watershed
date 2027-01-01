@@ -23,7 +23,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actor: Actor,
         origin: Origin,
-        (page, after): (&PageId, Option<&ViewId>),
+        (page, after, replace): (&PageId, Option<&ViewId>, Option<&ViewId>),
         name: &str,
         TableCells(copied): TableCells,
         region: &Region,
@@ -91,17 +91,20 @@ impl<S: Store> Workspace<S> {
         }
         let rows = made.len();
         change.rows = made;
-        let applied = self.apply(Request {
-            actor,
-            origin,
-            mutation: Mutation::PasteTable {
-                page: page.clone(),
-                after: after.cloned(),
-                name: name.to_owned(),
-                change,
-                id: None,
+        let applied = self.insert(
+            Request {
+                actor,
+                origin,
+                mutation: Mutation::PasteTable {
+                    page: page.clone(),
+                    after: after.cloned(),
+                    name: name.to_owned(),
+                    change,
+                    id: None,
+                },
             },
-        })?;
+            replace,
+        )?;
         Ok(MadeTable { applied, rows })
     }
 
