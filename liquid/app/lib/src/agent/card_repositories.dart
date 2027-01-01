@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../hidden_characters.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -45,8 +46,8 @@ class const _RepositoryRow({required final Repository repository})
     return CardRow(
       children: [
         Icon(LucideIcons.folderGit, size: 16, color: ws.textFaint),
-        Flexible(child: OneLine(repository.name, null)),
-        Flexible(child: OneLine(branch, muted)),
+        Flexible(child: OneLine(escapeHidden(repository.name), null)),
+        Flexible(child: OneLine(escapeHidden(branch), muted)),
         if (pull != null) Text('#$pull', style: muted),
         if (changed) ...[
           Text(

@@ -3,9 +3,40 @@
 #include <glib/gstdio.h>
 #include <gdk/gdkwayland.h>
 
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <filesystem>
 #include <set>
 #include <tuple>
+
+bool wait_for_web_probe(GSubprocess* probe, guint milliseconds) {
+  g_autoptr(GMainContext) context = g_main_context_new();
+  g_autoptr(GCancellable) cancel = g_cancellable_new();
+  g_autoptr(GSource) timer = g_timeout_source_new(milliseconds);
+  g_source_set_callback(timer, [](gpointer data) -> gboolean {
+    g_cancellable_cancel(G_CANCELLABLE(data));
+    return G_SOURCE_REMOVE;
+  }, cancel, nullptr);
+  g_source_attach(timer, context);
+  g_main_context_push_thread_default(context);
+  GAsyncResult* result = nullptr;
+  g_subprocess_wait_check_async(probe, cancel, [](GObject*, GAsyncResult* answer, gpointer data) {
+    *static_cast<GAsyncResult**>(data) = G_ASYNC_RESULT(g_object_ref(answer));
+  }, &result);
+  while (!result) g_main_context_iteration(context, TRUE);
+  g_main_context_pop_thread_default(context);
+  g_source_destroy(timer);
+  bool ok = g_subprocess_wait_check_finish(probe, result, nullptr);
+  g_object_unref(result);
+  if (g_cancellable_is_cancelled(cancel)) {
+    g_subprocess_force_exit(probe);
+    return false;
+  }
+  return ok;
+}
 
 namespace {
 constexpr auto minimum = std::tuple{2u, 52u, 6u};
@@ -26,7 +57,7 @@ bool sandbox() {
   g_autoptr(GSubprocess) probe =
       g_subprocess_launcher_spawn(Web::launcher().programs, nullptr, "/usr/bin/bwrap", "--ro-bind", "/", "/", "--proc",
                                   "/proc", "--dev", "/dev", "--unshare-all", "/usr/bin/true", nullptr);
-  return probe && g_subprocess_wait_check(probe, nullptr, nullptr);
+  return probe && wait_for_web_probe(probe, 3000);
 }
 
 bool window_key(GdkEventKey* key) {
@@ -280,6 +311,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
     gtk_widget_set_can_focus(GTK_WIDGET(view), FALSE);
     g_signal_connect(view, "event", G_CALLBACK(+[](GtkWidget* view, GdkEvent* event, Page* p) -> gboolean {
                        bool press = event->type == GDK_BUTTON_PRESS && event->button.button == 1;
+                       if (event->type == GDK_TOUCH_BEGIN) press = !event->touch.send_event;
                        if (event->type == GDK_KEY_PRESS) {
                          auto at = gdk_event_get_time(event);
                          press = guint32(p->web.noted - at) >= 86400000;
@@ -407,6 +439,35 @@ const Web::Launchers& Web::launcher() {
   return desktop;
 }
 
+static constexpr auto marker = ".liquid-web-cache-v1";
+
+static int lock_cache(const char* path) {
+  int fd = open(path, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) return -1;
+  struct stat info;
+  if (!fstat(fd, &info) && info.st_uid == geteuid() && (info.st_mode & 0777) == 0700 &&
+      !flock(fd, LOCK_EX | LOCK_NB))
+    return fd;
+  close(fd);
+  return -1;
+}
+
+static void clean_caches(const char* runtime) {
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(runtime, error), end; !error && it != end; it.increment(error)) {
+    const auto& path = it->path();
+    auto name = path.filename().string();
+    if (name.size() != sizeof("liquid-web-XXXXXX") - 1 || name.compare(0, 11, "liquid-web-")) continue;
+    int fd = lock_cache(path.c_str());
+    if (fd < 0) continue;
+    struct stat info;
+    if (!fstatat(fd, marker, &info, AT_SYMLINK_NOFOLLOW) && S_ISDIR(info.st_mode) && info.st_uid == geteuid())
+      std::filesystem::remove_all(path, error);
+    close(fd);
+    error.clear();
+  }
+}
+
 void Web::prepare() {
   launcher();
   for (auto name : {"GST_DEBUG_FILE", "GST_DEBUG_DUMP_DOT_DIR", "GST_PLUGIN_PATH", "GST_PLUGIN_PATH_1_0",
@@ -421,6 +482,7 @@ void Web::prepare() {
   if (pulse && g_str_has_prefix(pulse, "unix:") && g_file_test(pulse + 5, G_FILE_TEST_IS_DIR)) return;
   auto runtime = g_getenv("XDG_RUNTIME_DIR");
   if (!runtime || !g_path_is_absolute(runtime)) runtime = g_get_tmp_dir();
+  clean_caches(runtime);
   static auto cache = g_build_filename(runtime, "liquid-web-XXXXXX", nullptr);
   if (!g_mkdtemp(cache)) return;
   std::atexit([] {
@@ -428,6 +490,8 @@ void Web::prepare() {
     std::filesystem::remove_all(cache, error);
     g_free(cache);
   });
+  static int lock = lock_cache(cache);
+  if (lock >= 0) mkdirat(lock, marker, 0700);
   g_autofree char* media = g_build_filename(cache, "gstreamer", nullptr);
   g_autofree char* fonts = g_build_filename(cache, "fontconfig", nullptr);
   if (g_mkdir(media, 0700) || g_mkdir(fonts, 0700)) return;

@@ -89,7 +89,11 @@ void main() {
     expect(state.pageWork(page), isNull);
 
     const told = ['One', 'Two'];
-    state.ran([const BridgeRan(automation: 'b', name: 'Pay', notices: told)]);
+    state.ran(const [
+      BridgeRan(automation: 'b', name: 'Pay', notices: told),
+      BridgeRan(automation: '', name: '', notices: [], failure: 'disk full'),
+    ]);
+    expect(state.problem.value, contains('disk full'));
     expect(sent.last, (NoticeLevel.warning, 'Two'));
 
     await state.readPages(state.areas.value.single.id);

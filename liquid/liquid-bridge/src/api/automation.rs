@@ -359,7 +359,17 @@ impl LiquidWorkspace {
                     ran.extend(rest);
                 }
                 Err(error) if ran.is_empty() => return Err(message(error)),
-                Err(_) => {}
+                Err(error) => {
+                    let mut reports: Vec<BridgeRan> = ran.mirror();
+                    reports.push(BridgeRan {
+                        automation: String::new(),
+                        name: String::new(),
+                        notices: Vec::new(),
+                        action: None,
+                        failure: Some(message(error)),
+                    });
+                    return Ok(reports);
+                }
             }
         }
         Ok(ran.mirror())

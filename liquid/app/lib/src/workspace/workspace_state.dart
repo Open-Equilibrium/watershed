@@ -790,6 +790,10 @@ class WorkspaceState(
   void ran(List<BridgeRan> ran) {
     final by = <String, List<BridgeRan>>{};
     for (final run in ran) {
+      if (run.automation.isEmpty && run.failure != null) {
+        readFailed(run.failure!);
+        continue;
+      }
       (by[run.automation] ??= []).add(run);
     }
     for (final runs in by.values) {
