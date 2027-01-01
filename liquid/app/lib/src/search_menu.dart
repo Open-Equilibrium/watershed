@@ -356,6 +356,7 @@ class _SearchMenuState() extends State<SearchMenu> {
     if (_found.rows!.isNotEmpty) return null;
     if (_reading) return const LoadingRow();
     final typed = _typed.text.trim().isNotEmpty;
+    if (!typed && _open.isNotEmpty && widget.empty == null) return null;
     return _said(
       typed ? widget.none : widget.empty ?? widget.none,
       ws.textMuted,
