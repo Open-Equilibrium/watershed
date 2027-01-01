@@ -455,7 +455,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
         _choose(next.id);
         return;
       }
-      _state.inform('A filter hides this row.');
+      _state.hiddenByFilter();
     }
     _pending = null;
   }

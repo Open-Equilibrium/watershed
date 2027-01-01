@@ -888,6 +888,55 @@ fn unit_values(text: &str, name: &str) -> impl Iterator<Item = String> {
     })
 }
 
+pub fn check_systemd_service(home: &Path) -> bool {
+    if !cfg!(target_os = "linux") {
+        return false;
+    }
+    let Ok(Some(bytes)) = Manager::current().and_then(|manager| manager.read_service()) else {
+        return false;
+    };
+    let Ok(unit) = std::str::from_utf8(&bytes) else {
+        return false;
+    };
+    if unit_home(unit).as_deref().map(Path::new) != Some(home) {
+        return false;
+    }
+    if let Some(path) = unit_values(unit, "Environment")
+        .find_map(|value| value.strip_prefix("PATH=").map(str::to_owned))
+        && let Some(program) = service_program(unit)
+        && let Some(bin) = Path::new(&program).parent()
+    {
+        let local = std::env::home_dir().map(|dir| dir.join(".local/bin"));
+        let missing = std::iter::once(bin)
+            .chain(local.as_deref().filter(|dir| *dir != bin && dir.is_dir()))
+            .filter(|dir| !std::env::split_paths(&path).any(|entry| entry == *dir))
+            .map(|dir| dir.display().to_string())
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            eprintln!(
+                "meta: The login service PATH lacks {}. Add the missing folders to PATH and run `meta service install` from your own terminal.",
+                missing.join(", ")
+            );
+        }
+    }
+    true
+}
+
+pub fn status_error(installed: bool, error: String) -> String {
+    if installed {
+        let mut command = std::process::Command::new("systemctl");
+        command.args(["--user", "show", "--property=SubState", "--value", UNIT]);
+        if crate::install::ask(command, "systemctl", Duration::from_secs(2)).is_ok_and(|reply| {
+            reply.success && matches!(reply.stdout.trim(), "auto-restart" | "failed")
+        }) {
+            return format!(
+                "Meta-Harness keeps failing to start and will be tried again (see `journalctl --user -u {UNIT}` for the reason)."
+            );
+        }
+    }
+    error
+}
+
 fn unit_of(plan: &Plan) -> String {
     let program = plan.program.to_string_lossy();
     let prefix = if program.contains(['\\', '"', '\'']) {
@@ -911,6 +960,8 @@ fn unit_of(plan: &Plan) -> String {
          OOMPolicy=continue\n\
          Restart=always\n\
          RestartSec=5\n\
+         RestartSteps=6\n\
+         RestartMaxDelaySec=300\n\
          StandardOutput=journal\n\
          StandardError=journal\n\
          \n\

@@ -89,6 +89,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   String? _field;
   BridgeAutomationSetup? _draft;
   BridgeAutomationSetup? _base;
+  BridgeAutomationSetup? _renaming;
   bool _choosingTrigger = false;
   bool get _editing => _draft != null || _choosingTrigger;
   BridgeTrigger? _stored;
@@ -223,13 +224,16 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   void _mutate(BridgeMutation change) => _state.apply(change).ignore();
 
   Future<void> _write(
-    BridgeAutomationSetup Function(BridgeAutomationSetup now) change,
-  ) {
+    BridgeAutomationSetup Function(BridgeAutomationSetup now) change, {
+    bool rename = false,
+  }) {
     final automation = _automation;
     if (automation == null) return Future.value();
     final pending = _pending;
     final now = pending.value;
-    if (_base != null && !sameContent(_base, now)) {
+    if (_base != null &&
+        !identical(_renaming, now) &&
+        !sameContent(_base, now)) {
       _base = _draft = null;
       _state.report(
         'This Automation changed elsewhere. Reopen it to edit it again.',
@@ -238,6 +242,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
       return Future.value();
     }
     final next = change(_draft ?? now);
+    final BridgeAutomationSetup toSave;
     if (_choosingTrigger ||
         unfinishedAutomation(setup: next, on_: automation.on_)) {
       _base ??= now;
@@ -247,11 +252,15 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
           _need(table);
         }
       }
-      return Future.value();
+      if (!rename) return Future.value();
+      toSave = change(now);
+      _renaming = toSave;
+    } else {
+      _base = _draft = null;
+      toSave = next;
     }
-    _base = _draft = null;
     final saved = pending.edit(
-      (_) => next,
+      (_) => toSave,
       (next) =>
           () => _state.apply(
             mutation(
@@ -263,10 +272,14 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
             shouldReport: unreported,
           ),
     );
-    final stored = saved.then((_) => true, onError: (Object _) => false);
+    final stored = saved.then((_) {
+      if (_draft != null && rename) _base = toSave;
+      return true;
+    }, onError: (Object _) => false);
     _saves.add(stored);
     unawaited(
       stored.whenComplete(() {
+        if (identical(_renaming, toSave)) _renaming = null;
         _saves.remove(stored);
         _update(_showTrigger);
       }),
@@ -398,9 +411,10 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                 child: NameField(
                   field: const Key('automation name'),
                   owner: _state,
-                  stored: setup.name,
+                  stored: automation.setup.name,
                   live: false,
-                  rename: (name) => _write((now) => _with(now, name: name)),
+                  rename: (name) =>
+                      _write((now) => _with(now, name: name), rename: true),
                 ),
               ),
             ],

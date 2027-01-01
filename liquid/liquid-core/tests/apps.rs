@@ -102,6 +102,18 @@ fn app_error(result: Result<impl std::fmt::Debug, Error>) -> String {
 }
 
 #[test]
+fn a_week_change_invalidates_an_in_flight_action() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let lease = w
+        .lease_action(&page, &app, &owner_call(), "addHabit", json!({}), None)
+        .unwrap();
+    assert!(w.still_holds(&lease));
+    w.begin_weeks(w.week_begins() + 1);
+    assert!(!w.still_holds(&lease));
+}
+
+#[test]
 fn typed_actions_are_atomic_and_undoable() {
     let (mut w, _, p) = app_workspace();
     let (app, _) = create_app(&mut w, &p, HABITS);
@@ -2239,4 +2251,96 @@ fn a_search_loses_and_finds_a_linked_row_with_the_page_table_or_app_that_holds_i
         w.purge_trash(&owner(), &entry.action).unwrap();
         assert_eq!(finds(&mut w), 0, "{goes} deleted for good");
     }
+}
+
+#[test]
+fn trash_accepts_a_page_after_undo_restores_a_join_to_a_purged_app_table() {
+    let (mut w, area, home) = app_workspace();
+    let (_, view) = create_app(&mut w, &home, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let other = page(&mut w, &area, "Other");
+    let (t, v) = table(&mut w, &other, "A");
+    apply(&mut w, view_tables(&other, &v, vec![t, habits])).unwrap();
+    let deleted = apply(&mut w, remove_view(&home, &view)).unwrap().action;
+    w.purge_trash(&owner(), &deleted).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    let deleted = delete_page(&mut w, &other);
+    w.purge_trash(&owner(), &deleted).unwrap();
+}
+
+#[test]
+fn trash_keeps_the_last_app_with_its_damaged_page() {
+    let (mut w, _, home) = app_workspace();
+    create_app(&mut w, &home, HABITS);
+    let (mut w, _) = unread_document(w, &Document::Page(home.clone()));
+    let deleted = delete_page(&mut w, &home);
+    assert!(w.apps().unwrap().is_empty() && w.tables().unwrap().is_empty());
+    w.purge_trash(&owner(), &deleted).unwrap();
+    assert!(w.trash().unwrap().is_empty());
+}
+
+#[test]
+fn trash_keeps_an_app_shown_elsewhere_even_without_its_reverse_view() {
+    let (mut w, area, home) = app_workspace();
+    let (app, _) = create_app(&mut w, &home, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let r = row(&mut w, &habits);
+    let note = w.row_page(&habits, &r).unwrap();
+    section(&mut w, &note, None, "important");
+    let other = page(&mut w, &area, "Other");
+    let [mut w, mut peer] = devices(w);
+    apply(
+        &mut peer,
+        Mutation::AddAppView {
+            page: other.clone(),
+            after: None,
+            app: app.clone(),
+            title: "Daily".into(),
+        },
+    )
+    .unwrap();
+    receive(&mut w, &mut peer, &Document::Page(other.clone()));
+    let (mut w, _) = unread_document(w, &Document::Page(home.clone()));
+    let deleted = delete_page(&mut w, &home);
+    w.purge_trash(&owner(), &deleted).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert!(w.app(&other, &app).is_ok());
+    assert_eq!(texts(&mut w, &note), [["important"]]);
+}
+
+#[test]
+fn trash_keeps_a_file_on_a_row_received_before_its_table() {
+    let (mut w, area, home) = private_page("Home");
+    let media = file(&mut w, "important.txt");
+    let add = |page| Mutation::AddMediaBlock {
+        id: None,
+        page,
+        after: None,
+        name: media.name.clone(),
+        media_type: media.media_type.clone(),
+        attachment: media.attachment.clone(),
+    };
+    block(&mut w, add(home.clone()));
+    let t = table_in_area(&mut w, &area, "Other");
+    let r = row(&mut w, &t);
+    let other = w.row_page(&t, &r).unwrap();
+    let [mut w, mut peer] = devices(w);
+    let (id, _) = block(&mut peer, add(other.clone()));
+    receive(&mut w, &mut peer, &Document::Page(other.clone()));
+    let del = delete_page(&mut w, &home);
+    w.purge_trash(&owner(), &del).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.row_page(&t, &r).unwrap(), other);
+    assert!(w.media(&other, &id).unwrap().is_some());
+    assert!(w.attachment_part(&media.attachment, 0).unwrap().is_some());
+}
+
+#[test]
+fn deleting_a_table_after_warning_about_an_unreadable_view() {
+    let (mut w, area, home) = private_page("Home");
+    let t = table_in_area(&mut w, &area, "Other");
+    block(&mut w, show_table(&home, &t));
+    let (mut w, _) = unread_document(w, &Document::Page(home));
+    w.deletion(&table_deletion(&t)).unwrap();
+    delete_table(&mut w, &t);
 }

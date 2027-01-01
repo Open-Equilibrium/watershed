@@ -377,7 +377,7 @@ pub(crate) fn install_service(
     install_service_at(
         &this_program()?,
         from,
-        home,
+        home.clone(),
         &login::Manager::current()?,
         |step| {
             code = 1;
@@ -385,6 +385,7 @@ pub(crate) fn install_service(
         },
     )
     .map_err(|text| crate::sessions::Refused { text, code })?;
+    login::check_systemd_service(&home);
     println!("Installed the Meta-Harness login service.");
     if cfg!(target_os = "linux") && !lingering() {
         eprintln!(

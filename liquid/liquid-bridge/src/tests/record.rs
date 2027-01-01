@@ -219,3 +219,12 @@ fn downloads_go_where_the_desktop_keeps_them() {
         assert_eq!(download_dir_in(home, user_dirs), Path::new(expected));
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn failed_publication_leaves_the_name_free() {
+    let folder = downloads("publish");
+    let path = folder.0.join("file");
+    assert!(crate::api::files::publish(&folder.0, &path).is_err());
+    assert!(!path.exists());
+}

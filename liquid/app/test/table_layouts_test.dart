@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/table_cells.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit();
@@ -39,6 +40,23 @@ void main() {
   Finder card(String name) => around(find.text(name), keyed('board card'));
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
+
+  testWidgets('drop below the last card of a short Board column', (
+    tester,
+  ) async {
+    await layout(.board, tester, rows);
+    final target = Offset(
+      tester.getCenter(column('Food')).dx,
+      tester.getBottomLeft(column('Home')).dy - 12,
+    );
+    await tester.timedDrag(
+      card('Rent'),
+      target - tester.getCenter(card('Rent')),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.nameOf(cellsSet().single.cell?.text), 'food');
+  });
 
   testWidgets('Only fresh Lists create the Checkbox', (tester) async {
     await kit.show(tester, [
@@ -97,6 +115,21 @@ void main() {
       );
     },
   );
+
+  testWidgets('the next List title can start before the next frame', (
+    tester,
+  ) async {
+    await layout(.list, tester, []);
+    await tap(tester, keyed('list new'));
+    final entry = keyed('new row title');
+    await tester.enterText(entry, 'First');
+    final system = MacInput(tester)..hear();
+    await tester.sendKeyEvent(.enter);
+    system.hear();
+    await system.type('S');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(entry).controller!.text, 'S');
+  }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('List arrows reach the Tick, title editor and next entry', (
     tester,
@@ -276,6 +309,11 @@ void main() {
   Finder textIn(Finder area, String text) => inside(area, find.text(text));
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
+
+  testWidgets('a month marks today independently of selection', (tester) async {
+    await pumpApp(tester, MonthDays(locale: 'en_US', day: null, onDay: (_) {}));
+    expectOne(find.bySemanticsLabel(RegExp('Today')));
+  });
 
   testWidgets('a wide Calendar is one Tab stop whose arrows reach the days', (
     tester,

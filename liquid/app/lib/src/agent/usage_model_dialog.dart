@@ -73,6 +73,7 @@ class const _ModelDialog({
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: FloatingPanel(
+        dialog: true,
         constraints: const BoxConstraints(maxWidth: 720),
         padding: const .all(WsMetrics.space5),
         child: Material(

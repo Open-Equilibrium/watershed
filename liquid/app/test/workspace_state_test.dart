@@ -89,7 +89,11 @@ void main() {
     expect(state.pageWork(page), isNull);
 
     const told = ['One', 'Two'];
-    state.ran([const BridgeRan(automation: 'b', name: 'Pay', notices: told)]);
+    state.ran(const [
+      BridgeRan(automation: 'b', name: 'Pay', notices: told),
+      BridgeRan(automation: '', name: '', notices: [], failure: 'disk full'),
+    ]);
+    expect(state.problem.value, contains('disk full'));
     expect(sent.last, (NoticeLevel.warning, 'Two'));
 
     await state.readPages(state.areas.value.single.id);
@@ -143,11 +147,15 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final file = SettingsFile(File('${dir.path}/sidebar.json'));
     final state = WorkspaceState(CoreWorkspace().bridge, layout: file)
-      ..toggleFold('tables');
+      ..toggleFold('tables')
+      ..unfolded['area'] = {'parent'}
+      ..saveLayout();
     await state.drain();
     await state.dispose();
-    expect(await file.load(), {
-      'folded': ['tables'],
-    });
+    final reopened = WorkspaceState(CoreWorkspace().bridge, layout: file);
+    await reopened.start(show: false);
+    expect(reopened.folded.value, {'tables'});
+    expect(reopened.unfolded['area'], {'parent'});
+    await reopened.dispose();
   });
 }
