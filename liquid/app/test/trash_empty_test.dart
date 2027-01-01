@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/trash_dialog.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/workspaces.dart';
 
 class _Workspace() extends Fake implements LiquidWorkspace {
   BridgeTrashItem page(String name) => BridgeTrashItem(
@@ -36,7 +37,41 @@ class _Workspace() extends Fake implements LiquidWorkspace {
   ];
 }
 
+class _Spaces() extends Fake implements Workspaces {
+  @override
+  final trashed = [(dir: 'Trash-123-Workspace', name: 'Trips', icon: '')];
+
+  @override
+  Future<bool> keyUnavailable(WorkspaceEntry entry) async => true;
+
+  WorkspaceEntry? shown;
+
+  @override
+  Future<void> showFolder(WorkspaceEntry entry) async => shown = entry;
+}
+
 void main() {
+  testWidgets(
+    'Trash offers the folder and Restore when the key is unreadable',
+    (tester) async {
+      final spaces = _Spaces();
+      await tester.binding.setSurfaceSize(const Size(1200, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(.light),
+          home: TrashDialog(state: null, spaces: spaces, agents: const []),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Delete for good…'), findsNothing);
+      expect(find.text('Restore'), findsOneWidget);
+      await tester.tap(find.text('Show folder'));
+      await tester.pumpAndSettle();
+      expect(spaces.shown, spaces.trashed.single);
+    },
+  );
+
   testWidgets('Empty counts unreadable deletions including subpages once', (
     tester,
   ) async {
