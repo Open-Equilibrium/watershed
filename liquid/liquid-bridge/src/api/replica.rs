@@ -14,6 +14,7 @@ use crate::channel::Channel;
 use crate::frb_generated::StreamSink;
 use crate::given::given;
 use crate::keys::REPLICA_KEYS;
+use crate::life::Life;
 use crate::message::message;
 use crate::mirror::{Mirror, applied};
 use crate::pieces::Pieces;
@@ -38,6 +39,7 @@ pub struct LiquidWorkspace {
     pub(crate) liq_notice: Option<String>,
     pub(crate) registry: Option<PathBuf>,
     pub(crate) owns_threads: bool,
+    pub(crate) life: Life,
     pub(crate) model: Option<Arc<dyn LocalModel>>,
     pub(crate) pieces: Pieces,
 }
@@ -367,11 +369,17 @@ impl LiquidWorkspace {
             }
             inner.ticks.insert(timer, Arc::downgrade(tick));
         }
+        let asked = inner
+            .views
+            .get(&block)
+            .filter(|_| value["sent"].is_object());
+        let asked = asked.and_then(|view| view.asked.upgrade());
         self.send_view(
             &mut inner,
             &block,
             ViewMsg::Event {
                 tick,
+                asked,
                 view,
                 handler,
                 value,

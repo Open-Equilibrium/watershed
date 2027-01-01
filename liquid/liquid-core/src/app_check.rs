@@ -10,7 +10,8 @@ use crate::app_font::FontReport;
 
 const VIEW: u64 = 1;
 const REHEARSAL: u64 = 2;
-const MAX_LAYOUTS: usize = 8;
+pub(crate) const MAX_LAYOUTS: usize = 8;
+pub(crate) const ENDLESS: &str = "the App runs an action again after every change of its data; run it from an event, or give useEffect its dependencies";
 const MAX_NOTES: usize = 40;
 const MAX_POINTED: usize = 32;
 
@@ -325,7 +326,7 @@ impl AppCheck {
             }
             self.lay_out(worker, view);
         }
-        self.fault("the App runs an action again after every change of its data; run it from an event, or give useEffect its dependencies");
+        self.fault(ENDLESS);
     }
 }
 

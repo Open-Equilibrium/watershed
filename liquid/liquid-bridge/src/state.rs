@@ -14,6 +14,7 @@ use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeApplied, BridgeMutation, BridgeResource};
 use crate::app_view::{ViewMsg, ViewThread};
 use crate::given::{each, given};
+use crate::life::Life;
 use crate::linked::Answering;
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -85,6 +86,7 @@ pub(crate) struct Inner {
     pub(crate) tidy: Option<Waker>,
     pub(crate) typing: Option<Waker>,
     pub(crate) closing: bool,
+    pub(crate) life: Life,
     pub(crate) revision: i64,
     pub(crate) lock: Option<SessionLock>,
 }
@@ -105,6 +107,7 @@ impl Inner {
             tidy: None,
             typing: None,
             closing: false,
+            life: Life::new(),
             revision: 0,
             lock,
         }
@@ -310,24 +313,24 @@ impl Drop for State<'_> {
 }
 
 #[derive(Clone)]
-pub(crate) struct Door(Weak<Mutex<Inner>>);
+pub(crate) struct Door(Weak<Mutex<Inner>>, Life);
 
 impl Door {
-    pub(crate) fn of(state: &Arc<Mutex<Inner>>) -> Self {
-        Self(Arc::downgrade(state))
+    pub(crate) fn life(&self) -> &Life {
+        &self.1
     }
 
     pub(crate) fn open(&self) -> Result<LiquidWorkspace, String> {
         let state = self.0.upgrade();
         state
-            .map(LiquidWorkspace::shared)
+            .map(|state| LiquidWorkspace::shared(state, self.1.clone()))
             .ok_or_else(|| "The Workspace is closed.".into())
     }
 }
 
 impl LiquidWorkspace {
     pub(crate) fn door(&self) -> Door {
-        Door::of(&self.inner)
+        Door(Arc::downgrade(&self.inner), self.life.clone())
     }
 
     pub(crate) fn state(&self) -> Result<State<'_>, String> {
@@ -511,6 +514,7 @@ impl Drop for LiquidWorkspace {
         if !self.owns_threads {
             return;
         }
+        self.life.end();
         for (_, answering) in locked(&self.inner).answering.drain() {
             answering.end();
         }

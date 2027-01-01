@@ -5,9 +5,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use liquid_app_runtime::{at_most, until};
 use liquid_channel::{
-    Failure, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_RENDER_STEPS, MAX_RESPONSE_BYTES,
-    RENDER_WAIT,
+    APP_WAIT, Failure, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_RENDER_STEPS,
+    MAX_RESPONSE_BYTES,
 };
 use liquid_core::{AppAsset, AppRender, Error, OpenRender, ReadAsset};
 use serde_json::{Value, json};
@@ -235,11 +236,40 @@ pub(crate) fn picture(
     render: AppRender,
     read: ReadAsset,
     options: &Value,
-    mut program: Command,
+    program: Command,
     wait: Duration,
     life: &Life,
 ) -> Result<Value, Failure> {
     let deadline = Instant::now() + wait;
+    let (life, ended) = (life.clone(), render.ended());
+    let over = move || life.over() || ended();
+    let cut = || over() || Instant::now() >= deadline;
+    let drawn = until(over.clone(), || {
+        at_most(wait, || drawn(render, read, options, program, &cut))
+    });
+    if over() {
+        return Err(stopped());
+    }
+    if cut() {
+        let seconds = wait.as_secs();
+        return Err(failed(format!(
+            "The App was not drawn within {seconds} seconds."
+        )));
+    }
+    let answer = drawn?.ok_or_else(|| failed("Liquid could not draw the App."))?;
+    match answer["error"].as_str() {
+        Some(error) => Err(failed(error)),
+        None => Ok(answer),
+    }
+}
+
+fn drawn(
+    render: AppRender,
+    read: ReadAsset,
+    options: &Value,
+    mut program: Command,
+    cut: &(impl Fn() -> bool + Sync),
+) -> Result<Option<Value>, Failure> {
     let open = render.open(read)?;
     let mut child = program
         .stdin(Stdio::piped())
@@ -249,9 +279,8 @@ pub(crate) fn picture(
         .map_err(failed)?;
     let pipes = child.stdin.take().zip(child.stdout.take());
     let (child, ended) = (Mutex::new(child), AtomicBool::new(false));
-    let cut = || life.over() || Instant::now() >= deadline;
-    let (outcome, late) = std::thread::scope(|scope| {
-        let ending = Ended(&child, &ended);
+    std::thread::scope(|scope| {
+        let _ending = Ended(&child, &ended);
         scope.spawn(|| {
             while !ended.load(Ordering::SeqCst) {
                 if cut() {
@@ -261,27 +290,10 @@ pub(crate) fn picture(
                 std::thread::sleep(Duration::from_millis(20));
             }
         });
-        let served = pipes
+        pipes
             .ok_or_else(|| failed("Liquid has no pipe to draw with."))
-            .and_then(|(asks, answers)| talk(open, options, asks, answers));
-        let late = cut();
-        drop(ending);
-        (served, late)
-    });
-    if late && life.over() {
-        return Err(stopped());
-    }
-    if late {
-        let seconds = wait.as_secs();
-        return Err(failed(format!(
-            "The App was not drawn within {seconds} seconds."
-        )));
-    }
-    let answer = outcome?.ok_or_else(|| failed("Liquid could not draw the App."))?;
-    match answer["error"].as_str() {
-        Some(error) => Err(failed(error)),
-        None => Ok(answer),
-    }
+            .and_then(|(asks, answers)| talk(open, options, asks, answers))
+    })
 }
 
 impl Door {
@@ -297,15 +309,15 @@ impl Door {
         let program = own_program()?;
         let app = args["app"].as_str().unwrap_or_default();
         let mut render = self.step(who, |inner, actor| inner.workspace.app_render(&actor, app))?;
-        render.give(received(reader, &sizes, in_time(life, RENDER_WAIT))?);
-        let _turn = TURNS.take(caller.linked(), Instant::now() + RENDER_WAIT, life)?;
+        render.give(received(reader, &sizes, in_time(life, APP_WAIT))?);
+        let _turn = TURNS.take(caller.linked(), Instant::now() + APP_WAIT, life)?;
         let door = self.clone();
         let read = Box::new(move |asset: &AppAsset| {
             let workspace = door.open().map_err(Error::Storage)?;
             workspace.asset_bytes(asset)
         });
-        let drawn = picture(render, read, &options, program, RENDER_WAIT, life)?;
-        self.step(who, |_, _| Ok(drawn))
+        let drawn = picture(render, read, &options, program, APP_WAIT, life);
+        self.step(who, |_, _| drawn)
     }
 }
 

@@ -1,6 +1,6 @@
 use crate::{
     AppError, AppErrorKind, AppSource, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
-    WALL_CLOCK_LIMIT_MS,
+    WALL_CLOCK_LIMIT_MS, cut,
     error::{limit, run, worker},
     own_time::OwnTime,
     protocol::{Request, Response, frame, read_frame},
@@ -17,7 +17,7 @@ use std::{
     process::{Child, Stdio},
     sync::{
         Arc, Mutex,
-        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+        mpsc::{self, Receiver, Sender},
     },
     thread,
     time::{Duration, Instant},
@@ -97,6 +97,7 @@ impl Process {
         flag: Option<&str>,
         max_response: usize,
     ) -> Result<Self, AppError> {
+        cut::check()?;
         let program = sandbox::worker_file(program)?;
         let mut child = sandbox::command(&program, confinement)?
             .args(flag)
@@ -142,14 +143,7 @@ impl Process {
 
     pub(crate) fn exchange(&self, frame: Vec<u8>, deadline: Instant) -> Result<Vec<u8>, AppError> {
         self.requests.send(frame).map_err(|_| stopped())?;
-        match self
-            .responses
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        {
-            Ok(received) => received,
-            Err(RecvTimeoutError::Timeout) => Err(wall_clock_limit()),
-            Err(RecvTimeoutError::Disconnected) => Err(stopped()),
-        }
+        cut::receive(&self.responses, deadline, wall_clock_limit)?.unwrap_or_else(|| Err(stopped()))
     }
 }
 

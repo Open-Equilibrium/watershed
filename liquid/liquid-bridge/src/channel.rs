@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
+use liquid_app_runtime::until;
 use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
     Waits, off_path,
@@ -444,6 +445,17 @@ impl Caller<'_> {
 }
 
 pub(crate) fn call<W: Write>(
+    reader: &mut dyn BufRead,
+    out: &Mutex<W>,
+    door: &Door,
+    caller: &Caller<'_>,
+) -> Result<Value, Failure> {
+    let lives = [caller.life(), door.life()].map(Life::clone);
+    let over = move || lives.iter().any(Life::over);
+    until(over, || done(reader, out, door, caller))
+}
+
+fn done<W: Write>(
     reader: &mut dyn BufRead,
     out: &Mutex<W>,
     door: &Door,

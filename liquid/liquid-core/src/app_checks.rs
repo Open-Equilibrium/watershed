@@ -1,9 +1,12 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::Duration;
 
 use automerge::transaction::Transactable;
 use automerge::{ChangeHash, ROOT};
-use liquid_channel::Failure;
+use liquid_app_runtime::{at_most, until};
+use liquid_channel::{APP_WAIT, Failure};
 use serde_json::Value;
 
 use crate::agent::AGENTS;
@@ -27,12 +30,14 @@ static TURNS: AtomicU64 = AtomicU64::new(1);
 
 struct Held {
     turn: u64,
+    held: Arc<()>,
     session: Option<AppCheck>,
 }
 
 #[derive(Default)]
 pub(crate) struct Checks {
     held: HashMap<Key, Held>,
+    drawn: Vec<(String, Arc<()>)>,
 }
 
 pub(crate) fn no_check() -> Failure {
@@ -47,7 +52,7 @@ fn busy() -> Failure {
 }
 
 impl Checks {
-    fn begin(&mut self, key: &Key) -> u64 {
+    fn begin(&mut self, key: &Key) -> (u64, Weak<()>) {
         self.held.remove(key);
         while self.held.len() >= MAX_CHECK_SESSIONS {
             let oldest = self.held.iter().min_by_key(|(_, held)| held.turn);
@@ -57,12 +62,16 @@ impl Checks {
             self.held.remove(&oldest);
         }
         let turn = TURNS.fetch_add(1, Ordering::Relaxed);
+        let held = Arc::new(());
+        let granted = Arc::downgrade(&held);
+        let session = None;
         let held = Held {
             turn,
-            session: None,
+            held,
+            session,
         };
         self.held.insert(key.clone(), held);
-        turn
+        (turn, granted)
     }
 
     pub(crate) fn ready(&self, key: &Key) -> Result<&AppCheck, Failure> {
@@ -70,9 +79,10 @@ impl Checks {
         held.session.as_ref().ok_or_else(busy)
     }
 
-    fn take(&mut self, key: &Key) -> Result<(u64, AppCheck), Failure> {
+    fn take(&mut self, key: &Key) -> Result<(u64, Weak<()>, AppCheck), Failure> {
         let held = self.held.get_mut(key).ok_or_else(no_check)?;
-        Ok((held.turn, held.session.take().ok_or_else(busy)?))
+        let session = held.session.take().ok_or_else(busy)?;
+        Ok((held.turn, Arc::downgrade(&held.held), session))
     }
 
     fn put_back(&mut self, key: &Key, turn: u64, session: AppCheck) -> Result<(), Failure> {
@@ -80,6 +90,10 @@ impl Checks {
         held.ok_or_else(no_check)?.session = Some(session);
         Ok(())
     }
+}
+
+pub(crate) fn ended(granted: Weak<()>) -> impl Fn() -> bool + Clone + Send + Sync + 'static {
+    move || granted.strong_count() == 0
 }
 
 enum Work {
@@ -90,6 +104,7 @@ enum Work {
 pub struct CheckRun {
     key: Key,
     turn: u64,
+    granted: Weak<()>,
     work: Work,
 }
 
@@ -102,13 +117,18 @@ pub struct CheckDone {
 
 impl CheckRun {
     pub fn run(self) -> CheckDone {
-        let (session, pressed) = match self.work {
+        self.run_within(APP_WAIT)
+    }
+
+    pub fn run_within(self, wait: Duration) -> CheckDone {
+        let work = || match self.work {
             Work::Open(copy) => (AppCheck::open(*copy), Ok(())),
             Work::Press(mut session, handler, value) => {
                 let pressed = session.press(handler, value);
                 (Ok(*session), pressed)
             }
         };
+        let (session, pressed) = until(ended(self.granted), || at_most(wait, work));
         CheckDone {
             key: self.key,
             turn: self.turn,
@@ -121,8 +141,10 @@ impl CheckRun {
 impl<S: Store> Workspace<S> {
     pub(crate) fn begin_check(&mut self, key: Key, copy: CopySource) -> CheckRun {
         self.end_unlive_checks();
+        let (turn, granted) = self.checks.begin(&key);
         CheckRun {
-            turn: self.checks.begin(&key),
+            turn,
+            granted,
             key,
             work: Work::Open(Box::new(copy)),
         }
@@ -134,10 +156,11 @@ impl<S: Store> Workspace<S> {
         handler: u64,
         value: Option<String>,
     ) -> Result<CheckRun, Failure> {
-        let (turn, session) = self.checks.take(&key)?;
+        let (turn, granted, session) = self.checks.take(&key)?;
         Ok(CheckRun {
             key,
             turn,
+            granted,
             work: Work::Press(Box::new(session), handler, value),
         })
     }
@@ -155,6 +178,15 @@ impl<S: Store> Workspace<S> {
         self.checks.put_back(&done.key, done.turn, session)?;
         done.pressed?;
         Ok(report)
+    }
+
+    pub(crate) fn begin_drawing(&mut self, thread: String) -> Weak<()> {
+        let drawn = &mut self.checks.drawn;
+        drawn.retain(|(_, held)| Arc::weak_count(held) > 0);
+        let held = Arc::new(());
+        let granted = Arc::downgrade(&held);
+        drawn.push((thread, held));
+        granted
     }
 
     pub(crate) fn end_checks(&mut self, block: &BlockId) {
@@ -190,18 +222,22 @@ impl<S: Store> Workspace<S> {
         };
         if ends {
             self.checks.held.clear();
+            self.checks.drawn.clear();
         }
     }
 
     pub(crate) fn end_thread_checks(&mut self, thread: &str) {
         self.checks.held.retain(|(known, _), _| known != thread);
+        self.checks.drawn.retain(|(known, _)| known != thread);
     }
 
     pub(crate) fn end_unlive_checks(&mut self) {
-        let keys: Vec<Key> = self.checks.held.keys().cloned().collect();
-        for key in keys {
-            if !matches!(self.live_agent_grant(&key.0), Ok(Some(_))) {
-                self.checks.held.remove(&key);
+        let held = self.checks.held.keys().map(|(thread, _)| thread);
+        let threads = held.chain(self.checks.drawn.iter().map(|(thread, _)| thread));
+        let threads: HashSet<String> = threads.cloned().collect();
+        for thread in threads {
+            if !matches!(self.live_agent_grant(&thread), Ok(Some(_))) {
+                self.end_thread_checks(&thread);
             }
         }
     }
@@ -249,7 +285,7 @@ mod tests {
     fn a_check_turn_is_never_numbered_again_by_another_workspace() {
         let key: Key = ("thread".into(), BlockId::stored("app"));
         let [first, second] =
-            [Checks::default(), Checks::default()].map(|mut checks| checks.begin(&key));
+            [Checks::default(), Checks::default()].map(|mut checks| checks.begin(&key).0);
         assert!(first < second);
     }
 }

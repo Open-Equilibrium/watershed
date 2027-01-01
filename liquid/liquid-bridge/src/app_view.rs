@@ -1,14 +1,19 @@
+use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host, ViewRequest};
+use liquid_app_runtime::{
+    AppError, AppErrorKind, AppWorker, Host, ViewRequest, WALL_CLOCK_LIMIT_MS, until,
+};
 use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId, ShownApp};
 use serde_json::{Value, json};
 
+use crate::life::Life;
 use crate::message::message;
 use crate::state::{Inner, STOPPED, State, locked, open_state, state_of};
 use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
@@ -16,6 +21,8 @@ use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 const MOST_ENDS: usize = 3;
 const LOST: &str = "the App worker stopped";
 const ENDS_COUNT_FOR: Duration = Duration::from_secs(60);
+
+const LAST_EVENTS: Duration = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
 
 static NEXT_WATCH: AtomicI64 = AtomicI64::new(-1);
 
@@ -29,6 +36,7 @@ pub(crate) enum ViewMsg {
     },
     Event {
         tick: Option<Arc<()>>,
+        asked: Option<Arc<()>>,
         view: i64,
         handler: u64,
         value: Value,
@@ -58,10 +66,11 @@ pub(crate) enum ViewMsg {
 
 pub(crate) struct ViewThread {
     pub(crate) sender: Sender<ViewMsg>,
+    pub(crate) asked: Weak<()>,
     pub(crate) thread: JoinHandle<()>,
 }
 
-pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
+pub(crate) fn spawn(shared: Weak<Mutex<Inner>>, life: Life) -> std::io::Result<ViewThread> {
     let (sender, inbox) = mpsc::channel();
     let driver = Driver {
         shared,
@@ -75,10 +84,25 @@ pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
         #[cfg(test)]
         crash_after: None,
     };
+    let events = Arc::new(());
+    let asked = Arc::downgrade(&events);
     let thread = std::thread::Builder::new()
         .name("liquid-app-views".into())
-        .spawn(move || driver.run(inbox))?;
-    Ok(ViewThread { sender, thread })
+        .spawn(move || {
+            let closing = OnceCell::new();
+            let over = Rc::new(move || {
+                life.over()
+                    && (Arc::strong_count(&events) == 1
+                        || closing.get_or_init(Instant::now).elapsed() >= LAST_EVENTS)
+            });
+            let ends = over.clone();
+            until(move || ends(), || driver.run(inbox, &*over));
+        })?;
+    Ok(ViewThread {
+        sender,
+        asked,
+        thread,
+    })
 }
 
 fn lost(worker: &mut AppWorker) -> bool {
@@ -166,11 +190,11 @@ enum Turn {
 }
 
 impl Driver {
-    fn run(mut self, inbox: Receiver<ViewMsg>) {
+    fn run(mut self, inbox: Receiver<ViewMsg>, over: &dyn Fn() -> bool) {
         while let Ok(message) = inbox.recv() {
             let stop = matches!(message, ViewMsg::Shutdown);
             self.handle(message);
-            if stop {
+            if stop || over() {
                 break;
             }
             if !self.retries && self.waiting().is_some() {
@@ -216,6 +240,7 @@ impl Driver {
             }
             ViewMsg::Event {
                 tick,
+                asked: _asked,
                 view,
                 handler,
                 mut value,

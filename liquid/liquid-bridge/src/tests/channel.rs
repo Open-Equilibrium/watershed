@@ -2,11 +2,14 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use liquid_channel::{
     Failure, HITS_PER_ROUND, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response,
 };
-use liquid_core::{AreaId, ChartKind, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Template};
+use liquid_core::{
+    AreaId, BlockId, ChartKind, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, PageId, Template,
+};
 use serde_json::{Value, json};
 
 use super::app::held_app;
@@ -17,6 +20,7 @@ use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeAgentGrant, BridgeGrantState, BridgeResourceKind};
 use crate::channel::{answer, link_liq, runs_on, stop_signal};
+use crate::subscriptions::AppQuery;
 use crate::threads;
 
 const DESK: &str = "desk";
@@ -389,7 +393,7 @@ fn a_routine_is_asked_for_only_by_a_thread_its_host_lists_and_then_waits() {
 }
 
 #[test]
-fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
+fn liquid_answers_while_an_app_runs_for_an_agent_and_a_grant_decision_ends_it() {
     let served = Served::new("checking");
     let area = served
         .workspace
@@ -399,6 +403,7 @@ fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
     served.remember("maker", "scribe");
     served.allow("maker", "scribe", expires);
     let check = json!({"thread": "maker", "command": "app check", "args": {"app": app}});
+    let render = json!({"thread": "maker", "command": "app render", "args": {"app": app}});
     std::thread::scope(|scope| {
         let check = &check;
         let served = &served;
@@ -409,12 +414,61 @@ fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
             json!({"thread": "maker", "command": "app check", "args": {"app": app, "done": true}});
         let second = served.send(second.to_string().as_bytes());
         assert_eq!(second.error.unwrap().code, "busy");
+        let began = Instant::now();
         served.allow("maker", "scribe", expires);
-        assert!(!checking.is_finished());
-        drop(held);
         let ended = checking.join().unwrap().error.unwrap();
         assert_eq!(ended.code, "no_check");
+        held.holds();
+        let drawing = scope.spawn(move || served.send(render.to_string().as_bytes()));
+        held.started();
+        served.allow("maker", "scribe", expires);
+        let ended = drawing.join().unwrap().error.unwrap();
+        assert_eq!(ended.code, "stopped");
+        assert!(began.elapsed() < Duration::from_secs(8));
     });
+}
+
+#[test]
+fn a_workspace_closes_without_waiting_for_the_apps_it_runs() {
+    let served = Served::new("closing");
+    let area = served
+        .workspace
+        .make(mutation!(CreateArea, text = "Private"));
+    let area = area.area.unwrap();
+    let (app, held) = held_app(&served.workspace, &area, &served.folder.0);
+    let page = served.workspace.find(query!(Pages, area = &area)).pages;
+    let page = page[0].id.clone();
+    served.remember("maker", "scribe");
+    served.allow("maker", "scribe", Some(threads::now_ms() + 3_600_000));
+    let check = json!({"thread": "maker", "command": "app check", "args": {"app": app}});
+    let mut checking = UnixStream::connect(&served.path).unwrap();
+    writeln!(checking, "{check}").unwrap();
+    held.started();
+    held.holds();
+    let viewed = served
+        .workspace
+        .watch_app_view(1, page.clone(), app.clone(), None, |_| true);
+    viewed.unwrap();
+    held.started();
+    held.holds();
+    let (page, app) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
+    let mut inner = served.workspace.state().unwrap();
+    let call = inner.owner_call();
+    let query = AppQuery::new(
+        page,
+        app,
+        "none".into(),
+        Value::Null,
+        call,
+        Box::new(|_| true),
+    );
+    inner.follow_query(2, query).unwrap();
+    inner.release_unfollowed();
+    drop(inner);
+    held.started();
+    let began = Instant::now();
+    drop(served.workspace);
+    assert!(began.elapsed() < Duration::from_secs(5));
 }
 
 #[test]

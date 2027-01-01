@@ -1,6 +1,7 @@
 use meta_harness_core::FileChange;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
@@ -79,8 +80,10 @@ impl Held {
         until(|| self.0.join("started").exists());
     }
 
-    pub(super) fn goes_on(&self) {
-        let _ = std::fs::write(self.0.join("go"), "");
+    pub(super) fn ended(&self) {
+        let worker = std::fs::read_to_string(self.0.join("started")).unwrap();
+        let alive = || Command::new("kill").args(["-0", worker.trim()]).output();
+        until(|| !alive().unwrap().status.success());
     }
 
     pub(super) fn holds(&self) {
@@ -92,13 +95,13 @@ impl Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
-        self.goes_on();
+        let _ = std::fs::write(self.0.join("go"), "");
     }
 }
 
 pub(super) fn held_app(core: &LiquidWorkspace, area: &str, folder: &Path) -> (String, Held) {
     let program = folder.join("worker");
-    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\ntouch started\nfor turn in $(seq 400); do [ -f go ] && exit; sleep 0.05; done\n";
+    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho $$ > started\nfor turn in $(seq 400); do [ -f go ] && exit; sleep 0.05; done\n";
     std::fs::write(&program, script).unwrap();
     std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
     let app = "import {app} from 'liquid:app'; export default app({queries: {}, actions: {}});";

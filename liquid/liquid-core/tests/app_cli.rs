@@ -1,5 +1,7 @@
 use crate::common;
 
+use std::time::{Duration, Instant};
+
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
@@ -139,12 +141,14 @@ fn a_check_ends_when_a_role_or_a_protection_changes() {
 }
 
 #[test]
-fn undoing_something_else_leaves_a_check_alone() {
+fn undoing_something_else_leaves_a_check_and_a_picture_alone() {
     let mut s = Session::new();
     let section = new_section(&s.page, "milk");
     apply(&mut s.w, section).unwrap();
     let button = s.button();
+    let drawing = s.w.app_render(&s.actor, &s.app.to_string()).unwrap();
     s.w.undo(&owner()).unwrap().unwrap();
+    assert!(!drawing.ended()());
     s.run("app press", button).unwrap();
 }
 
@@ -636,7 +640,7 @@ fn what_an_agent_does_to_an_app_is_marked_on_its_pages_and_taken_in_by_a_page_it
 }
 
 #[test]
-fn a_check_refuses_an_effect_that_runs_an_action_without_end() {
+fn a_check_and_a_picture_refuse_an_effect_that_runs_an_action_without_end() {
     let mut s = Session::new();
     let app = r#"import {action, app, query, table, text} from "liquid:app";
 const notes = table("Notes", {name: text()});
@@ -656,4 +660,42 @@ export default function UI() {
     let check = s.run("app check", json!({})).unwrap();
     let errors = check["errors"].to_string();
     assert!(errors.contains("runs an action again"), "{check}");
+    let render = s.w.app_render(&s.actor, &s.app.to_string()).unwrap();
+    let mut said = Vec::new();
+    let served = render.open(no_assets()).unwrap();
+    let say = |kind: &str, text: &str| {
+        said.push((kind.to_owned(), text.to_owned()));
+        Ok(())
+    };
+    let placed = r#"[0,{"op":"style","version":1,"around":{}}]"#;
+    let lines = std::iter::once(Ok(placed.to_owned()));
+    served.serve(lines, say).unwrap();
+    let (kind, text) = said.last().unwrap();
+    assert!(kind == "crashed" && text.contains("runs an action again"));
+}
+
+#[test]
+fn a_check_and_a_press_end_at_the_limit_for_all_their_work() {
+    let mut s = Session::new();
+    let ui = r#"const slow = () => { for (const end = Date.now() + 200; Date.now() < end;); };
+export default function UI() {
+  return <button onClick={() => {}}>{Array.from({length: 40}, (_, at) => <canvas key={at} draw={slow} />)}</button>;
+}"#;
+    s.write("ui.tsx", ui).unwrap();
+    let start = |s: &mut Session, command: &str, mut args: Value| {
+        args["app"] = json!(s.app.to_string());
+        s.w.start_check(&s.actor, command, &args).unwrap().unwrap()
+    };
+    let (limit, slack) = (Duration::from_secs(1), Duration::from_secs(4));
+    for (command, args) in [
+        ("app check", json!({})),
+        ("app press", json!({"element": "#1"})),
+    ] {
+        let run = start(&mut s, command, args);
+        let began = Instant::now();
+        let done = run.run_within(limit);
+        assert!(began.elapsed() < limit + slack, "{command}");
+        let errors = s.w.end_check(done).unwrap()["errors"].to_string();
+        assert!(errors.contains("at most 1 seconds"), "{command}: {errors}");
+    }
 }

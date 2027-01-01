@@ -11,10 +11,11 @@ use serde_json::{Value, json};
 
 use super::access::every_kind;
 use super::app::{app_on_new_page, test_app_runtime};
+use super::opening::Memory;
 use super::reach::Progress;
 use super::space::{Space, query};
 use super::t3::until;
-use super::workspace::{Folder, mutation, open, typed};
+use super::workspace::{Folder, mutation, open, open_keyed, typed};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
@@ -409,6 +410,38 @@ export default function Todos() {
     assert_eq!(runs.count(), 3, "pressed, awaited and sent");
     let quiet = history.iter().filter(|action| action.quiet);
     assert_eq!(quiet.count(), 4, "mounted, left, arrived and later");
+}
+
+#[test]
+fn what_a_person_presses_is_saved_when_the_workspace_closes_at_once() {
+    let keys = Memory::default();
+    let (folder, workspace) = open_keyed("app-closing", &keys);
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let ui = r#"import { useAction } from "liquid:app";
+export default function Todos() {
+  const addTask = useAction("addTask");
+  const add = async () => { for (const title of ["one", "two"]) await addTask({ title }); };
+  return <button onClick={add}>Go</button>;
+}"#;
+    let files = [("app.ts", TODO_APP), ("ui.tsx", ui)];
+    let (_, page, app) = app_on_new_page(&workspace, "Todos", &files);
+    let seen = watch(&workspace, 1, &page, &app, None);
+    let tree = wait_for(&workspace, 1, &seen, |tree| shows_text(tree, "Go"));
+    let go = handler(&tree, "button", "onClick");
+    for seq in 1..3 {
+        let sent = json!({"sent": {"on": "onClick", "seq": seq}});
+        send(&workspace, 1, &tree, go, sent);
+    }
+    drop(workspace);
+    let workspace = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+    let history = workspace.with_core(|core| core.history(None, 50));
+    let history = history.unwrap().unwrap();
+    let saved = history
+        .iter()
+        .filter(|action| matches!(action.operation, Operation::App { .. }));
+    assert_eq!(saved.count(), 4);
 }
 
 #[test]

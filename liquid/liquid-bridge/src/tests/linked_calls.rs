@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use liquid_app_runtime::Confinement;
 use liquid_channel::{Failure, Response};
@@ -851,9 +851,10 @@ fn a_long_call_answers_only_with_the_access_it_has_at_its_end() {
         liq
     };
     let mut closed = begun(&desk);
+    let began = Instant::now();
     desk.reopen();
-    held.goes_on();
     assert!(closed.answer().is_err());
+    held.ended();
     let runtime = AppRuntime {
         program: desk.folder.0.join("worker"),
         confinement: Confinement::UnconfinedForTests,
@@ -864,8 +865,9 @@ fn a_long_call_answers_only_with_the_access_it_has_at_its_end() {
     let mut revoked = begun(&desk);
     let content = desk.content();
     desk.revokes(0, "t1");
-    held.goes_on();
     assert_eq!(revoked.answer().unwrap_err().code, "no_access");
+    held.ended();
+    assert!(began.elapsed() < Duration::from_secs(8));
     assert_eq!(desk.content(), content);
 }
 
