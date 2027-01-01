@@ -109,19 +109,19 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        let mut apps = Vec::new();
         for app in self.apps()? {
             for (view, at) in self.app_views(&app.id)? {
                 if at == *page {
                     let (touched, changed, last) = self.remove_app_view(page, &view, &app.id)?;
                     written.touched.extend(touched);
                     written.changed.extend(changed);
-                    if let Some(app) = last
-                        && self.app_only_on(&app, page)
-                    {
-                        written.absorb(self.delete_app_tables(&app)?);
-                    }
+                    apps.extend(last);
                 }
             }
+        }
+        for app in self.apps_only_on(page, apps).unwrap_or_default() {
+            written.absorb(self.delete_app_tables(&app)?);
         }
         for found in [Found::Text, Found::Link, Found::Media] {
             for (id, at) in self.store.indexed_of(found)? {

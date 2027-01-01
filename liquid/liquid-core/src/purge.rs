@@ -205,7 +205,7 @@ fn attachments(
     found
 }
 
-pub(crate) fn all_changes(doc: &mut AutoCommit) -> Vec<automerge::Change> {
+fn all_changes(doc: &mut AutoCommit) -> Vec<automerge::Change> {
     if doc.pending_ops() == 0 {
         doc.get_changes(&[])
     } else {
@@ -316,17 +316,13 @@ impl<S: Store> Workspace<S> {
         documents.extend(apps.iter().map(app));
         for area in areas {
             let area = Document::Area(AreaId::stored(&area));
-            let pages = match self.doc(&area) {
+            match self.doc(&area) {
                 Err(Error::Document(_)) if gone.is_some() => return Err(self.file_blocker(&area)),
-                doc => ever_held(doc?, PAGES),
+                doc => doc?,
             };
             documents.push(area);
-            documents.extend(
-                pages
-                    .iter()
-                    .map(|page| Document::Page(PageId::stored(page))),
-            );
         }
+        documents.extend(self.store.stored_pages()?.into_iter().map(Document::Page));
         for table in tables {
             let table = BlockId::stored(&table);
             let document = Document::Table(table.clone());
@@ -334,7 +330,7 @@ impl<S: Store> Workspace<S> {
             {
                 continue;
             }
-            let pages = match self.all_row_pages(&table) {
+            match self.doc(&document) {
                 Err(Error::NotFound) => {
                     let doc = self.doc(&Document::Workspace)?;
                     if model::is_purged(doc, TABLES, table.as_str()) {
@@ -342,31 +338,40 @@ impl<S: Store> Workspace<S> {
                     }
                     return Err(self.file_blocker(&document));
                 }
-                Err(Error::Document(_)) if gone.is_some() && self.damaged.contains(&document) => {
+                Err(Error::Document(_)) if gone.is_some() => {
                     return Err(self.file_blocker(&document));
                 }
-                pages => pages?,
+                doc => doc?,
             };
-            documents.extend(pages.into_iter().map(Document::Page));
             documents.push(document);
         }
         Ok(documents)
     }
 
-    pub(crate) fn app_only_on(&mut self, app: &BlockId, page: &PageId) -> bool {
-        let Ok(documents) = self.documents(None) else {
-            return false;
-        };
-        documents.iter().all(|doc| match doc {
-            Document::Page(other) if other != page => self
-                .visiting(doc.clone(), |w| w.views(other, 0, usize::MAX))
-                .is_ok_and(|views| {
-                    !views
-                        .iter()
-                        .any(|v| v.kind == crate::BlockKind::App && v.block == *app)
-                }),
-            _ => true,
-        })
+    pub(crate) fn apps_only_on(
+        &mut self,
+        page: &PageId,
+        mut apps: Vec<BlockId>,
+    ) -> Result<Vec<BlockId>, Error> {
+        if apps.is_empty() {
+            return Ok(apps);
+        }
+        for doc in self.documents(None)? {
+            if let Document::Page(other) = &doc
+                && other != page
+            {
+                let views = self.visiting(doc.clone(), |w| w.views(other, 0, usize::MAX))?;
+                for view in views {
+                    if view.kind == crate::BlockKind::App {
+                        apps.retain(|app| *app != view.block);
+                    }
+                }
+                if apps.is_empty() {
+                    break;
+                }
+            }
+        }
+        Ok(apps)
     }
 
     pub fn forget_unused(&mut self, attachments: Vec<AttachmentId>) -> Result<(), Error> {
@@ -528,22 +533,8 @@ impl<S: Store> Workspace<S> {
     }
 
     fn rows_of_damaged_table(&mut self, table: &BlockId) -> Result<Vec<Document>, Error> {
-        let mut pages = HashSet::new();
-        let mut before = None;
-        loop {
-            let actions = self.store.history_strict(None, before.as_ref(), PAGE)?;
-            let Some(last) = actions.last() else { break };
-            before = Some(last.id.clone());
-            for action in actions {
-                for (document, _) in action.changes {
-                    if let Document::Page(page) = document {
-                        pages.insert(page);
-                    }
-                }
-            }
-        }
-        let mut owned = HashSet::new();
-        for page in pages {
+        let mut rows = Vec::new();
+        for page in self.store.stored_pages()? {
             let at = Document::Page(page.clone());
             let owner = self.visiting(at.clone(), |w| {
                 Ok::<_, Error>(
@@ -551,10 +542,27 @@ impl<S: Store> Workspace<S> {
                         .and_then(|doc| crate::row_page::holder(doc, &page)),
                 )
             });
-            if matches!(owner, Ok(Some((ref t, _))) if t == table) {
-                owned.insert(page);
+            if !matches!(owner, Ok(Some((ref t, _))) if t == table) {
+                continue;
+            }
+            rows.push(at);
+            let comments = Document::Comments(page);
+            if self.is_stored(&comments)? {
+                rows.push(comments);
             }
         }
+        Ok(rows)
+    }
+
+    fn unclaimed_rows(
+        &mut self,
+        table: &BlockId,
+        mut rows: Vec<Document>,
+    ) -> Result<Vec<Document>, Error> {
+        if rows.is_empty() {
+            return Ok(rows);
+        }
+        let mut claimed = HashSet::new();
         for (id, _) in model::children(self.doc(&Document::Workspace)?, TABLES) {
             let other = BlockId::stored(&id);
             if &other == table || model::is_purged(self.doc(&Document::Workspace)?, TABLES, &id) {
@@ -565,17 +573,13 @@ impl<S: Store> Workspace<S> {
                 doc => doc?,
             };
             for row in crate::row_move::came_in(doc, &other) {
-                owned.remove(&crate::row_page::page_of(doc, &other, &row));
+                claimed.insert(crate::row_page::page_of(doc, &other, &row));
             }
         }
-        let mut rows = Vec::new();
-        for page in owned {
-            rows.push(Document::Page(page.clone()));
-            let comments = Document::Comments(page);
-            if self.is_stored(&comments)? {
-                rows.push(comments);
-            }
-        }
+        rows.retain(|doc| match doc {
+            Document::Page(page) | Document::Comments(page) => !claimed.contains(page),
+            _ => true,
+        });
         Ok(rows)
     }
 
@@ -701,6 +705,7 @@ impl<S: Store> Workspace<S> {
                         }
                         result => result?,
                     };
+                    let rows = self.unclaimed_rows(&table, rows)?;
                     for row in &rows {
                         if let Document::Page(page) = row {
                             pending.extend(children.remove(page).unwrap_or_default());

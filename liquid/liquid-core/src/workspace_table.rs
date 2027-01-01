@@ -493,7 +493,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let held = match self.view(&page, &view) {
-                Err(Error::NotFound) => None,
+                Err(Error::NotFound | Error::Document(_)) => None,
                 held => held?,
             };
             if held.is_some_and(|held| {

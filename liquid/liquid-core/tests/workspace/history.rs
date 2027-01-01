@@ -1382,3 +1382,21 @@ fn trash_preview_reports_an_unreadable_page() {
             .contains(&liquid_core::Dependent::Unreadable)
     );
 }
+
+#[test]
+fn trash_keeps_a_row_claimed_by_a_move_received_only_at_the_destination() {
+    let (mut w, ar, _) = private_page("Home");
+    let a = table_in_area(&mut w, &ar, "A");
+    let b = table_in_area(&mut w, &ar, "B");
+    let r = row(&mut w, &a);
+    let p = w.row_page(&a, &r).unwrap();
+    section(&mut w, &p, None, "important");
+    let [mut w, mut peer] = devices(w);
+    let moved = super::moved_rows::move_rows(&mut peer, &a, &[r], &b, vec![]);
+    receive(&mut w, &mut peer, &Document::Table(b.clone()));
+    let del = delete_table(&mut w, &a);
+    w.purge_trash(&owner(), &del).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    let page = w.row_page(&b, &moved[0]).unwrap();
+    assert_eq!(texts(&mut w, &page), [["important"]]);
+}

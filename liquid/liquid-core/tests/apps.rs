@@ -2295,3 +2295,40 @@ fn trash_keeps_an_app_shown_elsewhere_even_without_its_reverse_view() {
     assert!(w.app(&other, &app).is_ok());
     assert_eq!(texts(&mut w, &note), [["important"]]);
 }
+
+#[test]
+fn trash_keeps_a_file_on_a_row_received_before_its_table() {
+    let (mut w, area, home) = private_page("Home");
+    let media = file(&mut w, "important.txt");
+    let add = |page| Mutation::AddMediaBlock {
+        id: None,
+        page,
+        after: None,
+        name: media.name.clone(),
+        media_type: media.media_type.clone(),
+        attachment: media.attachment.clone(),
+    };
+    block(&mut w, add(home.clone()));
+    let t = table_in_area(&mut w, &area, "Other");
+    let r = row(&mut w, &t);
+    let other = w.row_page(&t, &r).unwrap();
+    let [mut w, mut peer] = devices(w);
+    let (id, _) = block(&mut peer, add(other.clone()));
+    receive(&mut w, &mut peer, &Document::Page(other.clone()));
+    let del = delete_page(&mut w, &home);
+    w.purge_trash(&owner(), &del).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.row_page(&t, &r).unwrap(), other);
+    assert!(w.media(&other, &id).unwrap().is_some());
+    assert!(w.attachment_part(&media.attachment, 0).unwrap().is_some());
+}
+
+#[test]
+fn deleting_a_table_after_warning_about_an_unreadable_view() {
+    let (mut w, area, home) = private_page("Home");
+    let t = table_in_area(&mut w, &area, "Other");
+    block(&mut w, show_table(&home, &t));
+    let (mut w, _) = unread_document(w, &Document::Page(home));
+    w.deletion(&table_deletion(&t)).unwrap();
+    delete_table(&mut w, &t);
+}

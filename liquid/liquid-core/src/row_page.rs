@@ -45,7 +45,7 @@ struct EverRows {
 fn ever_rows(doc: &mut AutoCommit) -> EverRows {
     let mut entries: HashMap<OpId, String> = HashMap::new();
     let mut written = Vec::new();
-    for change in crate::purge::all_changes(doc) {
+    for change in doc.get_changes(&[]) {
         let change = change.decode();
         for (at, op) in (change.start_op.get()..).zip(change.operations) {
             let Key::Map(key) = op.key else {
@@ -761,11 +761,6 @@ impl<S: Store> Workspace<S> {
             Err(Error::NotFound) => Ok(EverRows::default()),
             Err(error) => Err(error),
         }
-    }
-
-    pub(crate) fn all_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
-        let rows = ever_rows(self.doc(&Document::Table(table.clone()))?).written;
-        self.pages_belonging(table, rows)
     }
 
     pub(crate) fn documents_of_gone_rows(
