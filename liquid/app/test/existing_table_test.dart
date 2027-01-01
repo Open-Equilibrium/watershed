@@ -44,6 +44,18 @@ void main() {
     await key(tester, .enter);
   }
 
+  testWidgets('the picker names a new Table without moving', (tester) async {
+    await kit.show(tester, [const TextPart('')]);
+    await addTable(tester, 'Expenses');
+    await slash(tester, 'table');
+    final search = keyed('table search');
+    final top = tester.getTopLeft(search);
+    await typeInto(tester, search, 'Shifts');
+    final moved = tester.getTopLeft(search);
+    await key(tester, .enter);
+    expect([kit.core.tables.last.name, moved], ['Shifts', top]);
+  });
+
   testWidgets('a Table with Views offers their tabs to copy; ↑↓ and ⏎ choose '
       'one', (tester) async {
     await kit.show(tester, [const TextPart('')]);
