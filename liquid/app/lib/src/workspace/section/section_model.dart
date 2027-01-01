@@ -382,7 +382,10 @@ class SectionModel(
     super.dispose();
   }
 
-  void load(List<BridgeParagraph> paragraphs) {
+  void load(
+    List<BridgeParagraph> paragraphs, [
+    List<(int, int)> values = const [],
+  ]) {
     final next = [
       for (final paragraph in paragraphs) Para.of(paragraph),
       if (paragraphs.isEmpty) Para(),
@@ -401,9 +404,15 @@ class SectionModel(
       ..insertAll(this.at(at).para + 1, [
         for (final _ in '\n'.allMatches(gone)) '',
       ]);
+    var input = field.value;
+    if (held == null) {
+      for (final (a, b) in values.reversed) {
+        input = input.replaced(TextRange(start: a - 1, end: b - 1), '\uFFFC');
+      }
+    }
     final (:value, change: mine) = joined(
-      field.text.replaceRange(at, at + came, gone),
-      field.value,
+      input.text.replaceRange(at, at + came, gone),
+      input,
       _shown(next),
       change: (
         start: at,

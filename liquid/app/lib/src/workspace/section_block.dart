@@ -262,7 +262,8 @@ class SectionBlockState()
       ..base = sectionText(stored)
       ..version = (announced ?? 0) + 1;
     final before = model.field.text;
-    model.load(stored);
+    model.load(stored, _draft.substitutions);
+    _draft.substitutions = [];
     if (_expression case final range? when before != model.field.text) {
       final end = model.field.selection.extentOffset;
       final start = end - (range.end - range.start);
@@ -1028,7 +1029,7 @@ class SectionBlockState()
     if (end <= at ||
         inserted.contains('\n') ||
         !field.text.startsWith('=', at) ||
-        end > at + 1 && field.text[at + 1].trim().isEmpty) {
+        end > at + 1 && RegExp(r'[\s=>]').hasMatch(field.text[at + 1])) {
       return false;
     }
     if (active == null) {
@@ -1058,17 +1059,31 @@ class SectionBlockState()
     return true;
   }
 
-  String _word(TextRange range) =>
-      _source(range).split(RegExp(r'[(),+\-−*/^&=<>%]')).last.trimLeft();
+  static final _parts = RegExp(r"""'[^']*'?|"[^"]*"?|([(),;+\-−*/^&=<>%])""");
+  String _word(String text) {
+    var at = 0;
+    for (final part in _parts.allMatches(text)) {
+      if (part[1] != null) at = part.end;
+    }
+    return text.substring(at).trimLeft();
+  }
 
   Future<void> _suggest(TextRange range) async {
     try {
       final known = await _names;
       if (!mounted || !identical(_expression, range) || _submitted) return;
       if (!model.field.value.composing.isCollapsed) return;
-      final word = _word(range);
-      _suggestions = word.isEmpty ? const [] : suggestionsFor(word, known);
-      _issue = resolveNames(_source(range), known).$2;
+      final source = _source(range);
+      final word = _word(source).toLowerCase();
+      final lower = source.toLowerCase();
+      final matches = <Suggestion>[], used = <Suggestion>[];
+      for (final item in known) {
+        final name = item.name.toLowerCase();
+        if (word.isNotEmpty && name.contains(word)) matches.add(item);
+        if (lower.contains(name)) used.add(item);
+      }
+      _suggestions = suggestionsFor(word, matches);
+      _issue = resolveNames(source, used).$2;
     } on Object catch (error) {
       if (!mounted || !identical(_expression, range) || _submitted) return;
       _issue = messageOf(error);
@@ -1098,40 +1113,33 @@ class SectionBlockState()
     final source = _source(range);
     final names = _names;
     _pause?.cancel();
-    _draft.calculate(
-      () async {
-        var (formula, issue) = resolveNames(source, await names);
+    final draft = _draft;
+    draft.step((_, _, _) async {
+      try {
+        final (formula, issue) = resolveNames(source, await names);
         if (issue != null || formula.contains('{')) {
-          (formula, issue) = resolveNames(
-            source,
-            await sectionNames(_state, _page),
-          );
+          final fresh = await sectionNames(_state, _page);
+          final (current, problem) = resolveNames(source, fresh);
+          if (problem != null) throw problem;
+          if (current != formula) throw 'A reference changed. Choose it again.';
         }
-        if (issue != null) throw issue;
-        if (range.end > field.text.length ||
-            !field.text.startsWith('=$source', range.start)) {
-          return null;
+        if (range.end <= field.text.length &&
+            field.text.startsWith('=$source', range.start)) {
+          await draft.calculate(range.start + 1, range.end + 1, formula);
         }
-        return edit(
-          .value,
-          at: range.start + 1,
-          end: range.end + 1,
-          text: formula,
-        );
-      },
-      (error) {
+      } on Object catch (error) {
         if (!mounted || !identical(_expression, range)) return;
         setState(() => _issue = messageOf(error));
         _menu.show();
-      },
-    );
+      }
+    });
     return true;
   }
 
   void _takeName(int index) {
     final range = _expression!;
     final item = _suggestions[index];
-    final start = range.end - _word(range).length;
+    final start = range.end - _word(_source(range)).length;
     final name = item.reference == null ? '${item.name}(' : item.name;
     editor?.typeText(name, TextRange(start: start, end: range.end));
   }

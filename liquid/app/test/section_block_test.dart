@@ -1030,6 +1030,7 @@ void main() {
     (5, 'Sum X3end'),
     (7, 'Sum =1X+2end'),
     (9, 'Sum 3Xend'),
+    (12, 'Sum 3moreendX'),
   ]) {
     testWidgets('inline formulas respect a concurrent insertion at $at', (
       tester,
@@ -1040,8 +1041,13 @@ void main() {
       final gate = kit.core.gate = Completer<void>();
       await key(tester, .enter);
       elsewhere(edit(.insert, at: at, text: 'X'));
+      if (at == 12) await typeIn(tester, 'more');
       await letArrive(tester, gate);
       expect(sections().single.single, expected);
+      if (at == 12) {
+        await typeIn(tester, '!');
+        expect(sections().single.single, 'Sum 3more!endX');
+      }
     });
   }
 
@@ -1115,6 +1121,28 @@ void main() {
     },
   );
 
+  for (final (offset, expected) in [(6, 'Sum =17+2end'), (8, 'Sum =1+5end')]) {
+    testWidgets(
+      'inline formulas preserve corrections at $offset during submission',
+      (tester) async {
+        await showAt(tester, 'Sum end', 4);
+        await typeIn(tester, '=1+2');
+        final gate = kit.core.gate = Completer<void>();
+        await key(tester, .enter);
+        if (offset == 6) {
+          await place(tester, 0, (para: 0, offset: offset));
+          await typeIn(tester, '7');
+        } else {
+          await key(tester, .backspace);
+          await typeIn(tester, '5');
+        }
+        expect(editorOf(tester, 0).model.field.text, expected);
+        await letArrive(tester, gate);
+        expect(sections().single.single, expected);
+      },
+    );
+  }
+
   testWidgets('inline formulas keep the next expression through a held write', (
     tester,
   ) async {
@@ -1132,14 +1160,33 @@ void main() {
     expect(sections().single.single, 'Sum 3 7Xend');
   });
 
+  const chart = ChartPart(BridgeChartSetup(kind: .bar, value: .count));
+  void rename(BridgeView view, String name) => kit.change(
+    mutation(.renameView, page: kit.page, view: view.id, text: name),
+  );
+
+  testWidgets(
+    'inline formulas complete whole quoted names and refuse a different target',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Sum end'), chart, chart]);
+      rename(kit.views[1], 'Revenue-Net');
+      await place(tester, 0, (para: 0, offset: 4));
+      await typeIn(tester, "='Revenue-Ne");
+      for (var i = 0; i < 2; i++) {
+        await key(tester, .tab);
+        expect(sections().single.single, "Sum ='Revenue-Net'end");
+      }
+      rename(kit.views[1], 'Old');
+      rename(kit.views.last, 'Revenue-Net');
+      await key(tester, .enter);
+      expect(sections().single.single, "Sum ='Revenue-Net'end");
+    },
+  );
+
   testWidgets(
     'inline formulas quote reserved references and refuse ambiguous names',
     (tester) async {
-      const chart = ChartPart(BridgeChartSetup(kind: .bar, value: .count));
       await kit.show(tester, const [TextPart('Sum '), chart, chart]);
-      void rename(BridgeView view, String name) => kit.change(
-        mutation(.renameView, page: kit.page, view: view.id, text: name),
-      );
       rename(kit.views[1], 'TRUE');
       await place(tester, 0, (para: 0, offset: 4));
       await typeIn(tester, '=TRU');
@@ -1178,6 +1225,21 @@ void main() {
     kit.core.resumeReads();
     await tester.pumpAndSettle();
     expect(sections().single.single, 'Sum =1+5end');
+  });
+
+  testWidgets('inline formulas leave comparison and arrow prefixes as prose', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum end', 4);
+    for (final prose in ['==', '=>']) {
+      await typeIn(tester, prose);
+      await key(tester, .enter);
+      for (final letter in prose.split('')) {
+        await typeIn(tester, letter);
+      }
+      await key(tester, .enter);
+    }
+    expect(sections().single, ['Sum ==', '==', '=>', '=>', 'end']);
   });
 
   testWidgets('inline formulas leave escaped text and inline code alone', (
