@@ -127,10 +127,8 @@ void main() {
     expect(fields().last.format?.style, BridgeNumberStyle.percent);
     expectTexts(['“Discount” is a Number, from “5%”.', '5%']);
 
-    await key(tester, .arrowDown);
     await type(tester, '7%');
     expect(last(), [0.05, 0.07, null]);
-    await key(tester, .arrowDown);
     await type(tester, 'none');
     expect(last(), ['5%', '7%', 'none']);
     expectOne(find.text('“Discount” is Text now, for “none”.'));
@@ -180,6 +178,18 @@ void main() {
     expect(fields().last.kind, FieldKind.number);
   });
 
+  testWidgets('a late refusal leaves the next selection alone', (tester) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    final held = kit.core.holds['type_found'] = Completer<void>();
+    await type(tester, '= Amount * (');
+    await tapCell(tester, 2);
+    await letArrive(tester, held);
+    expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
+    await type(tester, '7');
+    expect(last(), [null, null, 7]);
+  });
+
   testWidgets('a refused text goes once its cell holds another value', (
     tester,
   ) async {
@@ -225,7 +235,6 @@ void main() {
       await add(tester, 'Due');
       await type(tester, '2026-04-03');
       expect(fields().last.kind, FieldKind.date);
-      await key(tester, .arrowDown);
       await tester.sendKeyEvent(.keyL, character: 'l');
       await tester.pumpAndSettle();
       expectOne(find.byType(DatePicker));

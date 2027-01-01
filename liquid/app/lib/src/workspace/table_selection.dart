@@ -494,7 +494,7 @@ class CellSelection({
     final (row, field, _) = target;
     final typed = edit.text;
     if (field.found) {
-      _type(row, field, typed);
+      _type(row, field, typed, retry: stay);
       _endEdit(stay: stay);
       return true;
     }
@@ -510,7 +510,15 @@ class CellSelection({
     return true;
   }
 
-  void _type(BridgeRow row, BridgeField field, String typed) {
+  void _type(
+    BridgeRow row,
+    BridgeField field,
+    String typed, {
+    bool retry = false,
+  }) {
+    final origin = retry ? selected : null;
+    final inputs = dataOf(row)?.views.state.pendingPlacementsDropped;
+    final before = inputs?.value;
     final at = (rowKey(row), field.id);
     typeFound(row, field, typed).then(
       (_) {},
@@ -519,6 +527,15 @@ class CellSelection({
         if (_disposed) return report(refusal);
         final now = rowNamed(at.$1) ?? row;
         _unwritten[at] = (text: typed, over: cellOf(now, at.$2));
+        if (origin case (final r, final c)
+            when inputs?.value == before &&
+                cellsFocus.hasFocus &&
+                !editing &&
+                !picking &&
+                _keyAt(r) == at.$1 &&
+                fields().elementAtOrNull(c)?.id == at.$2) {
+          _select(r, c);
+        }
         refuse(refusal);
       },
     );
