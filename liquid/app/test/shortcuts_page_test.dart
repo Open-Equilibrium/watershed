@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -68,6 +69,22 @@ void main() {
     await tester.pumpAndSettle();
     await pressMeta(tester, key);
   }
+
+  testWidgets('the shortcut list explains history keys and empty searches', (
+    tester,
+  ) async {
+    await show(tester, .standard());
+    await openSettings(tester);
+    expectOne(find.text('Undo'));
+    expectOne(find.text('Redo'));
+    expectOne(find.text('⌃⇥ / ⌃⇧⇥'));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search actions or keys'),
+      'zzzmissing',
+    );
+    await tester.pump();
+    expectOne(find.text('No shortcuts found'));
+  });
 
   testWidgets('keys another action in the area ask first', (tester) async {
     await show(tester, .standard());
