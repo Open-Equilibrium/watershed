@@ -9,6 +9,11 @@ final _punctuation = RegExp(r'[!-/:-@\[-`{-~]');
 final _bold = RegExp(r'font-weight:(?:bold|[6-9]00)');
 final _ticks = RegExp(r'`+');
 
+String withoutListMarkers(String text) => text.replaceAll(
+  RegExp('^[ \\t]*${_listMarker.pattern}[ \\t]+', multiLine: true),
+  '',
+);
+
 class _Element(final String name, final Map<String, String> attributes) {
   final body = StringBuffer();
   String get style =>

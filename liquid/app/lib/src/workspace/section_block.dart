@@ -820,7 +820,8 @@ class SectionBlockState()
     var markdown = own ?? web ?? plain;
     var encoded = own != null || web != null;
     var items = SectionMarkdown.read(markdown, encoded);
-    if (web != null && !items.every(_webItem)) {
+    if (web != null &&
+        (!items.every(_webItem) || !_sameWebText(items, plain))) {
       markdown = plain;
       encoded = false;
       items = SectionMarkdown.read(plain, false);
@@ -849,6 +850,26 @@ class SectionBlockState()
                   final title => title,
                 }),
     );
+  }
+
+  static bool _sameWebText(List<BridgePasted> items, String plain) {
+    final visible = items
+        .map(
+          (item) => item.kind == .paragraph
+              ? item.paragraph.runs.map((run) => run.text).join()
+              : item.text,
+        )
+        .join('\n');
+    if (visible == plain) return true;
+    String lines(String text) => text
+        .trim()
+        .replaceAll('\u00a0', ' ')
+        .replaceAll(RegExp(r'[ \t]*\n+'), '\n');
+    final expected = lines(visible);
+    final copied = lines(plain);
+    if (expected == copied) return true;
+    if (!items.any((item) => listed(item.paragraph.style))) return false;
+    return expected == withoutListMarkers(copied);
   }
 
   static bool _webItem(BridgePasted item) {

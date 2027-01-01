@@ -29,6 +29,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final (text, html) in [
+    ('Approved ✅', '<b>Approved</b> <img alt="✅" src="emoji.png">'),
+    ('Budget – €50', '<b>Budget</b> &ndash; &euro;50'),
+    (
+      'first\nsecond',
+      '<span style="white-space:pre"><b>first</b>\nsecond</span>',
+    ),
+    ('Best,\nSam', '<b>Best,</b><span><br></span>Sam'),
+    (
+      'Files\nfoo.txt\nbar.txt',
+      '<b>Files</b><ul><li>foo.txt</li><li>bar.txt</li></ul>',
+    ),
+  ]) {
+    testWidgets('Page paste keeps the copied text of $text', (tester) async {
+      await kit.show(tester, const [TextPart('')]);
+      clipboard = Pasted(text: text, html: html);
+      await paste(tester, 0, 0);
+      expect(kit.core.textsOf(kit.page).join('\n'), text);
+    });
+  }
+
   group('the clipboard', () {
     test('files come first, then an image, then code an editor marked', () {
       final png = Uint8List.fromList([137, 80, 78, 71]);
