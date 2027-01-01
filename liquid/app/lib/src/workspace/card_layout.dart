@@ -14,6 +14,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'joined_data.dart';
 import 'lookup.dart';
+import 'pending_values.dart' show NewCard;
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
@@ -126,16 +127,10 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       for (final MapEntry(key: field, value: offered) in filled.entries)
         if (!values.containsKey(field)) field: offered.first,
     });
-    adding.id = adding.create();
     showRow(null, adding: adding);
     try {
-      final row = await adding.id;
-      if (mounted && _adding == adding) {
-        setState(() {
-          adding.created = row;
-          showAdded();
-        });
-      }
+      await adding.create();
+      if (mounted && _adding == adding) setState(showAdded);
     } on Object {
       if (mounted && _adding == adding) showRow(null);
     }

@@ -26,24 +26,6 @@ import 'unsaved_value.dart';
 import 'workspace_state.dart';
 import '../owns.dart';
 
-class NewCard(
-  final String place,
-  final TableData data,
-  final List<BridgeFilter> filters,
-) extends PendingRow {
-  Future<String> create() => data.addTo(data.block, cells, filters, last: true);
-  String? created;
-  final titles = <String, UnsentText>{};
-
-  Future<String?> retry(Future<String?> failed) {
-    if (failed == id) id = create();
-    return id;
-  }
-
-  bool interrupted = false;
-  bool used = false;
-}
-
 class const RowPopover({
   super.key,
   required final TableData data,
@@ -163,37 +145,31 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
     final state = data.views.state;
     final id = _id;
     final pending = state.pendingValues;
-    final held = row == null
-        ? pending.value(data.block, id, field.id)
+    PendingValue? prior() => row == null
+        ? pending.value(data.block, adding!.created, field.id)
         : pending.unread(data.block, row, field.id);
+    final held = prior();
     final value = held != null
         ? held.cell
         : row == null
         ? adding!.cells[field.id]
         : cellOf(row, field.id);
-    final before = held == null ? value : held.original;
     final editor = KeyedSubtree(
       key: _titleKey,
       child: BlurEdit(
         key: ValueKey((data.block, field.id)),
         autofocus: adding?.data.database.fields.title?.id == field.id,
         finishing: state.finishing,
-        value: value?.text ?? '',
+        value: pending.draft(adding, field.id)?.text ?? value?.text ?? '',
+        edited: () => _before != null,
         save: (text) async {
-          final from = _before ?? before ?? emptyValue;
+          final from = _before;
           _before = null;
-          Future<void> write(String id, String text) =>
-              data.saveTyped(id, field, text, from);
-          if (id != null) {
-            await write(id, text);
-          } else if (adding!.titles[field.id] case final draft?) {
-            draft.text = text;
-          } else {
-            final draft = UnsentText(data.block, text, null, target: adding);
-            adding.titles[field.id] = draft;
-            pending.send(draft, adding.id, adding.retry, (id) async {
-              if (draft.text != (from.text ?? '')) await write(id!, draft.text);
-            });
+          final id = row?.id ?? adding?.created;
+          if (id == null) {
+            pending.title(adding!, field, text);
+          } else if (from != null && text != (from.text ?? '')) {
+            await data.saveTyped(id, field, text, from);
           }
           return true;
         },
@@ -215,14 +191,14 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
             focusNode: focus,
             style: style,
             decoration: const .collapsed(hintText: 'Untitled'),
-            onChanged: (_) {
+            onChanged: (typed) {
               adding?.used = true;
-              final draft = id == null ? adding?.titles[field.id] : null;
-              _before ??= draft == null
-                  ? before ?? emptyValue
-                  : draft.text.isEmpty
-                  ? emptyValue
-                  : textValue(.text, draft.text);
+              if (_id == null && text.value.composing.isCollapsed) {
+                _before = null;
+                pending.title(adding!, field, typed);
+              } else {
+                _before ??= prior()?.original ?? value ?? emptyValue;
+              }
             },
             onSubmitted: (_) => _focus.requestFocus(),
           ),

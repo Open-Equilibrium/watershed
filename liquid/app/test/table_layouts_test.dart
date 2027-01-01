@@ -576,21 +576,39 @@ void main() {
     expectOne(textIn(column('Food'), 'Dinner party'));
   });
 
-  for (final mode in ['pending', 'retry', 'clear', 'arrived']) {
+  Future<Completer<void>> startTitle(WidgetTester tester) async {
+    await layout(.board, tester, rows);
+    final held = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.addRow};
+    await tap(tester, textIn(column('Food'), 'New'));
+    tester.testTextInput.enterText('Dinner');
+    await key(tester, .enter);
+    return held;
+  }
+
+  for (final mode in [
+    'pending',
+    'retry',
+    'focused retry',
+    'clear',
+    'arrived',
+    'later',
+  ]) {
     testWidgets('correcting a pending Board title, $mode', (tester) async {
-      await layout(.board, tester, rows);
-      final held = kit.core.gate = Completer<void>();
-      kit.core.gatedKinds = {.addRow};
-      if (mode == 'retry') kit.core.refuseKinds = {.addRow};
-      await tap(tester, textIn(column('Food'), 'New'));
-      tester.testTextInput.enterText('Dinner');
-      await key(tester, .enter);
+      final held = await startTitle(tester);
+      final retry = mode.endsWith('retry');
+      if (retry) kit.core.refuseKinds = {.addRow};
+      if (mode == 'later') await letArrive(tester, held);
       final last = mode == 'clear' ? '' : 'Dinner party';
       await tester.enterText(popupFields.first, last);
       if (mode == 'arrived') await letArrive(tester, held);
-      await key(tester, .enter);
-      if (mode != 'arrived') await letArrive(tester, held);
-      if (mode == 'retry') {
+      if (mode != 'focused retry') await key(tester, .enter);
+      if (!held.isCompleted) await letArrive(tester, held);
+      if (retry) {
+        expect(await kit.workspace.mayClose(() {}), isFalse);
+        await tester.pumpAndSettle();
+        expectOne(find.text(last));
+        expectNone(find.text('Dinner'));
         kit.core.refuseKinds.clear();
         await tap(tester, find.text('Try again'));
       }
@@ -602,10 +620,45 @@ void main() {
       expect(stored.map((c) => c.value.text), [if (last.isNotEmpty) last]);
       expect(cellsSet().length, switch (mode) {
         'clear' => 0,
-        'arrived' => 2,
+        'later' => 2,
         _ => 1,
       });
       expect(await kit.workspace.mayClose(() {}), isTrue);
+    });
+  }
+
+  for (final action in ['Enter', 'quit', 'Page', 'View', 'type again']) {
+    testWidgets('Board title before the first frame after creation, $action', (
+      tester,
+    ) async {
+      final held = await startTitle(tester);
+      final block = view().block;
+      await tester.enterText(popupFields.first, 'Dinner party');
+      held.complete();
+      await tester.idle();
+      switch (action) {
+        case 'Enter':
+          await tester.sendKeyEvent(.enter);
+        case 'quit':
+          expect(await kit.workspace.mayClose(() {}), isTrue);
+        case 'Page':
+          kit.workspace.open.value = null;
+        case 'View':
+          kit.retab((tab) => copiedTab(tab, layout: .table));
+        case 'type again':
+          tester.testTextInput.enterText('Dinner');
+          await tester.sendKeyEvent(.enter);
+      }
+      await tester.pumpAndSettle();
+      expect(await kit.workspace.mayClose(() {}), isTrue);
+      expect(cellsSet().map((c) => c.cell?.text), [
+        'Dinner party',
+        if (action == 'type again') 'Dinner',
+      ]);
+      expect(
+        kit.core.rowsOf(block).last.cells.map((c) => c.value.text),
+        contains(cellsSet().last.cell!.text),
+      );
     });
   }
 
@@ -633,21 +686,29 @@ void main() {
     );
   });
 
-  testWidgets('Escape during Board composition stays with the input method', (
-    tester,
-  ) async {
-    await newCard(tester);
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'ni',
-        selection: .collapsed(offset: 2),
-        composing: TextRange(start: 0, end: 2),
-      ),
+  for (final pending in [false, true]) {
+    testWidgets(
+      'Escape during Board composition stays with the input method, pending=$pending',
+      (tester) async {
+        await layout(.board, tester, rows);
+        final held = Completer<void>();
+        if (pending) kit.core.gate = held;
+        kit.core.gatedKinds = {.addRow};
+        await tap(tester, textIn(column('Food'), 'New'));
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'ni',
+            selection: .collapsed(offset: 2),
+            composing: TextRange(start: 0, end: 2),
+          ),
+        );
+        if (pending) await letArrive(tester, held);
+        await key(tester, .escape);
+        expectOne(keyed('row popover'));
+        expect(cellsSet().any((c) => c.cell?.text == 'ni'), isFalse);
+      },
     );
-    await key(tester, .escape);
-    expectOne(keyed('row popover'));
-    expect(cellsSet().any((c) => c.cell?.text == 'ni'), isFalse);
-  });
+  }
 
   for (final submit in [false, true]) {
     testWidgets('a refused Board addition keeps its title, Enter=$submit', (

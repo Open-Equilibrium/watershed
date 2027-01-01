@@ -8,7 +8,7 @@ import '../rust/third_party/liquid_core.dart' show FieldKind;
 import 'cell_values.dart';
 import 'same_content.dart';
 import 'media_block.dart' show PendingUpload;
-import 'table_data.dart' show cellOf;
+import 'table_data.dart' show TableData, cellOf;
 
 typedef RowPlace = ({String table, String row});
 
@@ -17,11 +17,29 @@ class PendingRow() {
   final cells = <String, BridgeCell>{};
 }
 
+class NewCard(
+  final String place,
+  final TableData data,
+  final List<BridgeFilter> filters,
+) extends PendingRow {
+  String? created;
+  Future<String?> create([Future<String?>? failed]) {
+    if (failed != null && id != failed) return id;
+    return id = data
+        .addTo(data.block, cells, filters, last: true)
+        .then((row) => created = row);
+  }
+
+  bool interrupted = false;
+  bool used = false;
+}
+
 class UnsentText(
   final Object place,
   var String text,
   final Object? from, {
   final PendingRow? target,
+  final String? field,
 }) {
   String? refusal;
   Object get _attempt => retry ?? this;
@@ -109,6 +127,28 @@ class PendingValues(
   }
 
   final drafts = <UnsentText>{};
+
+  UnsentText? draft(NewCard? row, String field) =>
+      row == null || row.created != null
+      ? null
+      : drafts.where((d) => d.target == row && d.field == field).firstOrNull;
+
+  void title(NewCard row, BridgeField field, String text) {
+    final id = field.id;
+    if (draft(row, id) case final held?) {
+      held.text = text;
+      if (held.refusal != null) notifyListeners();
+      return;
+    }
+    final data = row.data;
+    final from = row.cells[id] ?? emptyValue;
+    final entry = UnsentText(data.block, text, from, target: row, field: id);
+    send(entry, row.id, row.create, (id) async {
+      if (entry.text != (from.text ?? '')) {
+        await data.saveTyped(id!, field, entry.text, from);
+      }
+    });
+  }
 
   void send<T>(
     UnsentText draft,
