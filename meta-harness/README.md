@@ -21,9 +21,9 @@ Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versi
 
 Stop a foreground service before installing a login service for the same data folder.
 
-On Linux the installer can finish before the service is ready. Check with `meta status`. Read the service log with `journalctl --user -u meta-harness.service` (requires persistent logging). Run `meta service install` to switch an older unit to the journal. This leaves its old `service.log` in the data folder. On macOS and Windows the service still writes there.
+On Linux the installer can finish before the service is ready. Check with `meta status`. Read the service log with `journalctl --user -u meta-harness.service` (requires persistent logging). If the service PATH lacks a folder, add it in your terminal and run `meta service install`. This also updates older units and leaves any old `service.log` in place. On macOS and Windows the service still writes there.
 
-If the connection to T3 is lost for good, the login service and foreground `meta serve` disconnect clients and start T3 again after five seconds. Each further try waits longer, up to 80 seconds. After five tries without ten minutes of steady work in between, Meta-Harness exits with an error, and systemd or launchd starts it afresh. While T3 is away, `meta status` fails. Check interrupted work after reconnecting. T3 can start a continuation.
+If the connection to T3 is lost for good, the login service and foreground `meta serve` disconnect clients and start T3 again after five seconds. Each further try waits longer, up to 80 seconds. After five tries without ten minutes of steady work in between, Meta-Harness exits with an error, and systemd or launchd starts it afresh. On Linux, systemd keeps retrying every five seconds. From systemd 254, the delay grows to five minutes in six steps. While T3 is away, `meta status` fails. Check interrupted work after reconnecting. T3 can start a continuation.
 
 ## Update
 
