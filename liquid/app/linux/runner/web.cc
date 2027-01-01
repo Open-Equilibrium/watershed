@@ -280,6 +280,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
     gtk_widget_set_can_focus(GTK_WIDGET(view), FALSE);
     g_signal_connect(view, "event", G_CALLBACK(+[](GtkWidget* view, GdkEvent* event, Page* p) -> gboolean {
                        bool press = event->type == GDK_BUTTON_PRESS && event->button.button == 1;
+                       if (event->type == GDK_TOUCH_BEGIN) press = !event->touch.send_event;
                        if (event->type == GDK_KEY_PRESS) {
                          auto at = gdk_event_get_time(event);
                          press = guint32(p->web.noted - at) >= 86400000;
