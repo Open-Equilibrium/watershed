@@ -1,4 +1,4 @@
-part of 'pasted_html.dart';
+part of '../pasted_html.dart';
 
 const maxPageHtml = 256 * 1024;
 final _invisible = RegExp(
