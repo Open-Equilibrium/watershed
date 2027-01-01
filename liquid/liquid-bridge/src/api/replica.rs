@@ -116,8 +116,8 @@ impl LiquidWorkspace {
         Self::restore_folder(Path::new(&from), Path::new(&to))
     }
 
-    pub fn delete_trashed_workspace(dir: String) -> Result<(), String> {
-        Self::empty_trashed(Path::new(&dir), &REPLICA_KEYS)
+    pub fn delete_trashed_workspace(dir: String, resume: bool) -> Result<(), String> {
+        Self::empty_trashed(Path::new(&dir), &REPLICA_KEYS, resume)
     }
 
     pub fn delete_older(dir: String) -> Result<(), String> {

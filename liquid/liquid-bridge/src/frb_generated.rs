@@ -22136,11 +22136,13 @@ fn wire__crate__api__replica__LiquidWorkspace_delete_trashed_workspace_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_resume = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok =
-                        crate::api::replica::LiquidWorkspace::delete_trashed_workspace(api_dir)?;
+                    let output_ok = crate::api::replica::LiquidWorkspace::delete_trashed_workspace(
+                        api_dir, api_resume,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -34452,6 +34454,7 @@ impl SseDecode for crate::api::workspace::BridgeDependentKind {
             5 => crate::api::workspace::BridgeDependentKind::View,
             6 => crate::api::workspace::BridgeDependentKind::OwnAutomation,
             7 => crate::api::workspace::BridgeDependentKind::WorkspaceAutomation,
+            8 => crate::api::workspace::BridgeDependentKind::Unreadable,
             _ => unreachable!("Invalid variant for BridgeDependentKind: {}", inner),
         };
     }
@@ -58377,6 +58380,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeDependentKin
             Self::View => 5.into_dart(),
             Self::OwnAutomation => 6.into_dart(),
             Self::WorkspaceAutomation => 7.into_dart(),
+            Self::Unreadable => 8.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -74915,6 +74919,7 @@ impl SseEncode for crate::api::workspace::BridgeDependentKind {
                 crate::api::workspace::BridgeDependentKind::View => 5,
                 crate::api::workspace::BridgeDependentKind::OwnAutomation => 6,
                 crate::api::workspace::BridgeDependentKind::WorkspaceAutomation => 7,
+                crate::api::workspace::BridgeDependentKind::Unreadable => 8,
                 _ => {
                     unimplemented!("");
                 }

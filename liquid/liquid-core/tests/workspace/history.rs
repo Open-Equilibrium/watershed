@@ -1267,3 +1267,136 @@ fn trash_isolates_a_deletion_received_without_its_action() {
     here.purge_trash(&owner(), &remote).unwrap();
     assert!(here.trash().unwrap().is_empty());
 }
+
+#[test]
+fn trash_keeps_files_until_the_unreadable_page_is_gone() {
+    let (mut w, area, home) = private_page("Home");
+    section(&mut w, &home, None, "notes");
+    let trip = page(&mut w, &area, "Trip");
+    let media = file(&mut w, "trip.txt");
+    block(
+        &mut w,
+        Mutation::AddMediaBlock {
+            id: None,
+            page: trip.clone(),
+            after: None,
+            name: media.name,
+            media_type: media.media_type,
+            attachment: media.attachment.clone(),
+        },
+    );
+    let files = delete_page(&mut w, &trip);
+    let (mut w, _) = unread_document(w, &Document::Page(home.clone()));
+    assert!(matches!(
+        w.purge_trash(&owner(), &files),
+        Err(Error::Refused(_))
+    ));
+    assert!(w.attachment_part(&media.attachment, 0).unwrap().is_some());
+    let deleted = delete_page(&mut w, &home);
+    assert!(
+        w.search("notes", liquid_core::Found::Text, 1)
+            .unwrap()
+            .is_empty()
+    );
+    w.purge_trash(&owner(), &deleted).unwrap();
+    let [mut w, mut missing] = devices(w);
+    let table = table_in_area(&mut missing, &area, "Other");
+    use liquid_core::{Store, Write};
+    let mut store = missing.into_store();
+    store
+        .migrate(&[Write::Remove {
+            document: Document::Table(table),
+        }])
+        .unwrap();
+    let mut missing = Workspace::open(store).unwrap();
+    assert!(matches!(
+        missing.purge_trash(&owner(), &files),
+        Err(Error::Refused(_))
+    ));
+    assert!(
+        missing
+            .attachment_part(&media.attachment, 0)
+            .unwrap()
+            .is_some()
+    );
+    w.purge_trash(&owner(), &files).unwrap();
+    assert!(w.attachment_part(&media.attachment, 0).unwrap().is_none());
+}
+
+#[test]
+fn trash_clears_unrelated_damaged_tables_independently() {
+    let (mut w, _, home) = private_page("Home");
+    let mut deleted = Vec::new();
+    for name in ["A", "B"] {
+        let (t, _) = table(&mut w, &home, name);
+        let r = row(&mut w, &t);
+        let p = w.row_page(&t, &r).unwrap();
+        section(&mut w, &p, None, "notes");
+        deleted.push((delete_table(&mut w, &t), Document::Table(t)));
+    }
+    for (_, doc) in &deleted {
+        w = unread_document(w, doc).0;
+    }
+    for (action, _) in deleted {
+        w.purge_trash(&owner(), &action).unwrap();
+    }
+    assert!(w.trash().unwrap().is_empty());
+}
+
+#[test]
+fn trash_keeps_a_moved_page_when_neither_table_can_be_read() {
+    use liquid_core::Store;
+    let (mut w, _, home) = private_page("Home");
+    let (a, _) = table(&mut w, &home, "A");
+    let (b, _) = table(&mut w, &home, "B");
+    let r = row(&mut w, &a);
+    let p = w.row_page(&a, &r).unwrap();
+    section(&mut w, &p, None, "important");
+    super::moved_rows::move_rows(&mut w, &a, &[r], &b, vec![]);
+    w.purge(&owner(), &Purge::Table(a.clone())).unwrap();
+    let first = delete_table(&mut w, &a);
+    let second = delete_table(&mut w, &b);
+    let (w, _) = unread_document(w, &Document::Table(a));
+    let db = Document::Table(b);
+    let (mut w, good) = unread_document(w, &db);
+    w.purge_trash(&owner(), &first).unwrap();
+    let mut store = w.into_store();
+    let bad = store.chunks(&db).unwrap();
+    store.replace(&db, &bad, good).unwrap().unwrap();
+    let mut w = Workspace::open(store).unwrap();
+    w.restore_trash(&owner(), &second).unwrap();
+    assert_eq!(texts(&mut w, &p), [["important"]]);
+}
+
+#[test]
+fn trash_preview_reports_an_unreadable_page() {
+    let (mut w, _, home) = private_page("Home");
+    section(&mut w, &home, None, "notes");
+    let other = area(&mut w, "Other");
+    let t = table_in_area(&mut w, &other, "Trips");
+    let (mut preview, _) = unread_document(w, &Document::Page(home));
+    let (_, losses) = preview.deletion(&table_deletion(&t)).unwrap();
+    assert!(
+        losses[0]
+            .dependents
+            .contains(&liquid_core::Dependent::Unreadable)
+    );
+}
+
+#[test]
+fn trash_keeps_a_row_claimed_by_a_move_received_only_at_the_destination() {
+    let (mut w, ar, _) = private_page("Home");
+    let a = table_in_area(&mut w, &ar, "A");
+    let b = table_in_area(&mut w, &ar, "B");
+    let r = row(&mut w, &a);
+    let p = w.row_page(&a, &r).unwrap();
+    section(&mut w, &p, None, "important");
+    let [mut w, mut peer] = devices(w);
+    let moved = super::moved_rows::move_rows(&mut peer, &a, &[r], &b, vec![]);
+    receive(&mut w, &mut peer, &Document::Table(b.clone()));
+    let del = delete_table(&mut w, &a);
+    w.purge_trash(&owner(), &del).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    let page = w.row_page(&b, &moved[0]).unwrap();
+    assert_eq!(texts(&mut w, &page), [["important"]]);
+}
