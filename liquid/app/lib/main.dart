@@ -36,6 +36,27 @@ import 'src/settings_file.dart';
 import 'src/shortcuts/shortcut_store.dart';
 import 'src/theme/glass.dart';
 
+Future<bool> loadNative(Appearance chosen, Future<void> Function() init) async {
+  try {
+    await init();
+    return true;
+  } on Object catch (error) {
+    runApp(OpeningLiquid(chosen, problem: 'Liquid could not start: $error'));
+    return false;
+  }
+}
+
+Future<void> _init() async {
+  final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
+  await RustLib.init(
+    externalLibrary: .open(
+      Platform.isMacOS
+          ? '@executable_path/../Frameworks/$stem.framework/$stem'
+          : 'lib$stem.so',
+    ),
+  );
+}
+
 Future<void> main(List<String> args) async {
   if (Platform.isLinux) systemFormats = Platform.environment;
   if (args.contains(renderFlag)) return renderApp();
@@ -57,14 +78,7 @@ Future<void> main(List<String> args) async {
   final appearance = await AppearanceController.load(kept('appearance'));
   runApp(OpeningLiquid(appearance.value));
   unawaited(watchAccessibility());
-  final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
-  await RustLib.init(
-    externalLibrary: .open(
-      Platform.isMacOS
-          ? '@executable_path/../Frameworks/$stem.framework/$stem'
-          : 'lib$stem.so',
-    ),
-  );
+  if (!await loadNative(appearance.value, _init)) return;
   if (Platform.isMacOS || Platform.isLinux) {
     final data = dataDirectory(Platform.environment, defaultTargetPlatform);
     final local = PrintFiles(Directory('$data/temporary-print'));
