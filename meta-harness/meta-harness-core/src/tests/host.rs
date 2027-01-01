@@ -68,12 +68,17 @@ fn an_unreadable_settings_file_is_kept_and_a_replaced_one_stays_owner_only() {
 fn startup_adds_only_saved_managed_commands_to_the_eager_list() {
     let home = Dir::new();
     let file = home.join("userdata/settings.json");
-    let managed = ["relay", "command", "web", "gone"]
-        .map(str::to_owned)
-        .into();
-    let command = json!({"enabled": false, "transport": {"type": "stdio"}});
+    let command =
+        json!({"enabled": false, "transport": {"type": "stdio","command":"run","args":[]}});
+    let managed = crate::config::Managed {
+        servers: ["relay", "command", "web", "gone", "reused"]
+            .map(|name| (name.to_owned(), crate::config::tools::target(&command)))
+            .into(),
+        ..Default::default()
+    };
     let mut settings = json!({
         "mcpServers": {"own": command, "relay": command, "command": command,
+                       "reused": {"transport":{"type":"stdio","command":"mine","args":[]}},
                        "web": {"transport": {"type": "http"}}},
         "eagerMcpServers": ["other", "command"],
         "providerInstances": {"mine": {"enabled": false}}
