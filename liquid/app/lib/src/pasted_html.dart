@@ -1,5 +1,7 @@
+part 'page_markdown.dart';
+
 final _token = RegExp(
-  r'<!--.*?-->|<(/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'
+  r'<!--.*?-->|<![dD][oO][cC][tT][yY][pP][eE][^>]*>|<(/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'
   "'[^']*'"
   r'''|[^>"'])*)>|[^<]+|<''',
   dotAll: true,
@@ -102,7 +104,7 @@ List<_Text> _textsOf(String html) {
   for (final token in _token.allMatches(html)) {
     final source = token[0]!;
     final name = token[2]?.toLowerCase();
-    if (source.startsWith('<!--')) continue;
+    if (source.startsWith('<!')) continue;
     if (name == null) {
       final top = open.lastOrNull;
       if (top != null && top.hidden) continue;
@@ -120,12 +122,7 @@ List<_Text> _textsOf(String html) {
       continue;
     }
     if (_void.contains(name) || source.endsWith('/>')) continue;
-    final attributes = {
-      for (final attribute in _attribute.allMatches(token[3]!))
-        attribute[1]!.toLowerCase(): _decoded(
-          attribute[2] ?? attribute[3] ?? attribute[4] ?? '',
-        ),
-    };
+    final attributes = _attributes(token);
     final above = open.lastOrNull;
     final code = (above?.code ?? false) || name == 'pre' || name == 'code';
     open.add((
@@ -167,12 +164,13 @@ String _link(String label, String link) {
     _markers,
     (match) => [for (final char in match[0]!.split('')) '\\$char'].join(),
   );
-  final address = link
-      .replaceAll(' ', '%20')
-      .replaceAllMapped(RegExp(r'[\\()]'), (match) => '\\${match[0]}')
-      .replaceAll('&', '&amp;');
-  return '[$text]($address)';
+  return '[$text](${_destination(link)})';
 }
+
+String _destination(String link) => link
+    .replaceAll(' ', '%20')
+    .replaceAllMapped(RegExp(r'[\\()]'), (match) => '\\${match[0]}')
+    .replaceAll('&', '&amp;');
 
 String _decoded(String text) => text.replaceAllMapped(_entity, (match) {
   final name = match[1]!;
@@ -183,3 +181,10 @@ String _decoded(String text) => text.replaceAllMapped(_entity, (match) {
       ? match[0]!
       : .fromCharCode(code);
 });
+
+Map<String, String> _attributes(RegExpMatch token) => {
+  for (final attribute in _attribute.allMatches(token[3]!))
+    attribute[1]!.toLowerCase(): _decoded(
+      attribute[2] ?? attribute[3] ?? attribute[4] ?? '',
+    ),
+};
