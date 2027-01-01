@@ -1182,7 +1182,7 @@ void main() {
     t,
   ) async {
     await showAt(t, 'Sum end', 4);
-    await typeIn(t, '=SU+2');
+    await typeIn(t, '=SU +2');
     final word = fieldOf(t, 0).rectOf(const TextRange(start: 6, end: 7))!;
     await t.tapAt(word.centerRight - const Offset(1, 0));
     await t.pumpAndSettle();
@@ -1190,6 +1190,17 @@ void main() {
     await typeIn(t, '3)');
     await key(t, .enter);
     expect(sections().single.single, 'Sum 5end');
+  });
+
+  testWidgets('inline formulas end at a pasted line and keep its text', (
+    t,
+  ) async {
+    await showAt(t, 'Sum end', 4);
+    await typeIn(t, '=');
+    editorOf(t, 0).paste('1+2\n');
+    await key(t, .enter);
+    await outlined(t);
+    expect(sections().single.join(), 'Sum =1+2end');
   });
 
   for (final action in ['append', 'insert', 'paste']) {

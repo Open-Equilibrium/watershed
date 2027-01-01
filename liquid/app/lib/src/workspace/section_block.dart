@@ -1020,7 +1020,7 @@ class SectionBlockState()
         end <= at ||
         field.selection.start < at ||
         field.selection.end > end ||
-        inserted.contains('\n') ||
+        field.text.substring(at, end).contains('\n') ||
         !field.text.startsWith('=', at) ||
         end > at + 1 && RegExp(r'[\s=>]').hasMatch(field.text[at + 1])) {
       if (_expression != null) _closeMenu();
@@ -1057,9 +1057,9 @@ class SectionBlockState()
       final words = RegExp(r"""(?:'[^']*'?|"[^"]*"?|[^'"(),;+−*/^&=<>%-])+""");
       for (final part in words.allMatches(source)) {
         if (part.start > caret || part.end < caret) continue;
-        final word = part[0]!.trimLeft();
-        final end = range.start + 1 + part.end;
-        _word = TextRange(start: end - word.length, end: end);
+        final word = part[0]!.trim();
+        final start = range.start + 1 + source.indexOf(word, part.start);
+        _word = TextRange(start: start, end: start + word.length);
         if (word.isNotEmpty) _suggestions = suggestionsFor(word, known);
         break;
       }
