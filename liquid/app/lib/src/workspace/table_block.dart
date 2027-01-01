@@ -201,7 +201,14 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     report: (problem) => scheduleMicrotask(() => _state.report(problem)),
     save: (file) => saveCopy(_state, file),
     pressed: (event, command) => Keymap.of(context).pressed(event, command),
-    insertBelow: (row) => unawaited(_insertRow(row)),
+    hasNew: () => _tab.layout == .table && !_overTables && _rows.count != null,
+    addRow: (after, field, typed) {
+      if (_overTables || _tab.layout != .table) {
+        unawaited(_insertRow(after));
+      } else {
+        unawaited(_addRow(after: after, field: field, typed: typed));
+      }
+    },
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
     openAgent: (row) => openRowAgent(_state, row.table ?? _block, row),
@@ -408,9 +415,17 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _titleFocus.requestFocus();
   }
 
-  ({String row, bool Function()? stays})? _pending;
+  ({String row, void Function(int)? show})? _pending;
 
-  void _forgetRow() => _pending = null;
+  void _forgetRow() {
+    if (_cells.waitingForRow &&
+        _cells.cellsFocus.hasPrimaryFocus &&
+        HardwareKeyboard.instance.logicalKeysPressed.isNotEmpty) {
+      return;
+    }
+    _pending = null;
+    _cells.cancelNew();
+  }
 
   String? _broughtRow;
 
@@ -420,8 +435,8 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     final row = pending.row;
     if (_rows.indexWhere((shown) => rowKey(shown) == row) case final at?) {
       _pending = null;
-      if (pending.stays case final stays?) {
-        if (stays()) _cells.enter(at, 0);
+      if (pending.show case final show?) {
+        show(at);
         return;
       }
       _cells.select(at, _tab.layout == .list ? _titleIndex : 0);
@@ -455,6 +470,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       _state.inform('A filter hides this row.');
     }
     _pending = null;
+    _cells.cancelNew();
   }
 
   void _lookUpRow() {
@@ -471,7 +487,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       }
       _tabId = tab.id;
     }
-    _pending = (row: row, stays: null);
+    _pending = (row: row, show: null);
     afterBuild(_findPendingRow);
   }
 

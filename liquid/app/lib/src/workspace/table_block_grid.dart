@@ -519,6 +519,8 @@ extension _TableBlockGrid on _TableBlockState {
           }
           if (menu?.call(index) ?? false) {
             return AnchoredMenu(
+              height: 420,
+              width: 230,
               onClose: _fieldMenus.back,
               onLeave: _fieldMenus.close,
               menu: _fieldMenus.view,
@@ -534,8 +536,6 @@ extension _TableBlockGrid on _TableBlockState {
         }
 
         Widget box(int index) => switch (over) {
-              height: 420,
-              width: 230,
           final over? => over(index, plain(index)),
           null => plain(index),
         };
@@ -968,11 +968,26 @@ extension _TableBlockGrid on _TableBlockState {
               ),
               child: Align(
                 alignment: .centerLeft,
-                child: _looks(
-                  'new',
-                  width,
-                  (_) =>
-                      SizedBox(width: width, child: _newLine(fields, widths)),
+                child: SizedBox(
+                  width: width,
+                  child: Stack(
+                    children: [
+                      _newLine(fields, widths),
+                      if (_cells.selected case (_, final field)
+                          when _cells.onNew)
+                        Positioned(
+                          left: field == 0 ? 0 : starts[field] - _along,
+                          width: widths[field],
+                          top: 0,
+                          bottom: 0,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: _cells.mark(context, count, field)!,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

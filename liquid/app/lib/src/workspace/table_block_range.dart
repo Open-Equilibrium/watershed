@@ -313,7 +313,7 @@ extension _TableBlockRange on _TableBlockState {
       final by = switch (event.logicalKey) {
         .arrowUp when row == 0 || row == null && event is KeyRepeatEvent => -1,
         .arrowDown
-            when row == (_rows.count ?? 0) - 1 ||
+            when row == (_rows.count ?? 0) - (_cells.hasNew() ? 0 : 1) ||
                 row == null && event is KeyRepeatEvent =>
           1,
         _ => 0,
@@ -325,7 +325,7 @@ extension _TableBlockRange on _TableBlockState {
       }
     }
     if (_tab.layout == .list) return _listKey(event);
-    if (_cells.selected == null) return null;
+    if (_cells.selected == null || _cells.onNew) return null;
     final keys = HardwareKeyboard.instance;
     final alone = !keys.isOtherLeadPressed && !keys.isAltPressed;
     final meta = alone && keys.isLeadPressed && !keys.isShiftPressed;
@@ -526,6 +526,9 @@ extension _TableBlockRange on _TableBlockState {
   }
 
   String? _rangeName() {
+    if (_cells.selected case (_, final field) when _cells.onNew) {
+      return 'New, ${_fields[field].name}';
+    }
     final range = _range.range;
     if (range == null) return null;
     String both(String first, String last) =>

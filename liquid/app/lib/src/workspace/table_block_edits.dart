@@ -105,16 +105,36 @@ extension _TableBlockEdits on _TableBlockState {
     filters: _liveFilters,
   );
 
-  Future<void> _addRow() async {
+  Future<void> _addRow({
+    String? after,
+    int field = 0,
+    String? typed = '',
+  }) async {
     if (_overTables) return _update(() => _entering = true);
     _rowsWriting++;
     final focus = FocusManager.instance;
     final from = focus.primaryFocus;
+    final column = _fields.elementAtOrNull(field)?.id;
+    final above = after == null ? null : _rowNamed(after)?.id ?? after;
     try {
-      final row = await _filledRow(_table.change(.addRow, last: true));
+      final row = await _filledRow(
+        _table.change(.addRow, after: above, last: above == null),
+      );
       _rowAdded = true;
-      _pending = (row: row, stays: () => focus.primaryFocus == from);
+      _pending = (
+        row: row,
+        show: (at) {
+          if (focus.primaryFocus != from &&
+              !(typed == null && _cells.cellsFocus.hasPrimaryFocus)) {
+            return _cells.cancelNew();
+          }
+          final index = _fields.indexWhere((f) => f.id == column);
+          if (index < 0) return _cells.cancelNew();
+          _cells.enter(at, index, typed);
+        },
+      );
     } on Object catch (_) {
+      _cells.cancelNew();
     } finally {
       _rowsWriting--;
       _readsAtRowAdd = _reads;

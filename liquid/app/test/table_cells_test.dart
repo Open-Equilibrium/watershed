@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
@@ -22,6 +23,51 @@ void main() {
     for (final set in kit.applied(.setCell))
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
+
+  testWidgets('Enter continues down the column through New', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, kit.inTable(find.text('New')));
+    await tester.enterText(editor(), 'Flour');
+    await key(tester, .enter);
+    for (final letter in [LogicalKeyboardKey.keyS, LogicalKeyboardKey.keyM]) {
+      await pressKeys(tester, [letter, .enter]);
+    }
+    expect(
+      kit.core
+          .rowsOf(kit.blockAt(0))
+          .skip(2)
+          .map((row) => row.cells.first.value.text),
+      ['Flour', 's', 'm'],
+    );
+  });
+  testWidgets('Shift+Enter selects the inserted row', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'name'));
+    final gate = kit.core.gate = Completer();
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await key(tester, .enter);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await pressKeys(tester, [.keyX, .enter]);
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(kit.core.rowsOf(kit.blockAt(0))[1].cells.first.value.text, 'x');
+  });
+
+  testWidgets('an empty Table keeps keys typed while its first row loads', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TablePart([])]);
+    await tabTo(tester, keyed('table grid'));
+    final gate = kit.core.gate = Completer();
+    await tester.sendKeyEvent(.keyA);
+    await tester.sendKeyEvent(.keyB);
+    await tester.sendKeyEvent(.enter);
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(kit.core.rowsOf(kit.blockAt(0)).single.cells.first.value.text, 'ab');
+  });
 
   testWidgets('Shift+F10 opens the selected cell menu', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
@@ -279,9 +325,7 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r2', 'name'));
     await key(tester, .escape);
-    for (var press = 0; press < 3; press++) {
-      await key(tester, .arrowDown);
-    }
+    await pressKeys(tester, [.arrowDown, .arrowDown, .arrowDown, .arrowUp]);
     await key(tester, .keyA);
     expectOne(inside(cellOf('r2', 'name'), editor()));
     expect(tester.widget<TextField>(editor()).controller!.text, 'a');
