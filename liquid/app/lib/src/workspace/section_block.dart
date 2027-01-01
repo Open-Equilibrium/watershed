@@ -119,6 +119,7 @@ class SectionBlockState()
     _onFirstLine = widget.view == null;
     _adopt(widget.view);
     listen(model, _offer);
+    listen(_views.find, updateKeepAlive);
     listen(model, _edited);
     _finished = _state.finishing.add(model.settle);
     _views.caret.addListener(_takeCaret);
@@ -203,7 +204,9 @@ class SectionBlockState()
 
   @override
   bool get wantKeepAlive =>
-      _focus.hasFocus || _views.caret.value?.view == _view;
+      _focus.hasFocus ||
+      _views.find.keeps(_focus) ||
+      _views.caret.value?.view == _view;
 
   void _focusChanged() {
     updateKeepAlive();

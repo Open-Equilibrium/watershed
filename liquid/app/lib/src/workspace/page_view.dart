@@ -7,6 +7,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../agent/file_find.dart';
+import '../shortcuts/keymap.dart';
+import 'page_find.dart';
 import '../pasted_keys/name_text.dart';
 import '../controls.dart';
 import '../editing/spell_checker.dart';
@@ -103,6 +106,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   late final VoidCallback _finished;
   late final _title = StoredName(
     _stored,
+    view: widget.open.page,
     live: widget.row == null,
     rename: (before, title) =>
         widget.row?.rename?.call(before, title) ??
@@ -198,6 +202,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     });
     _views.ready.addListener(_readied);
     listen(_views.caret, _seek);
+    listen(_views.find, _found);
     _views.addListener(() => _reveal(load: false));
     _views.addListener(_enterText);
     _views.addListener(_showComment);
@@ -250,6 +255,30 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     _comments?.dispose();
     _views.dispose();
     super.dispose();
+  }
+
+  FileMatch? _lastMatch;
+
+  void _found() {
+    final find = _views.find;
+    if (_lastMatch == find.match) return;
+    _lastMatch = find.match;
+    if (find.place case final place?) unawaited(_showFound(place, find.match!));
+  }
+
+  Future<void> _showFound(FindPlace place, FileMatch match) async {
+    bool live() =>
+        mounted && _views.find.match == match && _views.find.place == place;
+    if (place.index < 0) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      return;
+    }
+    if (_views.indexOf(place.view) == null) await _views.viewAt(place.index);
+    if (!live()) return;
+    final shown = await _scrollTo(place.view, live);
+    if (shown != null && shown.mounted && live() && place.title) {
+      unawaited(Scrollable.ensureVisible(shown, alignment: 0.1));
+    }
   }
 
   Future<void> _seek() async {
@@ -871,6 +900,19 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                         outline: _views.outline,
                       ),
           ),
+        ListenableBuilder(
+          listenable: _views.find,
+          builder: (context, _) => _views.find.shown
+              ? Align(
+                  alignment: Alignment.centerRight,
+                  child: FileFindBar(
+                    find: _views.find,
+                    hint: 'Find in the document',
+                    onClose: _views.find.close,
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
         if (_review case final review?) ReviewBanner(review: review),
         ValueListenableBuilder(
           valueListenable: widget.state.problem,
@@ -936,10 +978,16 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
             }),
         child: child!,
       ),
-      child: switch (_review) {
-        final review? => ReviewScope(review: review, child: page),
-        null => page,
-      },
+      child: CallbackShortcuts(
+        bindings: Fixed.findInDocument.bind([_views.find.start]),
+        child: FindOnPage(
+          notifier: _views.find,
+          child: switch (_review) {
+            final review? => ReviewScope(review: review, child: page),
+            null => page,
+          },
+        ),
+      ),
     );
   }
 

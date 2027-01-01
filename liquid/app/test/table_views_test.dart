@@ -297,11 +297,19 @@ void main() {
     final table = view().block;
     final row = kit.id('r1');
     final notices = <String>[];
-    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
-        notices.add(text);
+    VoidCallback? showRow;
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) {
+      notices.add(text);
+      showRow = open;
+    };
     kit.workspace.openTable(table, row: row);
     await tester.pumpAndSettle();
     expect(notices, contains('A filter hides this row.'));
+    expect(showRow, isNotNull);
+    showRow!();
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.rowOf, table);
+    expect(kit.workspace.open.value?.row, row);
     await kit.workspace.apply(
       mutation(
         .addTab,

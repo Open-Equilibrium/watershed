@@ -18,6 +18,7 @@ import '../theme/tokens.g.dart';
 import 'language_picker.dart';
 import 'text_block.dart';
 import 'page_block.dart';
+import 'page_find.dart';
 import 'page_views.dart';
 import 'paste.dart' show writeClipboard;
 import 'workspace_state.dart';
@@ -264,6 +265,7 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
             child: KeyedSubtree(
               key: const Key('code'),
               child: LineField(
+                marks: FindOnPage.marks(context, widget.view.id, _field),
                 key: _field,
                 controller: controller,
                 focusNode: focus,

@@ -51,6 +51,78 @@ void _search() {
     await key(tester, .enter);
   }
 
+  final field = find.byKey(const Key('document find field'));
+
+  testWidgets('Page find counts across blocks and returns to the editor', (
+    tester,
+  ) async {
+    await kit.show(tester, const [
+      TextPart('Bread for lunch'),
+      CodePart('bread'),
+    ]);
+    await place(tester, 0, (para: 0, offset: 3));
+    await chord(tester, .metaLeft, .keyF);
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    tester.testTextInput.enterText('bread');
+    await tester.pumpAndSettle();
+    expectOne(find.text('1/2'));
+    await pressDone(tester);
+    expectOne(find.text('2/2'));
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await pressDone(tester);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    expectOne(find.text('1/2'));
+    final code = kit.core.viewsOf(kit.page).last;
+    await kit.workspace.apply(
+      mutation(.editText, page: kit.page, block: code.block, text: 'bread '),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('1/3'));
+    await key(tester, .escape);
+    expectNone(field);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 3));
+    expectOne(sectionText('Bread for lunch'));
+  });
+
+  testWidgets('Page find reaches the title of a Table below the viewport', (
+    tester,
+  ) async {
+    await kit.show(tester, [TextPart('One line\n' * 100), TablePart(expenses)]);
+    await place(tester, 0, (para: 0, offset: 2));
+    await chord(tester, .metaLeft, .keyF);
+    await tester.enterText(field, 'expenses');
+    await tester.pumpAndSettle();
+    expectOne(find.text('1/1'));
+    final title = find.byWidgetPredicate(
+      (w) => w is EditableText && w.controller.text == 'Expenses',
+    );
+    expectOne(title.hitTestable());
+    final span = tester.state<EditableTextState>(title).buildTextSpan();
+    expect(
+      span
+          .getSpanForPosition(const TextPosition(offset: 1))!
+          .style
+          ?.backgroundColor,
+      isNotNull,
+    );
+  });
+
+  testWidgets('an excerpt around a match opens at that line', (tester) async {
+    await kit.show(tester, [
+      TextPart('${'Shopping list\n' * 90}Fresh bread today'),
+    ]);
+    await open(tester);
+    await type(tester, 'bread');
+    expectOne(inBar('Fresh bread today'));
+    await enter(tester);
+    expectOne(find.text('1/1'));
+    final line = fieldOf(tester, 0);
+    final range = line.widget.marks.single.range;
+    expect(range.textInside(line.widget.controller.text), 'bread');
+    expect(line.rectOf(range)!.center.dy, inInclusiveRange(0, 900));
+  });
+
   testWidgets('late Page results keep the chosen thread', (tester) async {
     final host = FakeAgentHost()
       ..threadList = [

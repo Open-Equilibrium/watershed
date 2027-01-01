@@ -15,6 +15,7 @@ import 'section/section_editor.dart' show SectionMarkdown;
 import 'section/section_model.dart' show SectionModel;
 import 'section/page_outline.dart';
 import 'media_block.dart';
+import 'page_find.dart';
 import 'paste.dart';
 import 'row_picks.dart' show PicksOnPage;
 import '../rust/api/database.dart';
@@ -508,11 +509,16 @@ class PageViews(final WorkspaceState state, final String page)
     _publish(caret);
   }
 
+  late final find = PageFind(this);
   Reveal? _reveal;
 
   void _offerReveal() {
     if (state.reveal.value case final reveal? when reveal.page == page) {
       state.reveal.value = null;
+      if (reveal.find case final query?) {
+        find.start(query: query, block: reveal.block);
+        return;
+      }
       _reveal = reveal;
       _landReveal();
     }
@@ -842,6 +848,7 @@ class PageViews(final WorkspaceState state, final String page)
       state.newDay.leave();
       unawaited(followed.cancel());
     }
+    find.dispose();
     outline.dispose();
     _views.dispose();
     caret.dispose();

@@ -452,7 +452,13 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
         _choose(next.id);
         return;
       }
-      _state.inform('A filter hides this row.');
+      final state = _state;
+      final table = _block;
+      state.inform(
+        'A filter hides this row.',
+        openLabel: 'Open row',
+        open: () => unawaited(state.openRow(table, row)),
+      );
     }
     _pending = null;
   }

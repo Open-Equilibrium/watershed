@@ -60,6 +60,7 @@ class const CommandItem({
   required final String group,
   required final Object icon,
   required final String label,
+  final TextRange? mark,
   final String? lead,
   final String? detail,
   final String? keys,
@@ -262,14 +263,46 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
 
   Future<void> _openPage(String page) => _state.openPageById(page);
 
-  Future<void> _openHit(BridgeHit hit) async {
+  CommandItem _textHit(BridgeHit hit, String typed) {
+    final words = searchWords(typed);
+    final line = hit.text
+        .split('\n')
+        .firstWhere(
+          (line) => wordRanges(line, words).isNotEmpty,
+          orElse: () => hit.text,
+        );
+    final range = wordRanges(line, words).firstOrNull;
+    final start = range == null || range.start <= 16 ? 0 : range.start - 16;
+    final label = start == 0 ? line : '…${line.substring(start)}';
+    final shift = start == 0 ? 0 : start - 1;
+    return CommandItem(
+      id: hit.id,
+      group: 'Text',
+      icon: LucideIcons.text,
+      label: label,
+      mark: range == null
+          ? null
+          : TextRange(start: range.start - shift, end: range.end - shift),
+      detail: hit.rowPage != null
+          ? '${titled(hit.rowPage!.title)} · ${_inTable(hit.rowPage!)}'
+          : hit.page == null
+          ? null
+          : _titleOf(hit.page!),
+      run: () => _openHit(
+        hit,
+        find: range == null ? typed : line.substring(range.start, range.end),
+      ),
+    );
+  }
+
+  Future<void> _openHit(BridgeHit hit, {String? find}) async {
     final page = hit.page;
     if (page == null) return;
     await _state.openPassage(
       page,
       hit.id,
       comment: hit.found == .comment,
-      offset: hit.found == .text ? 0 : null,
+      find: find,
     );
   }
 
@@ -746,22 +779,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                   }
                 },
               ),
-              .text when hit.rowPage != null => CommandItem(
-                id: hit.id,
-                group: 'Text',
-                icon: LucideIcons.fileText,
-                label: titled(hit.rowPage!.title),
-                detail: '${_inTable(hit.rowPage!)} · “${hit.text}”',
-                run: () => _openHit(hit),
-              ),
-              .text => CommandItem(
-                id: hit.id,
-                group: 'Text',
-                icon: LucideIcons.text,
-                label: hit.text,
-                detail: hit.page == null ? null : _titleOf(hit.page!),
-                run: () => _openHit(hit),
-              ),
+              .text => _textHit(hit, typed),
               .row
                   when hit.shownId != null && hit.rowPage != null ||
                       (hit.rowPage?.written ?? false) =>
@@ -980,6 +998,18 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                             child: choices.menu(
                               (index, take) {
                                 final item = items[index];
+                                if (item.mark case final mark?) {
+                                  return MenuRow.custom(
+                                    label: item.label,
+                                    leading: _icon(item.icon, ws.textMuted),
+                                    child: MenuLabel(
+                                      item.label,
+                                      detail: item.detail,
+                                      mark: mark,
+                                    ),
+                                    onTap: take,
+                                  );
+                                }
                                 return MenuRow(
                                   leading: _icon(item.icon, ws.textMuted),
                                   lead: item.lead,

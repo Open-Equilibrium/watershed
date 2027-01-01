@@ -22,6 +22,7 @@ import '../../rust/third_party/liquid_core.dart' show CalloutKind;
 import '../../shortcuts/keymap.dart';
 import '../../theme/theme.dart';
 import '../assign_choices.dart';
+import '../page_find.dart';
 import '../comments.dart';
 import '../host_names.dart';
 import '../writing_mentions.dart';
@@ -1198,7 +1199,12 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
                   model.hidden[line] ? null : skipped(model.paras[line]),
               correct: (range, word) => select(model.correct(range, word)),
               builder: (spelling) => LineField(
-                marks: spelling.marks,
+                marks: FindOnPage.marks(
+                  context,
+                  widget.view?.call(),
+                  _view,
+                  spelling.marks,
+                ),
                 onLines: spelling.changed,
                 onVisible: spelling.visible,
                 key: _view,

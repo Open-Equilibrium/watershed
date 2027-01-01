@@ -52,7 +52,7 @@ const window = 500;
 
 const _seenChanges = 'seen changes';
 
-typedef Reveal = ({String page, String block, int? offset});
+typedef Reveal = ({String page, String block, int? offset, String? find});
 
 typedef NoticeSink = void Function(
   NoticeLevel level,
@@ -1233,6 +1233,7 @@ class WorkspaceState(
     String page,
     String id, {
     required bool comment,
+    String? find,
     int? offset,
     bool aside = false,
   }) async {
@@ -1240,7 +1241,9 @@ class WorkspaceState(
     if (comment) {
       commentReveal.value = opened ? (page: page, comment: id) : null;
     } else {
-      reveal.value = opened ? (page: page, block: id, offset: offset) : null;
+      reveal.value = opened
+          ? (page: page, block: id, offset: offset, find: find)
+          : null;
     }
   }
 
