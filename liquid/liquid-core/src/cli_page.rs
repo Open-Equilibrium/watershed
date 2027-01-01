@@ -134,18 +134,6 @@ impl<S: Store> Workspace<S> {
         Ok(below)
     }
 
-    pub(crate) fn row_page_json(&mut self, page: &PageId) -> Result<Option<Value>, Failure> {
-        let Some(table) = self.live_row_page(page)? else {
-            return Ok(None);
-        };
-        let title = self.row_page_title(page)?.unwrap_or_default();
-        Ok(Some(json!({
-            "id": page.to_string(),
-            "title": title,
-            "table": table.to_string(),
-        })))
-    }
-
     pub(crate) fn page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
         if let Some(page) = PageId::parse(given)
             && self.any_page(&page).is_some()

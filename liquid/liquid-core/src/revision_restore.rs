@@ -449,15 +449,34 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         to: &ActionId,
     ) -> Result<Applied, Error> {
+        self.restore_part(actor, (page, to), false, &mut false)
+    }
+
+    pub(crate) fn restore_part(
+        &mut self,
+        actor: &Actor,
+        (page, to): (&PageId, &ActionId),
+        fields: bool,
+        moved: &mut bool,
+    ) -> Result<Applied, Error> {
+        if fields {
+            return self.restore_fields(actor, page, to);
+        }
         self.permit(actor)?;
-        let restored = self.restoring(actor, page, to);
+        let restored = self.restoring(actor, page, to, moved);
         if restored.is_err() {
             self.rollback();
         }
         restored
     }
 
-    fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
+    fn restoring(
+        &mut self,
+        actor: &Actor,
+        page: &PageId,
+        to: &ActionId,
+        moved: &mut bool,
+    ) -> Result<Applied, Error> {
         self.readable_after(std::slice::from_ref(to))?;
         let action = self.target(to)?;
         let shown = Document::Page(page.clone());
@@ -508,8 +527,21 @@ impl<S: Store> Workspace<S> {
             };
             let mut apart = Gone::new();
             if let Document::Table(table) = &document {
-                apart.extend(row_move::moved_since(doc, table, &target)?);
+                let past = model::earlier(doc, &target)?;
+                let mut skipped = row_move::moved_since(doc, table, &past);
+                for row in row_move::came_in(doc, table) {
+                    if !skipped.contains(&row) && !self.owns_arrival(table, &row)? {
+                        skipped.insert(row);
+                    }
+                }
+                let doc = self.doc(&document)?;
+                for row in skipped {
+                    *moved |= database::row_exists(&past, table, &row).is_ok()
+                        || database::row_exists(doc, table, &row).is_ok();
+                    apart.insert((database::ROWS, row.to_string()));
+                }
             }
+            let doc = self.doc(&document)?;
             let (runs, rows) = inverse::restore(doc, (&document, &apart), target)?;
             copied.extend(runs);
             recorded.edited.extend(rows);
@@ -574,7 +606,11 @@ impl<S: Store> Workspace<S> {
         connected.extend(waiting);
         let read_otherwise = connection::read_otherwise(&connected, &lost);
         let waiting = self.views_on(&linked)?;
-        let left = waiting.left(|(_, view)| hides.contains(view));
+        let mut left = waiting.left(|(_, view)| hides.contains(view));
+        if *moved {
+            left.notices
+                .push("Rows moved between Tables stayed where they are.".into());
+        }
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
         let apps: Vec<BlockId> = lost
@@ -634,6 +670,7 @@ impl<S: Store> Workspace<S> {
         held.sort_by_key(Document::key);
         held.dedup();
         let (mut changed, mut index) = self.reindex(&held, before, &Parts::new())?;
+        index.extend(self.rows_left(&left_apps.index)?);
         index.extend(left_apps.index);
         changed.append(&mut linked_changes);
         self.record_noted(

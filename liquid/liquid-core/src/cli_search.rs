@@ -10,7 +10,8 @@ use crate::search::{Found, IndexMatch, search_words, section_chunks, weight};
 use crate::section_value::HIDDEN;
 use crate::store::Store;
 use crate::{
-    Actor, AreaId, BlockId, Error, MAX_FILTER_TEXT, PageId, Paragraph, Permission, Workspace,
+    Actor, AreaId, BlockId, Document, Error, MAX_FILTER_TEXT, PageId, Paragraph, Permission,
+    Workspace,
 };
 
 const HITS_PER_PAGE_READ: usize = 10;
@@ -18,14 +19,14 @@ const UNSEARCHED: &str = "\u{10050}";
 
 #[derive(Clone)]
 enum Readable {
-    RowPage,
+    RowPage(BlockId),
     Page(AreaId),
 }
 
 struct Weighed {
+    kind: Found,
     weight: f64,
     page: PageId,
-    table: Option<BlockId>,
     id: String,
 }
 
@@ -39,19 +40,26 @@ pub struct PageSearch {
     hits: std::vec::IntoIter<IndexMatch>,
     weighed: Vec<Weighed>,
     ordered: std::vec::IntoIter<Weighed>,
-    rights: HashMap<String, Option<Readable>>,
+    rights: HashMap<Document, Option<Readable>>,
     rights_at: Option<(Permission, u64)>,
     looked: usize,
     left: usize,
     cut: bool,
     seen: HashSet<PageId>,
-    found: usize,
+    counted: Vec<Weighed>,
+    recheck: bool,
+    changed: bool,
+    retry: Option<Value>,
     shown: Vec<Value>,
 }
 
 impl PageSearch {
+    fn more(&self) -> bool {
+        self.counted.len() > self.window.end()
+    }
+
     fn answer(&mut self) -> Value {
-        let more = self.found > self.window.end();
+        let more = self.more();
         let mut listed = json!({"pages": std::mem::take(&mut self.shown)});
         self.window.mark(&mut listed, more);
         if self.cut && !more {
@@ -109,7 +117,10 @@ impl<S: Store> Workspace<S> {
             left: MAX_SEARCHED_HITS,
             cut: false,
             seen: HashSet::new(),
-            found: 0,
+            counted: Vec::new(),
+            recheck: false,
+            changed: false,
+            retry: Some(args.clone()),
             shown: Vec::new(),
         }))
     }
@@ -118,18 +129,25 @@ impl<S: Store> Workspace<S> {
         let permission = self.authority(&search.actor)?;
         let now = Some((permission.clone(), self.changes));
         if search.rights_at != now {
+            search.changed |= search.rights_at.is_some();
+            search.recheck |= !search.counted.is_empty();
             search.rights.clear();
             search.rights_at = now;
         }
         self.scanning(|w| {
             search.looked = 0;
             while search.looked < HITS_PER_ROUND {
-                if search.found > search.window.end() {
-                    return Ok(Some(search.answer()));
+                if search.more() {
+                    w.recheck(&permission, search)?;
+                    if search.more() {
+                        return Ok(Some(search.answer()));
+                    }
                 }
                 if let Some(hit) = search.ordered.next() {
                     search.looked += 1;
-                    w.show(&permission, search, hit)?;
+                    if !search.seen.contains(&hit.page) {
+                        w.show(&permission, search, hit)?;
+                    }
                 } else if let Some(hit) = search.hits.next() {
                     let looked = w.weigh(&permission, search, hit)?;
                     search.looked += usize::from(looked);
@@ -143,11 +161,32 @@ impl<S: Store> Workspace<S> {
                     search.kind = kind;
                     search.hits = w.store.every_match(&search.words, kind)?.into_iter();
                 } else {
+                    if search.cut && search.changed {
+                        let args = search.retry.take().ok_or(Error::Conflict)?;
+                        *search = w
+                            .page_search(&search.actor, &args)?
+                            .ok_or(Error::Conflict)?;
+                        search.retry = None;
+                        return Ok(None);
+                    }
+                    w.recheck(&permission, search)?;
                     return Ok(Some(search.answer()));
                 }
             }
             Ok(None)
         })
+    }
+
+    fn recheck(&mut self, permission: &Permission, search: &mut PageSearch) -> Result<(), Failure> {
+        if search.recheck {
+            search.recheck = false;
+            search.shown.clear();
+            search.seen.clear();
+            for hit in std::mem::take(&mut search.counted) {
+                self.show(permission, search, hit)?;
+            }
+        }
+        Ok(())
     }
 
     fn weigh(
@@ -164,11 +203,16 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         }
         let known = search.rights.len();
-        let readable = self.right_to(permission, search, &page, hit.table.as_ref())?;
+        let table = match hit.table {
+            None if search.kind == Found::Text => self.live_row_page(&page)?,
+            hint => hint,
+        };
+        let readable = self.right_to(permission, search, &page, table.as_ref())?;
         if readable.is_none() {
             return Ok(search.rights.len() > known);
         }
-        let Some(texts) = self.readable_texts(permission, search, &page, &hit.id)? else {
+        let Some(texts) = self.readable_texts(permission, search, search.kind, &page, &hit.id)?
+        else {
             return Ok(true);
         };
         if search.left == 0 {
@@ -178,9 +222,9 @@ impl<S: Store> Workspace<S> {
         }
         search.left -= 1;
         search.weighed.push(Weighed {
+            kind: search.kind,
             weight: weight(&search.words, texts.iter().map(|(_, text)| text.as_str())),
             page,
-            table: hit.table,
             id: hit.id,
         });
         Ok(true)
@@ -192,11 +236,13 @@ impl<S: Store> Workspace<S> {
         search: &mut PageSearch,
         hit: Weighed,
     ) -> Result<(), Failure> {
-        if !search.seen.insert(hit.page.clone()) {
-            return Ok(());
-        }
-        let entry = match self.right_to(permission, search, &hit.page, hit.table.as_ref())? {
-            Some(Readable::RowPage) => self.row_page_json(&hit.page)?,
+        let table = self.live_row_page(&hit.page)?;
+        let entry = match self.right_to(permission, search, &hit.page, table.as_ref())? {
+            Some(Readable::RowPage(table)) => Some(json!({
+                "id": hit.page.to_string(),
+                "title": self.row_page_title(&hit.page)?.unwrap_or_default(),
+                "table": table.to_string(),
+            })),
             Some(Readable::Page(area)) => {
                 let entry = self.page_entry(&area, &hit.page)?;
                 entry.map(|entry| page_json(&area, &entry))
@@ -206,17 +252,25 @@ impl<S: Store> Workspace<S> {
         let Some(mut entry) = entry else {
             return Ok(());
         };
-        let at = search.found;
-        search.found += 1;
-        if (search.window.start..search.window.end()).contains(&at) {
-            if search.kind == Found::Text
-                && let Some(texts) = self.readable_texts(permission, search, &hit.page, &hit.id)?
-                && let Some(text) = self.store.excerpt(&search.words, search.kind, &texts)?
+        let visible = (search.window.start..search.window.end()).contains(&search.counted.len());
+        if search.changed || visible && hit.kind == Found::Text {
+            let Some(texts) =
+                self.readable_texts(permission, search, hit.kind, &hit.page, &hit.id)?
+            else {
+                return Ok(());
+            };
+            if visible
+                && hit.kind == Found::Text
+                && let Some(text) = self.store.excerpt(&search.words, hit.kind, &texts)?
             {
                 entry["text"] = json!(text.replace(UNSEARCHED, HIDDEN));
             }
+        }
+        if visible {
             search.shown.push(entry);
         }
+        search.seen.insert(hit.page.clone());
+        search.counted.push(hit);
         Ok(())
     }
 
@@ -224,11 +278,12 @@ impl<S: Store> Workspace<S> {
         &mut self,
         permission: &Permission,
         search: &mut PageSearch,
+        kind: Found,
         page: &PageId,
         id: &str,
     ) -> Result<Option<Vec<(String, String)>>, Error> {
         let block = BlockId::stored(id);
-        let hidden = match search.kind {
+        let hidden = match kind {
             Found::Text => {
                 search.looked += HITS_PER_PAGE_READ;
                 self.hidden_values(permission, page, &block)
@@ -238,15 +293,20 @@ impl<S: Store> Workspace<S> {
         let Ok(hidden) = hidden else {
             return Ok(None);
         };
-        if hidden.is_empty() {
-            return self.store.indexed(search.kind, id).map(Some);
-        }
-        let lines = self.section_hiding(page, &block, &hidden, UNSEARCHED)?;
-        let text: Vec<String> = lines.iter().map(Paragraph::text).collect();
-        let chunks = section_chunks(&text.join("\n")).into_iter().enumerate();
-        let texts: Vec<_> = chunks.map(|(at, text)| (at.to_string(), text)).collect();
+        let texts = if hidden.is_empty() {
+            let texts = self.store.indexed(kind, id)?;
+            if !search.changed {
+                return Ok(Some(texts));
+            }
+            texts
+        } else {
+            let lines = self.section_hiding(page, &block, &hidden, UNSEARCHED)?;
+            let text: Vec<String> = lines.iter().map(Paragraph::text).collect();
+            let chunks = section_chunks(&text.join("\n")).into_iter().enumerate();
+            chunks.map(|(at, text)| (at.to_string(), text)).collect()
+        };
         for word in search.words.chunks(1) {
-            if self.store.excerpt(word, search.kind, &texts)?.is_none() {
+            if self.store.excerpt(word, kind, &texts)?.is_none() {
                 return Ok(None);
             }
         }
@@ -260,12 +320,15 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         table: Option<&BlockId>,
     ) -> Result<Option<Readable>, Failure> {
-        let key = table.map_or(page.as_str(), BlockId::as_str);
-        if let Some(known) = search.rights.get(key) {
+        let key = match table {
+            Some(table) => Document::Table(table.clone()),
+            None => Document::Page(page.clone()),
+        };
+        if let Some(known) = search.rights.get(&key) {
             return Ok(known.clone());
         }
         let readable = self.readable(permission, page, table)?;
-        search.rights.insert(key.to_owned(), readable.clone());
+        search.rights.insert(key, readable.clone());
         Ok(readable)
     }
 
@@ -276,7 +339,10 @@ impl<S: Store> Workspace<S> {
         table: Option<&BlockId>,
     ) -> Result<Option<Readable>, Failure> {
         let (scope, place) = match table {
-            Some(table) => (Scope::Table(table.clone()), Readable::RowPage),
+            Some(table) => (
+                Scope::Table(table.clone()),
+                Readable::RowPage(table.clone()),
+            ),
             None => match self.listed_area(page)? {
                 Some(area) => (Scope::Page(page.clone()), Readable::Page(area)),
                 None => return Ok(None),

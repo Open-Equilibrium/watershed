@@ -620,11 +620,17 @@ impl<S: Store> Workspace<S> {
             let none = Part::Entries(HashSet::new());
             parts.insert(Document::Workspace, none);
         }
-        for (table, row) in self
-            .rows_of(documents, parts)?
-            .rows
-            .difference(&before.rows)
-        {
+        let after = self.rows_of(documents, parts)?;
+        for (table, row) in &after.rows {
+            let (_, index) = self.database_index(table)?;
+            if index.moved.contains_key(row)
+                || index.at(row).is_some_and(|row| row.kept.is_some())
+                    && !self.owns_arrival(table, row)?
+            {
+                return Err(Error::Conflict);
+            }
+        }
+        for (table, row) in after.rows.difference(&before.rows) {
             let doc = self.doc(&Document::Table(table.clone()))?;
             let page = Document::Page(page_of(doc, table, row));
             if !self.store.chunks(&page)?.is_empty() {
@@ -697,6 +703,26 @@ impl<S: Store> Workspace<S> {
         Ok(Some((made, written)))
     }
 
+    pub(crate) fn owns_arrival(&mut self, table: &BlockId, row: &RowId) -> Result<bool, Error> {
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        if row_move::moved(doc, table, row).is_some()
+            || database::any_row(doc, table, row).is_some_and(|entry| model::is_undone(doc, &entry))
+        {
+            return Ok(false);
+        }
+        if let Some(kept) = row_move::kept(doc, table, row) {
+            for (from, was) in kept.from {
+                if let Some(origin) = self.held(&Document::Table(from.clone()))?
+                    && row_move::moved(origin, &from, &was)
+                        .is_none_or(|m| m.to.0 != *table || m.to.1 != *row)
+                {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
     fn pages_belonging(
         &mut self,
         table: &BlockId,
@@ -724,11 +750,8 @@ impl<S: Store> Workspace<S> {
                 pages.extend(moved.closed);
                 continue;
             }
-            let doc = self.doc(&Document::Table(table.clone()))?;
             let page = page_of(doc, table, &row);
-            let elsewhere = page != id_of(table, &row)
-                && self.row_of(&page)?.is_some_and(|(home, _)| home != *table);
-            if !elsewhere {
+            if page == id_of(table, &row) || self.owns_arrival(table, &row)? {
                 pages.push(page);
             }
         }

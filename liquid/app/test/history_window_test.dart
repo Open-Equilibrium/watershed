@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/history_line.dart';
+import 'package:liquid/src/workspace/history_ways.dart' show RestoreDialog;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
@@ -59,6 +60,52 @@ Future<void> choose(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('Restore explains a skipped move before saving', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TablePart([])]);
+    final to = kit.core.tables.single.id;
+    final area = kit.core.areas.first.id;
+    final from = kit
+        .change(mutation(.createTable, area: area, text: 'Open'))
+        .block!;
+    final row = kit.change(mutation(.addRow, block: from)).row!;
+    kit.core.person({
+      'MoveRows': {
+        'from': from,
+        'to': to,
+        'rows': [row],
+        'fields': [],
+      },
+    });
+    final moved = kit.core.entries().first;
+    await kit.workspace.revertChanges(moved.actions);
+    for (final other in [false, true]) {
+      if (other) kit.change(mutation(.addRow, block: to));
+      unawaited(
+        showDialog<bool>(
+          context: tester.element(find.byTooltip('Page history')),
+          builder: (_) => RestoreDialog(
+            state: kit.workspace,
+            page: kit.page,
+            line: HistoryLine([moved]),
+          ),
+        ),
+      );
+      await settled(tester);
+      expectOne(find.text('Moved rows stay in their current Tables.'));
+      expectNone(find.textContaining('The whole Page returns'));
+      expect(
+        find.text('Nothing else would change.'),
+        other ? findsNothing : findsOneWidget,
+      );
+      expect(
+        find.textContaining('This adds a new entry'),
+        other ? findsOneWidget : findsNothing,
+      );
+      await key(tester, .escape);
+    }
+  });
+
   testWidgets(
     'History follows outside changes and undo without losing selection',
     (tester) async {

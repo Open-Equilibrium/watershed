@@ -474,7 +474,10 @@ impl LiquidWorkspace {
             })
         })?;
         Ok(BridgeRestored {
-            left: applied.map(|applied| applied.left.mirror()),
+            left: applied
+                .map(|applied| applied.left)
+                .or_else(|| asks.as_mut()?.left.take())
+                .mirror(),
             asks: asks.mirror(),
         })
     }

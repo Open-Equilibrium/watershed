@@ -1759,9 +1759,10 @@ impl<S: Store> Workspace<S> {
         }
         let after = self.indexed(documents, parts)?;
         for (found, id) in before.ids.difference(&after.ids) {
-            index.extend(unindexed(&mut self.store, *found, id)?);
             if *found == crate::Found::Page {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
+            } else {
+                index.extend(unindexed(&mut self.store, *found, id)?);
             }
         }
         for (found, id) in before.ids.symmetric_difference(&after.ids) {
@@ -1780,13 +1781,13 @@ impl<S: Store> Workspace<S> {
             changed.extend(self.reckoned(page)?);
         }
         for (page, table) in &after.pages {
-            if before.pages.get(page).is_some_and(|was| was != table) {
+            let was = before.pages.get(page);
+            if was != Some(table) {
                 index.extend(self.comment_writes(page, None)?);
+                if was.is_none() {
+                    changed.extend(self.reckoned(page)?);
+                }
             }
-        }
-        for page in after.without(&before) {
-            index.extend(self.comment_writes(page, None)?);
-            changed.extend(self.reckoned(page)?);
         }
         changed.dedup();
         Ok((changed, index))
@@ -1813,7 +1814,7 @@ impl<S: Store> Workspace<S> {
         let mut index = self.row_writes(table, Some(rows))?;
         if named {
             let changed = rows.iter().cloned().collect();
-            for linker in self.link_dependents(table)? {
+            for linker in self.row_linkers(table, &changed)? {
                 let linking = self.linking_rows(&linker, table, Some(&changed))?;
                 index.extend(self.row_writes(&linker, Some(&linking))?);
             }
