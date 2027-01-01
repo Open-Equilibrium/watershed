@@ -34,8 +34,13 @@ class OpenTab(
   };
 }
 
-class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
-    extends ChangeNotifier {
+typedef TabVisits = Map<String, (List<OpenTab>, List<OpenTab>)>;
+
+class OpenTabs({
+  final SessionState? session,
+  final WorkspaceState? workspace,
+  final TabVisits? visits,
+}) extends ChangeNotifier {
   this {
     _restore();
     _listen(workspace?.open);
@@ -108,7 +113,12 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
         if (at == kept.selected) _at = _tabs.length;
         final place = TabPlace.of(tab);
         if (place != null && ids.add(place.id)) {
-          _tabs.add(.kept(place, tab));
+          final restored = OpenTab.kept(place, tab);
+          if (visits?[place.id] case (final back, final forward)) {
+            restored.back = back;
+            restored.forward = forward;
+          }
+          _tabs.add(restored);
         }
       }
     }
@@ -593,6 +603,13 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
 
   @override
   void dispose() {
+    visits
+      ?..clear()
+      ..addEntries([
+        for (final tab in _tabs)
+          if (tab.back.isNotEmpty || tab.forward.isNotEmpty)
+            MapEntry(tab.place.id, (tab.back, tab.forward)),
+      ]);
     _disposed = true;
     for (final listenable in _listened) {
       listenable.removeListener(_touch);

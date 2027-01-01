@@ -49,6 +49,34 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('returning to a Workspace keeps Back and Forward', (
+    tester,
+  ) async {
+    final spaces = await show(tester);
+    final state = spaces.current!;
+    final first = state.open.value!;
+    for (final name in ['Plan', 'Notes']) {
+      final id = newId();
+      await state.apply(
+        mutation(.createPage, area: first.area, id: id, text: name),
+      );
+      state.open.value = OpenPage(first.area, id);
+      await tester.pumpAndSettle();
+    }
+    await chord(tester, .metaLeft, .bracketLeft);
+    final middle = state.open.value!;
+    expect(state.titleOf(middle.page), 'Plan');
+    unawaited(spaces.create());
+    await settle(tester);
+    await tap(tester, keyed('workspace 0'));
+    expect(spaces.current!.open.value!.page, middle.page);
+    await chord(tester, .metaLeft, .bracketRight);
+    expect(spaces.current!.titleOf(spaces.current!.open.value!.page), 'Notes');
+    await chord(tester, .metaLeft, .bracketLeft);
+    await chord(tester, .metaLeft, .bracketLeft);
+    expect(spaces.current!.open.value!.page, first.page);
+  });
+
   testWidgets('Undo takes the offered action once, even in another Workspace', (
     tester,
   ) async {

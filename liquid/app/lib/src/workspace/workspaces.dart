@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../agent/tabs/open_tabs.dart' show TabVisits;
 import '../comment_draft.dart';
 import '../reveal_file.dart';
 import '../rust/api/replica.dart';
@@ -252,6 +253,10 @@ class Workspaces._(
     return next;
   }
 
+  final _visits = <String, TabVisits>{};
+  TabVisits? get visits =>
+      selected == null ? null : _visits[selected!.dir] ??= {};
+
   final _expanded = <String, Map<String, Set<String>>>{};
 
   Future<void> _openAt(int index, {bool save = true}) async {
@@ -373,6 +378,7 @@ class Workspaces._(
   });
 
   Future<void> _forgetDrafts(String dir) {
+    _visits.remove(dir);
     _drafts.forget(dir);
     return _drafts.keep().catchError((Object error) {
       _current?.refused(error);
