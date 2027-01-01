@@ -25,7 +25,7 @@ mkdir "$home/desktop"
 mkdir "$home/liquid-web-abcdef"
 dead=$(XDG_RUNTIME_DIR="$home" "$exe" - crash || :)
 test -d "$dead"
-env -u GST_REGISTRY_1_0 XDG_RUNTIME_DIR="$home" HOME="$home" XDG_CACHE_HOME="$home/cache" GST_REGISTRY="$home/registry" \
+env -u MESA_SHADER_CACHE_DIR -u GST_REGISTRY_1_0 XDG_RUNTIME_DIR="$home" HOME="$home" XDG_CACHE_HOME="$home/cache" GST_REGISTRY="$home/registry" \
   GST_DEBUG_FILE= GST_PLUGIN_PATH="$home/plugins" timeout 8 "$exe" - environment
 test ! -e "$dead"
 test -d "$home/liquid-web-abcdef"
