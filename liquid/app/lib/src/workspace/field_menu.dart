@@ -69,8 +69,12 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
   late final _add = own(
     FocusNode(
       onKeyEvent: (_, event) {
-        if (event.logicalKey != .enter && event.logicalKey != .numpadEnter ||
-            !_option.value.composing.isCollapsed) {
+        if (!_option.value.composing.isCollapsed) return .ignored;
+        if (event.logicalKey == .arrowDown || event.logicalKey == .arrowUp) {
+          _focus.requestFocus();
+          return _keys.key(event);
+        }
+        if (event.logicalKey != .enter && event.logicalKey != .numpadEnter) {
           return .ignored;
         }
         if (event is KeyDownEvent) _addOption(_option.text);
