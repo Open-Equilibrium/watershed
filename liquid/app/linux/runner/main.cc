@@ -7,6 +7,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "opening.h"
 #include "web.h"
+#include "window_size.h"
 
 GtkWidget* web_areas(FlView* view);
 void install_clipboard(FlView* view, FlMethodChannel* clipboard, FlMethodChannel* image);
@@ -230,7 +231,7 @@ static void open_window(GApplication* application, gpointer) {
   GtkWidget* window = gtk_application_window_new(GTK_APPLICATION(application));
   gtk_window_set_title(GTK_WINDOW(window), "Liquid");
   gtk_window_set_icon_name(GTK_WINDOW(window), APPLICATION_ID);
-  gtk_window_set_default_size(GTK_WINDOW(window), 1280, 800);
+  window_size(GTK_WINDOW(window));
 
   FlView* view = new_view(window, nullptr);
   gtk_widget_set_size_request(window, 400, 360);

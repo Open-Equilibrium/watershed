@@ -809,6 +809,7 @@ class const ActionDialog({
           backgroundColor: Colors.transparent,
           elevation: 0,
           child: FloatingPanel(
+            dialog: true,
             constraints: BoxConstraints(maxWidth: width),
             padding: const .all(WsMetrics.space5),
             child: Material(
@@ -1068,6 +1069,7 @@ class const GhostButton({
 }
 
 class const FloatingPanel({
+  final bool dialog = false,
   super.key,
   final double? width,
   final BoxConstraints? constraints,
@@ -1080,6 +1082,7 @@ class const FloatingPanel({
     width: width,
     constraints: constraints,
     child: Glass(
+      dialog: dialog,
       rim: rim,
       child: switch (padding) {
         final padding? => Padding(padding: padding, child: child),

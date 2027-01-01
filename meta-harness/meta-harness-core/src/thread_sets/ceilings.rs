@@ -2,8 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::tools::digest;
-use crate::config::{McpServer, json};
+use crate::config::tools::{digest, intended};
 use crate::{Blocks, Sets};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,13 +35,6 @@ pub(crate) struct Servers {
     with_definition: BTreeMap<String, BTreeSet<String>>,
 }
 
-fn definition(server: &McpServer) -> String {
-    digest(&match server {
-        McpServer::Command { command, args, .. } => json(&(command.trim(), args)),
-        McpServer::Url { url, .. } => json(&url.trim()),
-    })
-}
-
 fn names(of: &BTreeMap<String, String>) -> BTreeMap<String, BTreeSet<String>> {
     let mut names: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (name, value) in of {
@@ -56,7 +48,7 @@ impl Servers {
         let ids = sets.map(|sets| sets.server_ids.clone()).unwrap_or_default();
         let held = blocks.mcp_servers.iter();
         let definitions: BTreeMap<_, _> = held
-            .map(|(name, server)| (name.clone(), definition(server)))
+            .map(|(name, server)| (name.clone(), digest(&intended(server))))
             .collect();
         Self {
             with_id: names(&ids),

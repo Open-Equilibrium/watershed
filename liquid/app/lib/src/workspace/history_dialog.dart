@@ -462,6 +462,7 @@ class _HistoryDialogState() extends State<HistoryDialog> with ReadDelay, Owns {
   Widget build(BuildContext context) => LargeDialog(
     onClose: widget.onClose,
     child: FloatingPanel(
+      dialog: true,
       key: const Key('history'),
       width: historyWidth,
       constraints: const .tightFor(height: 680),

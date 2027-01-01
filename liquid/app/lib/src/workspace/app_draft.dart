@@ -62,6 +62,7 @@ Future<void> applyAppVersion(
     title: restore ? 'Restore v$version?' : 'Apply as v$version?',
     action: restore ? 'Restore' : 'Apply as v$version',
     onError: state.readFailed,
+    open: state.open,
     read: () => state.workspace.appDrops(
       page: page,
       block: block,
@@ -84,6 +85,7 @@ Future<void> applyAppVersion(
 class const _VersionDialog({
   required final String title,
   required final String action,
+  required final Listenable open,
   required final void Function(Object error) onError,
   required final Future<BridgeAppDrops> Function() read,
   required final Future<BridgeApplied> Function(BridgeAppDrops drops) send,
@@ -97,6 +99,18 @@ class _VersionDialogState() extends State<_VersionDialog> {
   var _sending = false;
   var _changed = false;
 
+  @override
+  void initState() {
+    super.initState();
+    widget.open.addListener(_close);
+  }
+
+  @override
+  void dispose() {
+    widget.open.removeListener(_close);
+    super.dispose();
+  }
+
   Future<BridgeAppDrops> _read() async {
     try {
       final drops = await widget.read();
@@ -109,8 +123,21 @@ class _VersionDialogState() extends State<_VersionDialog> {
       }
       return drops;
     } on Object catch (error) {
-      widget.onError(error);
+      if (mounted) {
+        widget.onError(error);
+        _close();
+      }
       rethrow;
+    }
+  }
+
+  void _close() {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      Navigator.of(context).pop();
+    } else {
+      Navigator.of(context).removeRoute(route);
     }
   }
 
@@ -127,7 +154,7 @@ class _VersionDialogState() extends State<_VersionDialog> {
     } finally {
       _sending = false;
     }
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) _close();
     return drops;
   }
 
@@ -137,19 +164,24 @@ class _VersionDialogState() extends State<_VersionDialog> {
     builder: (context, read) {
       final done = read.connectionState == .done;
       final drops = done ? read.data : null;
+      void send() {
+        if (_sending || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+        setState(() {
+          _drops = _send(drops!);
+        });
+      }
+
       return ActionDialog(
         title: widget.title,
         dismissible: !_sending,
         dismissReason: 'Wait until it is done',
         dismiss: 'Cancel',
         actions: [
-          if (drops != null && drops.lost.isNotEmpty)
-            DangerButton(
-              label: widget.action,
-              onPressed: () => setState(() {
-                _drops = _send(drops);
-              }),
-            ),
+          if (drops != null)
+            if (drops.lost.isEmpty)
+              PrimaryButton(label: widget.action, onPressed: send)
+            else
+              DangerButton(label: widget.action, onPressed: send),
         ],
         children: [
           if (drops != null && _changed)

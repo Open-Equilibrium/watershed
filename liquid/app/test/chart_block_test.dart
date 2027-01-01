@@ -28,6 +28,23 @@ void main() {
 
   Finder inChart(Finder finder) => inside(find.byType(ChartBlock), finder);
 
+  testWidgets('the data panel opens by its button and Escape closes it', (
+    tester,
+  ) async {
+    await kit.show(tester, const [ChartPart(barCount)]);
+    final button = find.byKey(const Key('chart data'));
+    await tap(tester, button);
+    final opening = tester.getRect(button);
+    final shown = tester.getRect(panel);
+    expect(shown.top - opening.bottom, inInclusiveRange(0, 8));
+    expect(shown.left, lessThanOrEqualTo(opening.right));
+    expect(shown.right, greaterThanOrEqualTo(opening.left));
+    await tap(tester, inPanel(find.byType(Text)).first);
+    await tester.sendKeyEvent(.escape);
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+  });
+
   testWidgets('an overflowing pie stays visible with its group count', (
     tester,
   ) async {
@@ -258,7 +275,7 @@ void main() {
     await ofExpenses(tester);
     await choose(tester, 'Value', 'Sum of Amount');
     await choose(tester, 'Along', 'Time, one step per day');
-    await tap(tester, find.byKey(const Key('chart data')));
+    await tap(tester, find.byKey(const Key('chart data')).hitTestable());
     kit.core.pass(const Duration(days: 1));
     kit.change(mutation(.addRow, block: kit.views.first.block, last: true));
     await tester.pumpAndSettle();

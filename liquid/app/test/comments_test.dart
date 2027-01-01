@@ -33,6 +33,18 @@ Future<void> _choose(WidgetTester tester, String id, String entry) async {
 }
 
 void main() {
+  testWidgets('sending a long comment keeps the composer in view', (
+    tester,
+  ) async {
+    final kit = CommentKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, 't1');
+    await openComments(tester);
+    await _say(tester, _write, 'Line\n' * 40);
+    expect(_inBox(_write).hitTestable(), findsOneWidget);
+    expect(find.textContaining('Enter to send'), findsOneWidget);
+  });
+
   testWidgets('Linked from folds, remembers and opens the linking comment', (
     tester,
   ) async {

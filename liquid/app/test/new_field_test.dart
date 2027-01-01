@@ -51,6 +51,14 @@ void main() {
         ),
       ]);
 
+  testWidgets('close a Page while naming a new field', (tester) async {
+    await show(tester);
+    await tap(tester, plus);
+    await typeInto(tester, naming, 'Discount');
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Tab and the arrows reach the column menus and ＋', (
     tester,
   ) async {

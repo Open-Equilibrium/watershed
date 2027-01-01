@@ -198,9 +198,17 @@ fn append(loaded: &mut Loaded, document: &Document, made: ChangeHash, writes: &m
 impl<S: Store> Workspace<S> {
     pub fn apply(&mut self, request: Request) -> Result<Applied, Error> {
         let permission = self.authority(&request.actor)?;
-        if !matches!(permission, Permission::Owner)
-            && self.gate(&permission, &request.mutation)? == Gate::Propose
-        {
+        let owner = matches!(permission, Permission::Owner);
+        let held = !owner && self.gate(&permission, &request.mutation)? == Gate::Propose;
+        let mut prelude = Written::default();
+        if let Some(merge) = request.mutation.merging() {
+            let (gate, mut steps) = self.merge_settings(&permission, merge)?;
+            if held || !owner && gate == Gate::Propose {
+                steps.insert(0, crate::proposal::Staged::of(request.mutation));
+                return self.propose_staged(request.actor, request.origin, permission, steps, None);
+            }
+            prelude = self.write_merge_settings(&steps, owner)?;
+        } else if held {
             if let Mutation::SetCodeText { code, text, .. } = &request.mutation {
                 self.check_code_text(code, text)?;
             }
@@ -212,7 +220,7 @@ impl<S: Store> Workspace<S> {
             permission,
             approver: None,
             mutation: request.mutation,
-            prelude: Written::default(),
+            prelude,
         })
     }
 
@@ -338,7 +346,7 @@ impl<S: Store> Workspace<S> {
                 return Err(error);
             }
         };
-        let starts = starts_automations(&actor);
+        let starts = starts_automations(&actor) && mutation.merging().is_none();
         let quiet = self.stays_quiet(starts, &fired);
         let about = scope_of(&mutation);
         let action = Action {

@@ -130,6 +130,7 @@ class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
           backgroundColor: Colors.transparent,
           elevation: 0,
           child: FloatingPanel(
+            dialog: true,
             constraints: const BoxConstraints(maxWidth: 480, maxHeight: 492),
             child: Material(
               type: .transparency,
