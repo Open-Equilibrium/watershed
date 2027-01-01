@@ -468,6 +468,29 @@ void main() {
     expectNone(shown);
   });
 
+  testWidgets('a Board title accepts typing before the row arrives', (
+    tester,
+  ) async {
+    await layout(.board, tester, rows);
+    final added = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.addRow};
+    await tap(tester, textIn(column('Food'), 'New'));
+    kit.workspace.dropPendingPlacements();
+    tester.testTextInput.enterText('Dinner');
+    await key(tester, .enter);
+    await letArrive(tester, added);
+    expect(
+      kit.core.rowsOf(view().block).last.cells.map((c) => c.value.text),
+      contains('Dinner'),
+    );
+    final title = inside(keyed('row popover'), find.byType(TextField)).first;
+    await tester.enterText(title, 'Supper');
+    kit.core.refuseKinds = {.setCell};
+    await pressDone(tester);
+    expectOne(keyed('unsaved value'));
+    expect(tester.widget<TextField>(title).controller!.text, 'Supper');
+  });
+
   for (final board in [true, false]) {
     final kind = board ? BridgeLayout.board : BridgeLayout.calendar;
     for (final (wait, interrupted) in [
@@ -502,6 +525,11 @@ void main() {
                 : find.byKey(Key('add on $date')),
           );
           if (interrupted) kit.workspace.dropPendingPlacements();
+          if (!interrupted && wait == 'read') {
+            kit.workspace.dropPendingPlacements();
+            tester.testTextInput.enterText('Early');
+            await tester.pump();
+          }
           core.gate?.complete();
           core.deferredKinds = {};
           for (final read in core.deferred ?? <Completer<void>>[]) {
@@ -517,6 +545,30 @@ void main() {
           ), board ? ('category', 'food') : ('date', date));
           final popup = find.byKey(const Key('row popover'));
           expect(popup, interrupted ? findsNothing : findsOneWidget);
+          if (!interrupted) {
+            if (wait == 'immediate') {
+              await key(tester, .escape);
+              await tap(
+                tester,
+                board ? card('Untitled') : onDay(date, 'Untitled'),
+              );
+              await tapAt(
+                tester,
+                tester.getCenter(inside(popup, find.text('Untitled')).first),
+              );
+            }
+            final title = inside(popup, find.byType(TextField)).first;
+            expect(
+              tester.widget<TextField>(title).focusNode!.hasPrimaryFocus,
+              isTrue,
+            );
+            if (wait == 'read') {
+              expect(tester.widget<TextField>(title).controller!.text, 'Early');
+              tester.testTextInput.enterText('Early bird');
+              await pressDone(tester);
+              expect(cellsSet().last.cell?.text, 'Early bird');
+            }
+          }
           kit.workspace.dropPendingPlacements();
           await tester.pumpAndSettle();
           expect(popup, interrupted ? findsNothing : findsOneWidget);

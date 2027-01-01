@@ -5,25 +5,41 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../finishing.dart';
 import '../rust/api/database.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_review.dart';
+import 'cell_values.dart';
 import 'joined_data.dart';
+import 'lookup.dart';
 import 'move_rows.dart';
 import 'new_row_entry.dart';
 import 'row_delete.dart';
 import 'row_fields.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
+import 'unsaved_value.dart';
 import 'workspace_state.dart';
 import '../owns.dart';
+
+class NewCard(
+  final String place,
+  final BridgeCell? title,
+  final Future<String> row,
+) {
+  final key = GlobalKey();
+  bool interrupted = false;
+  bool used = false;
+}
 
 class const RowPopover({
   super.key,
   required final TableData data,
-  required final BridgeRow row,
+  required final BridgeRow? row,
+  required final NewCard? adding,
   required final VoidCallback onClose,
   required final Object group,
 }) extends StatefulWidget {
@@ -43,22 +59,32 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
   @override
   void initState() {
     super.initState();
-    afterBuild(_focus.requestFocus);
-    if (widget.row.page) unawaited(_readExcerpt());
+    final pending = _data.views.state.pendingValues;
+    listen(pending, () {
+      if (widget.row case final row?
+          when pending.touched.contains((table: _data.block, row: row.id))) {
+        setState(() {});
+      }
+    });
+    if (widget.adding == null || _data.database.fields.title?.kind != .text) {
+      afterBuild(_focus.requestFocus);
+    }
+    if (widget.row?.page ?? false) unawaited(_readExcerpt());
   }
 
   @override
   void didUpdateWidget(RowPopover old) {
     super.didUpdateWidget(old);
-    if (widget.row.page) unawaited(_readExcerpt());
+    if (widget.row?.page ?? false) unawaited(_readExcerpt());
   }
 
-  TableData get _data => widget.data.of(widget.row);
+  TableData get _data =>
+      widget.row == null ? widget.data : widget.data.of(widget.row!);
 
   Future<void> _readExcerpt() async {
     try {
       final read = await _data.read(
-        query(.rowPage, block: _data.block, row: widget.row.id),
+        query(.rowPage, block: _data.block, row: widget.row!.id),
       );
       if (mounted && read.text != _excerpt) {
         setState(() => _excerpt = read.text);
@@ -70,16 +96,18 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
 
   void _open({bool write = false}) {
     widget.onClose();
-    unawaited(widget.data.open(widget.row, write: write));
+    unawaited(widget.data.open(widget.row!, write: write));
   }
 
   KeyEventResult _key(KeyEvent event) {
     if (event is! KeyDownEvent) return .ignored;
+    widget.adding?.used = true;
     if (event.logicalKey == .escape) {
       widget.onClose();
       return .handled;
     }
-    if (Keymap.of(context).pressed(event, .openRowInNewTab)) {
+    if (widget.row != null &&
+        Keymap.of(context).pressed(event, .openRowInNewTab)) {
       _open();
       return .handled;
     }
@@ -88,7 +116,7 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
 
   Widget _pageLine() {
     final ws = context.ws;
-    final written = widget.row.page;
+    final written = widget.row!.page;
     return TapButton(
       key: const Key('row page line'),
       onTap: () => _open(write: !written),
@@ -106,6 +134,93 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _title() {
+    final (data, row, adding) = (_data, widget.row, widget.adding);
+    final field = data.database.fields.title;
+    final style = TextStyle(
+      fontSize: WsMetrics.fsProse,
+      fontWeight: WsMetrics.fwSemibold,
+      color: context.ws.text,
+    );
+    if (field == null || field.kind != .text) {
+      return OneLine(rowTitle(row!, data.database), style);
+    }
+    final state = data.views.state;
+    final value = row == null ? adding!.title : data.shown(row, field.id);
+    final before =
+        row != null &&
+            state.pendingValues.refusal(data.block, row.id, field.id) != null
+        ? state.pendingValues.unread(data.block, row, field.id)?.from
+        : value;
+    final editor = BlurEdit(
+      key: ValueKey(field.id),
+      autofocus: adding != null,
+      finishing: state.finishing,
+      value: value?.text ?? '',
+      save: (text) async {
+        try {
+          final id = row?.id ?? await adding!.row;
+          if (field.found) {
+            await data.typeFound(
+              id,
+              field.id,
+              text,
+              from: before ?? emptyValue,
+            );
+          } else {
+            await data.setCell(
+              id,
+              field.id,
+              text.isEmpty ? emptyValue : textValue(.text, text),
+              from: before ?? emptyValue,
+              typed: text,
+            );
+          }
+          return true;
+        } on Object {
+          return false;
+        }
+      },
+      builder: (text, focus) => Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) {
+          if (event is! KeyDownEvent ||
+              !text.value.composing.isCollapsed ||
+              event.logicalKey != .enter && event.logicalKey != .numpadEnter) {
+            return .ignored;
+          }
+          _focus.requestFocus();
+          return .handled;
+        },
+        child: TextField(
+          controller: text,
+          focusNode: focus,
+          style: style,
+          decoration: const .collapsed(hintText: 'Untitled'),
+          onChanged: (_) => adding?.used = true,
+          onSubmitted: (_) => _focus.requestFocus(),
+        ),
+      ),
+    );
+    if (row == null) return editor;
+    return unsavedMarked(
+      state,
+      data.block,
+      row.id,
+      field.id,
+      reviewedCell(
+        context,
+        data.block,
+        row.id,
+        field.id,
+        editor,
+        kind: field.kind,
+        value: value,
+        fills: true,
       ),
     );
   }
@@ -128,76 +243,73 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
             children: [
               Row(
                 children: [
-                  Expanded(
-                    child: OneLine(
-                      rowTitle(widget.row, _data.database),
-                      TextStyle(
-                        fontSize: WsMetrics.fsProse,
-                        fontWeight: WsMetrics.fwSemibold,
-                        color: ws.text,
-                      ),
+                  Expanded(child: _title()),
+                  if (widget.row case final row?) ...[
+                    LiquidIconButton(
+                      key: const Key('open as page'),
+                      icon: LucideIcons.maximize2,
+                      tooltip: 'Open as Page',
+                      onPressed: _open,
                     ),
-                  ),
-                  LiquidIconButton(
-                    key: const Key('open as page'),
-                    icon: LucideIcons.maximize2,
-                    tooltip: 'Open as Page',
-                    onPressed: _open,
-                  ),
-                  MoreMenu(
-                    key: const Key('row popover actions'),
-                    plain: [
-                      (
-                        LucideIcons.arrowRightLeft,
-                        'Move to…',
-                        () {
-                          final page = Navigator.of(context).context;
-                          widget.onClose();
-                          unawaited(
-                            moveRows(page, _data.views.state, _data.block, [
-                              widget.row.id,
-                            ]),
-                          );
-                        },
-                      ),
-                    ],
-                    items: [
-                      (
-                        LucideIcons.trash,
-                        'Delete row',
-                        () {
-                          final page = Navigator.of(context).context;
-                          widget.onClose();
-                          unawaited(deleteRow(page, _data, widget.row));
-                        },
-                      ),
-                    ],
-                  ),
+                    MoreMenu(
+                      key: const Key('row popover actions'),
+                      plain: [
+                        (
+                          LucideIcons.arrowRightLeft,
+                          'Move to…',
+                          () {
+                            final page = Navigator.of(context).context;
+                            widget.onClose();
+                            unawaited(
+                              moveRows(page, _data.views.state, _data.block, [
+                                row.id,
+                              ]),
+                            );
+                          },
+                        ),
+                      ],
+                      items: [
+                        (
+                          LucideIcons.trash,
+                          'Delete row',
+                          () {
+                            final page = Navigator.of(context).context;
+                            widget.onClose();
+                            unawaited(deleteRow(page, _data, row));
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
-              if (widget.data case final JoinedData joined)
-                SizedBox(
-                  height: 24,
-                  child: TableChip(joined.nameOf(widget.row.table)),
-                ),
-              const SizedBox(height: WsMetrics.space2),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: RowFields(
-                    data: _data,
-                    row: widget.row,
-                    fields: _data.database.fields,
-                    group: widget.group,
-                    onSubmitted: _focus.requestFocus,
+              if (widget.row case final row?) ...[
+                if (widget.data case final JoinedData joined)
+                  SizedBox(
+                    height: 24,
+                    child: TableChip(joined.nameOf(row.table)),
+                  ),
+                const SizedBox(height: WsMetrics.space2),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: RowFields(
+                      data: _data,
+                      row: row,
+                      fields: _data.database.fields.title?.kind == .text
+                          ? _data.database.fields.besideTitle
+                          : _data.database.fields,
+                      group: widget.group,
+                      onSubmitted: _focus.requestFocus,
+                    ),
                   ),
                 ),
-              ),
-              Container(
-                height: 1,
-                margin: const .symmetric(vertical: 6),
-                color: ws.glassRim,
-              ),
-              _pageLine(),
+                Container(
+                  height: 1,
+                  margin: const .symmetric(vertical: 6),
+                  color: ws.glassRim,
+                ),
+                _pageLine(),
+              ],
             ],
           ),
         ),

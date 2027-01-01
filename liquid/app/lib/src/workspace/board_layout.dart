@@ -362,7 +362,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       return;
     }
     unawaited(
-      addRow({
+      addRow(cell.key, {
         for (final MapEntry(:key, :value) in _valuesOf(cell).entries)
           key: value.kind == .empty || value.kind == .checkbox && !value.checked
               ? null
@@ -499,14 +499,17 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       );
     }
     final ws = context.ws;
-    return _newButton(
-      () => _add(cell),
-      Row(
-        children: [
-          Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
-          const SizedBox(width: WsMetrics.space2),
-          Text('New', style: compactStyle(ws.textFaint)),
-        ],
+    return withNewCard(
+      cell.key,
+      _newButton(
+        () => _add(cell),
+        Row(
+          children: [
+            Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+            const SizedBox(width: WsMetrics.space2),
+            Text('New', style: compactStyle(ws.textFaint)),
+          ],
+        ),
       ),
     );
   }
