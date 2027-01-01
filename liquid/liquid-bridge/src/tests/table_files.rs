@@ -34,7 +34,9 @@ fn a_file_is_imported_exported_and_updates_the_table_it_came_from() {
     space.apply(ids).unwrap();
 
     let whole = space.whole_table(table.clone()).unwrap();
-    let export = space.export_cells(whole.range, whole.names).unwrap();
+    let export = space
+        .export_cells(whole.range, whole.names, false, None)
+        .unwrap();
     assert_eq!((export.rows, export.fields), (2, 4));
     let text = String::from_utf8(export.bytes).unwrap();
     assert_eq!(
@@ -80,4 +82,18 @@ fn files_an_agent_sends_are_read_to_their_stated_size_and_imported() {
     let told = sent(one(size), text).unwrap();
     assert_eq!(told["tables"][0]["name"], "People");
     assert_eq!(told["tables"][0]["added"], 1);
+}
+
+#[test]
+fn a_table_in_a_page_version_can_still_be_exported() {
+    let space = Space::new("export-version");
+    let table = space.table("Orders");
+    space.row(&table);
+    space.table_view(&space.page, &table);
+    let version = space.version(&space.page);
+    let whole = version.whole_table(table).unwrap();
+    let export = version
+        .export_cells(whole.range, whole.names, false, None)
+        .unwrap();
+    assert_eq!(export.rows, 1);
 }

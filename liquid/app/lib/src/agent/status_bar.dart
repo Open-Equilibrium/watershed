@@ -22,6 +22,7 @@ class const StatusBar({
   super.key,
   required final SessionState state,
   required final String keys,
+  final ValueListenable<RunStatus>? conversations,
   final ValueListenable<String?>? cells,
   final ValueListenable<Working?>? working,
 }) extends StatefulWidget {
@@ -103,13 +104,16 @@ class _StatusBarState() extends State<StatusBar> with Owns {
           state.thread.totals,
           state.notice,
           state.notices,
+          ?widget.conversations,
           ?widget.cells,
           ?widget.working,
         ]),
         builder: (context, _) {
           final (label, color) = statusLabel(
             context,
-            state.thread.status.value,
+            state.thread.status.value == RunStatus.idle
+                ? widget.conversations?.value ?? RunStatus.idle
+                : state.thread.status.value,
           );
           final totals = state.thread.totals.value;
           final working = widget.working?.value;

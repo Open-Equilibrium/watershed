@@ -54,7 +54,7 @@ struct Page {
   static void said(WebKitUserContentManager*, WebKitJavascriptResult*, Page*);
   gint64 escape = 0;
   guint32 began = 0, latest = 0;
-  bool stopped = true, outside = false, fresh = true, forwarding = false;
+  bool scrolls = false, stopped = true, outside = false, fresh = true, forwarding = false;
 
   Page(Web& web, int64_t id, WebKitWebView* view, Page* opener = nullptr);
   void end();
@@ -339,7 +339,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
                      this);
     g_signal_connect(view, "scroll-event",
                      G_CALLBACK(+[](GtkWidget* view, GdkEventScroll* event, Page* p) -> gboolean {
-                       if (!gtk_widget_has_focus(view)) return p->scroll(event);
+                       if (!p->scrolls && !gtk_widget_has_focus(view)) return p->scroll(event);
                        if (!p->latest || gint32(event->time - p->latest) > 0) {
                          auto source = gdk_event_get_source_device(reinterpret_cast<GdkEvent*>(event));
                          bool pad = source && gdk_device_get_source(source) == GDK_SOURCE_TOUCHPAD;
@@ -705,6 +705,7 @@ void Web::sealed(int64_t id, bool network, bool scripts, std::string channel, Do
                      return done("Could not isolate this preview.");
                    }
                    auto page = new Page(*this, id, view);
+                   page->scrolls = channel == "LiquidPreview";
                    page->frames = scripts && (channel.empty() || channel == "LiquidPreview");
                    if (!channel.empty())
                      g_signal_connect(webkit_web_view_get_user_content_manager(view),

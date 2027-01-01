@@ -387,6 +387,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeTableExport> exportCells({
     required BridgeCellRange range,
     required List<String> names,
+    required bool preview,
+    String? sheet,
   });
 
   Future<BridgeExport> exportMarkdown({

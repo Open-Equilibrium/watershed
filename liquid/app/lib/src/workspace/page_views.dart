@@ -89,6 +89,38 @@ class PageViews(final WorkspaceState state, final String page)
   PageComments? comments;
   VoidCallback? enterTitle;
 
+  static void show(BuildContext block) {
+    for (final edge in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      unawaited(Scrollable.ensureVisible(block, alignmentPolicy: edge));
+    }
+  }
+
+  VoidCallback? _step;
+
+  bool adjacent(int index, int by) {
+    final source = peek(index)?.id;
+    final target = index + by;
+    if (source == null || target < 0 || target >= (count ?? 0)) return false;
+    final view = at(target);
+    if (view == null) {
+      _step = () {
+        _step = null;
+        if (peek(index)?.id == source) adjacent(index, by);
+      };
+    } else if (takesCaret(view)) {
+      moveCaret(Caret(view.id, by < 0 ? caretEnd : 0, kind: view.kind));
+    } else {
+      clearPending();
+      outline.land(null);
+      _caretSerial++;
+      enterBlock.value = view.id;
+    }
+    return true;
+  }
+
   late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {
       if (state.unsaved.holds(page)) return (0, false, const <BridgeView>[]);
@@ -352,6 +384,7 @@ class PageViews(final WorkspaceState state, final String page)
 
   final fullBoard = ValueNotifier<BridgeView?>(null);
 
+  final enterBlock = ValueNotifier<String?>(null);
   final focusBlock = ValueNotifier<String?>(null);
 
   final cellDrops = <String, CellDrop>{};
@@ -417,11 +450,11 @@ class PageViews(final WorkspaceState state, final String page)
   BridgeView? caretFrom(int index, int by) {
     for (var at = index; ; at += by) {
       final view = _views.at(at);
-      if (view == null || _takesCaret(view)) return view;
+      if (view == null || takesCaret(view)) return view;
     }
   }
 
-  static bool _takesCaret(BridgeView view) =>
+  static bool takesCaret(BridgeView view) =>
       view.kind == .section || view.kind == .code || view.kind == .math;
 
   bool stepCaret(
@@ -463,6 +496,8 @@ class PageViews(final WorkspaceState state, final String page)
     _after = null;
     _reveal = null;
     caret.value = null;
+    _step = null;
+    enterBlock.value = null;
     focusBlock.value = null;
   }
 
@@ -505,6 +540,7 @@ class PageViews(final WorkspaceState state, final String page)
 
   void _viewsChanged() {
     outline.discover();
+    _step?.call();
     _landSeek();
     _landAfter();
     _landReveal();
@@ -546,7 +582,7 @@ class PageViews(final WorkspaceState state, final String page)
         return;
       }
     }
-    final next = _firstBelow(after.index, _takesCaret);
+    final next = _firstBelow(after.index, takesCaret);
     if (next.loading) return;
     if (next.view case final view?) {
       _after = null;
@@ -822,6 +858,7 @@ class PageViews(final WorkspaceState state, final String page)
       board.dispose();
     }
     fullBoard.dispose();
+    enterBlock.dispose();
     focusBlock.dispose();
     ready.dispose();
     unawaited(_settled.close());

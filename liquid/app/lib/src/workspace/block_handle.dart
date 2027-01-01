@@ -72,6 +72,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
   void initState() {
     super.initState();
     listen(_views.selected, _selectionChanged);
+    listen(_views.enterBlock, _enter);
     listen(_views.hovered, _sync);
     _focus.addListener(_focusChanged);
     if (_views.hovered.value == _view.id) _handle.show();
@@ -82,11 +83,20 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.views == widget.views) return;
     oldWidget.views
+      ..enterBlock.removeListener(_enter)
       ..selected.removeListener(_selectionChanged)
       ..hovered.removeListener(_sync);
     widget.views
+      ..enterBlock.addListener(_enter)
       ..selected.addListener(_selectionChanged)
       ..hovered.addListener(_sync);
+  }
+
+  void _enter() {
+    if (_views.enterBlock.value != _view.id || _view.kind == .database) return;
+    _views.enterBlock.value = null;
+    _focus.requestFocus();
+    PageViews.show(context);
   }
 
   void _selectionChanged() {
@@ -378,6 +388,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
           trigger: (open) => LiquidIconButton(
             key: Key('handle ${_view.id}'),
             icon: LucideIcons.gripVertical,
+            canRequestFocus: false,
             size: _handleSize,
             tooltip: 'Drag to move, click to open the menu',
             on: _selected,
@@ -391,6 +402,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    if (_views.enterBlock.value == _view.id) afterBuild(_enter);
     final line = Container(height: 2, color: ws.accent);
     Widget slot = DragTarget<String>(
       onWillAcceptWithDetails: (details) =>
@@ -424,6 +436,10 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
             .moveBlockUp: () => unawaited(_views.stepBlock(_view.id, -1)),
             .moveBlockDown: () => unawaited(_views.stepBlock(_view.id, 1)),
           }),
+          const Keys(.arrowUp).repeating: () =>
+              _views.adjacent(widget.index, -1),
+          const Keys(.arrowDown).repeating: () =>
+              _views.adjacent(widget.index, 1),
           ...Fixed.deleteBlock.bind([_delete, _delete]),
           const Keys(.escape).activator: () => _views.selected.value = null,
         },

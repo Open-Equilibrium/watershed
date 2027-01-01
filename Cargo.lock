@@ -1882,6 +1882,7 @@ dependencies = [
  "aws-lc-rs",
  "base64",
  "encoding_rs",
+ "flate2",
  "getrandom 0.4.4",
  "hexane 1.0.0-alpha.6.1",
  "icu_normalizer",

@@ -131,6 +131,7 @@ class const SectionEditor({
   final String? Function()? view,
   final int? pageIndex,
   final void Function(int by)? onLeave,
+  final bool Function(int by)? onAdjacent,
   final bool Function()? onJoinAbove,
   final void Function(int para)? onBreak,
   final void Function(int para)? onSlash,
@@ -1029,9 +1030,14 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     return _leave(intent);
   }
 
-  bool _leavesLine(DirectionalCaretMovementIntent intent) =>
-      (_field?.extentOnEdgeLine(first: !intent.forward) ?? false) &&
-      _leave(intent);
+  bool _leavesLine(DirectionalCaretMovementIntent intent) {
+    if (_field?.extentOnEdgeLine(first: !intent.forward) != true) return false;
+    final by = intent.forward ? 1 : -1;
+    if (intent.collapseSelection && widget.onAdjacent?.call(by) == true) {
+      return true;
+    }
+    return _leave(intent);
+  }
 
   bool _leave(DirectionalCaretMovementIntent intent) {
     final by = intent.forward ? 1 : -1;
@@ -1139,7 +1145,13 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       case .f10 when shift:
         _menuAtCaret();
       case .tab:
-        if (!indentLines(shift ? -1 : 1)) return .ignored;
+        final by = shift ? -1 : 1;
+        if (indentLines(by)) return .handled;
+        if (!collapsed ||
+            !(shift ? model.flat(caret) <= 1 : _ends(caret)) ||
+            widget.onAdjacent?.call(by) != true) {
+          return .ignored;
+        }
       default:
         return .ignored;
     }
