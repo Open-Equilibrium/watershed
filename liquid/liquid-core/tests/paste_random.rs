@@ -953,7 +953,7 @@ fn a_page_paste_makes_a_table_of_every_value_and_undo_takes_it_away() {
         let (clipboard, mut grid) = s.clipboard(random);
         let whole = s.every_table();
         let views = s.w.views(&s.page, 0, 100).unwrap();
-        let place = (&s.page.clone(), None);
+        let place = (&s.page.clone(), None, None);
         let region = s.region.clone();
         let Some(cells) = liquid_core::cells_for_table(&clipboard) else {
             let one = grid.iter().map(Vec::len).sum::<usize>() < 2;

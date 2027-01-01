@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
@@ -28,6 +29,32 @@ void main() {
   });
 
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
+
+  testWidgets('a file dropped on a blank Section replaces it in one step', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart(''), TextPart('After')]);
+    final file = File(kit.core.file('notes.txt'))..writeAsStringSync('Notes');
+    final zone = find
+        .ancestor(of: section(0), matching: find.byType(DropTarget))
+        .first;
+    tester.widget<DropTarget>(zone).onDragDone!(
+      DropDoneDetails(
+        files: [DropItemFile(file.path)],
+        localPosition: Offset.zero,
+        globalPosition: tester.getTopLeft(zone),
+      ),
+    );
+    await answer(
+      tester,
+      'The file',
+      () => kinds().contains(BridgeBlockKind.media),
+    );
+    expect(kinds(), [BridgeBlockKind.media, BridgeBlockKind.section]);
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
+  });
 
   Future<void> hover(WidgetTester tester, Finder finder) async {
     final mouse = await tester.createGesture(kind: .mouse);

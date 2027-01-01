@@ -196,6 +196,56 @@ fn append(loaded: &mut Loaded, document: &Document, made: ChangeHash, writes: &m
 }
 
 impl<S: Store> Workspace<S> {
+    pub fn insert(
+        &mut self,
+        mut request: Request,
+        replace: Option<&crate::ViewId>,
+    ) -> Result<Applied, Error> {
+        let Some(view) = replace else {
+            return self.apply(request);
+        };
+        let (page, after) = match &mut request.mutation {
+            Mutation::AddMediaBlock { page, after, .. }
+            | Mutation::AddCalculationBlock { page, after, .. }
+            | Mutation::AddChartBlock { page, after, .. }
+            | Mutation::AddWhiteboardBlock { page, after, .. }
+            | Mutation::AddConversationBlock { page, after, .. }
+            | Mutation::AddEmbed { page, after, .. }
+            | Mutation::AddAppView { page, after, .. }
+            | Mutation::AddTableView { page, after, .. }
+            | Mutation::AddDatabaseBlock { page, after, .. }
+            | Mutation::PasteTable { page, after, .. }
+            | Mutation::InsertTemplate { page, after, .. } => (page, after),
+            _ => return Err(Error::WrongKind),
+        };
+        let permission = self.authority(&request.actor)?;
+        if !matches!(permission, Permission::Owner) {
+            return Err(Error::NotAllowed);
+        }
+        let (doc, order) = self.page(page)?;
+        let Some(shown) = order.view(view) else {
+            return self.apply(request);
+        };
+        if !matches!(crate::model::section(doc, shown.block.as_str()).as_deref(),
+            Some([line]) if line.style == crate::TextStyle::Paragraph && line.runs.iter().all(|run| run.text.is_empty()))
+        {
+            *after = Some(view.clone());
+            return self.apply(request);
+        }
+        *after = order.above(view).map(|v| v.id.clone());
+        let prelude = self
+            .write_remove_views(page, view, view, Some(&request.actor))
+            .inspect_err(|_| self.rollback())?;
+        self.commit(Turn {
+            actor: request.actor,
+            origin: request.origin,
+            permission,
+            approver: None,
+            mutation: request.mutation,
+            prelude,
+        })
+    }
+
     pub fn apply(&mut self, request: Request) -> Result<Applied, Error> {
         let permission = self.authority(&request.actor)?;
         let owner = matches!(permission, Permission::Owner);

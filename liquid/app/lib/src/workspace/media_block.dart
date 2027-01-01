@@ -206,6 +206,7 @@ Future<String?> addMedia(
   PageViews views,
   List<MediaSource> sources, {
   required String? after,
+  String? replace,
 }) async {
   final state = views.state;
   String? first;
@@ -225,6 +226,7 @@ Future<String?> addMedia(
           .addMediaBlock,
           page: views.page,
           after: follows,
+          replace: first == null ? replace : null,
           text: source.name,
           mediaType: mediaTypeOf(source.name),
           attachment: attachment,
@@ -603,15 +605,25 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
     setState(() => _above = null);
     final views = widget.views;
     if (inCell) {
-      return cell!.drop(await _sources(details), details.globalPosition);
+      return cell!.drop(
+        await _sources(views.state, details),
+        details.globalPosition,
+      );
     }
     final paths = [for (final item in details.files) item.path];
     if (_table case final table? when onlyTables(paths)) {
       return importRows(context, views.state, table: table, paths: paths);
     }
     final index = widget.index;
-    String? after = widget.view.id;
-    if (above) {
+    final target = widget.view;
+    final replace =
+        target.kind == .section &&
+            index + 1 < (views.count ?? 0) &&
+            await _blankSection(views, target.block)
+        ? target.id
+        : null;
+    String? after = target.id;
+    if (above || replace != null) {
       final previous = index > 0 ? await views.viewAt(index - 1) : null;
       if (index > 0 && previous == null) {
         views.state.report(
@@ -621,11 +633,29 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
       }
       after = previous?.id;
     }
-    await addMedia(views, await _sources(details), after: after);
+    await addMedia(
+      views,
+      await _sources(views.state, details),
+      after: after,
+      replace: replace,
+    );
   }
 
-  Future<List<MediaSource>> _sources(DropDoneDetails details) {
-    final state = widget.views.state;
+  Future<bool> _blankSection(PageViews views, String block) async {
+    final answer = await views.state.read(
+      query(.section, page: views.page, block: block),
+    );
+    return switch (answer.section) {
+      [final only] =>
+        only.style == .paragraph && only.runs.every((run) => run.text.isEmpty),
+      _ => false,
+    };
+  }
+
+  Future<List<MediaSource>> _sources(
+    WorkspaceState state,
+    DropDoneDetails details,
+  ) {
     for (final item in details.files.whereType<DropItemDirectory>()) {
       state.report('Liquid adds files, not folders: “${item.name}”.');
     }

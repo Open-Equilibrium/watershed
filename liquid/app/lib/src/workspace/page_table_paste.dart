@@ -11,6 +11,7 @@ Future<void> pasteTable(
   BridgeRegion region, {
   required String? text,
   required String? after,
+  String? replace,
 }) async {
   final state = views.state;
   final BridgeMadeTable made;
@@ -21,6 +22,7 @@ Future<void> pasteTable(
         (workspace) => workspace.pasteTable(
           page: views.page,
           after: after,
+          replace: replace,
           name: '',
           cells: cells,
           region: region,

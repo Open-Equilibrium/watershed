@@ -555,6 +555,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeMadeTable> pasteTable({
     required String page,
     String? after,
+    String? replace,
     required String name,
     required BridgeTableCells cells,
     required BridgeRegion region,

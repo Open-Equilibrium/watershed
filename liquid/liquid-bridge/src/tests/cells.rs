@@ -215,7 +215,7 @@ fn a_call_about_cells_ends_typing_first() {
         ("cells as a Table", &|| {
             let (page, name) = (space.page.clone(), "Table".to_owned());
             let cells = cells_for_table(copied("A\tB\n1\t2\n")).unwrap();
-            let made = space.paste_table(page, None, name, cells, region());
+            let made = space.paste_table(page, None, None, name, cells, region());
             assert_eq!(made.unwrap().rows, 1);
         }),
         ("dependents", &|| {
@@ -229,7 +229,7 @@ fn a_call_about_cells_ends_typing_first() {
 
     let (page, after) = (space.page.clone(), Some(space.view.clone()));
     let cells = cells_for_table(copied("A\tB\n1\t2\n")).unwrap();
-    let made = space.paste_table(page, after, "After".into(), cells, region());
+    let made = space.paste_table(page, after, None, "After".into(), cells, region());
     assert!(made.unwrap().applied.view.is_some());
 }
 

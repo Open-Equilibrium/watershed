@@ -808,7 +808,7 @@ fn cells_pasted_into_a_page_make_a_table_there_in_one_step() {
     let page = page(&mut s.w, &area, "Notes");
     let make = |s: &mut Sheet, clipboard: &Clipboard| {
         let ui = liquid_core::Origin::Ui;
-        let place = (&page, None);
+        let place = (&page, None, None);
         let cells = liquid_core::cells_for_table(clipboard).unwrap();
         let made =
             s.w.paste_table(owner(), ui, place, "Table", cells, &region());

@@ -193,6 +193,7 @@ pub struct BridgeMutation {
     pub view: Option<String>,
     pub id: Option<String>,
     pub after: Option<String>,
+    pub replace: Option<String>,
     pub last: bool,
     pub text: Option<String>,
     pub at: i64,
