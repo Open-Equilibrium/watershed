@@ -139,7 +139,6 @@ struct Flaky {
     discarded: Vec<String>,
     written_index: Vec<crate::IndexWrite>,
     actions_found: Vec<ActionId>,
-    kept_asked: Vec<String>,
     migrated: usize,
     texts_read: usize,
     crowd: Option<(usize, BlockId)>,
@@ -382,9 +381,6 @@ impl Store for Flaky {
         kind: crate::KeptKind,
         prefix: &str,
     ) -> Result<Vec<(String, String)>, Error> {
-        if kind == crate::KeptKind::Run {
-            self.kept_asked.push(prefix.to_owned());
-        }
         if self.device_failing {
             return Err(Error::Storage("disk full".into()));
         }
@@ -392,9 +388,6 @@ impl Store for Flaky {
     }
 
     fn keeps_under(&mut self, kind: crate::KeptKind, prefix: &str) -> Result<bool, Error> {
-        if kind == crate::KeptKind::Run {
-            self.kept_asked.push(prefix.to_owned());
-        }
         if self.device_failing {
             return Err(Error::Storage("disk full".into()));
         }
