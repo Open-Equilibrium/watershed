@@ -40,6 +40,23 @@ void main() {
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
 
+  testWidgets('drop below the last card of a short Board column', (
+    tester,
+  ) async {
+    await layout(.board, tester, rows);
+    final target = Offset(
+      tester.getCenter(column('Food')).dx,
+      tester.getBottomLeft(column('Home')).dy - 12,
+    );
+    await tester.timedDrag(
+      card('Rent'),
+      target - tester.getCenter(card('Rent')),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.nameOf(cellsSet().single.cell?.text), 'food');
+  });
+
   testWidgets('Only fresh Lists create the Checkbox', (tester) async {
     await kit.show(tester, [
       TablePart([], fields: [expenseFields.first]),
