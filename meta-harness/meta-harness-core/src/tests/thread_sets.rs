@@ -100,8 +100,13 @@ fn at(sequence: u64, mut item: Value) -> Value {
 fn managed(sets: &Sets) -> Managed {
     let every = sets.sets.iter();
     Managed {
-        servers: every.clone().flat_map(|set| set.servers.clone()).collect(),
+        servers: every
+            .clone()
+            .flat_map(|set| set.servers.clone())
+            .map(|name| (name, String::new()))
+            .collect(),
         skills: every.flat_map(|set| set.skills.clone()).collect(),
+        ..Default::default()
     }
 }
 
@@ -535,7 +540,10 @@ fn a_host_without_sets_holds_limits_only_while_its_threads_get_nothing_from_it()
             ..Default::default()
         };
         let managed = Managed {
-            servers: servers.iter().map(|name| (*name).to_owned()).collect(),
+            servers: servers
+                .iter()
+                .map(|name| ((*name).to_owned(), String::new()))
+                .collect(),
             ..Default::default()
         };
         Offered::of(sets, &blocks, managed, Ceilings::default()).holds_limits()
@@ -713,9 +721,10 @@ fn a_host_that_changes_its_workspace_keeps_a_threads_own_change_to_what_stays_on
         kind: BlockKind::McpServer,
         name: "gone".to_owned(),
     };
-    let kept = apply("second", &[("mail", "m2")], &[gone]);
+    let kept = apply("second", &[("mail", "m1")], &[gone]);
     let stays = changes(&[], &[("mail", false), ("wiki", true)]);
     assert_eq!(kept, Some(stays));
+    apply("second", &[], &[]);
     let replaced = apply("second", &[("mail", "m3")], &[]);
     assert_eq!(replaced, Some(changes(&[], &[("wiki", true)])));
 
@@ -723,6 +732,7 @@ fn a_host_that_changes_its_workspace_keeps_a_threads_own_change_to_what_stays_on
     let north = [("mail", "m1", "mail"), ("post", "p1", "post")];
     Studio::of("north", &north).apply(&store, &[]);
     choose(&store, None, &[("mail", false), ("post", true)]);
+    Studio::of("north", &[north[0]]).apply(&store, &[]);
     Studio::of("south", &[("post", "m1", "mail")]).apply(&store, &[]);
     let on = chosen(&store).changes.servers["post"];
     assert!(!on, "off follows the server the host holds");
@@ -748,7 +758,7 @@ fn a_workspace_decides_what_a_set_gives_but_cannot_lift_a_threads_own_switch_off
 
 #[test]
 fn an_own_on_for_the_hosts_version_ends_with_it_and_follows_no_rename() {
-    let south = |name, run| Studio::of("south", &[(name, "x1", run)]);
+    let south = |name, run| Studio::of("south", &[(name, "m1", run)]);
     let theirs = || Studio::of("north", &[("mail", "m1", "theirs")]);
     let (_dir, store) = opened();
     theirs().apply(&store, &[]);
@@ -804,6 +814,10 @@ impl Studio {
     }
 
     fn apply(&self, store: &Store, overwrite: &[Block]) {
+        self.try_apply(store, overwrite).unwrap();
+    }
+
+    fn try_apply(&self, store: &Store, overwrite: &[Block]) -> Result<(), String> {
         let follows = Follows {
             workspace: self.name.to_owned(),
             name: self.name.to_owned(),
@@ -828,14 +842,13 @@ impl Studio {
             }),
             ..Sets::default()
         };
-        let written = store.apply(&follows, &blocks, Some(&sets), [overwrite, &[]], |_| Ok(()));
-        written.unwrap();
+        store.apply(&follows, &blocks, Some(&sets), [overwrite, &[]], |_| Ok(()))?;
         let held = store.current().unwrap().blocks.mcp_servers;
         let placed = Managed {
-            servers: held.into_keys().collect(),
+            servers: held.into_keys().map(|name| (name, String::new())).collect(),
             ..Managed::default()
         };
-        store.hold(&placed).unwrap();
+        store.hold(&placed)
     }
 }
 
@@ -1234,33 +1247,47 @@ fn a_thread_keeps_its_switches_across_set_edits_overwrites_and_moves() {
         }
         let there = studios[next].clone();
         let overwrite = SERVERS.map(block)[dice.roll(5)..].to_vec();
-        let (before, had, was) = (reaches(&store), held(&store), placed(&store, here.name));
-        let servers = History::servers(&store);
-        there.apply(&store, &overwrite);
-        let has = held(&store);
-        history.follow(&store);
-        let now = History::servers(&store);
-        for (name, server) in &servers {
-            let replaced = had.get(*name) != was.get(*name) && had.get(*name) != has.get(*name);
-            let now = &now[name];
-            for seen in &mut history.0 {
-                let same = replaced && (seen.meets(server) || seen.meets(now));
-                seen.fixed |= next != here.name || same;
+        let mut free = here.clone();
+        free.servers
+            .retain(|name, (id, _)| there.servers.get(name).is_none_or(|(new, _)| new == id));
+        let transfer = free.servers.len() != here.servers.len();
+        if transfer {
+            let before = (held(&store), reaches(&store), chosen(&store));
+            let error = there.try_apply(&store, &overwrite).unwrap_err();
+            assert!(error.contains("two steps"));
+            assert_eq!((held(&store), reaches(&store), chosen(&store)), before);
+        }
+        for there in transfer.then_some(free).into_iter().chain([there]) {
+            let next = there.name;
+            let (before, had, was) = (reaches(&store), held(&store), placed(&store, here.name));
+            let servers = History::servers(&store);
+            there.apply(&store, &overwrite);
+            let has = held(&store);
+            history.follow(&store);
+            let now = History::servers(&store);
+            for (name, server) in &servers {
+                let replaced = had.get(*name) != was.get(*name) && had.get(*name) != has.get(*name);
+                let now = &now[name];
+                for seen in &mut history.0 {
+                    let same = replaced && (seen.meets(server) || seen.meets(now));
+                    seen.fixed |= next != here.name || same;
+                }
             }
+            let why = format!("{step}: {} to {next}, overwriting {overwrite:?}", here.name);
+            kept += history.check(&store, &why);
+            let by_set = store.offered().unwrap().set(&chosen(&store)).cloned();
+            let by_set = by_set.map(|set| set.servers).unwrap_or_default();
+            for (server, run) in reaches(&store) {
+                let stayed = had.get(server) == Some(&run) && before.contains_key(server);
+                let followed = followed([&here, &there], &had, server, &run);
+                assert!(
+                    by_set.contains(server) || stayed || followed,
+                    "{why}: {server} {run:?}"
+                );
+            }
+            here = there;
+            history.note(&store);
         }
-        let why = format!("{step}: {} to {next}, overwriting {overwrite:?}", here.name);
-        kept += history.check(&store, &why);
-        let by_set = store.offered().unwrap().set(&chosen(&store)).cloned();
-        let by_set = by_set.map(|set| set.servers).unwrap_or_default();
-        for (server, run) in reaches(&store) {
-            let stayed = had.get(server) == Some(&run) && before.contains_key(server);
-            let followed = followed([&here, &there], &had, server, &run);
-            assert!(
-                by_set.contains(server) || stayed || followed,
-                "{why}: {server} {run:?}"
-            );
-        }
-        here = there;
     }
     assert!(kept > steps / 30, "{kept} servers stayed on");
     assert!(turned > steps / 8, "{turned} servers were turned on");
@@ -1521,12 +1548,13 @@ async fn a_thread_never_turns_on_what_a_person_added_to_t3_or_switched_off_there
         "projectSettingsOverrides": {"p": {"mcpServers": {"mail": own, "wiki": {"enabled": true}}}},
         "disabledSkills": ["Review"],
     });
-    let fake = Fake::start(move |tag, _, id| match tag {
+    let fake = Fake::start(move |tag, payload, id| match tag {
         SHELL => vec![chunk(
             id,
             vec![listed(vec![row("idle", json!({}), Value::Null)])],
         )],
         "server.getSettings" => vec![ok(id, settings.clone())],
+        "server.updateSettings" => vec![ok(id, payload["patch"].clone())],
         _ => vec![ok(id, json!({}))],
     })
     .await;
@@ -1575,7 +1603,9 @@ fn a_person_lifts_the_limits_of_an_arrived_thread_one_by_one_on_a_host_without_s
         ..Default::default()
     };
     let managed = Managed {
-        servers: ["mail".to_owned(), "wiki".to_owned()].into(),
+        servers: ["mail", "wiki"]
+            .map(|name| (name.to_owned(), String::new()))
+            .into(),
         ..Managed::default()
     };
     let offers = Offered::of(None, &blocks, managed, Ceilings::default());
@@ -1843,6 +1873,14 @@ fn a_switch_off_holds_on_a_host_whose_workspace_is_not_up_to_date() {
         there.arrive(THREAD, 1, carried, false).unwrap();
         assert_eq!(given(&there, "mail"), None);
         assert_eq!(given(&there, "wiki"), Some(true));
+        if now.servers.contains_key("post") && off == "mail" {
+            assert!(
+                now.try_apply(&there, &[])
+                    .unwrap_err()
+                    .contains("two steps")
+            );
+            studio(&[post, wiki]).apply(&there, &[]);
+        }
         now.apply(&there, &[]);
         assert_eq!(given(&there, off), None);
         turn(&there, off, true);

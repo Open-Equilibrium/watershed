@@ -11,7 +11,8 @@ use crate::api::ConfigCall;
 use crate::config::kept::answered;
 use crate::config::versions::Registry;
 use crate::config::{
-    ApplyReport, BlockKind, BlockState, Blocks, Homes, Person, Proposed, ValueKind,
+    ApplyReport, BlockKind, BlockState, Blocks, Homes, Managed, Person, Proposed, ValueKind,
+    tools::target,
 };
 use crate::host::provider_setup::{self, SignIns};
 use crate::store::Store;
@@ -206,7 +207,22 @@ async fn read_settings(t3: &Client) -> Result<Value, String> {
         .map_err(|_| UNAVAILABLE.to_owned())
 }
 
-async fn save(store: &Store, t3: &Client, patch: Value, only: Option<&str>) -> Result<(), String> {
+async fn save(
+    store: &Store,
+    t3: &Client,
+    patch: Value,
+    only: Option<&str>,
+    mut managed: Managed,
+    skills: BTreeSet<String>,
+) -> Result<(), String> {
+    let servers = || patch["mcpServers"].as_object().into_iter().flatten();
+    for (name, entry) in servers() {
+        if !entry.is_null() {
+            managed.pending.insert(name.clone(), target(entry));
+        }
+    }
+    managed.skills.extend(skills.iter().cloned());
+    store.hold(&managed)?;
     let saved = t3
         .call("server.updateSettings", json!({"patch": patch}))
         .await
@@ -214,7 +230,22 @@ async fn save(store: &Store, t3: &Client, patch: Value, only: Option<&str>) -> R
             crate::t3::config::WRITE_DENIED => crate::t3::config::WRITE_DENIED.to_owned(),
             _ => UNKNOWN.to_owned(),
         })?;
-    store.confirm_values(&saved, only)
+    let held = saved["mcpServers"].as_object().ok_or(UNKNOWN)?;
+    for (name, entry) in servers() {
+        if entry.is_null() {
+            if held.contains_key(name) {
+                return Err(format!("T3 still has the MCP server {name} after removal."));
+            }
+        } else if held.get(name).is_none_or(|actual| {
+            actual["enabled"] != entry["enabled"] || target(actual) != managed.pending[name]
+        }) {
+            return Err(format!(
+                "T3 did not confirm the requested settings for MCP server {name}."
+            ));
+        }
+    }
+    managed.skills = skills;
+    store.confirm_values(&saved, only, managed)
 }
 
 pub(crate) async fn set_value(
@@ -239,7 +270,9 @@ pub(crate) async fn set_value(
     if let Some(reason) = placed.refused.remove(server) {
         return Err(reason);
     }
-    if !catalog.managed.servers.contains(server) || !placed.managed.servers.contains(server) {
+    if !catalog.managed.servers.contains_key(server)
+        || !catalog.blocks.mcp_servers.contains_key(server)
+    {
         return Err(format!(
             "Apply the MCP server {server} on this host before setting {key}."
         ));
@@ -253,11 +286,14 @@ pub(crate) async fn set_value(
     if !value.is_empty() {
         variables.push(json!({"name":key,"value":value,"sensitive":true}));
     }
+    let skills = catalog.managed.skills.clone();
     save(
         store,
         t3,
         json!({"mcpServers":{(server):entry}}),
         Some(server),
+        catalog.managed,
+        skills,
     )
     .await?;
     let present = store.catalog()?.values.source(server, kind, key).is_some();
@@ -272,13 +308,33 @@ async fn place(
     t3: &Client,
     settings: &Value,
 ) -> Result<BTreeMap<String, String>, String> {
-    let catalog = store.catalog()?;
-    let placement = catalog.placed_in(settings);
-    if !placement.patch.is_empty() {
-        store.hold(&catalog.held_until_taken(&placement.managed))?;
-        save(store, t3, Value::Object(placement.patch), None).await?;
+    if !settings["mcpServers"].is_object() {
+        return Err(UNAVAILABLE.to_owned());
     }
-    store.hold(&placement.managed)?;
+    let mut catalog = store.catalog()?;
+    let placement = catalog.placed_in(settings);
+    if let Some(reason) = catalog
+        .values
+        .renamed()
+        .find_map(|name| placement.refused.get(name))
+    {
+        store.hold(&catalog.managed)?;
+        return Err(reason.clone());
+    }
+    if placement.patch.is_empty() {
+        catalog.managed.skills = placement.skills;
+        store.hold(&catalog.managed)?;
+    } else {
+        save(
+            store,
+            t3,
+            Value::Object(placement.patch),
+            None,
+            catalog.managed,
+            placement.skills,
+        )
+        .await?;
+    }
     Ok(placement.refused)
 }
 
@@ -291,9 +347,9 @@ impl Outcome {
         for entry in &mut report.blocks {
             let reason = match entry.block.kind {
                 BlockKind::McpServer => self
-                    .refused
-                    .get(&entry.block.name)
-                    .or(self.failure.as_ref()),
+                    .failure
+                    .as_ref()
+                    .or_else(|| self.refused.get(&entry.block.name)),
                 BlockKind::Skill => self
                     .skills
                     .get(&entry.block.name)

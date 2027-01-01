@@ -154,7 +154,8 @@ impl Offered {
             named.extend(name.map(|name| (folder.clone(), name.to_owned())));
         }
         let skills = may_be_off(&blocks.skills);
-        let gives = !managed.servers.is_empty() || !skills.is_empty();
+        let gives =
+            !managed.servers.is_empty() || !managed.pending.is_empty() || !skills.is_empty();
         Self {
             gives_all: sets.is_none() && gives,
             servers: Servers::of(sets.as_ref(), blocks),
@@ -258,11 +259,11 @@ impl Offered {
         }
         let mut servers = BTreeMap::new();
         for (name, _) in on(set.map(|set| &set.servers), &bound.changes.servers) {
-            if self.managed.servers.contains(&name) && !self.refuses(bound, &name) {
+            if self.managed.servers.contains_key(&name) && !self.refuses(bound, &name) {
                 servers.insert(name, true);
             }
         }
-        for name in self.managed.servers.iter().filter(|_| confined) {
+        for name in self.managed.servers.keys().filter(|_| confined) {
             servers.entry(name.clone()).or_insert(false);
         }
         self.told(ToolChanges { skills, servers })

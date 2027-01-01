@@ -19,12 +19,15 @@ pub(super) struct T3 {
     fake: Fake,
     settings: Arc<Mutex<Value>>,
     refuses: Arc<AtomicBool>,
+    lost: Arc<AtomicBool>,
 }
 
 impl T3 {
     async fn start(settings: Value) -> Self {
         let settings = Arc::new(Mutex::new(settings));
         let refuses = Arc::new(AtomicBool::new(false));
+        let lost = Arc::new(AtomicBool::new(false));
+        let losing = lost.clone();
         let (held, refusing) = (settings.clone(), refuses.clone());
         let fake = Fake::start(move |tag, payload, id| {
             let mut held = held.lock().unwrap();
@@ -65,6 +68,12 @@ impl T3 {
                     }
                 }
             }
+            if losing.load(Ordering::SeqCst) {
+                return vec![fail(
+                    id,
+                    json!({"_tag":"Fail","error":{"message":"offline"}}),
+                )];
+            }
             vec![answer(id, held.clone())]
         })
         .await;
@@ -72,6 +81,7 @@ impl T3 {
             fake,
             settings,
             refuses,
+            lost,
         }
     }
 
@@ -447,15 +457,14 @@ async fn first_push_after_upgrade_rejects_a_marker_for_another_target() {
     let (fixture, t3, client) = bound_docs().await;
     super::capabilities::legacy_values(&fixture);
     t3.settings.lock().unwrap()["mcpServers"]["docs"]["transport"]["args"] = json!(["--other"]);
+    let before = t3.held();
     let store = fixture.reopen();
     let outcome = Tools::default()
         .push(&store, &homes(&fixture), &client)
         .await;
     assert_eq!(outcome.failure, None);
-    assert_eq!(
-        t3.held()["mcpServers"]["docs"]["transport"]["env"],
-        json!([])
-    );
+    assert!(store.current_in(&t3.held()).unwrap().values.is_empty());
+    assert_eq!(t3.held(), before);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -489,5 +498,197 @@ async fn a_rename_to_a_name_t3_refuses_keeps_the_value() {
             assert!(applied.is_err(), "{name}");
             assert_eq!(t3.held(), before, "{name}");
         }
+    }
+}
+
+async fn apply_server(
+    f: &Fixture,
+    store: &crate::store::Store,
+    client: &crate::t3::Client,
+    name: &str,
+) -> BlockState {
+    let (wanted, sets) = if name.is_empty() {
+        (Blocks::default(), Sets::default())
+    } else {
+        (docs(name), identified(name))
+    };
+    let north = super::thread_sets::north();
+    let choices = Default::default();
+    let (report, outcome) = Tools::default()
+        .apply(store, &homes(f), client, |settings| {
+            store.apply_placed(&north, &wanted, Some(&sets), &choices, ok, settings)
+        })
+        .await
+        .unwrap();
+    let name = if name.is_empty() { "docs" } else { name };
+    state(&outcome.mark(report, true), name)
+}
+
+fn failed(result: BlockState) -> String {
+    let BlockState::Failed(reason) = result else {
+        panic!("expected failed placement")
+    };
+    reason
+}
+
+fn personal(t: &T3, name: &str) -> Value {
+    let own =
+        json!({"enabled":true,"transport":{"type":"stdio","command":"mine","args":[],"env":[]}});
+    t.settings.lock().unwrap()["mcpServers"][name] = own.clone();
+    own
+}
+
+#[tokio::test]
+async fn an_interrupted_rename_never_claims_a_personal_destination() {
+    for gone in [false, true] {
+        let (f, t, c) = bound_docs().await;
+        t.refuse(true);
+        failed(apply_server(&f, &f.store, &c, "wiki").await);
+        t.refuse(false);
+        let own = personal(&t, "wiki");
+        if gone {
+            t.settings.lock().unwrap()["mcpServers"]
+                .as_object_mut()
+                .unwrap()
+                .remove("docs");
+        }
+        let store = f.reopen();
+        Tools::default().push(&store, &homes(&f), &c).await;
+        assert_eq!(t.held()["mcpServers"]["wiki"], own);
+        let bound = crate::thread_sets::Binding {
+            changes: super::thread_sets::changes(&[], &[("wiki", true)]),
+            ..Default::default()
+        };
+        let offered = store.offered().unwrap().tools(&bound);
+        assert!(!offered.servers.contains_key("wiki"));
+        assert_eq!(
+            apply_server(&f, &store, &c, "docs").await,
+            BlockState::Applied
+        );
+        assert_eq!(t.held()["mcpServers"]["wiki"], own);
+        let current = store.current_in(&t.held()).unwrap();
+        assert_eq!(current.values.contains_key("docs"), !gone);
+    }
+}
+
+#[tokio::test]
+async fn interrupted_removal_or_rename_never_claims_a_reused_source() {
+    for (name, lost) in [("", true), ("wiki", true), ("wiki", false)] {
+        let (f, t, c) = bound_docs().await;
+        if !lost {
+            f.raw().execute_batch("CREATE TRIGGER stop_confirmation BEFORE UPDATE OF source ON mcp_value BEGIN SELECT RAISE(ABORT,'interrupted'); END;").unwrap();
+        }
+        t.lost.store(lost, Ordering::SeqCst);
+        failed(apply_server(&f, &f.store, &c, name).await);
+        f.raw()
+            .execute_batch("DROP TRIGGER IF EXISTS stop_confirmation")
+            .unwrap();
+        assert!(t.held()["mcpServers"]["docs"].is_null());
+        t.lost.store(false, Ordering::SeqCst);
+        let own = personal(&t, "docs");
+        let store = f.reopen();
+        Tools::default().push(&store, &homes(&f), &c).await;
+        assert_eq!(t.held()["mcpServers"]["docs"], own);
+        if !name.is_empty() {
+            let current = store.current_in(&t.held()).unwrap();
+            assert!(current.values.contains_key("wiki"));
+            let sets = identified("docs");
+            let north = super::thread_sets::north();
+            store
+                .apply(&north, &docs("docs"), Some(&sets), [&[], &[]], ok)
+                .unwrap();
+            Tools::default().push(&store, &homes(&f), &c).await;
+            assert_eq!(t.held()["mcpServers"]["docs"], own);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_lost_creation_reply_still_allows_removal_after_restart() {
+    let f = Fixture::new();
+    let t = T3::empty().await;
+    let c = t.fake.client().await;
+    t.lost.store(true, Ordering::SeqCst);
+    failed(apply_server(&f, &f.store, &c, "docs").await);
+    assert!(t.held()["mcpServers"]["docs"].is_object());
+    t.lost.store(false, Ordering::SeqCst);
+    assert_eq!(
+        apply_server(&f, &f.reopen(), &c, "").await,
+        BlockState::Applied
+    );
+    assert!(t.held()["mcpServers"]["docs"].is_null());
+}
+
+#[tokio::test]
+async fn an_ignored_removal_or_creation_is_reported() {
+    let (f, t, _) = bound_docs().await;
+    let fake = Fake::start(move |_, _, id| vec![answer(id, t.held())]).await;
+    let c = fake.client().await;
+    failed(apply_server(&f, &f.store, &c, "").await);
+    let empty = Fixture::new();
+    failed(apply_server(&empty, &empty.store, &c, "wiki").await);
+}
+
+#[tokio::test]
+async fn a_project_collision_warns_about_reentering_values() {
+    let (f, t, c) = bound_docs().await;
+    t.settings.lock().unwrap()["projectSettingsOverrides"] =
+        json!({"p":{"mcpServers":{"docs":{"transport":{"type":"stdio","command":"mine"}}}}});
+    let result = apply_server(&f, &f.store, &c, "docs").await;
+    assert!(failed(result).contains("again"));
+    assert!(t.held()["mcpServers"]["docs"].is_null());
+    assert!(f.store.current().unwrap().values.is_empty());
+}
+
+#[tokio::test]
+async fn one_apply_cannot_swap_chain_replace_or_reuse_names() {
+    for (before, after) in [
+        (["docs", "wiki"], ["wiki", "docs"]),
+        (["docs", "wiki"], ["wiki", "notes"]),
+        (["docs", "wiki"], ["wiki", ""]),
+        (["docs", ""], ["wiki", "docs"]),
+    ] {
+        let pair = |[first, second]: [&str; 2]| {
+            let mut both = docs(first);
+            let mut ids = identified(first);
+            if !second.is_empty() {
+                both.mcp_servers.extend(docs(second).mcp_servers);
+                ids.server_ids.insert(second.into(), "second".into());
+            }
+            (both, ids)
+        };
+        let f = Fixture::new();
+        let (both, ids) = pair(before);
+        take(&f, &both, Some(&ids));
+        let (t, _) = set_token(&f, SECRET).await;
+        let (want, ids) = pair(after);
+        let previous = f.store.current().unwrap();
+        let result = f.store.apply(
+            &super::thread_sets::north(),
+            &want,
+            Some(&ids),
+            [&[], &[]],
+            |_| panic!("wrote homes"),
+        );
+        assert!(result.unwrap_err().contains("two steps"));
+        assert_eq!(f.store.current().unwrap(), previous);
+        let current = f.store.current_in(&t.held()).unwrap();
+        assert!(current.values.contains_key("docs"));
+    }
+}
+
+#[tokio::test]
+async fn an_older_store_checks_its_last_target_before_removing_a_server() {
+    for changed in [false, true] {
+        let (f, t, c) = bound_docs().await;
+        f.raw()
+            .execute_batch("ALTER TABLE managed_tool DROP COLUMN target")
+            .unwrap();
+        if changed {
+            personal(&t, "docs");
+        }
+        let store = f.reopen();
+        assert_eq!(apply_server(&f, &store, &c, "").await, BlockState::Applied);
+        assert_eq!(t.held()["mcpServers"]["docs"].is_object(), changed);
     }
 }
