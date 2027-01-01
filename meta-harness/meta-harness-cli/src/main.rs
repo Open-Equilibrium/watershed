@@ -216,9 +216,10 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
             }
         }
         ["status"] => {
+            let installed = login::check_systemd_service(&home);
             let status = host()
                 .await
-                .map_err(|error| login::status_error(&home, error))?
+                .map_err(|error| login::status_error(installed, error))?
                 .status()
                 .await?;
             println!("{}", status_text(&status));
