@@ -520,6 +520,8 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));
     await tester.sendKeyEvent(.keyA);
+    await tester.sendKeyEvent(.keyC);
+    await tester.sendKeyEvent(.backspace);
     await key(tester, .keyB);
     expect(tester.widget<TextField>(editor()).controller!.text, 'ab');
   });

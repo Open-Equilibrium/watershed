@@ -644,6 +644,10 @@ class CellSelection({
       if (_editKey(editFocus, event) == .handled) {
         return .handled;
       }
+      if (event.logicalKey == .backspace && edit.value.composing.isCollapsed) {
+        edit.value = textAtEnd(edit.text.characters.skipLast(1).toString());
+        return .handled;
+      }
       final typed = event.character;
       if (typed == null || !_printable(typed)) return .ignored;
       edit.value = textAtEnd(edit.text + typed);
