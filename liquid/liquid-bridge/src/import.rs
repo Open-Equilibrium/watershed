@@ -503,8 +503,10 @@ impl Door {
     fn forget(&self, copied: Vec<AttachmentId>) {
         if !copied.is_empty()
             && let Ok(workspace) = self.open()
+            && let Ok(mut inner) = workspace.state()
         {
-            let _ = workspace.ask(|workspace| workspace.forget_unused(copied));
+            let _ = inner.workspace.forget_unused(copied);
+            inner.wake_tidy();
         }
     }
 }

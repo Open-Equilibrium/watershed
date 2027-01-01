@@ -15,6 +15,10 @@ import 'move_rows.dart';
 import 'row_agents.dart';
 import 'workspace_state.dart';
 
+const filesOverwrittenLater =
+    'Files can no longer be opened from then on. Liquid overwrites their '
+    'encrypted data in the background while this Workspace is open.';
+
 typedef MovedLinks = ({String from, String Function(String table) named});
 
 MovedLinks? movedLinks(WorkspaceState state, BridgeField field) =>

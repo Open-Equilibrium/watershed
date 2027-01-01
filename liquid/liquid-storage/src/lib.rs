@@ -1,6 +1,7 @@
 use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
@@ -22,6 +23,8 @@ use search::write_index;
 const VERSION: i64 = 15;
 
 const PAGE: u64 = 4096;
+
+const UPLOAD_ROOM: usize = 8 << 20;
 
 const SCHEMA: &str = "
     CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
@@ -58,6 +61,8 @@ const SCHEMA: &str = "
 pub struct Sqlite {
     connection: Connection,
     excerpts: Option<Box<Connection>>,
+    uploading: HashSet<String>,
+    room: PathBuf,
     logged: bool,
     trial: bool,
 }
@@ -122,9 +127,13 @@ fn collect<T, C: FromIterator<T>>(
 
 impl Sqlite {
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self, Error> {
-        let mut log = path.as_os_str().to_owned();
-        log.push("-wal");
-        let had_a_log = Path::new(&log).exists();
+        let beside = |suffix: &str| {
+            let mut name = path.as_os_str().to_owned();
+            name.push(suffix);
+            PathBuf::from(name)
+        };
+        let had_a_log = beside("-wal").exists();
+        let room = beside("-room");
         let mut connection = Connection::open(path).map_err(failed)?;
         keep_log(&connection, had_a_log)?;
         keyed(&connection, key)?;
@@ -151,6 +160,7 @@ impl Sqlite {
             return Err(Error::Unopened(Unopened::WrongKey));
         }
         keep_log(db, false)?;
+        let _ = std::fs::remove_file(&room);
         let mode: String = scalar(db, "PRAGMA journal_mode = WAL", []).map_err(failed)?;
         if mode != "wal" {
             return Err(failed(format!("journal mode {mode}, not WAL")));
@@ -161,20 +171,20 @@ impl Sqlite {
              PRAGMA secure_delete = ON;",
         )
         .map_err(failed)?;
-        let tx = connection.transaction().map_err(failed)?;
         if version == 0 {
+            let tx = connection.transaction().map_err(failed)?;
             tx.execute_batch(SCHEMA).map_err(failed)?;
             tx.execute_batch(records::SCHEMA).map_err(failed)?;
             tx.pragma_update(None, "user_version", VERSION)
                 .map_err(failed)?;
+            tx.commit().map_err(failed)?;
         }
-        tx.execute_batch("DELETE FROM parts WHERE upload NOT IN (SELECT upload FROM attachments)")
-            .map_err(failed)?;
-        tx.commit().map_err(failed)?;
         Ok(Self {
             connection,
             excerpts: None,
-            logged: false,
+            uploading: HashSet::new(),
+            room,
+            logged: had_a_log,
             trial: false,
         })
     }
@@ -184,6 +194,14 @@ impl Sqlite {
             true => Err(taken_back()),
             false => Ok(&mut self.connection),
         }
+    }
+
+    fn end_upload(&mut self, upload: &str) -> bool {
+        let begun = self.uploading.remove(upload);
+        if self.uploading.is_empty() {
+            let _ = std::fs::remove_file(&self.room);
+        }
+        begun
     }
 
     fn merged_later<T>(
@@ -257,22 +275,10 @@ fn keyed(connection: &Connection, key: &[u8; 32]) -> Result<(), Error> {
 }
 
 fn forget(db: &Connection, attachment: &AttachmentId) -> Result<(), Error> {
-    let key = [attachment.as_str()];
     execute(
         db,
-        "DELETE FROM parts WHERE upload IN (SELECT upload FROM attachments WHERE id = ?1)",
-        key,
-    )?;
-    execute(db, "DELETE FROM attachments WHERE id = ?1", key)?;
-    Ok(())
-}
-
-fn discard(db: &Connection, upload: &str) -> Result<(), Error> {
-    execute(
-        db,
-        "DELETE FROM parts WHERE upload = ?1
-                 AND NOT EXISTS (SELECT 1 FROM attachments WHERE upload = ?1)",
-        [upload],
+        "DELETE FROM attachments WHERE id = ?1",
+        [attachment.as_str()],
     )?;
     Ok(())
 }
@@ -588,19 +594,27 @@ impl Store for Sqlite {
     }
 
     fn tidy(&mut self) -> Result<bool, Error> {
-        if std::mem::take(&mut self.logged) {
-            let merge = "PRAGMA wal_checkpoint(PASSIVE)";
-            let _: i64 = scalar(&self.connection, merge, []).map_err(failed)?;
+        if self.logged {
+            self.clear_log()?;
+            self.logged = false;
             return Ok(true);
         }
-        self.logged = self.merged_later(|db| {
+        let uploading = listed(self.uploading.iter().map(String::as_str));
+        let worked = self.merged_later(|db| {
             db.execute_batch("PRAGMA wal_autocheckpoint = 0")
                 .map_err(failed)?;
             let tx = db.savepoint().map_err(failed)?;
-            let packed = pack_next(&tx)?;
+            let remove = "DELETE FROM parts WHERE seq IN (
+                SELECT seq FROM parts WHERE upload NOT IN (SELECT upload FROM attachments)
+                AND upload NOT IN (SELECT value FROM json_each(?1)) ORDER BY upload, idx LIMIT 2)";
+            let worked = execute(&tx, remove, [uploading])? > 0 || pack_next(&tx)?;
             tx.commit().map_err(failed)?;
-            Ok(packed || give_back(db)?)
-        })?;
+            Ok(worked || give_back(db)?)
+        });
+        if worked.is_err() {
+            let _ = self.clear_log();
+        }
+        self.logged = worked?;
         Ok(self.logged)
     }
 
@@ -740,11 +754,15 @@ impl Store for Sqlite {
     }
 
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
+        if index == 1 {
+            std::fs::write(&self.room, vec![1; UPLOAD_ROOM]).map_err(failed)?;
+        }
         execute(
             self.writing()?,
             "INSERT INTO parts (upload, idx, bytes) VALUES (?1, ?2, ?3)",
             params![upload, i64::try_from(index).map_err(failed)?, bytes],
         )?;
+        self.uploading.insert(upload.to_owned());
         Ok(())
     }
 
@@ -770,7 +788,7 @@ impl Store for Sqlite {
             )));
         }
 
-        if execute(
+        execute(
             &transaction,
             "INSERT OR IGNORE INTO attachments (id, upload, size) VALUES (?1, ?2, ?3)",
             params![
@@ -778,21 +796,19 @@ impl Store for Sqlite {
                 upload,
                 i64::try_from(size).map_err(failed)?
             ],
-        )? == 0
-        {
-            discard(&transaction, upload)?;
-        }
-        transaction.commit().map_err(failed)
+        )?;
+        transaction.commit().map_err(failed)?;
+        self.end_upload(upload);
+        Ok(())
     }
 
     fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
-        let transaction = self.writing()?.savepoint().map_err(failed)?;
-        forget(&transaction, attachment)?;
-        transaction.commit().map_err(failed)
+        forget(self.writing()?, attachment)
     }
 
     fn discard_upload(&mut self, upload: &str) -> Result<(), Error> {
-        discard(self.writing()?, upload)
+        self.logged |= self.end_upload(upload);
+        self.writing().map(drop)
     }
 
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error> {
@@ -943,6 +959,79 @@ impl Store for Sqlite {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn leftover_parts_neither_stop_opening_nor_outlast_an_interrupted_tidy() {
+        let home = std::path::PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
+        let path = home.join("interrupted.db");
+        let open = || Sqlite::open(&path, &[7; 32]).unwrap();
+        let left =
+            |db: &Sqlite| scalar::<i64>(&db.connection, "SELECT count(*) FROM parts", []).unwrap();
+        let mut db = liquid_core::Workspace::create(liquid_core::PersonId::new("observer"), open())
+            .unwrap()
+            .into_store();
+        let part = vec![1; liquid_core::PART];
+        for i in 0..8 {
+            db.put_part("lost", i, &part).unwrap();
+        }
+        db.connection
+            .execute_batch("PRAGMA max_page_count = 1")
+            .unwrap();
+        assert!(matches!(
+            db.put_part("lost", 8, &part),
+            Err(Error::Storage(_))
+        ));
+        drop(db);
+        let room = path.with_extension("db-room");
+        assert!(room.exists());
+        let mut db = liquid_core::Workspace::open(open()).unwrap().into_store();
+        assert!(!room.exists());
+        assert_eq!(left(&db), 8);
+        assert!(db.tidy().unwrap());
+        assert!((1..8).contains(&left(&db)));
+        drop(db);
+        let mut db = open();
+        while db.tidy().unwrap() {}
+        assert_eq!(left(&db), 0);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_large_file_is_forgotten_in_little_space_beside_running_uploads() {
+        let home = std::path::PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
+        let path = home.join("forgotten.db");
+        let mut db = Sqlite::open(&path, &[7; 32]).unwrap();
+        let id = AttachmentId::parse(&"a".repeat(64)).unwrap();
+        let part = vec![1; liquid_core::PART];
+        for i in 0..8 {
+            db.put_part("large", i, &part).unwrap();
+        }
+        db.finish_upload("large", &id, 8 << 20, 8).unwrap();
+        db.put_part("first", 0, b"a").unwrap();
+        db.put_part("second", 0, b"b").unwrap();
+        db.clear_log().unwrap();
+        db.connection
+            .execute_batch("PRAGMA max_page_count = 1")
+            .unwrap();
+        db.forget(&id).unwrap();
+        assert_eq!(db.part(&id, 0).unwrap(), None);
+        let log = path.with_extension("db-wal");
+        let small = || assert!(std::fs::metadata(&log).unwrap().len() < 4 << 20);
+        small();
+        while db.tidy().unwrap() {
+            small();
+        }
+        for (upload, digit) in [("first", "b"), ("second", "c")] {
+            let file = AttachmentId::parse(&digit.repeat(64)).unwrap();
+            db.put_part(upload, 1, b"x").unwrap();
+            db.finish_upload(upload, &file, 2, 2).unwrap();
+        }
+        assert_eq!(
+            scalar::<i64>(&db.connection, "SELECT count(*) FROM parts", []).unwrap(),
+            4
+        );
+    }
 
     #[test]
     #[allow(clippy::unwrap_used)]

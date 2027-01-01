@@ -741,3 +741,27 @@ fn trash_names_and_preserves_foreign_files_even_inside_a_sidecar_folder() {
         std::fs::remove_file(file).unwrap();
     }
 }
+
+#[test]
+fn a_workspace_moved_to_trash_during_an_upload_can_be_deleted_for_good() {
+    let home = Folder::new("trash-upload");
+    let keys = Memory::default();
+    let dir = home.0.join("Workspace");
+    let bin = home.0.join("Trash-123-Workspace");
+    let workspace = LiquidWorkspace::open_with(&dir, &keys).unwrap();
+    let bytes = vec![1; 3 * liquid_core::PART];
+    let mut moved = false;
+    let sent = workspace
+        .door()
+        .upload_with("film", bytes.len() as u64, &mut &bytes[..], |step| {
+            if !moved && step.written >= 2 * liquid_core::PART as i64 {
+                workspace.move_open(&dir, &bin).unwrap();
+                moved = true;
+            }
+            true
+        });
+    assert!(moved && sent.is_err());
+    drop(workspace);
+    LiquidWorkspace::empty_trashed(&bin, &keys).unwrap();
+    assert!(!bin.exists());
+}

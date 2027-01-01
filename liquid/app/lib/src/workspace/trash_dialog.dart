@@ -17,7 +17,7 @@ import 'automations.dart' show DialogHeader;
 import '../confirm.dart';
 import 'history_words.dart' show actorName, whenOf;
 import 'lookup.dart';
-import 'moved_rows.dart' show staysBehindText;
+import 'moved_rows.dart' show filesOverwrittenLater, staysBehindText;
 import 'trash_preview.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
@@ -283,6 +283,10 @@ class _TrashDialogState() extends State<TrashDialog> {
             '${entry == null ? "${targets.length} item${targets.length == 1 ? "" : "s"}" : "The ${entry.item.kindName}"}${below.isEmpty ? "" : " with $below"} will be permanently deleted from this Workspace.',
             if (entry == null && unreadable > 0)
               'This includes $unreadable unreadable item${unreadable == 1 ? "" : "s"}.',
+            if (targets.any(
+              (e) => [e.item, ...e.below].any((i) => i.kind != .source),
+            ))
+              filesOverwrittenLater,
             ...warnings,
             if (unreadable > 0) 'Files referenced only by unreadable data may remain on this device.',
             if (reviews > 0)

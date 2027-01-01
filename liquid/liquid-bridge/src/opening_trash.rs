@@ -32,7 +32,11 @@ fn sidebar(name: &str) -> bool {
 fn sidecar(name: &str) -> bool {
     matches!(
         name,
-        "replica.db-wal" | "replica.db-shm" | "replica.db-journal" | ".DS_Store"
+        "replica.db-wal"
+            | "replica.db-shm"
+            | "replica.db-journal"
+            | "replica.db-room"
+            | ".DS_Store"
     )
 }
 
