@@ -51,6 +51,8 @@ class _AppBlockState() extends State<AppBlock> with Owns {
         page: widget.views.page,
         block: widget.view.block,
         refused: widget.views.state.report,
+        openRow: (href) =>
+            unawaited(widget.views.state.openAppRow(_entry, href)),
         recent: widget.views.recentApps,
       )..open(),
     );

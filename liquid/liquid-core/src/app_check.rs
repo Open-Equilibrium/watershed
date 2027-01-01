@@ -435,7 +435,9 @@ fn refs(node: &Value) -> Vec<u64> {
 fn dead_links(node: &Value) -> Vec<&str> {
     let opens = |address: &str| {
         let short = address.len() <= LONGEST_ADDRESS;
-        address.starts_with('#') || short && is_web_address(address.trim_start())
+        address.starts_with('#')
+            || crate::app::row_link(address).is_some()
+            || short && is_web_address(address.trim_start())
     };
     let own = node["props"]["href"].as_str();
     own.into_iter()
