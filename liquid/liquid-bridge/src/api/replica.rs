@@ -344,7 +344,9 @@ impl LiquidWorkspace {
     }
 
     pub fn send_app_event(&self, view: i64, handler_id: i64, value: String) -> Result<(), String> {
-        let value: Value = serde_json::from_str(&value).map_err(|error| error.to_string())?;
+        let mut value: Value = serde_json::from_str(&value).map_err(|error| error.to_string())?;
+        let event = value.as_object_mut();
+        let interval = event.and_then(|event| event.remove("interval")).is_some();
         let handler = u64::try_from(handler_id).map_err(|error| error.to_string())?;
         let mut inner = self.state()?;
         let block = inner
@@ -352,10 +354,20 @@ impl LiquidWorkspace {
             .get(&view)
             .cloned()
             .ok_or_else(|| "the App view is not open".to_owned())?;
+        let tick = interval.then(|| Arc::new(()));
+        if let Some(tick) = &tick {
+            let timer = (view, value["opened"].as_u64(), handler);
+            inner.ticks.retain(|_, tick| tick.strong_count() > 0);
+            if inner.ticks.contains_key(&timer) {
+                return Ok(());
+            }
+            inner.ticks.insert(timer, Arc::downgrade(tick));
+        }
         self.send_view(
             &mut inner,
             &block,
             ViewMsg::Event {
+                tick,
                 view,
                 handler,
                 value,

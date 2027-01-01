@@ -272,6 +272,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(fired().where((id) => id == 4), hasLength(1));
     expect(fired().where((id) => id == 3).length, greaterThanOrEqualTo(1));
+    final busy = Completer<void>();
+    kit.workspace.answer = (_, _) => busy.future;
+    final answered = fired().length;
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(fired(), hasLength(answered + 1));
+    busy.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(fired(), hasLength(answered + 2));
+    final told = {
+      for (final (id, value) in kit.workspace.sent)
+        if (id != 0) id: (value! as Map)['interval'],
+    };
+    expect(told, {3: true, 4: null});
     final before = fired().length;
     kit.tell({'timers': <Object?>[]});
     await tester.pump(const Duration(seconds: 1));

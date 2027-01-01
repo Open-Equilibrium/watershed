@@ -278,6 +278,43 @@ fn field_value(tree: &Value) -> Option<&str> {
 }
 
 #[test]
+fn a_busy_app_hears_one_tick_of_an_interval_at_a_time_and_none_after_it_closed() {
+    let ui = r#"import { useAction, useInterval, useState } from "liquid:app";
+let ticks = 0;
+export default function Clock() {
+  const [shown, show] = useState(0);
+  const addTask = useAction("addTask");
+  useInterval(() => { ticks++; if (shown === 2) addTask({ title: "late" }); }, 50);
+  return <button onClick={() => show(ticks)}>{"Ticks " + shown}</button>;
+}"#;
+    let (_folder, workspace, page, app) = app_with_ui("interval-ticks", ui);
+    let workspace = Arc::new(workspace);
+    let early = |tree: &Value| shows_text(tree, "Ticks 0") || shows_text(tree, "Ticks 1");
+    let seen = watch_and(
+        &workspace,
+        1,
+        (&page, &app),
+        Box::new(move |workspace, view, tree| {
+            let timer = tree["css"]["timers"][0][0].as_i64().unwrap();
+            for _ in 0..3 {
+                send(workspace, view, tree, timer, json!({"interval": true}));
+            }
+            if early(tree) {
+                press(workspace, view, tree);
+            } else {
+                workspace.close_app_view(view);
+            }
+        }),
+    );
+    let before = workspace.newest_action();
+    let last = wait_for(&workspace, 1, &seen, |tree| !early(tree));
+    assert!(shows_text(&last, "Ticks 2"), "{last}");
+    let driver = locked(&workspace.inner).threads.pop().unwrap();
+    driver.join().unwrap();
+    assert_eq!(workspace.newest_action(), before);
+}
+
+#[test]
 fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-todo");
     let seen = watch(&workspace, 1, &page, &app, None);

@@ -10,7 +10,7 @@ use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
 use serde_json::{Value, json};
 
 use crate::message::message;
-use crate::state::{Inner, STOPPED, State, open_state, state_of};
+use crate::state::{Inner, STOPPED, State, locked, open_state, state_of};
 use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 
 const MOST_ENDS: usize = 3;
@@ -28,6 +28,7 @@ pub(crate) enum ViewMsg {
         deliver: Delivery<ViewOutcome>,
     },
     Event {
+        tick: Option<Arc<()>>,
         view: i64,
         handler: u64,
         value: Value,
@@ -188,10 +189,16 @@ impl Driver {
                 );
             }
             ViewMsg::Event {
+                tick,
                 view,
                 handler,
                 mut value,
             } => {
+                let shown =
+                    |shared: Arc<Mutex<Inner>>| locked(&shared).view_owner.contains_key(&view);
+                if tick.is_some() && !self.shared.upgrade().is_some_and(shown) {
+                    return;
+                }
                 let opened = value.as_object_mut().and_then(|held| held.remove("opened"));
                 let heard = |state: &&mut ViewState| {
                     !state.waits && !state.over() && opened == Some(json!(state.opened))
