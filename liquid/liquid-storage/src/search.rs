@@ -121,7 +121,7 @@ pub(super) fn indexed(
     let sql = "SELECT search_rows.id, search.text FROM search_rows
                JOIN search ON search.rowid = search_rows.row
                WHERE search_rows.found = ?1 AND search_rows.id >= ?2 AND search_rows.id < ?3";
-    let keys = [found.word(), id, &format!("{id}$")];
+    let keys = [found.word(), id, &format!("{id}~")];
     let mut rows: Vec<(String, String)> = collect(db, sql, keys, |r| Ok((r.get(0)?, r.get(1)?)))?;
     rows.retain(|(row, _)| is_chunk_of(row, id));
     Ok(rows)

@@ -2090,6 +2090,11 @@ fn a_revert_of_a_cell_indexes_only_its_row() {
     assert!(written.all(|write| write.found != Found::Row
         || !write.id.starts_with(block.as_str())
         || write.id == own));
+    apply(&mut workspace, new_field(block, "Later", FieldKind::Text)).unwrap();
+    workspace.store.written_index.clear();
+    workspace.undo(&owner).unwrap().unwrap();
+    let mut written = workspace.store.written_index.iter();
+    assert!(written.all(|write| write.found != Found::Row));
 }
 
 #[test]

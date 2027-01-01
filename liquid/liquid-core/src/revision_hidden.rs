@@ -318,7 +318,7 @@ impl<S: Store> Workspace<S> {
         let page = crate::row_page::page_of(doc, table, row);
         let (home, now) = match row_move::moved(doc, table, row) {
             Some(moved) => moved.to,
-            None => match self.row_of(&page)? {
+            None => match self.row_keeping(&page, page == crate::row_page::id_of(table, row))? {
                 Some(at) => at,
                 None => return Ok(false),
             },

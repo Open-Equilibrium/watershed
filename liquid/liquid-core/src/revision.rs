@@ -10,6 +10,7 @@ use crate::import_write::imported_into;
 use crate::model::{self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS};
 use crate::mutation::Cells;
 use crate::patch::is_mark_key;
+use crate::revision_changes::{Reading, written_within};
 use crate::revision_undo::{carrier, reverters};
 use crate::row_move::RowAt;
 use crate::row_move_offer::moved_fields;
@@ -99,6 +100,7 @@ pub(crate) enum Part {
         read: std::cell::Cell<Option<(usize, usize, u64)>>,
     },
     Entries(HashSet<String>),
+    Whole(std::cell::Cell<Option<usize>>),
 }
 
 pub(crate) type Parts = HashMap<Document, Part>;
@@ -1545,9 +1547,10 @@ impl<S: Store> Workspace<S> {
         hashes: &[automerge::ChangeHash],
     ) -> Result<Option<Part>, Error> {
         let doc = self.doc(document)?;
+        let mut reading = Reading::default();
         let paths: HashSet<Vec<String>> = hashes
             .iter()
-            .flat_map(|hash| crate::revision_changes::written_paths(doc, hash))
+            .flat_map(|hash| written_within(doc, hash, &mut reading))
             .collect();
         let under = |map: &str| -> HashSet<String> {
             paths
@@ -1718,6 +1721,9 @@ impl<S: Store> Workspace<S> {
         };
         match (part, document) {
             (Some(Part::Texts(_)), _) => {}
+            (Some(Part::Whole(cleared)), _)
+                if cleared.replace(Some(loaded.doc.pending_ops()))
+                    == Some(loaded.doc.pending_ops()) => {}
             (Some(Part::Rows { rows, read, .. }), Document::Table(table)) => {
                 if let Some(known) = loaded.databases.get_mut(table) {
                     let version = |stamp| (loaded.doc.pending_ops(), rows.len(), stamp);
@@ -1843,9 +1849,9 @@ impl<S: Store> Workspace<S> {
                 for table in self.every_table()? {
                     if table.template.is_none() && holds(part, table.id.as_str()) {
                         index.push(table_entry(&table.id, Some(&table.name)));
-                        index.extend(self.row_writes(&table.id, None)?);
+                        index.extend(self.rows_anew(&table.id)?);
                     } else if whole.contains(&table.id) {
-                        index.extend(self.row_writes(&table.id, None)?);
+                        index.extend(self.rows_anew(&table.id)?);
                     }
                     changed.push(Changed::Table(table.id));
                 }
@@ -1913,9 +1919,9 @@ impl<S: Store> Workspace<S> {
                     index.extend(self.rows_reindexed(table, rows, *named)?);
                     return Ok(());
                 }
-                index.extend(self.row_writes(table, None)?);
+                index.extend(self.rows_anew(table)?);
                 for dependent in self.link_dependents(table)? {
-                    index.extend(self.row_writes(&dependent, None)?);
+                    index.extend(self.rows_anew(&dependent)?);
                 }
             }
         }

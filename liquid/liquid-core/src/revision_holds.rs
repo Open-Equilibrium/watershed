@@ -5,7 +5,7 @@ use automerge::{AutoCommit, ChangeHash};
 use crate::database::{self, FIELDS, OPTIONS, ROWS};
 use crate::model::{self, APPS, AREAS, BLOCKS, PAGES, TABLES};
 use crate::revision::Parts;
-use crate::revision_changes::written_paths;
+use crate::revision_changes::{Reading, written_paths, written_within};
 use crate::revision_hidden::{Spot, spot, turned};
 use crate::revision_undo::left_standing;
 use crate::row_move::{RowAt, kept};
@@ -49,6 +49,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn made_by(
         &mut self,
         (document, hash): &(Document, ChangeHash),
+        reading: &mut Reading,
     ) -> Result<Spots, Error> {
         let holds = matches!(
             document,
@@ -57,7 +58,7 @@ impl<S: Store> Workspace<S> {
         let Some(doc) = self.held(document)?.filter(|_| holds) else {
             return Ok(Spots::new());
         };
-        let paths = written_paths(doc, hash);
+        let paths = written_within(doc, hash, reading);
         let entries: HashSet<_> = (paths.iter())
             .filter_map(|path| entry_of(document, path))
             .collect();
@@ -69,16 +70,21 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    pub(crate) fn made(&mut self, action: &Action) -> Result<Spots, Error> {
+    pub(crate) fn made(
+        &mut self,
+        action: &Action,
+        readings: &mut HashMap<Document, Reading>,
+    ) -> Result<Spots, Error> {
         let mut made = Spots::new();
         for change in &action.changes {
-            made.extend(self.made_by(change)?);
+            let reading = readings.entry(change.0.clone()).or_default();
+            made.extend(self.made_by(change, reading)?);
         }
         Ok(made)
     }
 
     pub(crate) fn needed_by(&mut self, action: &Action) -> Result<Spots, Error> {
-        let mut needed = self.made(action)?;
+        let mut needed = self.made(action, &mut HashMap::new())?;
         for (document, hash) in &action.changes {
             let Document::Table(table) = document else {
                 continue;
@@ -270,9 +276,9 @@ impl<S: Store> Workspace<S> {
         if wronged.is_empty() && lost.is_empty() && back.is_empty() {
             return Ok(wronged);
         }
-        let mut made = Spots::new();
+        let (mut made, mut readings) = (Spots::new(), HashMap::new());
         for action in actions {
-            made.extend(self.made(action)?);
+            made.extend(self.made(action, &mut readings)?);
         }
         wronged.retain(|spot| !made.contains(spot));
         for ((table, row), moved, older) in lost {

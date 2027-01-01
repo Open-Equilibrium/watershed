@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::scope_of;
 use crate::revision::joins;
+use crate::revision_changes::Reading;
 use crate::revision_hidden::Spot;
 use crate::revision_holds::Spots;
 use crate::role::Scope;
@@ -149,7 +150,7 @@ impl<S: Store> Workspace<S> {
         let mut made = Spots::new();
         for change in &action.changes {
             if matches!(change.0, Document::Workspace | Document::Area(_)) {
-                made.extend(self.made_by(change)?);
+                made.extend(self.made_by(change, &mut Reading::default())?);
             }
         }
         let changed = || action.changes.iter().map(|(document, _)| document);

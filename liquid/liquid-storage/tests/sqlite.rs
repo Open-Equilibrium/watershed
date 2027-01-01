@@ -89,6 +89,25 @@ fn encrypted_replica_is_searchable_after_compaction() {
     assert_eq!(sql.remembered("two").unwrap().as_deref(), Some("two"));
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
     assert_eq!(sql.indexed_of(Found::Text).unwrap()[0].1.as_ref(), Some(&p));
+    let row = |id: &str| liquid_core::IndexWrite {
+        found: Found::Row,
+        id: id.into(),
+        entry: Some(liquid_core::IndexEntry {
+            page: None,
+            table: None,
+            text: id.into(),
+        }),
+    };
+    sql.index(&["a/0", "a/f", "ab/0", "b/0"].map(row), None)
+        .unwrap();
+    for (id, held) in [
+        ("a/", vec!["a/0", "a/f"]),
+        ("a/0", vec!["a/0"]),
+        ("a", vec![]),
+    ] {
+        let found = sql.indexed(Found::Row, id).unwrap().into_iter();
+        assert_eq!(found.map(|(id, _)| id).collect::<Vec<_>>(), held, "{id}");
+    }
     let wal = fs::read(path().with_extension("db-wal")).unwrap();
     assert!(!wal.is_empty());
     drop(sql);

@@ -527,6 +527,7 @@ impl<S: Store> Workspace<S> {
         let (rows, others) = held.iter().cloned().partition(is_row);
         let mut needed = vec![(StaysWhy::AddedTo, others), (StaysWhy::Moved, rows)];
         let mut known: HashMap<ActionId, Spots> = HashMap::new();
+        let mut readings = HashMap::new();
         let mut refused = None;
         let mut purged = 0;
         for action in chosen {
@@ -567,7 +568,7 @@ impl<S: Store> Workspace<S> {
                 for action in std::mem::take(&mut actions) {
                     let made = match known.remove(&action.id) {
                         Some(made) => made,
-                        None => self.made(&action)?,
+                        None => self.made(&action, &mut readings)?,
                     };
                     if made.is_disjoint(&holders) {
                         known.insert(action.id.clone(), made);
@@ -625,7 +626,8 @@ impl<S: Store> Workspace<S> {
         let mut parts = Parts::new();
         for document in stepped.iter().filter(|kept| !turned.contains(kept)) {
             let hashes = oldest_first(actions.iter().chain(replayed), document);
-            if let Some(part) = self.part_of(document, &hashes)? {
+            let whole = || matches!(document, Document::Table(_)).then(|| Part::Whole(None.into()));
+            if let Some(part) = self.part_of(document, &hashes)?.or_else(whole) {
                 parts.insert(document.clone(), part);
             }
         }
