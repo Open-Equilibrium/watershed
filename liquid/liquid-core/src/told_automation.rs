@@ -60,10 +60,14 @@ fn message(own: &[Field], text: &str) -> String {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn automation_later(&mut self, mutation: &Mutation) -> Result<String, Error> {
+    pub(crate) fn automation_later(
+        &mut self,
+        mutation: &Mutation,
+        merging: bool,
+    ) -> Result<String, Error> {
         let stored = mutation.known_automation().map(|it| self.automation(it));
         let stored = stored.transpose()?;
-        let on = stored.as_ref().is_none_or(|it| it.on);
+        let on = !merging && stored.as_ref().is_none_or(|it| it.on);
         let starts = match mutation {
             Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
                 on && setup.starts_on_its_own()

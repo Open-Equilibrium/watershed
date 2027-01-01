@@ -984,6 +984,18 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn redirect_automation(
+        &mut self,
+        automation: &AutomationId,
+        setup: &AutomationSetup,
+    ) -> Result<Written, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let entry = entry(doc, automation)?;
+        doc.put(&entry, SETUP, encode(setup)?)?;
+        doc.put(&entry, ON, false)?;
+        Ok(written())
+    }
+
     pub(crate) fn write_set_automation(
         &mut self,
         automation: &AutomationId,

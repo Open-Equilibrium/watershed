@@ -37,8 +37,8 @@ pub(crate) enum Copying {
     Page(PageId, Copied, Becomes),
 }
 
-fn asked(matches: &Match) -> impl Iterator<Item = &Cell> {
-    let cell = match matches {
+pub(crate) fn asked(matches: &mut Match) -> Option<&mut Cell> {
+    match matches {
         Match::Is(cell)
         | Match::IsNot(cell)
         | Match::Above(cell)
@@ -47,8 +47,7 @@ fn asked(matches: &Match) -> impl Iterator<Item = &Cell> {
         | Match::AllOf(cell)
         | Match::NoneOf(cell) => Some(cell),
         _ => None,
-    };
-    cell.into_iter()
+    }
 }
 
 impl Assign {
@@ -148,37 +147,41 @@ impl AutomationSetup {
         }
     }
 
-    fn cells(&self) -> Vec<(&BlockId, &FieldId, &Cell)> {
+    pub(crate) fn cells_mut(&mut self) -> Vec<(&BlockId, &FieldId, &mut Cell)> {
         let Some(table) = self.trigger.as_ref().map(crate::Trigger::table) else {
             return Vec::new();
         };
         let mut cells = Vec::new();
-        for condition in self.filters() {
-            let asked = asked(&condition.matches);
+        for condition in &mut self.conditions {
+            let asked = asked(&mut condition.matches);
             cells.extend(asked.map(|cell| (table, &condition.field, cell)));
         }
-        for step in &self.steps {
-            match &step.act {
-                Step::Set { field, value } => cells.push((table, field, value)),
+        for step in &mut self.steps {
+            for filter in &mut step.only_if {
+                cells.extend(asked(&mut filter.matches).map(|cell| (table, &filter.field, cell)));
+            }
+            match &mut step.act {
+                Step::Set { field, value } => cells.push((table, &*field, value)),
                 Step::Change { field, add, remove } => {
-                    cells.extend([(table, field, add), (table, field, remove)]);
+                    cells.extend([(table, &*field, add), (table, &*field, remove)]);
                 }
                 Step::AddRow { table, cells: set } => {
                     for (field, input) in set {
                         if let CellInput::Value(cell) = input {
-                            cells.push((table, field, cell));
+                            cells.push((&*table, &*field, cell));
                         }
                     }
                 }
                 Step::ChangeRows(change) => {
-                    for filter in &change.filters {
+                    for filter in &mut change.filters {
                         cells.extend(
-                            asked(&filter.matches).map(|cell| (&change.table, &filter.field, cell)),
+                            asked(&mut filter.matches)
+                                .map(|cell| (&change.table, &filter.field, cell)),
                         );
                     }
-                    for (field, given) in &change.cells {
-                        if let CellInput::Value(cell) = given.input() {
-                            cells.push((&change.table, field, cell));
+                    for (field, given) in &mut change.cells {
+                        if let CellInput::Value(cell) = given.input_mut() {
+                            cells.push((&change.table, &*field, cell));
                         }
                     }
                 }
@@ -296,7 +299,7 @@ pub(crate) fn insert(
 impl<S: Store> Workspace<S> {
     fn comes_along(
         &mut self,
-        setup: &AutomationSetup,
+        setup: &mut AutomationSetup,
         copied: &[(BlockId, Kept)],
     ) -> Result<bool, Error> {
         if setup
@@ -305,7 +308,7 @@ impl<S: Store> Workspace<S> {
         {
             return Ok(false);
         }
-        for (table, field, cell) in setup.cells() {
+        for (table, field, cell) in setup.cells_mut() {
             let Cell::Links(rows) = cell else { continue };
             let database = self.database(table)?.ok_or(Error::NotFound)?;
             let known = database.fields.into_iter().find(|known| known.id == *field);
@@ -320,7 +323,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn automations_copied(&mut self, chosen: &Chosen) -> Result<Vec<Automation>, Error> {
         let mut found = Vec::new();
-        for automation in read(self.doc(&Document::Workspace)?) {
+        for mut automation in read(self.doc(&Document::Workspace)?) {
             let copied = match automation.template {
                 Some(_) => &chosen.own,
                 None => &chosen.all,
@@ -330,7 +333,7 @@ impl<S: Store> Workspace<S> {
             let uses = |(table, _): &_| automation.setup.tables().any(|used| used == table);
             if starts
                 && chosen.tables.iter().any(uses)
-                && self.comes_along(&automation.setup, copied)?
+                && self.comes_along(&mut automation.setup, copied)?
             {
                 found.push(automation);
             }
