@@ -212,6 +212,10 @@ impl Scan {
     }
 }
 
+pub(super) fn review_digest(revision: u64, lost: &BTreeMap<String, super::ValueKeys>) -> String {
+    crate::hosts::digest(&super::json(&(revision, lost)))
+}
+
 pub fn review_import(
     home: &Path,
     base: &Current,
@@ -332,7 +336,7 @@ pub fn review_import(
         return Err("Source files changed. Run the import again.".into());
     }
     Ok(Some(Submission {
-        reviewed_revision: Some(base.revision),
+        reviewed_import: Some(review_digest(base.revision, &lost)),
         changes,
         sources: BTreeMap::new(),
     }))

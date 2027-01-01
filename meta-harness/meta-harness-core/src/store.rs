@@ -297,7 +297,7 @@ impl Store {
     pub fn propose(&self, client: &str, summary: &str, proposed: Proposed) -> Result<u64, String> {
         self.file_proposal(client, summary, |revision| match proposed {
             Proposed::Changes(changes) => Submission {
-                reviewed_revision: None,
+                reviewed_import: None,
                 changes,
                 sources: Default::default(),
             }
@@ -344,6 +344,7 @@ impl Store {
         };
         if matches!(proposed, Proposed::Sourced { .. }) {
             crate::config::check_capacity(&next)?;
+            proposed.check_import(&base, &next)?;
         }
         if next == base.blocks {
             return Err(format!(
@@ -527,7 +528,7 @@ impl Store {
     ) -> Result<Current, String> {
         let mut db = self.db();
         let tx = db.transaction().map_err(failed)?;
-        let proposed: Proposed = parse(&undecided(&tx, number)?)?;
+        let mut proposed: Proposed = parse(&undecided(&tx, number)?)?;
         let base = current(&tx)?;
         let current = match reviewed {
             Some((revision, digest)) => revision == base.revision && digest == proposed.digest(),
@@ -544,17 +545,18 @@ impl Store {
                 "The proposal or revision changed. Review it again before approving.".to_owned(),
             );
         }
-        let blocks = match proposed {
+        let blocks = match &mut proposed {
             Proposed::Changes(changes) | Proposed::Sourced { changes, .. } => {
                 let mut blocks = base.blocks.clone();
-                for change in changes {
+                for change in changes.drain(..) {
                     apply(&mut blocks, change);
                 }
                 check_size(&blocks)?;
+                proposed.check_import(&base, &blocks)?;
                 blocks
             }
             Proposed::Restore(revision) => {
-                blocks_of(&tx, revision)?.ok_or("The revision to restore is gone.")?
+                blocks_of(&tx, *revision)?.ok_or("The revision to restore is gone.")?
             }
         };
         values::prune(&tx, [&base.blocks, &blocks], None)?;

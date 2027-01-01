@@ -278,3 +278,38 @@ fn setup_import_points_out_mentions_above_each_complete_text() {
         assert_eq!(shown.matches(text).count(), 1);
     }
 }
+
+#[test]
+fn setup_import_rechecks_value_loss_at_submission_and_approval() {
+    let f = Fixture::new();
+    let id = super::config::propose(
+        &f.store,
+        vec![super::config::command_server("docs", "before", &["ROOT"])],
+    );
+    f.store.approve("cli", id, |_| Ok(())).unwrap();
+    put(
+        f.dir().join(".codex/config.toml"),
+        "[mcp_servers.docs]\ncommand='after'\nenv_vars=['ROOT']",
+    );
+    let import = |answer| review(&f, &["codex", "1", answer]).1.unwrap();
+    let reviewed = import("propose");
+    let id = f.store.submit("cli", "import", reviewed.clone()).unwrap();
+    f.store
+        .remember_key("docs", crate::ValueKind::Env, "ROOT")
+        .unwrap();
+    assert!(f.store.approve("cli", id, |_| Ok(())).is_err());
+    assert!(f.store.submit("cli", "import", reviewed).is_err());
+    assert!(
+        f.store.current().unwrap().values["docs"]
+            .env
+            .contains("ROOT")
+    );
+    let id = f.store.submit("cli", "import", import("replace")).unwrap();
+    assert!(
+        f.store
+            .approve("cli", id, |_| Ok(()))
+            .unwrap()
+            .values
+            .is_empty()
+    );
+}

@@ -16,13 +16,32 @@ pub struct SkillSource {
 #[serde(deny_unknown_fields)]
 pub struct Submission {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reviewed_revision: Option<u64>,
+    pub reviewed_import: Option<String>,
     pub changes: Vec<Change>,
     #[serde(default, deserialize_with = "unique")]
     pub sources: BTreeMap<String, SkillSource>,
 }
 
 impl Proposed {
+    pub(crate) fn check_import(
+        &self,
+        base: &super::Current,
+        next: &super::Blocks,
+    ) -> Result<(), String> {
+        if let Self::Sourced {
+            reviewed_import: Some(reviewed),
+            ..
+        } = self
+            && *reviewed
+                != super::import::review_digest(base.revision, &super::values::deletes(base, next))
+        {
+            return Err(
+                "The configuration or stored keys changed. Review the import again.".to_owned(),
+            );
+        }
+        Ok(())
+    }
+
     pub fn digest(&self) -> String {
         crate::hosts::digest(&json(self))
     }
@@ -30,12 +49,6 @@ impl Proposed {
 
 impl Submission {
     pub(crate) fn checked(self, base_revision: u64) -> Result<Proposed, String> {
-        if self
-            .reviewed_revision
-            .is_some_and(|expected| expected != base_revision)
-        {
-            return Err("The configuration changed. Review it again.".to_owned());
-        }
         let mut skills = BTreeSet::new();
         for change in &self.changes {
             if let Change::Skill { name, files } = change {
@@ -54,11 +67,12 @@ impl Submission {
                 ));
             }
         }
-        if skills.is_empty() && self.reviewed_revision.is_none() {
+        if skills.is_empty() && self.reviewed_import.is_none() {
             Ok(Proposed::Changes(self.changes))
         } else {
             Ok(Proposed::Sourced {
                 base_revision,
+                reviewed_import: self.reviewed_import,
                 changes: self.changes,
                 sources: self.sources,
             })

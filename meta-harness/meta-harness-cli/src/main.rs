@@ -317,7 +317,7 @@ fn number(text: &str) -> Result<u64, String> {
 fn submission(text: &str) -> Result<Submission, serde_json::Error> {
     if text.trim_start().starts_with('[') {
         Ok(Submission {
-            reviewed_revision: None,
+            reviewed_import: None,
             changes: serde_json::from_str(text)?,
             sources: Default::default(),
         })

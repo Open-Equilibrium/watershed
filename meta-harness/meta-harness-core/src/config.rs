@@ -123,6 +123,8 @@ pub enum Proposed {
     Changes(Vec<Change>),
     Sourced {
         base_revision: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reviewed_import: Option<String>,
         changes: Vec<Change>,
         sources: BTreeMap<String, SkillSource>,
     },
