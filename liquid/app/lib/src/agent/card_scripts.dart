@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../hidden_characters.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -27,10 +28,10 @@ class const ProjectScriptsSection({
               size: 16,
               color: context.ws.textFaint,
             ),
-            Flexible(child: OneLine(script.name, null)),
+            Flexible(child: OneLine(escapeHidden(script.name), null)),
             IconButton(
               key: Key('run ${script.id}'),
-              tooltip: 'Run ${script.name}',
+              tooltip: 'Run ${escapeHidden(script.name)}',
               icon: Icon(
                 LucideIcons.play,
                 size: 16,

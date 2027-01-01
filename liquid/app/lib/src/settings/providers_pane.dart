@@ -32,6 +32,7 @@ class const ProvidersPane({
   final Widget? top,
   final ValueChanged<String>? onAccess,
   final VoidCallback? onChanged,
+  final ValueChanged<String>? report,
   final String place = 'this agent host',
   final String? reveal,
 }) extends HostPane {
@@ -132,6 +133,8 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     Future<void> Function(HostBackend host) write, {
     bool probe = false,
   }) async {
+    final report = widget.report;
+    final address = widget.address;
     _providers.problem = null;
     _refused.remove(status.instance);
     _unchecked.remove(status.instance);
@@ -139,11 +142,11 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     try {
       await queue(write);
     } on Object catch (error) {
-      if (mounted) {
-        setState(
-          () => _refused[status.instance] =
-              'Could not save ${status.name}: $error',
-        );
+      final failure = 'Could not save ${status.name}: $error';
+      if (mounted && widget.address == address) {
+        setState(() => _refused[status.instance] = failure);
+      } else {
+        report?.call(failure);
       }
       return error;
     }

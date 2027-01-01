@@ -1,5 +1,6 @@
 #include <flutter_linux/flutter_linux.h>
 
+#include "key_order.h"
 #include "web.h"
 
 namespace {
@@ -201,6 +202,18 @@ GtkWidget* web_areas(FlView* view) {
   auto children = gtk_container_get_children(GTK_CONTAINER(view));
   self->events = GTK_WIDGET(children->data);
   g_list_free(children);
+  order_keys(self->flutter, self->events, [](GtkWidget* widget, GSource* reply) {
+    auto messenger = fl_engine_get_binary_messenger(fl_view_get_engine(FL_VIEW(widget)));
+    g_autoptr(GBytes) message = g_bytes_new(nullptr, 0);
+    fl_binary_messenger_send_on_channel(
+        messenger, "liquid/key", message, nullptr,
+        [](GObject*, GAsyncResult*, gpointer data) {
+          auto source = static_cast<GSource*>(data);
+          if (!g_source_is_destroyed(source)) g_source_set_ready_time(source, 0);
+          g_source_unref(source);
+        },
+        g_source_ref(reply));
+  });
   self->layout = GTK_LAYOUT(gtk_layout_new(nullptr, nullptr));
   g_signal_connect(self->layout, "key-press-event",
                    G_CALLBACK(+[](GtkWidget*, GdkEventKey* key, Areas* self) -> gboolean {
