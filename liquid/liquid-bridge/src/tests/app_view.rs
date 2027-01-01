@@ -13,6 +13,7 @@ use super::access::every_kind;
 use super::app::{app_on_new_page, test_app_runtime};
 use super::reach::Progress;
 use super::space::{Space, query};
+use super::t3::until;
 use super::workspace::{Folder, mutation, open, typed};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
@@ -408,6 +409,37 @@ export default function Todos() {
     assert_eq!(runs.count(), 3, "pressed, awaited and sent");
     let quiet = history.iter().filter(|action| action.quiet);
     assert_eq!(quiet.count(), 4, "mounted, left, arrived and later");
+}
+
+#[test]
+fn a_long_list_of_live_rows_can_show_the_next_ones() {
+    let app = r#"import { app, query } from "liquid:app";
+export default app({ queries: { one: query((_, { at }) => "row " + at) }, actions: {} });
+"#;
+    let ui = r#"import { useQuery, useState } from "liquid:app";
+const Row = ({ at }) => <p>{useQuery("one", { at }) ?? "Loading"}</p>;
+export default function List() {
+  const [from, show] = useState(0);
+  const rows = from === 512 ? 257 : 256;
+  return <main><button onClick={() => show(from + 256)}>Next</button>
+    {Array.from({ length: rows }, (_, at) => <Row key={from + at} at={from + at} />)}</main>;
+}"#;
+    let (_folder, workspace) = open("app-rows");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let files = [("app.ts", app), ("ui.tsx", ui)];
+    let (_, page, app) = app_on_new_page(&workspace, "List", &files);
+    let seen = watch(&workspace, 1, &page, &app, None);
+    for last in ["row 255", "row 511"] {
+        let tree = wait_for(&workspace, 1, &seen, |tree| shows_text(tree, last));
+        press(&workspace, 1, &tree);
+    }
+    let told = || match seen.lock().unwrap().last() {
+        Some(ViewOutcome::Crashed(told)) => told.contains("more than 256 queries"),
+        _ => false,
+    };
+    until(told);
 }
 
 #[test]

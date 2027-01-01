@@ -104,6 +104,7 @@ export function useQuery(name, args) {
     view.slots.set(made.slot, made);
     return made;
   });
+  if (++view.queries > QUERIES) throw new Error(`App follows more than ${QUERIES} queries in one view; read several rows with one query`);
   const key = JSON.stringify([name, args ?? null]);
   if (held.key !== key) {
     const answer = request({ op: "watch", slot: held.slot, name, args: args ?? null });

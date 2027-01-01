@@ -1,5 +1,5 @@
 const LIST = Symbol("list");
-const ORDERS = 32, WATCHED = 500;
+const ORDERS = 32, WATCHED = 500, QUERIES = 256;
 const FINDS = { ids: false, picks: [] };
 const HANDLES = 0, LAYOUT = 1, LATE = 2;
 let view = null;
@@ -252,7 +252,7 @@ function enact() {
 function render() {
   for (let turn = 0; ; turn++) {
     if (turn > 25) throw new Error("an effect sets state on every render; give useEffect its dependencies");
-    Object.assign(view, { dirty: false, host: null, canvases: [], order: [], refs: [], effects: [], eager: [] });
+    Object.assign(view, { dirty: false, host: null, canvases: [], order: [], refs: [], effects: [], eager: [], queries: 0 });
     view.turn++;
     view.top.seen = 0;
     const root = encode([{ type: view.component, props: {}, children: [] }], view.top, []);

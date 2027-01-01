@@ -5,13 +5,14 @@ use crate::{
     own_time::OwnTime,
     protocol::{Request, Response, frame, read_frame},
     sandbox::{self, Confinement},
-    usage::Usage,
+    usage::{Usage, Watched},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::BTreeMap,
     io::{BufReader, Write},
+    mem::take,
     path::{Path, PathBuf},
     process::{Child, Stdio},
     sync::{
@@ -71,7 +72,7 @@ pub struct AppWorker {
     process: Option<Process>,
     app: Option<(String, AppSource)>,
     ready: bool,
-    views: BTreeSet<u64>,
+    views: BTreeMap<u64, Watched>,
     #[cfg(test)]
     ends_when_seen: bool,
 }
@@ -167,7 +168,7 @@ impl AppWorker {
             process: None,
             app: None,
             ready: false,
-            views: BTreeSet::new(),
+            views: BTreeMap::new(),
             #[cfg(test)]
             ends_when_seen: false,
         };
@@ -209,7 +210,11 @@ impl AppWorker {
         host: &mut dyn Host,
     ) -> Result<Value, AppError> {
         let (export, args) = (export.to_owned(), args.to_vec());
-        self.request(Request::Call { export, args }, host)
+        self.request(
+            Request::Call { export, args },
+            &mut Watched::default(),
+            host,
+        )
     }
 
     pub fn open_view(&mut self, view: u64, host: &mut dyn Host) -> Result<Value, AppError> {
@@ -222,8 +227,9 @@ impl AppWorker {
         failed: Option<String>,
         host: &mut dyn Host,
     ) -> Result<Value, AppError> {
-        let tree = self.request(Request::OpenView { view, failed }, host)?;
-        self.views.insert(view);
+        let mut watched = Watched::default();
+        let tree = self.request(Request::OpenView { view, failed }, &mut watched, host)?;
+        self.views.insert(view, watched);
         Ok(tree)
     }
 
@@ -260,7 +266,7 @@ impl AppWorker {
     pub fn review(&mut self, view: u64, host: &mut dyn Host) -> Result<Review, AppError> {
         let app = self.app.as_ref();
         let files = app.map(|(_, app)| app.texts.clone()).unwrap_or_default();
-        let found = self.request(Request::Review { view, files }, host)?;
+        let found = self.within(view, Request::Review { view, files }, host)?;
         serde_json::from_value(found).map_err(|_| worker(UNEXPECTED))
     }
 
@@ -289,10 +295,29 @@ impl AppWorker {
         host: &mut dyn Host,
     ) -> Result<Value, AppError> {
         let method = method.to_owned();
-        self.request(Request::Render { view, method, args }, host)
+        self.within(view, Request::Render { view, method, args }, host)
     }
 
-    fn request(&mut self, request: Request, host: &mut dyn Host) -> Result<Value, AppError> {
+    fn within(
+        &mut self,
+        view: u64,
+        request: Request,
+        host: &mut dyn Host,
+    ) -> Result<Value, AppError> {
+        let mut watched = self.views.get_mut(&view).map(take).unwrap_or_default();
+        let answer = self.request(request, &mut watched, host);
+        if let Some(held) = self.views.get_mut(&view) {
+            *held = watched;
+        }
+        answer
+    }
+
+    fn request(
+        &mut self,
+        request: Request,
+        watched: &mut Watched,
+        host: &mut dyn Host,
+    ) -> Result<Value, AppError> {
         let mut time = own_time();
         if !self.alive() {
             if !self.views.is_empty() {
@@ -306,7 +331,7 @@ impl AppWorker {
         loop {
             reply = match reply {
                 Response::Ask { request } => {
-                    let answer = match usage.answer(&request, host, &mut time) {
+                    let answer = match usage.answer(&request, watched, host, &mut time) {
                         Ok(value) => Request::Answer { value },
                         Err(error) => {
                             if is_call {
@@ -349,7 +374,7 @@ impl AppWorker {
                 && matches!(process.child.try_wait(), Ok(None))
         });
         #[cfg(test)]
-        if std::mem::take(&mut self.ends_when_seen)
+        if take(&mut self.ends_when_seen)
             && let Some(process) = &mut self.process
         {
             process.child.kill().unwrap();
@@ -454,7 +479,7 @@ mod tests {
         std::fs::set_permissions(&script, run).unwrap();
         let mut worker = AppWorker::spawn(&script, Confinement::UnconfinedForTests).unwrap();
         worker.app = Some(("app.ts".into(), AppSource::default()));
-        worker.views.insert(1);
+        worker.views.insert(1, Watched::default());
         (worker.ready, worker.ends_when_seen) = (true, true);
         struct Silent;
         impl Host for Silent {
