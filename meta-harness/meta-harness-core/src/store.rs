@@ -162,6 +162,25 @@ impl Store {
         current_with(&self.db(), Some(settings))
     }
 
+    pub fn observe(&self, settings: &Value) -> Result<(), String> {
+        if settings["mcpServers"].is_object() {
+            let mut db = self.db();
+            let tx = db.transaction().map_err(failed)?;
+            let held = tools::load(&tx)?;
+            for (name, recorded) in held.servers {
+                if !recorded.is_empty() && tools::target(&settings["mcpServers"][&name]) != recorded
+                {
+                    tx.run(
+                        "DELETE FROM managed_tool WHERE kind='mcp_server' AND name=?1",
+                        [name],
+                    )?;
+                }
+            }
+            tx.commit().map_err(failed)?;
+        }
+        Ok(())
+    }
+
     pub fn confirm_values(
         &self,
         settings: &Value,
@@ -417,20 +436,38 @@ impl Store {
         let base = current_with(&tx, settings)?;
         let deletes = values::deletes(&base, wanted);
         let previous = sets::load(&tx)?;
-        if let Some((old, new)) = previous.as_ref().zip(sets)
-            && new.server_ids.iter().any(|(name, id)| {
-                wanted.mcp_servers.contains_key(name)
-                    && old.server_ids.get(name).is_some_and(|was| was != id)
-            })
-        {
-            return Err("Apply this change in two steps, first freeing the MCP server name and then reusing it.".to_owned());
-        }
         choices.check_seen(&base.blocks, &deletes)?;
         let baseline = desired::baseline(&tx, &workspace.workspace)?;
         let deleted = desired::deleted(&tx, &workspace.workspace)?;
         let before = (&baseline, &deleted);
         let plan = desired::plan(&base.blocks, before, wanted, choices);
         check_size(&plan.target)?;
+        let mut reconciled = sets.cloned();
+        if let Some((old, new)) = previous.as_ref().zip(reconciled.as_mut()) {
+            for (name, id) in &old.server_ids {
+                if plan.target.mcp_servers.contains_key(name) {
+                    new.server_ids
+                        .entry(name.clone())
+                        .or_insert_with(|| id.clone());
+                }
+            }
+            for (name, id) in &new.server_ids {
+                let Some(server) = wanted.mcp_servers.get(name) else {
+                    continue;
+                };
+                let occupied = match old.server_ids.get(name) {
+                    Some(was) => was != id,
+                    None => base.blocks.mcp_servers.get(name).is_some_and(|local| {
+                        tools::intended(local) != tools::intended(server)
+                            && old.server_ids.values().any(|was| was == id)
+                    }),
+                };
+                if occupied {
+                    return Err("Apply this change in two steps, first freeing the MCP server name and then reusing it.".to_owned());
+                }
+            }
+        }
+        let sets = reconciled.as_ref();
         desired::follow(&tx, workspace)?;
         let same = base
             .sets

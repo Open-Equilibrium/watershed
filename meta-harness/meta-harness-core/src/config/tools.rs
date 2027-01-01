@@ -33,19 +33,31 @@ pub(crate) fn target(entry: &Value) -> String {
     }
 }
 
+pub(crate) fn intended(server: &McpServer) -> String {
+    match server {
+        McpServer::Command { command, args, .. } => super::json(&(command.trim(), args)),
+        McpServer::Url { url, .. } => super::json(&url.trim()),
+    }
+}
+
 impl Managed {
     pub fn owns(&self, name: &str, settings: &Value) -> bool {
         let held = target(&settings["mcpServers"][name]);
         !held.is_empty()
-            && (self.servers.get(name) == Some(&held) || self.pending.get(name) == Some(&held))
+            && (self
+                .servers
+                .get(name)
+                .is_some_and(|known| known.is_empty() || known == &held)
+                || self.pending.get(name) == Some(&held))
     }
 
     pub fn observe(&mut self, settings: &Value) {
-        let matches = |name: &String, recorded: &mut String| {
-            target(&settings["mcpServers"][name]) == *recorded
-        };
-        self.servers.retain(matches);
-        self.pending.retain(matches);
+        self.servers.retain(|name, recorded| {
+            let actual = target(&settings["mcpServers"][name]);
+            !actual.is_empty() && (recorded.is_empty() || actual == *recorded)
+        });
+        self.pending
+            .retain(|name, recorded| target(&settings["mcpServers"][name]) == *recorded);
         self.servers.append(&mut self.pending);
     }
 }
@@ -251,15 +263,14 @@ pub(crate) fn legacy(db: &Connection) -> rusqlite::Result<bool> {
 pub(crate) fn upgrade(db: &Connection, blocks: &Blocks) -> Result<(), String> {
     db.run("ALTER TABLE managed_tool ADD COLUMN target TEXT", [])?;
     for (name, server) in &blocks.mcp_servers {
-        let transport = transport(name, server, &HostValues::default());
-        let recorded = target(&json!({"transport":transport}));
+        let recorded = intended(server);
         db.run(
             "UPDATE managed_tool SET target=?1 WHERE kind='mcp_server' AND name=?2",
             params![recorded, name],
         )?;
     }
     db.run(
-        "DELETE FROM managed_tool WHERE kind='mcp_server' AND target IS NULL",
+        "UPDATE managed_tool SET target='' WHERE kind='mcp_server' AND target IS NULL",
         [],
     )
 }

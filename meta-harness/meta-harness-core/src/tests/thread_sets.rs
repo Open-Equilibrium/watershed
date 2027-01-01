@@ -12,7 +12,7 @@ use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{event, follow_answering, projection};
 use super::{Dir, until};
 use crate::config::sets::{load as load_sets, save as save_sets};
-use crate::config::{Choices, Homes, Managed};
+use crate::config::{Choices, Homes, Managed, tools::intended};
 use crate::host::{HostThread, thread_summary};
 use crate::service::config::Tools;
 use crate::service::sets::ThreadSets;
@@ -97,29 +97,28 @@ fn at(sequence: u64, mut item: Value) -> Value {
     item
 }
 
-fn managed(sets: &Sets) -> Managed {
+fn managed(sets: &Sets) -> (Managed, Blocks) {
     let every = sets.sets.iter();
-    Managed {
-        servers: every
-            .clone()
-            .flat_map(|set| set.servers.clone())
-            .map(|name| (name, String::new()))
-            .collect(),
-        skills: every.flat_map(|set| set.skills.clone()).collect(),
+    let mut blocks = Blocks::default();
+    let mut managed = Managed {
+        skills: every.clone().flat_map(|set| set.skills.clone()).collect(),
         ..Default::default()
+    };
+    for name in every.flat_map(|set| &set.servers) {
+        let server = running(name);
+        managed.servers.insert(name.clone(), intended(&server));
+        blocks.mcp_servers.insert(name.clone(), server);
     }
+    (managed, blocks)
 }
 
 fn offered(sets: Option<Sets>) -> Offered {
     let named = [("SKILL.md".to_owned(), "---\nname: Sketch\n---\n".to_owned())];
-    let mut managed = managed(&sets.clone().unwrap_or_default());
+    let (mut managed, mut blocks) = managed(&sets.clone().unwrap_or_default());
     managed
         .skills
         .extend(["draw".to_owned(), "Sketch".to_owned()]);
-    let blocks = Blocks {
-        skills: [("draw".to_owned(), named.into())].into(),
-        ..Default::default()
-    };
+    blocks.skills.insert("draw".to_owned(), named.into());
     Offered::of(sets, &blocks, managed, Ceilings::default())
 }
 
@@ -209,8 +208,9 @@ pub(super) fn north() -> Follows {
 }
 
 pub(super) fn apply(store: &Store, sets: &Sets) {
-    let (north, blocks) = (north(), Blocks::default());
-    store.hold(&managed(sets)).unwrap();
+    let north = north();
+    let (managed, blocks) = managed(sets);
+    store.hold(&managed).unwrap();
     store
         .apply_placed(
             &north,
@@ -845,7 +845,10 @@ impl Studio {
         store.apply(&follows, &blocks, Some(&sets), [overwrite, &[]], |_| Ok(()))?;
         let held = store.current().unwrap().blocks.mcp_servers;
         let placed = Managed {
-            servers: held.into_keys().map(|name| (name, String::new())).collect(),
+            servers: held
+                .into_iter()
+                .map(|(name, server)| (name, intended(&server)))
+                .collect(),
             ..Managed::default()
         };
         store.hold(&placed)
@@ -1248,16 +1251,23 @@ fn a_thread_keeps_its_switches_across_set_edits_overwrites_and_moves() {
         let there = studios[next].clone();
         let overwrite = SERVERS.map(block)[dice.roll(5)..].to_vec();
         let mut free = here.clone();
-        free.servers
-            .retain(|name, (id, _)| there.servers.get(name).is_none_or(|(new, _)| new == id));
-        let transfer = free.servers.len() != here.servers.len();
+        let ids = store.current().unwrap().sets.unwrap().server_ids;
+        let mut remove = Vec::new();
+        for (name, (id, _)) in &there.servers {
+            if ids.get(*name).is_some_and(|was| was != id) {
+                free.servers.remove(name);
+                remove.push(block(name));
+            }
+        }
+        let transfer = !remove.is_empty();
         if transfer {
             let before = (held(&store), reaches(&store), chosen(&store));
             let error = there.try_apply(&store, &overwrite).unwrap_err();
             assert!(error.contains("two steps"));
             assert_eq!((held(&store), reaches(&store), chosen(&store)), before);
         }
-        for there in transfer.then_some(free).into_iter().chain([there]) {
+        let first = transfer.then_some((free, remove));
+        for (there, overwrite) in first.into_iter().chain([(there, overwrite)]) {
             let next = there.name;
             let (before, had, was) = (reaches(&store), held(&store), placed(&store, here.name));
             let servers = History::servers(&store);
@@ -1597,6 +1607,9 @@ async fn a_thread_never_turns_on_what_a_person_added_to_t3_or_switched_off_there
 fn a_person_lifts_the_limits_of_an_arrived_thread_one_by_one_on_a_host_without_sets() {
     let draw = [("SKILL.md".to_owned(), String::new())];
     let blocks = Blocks {
+        mcp_servers: ["mail", "wiki"]
+            .map(|name| (name.to_owned(), running(name)))
+            .into(),
         skills: ["draw", "liquid-apps"]
             .map(|name| (name.to_owned(), draw.clone().into()))
             .into(),
@@ -1604,7 +1617,7 @@ fn a_person_lifts_the_limits_of_an_arrived_thread_one_by_one_on_a_host_without_s
     };
     let managed = Managed {
         servers: ["mail", "wiki"]
-            .map(|name| (name.to_owned(), String::new()))
+            .map(|name| (name.to_owned(), intended(&running(name))))
             .into(),
         ..Managed::default()
     };

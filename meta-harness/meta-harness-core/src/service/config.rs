@@ -81,7 +81,7 @@ impl Tools {
         t3: &Client,
         record: impl FnOnce(Option<&Value>) -> Result<ApplyReport, String>,
     ) -> Result<(ApplyReport, Outcome), String> {
-        let settings = read_settings(t3).await.ok();
+        let settings = read_settings(store, t3).await.ok();
         if settings.is_none() && !store.current()?.values.is_empty() {
             return Err(UNAVAILABLE.to_owned());
         }
@@ -90,7 +90,7 @@ impl Tools {
         if outcome.failure.is_none() {
             report.values = store.current()?.values;
         } else if !report.values.is_empty() {
-            report.values = store.current_in(&read_settings(t3).await?)?.values;
+            report.values = store.current_in(&read_settings(store, t3).await?)?.values;
         }
         Ok((report, outcome))
     }
@@ -99,7 +99,7 @@ impl Tools {
         let _serial = self.serial.lock().await;
         let mut pushed = self.outcome();
         let asked = pushed.failure.is_some();
-        match read_settings(t3).await {
+        match read_settings(store, t3).await {
             Ok(settings) => {
                 let placed = self.place_homes(store, homes, t3, &settings).await;
                 pushed.homes = placed.err();
@@ -201,10 +201,13 @@ const UNAVAILABLE: &str = "Cannot read T3 settings on this host to check the MCP
 const UNKNOWN: &str =
     "T3 did not confirm the MCP settings. Check the configuration before trying again.";
 
-async fn read_settings(t3: &Client) -> Result<Value, String> {
-    t3.call("server.getSettings", json!({}))
+async fn read_settings(store: &Store, t3: &Client) -> Result<Value, String> {
+    let settings = t3
+        .call("server.getSettings", json!({}))
         .await
-        .map_err(|_| UNAVAILABLE.to_owned())
+        .map_err(|_| UNAVAILABLE.to_owned())?;
+    store.observe(&settings)?;
+    Ok(settings)
 }
 
 async fn save(
@@ -234,11 +237,13 @@ async fn save(
     for (name, entry) in servers() {
         if entry.is_null() {
             if held.contains_key(name) {
+                store.observe(&saved)?;
                 return Err(format!("T3 still has the MCP server {name} after removal."));
             }
         } else if held.get(name).is_none_or(|actual| {
             actual["enabled"] != entry["enabled"] || target(actual) != managed.pending[name]
         }) {
+            store.observe(&saved)?;
             return Err(format!(
                 "T3 did not confirm the requested settings for MCP server {name}."
             ));
@@ -257,13 +262,13 @@ pub(crate) async fn set_value(
     value: &str,
 ) -> Result<(), String> {
     crate::config::check_value(kind, value)?;
-    let mut held = read_settings(t3).await?;
+    let mut held = read_settings(store, t3).await?;
     let mut catalog = store.catalog()?;
     if catalog.values.renamed().next().is_some() {
         place(store, t3, &held).await.map_err(|_| {
             "T3 has not finished an MCP server rename. Retry after it completes.".to_owned()
         })?;
-        held = read_settings(t3).await?;
+        held = read_settings(store, t3).await?;
         catalog = store.catalog()?;
     }
     let mut placed = catalog.placed_in(&held);
@@ -469,7 +474,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
     match call {
         ConfigCall::Current => {
             let _edits = shared.host.provider_edits().await;
-            to(store.current_in(&read_settings(&shared.host.client).await?)?)
+            to(store.current_in(&read_settings(store, &shared.host.client).await?)?)
         }
         ConfigCall::Propose { summary, changes } => {
             to(store.propose(client, &summary, Proposed::Changes(changes))?)
@@ -545,7 +550,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::SetThreads => to(sets::counted(shared).await?),
         ConfigCall::Compare { workspace, blocks } => {
             let _edits = shared.host.provider_edits().await;
-            let settings = read_settings(&shared.host.client).await?;
+            let settings = read_settings(store, &shared.host.client).await?;
             let report = store.compare(&workspace, &blocks, Some(&settings))?;
             let report = shared.tools.outcome().mark(report, store.takes_sets()?);
             to(shared.reported(report)?)
