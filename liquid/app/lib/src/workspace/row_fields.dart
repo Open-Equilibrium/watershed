@@ -368,12 +368,15 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     );
     final text = _textOf(
       field,
-      prior?.typed ?? typedText(field, held, _data.numbers),
+      prior?.typed ??
+          (held?.kind == .number && !_nodeOf(field.id).hasFocus
+              ? fieldNumberText(field.format, _data.numbers, held!.number)
+              : typedText(field, held, _data.numbers)),
     );
     return Focus(
       onFocusChange: (focused) {
-        if (focused || !mounted) return;
-        _typed(field);
+        if (!mounted || (focused && field.kind != .number)) return;
+        if (!focused) _typed(field);
         setState(() {});
       },
       onKeyEvent: (_, event) => _key(field, event),
@@ -421,7 +424,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
             return Row(
               children: [
                 Expanded(child: editor),
-                if (_invalidNumber(field, text.text))
+                if (text.edited && _invalidNumber(field, text.text))
                   Flexible(
                     child: OneLine(
                       '“${text.text}” is no number.',
