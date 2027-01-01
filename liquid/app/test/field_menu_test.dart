@@ -52,21 +52,32 @@ void main() {
     expectOne(find.byKey(const Key('language search')));
   });
 
-  testWidgets('arrows open options and clicking out saves the rename', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Category');
-    await key(tester, .arrowDown);
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
-    await tap(tester, inMenu(find.text('Home')));
-    await tester.enterText(find.byKey(const Key('option name')), 'House');
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-    expectNone(menu);
-    expect(kit.applied(.setOption).single.text, 'House');
-  });
+  for (final escape in [true, false]) {
+    testWidgets(
+      escape
+          ? 'Escape discards the option name'
+          : 'arrows open options and clicking out saves the rename',
+      (tester) async {
+        await kit.show(tester, [TablePart(expenses)]);
+        await open(tester, 'Category');
+        await key(tester, .arrowDown);
+        await key(tester, .arrowDown);
+        await key(tester, .enter);
+        await tap(tester, inMenu(find.text('Home')));
+        await tester.enterText(find.byKey(const Key('option name')), 'House');
+        if (escape) {
+          await key(tester, .escape);
+        } else {
+          await tester.tapAt(const Offset(5, 5));
+          await tester.pumpAndSettle();
+        }
+        expectNone(menu);
+        expect(kit.applied(.setOption).map((edit) => edit.text), [
+          if (!escape) 'House',
+        ]);
+      },
+    );
+  }
 
   testWidgets(
     'Remove option clears the option from the column once confirmed',

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../finishing.dart';
@@ -232,13 +233,26 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
                 ws,
                 child: Semantics(
                   label: 'Name',
-                  child: NameText(
-                    field: const Key('option name'),
-                    controller: name,
-                    focusNode: focus,
-                    selectAllOnFocus: false,
-                    style: uiStyle(ws.text),
-                    decoration: const .collapsed(hintText: null),
+                  child: Focus(
+                    canRequestFocus: false,
+                    onKeyEvent: (_, event) {
+                      if (event is! KeyDownEvent ||
+                          event.logicalKey != .escape ||
+                          !name.value.composing.isCollapsed) {
+                        return .ignored;
+                      }
+                      name.text = option.name;
+                      widget.onClose(drop: true);
+                      return .handled;
+                    },
+                    child: NameText(
+                      field: const Key('option name'),
+                      controller: name,
+                      focusNode: focus,
+                      selectAllOnFocus: false,
+                      style: uiStyle(ws.text),
+                      decoration: const .collapsed(hintText: null),
+                    ),
                   ),
                 ),
               ),
