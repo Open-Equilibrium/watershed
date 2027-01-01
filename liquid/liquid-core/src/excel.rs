@@ -197,8 +197,7 @@ impl Workbook {
                 }
                 None => match row.computed(&field.id) {
                     Some(Value::Number(value)) => {
-                        let value = crate::formula::round15(*value);
-                        Some((value, number_code(&field.format, value)))
+                        Some((*value, number_code(&field.format, *value)))
                     }
                     Some(Value::Bool(value)) => {
                         boolean(&mut self.line, *value);

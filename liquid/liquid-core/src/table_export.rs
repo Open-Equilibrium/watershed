@@ -197,7 +197,7 @@ pub(crate) fn plain(field: &Field, row: &Row) -> String {
         Some(Cell::Date(date)) => crate::zone::plain(date),
         Some(cell) => cell.text(field),
         None => match row.computed(&field.id) {
-            Some(Value::Number(number)) => numeral(crate::formula::round15(*number), &field.format),
+            Some(Value::Number(number)) => numeral(*number, &field.format),
             Some(Value::Bool(yes)) => yes.to_string(),
             Some(value) => value.to_string(),
             None => String::new(),
