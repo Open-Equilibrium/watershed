@@ -211,12 +211,11 @@ impl LiquidWorkspace {
         let name = crate::keys::read_name_with(&dir.join(KEY_NAME_FILE), plain_files::Link::Refuse);
         match name {
             Ok(Some(name)) => !matches!(keys.read(&name), Ok(Some(_))),
-            Ok(None) => true,
-            Err(_) => false,
+            Ok(None) | Err(_) => true,
         }
     }
 
-    pub(crate) fn empty_trashed(dir: &Path, keys: &dyn Keys) -> Result<(), String> {
+    pub(crate) fn empty_trashed(dir: &Path, keys: &dyn Keys, resume: bool) -> Result<(), String> {
         trashed(dir).ok_or("Choose a Workspace in Trash")?;
         let root = dir.parent().ok_or("Missing Workspace folder")?;
         let lock = lock(dir)?;
@@ -232,6 +231,9 @@ impl LiquidWorkspace {
         }
         let path = dir.join(DATABASE_FILE);
         if path.try_exists().map_err(failed)? {
+            if resume {
+                return Err("The Workspace changed".into());
+            }
             check_own(&path, |file| file.is_file() && file.len() > 0)?;
             let name = name.as_deref().ok_or("Missing Workspace key name")?;
             let key = keys.read(name)?.ok_or("Missing Workspace key")?;

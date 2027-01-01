@@ -148,6 +148,10 @@ class const AgentShell({
   final CapabilitiesState? capabilities,
   final ValueNotifier<SettingsSection?>? settings,
 }) extends StatefulWidget {
+  void _report(String problem) => state != null
+      ? state!.notify(.error, problem)
+      : workspace?.report(problem);
+
   @override
   State<AgentShell> createState() => _AgentShellState();
 }
@@ -434,9 +438,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         ? null
         : (request) => _askTideNow(askState, request);
     for (final settings in _saved.nonNulls) {
-      void report(String problem) => widget.state != null
-          ? widget.state!.notify(.error, problem)
-          : widget.workspace?.report(problem);
+      final report = widget._report;
       void outcome(String? failure) => _saveOutcome(settings, failure);
       settings.report = report;
       settings.saveOutcome = outcome;
@@ -1140,9 +1142,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   void _linkUnopened(String url) {
     final problem = 'No program on this device could open $url';
-    widget.state != null
-        ? widget.state!.notify(.error, problem)
-        : widget.workspace?.report(problem);
+    widget._report(problem);
   }
 
   void _pickSection(RailItem item) {
@@ -1864,6 +1864,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                       place: _hostName(address),
                       reveal: _shownProvider,
                       onChanged: widget.state?.providersChanged,
+                      report: widget._report,
                       onAccess: (instance) => widget.state?.tellUsageAccess((
                         host: address,
                         environment: environment,

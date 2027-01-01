@@ -28,6 +28,8 @@ import '../under_key.dart';
 import 'web/web_embeds.dart';
 import 'agent_work.dart';
 import '../finishing.dart';
+import 'cell_values.dart' show emptyValue;
+import 'table_data.dart' show cellOf;
 import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';
@@ -1691,7 +1693,11 @@ class WorkspaceState(
     return answer;
   }
 
-  late final pendingValues = PendingValues(() => _closing, turn);
+  late final pendingValues = PendingValues(() => _closing, (at, field) async {
+    final answer = await read(query(.rows, block: at.table, row: at.row));
+    final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
+    return row == null ? null : cellOf(row, field) ?? emptyValue;
+  }, turn);
 
   final setups = <String, SetupQueue>{};
 
@@ -2352,17 +2358,26 @@ class WorkspaceState(
     _quitting = _closing = true;
     _unsaved = null;
     final fits = finishing.run();
-    final saved = await _finishText();
+    await _finishText();
     await _emptied();
     _quitting = _closing = false;
-    if (!saved) return false;
-    final why = fits
-        ? _unsaved ?? pendingValues.refused
-        : 'a value you typed does not fit its field';
-    if (why == null) return true;
+    final why = {
+      if (!fits) 'a value you typed does not fit its field',
+      ?_unsaved,
+      if (pendingValues.refused case final error?) '$error',
+    };
+    if (why.isEmpty) {
+      if (heldText.every((draft) => draft.told)) return true;
+      for (final draft in heldText) {
+        draft.told = true;
+      }
+      report('Some text is not saved. Leave again to go without it.');
+      return false;
+    }
+    if (heldText.isNotEmpty) why.add('Some text is not saved.');
     _notify(
       .error,
-      'This Workspace stays open, as not everything is saved: $why',
+      'This Workspace stays open, as not everything is saved: ${why.join('\n')}',
       open: () {
         _leaving = true;
         pendingValues.discard();
@@ -2373,18 +2388,10 @@ class WorkspaceState(
     return false;
   }
 
-  Future<bool> _finishText() async {
+  Future<void> _finishText() async {
     await input;
     _retryText();
     await input;
-    if (heldText.every((draft) => draft.told)) {
-      return true;
-    }
-    for (final draft in heldText) {
-      draft.told = true;
-    }
-    report('Some text is not saved. Leave again to go without it.');
-    return false;
   }
 
   Future<void> drain() async {
