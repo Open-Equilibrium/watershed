@@ -2,6 +2,7 @@ mod address_kind;
 mod agent;
 mod agent_grant;
 mod agent_link;
+mod agent_turn;
 mod ai_mark;
 mod app;
 mod app_check;
@@ -144,7 +145,9 @@ mod review_work;
 mod revision;
 mod revision_changes;
 mod revision_hidden;
+mod revision_holds;
 mod revision_restore;
+mod revision_stays;
 mod revision_undo;
 mod revision_went;
 mod role;
@@ -234,6 +237,7 @@ mod workspace_write;
 mod zone;
 pub use zone::{device_zone, local_minute, stored_date, time_zones};
 
+pub use agent_turn::{AgentTurn, EntryTurn, TurnPlace};
 pub use ai_mark::{AiMark, Chance, Choice, MarkState};
 pub use app::{
     AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, read_set_touched,
@@ -364,6 +368,7 @@ pub use review_work::WorkedOn;
 pub use revision::{Entry, EntryQuery, TYPING_PAUSE_MS};
 pub use revision_changes::{ChangePlace, ObjectChange, ProposedChanges};
 pub use revision_restore::VersionDocuments;
+pub use revision_stays::{Stays, StaysWhy};
 pub use revision_undo::Revision;
 pub use revision_went::Went;
 pub use role::{

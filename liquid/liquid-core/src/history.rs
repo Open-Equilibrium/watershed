@@ -163,6 +163,8 @@ pub struct Action {
     pub approver: Option<Actor>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<crate::AgentTurn>,
 }
 
 impl Action {

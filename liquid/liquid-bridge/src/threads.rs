@@ -1,6 +1,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use liquid_channel::MAX_REMEMBERED_THREADS;
@@ -12,6 +12,9 @@ const FILE: &str = "threads.json";
 
 static LISTING: Mutex<Option<Listing>> = Mutex::new(None);
 static HOST: Mutex<Option<String>> = Mutex::new(None);
+static TURNS: Mutex<Option<Turns>> = Mutex::new(None);
+
+type Turns = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 #[derive(Clone)]
 pub(crate) struct Listing {
@@ -28,6 +31,15 @@ pub(crate) fn set_host(host: String) {
 
 pub(crate) fn host() -> Option<String> {
     HOST.lock().ok()?.clone()
+}
+
+pub(crate) fn read_turns(turns: impl Fn(&str) -> Option<String> + Send + Sync + 'static) {
+    *locked(&TURNS) = Some(Arc::new(turns));
+}
+
+pub(crate) fn running_turn(thread: &str) -> Option<String> {
+    let turns = locked(&TURNS).clone()?;
+    turns(thread)
 }
 
 pub(crate) fn now_ms() -> i64 {

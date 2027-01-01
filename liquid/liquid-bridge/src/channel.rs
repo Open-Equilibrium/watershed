@@ -288,8 +288,33 @@ pub(crate) enum Caller<'a> {
         link: &'a Link,
         thread: &'a str,
         life: &'a Life,
+        turn: &'a (dyn Fn(&str) -> Option<String> + Sync),
     },
 }
+
+const LONGEST_RUN: usize = 200;
+const READS: [&str; 20] = [
+    "app read",
+    "app render",
+    "apps",
+    "automation list",
+    "chart read",
+    "code read",
+    "comment list",
+    "history",
+    "page read",
+    "pages",
+    "proposals",
+    "routines",
+    "sources",
+    "status",
+    "table export",
+    "table read",
+    "table rows",
+    "tables",
+    "templates",
+    "view rows",
+];
 
 pub(crate) fn stopped() -> Failure {
     Failure::new("stopped", "Liquid ended this call. Run the command again.")
@@ -304,6 +329,17 @@ impl Caller<'_> {
         match self {
             Self::Here { life, .. } | Self::Linked { life, .. } => life,
         }
+    }
+
+    fn running_turn(&self, request: &Request) -> Option<String> {
+        if READS.contains(&request.command.as_str()) {
+            return None;
+        }
+        let turn = match self {
+            Self::Here { .. } => threads::running_turn(&request.thread),
+            Self::Linked { thread, turn, .. } => turn(thread),
+        };
+        turn.filter(|run| run.len() <= LONGEST_RUN)
     }
 
     fn waiting(&self) -> &Waiting {
@@ -469,7 +505,12 @@ fn done<W: Write>(
             format!("The request is no JSON object: {error}."),
         )
     })?;
-    let who = |inner: &mut Inner| caller.actor(inner, &request.thread, request.waits);
+    let turn = caller.running_turn(&request);
+    let who = |inner: &mut Inner| {
+        let actor = caller.actor(inner, &request.thread, request.waits)?;
+        inner.workspace.in_turn(turn.clone());
+        Ok(actor)
+    };
     let awaited = caller.awaits(&request);
     let (command, args) = (request.command.as_str(), &request.args);
     match command {
@@ -540,6 +581,7 @@ impl Door {
         let mut inner = state(&workspace)?;
         let actor = who(&mut inner)?;
         let done = work(&mut inner, actor);
+        inner.workspace.in_turn(None);
         inner.release_unfollowed();
         done
     }

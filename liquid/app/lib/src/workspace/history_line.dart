@@ -24,6 +24,18 @@ class const HistoryLine(
 
   List<String> get actions => [for (final entry in entries) ...entry.actions];
 
+  BridgeEntryTurn? get turn => inside ? null : first.turn;
+
+  Iterable<BridgeEntry> get back =>
+      entries.where((entry) => entry.revertable && !entry.undone);
+
+  Iterable<BridgeEntry> get toReview =>
+      entries.where((entry) => entry.toReview);
+
+  bool get undone => entries.any((entry) => entry.undone) && back.isEmpty;
+
+  BridgeEntry get reviewed => toReview.firstOrNull ?? first;
+
   String get title =>
       folded ? '${first.title} and ${entries.length - 1} more' : first.title;
 
@@ -39,7 +51,7 @@ List<HistoryLine> historyLines(
 }) {
   final lines = <List<BridgeEntry>>[];
   for (final entry in entries) {
-    if (folded && lines.isNotEmpty && _together(lines.last.last, entry)) {
+    if (lines.isNotEmpty && _together(lines.last.last, entry, folded: folded)) {
       lines.last.add(entry);
     } else {
       lines.add([entry]);
@@ -48,9 +60,13 @@ List<HistoryLine> historyLines(
   return [for (final line in lines) HistoryLine(line)];
 }
 
-bool _together(BridgeEntry newer, BridgeEntry older) {
+bool _together(BridgeEntry newer, BridgeEntry older, {required bool folded}) {
+  if ((newer.turn ?? older.turn) != null) {
+    return newer.turn?.id == older.turn?.id;
+  }
   final (from, to) = (timeOf(older), timeOf(newer));
-  return newer.actor == older.actor &&
+  return folded &&
+      newer.actor == older.actor &&
       _plain(newer) &&
       _plain(older) &&
       calendarDay(from) == calendarDay(to) &&
@@ -80,7 +96,8 @@ class const HistoryRow({
     final ws = context.ws;
     final entry = line.first;
     final faint = smallStyle(ws.textFaint);
-    final off = entry.purged || entry.undone;
+    final undone = line.undone;
+    final off = undone || line.entries.every((entry) => entry.purged);
     final by = AddressedText(
       [if (!line.inside) this.by, if (line.folded) line.times].join(' · '),
       maxLines: 1,
@@ -115,7 +132,7 @@ class const HistoryRow({
                   overflow: .ellipsis,
                   style: TextStyle(color: off ? ws.textFaint : ws.text),
                 ),
-                if (!line.inside || entry.undone || review != null)
+                if (!line.inside || undone || review != null)
                   Row(
                     spacing: WsMetrics.space3,
                     children: [
@@ -124,17 +141,19 @@ class const HistoryRow({
                             ? by
                             : Tooltip(message: 'Host ID: $hostId', child: by),
                       ),
-                      if (entry.undone) Text('Undone', style: faint),
+                      if (undone) Text('Undone', style: faint),
                       if (review case final review?)
                         Container(
                           padding: const .symmetric(horizontal: 6),
                           decoration: roundedBox(
-                            entry.toReview ? ws.accentSubtle : ws.subtle,
+                            line.reviewed.toReview
+                                ? ws.accentSubtle
+                                : ws.subtle,
                           ),
                           child: Text(
                             review,
                             style: smallStyle(
-                              entry.toReview ? ws.accent : ws.textMuted,
+                              line.reviewed.toReview ? ws.accent : ws.textMuted,
                             ),
                           ),
                         ),
@@ -167,7 +186,7 @@ class const HistoryRow({
         '${formatClock(timeOf(entry))}, ${line.title}',
         'by ${this.by}',
         if (review case final review?) lowerFirst(review),
-        if (entry.undone) 'undone',
+        if (undone) 'undone',
       ].join(', '),
       onTap: onTap,
       onExpand: open == false ? onFold : null,

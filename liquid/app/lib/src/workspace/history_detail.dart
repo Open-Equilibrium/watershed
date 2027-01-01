@@ -5,14 +5,17 @@ import 'package:flutter/services.dart';
 
 import '../addressed_text.dart';
 import '../controls.dart';
+import '../format.dart' show plural;
 import '../rust/api/history.dart';
 import '../session/agents_state.dart' show HostAgent;
+import '../session/session_state.dart' show HostThread;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'condition_text.dart';
 import 'history_line.dart';
-import 'history_ways.dart' show HistoryProblem;
+import 'history_turn.dart';
+import 'history_ways.dart' show HistoryProblem, RefusedNotice, RevertedNotice;
 import 'history_words.dart';
 import 'lookup.dart';
 import 'page_view.dart';
@@ -49,11 +52,17 @@ class HistoryDetailState(
 
   bool get onPage => _onPage && whyNoPage == null;
 
+  bool get whole => _page == null;
+
   String? get page => _page ?? line?.first.page;
 
   String? get whyNoPage {
     final line = this.line;
     if (line == null) return null;
+    if (line.turn case final turn?
+        when _page == null && turn.pages + turn.tables > 1) {
+      return turnPlacesText(turn);
+    }
     final entry = line.first;
     if (entry.purged) return 'Its content was deleted for good';
     if (entry.deletedTable != null) {
@@ -154,6 +163,7 @@ class HistoryDetailState(
     final changes =
         this.changes ??
         (comparing ? null : version?.changes) ??
+        (line.turn == null ? null : const <BridgeObjectChange>[]) ??
         await workspace.entryChanges(actions: line.actions);
     if (_left(turn)) return version?.workspace.dispose();
     this.changes = changes;
@@ -200,9 +210,17 @@ class const HistoryDetail({
   required final List<HostAgent> agents,
   required final ValueChanged<HistoryLine> onKeep,
   required final ValueChanged<HistoryLine> onRevert,
+  required final bool reverting,
+  required final BridgeReverted? reverted,
+  required final BridgeReverted? refused,
+  required final void Function(HistoryLine line, String later) onLater,
+  required final void Function(HistoryLine line, String page) onRestoreInstead,
   required final void Function(HistoryLine line, String page) onRestore,
   required final Set<String> trashed,
   required final ValueChanged<String> onShowTrash,
+  required final ValueChanged<HistoryLine> onWholeTurn,
+  final HostThread? thread,
+  final ValueChanged<HostThread>? onThread,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -250,12 +268,38 @@ class const HistoryDetail({
                     style: compactStyle(context.ws.textMuted),
                   ),
                 ),
+              if (_outcome(line) case final told?)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: box.maxHeight / 3),
+                  child: SingleChildScrollView(
+                    padding: .fromLTRB(side, WsMetrics.space4, side, 0),
+                    child: told,
+                  ),
+                ),
               Expanded(child: _content(context, line)),
             ],
           );
         },
       );
     },
+  );
+
+  Widget? _outcome(HistoryLine line) => switch ((refused, reverted)) {
+    (final refused?, _) => RefusedNotice(
+      state: state,
+      line: line,
+      refused: refused,
+      onLater: (later) => onLater(line, later),
+      onRestore: (page) => onRestoreInstead(line, page),
+    ),
+    (_, final reverted?) when detail.onPage => _reverted(reverted),
+    _ => null,
+  };
+
+  Widget _reverted(BridgeReverted reverted) => RevertedNotice(
+    reverted: reverted,
+    onUndo: () =>
+        unawaited(state.revertChanges([reverted.action!], undoes: true)),
   );
 
   String _by(HistoryLine line) {
@@ -271,11 +315,19 @@ class const HistoryDetail({
       line.folded
           ? '${dayOf(timeOf(entry), .now())} ${line.times}'
           : whenOf(entry.at.toInt()),
-      ?reviewOf(state, entry, agents),
+      if (line.undone) 'Undone' else ?reviewOf(state, line.reviewed, agents),
     ].join(' · ');
   }
 
-  String? _whyNotRevert(HistoryLine line) => switch (line.first) {
+  String? _whyNotRevert(HistoryLine line) => line.folded
+      ? line.back.isNotEmpty
+            ? null
+            : line.undone
+            ? 'These changes are already undone'
+            : 'These changes cannot be reverted.'
+      : _whyNotRevertOne(line.first);
+
+  String? _whyNotRevertOne(BridgeEntry entry) => switch (entry) {
     BridgeEntry(undone: true) => 'This change is already undone',
     BridgeEntry(purged: true) =>
       'Its content was deleted for good, so it cannot be reverted.',
@@ -291,7 +343,6 @@ class const HistoryDetail({
     required bool slim,
   }) {
     final ws = context.ws;
-    final entry = line.first;
     final why = _whyNotRevert(line);
     final title = Text(
       line.title,
@@ -303,7 +354,7 @@ class const HistoryDetail({
     );
     final by = AddressedText(_by(line), style: compactStyle(ws.textMuted));
     final ways = [
-      if (entry.toReview)
+      if (line.toReview.isNotEmpty)
         PrimaryButton(
           key: const Key('history keep'),
           label: 'Keep',
@@ -316,13 +367,17 @@ class const HistoryDetail({
         ),
       SecondaryButton(
         label: line.folded
-            ? 'Revert ${line.entries.length} changes…'
-            : 'Revert change…',
+            ? 'Revert ${plural((line.back.isEmpty ? line.entries.where((entry) => !entry.purged) : line.back).length, 'change')}'
+            : 'Revert change',
         icon: LucideIcons.undo2,
-        onPressed: why == null && detail.changes != null
+        onPressed: why == null && detail.changes != null && !reverting
             ? () => onRevert(line)
             : null,
-        disabledReason: why ?? 'Wait until this change is read',
+        disabledReason:
+            why ??
+            (reverting
+                ? 'Wait until the Revert is done'
+                : 'Wait until this change is read'),
       ),
     ];
     if (slim) {
@@ -459,6 +514,7 @@ class const HistoryDetail({
       key: const Key('history detail'),
       padding: const .all(WsMetrics.space6),
       children: [
+        if (reverted case final reverted?) _reverted(reverted),
         for (final entry in line.entries) ...[
           if (entry.stopped case final reason?)
             _notice('Stopped. Its steps changed nothing: $reason'),
@@ -468,7 +524,14 @@ class const HistoryDetail({
               '${saidText(skip.reason, numbersIn(context), daysIn(context))}',
             ),
         ],
-        if (changes == null)
+        if (line.turn != null)
+          TurnChanges(
+            state: state,
+            line: line,
+            by: agentName(state, entry.actor, agents),
+            onAll: detail.whole ? null : () => onWholeTurn(line),
+          )
+        else if (changes == null)
           const LoadingRow()
         else ...[
           for (final change in changes.take(_shownChanges))
@@ -476,30 +539,53 @@ class const HistoryDetail({
           if (changes.length > _shownChanges)
             Text('and ${changes.length - _shownChanges} more changes'),
         ],
-        if (entry.undone)
+        if (line.turn != null)
+          const SizedBox.shrink()
+        else if (entry.undone)
           Text('Undone by a later entry.', style: smallStyle(ws.textFaint))
         else if (_whyNotRevert(line) case final why?)
           Text(why, style: smallStyle(ws.textFaint)),
-        if (!line.folded) ...[
+        if (line.turn != null) ...[
           const Divider(height: 2 * WsMetrics.space5),
-          for (final (label, value) in facts)
-            Padding(
-              padding: const .only(bottom: WsMetrics.space2),
-              child: Row(
-                crossAxisAlignment: .start,
-                children: [
-                  SizedBox(
-                    width: 112,
-                    child: Text(label, style: compactStyle(ws.textMuted)),
-                  ),
-                  Expanded(child: Text(value, style: compactStyle(ws.text))),
-                ],
+          if (thread case final thread?)
+            _fact(
+              context,
+              'Thread',
+              Align(
+                alignment: .centerStart,
+                child: ActionLink(
+                  thread.thread.title,
+                  onTap: () => onThread?.call(thread),
+                ),
               ),
             ),
+          Text(
+            'Only changes in Liquid are listed. Files and messages '
+            '${agentName(state, entry.actor, agents)} sent stay as they are.',
+            style: smallStyle(ws.textFaint),
+          ),
+        ] else if (!line.folded) ...[
+          const Divider(height: 2 * WsMetrics.space5),
+          for (final (label, value) in facts)
+            _fact(context, label, Text(value, style: compactStyle(ws.text))),
         ],
       ],
     );
   }
+
+  Widget _fact(BuildContext context, String label, Widget value) => Padding(
+    padding: const .only(bottom: WsMetrics.space2),
+    child: Row(
+      crossAxisAlignment: .start,
+      children: [
+        SizedBox(
+          width: 112,
+          child: Text(label, style: compactStyle(context.ws.textMuted)),
+        ),
+        Expanded(child: value),
+      ],
+    ),
+  );
 
   static Widget _notice(String text) => Padding(
     padding: const .only(bottom: WsMetrics.space4),

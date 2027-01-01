@@ -124,9 +124,7 @@ void main() {
 
     await tap(tester, inHistory(find.byTooltip('Show the 3 changes')).first);
     expect(row(_edited), findsNWidgets(3));
-    await tap(tester, button('Revert 3 changes…'));
-    expectOne(find.text('Revert these 3 changes?'));
-    await tap(tester, find.text('Revert'));
+    await tap(tester, button('Revert 3 changes'));
     expect(kit.texts, ['Reach 200 visitors']);
     semantics.dispose();
   });
@@ -173,40 +171,33 @@ void main() {
     semantics.dispose();
   });
 
-  for (final action in ['Revert 9 changes…', 'Restore version…']) {
-    testWidgets('all nine changes can be read before $action', (tester) async {
-      final kit = CoreKit();
-      await kit.show(tester, [
-        for (var i = 0; i < 9; i++) TextPart('Before $i'),
-      ]);
-      kit.change(mutation(.renamePage, page: kit.page, text: 'Launch plan'));
-      kit.write(edit(.insert, at: 1, text: 'Old '), after: _pause);
-      kit.core.pass(_pause);
-      for (var i = 0; i < 9; i++) {
-        kit.change(
-          mutation(
-            .editSection,
-            page: kit.page,
-            block: kit.blockAt(i),
-            edits: [edit(.insert, at: 1, text: 'New ')],
-          ),
-        );
-        kit.core.pass(_minute);
-      }
-      await openHistory(tester);
-      if (action == 'Restore version…') {
-        await choose(tester, row(_edited).first);
-      }
-      await tap(tester, button(action));
-      final rows = find.textContaining('Comes back: ', findRichText: true);
-      expect(rows, findsNWidgets(8));
-      final more = find.text('Show 1 more change');
-      expectOne(more);
-      await tester.ensureVisible(more);
-      await tap(tester, more);
-      expect(rows, findsNWidgets(9));
-      await tap(tester, find.text('Cancel'));
-      expect(kit.core.called('revert'), isEmpty);
-    });
-  }
+  testWidgets('all nine changes can be read before a restore', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, [for (var i = 0; i < 9; i++) TextPart('Before $i')]);
+    kit.change(mutation(.renamePage, page: kit.page, text: 'Launch plan'));
+    kit.write(edit(.insert, at: 1, text: 'Old '), after: _pause);
+    kit.core.pass(_pause);
+    for (var i = 0; i < 9; i++) {
+      kit.change(
+        mutation(
+          .editSection,
+          page: kit.page,
+          block: kit.blockAt(i),
+          edits: [edit(.insert, at: 1, text: 'New ')],
+        ),
+      );
+      kit.core.pass(_minute);
+    }
+    await openHistory(tester);
+    await choose(tester, row(_edited).first);
+    await tap(tester, button('Restore version…'));
+    final rows = find.textContaining('Comes back: ', findRichText: true);
+    expect(rows, findsNWidgets(8));
+    final more = find.text('Show 1 more change');
+    expectOne(more);
+    await tester.ensureVisible(more);
+    await tap(tester, more);
+    expect(rows, findsNWidgets(9));
+    await tap(tester, find.text('Cancel'));
+  });
 }

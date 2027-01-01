@@ -363,6 +363,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver,
             quiet: self.stays_quiet(starts, &fired),
+            turn: None,
         };
         if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);

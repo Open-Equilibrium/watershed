@@ -178,8 +178,8 @@ void main() {
     expectOne(inHistory(find.textContaining('It started none.')));
   });
 
-  testWidgets('an entry lists what it changed, Revert lists what comes back, '
-      'and a refused revert names the later change', (tester) async {
+  testWidgets('an entry lists what it changed, and a refused revert names the '
+      'later change', (tester) async {
     final kit = CoreKit();
     await kit.budget(tester, const [TextPart('Rent')]);
     kit.styleTwice();
@@ -188,14 +188,9 @@ void main() {
     await tap(tester, inHistory(find.text(textEdited)).first);
     expectOne(inHistory(find.text('removed: Rent → added: Rent due')));
 
-    await tap(tester, find.text('Revert change…'));
-    expectOne(find.text('Comes back: Rent'));
-    await tap(tester, find.text('Cancel'));
-
     await tap(tester, inHistory(find.text(textEdited)).at(2));
-    await tap(tester, find.text('Revert change…'));
-    await tap(tester, find.text('Revert'));
-    expectOne(find.text('A later change touched the same thing: $textEdited.'));
+    await tap(tester, find.text('Revert change'));
+    expectOne(find.textContaining('the same thing: $textEdited.'));
     await tap(tester, find.text('Show the later change'));
     expect(
       kit.core.called('entry_changes').last['actions'],
@@ -207,20 +202,18 @@ void main() {
         notices.add(text);
     final held = kit.core.holds['revert'] = Completer<void>();
     await tap(tester, inHistory(find.text(textEdited)).at(2));
-    await tap(tester, find.text('Revert change…'));
-    await tester.tap(find.text('Revert'));
-    await tapAndPump(tester, find.text('Revert'));
+    await tester.tap(find.text('Revert change'));
+    await tapAndPump(tester, find.text('Revert change'));
     await tester.pump(const Duration(seconds: 1));
-    expectOne(find.text('Revert this change?'));
     await key(tester, .escape);
     await letArrive(tester, held);
     expect(kit.reverted, hasLength(2));
     expectNone(find.text('Show the later change'));
     expect(notices.single, contains('“$textEdited” changed it later'));
 
+    await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text(textEdited)).at(2));
-    await tap(tester, find.text('Revert change…'));
-    await tap(tester, find.text('Revert'));
+    await tap(tester, find.text('Revert change'));
     await tap(tester, find.text('Restore version…'));
     expectNone(find.text('Show the later change'));
     expectOne(find.textContaining('Restore “Budget” from'));
@@ -228,6 +221,55 @@ void main() {
     await tap(tester, find.text('Restore version'));
     expect(kit.core.called('restore').last['page'], kit.page);
     expect(kit.texts, ['Rent']);
+  });
+
+  testWidgets('what an agent changed in one turn is one line that goes back '
+      'at once, says what stays and comes back with Undo', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = kit.core.tables.single.id;
+    final [first, second, ...] = expenses;
+    void sets(String row, String amount) => kit.core.agent('row set', {
+      'table': table,
+      'rows': [kit.id(row)],
+      'set': ['Amount=$amount'],
+    }, run: 'run-1');
+    Object? amountOf(String row) => kit.core
+        .rowsOf(table)
+        .firstWhere((kept) => kept.id == kit.id(row))
+        .cells
+        .firstWhere((cell) => cell.field == kit.id('amount'))
+        .value
+        .number;
+    final before = amountOf(second.id);
+    final area = kit.core.areas.first.id;
+    kit.core.allowAgent();
+    sets(first.id, '700');
+    sets(second.id, '800');
+    kit.core.agent('page new', {'title': 'Guide'}, run: 'run-1');
+    kit.change(
+      mutation(
+        .setCell,
+        block: table,
+        row: kit.id(first.id),
+        field: kit.id('amount'),
+        cell: cell(.number, number: 5),
+      ),
+    );
+    List<String> pages() => [
+      for (final page in kit.workspace.pages(area).value) page.title,
+    ];
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, inHistory(find.textContaining(' and 2 more')).first);
+    await tap(tester, inHistory(find.text('Revert 3 changes')));
+    expect([amountOf(first.id), amountOf(second.id)], [5, before]);
+    expect(pages(), isNot(contains('Guide')));
+    final told = inside(keyed('reverted'), find.textContaining('“Amount”'));
+    expectOne(told);
+    await tap(tester, inside(keyed('reverted'), find.text('Undo')));
+    expect([amountOf(first.id), amountOf(second.id)], [5, 800]);
+    expect(pages(), contains('Guide'));
+    expectNone(told);
   });
 
   testWidgets('a revert dismissed while it loads still shows in History', (
@@ -239,12 +281,11 @@ void main() {
     final held = kit.core.holds['revert'] = Completer<void>();
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text(textEdited)).first);
-    await tap(tester, find.text('Revert change…'));
-    await tester.tap(find.text('Revert'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Revert change'));
     await key(tester, .escape);
     held.complete();
     await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('sidebar history')));
     expect(inHistory(find.text('Reverted: $textEdited')), findsWidgets);
   });
 

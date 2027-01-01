@@ -627,6 +627,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         };
         let mut held = shown;
         held.extend(touched.iter().cloned());
@@ -644,12 +645,8 @@ impl<S: Store> Workspace<S> {
         )?;
         self.settle_files(&mut changed);
         Ok(Applied {
-            action: id,
-            created: None,
-            changed,
-            ran: Vec::new(),
             left,
-            went: Vec::new(),
+            ..Applied::new(id, changed)
         })
     }
 

@@ -90,6 +90,8 @@ pub struct Workspace<S: Store> {
     pub(crate) commented: Option<comment::Commented>,
     pub(crate) damaged: HashSet<Document>,
     pub(crate) importing: Option<crate::ImportProgress>,
+    pub(crate) turn: Option<crate::AgentTurn>,
+    pub(crate) turns: HashMap<String, crate::AgentTurn>,
 }
 
 pub(crate) type Nested = HashMap<PageId, Vec<PageId>>;
@@ -270,6 +272,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         };
         this.record(
             action,
@@ -311,6 +314,8 @@ impl<S: Store> Workspace<S> {
             failed_checks: HashMap::new(),
             typing: None,
             importing: None,
+            turn: None,
+            turns: HashMap::new(),
             held: None,
             ended: Vec::new(),
             reviewed: Reviewed::default(),
@@ -401,6 +406,8 @@ impl<S: Store> Workspace<S> {
         work.damaged = self.damaged.clone();
         work.changes = self.changes;
         work.next_date = self.next_date.clone();
+        work.turn = self.turn.clone();
+        work.turns = self.turns.clone();
         #[cfg(any(test, feature = "test-clock"))]
         {
             work.stands_in = self.stands_in.clone();
@@ -458,6 +465,7 @@ impl<S: Store> Workspace<S> {
         self.row_pages.clear();
         self.files_waiting.append(&mut work.files_waiting);
         self.told.extend(work.told.drain());
+        self.turns.extend(work.turns.drain());
         self.joined.clear();
         self.commented = None;
         self.reviewed = Reviewed::default();

@@ -15,9 +15,9 @@ use crate::told_name::{ToldName, quoted};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Capability, Changed, Created,
-    Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId,
-    RowId, Sensitive, Worker, Workspace,
+    Action, ActionId, Actor, AgentTurn, Applied, AreaId, AttachmentId, BlockId, Capability,
+    Changed, Created, Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission,
+    Place, ProposalId, RowId, Sensitive, Worker, Workspace,
 };
 
 const CHANGED_SINCE: &str =
@@ -28,6 +28,7 @@ const AT: &str = "at";
 const DESCRIPTION: &str = "description";
 const MUTATION: &str = "mutation";
 const RUN: &str = "run";
+const TURN: &str = "turn";
 const ASKED_BY: &str = "asked_by";
 const ENDED: &str = "ended";
 const WAITING: &str = "waiting";
@@ -75,6 +76,7 @@ pub struct Proposal {
     pub description: String,
     pub steps: Vec<Staged>,
     pub run: Option<(BlockId, String)>,
+    pub turn: Option<AgentTurn>,
 }
 
 pub struct FromTemplate<'a> {
@@ -130,6 +132,7 @@ fn read(doc: &AutoCommit) -> Vec<Proposal> {
                 description: listed.get(DESCRIPTION)?.to_owned(),
                 steps: serde_json::from_str(listed.get(MUTATION)?).ok()?,
                 run: serde_json::from_str(listed.get(RUN)?).ok()?,
+                turn: (listed.get(TURN)).and_then(|turn| serde_json::from_str(turn).ok()),
             })
         })
         .collect()
@@ -144,21 +147,18 @@ fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
     let actor = serde_json::to_string(&proposal.actor).map_err(|_| Error::WrongKind)?;
     let steps = serde_json::to_string(&proposal.steps).map_err(|_| Error::WrongKind)?;
     let run = serde_json::to_string(&proposal.run).map_err(|_| Error::WrongKind)?;
+    let turn = proposal.turn.as_ref().map(serde_json::to_string);
+    let turn = turn.transpose().map_err(|_| Error::WrongKind)?;
     let at = proposal.at.to_string();
-    model::insert_at(
-        doc,
-        &map,
-        &held,
-        Place::Last,
-        proposal.id.as_str(),
-        &[
-            (ACTOR, actor.as_str()),
-            (AT, at.as_str()),
-            (DESCRIPTION, proposal.description.as_str()),
-            (MUTATION, steps.as_str()),
-            (RUN, run.as_str()),
-        ],
-    )?;
+    let mut values = vec![
+        (ACTOR, actor.as_str()),
+        (AT, at.as_str()),
+        (DESCRIPTION, proposal.description.as_str()),
+        (MUTATION, steps.as_str()),
+        (RUN, run.as_str()),
+    ];
+    values.extend(turn.as_deref().map(|turn| (TURN, turn)));
+    model::insert_at(doc, &map, &held, Place::Last, proposal.id.as_str(), &values)?;
     Ok(())
 }
 
@@ -179,6 +179,9 @@ fn retire(doc: &mut AutoCommit, entry: &ObjId, ended: Ended) -> Result<(), Error
     doc.put(entry, DESCRIPTION, "")?;
     doc.put(entry, MUTATION, "")?;
     doc.put(entry, RUN, "")?;
+    if model::string(doc, entry, TURN).is_some() {
+        doc.put(entry, TURN, "")?;
+    }
     model::mark_deleted(doc, entry)
 }
 
@@ -410,6 +413,8 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NotAllowed);
         }
         let description = self.described(&steps, run.as_ref())?;
+        let id = ActionId::new()?;
+        let turn = self.turn_for(&actor)?;
         let proposal = Proposal {
             id: ProposalId::new()?,
             actor: actor.clone(),
@@ -417,12 +422,12 @@ impl<S: Store> Workspace<S> {
             description: description.clone(),
             steps,
             run,
+            turn: turn.map(|turn| turn.begun_by(&id)),
         };
         if let Err(error) = put(self.doc(&Document::Workspace)?, &proposal) {
             self.rollback();
             return Err(error);
         }
-        let id = ActionId::new()?;
         let action = Action {
             id: id.clone(),
             actor,
@@ -439,6 +444,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         };
         let mut changed = vec![Changed::Proposals];
         let touched = [Document::Workspace];
@@ -608,27 +614,31 @@ impl<S: Store> Workspace<S> {
         {
             return Err(Error::Loses);
         }
-        let prelude = self.unpropose(proposal, Ended::Allowed)?;
+        let turn = std::mem::replace(&mut self.turn, stored.turn.clone());
+        let approved = self.approve_stored(approver, by, stored);
+        self.turn = turn;
+        approved.map_err(|error| gone(error, &missing))
+    }
+
+    fn approve_stored(
+        &mut self,
+        approver: &Actor,
+        by: &Permission,
+        stored: Proposal,
+    ) -> Result<Applied, Error> {
+        let prelude = self.unpropose(&stored.id, Ended::Allowed)?;
         if let Some(run) = stored.run {
-            return self
-                .approve_run(stored.actor, approver, by, &run, &stored.steps, prelude)
-                .map_err(|error| gone(error, &missing));
+            return self.approve_run(stored.actor, approver, by, &run, &stored.steps, prelude);
         }
-        let mutation = stored
-            .steps
-            .into_iter()
-            .next()
-            .ok_or(Error::NotFound)?
-            .mutation;
+        let step = stored.steps.into_iter().next().ok_or(Error::NotFound)?;
         self.commit(Turn {
             actor: stored.actor,
             origin: Origin::Ui,
             permission: by.clone(),
             approver: Some(approver.clone()),
-            mutation,
+            mutation: step.mutation,
             prelude,
         })
-        .map_err(|error| gone(error, &missing))
     }
 
     pub fn deny(
@@ -673,6 +683,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: Some(approver.clone()),
             quiet: false,
+            turn: None,
         };
         self.pending.extend(forgotten);
         let mut changed = vec![Changed::Proposals];

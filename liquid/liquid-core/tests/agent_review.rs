@@ -4,7 +4,7 @@ use common::desk::{Desk, text};
 use common::*;
 use liquid_core::{
     ActionId, Actor, BlockId, Cell, Created, Error, FieldId, FieldKind, Mutation, PageId, Purge,
-    RowId, SectionEdit, Template, TextStyle,
+    RowId, SectionEdit, StaysWhy, Template, TextStyle,
 };
 
 #[test]
@@ -44,31 +44,32 @@ fn reverting_several_leaves_what_people_wrote_over() {
         name: name.into(),
         color: 1,
     };
-    let (filled, effort) = desk.add_field("Effort", FieldKind::Number);
-    let (empty, _) = desk.add_field("Owner", FieldKind::Text);
-    let (first, _) = desk.act(desk.set(0, &name, text("Kit")));
+    let (_, effort) = desk.add_field("Effort", FieldKind::Number);
+    desk.add_field("Owner", FieldKind::Text);
+    desk.act(desk.set(0, &name, text("Kit")));
     desk.act(desk.set(1, &name, text("Prices")));
     desk.act(rename(&desk, "Defect"));
-    let (cell, _) = desk.act(desk.set(0, &effort, Cell::Number(1.)));
+    desk.act(desk.set(0, &effort, Cell::Number(1.)));
     desk.person(desk.set(1, &effort, Cell::Number(5.)));
     desk.person(desk.set(1, &name, text("Price list")));
     desk.person(rename(&desk, "Fault"));
     let every = desk.pending();
     assert_eq!(every.len(), 6);
-    let refused = desk.w.revert(&owner(), &every).map(drop);
-    assert_eq!(refused, Err(Error::Conflict));
-    let gone = [filled, empty, first, cell];
-    let reverted = desk.w.revert(&owner(), &gone).unwrap();
-    assert_eq!(reverted.left.cells, 0);
+    let reverted = desk.w.revert(&owner(), &every).unwrap();
+    let stays = reverted.stays.iter().map(|stays| stays.why);
+    assert_eq!(
+        stays.collect::<Vec<_>>(),
+        [StaysWhy::Changed; 2],
+        "{:?}",
+        reverted.stays
+    );
     assert_eq!(reverted.went[0].title, "Set “Effort” on 1 row in “Tasks”");
     assert_eq!(desk.fields(), ["Name", "State"]);
     let names = ["Press kit", "Price list", "Beta"].map(text);
     assert_eq!(desk.cells(&name), names);
     let fields = desk.w.database(&desk.table).unwrap().unwrap().fields;
     assert_eq!(fields[1].options[0].name, "Fault");
-    let pending = desk.pending();
-    assert!(gone.iter().all(|id| !pending.contains(id)));
-    assert_eq!(pending.len(), 2);
+    assert_eq!(desk.pending(), []);
     desk.w.undo(&owner()).unwrap().unwrap();
     assert_eq!(desk.pending(), every);
 }

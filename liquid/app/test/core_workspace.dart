@@ -188,8 +188,10 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     String host = 'desk',
     String? profile,
     String? over,
+    String? run,
   }) => CoreLibrary.instance.ask(bridge, {
     'host': host,
+    'run': ?run,
     'profile': ?profile,
     'over': ?over,
     'agent': {'thread': thread, 'command': command, 'args': args},

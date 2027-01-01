@@ -138,6 +138,20 @@ pub struct BridgeEntry {
     #[frb(default = "const []")]
     pub skipped: Vec<BridgeSkippedStep>,
     pub stopped: Option<String>,
+    pub turn: Option<BridgeEntryTurn>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeEntryTurn {
+    pub id: String,
+    pub thread: String,
+    pub page: Option<String>,
+    pub table: Option<String>,
+    pub name: String,
+    pub made: bool,
+    pub changes: i64,
+    pub pages: i64,
+    pub tables: i64,
 }
 
 #[frb]
@@ -232,7 +246,25 @@ pub struct BridgeReverted {
     pub page: Option<String>,
     pub left: Option<BridgeLeft>,
     pub went: Vec<BridgeWent>,
+    pub stays: Vec<BridgeStays>,
     pub moved: Option<BridgeMovedSince>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeStaysWhy {
+    Changed,
+    Rewritten,
+    AddedTo,
+    Moved,
+    Filled,
+    Purged,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeStays {
+    pub what: String,
+    pub why: BridgeStaysWhy,
+    pub count: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -273,7 +305,7 @@ impl LiquidWorkspace {
             if asked.mine {
                 query.actor = Some(Actor::Person(workspace.owner().clone()));
             }
-            Ok((workspace.entries(&query)?, workspace.roles()?))
+            Ok((workspace.entries_by_turn(&query)?, workspace.roles()?))
         })?;
         let entries = listed.entries.into_iter();
         Ok(BridgeHistory {
@@ -313,6 +345,7 @@ impl LiquidWorkspace {
             page: None,
             left: None,
             went: Vec::new(),
+            stays: Vec::new(),
             moved: None,
         };
         let done = self.history_step(RevertKind::Revert, &actions, |_, _| {});
@@ -320,6 +353,7 @@ impl LiquidWorkspace {
             Ok(applied) => {
                 answer.left = Some(applied.left.mirror());
                 answer.went = applied.went.mirror();
+                answer.stays = applied.stays.mirror();
                 answer.action = Some(applied.action.mirror());
             }
             Err(Error::Conflict) => {
@@ -432,7 +466,7 @@ impl LiquidWorkspace {
         let applied = self.change_maybe(|workspace, owner| {
             let restored = workspace.restore_told(owner, (&page, &to), fields, told.as_deref())?;
             Ok(match restored {
-                Restored::Applied(applied) => Some(applied),
+                Restored::Applied(applied) => Some(*applied),
                 Restored::Asks(now) => {
                     asks = Some(now);
                     None

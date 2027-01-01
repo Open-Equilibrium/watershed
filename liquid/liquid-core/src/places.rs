@@ -33,10 +33,11 @@ impl<S: Store> Workspace<S> {
             _ => None,
         });
         let written = actions.iter().flat_map(|action| &action.changes);
-        let mut documents: Vec<Document> = named.collect();
-        for (document, _) in written {
-            if !documents.contains(document) {
-                documents.push(document.clone());
+        let written = written.map(|(document, _)| document.clone());
+        let mut documents: Vec<Document> = Vec::new();
+        for document in named.chain(written) {
+            if !documents.contains(&document) {
+                documents.push(document);
             }
         }
         let mut places = Vec::new();

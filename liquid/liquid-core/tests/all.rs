@@ -5,6 +5,7 @@ mod agent_grants;
 mod agent_paste;
 mod agent_review;
 mod agent_tables;
+mod agent_turns;
 mod agents;
 mod app_cli;
 mod app_files;

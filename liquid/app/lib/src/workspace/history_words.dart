@@ -139,7 +139,6 @@ String changeLabel(BridgeObjectChange change) =>
 Widget changeRow(
   BuildContext context,
   BridgeObjectChange change, {
-  bool back = false,
   bool restored = false,
 }) {
   final ws = context.ws;
@@ -170,7 +169,7 @@ Widget changeRow(
       crossAxisAlignment: .start,
       children: [
         Text(changeLabel(change), style: smallStyle(ws.textMuted)),
-        if (back || restored)
+        if (restored)
           then != null
               ? told('Comes back: ', then, thenValues, short: true)
               : told('Goes away: ', now ?? '', nowValues, short: true)

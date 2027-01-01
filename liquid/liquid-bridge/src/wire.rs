@@ -1,5 +1,11 @@
+use std::time::Duration;
+
 use meta_harness_core::DeviceCall;
 use meta_harness_core::remote::{DeviceReader, DeviceWriter, Host, Stream};
+
+use crate::api::session::RUNTIME;
+
+const TURN_WAIT: Duration = Duration::from_millis(500);
 
 pub(crate) type Heard<T> = Result<Option<T>, String>;
 
@@ -19,6 +25,12 @@ pub(crate) trait Wire: Clone + Send + Sync + 'static {
         to: &mut Self::Writer,
         bytes: &[u8],
     ) -> impl Future<Output = Result<(), String>> + Send;
+    fn running_turn(&self, thread: &str) -> impl Future<Output = Heard<String>> + Send;
+}
+
+pub(crate) fn turn_on(wire: &impl Wire, thread: &str) -> Option<String> {
+    let turn = async { tokio::time::timeout(TURN_WAIT, wire.running_turn(thread)).await };
+    RUNTIME.block_on(turn).ok()?.ok()?
 }
 
 impl Wire for Host {
@@ -44,5 +56,9 @@ impl Wire for Host {
 
     async fn write(to: &mut DeviceWriter, bytes: &[u8]) -> Result<(), String> {
         to.write(bytes).await
+    }
+
+    async fn running_turn(&self, thread: &str) -> Heard<String> {
+        Self::running_turn(self, thread).await
     }
 }

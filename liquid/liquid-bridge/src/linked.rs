@@ -15,7 +15,7 @@ use crate::state::{Door, Inner, locked};
 use crate::stream;
 use crate::threads::{self, Listing};
 use crate::waiting::Waiting;
-use crate::wire::Wire;
+use crate::wire::{Wire, turn_on};
 
 const SERVED: usize = 2;
 const OPEN: usize = 8;
@@ -210,10 +210,15 @@ impl Served {
         let Some(Ok((reader, writer))) = self.life.during(line).await else {
             return;
         };
-        tokio::task::spawn_blocking(move || self.serve::<W>(reader, writer, admitted));
+        tokio::task::spawn_blocking(move || self.serve(&wire, (reader, writer), admitted));
     }
 
-    fn serve<W: Wire>(self, reader: W::Reader, writer: W::Writer, admitted: Result<(), Failure>) {
+    fn serve<W: Wire>(
+        self,
+        wire: &W,
+        (reader, writer): (W::Reader, W::Writer),
+        admitted: Result<(), Failure>,
+    ) {
         let Self {
             link,
             door,
@@ -237,6 +242,7 @@ impl Served {
             link: &link,
             thread: &call.thread,
             life: &life,
+            turn: &|thread| turn_on(wire, thread),
         };
         channel::answered(&out, SIGN_OF_LIFE, || {
             admitted?;

@@ -2127,6 +2127,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         };
         self.record(action, &touched, Vec::new(), writes, changed)
     }

@@ -305,7 +305,10 @@ pub fn targets(action: &Action) -> &[ActionId] {
             run: Some(first), ..
         } => std::slice::from_ref(first),
         Operation::Keep { kept } => kept,
-        _ => &[],
+        _ => {
+            let turn = action.turn.as_ref().and_then(|turn| turn.first.as_ref());
+            turn.map_or(&[], std::slice::from_ref)
+        }
     }
 }
 
@@ -617,6 +620,7 @@ impl<S: Store> Workspace<S> {
             began: None,
             approver: None,
             quiet: false,
+            turn: None,
         };
         let mut changed = vec![crate::Changed::Reviews];
         self.record(action, &[], Vec::new(), Vec::new(), &mut changed)?;

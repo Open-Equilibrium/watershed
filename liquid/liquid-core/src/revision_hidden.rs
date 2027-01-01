@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use automerge::{AutoCommit, ChangeHash, PatchAction, Prop, ROOT};
+use automerge::{AutoCommit, ChangeHash, PatchAction, Prop, ROOT, ReadDoc};
 
 use crate::comment::COMMENTS;
 use crate::inverse::{self, Gone};
@@ -73,18 +73,24 @@ pub(crate) fn by(action: &Action) -> &Actor {
     }
 }
 
-fn hidden_by(doc: &mut AutoCommit, (map, id): (&str, &str), hash: &ChangeHash) -> bool {
-    let Some(change) = doc.get_change_by_hash(hash) else {
-        return false;
-    };
-    let lived = |heads: &[ChangeHash]| {
-        let entry = inverse::by_key(doc, &ROOT, map, Some(heads))
-            .and_then(|map| inverse::by_key(doc, &map, id, Some(heads)));
-        let held = |key| inverse::held(doc, entry.as_ref()?, key, Some(heads));
-        let hidden = held(model::DELETED) == Some(inverse::HIDDEN);
-        entry.is_some() && !hidden && held(model::PURGED).is_none()
-    };
-    lived(change.deps()) && !lived(&[*hash])
+fn lived<K: AsRef<str>>(doc: &AutoCommit, path: &[K], heads: &[ChangeHash]) -> bool {
+    let mut at = Some(ROOT);
+    for key in path {
+        at = at.and_then(|map| inverse::by_key(doc, &map, key.as_ref(), Some(heads)));
+    }
+    let held = |key| inverse::held(doc, at.as_ref()?, key, Some(heads));
+    let hidden = held(model::DELETED) == Some(inverse::HIDDEN);
+    at.is_some() && !hidden && held(model::PURGED).is_none()
+}
+
+pub(crate) fn turned<K: AsRef<str>>(
+    doc: &AutoCommit,
+    path: &[K],
+    hash: &ChangeHash,
+) -> Option<bool> {
+    let change = ReadDoc::get_change_by_hash(doc, hash)?;
+    let lives = lived(doc, path, &[*hash]);
+    (lived(doc, path, change.deps()) != lives).then_some(lives)
 }
 
 impl<S: Store> Workspace<S> {
@@ -125,6 +131,39 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn gone_after(
+        &mut self,
+        actions: &[Action],
+        document: &Document,
+        path: &[&str],
+    ) -> Result<bool, Error> {
+        let doc = self.doc(document)?;
+        let changes = actions.iter().flat_map(|action| &action.changes);
+        let mut changes = changes.filter(|(on, _)| on == document);
+        if let Some(lives) = (changes.clone()).find_map(|(_, hash)| turned(doc, path, hash)) {
+            return Ok(!lives);
+        }
+        let oldest = changes.next_back();
+        let oldest = oldest.and_then(|(_, hash)| ReadDoc::get_change_by_hash(doc, hash));
+        Ok(oldest.is_some_and(|change| !lived(doc, path, change.deps())))
+    }
+
+    pub(crate) fn table_gone_after(
+        &mut self,
+        actions: &[Action],
+        table: &BlockId,
+    ) -> Result<bool, Error> {
+        let on = Document::Workspace;
+        if self.gone_after(actions, &on, &[TABLES, table.as_str()])? {
+            return Ok(true);
+        }
+        let Some((_, entry)) = self.holder_of(&Document::Table(table.clone()))? else {
+            return Ok(false);
+        };
+        let area = model::string(self.doc(&on)?, &entry, model::AREA).unwrap_or_default();
+        self.gone_after(actions, &on, &[AREAS, &area])
     }
 
     pub(crate) fn others_since(
@@ -310,7 +349,7 @@ impl<S: Store> Workspace<S> {
                 let hid = |(map, id): &&(&str, String)| {
                     let within =
                         |path: &Vec<String>| path[..].starts_with(&[(*map).into(), id.clone()]);
-                    paths.iter().any(within) && hidden_by(doc, (map, id), hash)
+                    paths.iter().any(within) && turned(doc, &[*map, id], hash) == Some(false)
                 };
                 returns.extend(gone.iter().filter(hid));
             }
