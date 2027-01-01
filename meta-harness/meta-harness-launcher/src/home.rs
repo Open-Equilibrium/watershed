@@ -36,6 +36,10 @@ pub(crate) fn hold(home: &Path) -> Result<Option<Locked>, String> {
     }
 }
 
+pub fn home_in_use(home: &Path) -> Result<bool, String> {
+    Ok(home.join(LOCK).try_exists().map_err(|e| e.to_string())? && hold(home)?.is_none())
+}
+
 pub fn check_home(home: &Path) -> Result<(), String> {
     reservation(home)?.map_or(Ok(()), |reservation| reservation.check(home))
 }
