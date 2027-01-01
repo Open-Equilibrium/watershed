@@ -140,7 +140,8 @@ fn systemd_keeps_paths_literal_and_the_installation_recognizes_its_launcher() {
     let quoted = r#"/Ö $bin ${HOME} $$ %%h 'x' \"y\" \\bin"#;
     let plan = Plan::new(path.into(), path.into(), |_| Some(path.to_owned())).unwrap();
     let unit = unit_of(&plan);
-    assert!(unit.lines().any(|line| line == "StartLimitIntervalSec=0"));
+    assert!(unit.contains("StartLimitIntervalSec=0\n"));
+    assert!(unit.contains("RestartSec=5\nRestartSteps=6\nRestartMaxDelaySec=300\n"));
     assert!(unit.lines().any(|line| line == "OOMPolicy=continue"));
     assert!(unit.contains(&format!(
         r#"ExecStart=:/bin/sh -c 'exec "$0" "$@"' "{quoted}" launch"#

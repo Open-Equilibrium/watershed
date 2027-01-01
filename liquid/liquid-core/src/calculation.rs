@@ -981,9 +981,10 @@ pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
 }
 
 impl<S: Store> Resolve for Values<'_, S> {
-    fn reads_clock(&mut self, minute: bool) {
+    fn now(&mut self, minute: bool) -> String {
         self.uses
             .insert(if minute { Used::Minute } else { Used::Today });
+        self.workspace.moment().local_time()
     }
 
     fn resolve(&mut self, reference: &Reference) -> Operand {

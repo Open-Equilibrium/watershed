@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/table_cells.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit();
@@ -97,6 +98,21 @@ void main() {
       );
     },
   );
+
+  testWidgets('the next List title can start before the next frame', (
+    tester,
+  ) async {
+    await layout(.list, tester, []);
+    await tap(tester, keyed('list new'));
+    final entry = keyed('new row title');
+    await tester.enterText(entry, 'First');
+    final system = MacInput(tester)..hear();
+    await tester.sendKeyEvent(.enter);
+    system.hear();
+    await system.type('S');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(entry).controller!.text, 'S');
+  }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('List arrows reach the Tick, title editor and next entry', (
     tester,

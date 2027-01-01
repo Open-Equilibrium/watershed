@@ -29,6 +29,7 @@ pkg_check_modules(ENCHANT REQUIRED IMPORTED_TARGET enchant-2)
 
 add_executable(${BINARY_NAME}
   "runner/main.cc"
+  "runner/key_order.cc"
   "runner/channels.cc"
   "runner/clipboard.cc"
   "runner/image_fit.cc"
@@ -43,6 +44,7 @@ add_executable(${BINARY_NAME}
 apply_standard_settings(${BINARY_NAME})
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_17)
 target_link_options(${BINARY_NAME} PRIVATE "-Wl,--export-dynamic-symbol=liquid_web_hold"
+  "-Wl,--export-dynamic-symbol=gtk_im_context_filter_keypress"
   "-Wl,--export-dynamic-symbol=gtk_clipboard_set_with_data" "-Wl,--export-dynamic-symbol=gtk_clipboard_clear")
 target_compile_definitions(${BINARY_NAME} PRIVATE APPLICATION_ID="${APPLICATION_ID}")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter PkgConfig::GTK PkgConfig::WEBKIT PkgConfig::ENCHANT ${CMAKE_DL_LIBS})
