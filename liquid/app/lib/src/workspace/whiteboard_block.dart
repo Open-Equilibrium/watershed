@@ -36,6 +36,7 @@ Size _sizeOf(GlobalKey key) => switch (key.currentContext?.findRenderObject()) {
 class const BlankLineInk({
   super.key,
   required final PageViews views,
+  required final VoidCallback onPen,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -45,6 +46,8 @@ class const BlankLineInk({
 class _BlankLineInkState() extends State<BlankLineInk> {
   final _ink = <InkPoint>[];
   int? _pointer;
+  Future<String?>? _board;
+  var _drawn = Future<void>.value();
 
   InkPoint _at(PointerEvent event) => InkPoint(
     event.localPosition.dx + boardOrigin.dx,
@@ -55,6 +58,7 @@ class _BlankLineInkState() extends State<BlankLineInk> {
   void _down(PointerDownEvent event) {
     if (event.kind != .stylus || _pointer != null) return;
     _pointer = event.pointer;
+    widget.onPen();
     _ink
       ..clear()
       ..add(_at(event));
@@ -69,21 +73,31 @@ class _BlankLineInkState() extends State<BlankLineInk> {
     _pointer = null;
     final ink = [..._ink];
     _ink.clear();
-    if (ink.length > 1) widget.views.state.track(_draw(ink));
+    if (ink.length < 2) return;
+    final board = _board ??= _start(widget.views);
+    board.ignore();
+    widget.views.state.track(_drawn = _drawn.then((_) => _draw(board, ink)));
   }
 
-  Future<void> _draw(List<InkPoint> ink) async {
-    final views = widget.views;
-    if ((views.count ?? 0) != 0) return;
+  Future<String?> _start(PageViews views) async {
+    if ((views.count ?? 0) != 0) return null;
     final id = newId();
     views.focusBlock.value = id;
+    final added = await views.write(
+      mutation(.addWhiteboardBlock, page: views.page, id: id),
+      const [],
+    );
+    return added.block;
+  }
+
+  Future<void> _draw(Future<String?> board, List<InkPoint> ink) async {
+    final views = widget.views;
     try {
-      final added = await views.write(
-        mutation(.addWhiteboardBlock, page: views.page, id: id),
-        const [],
-      );
-      final block = added.block;
-      if (block == null) return;
+      final block = await board;
+      if (block == null) {
+        _board = null;
+        return;
+      }
       await views.write(
         mutation(
           .editDrawing,
@@ -103,6 +117,7 @@ class _BlankLineInkState() extends State<BlankLineInk> {
         [block],
       );
     } on Object catch (error) {
+      _board = null;
       views.state.report('Liquid did not start a Whiteboard here: $error');
     }
   }

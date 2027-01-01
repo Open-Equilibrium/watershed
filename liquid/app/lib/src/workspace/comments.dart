@@ -92,6 +92,7 @@ class PageComments(
   bool get visible =>
       open > 0 ||
       showsResolved ||
+      _writtenIn != null ||
       (closed ? resolved > 0 : _entered || _started);
 
   bool get _started => state.commentDrafts.containsKey(_draft);
@@ -144,10 +145,22 @@ class PageComments(
   bool get showsResolved => _showsResolved && resolved > 0;
   var _showsResolved = false;
 
-  List<BridgeComment> get shown => [
-    for (final comment in _all)
-      if (showsResolved || !comment.resolved) comment,
-  ];
+  List<BridgeComment> get shown {
+    final writtenIn = _writtenIn;
+    return [
+      for (final comment in _all)
+        if (showsResolved ||
+            !comment.resolved ||
+            (comment.answers ?? comment.id) == writtenIn)
+          comment,
+    ];
+  }
+
+  String? get _writtenIn {
+    final id = answered ?? edited;
+    final comment = _all.where((known) => known.id == id).firstOrNull;
+    return comment?.answers ?? comment?.id;
+  }
 
   Future<void> read() async {
     final read = ++_reads;
@@ -376,6 +389,16 @@ class const CommentsSliver({
     listenable: comments,
     builder: (context, _) {
       final shown = comments.shown;
+      final answered = comments.answered;
+      final last = shown.lastIndexWhere(
+        (comment) => (comment.answers ?? comment.id) == answered,
+      );
+      final entries = <(String, BridgeComment?)>[
+        for (final (at, comment) in shown.indexed) ...[
+          (comment.id, comment),
+          if (at == last) ('answer $answered', null),
+        ],
+      ];
       return SliverMainAxisGroup(
         slivers: [
           if (!comments.closed) _LinkedFrom(this),
@@ -400,54 +423,28 @@ class const CommentsSliver({
               ),
             ),
           SliverList.builder(
-            itemCount: shown.length,
+            itemCount: entries.length,
             findChildIndexCallback: (key) {
-              final at = shown.indexWhere(
-                (comment) => comment.id == (key as ValueKey<String>).value,
+              final at = entries.indexWhere(
+                (entry) => entry.$1 == (key as ValueKey<String>).value,
               );
               return at < 0 ? null : at;
             },
             itemBuilder: (context, index) {
-              final comment = shown[index];
-              final next = shown.elementAtOrNull(index + 1);
-              final top = comment.answers ?? comment.id;
+              final (id, comment) = entries[index];
               return KeyedSubtree(
-                key: ValueKey(comment.id),
+                key: ValueKey(id),
                 child: column(
-                  Column(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      _CommentView(
-                        key: comment.id == comments.found
-                            ? comments.foundAt
-                            : null,
-                        comments: comments,
-                        comment: comment,
-                        agents: agents,
-                      ),
-                      if (comments.answered == top && next?.answers != top)
-                        Padding(
-                          padding: const .only(
-                            left: _answerIndent,
-                            bottom: WsMetrics.space3,
-                          ),
-                          child: CommentBox(
-                            key: ValueKey('answer $top'),
-                            state: comments.state,
-                            draft: 'answer $top',
-                            hint: 'Write an answer…',
-                            send: 'Answer',
-                            autofocus: true,
-                            onCancel: () => comments.answer(null),
-                            onSend: (text) async {
-                              final sent = await comments.add(text, to: top);
-                              if (sent) comments.answer(null);
-                              return sent;
-                            },
-                          ),
+                  comment == null
+                      ? _answerBox(answered!)
+                      : _CommentView(
+                          key: comment.id == comments.found
+                              ? comments.foundAt
+                              : null,
+                          comments: comments,
+                          comment: comment,
+                          agents: agents,
                         ),
-                    ],
-                  ),
                 ),
               );
             },
@@ -460,6 +457,23 @@ class const CommentsSliver({
         ],
       );
     },
+  );
+
+  Widget _answerBox(String top) => Padding(
+    padding: const .only(left: _answerIndent, bottom: WsMetrics.space3),
+    child: CommentBox(
+      state: comments.state,
+      draft: 'answer $top',
+      hint: 'Write an answer…',
+      send: 'Answer',
+      autofocus: true,
+      onCancel: () => comments.answer(null),
+      onSend: (text) async {
+        final sent = await comments.add(text, to: top);
+        if (sent) comments.answer(null);
+        return sent;
+      },
+    ),
   );
 
   Widget _composer() {

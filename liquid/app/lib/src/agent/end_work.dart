@@ -118,7 +118,6 @@ class const LostToolsNotice(final SessionState state, {super.key})
               actions: [
                 SecondaryButton(
                   key: const Key('end work everywhere'),
-                  focusable: true,
                   label: '${endingLabel(places.length, 0)}…',
                   onPressed: () =>
                       unawaited(showEndWork(context, state, places)),

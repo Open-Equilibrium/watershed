@@ -63,7 +63,6 @@ Future<void> useResetCreditConfirmed(
         Builder(
           builder: (context) => PrimaryButton(
             label: 'Use credit',
-            focusable: true,
             onPressed: () => Navigator.of(context).pop(true),
           ),
         ),
@@ -84,7 +83,6 @@ class const ResetCreditButton({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SecondaryButton(
-    focusable: true,
     label: hold?.using ?? false ? 'Using…' : choice.action,
     onPressed: hold != null ? null : onPressed,
     disabledReason: hold?.reason,
@@ -135,7 +133,6 @@ String _shortName(LimitAccount account) =>
 Widget manageUsage(String url) => GhostButton(
   label: 'Manage usage',
   icon: LucideIcons.externalLink,
-  focusable: true,
   onPressed: () => unawaited(Links.browse(url)),
 );
 

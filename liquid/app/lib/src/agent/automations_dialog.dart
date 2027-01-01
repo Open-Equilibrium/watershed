@@ -32,6 +32,7 @@ import 'routine_dialog.dart';
 import 'webhook_deliveries.dart';
 import 'webhook_fields.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../told.dart';
 
 class const AutomationsDialog({
   super.key,
@@ -395,11 +396,7 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
     end: true,
     width: 280,
     onSelected: (run) => run(),
-    trigger: (open) => PrimaryButton(
-      label: 'New Automation',
-      focusable: true,
-      onPressed: open,
-    ),
+    trigger: (open) => PrimaryButton(label: 'New Automation', onPressed: open),
     entries: (choose) {
       final agents = widget.state?.agents.list.value ?? const [];
       final several = {for (final agent in agents) agent.address}.length > 1;
@@ -502,7 +499,6 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
             trigger: (open) => GhostButton(
               label: 'Filter',
               icon: LucideIcons.listFilter,
-              focusable: true,
               onPressed: open!,
             ),
           ),
@@ -702,8 +698,8 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
     child: Row(
       children: [
         Expanded(
-          child: Semantics(
-            liveRegion: true,
+          child: Told(
+            text,
             child: Text(text, style: compactStyle(context.ws.textMuted)),
           ),
         ),
@@ -721,11 +717,7 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
         if (on.problem case final problem?)
           _note(
             'Could not load the Automations on ${name(on.address)}: $problem',
-            GhostButton(
-              label: 'Try again',
-              focusable: true,
-              onPressed: () => tasks.retry(on),
-            ),
+            GhostButton(label: 'Try again', onPressed: () => tasks.retry(on)),
           )
         else if (on.tasks == null)
           _note('Loading the Automations on ${name(on.address)}…'),
@@ -733,11 +725,7 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
         _note(
           '${name(address)} is not connected. Its Automations may still run '
           'there.',
-          GhostButton(
-            label: 'Agent hosts',
-            focusable: true,
-            onPressed: widget.onHosts,
-          ),
+          GhostButton(label: 'Agent hosts', onPressed: widget.onHosts),
         ),
       for (final on in tasks.hosts) ?_missing(on.mayMiss),
     ];

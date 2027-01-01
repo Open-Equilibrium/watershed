@@ -51,6 +51,21 @@ void main() {
         ),
       ]);
 
+  testWidgets('Tab and the arrows reach the column menus and ＋', (
+    tester,
+  ) async {
+    await show(tester);
+    await tabTo(tester, keyed('column menu').last);
+    await key(tester, .enter);
+    expectOne(menu);
+    await key(tester, .escape);
+    await key(tester, .arrowRight);
+    await key(tester, .arrowRight);
+    await key(tester, .space);
+    expectOne(naming);
+    await key(tester, .escape);
+  });
+
   List<BridgeField> fields() => kit.core.database(kit.blockAt(0)).fields;
 
   List<Object?> last() => [

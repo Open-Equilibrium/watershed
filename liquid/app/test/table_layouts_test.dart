@@ -192,6 +192,29 @@ void main() {
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
 
+  testWidgets('a wide Calendar is one Tab stop whose arrows reach the days', (
+    tester,
+  ) async {
+    await layout(.calendar, tester, const []);
+    final first = find
+        .byWidgetPredicate((widget) => '${widget.key}'.contains('add on '))
+        .first;
+    final at = DateTime.parse(
+      RegExp(r'\d{4}-\d\d-\d\d').stringMatch('${tester.widget(first).key}')!,
+    );
+    await tabTo(tester, first);
+    await key(tester, .arrowRight);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    final added = kit.core.rowsOf(view().block).single;
+    expect(
+      added.cells.map((cell) => cell.value.text),
+      contains(
+        DateFormat('yyyy-MM-dd').format(at.add(const Duration(days: 8))),
+      ),
+    );
+  });
+
   testWidgets('a narrow day lists untimed entries first and opens one by key', (
     tester,
   ) async {

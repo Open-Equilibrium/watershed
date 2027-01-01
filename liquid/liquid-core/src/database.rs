@@ -2134,6 +2134,12 @@ pub(crate) fn remove_row(
     Ok(())
 }
 
+pub(crate) fn keep_row(doc: &mut AutoCommit, block: &BlockId, row_id: &RowId) -> Result<(), Error> {
+    let entry = row(doc, block, row_id)?;
+    doc.delete(&entry, model::DELETED)?;
+    Ok(doc.put(&entry, model::DELETED, false)?)
+}
+
 pub(crate) fn any_indexed(
     doc: &AutoCommit,
     block: &BlockId,

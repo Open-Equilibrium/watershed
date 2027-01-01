@@ -14,6 +14,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'arrived_routines.dart';
 import 'restricted_automations.dart';
 import 'session_card_rows.dart';
@@ -183,6 +184,8 @@ class const AutomationsSection({
           builder: (context, _) => _section(context),
         );
 
+  static Widget _told(String text) => Told(text, child: _Caption(text));
+
   Widget _section(BuildContext context) => CardSection(
     divided: divided,
     children: [
@@ -200,14 +203,11 @@ class const AutomationsSection({
         if (_limit(task)?.captionOf(task) case final caption?)
           _Caption(caption),
       if (_missing case final missing?)
-        Semantics(
-          liveRegion: true,
-          child: _Caption(
-            missing.unfinished
-                ? 'Some Automations may be missing here. The change to a new '
-                      'thread is not finished.'
-                : 'Some Automations may be missing here.',
-          ),
+        _told(
+          missing.unfinished
+              ? 'Some Automations may be missing here. The change to a new '
+                    'thread is not finished.'
+              : 'Some Automations may be missing here.',
         ),
       if (_restricted case final hosted? when tasks.isNotEmpty)
         _Caption(

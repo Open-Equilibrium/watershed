@@ -13,6 +13,7 @@ import '../shortcuts/shortcut_reveal.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'thread_card.dart';
 
 const noticeFade = Duration(seconds: 6);
@@ -47,14 +48,26 @@ class _StatusBarState() extends State<StatusBar> with Owns {
   @override
   void initState() {
     super.initState();
+    _known = widget.state.notices.value;
     listen(widget.state.thread.request, _asked);
     listen(widget.state.notice, _noticed);
+    listen(widget.state.notices, _tell);
   }
 
   @override
   void dispose() {
     _fade?.cancel();
     super.dispose();
+  }
+
+  late List<Notice> _known;
+
+  void _tell() {
+    final before = _known;
+    _known = widget.state.notices.value;
+    if (_known.lastOrNull case final notice? when !before.contains(notice)) {
+      announce(context, notice.text);
+    }
   }
 
   void _noticed() {
@@ -367,13 +380,11 @@ class _NoticeListState() extends State<_NoticeList> {
                                       ))
                                         GhostButton(
                                           label: 'Undo',
-                                          focusable: true,
                                           onPressed: undo,
                                         ),
                                       if (notice.open case final open?)
                                         GhostButton(
                                           label: notice.openLabel ?? 'Open',
-                                          focusable: true,
                                           onPressed: () {
                                             widget.onClose();
                                             open();

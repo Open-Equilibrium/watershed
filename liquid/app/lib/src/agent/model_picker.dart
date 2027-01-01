@@ -337,7 +337,6 @@ class ModelMenuState() extends State<ModelMenu> with Owns {
         selected: _section == section,
         label: tooltip,
         focusNode: node,
-        onFocusChange: (_) => setState(() {}),
         borderRadius: .circular(WsMetrics.radius),
         onTap: () => _pick(section),
         child: ExcludeSemantics(
@@ -347,15 +346,7 @@ class ModelMenuState() extends State<ModelMenu> with Owns {
             child: Stack(
               alignment: .center,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: .center,
-                  decoration: node.hasFocus
-                      ? roundedBox(null, border: ws.accent)
-                      : null,
-                  child: Opacity(opacity: available ? 1 : 0.5, child: icon),
-                ),
+                Opacity(opacity: available ? 1 : 0.5, child: icon),
                 if (_section == section)
                   Positioned(
                     right: 0,

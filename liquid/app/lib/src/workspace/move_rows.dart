@@ -263,7 +263,6 @@ class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
                             if (work.worker case final worker?)
                               GhostButton(
                                 label: 'Open thread',
-                                focusable: true,
                                 onPressed: () {
                                   _close();
                                   unawaited(agents!.openWorker(worker));

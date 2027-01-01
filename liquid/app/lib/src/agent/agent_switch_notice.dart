@@ -4,6 +4,7 @@ import '../controls.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'notice_box.dart';
 
 class const AgentSwitchNotice({super.key, required final SessionState state})
@@ -38,16 +39,17 @@ class const AgentSwitchNotice({super.key, required final SessionState state})
         if (!now && agents.switchNoticesClosed.value.contains(thread.key)) {
           return const SizedBox.shrink();
         }
+        final title = now
+            ? 'Continuing in a new thread when this turn ends'
+            : '${hosted.title} will continue in a new thread soon';
         return Padding(
           padding: const .only(bottom: WsMetrics.space2),
-          child: Semantics(
+          child: Told(
+            title,
             container: true,
-            liveRegion: true,
             child: NoticeBox(
               icon: LucideIcons.arrowLeftRight,
-              title: now
-                  ? 'Continuing in a new thread when this turn ends'
-                  : '${hosted.title} will continue in a new thread soon',
+              title: title,
               description: now
                   ? 'Any tasks created directly in T3 Code stay with this '
                         'thread and may keep running there.'

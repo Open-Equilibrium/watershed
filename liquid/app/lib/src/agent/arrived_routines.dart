@@ -21,6 +21,7 @@ import 'notice_box.dart';
 import 'ask_text.dart';
 import 'session_card_rows.dart';
 import '../owns.dart';
+import '../told.dart';
 
 const _rowsShown = 6;
 
@@ -188,9 +189,10 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
         children: [
           Padding(
             padding: const .fromLTRB(10, 0, 10, WsMetrics.space1),
-            child: Semantics(
+            child: Told(
+              calm ? '' : '$title. $text',
               container: true,
-              liveRegion: !calm,
+              live: !calm,
               child: Row(
                 crossAxisAlignment: .start,
                 spacing: 10,
@@ -510,10 +512,10 @@ class _ArrivedRoutinesDialogState()
       ],
       children: [
         if (_review.answer case final answer?)
-          Semantics(
+          Told(
+            answer == .refused ? 'Nothing was confirmed yet' : unprovenArrival,
             key: _noticeKey,
             container: true,
-            liveRegion: true,
             child: NoticeBox(
               icon: LucideIcons.triangleAlert,
               iconColor: context.ws.warning,

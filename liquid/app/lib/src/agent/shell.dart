@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
@@ -53,6 +52,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import '../workspace/automations.dart' show tableName;
 import '../workspace/assign_dialogs.dart';
 import '../workspace/chat_code.dart';
@@ -210,14 +210,6 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   RowAgents? _rowAgents;
 
-  void _announce(String news) => unawaited(
-    SemanticsService.sendAnnouncement(
-      View.of(context),
-      news,
-      Directionality.of(context),
-    ),
-  );
-
   Future<void> _askManyRows() async {
     final many = _rowAgents!.asking.value;
     if (many == null) return;
@@ -373,7 +365,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
           state,
           savedHosts: () => widget.agentHosts?.addresses ?? state.hostAddresses,
           pairingAt: (address) => savedPairing(address: address),
-        )..announce = _announce;
+        )..announce = (news) => announce(context, news);
         listen(_rowAgents!.asking, _askManyRows);
       }
       state
@@ -435,6 +427,8 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         ? null
         : (draft) =>
               unawaited(_chooseThread(askState, builtIn: true, draft: draft));
+    widget.workspace?.agentAnswers = () =>
+        askState?.answers(askState.startAddress) ?? false;
     widget.workspace?.askTide = askState == null
         ? null
         : (request) => _askTideNow(askState, request);
@@ -525,6 +519,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     FocusManager.instance.removeEarlyKeyEventHandler(_tabKeys);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
     widget.workspace?.askLiquid = null;
+    widget.workspace?.agentAnswers = () => false;
     widget.workspace?.askTide = null;
     _commandCenter.dispose();
     _automations.dispose();

@@ -20,16 +20,11 @@ class const UnfinishedMoveNotice({
     final (:address, host: _, :move, :arrived) = unfinished;
     final host = move.label;
     final open = switch (onOpen) {
-      final onOpen? => GhostButton(
-        label: 'Open on $host',
-        focusable: true,
-        onPressed: onOpen,
-      ),
+      final onOpen? => GhostButton(label: 'Open on $host', onPressed: onOpen),
       null => null,
     };
     final again = GhostButton(
       label: 'Try again',
-      focusable: true,
       onPressed: () => unawaited(state.finishMove(unfinished)),
     );
     if (move.trying) {

@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../owns.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'workspace_state.dart';
 
 Widget unsavedMarked(
@@ -89,8 +90,8 @@ class _UnsavedValueState() extends State<UnsavedValue> with Owns {
           crossAxisAlignment: .start,
           spacing: WsMetrics.space3,
           children: [
-            Semantics(
-              liveRegion: true,
+            Told(
+              'Not saved: ${widget.why}',
               child: Text(
                 'Not saved: ${widget.why}',
                 style: compactStyle(ws.danger),

@@ -53,6 +53,26 @@ void main() {
     last: [row('Add…')],
   );
 
+  testWidgets(
+    'Linux hears a note once and each row the arrows choose once',
+    variant: TargetPlatformVariant.only(.linux),
+    (tester) async {
+      final heard = heardAnnouncements();
+      final rows = [row('Apple'), row('Pear')];
+      await show(tester, (_) => Found(rows, note: 'Limited'));
+      await type(tester, 'p');
+      expect(heard, ['Limited']);
+      heard.clear();
+      await key(tester, .arrowDown);
+      expect(heard, ['Pear']);
+      heard.clear();
+      await pumpApp(tester, Scaffold(body: Menu(entries: rows)));
+      await key(tester, .arrowDown);
+      await key(tester, .arrowDown);
+      expect(heard, ['Apple', 'Pear']);
+    },
+  );
+
   testWidgets('confirming an input method takes nothing', (tester) async {
     await show(tester, (typed) => among([row('かな')], typed));
     await confirmComposed(tester, _search, 'かな');

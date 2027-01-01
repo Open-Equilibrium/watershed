@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../comment_draft.dart';
 import '../format.dart';
 import '../reveal_file.dart';
 import '../rust/api/private_text.dart';
@@ -29,6 +30,10 @@ class PrivateText(
   final searches = RecentSearches();
   final panels = PanelMemory();
   final drafts = UnsentDrafts();
+  late final PageDrafts pageDrafts = PageDrafts(() async {
+    await _opened();
+    await _keep(_pageComments, pageDrafts.toJson(), most: mostBytes);
+  });
 
   late final _savedComments = SavedSettings<_Json>(
     const {},
@@ -63,6 +68,7 @@ class PrivateText(
   static const _searches = 'recent-searches';
   static const _panels = 'panel-tabs';
   static const _drafts = 'composer-drafts';
+  static const _pageComments = 'page-comments';
 
   final _aside = <String, List<String>>{};
   Future<LiquidPrivateText>? _opening;
@@ -77,7 +83,7 @@ class PrivateText(
       await _opened();
     } on Object catch (error) {
       _savedComments.problem(
-        'Could not read the stashed prompts, unsent line comments, recent '
+        'Could not read the stashed prompts, unsent comments, recent '
         'searches and open panel tabs: $error',
       );
       _keepsNoComments(error);
@@ -114,6 +120,10 @@ class PrivateText(
       _restoreComments(saved, await _plain());
     });
     if (unread != null) _keepsNoComments(unread);
+    await _part('the unsent Page comments', () async {
+      const what = 'the unsent Page comments';
+      pageDrafts.restore(await _read(store, _pageComments, what, _object));
+    });
     await _part('the recent searches', () async {
       final saved = await _read(
         store,

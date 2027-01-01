@@ -133,8 +133,8 @@ extension _TableBlockNewField on _TableBlockState {
                   color: ws.textFaint,
                 ),
                 Flexible(
-                  child: Semantics(
-                    liveRegion: true,
+                  child: Told(
+                    said,
                     child: Text(said, style: compactStyle(ws.text)),
                   ),
                 ),

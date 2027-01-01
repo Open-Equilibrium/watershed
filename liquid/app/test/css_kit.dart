@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -69,16 +68,6 @@ final class CssWorkspace() implements LiquidWorkspace {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class Counted<T>(super.source) extends UnmodifiableListView<T> {
-  int reads = 0;
-
-  @override
-  T operator [](int index) {
-    reads++;
-    return super[index];
-  }
 }
 
 Map<String, Object?> el(
@@ -204,7 +193,6 @@ final class CssKit(
 
   Future<void> place(
     Brightness brightness, {
-    Widget? loading,
     bool shown = true,
     double width = 200,
   }) => tester.pumpWidget(
@@ -231,7 +219,7 @@ final class CssKit(
                       listenable: app,
                       builder: (_, _) => switch (app.error) {
                         final error? => Text(error, key: const Key('refused')),
-                        null => CssView(app: app, loading: loading),
+                        null => CssView(app: app),
                       },
                     ),
                     const SizedBox(height: 40),

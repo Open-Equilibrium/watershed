@@ -23,6 +23,18 @@ pub(crate) fn carry(
     Ok(doc.put(entry, key, by_person)?)
 }
 
+fn stayed(doc: &AutoCommit, entry: &ObjId, then: &ObjId, mut live: ObjId) -> Option<bool> {
+    while live != *then {
+        let by = doc.get_change_by_hash(&doc.hash_for_opid(&live)?)?;
+        let (was, before) = doc.get_at(entry, model::DELETED, by.deps()).ok()??;
+        if was.as_bool() != Some(false) {
+            return Some(false);
+        }
+        live = before;
+    }
+    Some(true)
+}
+
 pub(crate) fn direct(
     doc: &AutoCommit,
     table: &BlockId,
@@ -34,7 +46,8 @@ pub(crate) fn direct(
     let (_, id) = doc.get(&cells, field.as_str()).ok()??;
     let hash = doc.hash_for_opid(&id)?;
     let (_, live) = doc.get(&entry, model::DELETED).ok()??;
-    if doc.get_at(&entry, model::DELETED, [hash]).ok()??.1 != live {
+    let then = doc.get_at(&entry, model::DELETED, [hash]).ok()??.1;
+    if !stayed(doc, &entry, &then, live)? {
         return None;
     }
     let change = doc.get_change_by_hash(&hash)?;

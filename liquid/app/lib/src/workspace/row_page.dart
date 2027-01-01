@@ -240,13 +240,11 @@ class _RowPageState() extends State<RowPage> with Owns {
             children: [
               GhostButton(
                 label: 'Open the row',
-                focusable: true,
                 onPressed: () =>
                     unawaited(_state.openRow(place.table, place.row)),
               ),
               GhostButton(
                 label: 'Page history',
-                focusable: true,
                 onPressed: () => _state.showHistory(place.page),
               ),
             ],

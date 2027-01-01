@@ -51,6 +51,7 @@ class MentionChip extends StatelessWidget {
               cursor: SystemMouseCursors.click,
               child: TapButton(
                 behavior: .deferToChild,
+                focusable: false,
                 onTap: open,
                 child: name,
               ),

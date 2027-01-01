@@ -369,7 +369,8 @@ void main() {
     expect(view().tabs.first.sorts.firstOrNull?.descending, isTrue);
     expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
     expectOne(shows('table sort', 'Amount, descending'));
-    await tap(tester, find.byKey(const Key('remove sort 0')));
+    await tabTo(tester, keyed('remove sort 0'));
+    await key(tester, .space);
     expect(view().tabs.first.sorts, isEmpty);
     expectOne(shows('table sort', 'Sort'));
   });
@@ -378,7 +379,8 @@ void main() {
       'on Escape', (tester) async {
     Finder tab(String name) => inside(find.byType(TabStrip), find.text(name));
     await kit.show(tester, [TablePart(expenses)]);
-    await tap(tester, find.byKey(const Key('add tab')));
+    await tabTo(tester, keyed('add tab'));
+    await key(tester, .enter);
     await tap(tester, menuText('Board'));
     expect(kit.core.remembered('tab/${view().id}'), view().tabs.last.id);
     await tap(tester, tab('Board'), buttons: kSecondaryButton);

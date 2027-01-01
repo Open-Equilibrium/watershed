@@ -495,6 +495,10 @@ class FieldMenus({
   final Widget Function(BridgeField field)? custom,
 }) extends ChangeNotifier {
   String? open;
+  FocusNode? _before;
+
+  final _buttons = <String, FocusNode>{};
+  FocusNode button(String field) => _buttons.putIfAbsent(field, FocusNode.new);
 
   final name = TextEditingController();
   String _opened = '';
@@ -515,8 +519,19 @@ class FieldMenus({
     );
     _opened = field.name;
     _kinds = kinds;
+    _before = FocusManager.instance.primaryFocus;
     open = field.id;
     notifyListeners();
+  }
+
+  void back({bool drop = false}) {
+    close(drop: drop);
+    final before = _before;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (before?.context != null && before is! FocusScopeNode) {
+        before!.requestFocus();
+      }
+    });
   }
 
   void close({bool drop = false}) {
@@ -571,7 +586,7 @@ class FieldMenus({
       table: table().$1,
       field: field,
       name: name,
-      onClose: close,
+      onClose: back,
       ids: field.found ? ids(field) : null,
       kinds: _kinds,
       onDelete: () => unawaited(delete()),
@@ -619,6 +634,9 @@ class FieldMenus({
   @override
   void dispose() {
     _disposed = true;
+    for (final node in _buttons.values) {
+      node.dispose();
+    }
     name.dispose();
     super.dispose();
   }

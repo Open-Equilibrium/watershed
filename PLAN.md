@@ -18,11 +18,11 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Right panel.** The Devices tab.
 - **Voice and files.** Add T3's microphone and speech models to the composer. Add database previews to Windows with its [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
-- **Automations at a time or on a webhook.** Filters and a signature while adding an Automation, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
+- **Automations at a time or on a webhook.** Filters and a signature while adding a persistent agent's Automation, an existing thread as destination, and T3's age limit, duplicate and coalescing keys and gate script.
 - **Remote transfer.** Measure it again now that a thread opens as a thread window, then decide on compression: before, it would have cut a typical hour from 1.28 MB to 0.34 MB, but 94 % of those bytes were opening one long thread and the first thread list, and it needs a dependency and leaves message sizes as a signal.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
 - **Provider setup.** Pick a saved ChatGPT account, add agents of the ACP registry, remove or reinstall a CLI T3 manages, and reset a built-in provider. Edit an instance's binary path, launch arguments and environment variables, and a custom model's name and options. Offer T3's Turn off and Don't ask again beside an MCP server's sign-in in the Chat.
-- **Import of an own `.codex` or `.claude` folder.** Take over copies only what Meta-Harness already holds. A real import needs a reader for instructions, skills and MCP servers (`config.toml`, `.claude.json`) with size and name checks that makes a proposal the person reviews and keeps secret environment and header values on the host. Until then the notice about an unused home names no MCP servers from `.claude.json`, which nothing reads.
+- **Import of an own `.codex` or `.claude` folder.** Take over copies only what Meta-Harness already holds. A real import needs a reader for instructions, skills and MCP servers (`config.toml`, `.claude.json`) with size and name checks that makes a proposal the person reviews and keeps secret environment and header values on the host. Until then the notice about an unused home names no MCP servers from `.claude.json`, which Meta-Harness reads only before it deletes a home.
 - **Linear and Jira.** Connecting them from Liquid is a potential feature, not scheduled: Liquid already shows their issues once the agent host has access, for example set up through T3, and connecting needs typed tokens and a test account.
 - **Chat.** Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`.
 
@@ -70,7 +70,6 @@ Complete the [headless service](docs/concept/V-Spec_MetaHarness.html) independen
 - Complete registry, routing, task and attention state, triggers, event/transcript streams, artifact/log/handoff indexing and queries, configuration proposals and revert for Liquid and BYOA. In `meta`, enter a secret an agent asks for, revert a turn and schedule a task without a persistent agent.
 - With accounts, add Can use/Can edit profile sharing, direct or encrypted relay links and offline moves via sync. Until then retain Tailscale and T3 handoff between responding hosts.
 - Address cross-volume Windows uninstall and concurrent install/uninstall on one prefix. Verify Windows ACP shutdown with the service. Provide ACP registration without editing T3 settings manually.
-- Exercise a scheduled news feed updating a Liquid database Page under its Role's approval policy.
 
 **Done when** one client monitors, steers and configures two different local CLI agents through one session/event model over both API transports. Reject cross-host process ownership. Resolve shared configuration without duplicate per-agent directories and require approval and audit for sensitive changes. Exercise start, message, read, steer and stop of another harness's subagent across hosts through [orchestration](docs/concept/V-Spec_MetaHarness.html#orchestration).
 
@@ -80,7 +79,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### Liquid agent surface — early slice
 
-- **Tide (approved 2026-12-15).** A first conversation that sets up the app, a memory, a name the person can change, Ask Tide beside the Page (⌘L), in object menus and on a selection, and the icon “Phase”. Draw it anew first; whether it opens as a panel or a tab is open.
+- **Tide (approved 2026-12-15).** A memory, a name the person can change, Ask Tide beside the Page (⌘L), in object menus and on a selection, and the icon “Phase”. Draw it anew first; whether it opens as a panel or a tab is open.
 - **Harness manager (approved 2026-12-16, ADR-0360).** An agent that changes other agents' configuration, except what applies to itself or widens a capability. Security review first.
 - Clarify Diff coverage using T3 wording. Show remote stream end reasons (ADR-0327). Android follows host links.
 - Finish the [Liquid look](docs/design/mockups/liquid-look.html). Collapse review into the Page end margin. Supply old values for strikethrough and Page-wide notifications for review counts and Edited after Automation or remote edits. Allow window dragging during dialogs and overlays.
@@ -114,13 +113,12 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
 - Left from the Tables concept (ADR-0244), next: more field kinds (person with sync) and layouts (list, gallery, timeline).
-- **Excel, in the Linux stabilization phase:** .xlsx import and export, formulas translated where Excel has the function, and URL, Email and Phone cells clickable. The decided rules and what is built stay.
+- **Excel, in the Linux stabilization phase:** .xlsx export only if .csv turns out not to be enough, with formulas translated where Excel has the function and URL, Email and Phone cells clickable.
 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message, as data like its fields; today the message only says that there is one. Access to only the assigned rows as a third choice, for one row too; every way in (cells, Pages, search, links, formulas, copies, Apps, new rows) must check it and refuse by default. Trusting a Source, so that rows showing its text start by themselves; today its text counts as from outside.
 - **Left from selecting rows (ADR-0413).** Selecting rows in a View over several Tables and in a Calendar; dragging several rows onto a group of a Table.
 - **Large changes beside the Workspace.** One change that starts agents on 1,000 selected rows holds the Workspace for 3 to 5 s until its question and as long after the answer: the core makes the change twice, and each start reads all starts that wait; taking back a button pressed on 1,000 rows holds it for 2.7 s (50,000 rows, release build). Such changes should run beside the Workspace, so people go on working meanwhile.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
-- **Decided, to build.** [Imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) in `liq` (ADR-0426; the .xlsx parts with Excel).
 - **Later.** Mail in Messages and cloud storage in the Library (names chosen for them 2026-12-16), and uploaded pictures as Page icons.
 - **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 
@@ -147,6 +145,7 @@ After M3b add agent annotations and image versions as Media Blocks without chang
 - Enforce read limits across concurrent additions (500 fields/options or paged/async reads, drawing element and point caps per page and overall). Recalculate affected Section values on Table/Page merges through the shared mutation and History path.
 - Settle the format of an Action's record before the first sync, as every device then keeps and sends it: one typed character takes 597 bytes and one Cell 616, of which 125 repeat the document and change already named (`heads` beside `changes`); an import of 5,000 Pages takes 1.37 MB, 0.58 MB of it that repeat.
 - Give each device a reserve of row numbers from the Sync Server, which learns neither prefix nor rows, and number a row added without one once the device is online (ADR-0386). The data needs no change.
+- **Two rows merged in opposite directions on two devices.** One row stays with all values, but links the other device had moved to the deleted row show nothing until one of the two merges is undone. Let links follow the row that stayed.
 - **A row moved on two devices at once (ADR-0404).** Each place a row left stores its pointer, the matching and, on the target row, the Page and the ID; the merge needs this rule:
   - *Which move wins:* the pointer at the place the Page's ID derives from decides, by Automerge's pick among the two values, the same on every device. The pointers of all other places follow it, whatever a merge picked there.
   - *The other target row* lives only while the deciding pointer names it, which is checked where rows are read; so ID and Page stand on one row. It counts as moved to the winner: links to it resolve, and its move stays in History. Each of its values that the winning row lacks or holds differently goes once into the list at the top of the Page, headed by its Table's name.

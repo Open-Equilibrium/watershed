@@ -31,10 +31,9 @@ class _HoverActionsState() extends State<HoverActions> {
       crossAxisAlignment: widget.end ? .end : .start,
       children: [
         widget.message,
-        Opacity(
-          opacity: _hovered || widget.alwaysVisible ? 1 : 0,
-          child: IgnorePointer(
-            ignoring: !_hovered && !widget.alwaysVisible,
+        Revealed(
+          shown: _hovered || widget.alwaysVisible,
+          child: OneStop(
             child: Wrap(
               alignment: widget.end ? .end : .start,
               crossAxisAlignment: .center,

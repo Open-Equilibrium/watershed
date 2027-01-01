@@ -30,7 +30,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Workspace** — owner of content, settings, permissions and History. **Area** — unit of Roles, replication and encryption within it.
 - **Liquid replica** — complete local working copy. **Headless replica** — UI-free replica of opted-in Workspaces for off-device execution. **Compliance replica** — independently keyed company replica for search, holds and data-loss checks.
 - **Sync Server** — central resumable exchange for committed changes. **CRDT** — conflict-free replicated data type whose independent copies converge deterministically on merge.
-- **Replica key name** — random keystore lookup name stored beside the database. **Recovery key** — alternative way for a person or company to regain Area keys without a signed-in device.
+- **Replica key name** — random keystore lookup name stored beside the database. **Workspace recovery key** — alternative way for a person or company to regain Area keys without a signed-in device.
 - **Device table** — local layout and recents data outside sync and History. **Rust–Flutter bridge** — asynchronous calls and bounded streams between Flutter and Rust. **Test entry** — functions of the bridge library, compiled for tests only, that open a Workspace with a given key and hand its answers over without waiting.
 - **Page** — authored ordered Block Views in flow or grid layout. **Home Page** — Page whose document stores a Block. Tables have none.
 - **Linked from** — the places the reader may read that link to a Page: each other Page once, each comment, and for a row Page the rows of each Link field that points to its row. Links on the Page itself and in its own comments are left out.

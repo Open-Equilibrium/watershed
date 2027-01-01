@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 
 import 'after_build.dart';
 import 'controls.dart';
@@ -12,6 +11,7 @@ import 'owns.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
+import 'told.dart';
 
 final class const Found(
   final List<MenuEntry>? rows, {
@@ -267,10 +267,7 @@ class _SearchMenuState() extends State<SearchMenu> {
     field: _typed,
     count: _open.length,
     chosen: _at < 0 ? null : _open.indexOf(_at),
-    onChoose: (index) {
-      _highlight(_open[index]);
-      if ((_entries[_at] as MenuRow).label case final label?) _announce(label);
-    },
+    onChoose: (index) => _highlight(_open[index]),
     onTake: (_) => _take(),
     onEscape:
         widget.onClose ??
@@ -281,14 +278,6 @@ class _SearchMenuState() extends State<SearchMenu> {
     if (_at < 0 || _foundFor != _typed.text) return;
     (_entries[_at] as MenuRow).onTap!();
   }
-
-  void _announce(String text) => unawaited(
-    SemanticsService.sendAnnouncement(
-      View.of(context),
-      text,
-      Directionality.of(context),
-    ),
-  );
 
   bool _scrolled(ScrollMetrics metrics) {
     if (metrics.axis == .vertical && metrics.extentAfter < _ahead) {
@@ -354,10 +343,7 @@ class _SearchMenuState() extends State<SearchMenu> {
       horizontal: WsMetrics.space3,
       vertical: WsMetrics.space2,
     ),
-    child: Semantics(
-      liveRegion: true,
-      child: Text(text, style: smallStyle(color)),
-    ),
+    child: Told(text, child: Text(text, style: smallStyle(color))),
   );
 
   Widget? _status(WsPalette ws) {

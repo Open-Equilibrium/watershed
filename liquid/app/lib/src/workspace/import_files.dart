@@ -4,10 +4,15 @@ import 'dart:io';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../drop_hint.dart';
+import '../format.dart';
+import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
+import '../theme/theme.dart';
 import 'lookup.dart';
+import 'section/section_links.dart' show pageLink;
 import 'table_import.dart';
 import 'workspace_state.dart';
 
@@ -23,16 +28,78 @@ bool onlyTables(List<String> paths) =>
 
 String _name(String path) => path.split(Platform.pathSeparator).last;
 
-String? _refused(List<String> others, {required bool pages}) {
-  final book = others.where((path) => _ends(path, _books)).firstOrNull;
-  if (book != null) {
-    return 'Liquid reads .csv. Save “${_name(book)}” as .csv, then import '
-        'again.';
+Future<void> Function(BuildContext context)? _refuse(
+  WorkspaceState state,
+  List<String> others, {
+  required String none,
+  required String Function(String files) request,
+}) {
+  final books = [
+    for (final path in others)
+      if (_ends(path, _books)) path,
+  ];
+  if (books.isEmpty) {
+    if (others.isNotEmpty) state.inform(none);
+    return null;
   }
-  if (others.isEmpty) return null;
-  return pages
-      ? 'Only Markdown files, folders of them and .csv files can be imported.'
-      : 'Only .csv files add rows to a Table.';
+  final named = books.length == 1
+      ? '“${_name(books.single)}”'
+      : counted(books.length, 'file');
+  final ask = state.askAnswering;
+  if (ask == null) {
+    state.inform('Liquid reads .csv. Save $named as .csv, then import again.');
+    return null;
+  }
+  return (shownIn) async {
+    final chosen = await showOwnedDialog<bool>(
+      context: shownIn,
+      builder: (context) => ActionDialog(
+        key: const Key('import by agent'),
+        title: 'Liquid does not read $named itself',
+        actions: [
+          PrimaryButton(
+            key: const Key('import ask'),
+            label: 'Ask an agent to import',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+        children: [
+          Text(
+            'An agent can import it. $readByAgent',
+            style: compactStyle(context.ws.text),
+          ),
+          Text(
+            'Without an agent, save it as .csv, then import again.',
+            style: compactStyle(context.ws.textMuted),
+          ),
+        ],
+      ),
+    );
+    if (chosen ?? false) ask(request(books.join(', ')));
+  };
+}
+
+String _importRequest(String goal, {required bool tables}) =>
+    '$goal\n\n'
+    'Convert it to .csv with a script and import that. Never retype values, '
+    'and do not change the file.\n'
+    '${tables ? 'Make one Table for each table in the file. ' : ''}'
+    'Leave out titles, subtotals, totals and hidden sheets, give a merged '
+    'cell’s value to every row it covers, and take the saved results of '
+    'formulas.\n'
+    'Then read the ${tables ? 'Tables' : 'Table'} back with a script and '
+    'compare the number of rows, the sums and the texts with the file.\n'
+    'Tell me what you imported and what you left out: hidden sheets, '
+    'subtotals, formulas, error values and anything you were not sure of. Ask '
+    'me first only if the meaning is unclear.';
+
+String _placeOf(WorkspaceState state, String area, String? page) {
+  if (page == null) {
+    final name = state.areas.value.byId(area)?.name ?? '';
+    return 'my Area “$name” (ID $area)';
+  }
+  final title = titled(state.titleOf(page)).replaceAll(RegExp(r'[\[\]]'), '');
+  return 'my Page [$title]($pageLink$page)';
 }
 
 Future<void> importFiles(
@@ -55,7 +122,18 @@ Future<void> importFiles(
         : others;
     kind.add(path);
   }
-  if (_refused(others, pages: true) case final told?) state.inform(told);
+  final shownIn = Navigator.of(context).context;
+  final offer = _refuse(
+    state,
+    others,
+    none:
+        'Only Markdown files, folders of them and .csv files can be imported.',
+    request: (files) => _importRequest(
+      'Bring this spreadsheet into Liquid as Tables, in '
+      '${_placeOf(state, area, page ?? parent)}: $files',
+      tables: true,
+    ),
+  );
   await Future.wait([
     if (pages.isNotEmpty)
       state.importMarkdown(area, parent: parent, paths: pages, here: here),
@@ -68,6 +146,7 @@ Future<void> importFiles(
         here: here,
       ),
   ]);
+  if (shownIn.mounted) await offer?.call(shownIn);
 }
 
 Future<void> pickImport(
@@ -105,9 +184,21 @@ Future<void> importRows(
     for (final path in paths)
       if (!tables.contains(path)) path,
   ];
-  if (_refused(others, pages: false) case final told?) state.inform(told);
-  if (tables.isEmpty) return;
-  await importTables(context, state, paths: tables, into: table);
+  final shownIn = Navigator.of(context).context;
+  final offer = _refuse(
+    state,
+    others,
+    none: 'Only .csv files add rows to a Table.',
+    request: (files) => _importRequest(
+      'Add the rows of this spreadsheet to my Table “${titled(table.name)}” '
+      'in Liquid, without doubles: $files',
+      tables: false,
+    ),
+  );
+  if (tables.isNotEmpty) {
+    await importTables(context, state, paths: tables, into: table);
+  }
+  if (shownIn.mounted) await offer?.call(shownIn);
 }
 
 Future<void> pickRows(

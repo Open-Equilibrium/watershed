@@ -163,15 +163,11 @@ class RangeSelection({
     if (cells.selected == null) return .ignored;
     final keys = HardwareKeyboard.instance;
     final (shift, meta) = (keys.isShiftPressed, keys.isLeadPressed);
-    if (keys.isAltPressed) return .ignored;
-    if (event.logicalKey == .space &&
-        keys.isControlPressed &&
-        !keys.isMetaPressed &&
-        !shift) {
+    if (cells.pressed(event, .selectColumn)) {
       _whole(tall: true);
       return .handled;
     }
-    if (keys.isOtherLeadPressed) return .ignored;
+    if (keys.isAltPressed || keys.isOtherLeadPressed) return .ignored;
     switch (event.logicalKey) {
       case .arrowUp when shift:
         _step(-1, 0, far: meta);

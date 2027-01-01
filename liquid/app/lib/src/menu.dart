@@ -16,6 +16,7 @@ import 'shortcuts/keymap.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
+import 'told.dart';
 import 'owns.dart';
 
 typedef MenuPin = ({String name, bool on, VoidCallback toggle});
@@ -213,6 +214,7 @@ class _MenuState() extends State<Menu> with Owns {
         when reset || index != old.highlight) {
       if (reset || index != _pointed) {
         _reveal(index, down: index > (old.highlight ?? -1));
+        if (!reset) _tell(index);
       }
     }
     _pointed = null;
@@ -304,6 +306,13 @@ class _MenuState() extends State<Menu> with Owns {
     final down = index > (_at ?? -1);
     _highlightAt(index);
     _reveal(index, down: down);
+    if (_owned) _tell(index);
+  }
+
+  void _tell(int index) {
+    if (_shown.elementAtOrNull(index)?.entry case MenuRow(:final label?)) {
+      announce(context, label);
+    }
   }
 
   int? _flatOf(int top) =>
@@ -504,15 +513,26 @@ class _MenuState() extends State<Menu> with Owns {
         ),
       ),
     );
+    final refused = enabled ? null : reason;
     return Semantics(
       container: true,
-      button: enabled || reason != null,
-      enabled: enabled || reason == null ? null : false,
+      button: enabled || refused != null,
+      enabled: enabled || refused != null ? enabled : null,
       selected: row.checked ? true : null,
       expanded: submenu == null ? null : open,
-      child: reason == null || enabled
+      label: refused == null || row.label == null
+          ? refused
+          : refusedLabel(row.label!, refused),
+      child: refused == null
           ? shown
-          : Tooltip(message: reason, child: shown),
+          : Tooltip(
+              message: refused,
+              excludeFromSemantics: true,
+              child: ExcludeSemantics(
+                excluding: row.label != null,
+                child: shown,
+              ),
+            ),
     );
   }
 

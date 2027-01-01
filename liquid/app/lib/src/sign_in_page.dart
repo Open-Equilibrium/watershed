@@ -50,7 +50,6 @@ class const SignInPage({
       CopyButton(label: 'Copy sign-in link', copy: copy, onError: onError),
       const SizedBox(width: WsMetrics.space2),
       SecondaryButton(
-        focusable: true,
         label: open,
         onPressed: onOpen,
         disabledReason: disabledReason,

@@ -9,6 +9,7 @@ import '../session/thread_search.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'draft_rows.dart';
@@ -369,8 +370,8 @@ class const _RecentSearches({
 
 class const _Note(final String text) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
+  Widget build(BuildContext context) => Told(
+    text,
     child: Padding(
       padding: const .symmetric(
         horizontal: WsMetrics.space3,

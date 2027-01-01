@@ -38,6 +38,7 @@ import 'repository_tabs.dart';
 import 'repository_toolbar.dart';
 import 'source_kind.dart' show sourceListName;
 import '../owns.dart';
+import '../told.dart';
 import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart' show OpenPage;
 
@@ -416,13 +417,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> with Owns {
     list.forgetThreads();
     await list.refresh(_query());
     if (!mounted || list.problem != null) return;
-    unawaited(
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        'Read ${plural(_visible(list).length, _noun, _nouns)}',
-        Directionality.of(context),
-      ),
-    );
+    announce(context, 'Read ${plural(_visible(list).length, _noun, _nouns)}');
   }
 
   void _setFilter(String field, String? value) => _edit(

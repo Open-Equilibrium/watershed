@@ -102,9 +102,9 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
         let others = usize::from(!narrowed);
         let (listed, _) = w.cli(actor.clone(), "pages", json!({})).unwrap();
         assert_eq!(listed["count"], 1);
-        for (command, count) in [("tables", others), ("sources", others)] {
+        for command in ["areas", "tables", "sources"] {
             let (listed, _) = w.cli(actor.clone(), command, json!({})).unwrap();
-            assert_eq!(listed.as_array().unwrap().len(), count, "{command}");
+            assert_eq!(listed.as_array().unwrap().len(), others, "{command}");
         }
     }
     let whole = w.cli(actor.clone(), "history", json!({})).unwrap_err();

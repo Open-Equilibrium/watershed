@@ -148,7 +148,6 @@ class const CompactToggle({
               child: GhostButton(
                 icon: LucideIcons.minimize2,
                 label: '${keep ? 'Keep' : 'Compact'} $count',
-                focusable: true,
                 onPressed: toggle,
               ),
             ),

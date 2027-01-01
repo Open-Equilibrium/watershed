@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart' show CalloutKind;
+import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -53,16 +54,22 @@ class Section(List<BridgeParagraph> paragraphs) {
 
   List<String> get texts => [for (final para in model.paras) para.text];
 
-  Future<SectionEditorState> pump(WidgetTester tester) async {
+  Future<SectionEditorState> pump(
+    WidgetTester tester, [
+    ShortcutSettings? shortcuts,
+  ]) async {
     await tester.pumpWidget(
       sectionApp(
-        SectionEditor(
-          model: model,
-          onBreak: broken.add,
-          onJoinAbove: () => true,
-          onLeave: left.add,
-          onLink: opened.add,
-          onReport: reported.add,
+        Keymap(
+          notifier: ValueNotifier(shortcuts ?? .standard()),
+          child: SectionEditor(
+            model: model,
+            onBreak: broken.add,
+            onJoinAbove: () => true,
+            onLeave: left.add,
+            onLink: opened.add,
+            onReport: reported.add,
+          ),
         ),
       ),
     );
@@ -110,6 +117,23 @@ void main() {
     final bold = section.model.paras[0].marksAt(2);
     expect(bold.keys, [BridgeMarkKind.bold]);
     expect(section.model.paras[0].marksAt(6), isEmpty);
+  });
+
+  testWidgets('Clear formatting runs on the key chosen for it', (tester) async {
+    const bold = BridgeMark(kind: .bold);
+    final section = Section([
+      paragraph('bold', marks: const [bold]),
+    ]);
+    const chosen = Keys(.f7);
+    final editor = await section.pump(
+      tester,
+      ShortcutSettings.standard().change(.clearFormatting, chosen),
+    );
+    editor.select((para: 0, offset: 0), (para: 0, offset: 4));
+    await chord(tester, .metaLeft, .backslash);
+    expect(section.model.paras[0].marksAt(2), isNotEmpty);
+    await key(tester, .f7);
+    expect(section.model.paras[0].marksAt(2), isEmpty);
   });
 
   testWidgets('⌘C writes the selection as Markdown with its marks', (

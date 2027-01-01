@@ -7,6 +7,7 @@ import '../format.dart' show plural;
 import '../rust/api/history.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import '../waits.dart';
 import 'history_line.dart';
 import 'history_words.dart';
@@ -23,11 +24,8 @@ typedef _RestoreList = ({
 
 typedef WayOn = ({String? later, String? restore});
 
-Widget _moreChanges(int more, VoidCallback show) => GhostButton(
-  label: 'Show ${plural(more, 'more change')}',
-  focusable: true,
-  onPressed: show,
-);
+Widget _moreChanges(int more, VoidCallback show) =>
+    GhostButton(label: 'Show ${plural(more, 'more change')}', onPressed: show);
 
 class const RevertDialog({
   super.key,
@@ -341,14 +339,14 @@ class const HistoryProblem(
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
-    child: Semantics(
-      liveRegion: true,
+    child: Told(
+      text,
       child: Column(
         mainAxisSize: .min,
         spacing: WsMetrics.space3,
         children: [
           Text(text, style: compactStyle(context.ws.textMuted)),
-          SecondaryButton(label: label, focusable: true, onPressed: again),
+          SecondaryButton(label: label, onPressed: again),
         ],
       ),
     ),

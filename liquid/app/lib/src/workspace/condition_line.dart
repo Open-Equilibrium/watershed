@@ -224,8 +224,8 @@ extension _ConditionLine on ConditionsState {
     final ws = context.ws;
     return Padding(
       padding: const .only(top: WsMetrics.space2, left: 2),
-      child: Semantics(
-        liveRegion: true,
+      child: Told(
+        problem,
         child: Row(
           spacing: WsMetrics.space2,
           children: [

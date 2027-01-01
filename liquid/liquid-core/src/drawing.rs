@@ -61,6 +61,7 @@ stored_words::stored_words! {
 pub struct Drawing {
     pub style: DrawingStyle,
     pub elements: Vec<(ElementId, Element)>,
+    pub until: u32,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -345,6 +346,7 @@ pub(crate) fn read(
         return Ok(Some(Drawing {
             style,
             elements: Vec::new(),
+            until: pages.end,
         }));
     };
     let mut shown: Vec<_> = Stored::every(doc, &elements)
@@ -354,13 +356,15 @@ pub(crate) fn read(
     for stored in &shown {
         *per_page.entry(stored.doc_page()).or_insert(0usize) += stored.count();
     }
-    let mut budget = MAX_BOARD_POINTS;
+    let mut until = pages.end;
+    let mut read_points = 0;
     for (page, points) in per_page {
-        if points > budget {
+        if read_points > 0 && read_points + points > MAX_BOARD_POINTS {
             shown.retain(|stored| stored.doc_page() < page);
+            until = page;
             break;
         }
-        budget -= points;
+        read_points += points;
     }
     shown.sort_by(order);
     let mut read = Vec::with_capacity(shown.len());
@@ -385,6 +389,7 @@ pub(crate) fn read(
     Ok(Some(Drawing {
         style,
         elements: read,
+        until,
     }))
 }
 
@@ -425,17 +430,16 @@ pub(crate) fn edit(
         [] => (Vec::new(), Vec::new()),
         _ => (placed(&live), placed(&erased)),
     };
-    let (mut pages, mut all) = tally(
-        live.iter()
-            .chain(&erased)
-            .map(|s| (s.doc_page(), s.count())),
-    );
+    let (mut pages, mut all) = tally(live.iter().chain(&erased).map(Stored::held));
     for id in remove {
         let at = live
             .iter()
             .position(|stored| stored.id == id.as_str())
             .ok_or(Error::NotFound)?;
         let gone = live.remove(at);
+        let held = pages.entry(gone.doc_page()).or_default();
+        held.0 -= 1;
+        held.1 -= gone.count();
         model::mark_deleted(doc, &gone.obj)?;
     }
     for changed in change {
@@ -470,7 +474,7 @@ pub(crate) fn edit(
         put_binding(doc, &obj, &changed.binding)?;
     }
     if change.iter().any(|changed| changed.text.is_some()) {
-        (pages, all) = tally(Stored::every(doc, &elements).map(|s| (s.doc_page(), s.count())));
+        (pages, all) = tally(Stored::every(doc, &elements).map(|s| s.held()));
     }
     for element in add {
         let points = point_count(element);
@@ -483,10 +487,29 @@ pub(crate) fn edit(
     if pages
         .values()
         .any(|held| held.0 > MAX_ELEMENTS || held.1 > MAX_BOARD_POINTS)
-        || all.0 > MAX_DRAWING_ELEMENTS
-        || all.1 > MAX_DRAWING_POINTS
     {
-        return Err(Error::TooMany);
+        let full = if paged {
+            "This page"
+        } else {
+            "This Whiteboard"
+        };
+        return Err(Error::Refused(format!(
+            "{full} is full. Erase something to make room."
+        )));
+    }
+    let (most, most_points) = match paged {
+        true => (MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS),
+        false => (3 * MAX_ELEMENTS, 3 * MAX_BOARD_POINTS),
+    };
+    if all.0 > most || all.1 > most_points {
+        let full = if paged {
+            "This file"
+        } else {
+            "This Whiteboard"
+        };
+        return Err(Error::Refused(format!(
+            "{full} is full, as what was erased counts too."
+        )));
     }
     let mut ids = Vec::with_capacity(add.len());
     let mut stacked: HashMap<String, String> = HashMap::new();
@@ -513,14 +536,16 @@ pub(crate) fn edit(
 }
 
 fn tally(
-    stored: impl Iterator<Item = (u32, usize)>,
+    stored: impl Iterator<Item = (u32, usize, bool)>,
 ) -> (HashMap<u32, (usize, usize)>, (usize, usize)) {
     let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
     let mut all = (0, 0);
-    for (page, count) in stored {
-        let held = pages.entry(page).or_default();
-        held.0 += 1;
-        held.1 += count;
+    for (page, count, erased) in stored {
+        if !erased {
+            let held = pages.entry(page).or_default();
+            held.0 += 1;
+            held.1 += count;
+        }
         all.0 += 1;
         all.1 += count;
     }
@@ -805,6 +830,10 @@ impl Stored {
             Some(TEXT | NOTE) => self.text(TEXT).map_or(0, |text| text.chars().count()),
             _ => 0,
         }
+    }
+
+    fn held(&self) -> (u32, usize, bool) {
+        (self.doc_page(), self.count(), self.erased)
     }
 
     fn element(&self, doc: &AutoCommit) -> Option<Element> {

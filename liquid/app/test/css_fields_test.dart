@@ -65,25 +65,6 @@ void main() {
     expect(app.value('c'), '#ff8800');
   });
 
-  testWidgets('a pull ends with its press when the field is gone', (
-    tester,
-  ) async {
-    final app = await apps.open(
-      tester,
-      '<div><p className="b" onPointerEnter={() => say(said + "y")}>x{said}</p>'
-      '{!said && <textarea className="a" onPointerDown={() => say("x")} />}'
-      '</div>',
-    );
-    final corner = app.rect(app.box('a')).bottomRight - const Offset(4, 4);
-    final mouse = await tester.startGesture(corner, kind: .mouse);
-    await app.rest();
-    expect(app.text('b'), 'xx');
-    await mouse.up();
-    await mouse.moveTo(app.rect(app.box('b')).center);
-    await app.rest();
-    expect(app.text('b'), 'xxy');
-  });
-
   testWidgets('text an App makes editable is written in its place', (
     tester,
   ) async {

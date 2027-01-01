@@ -36,6 +36,7 @@ class const RowHandle({
       key: key,
       label: label,
       expanded: on,
+      focusable: false,
       onTap: onTap,
       child: Container(
         width: width,

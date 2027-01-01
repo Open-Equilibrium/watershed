@@ -425,8 +425,9 @@ private func annotatedCopy(of document: PDFDocument, notes: [[String: Any]]) -> 
           x: rect[0], y: rect[1], width: rect[2] - rect[0], height: rect[3] - rect[1]),
         forType: .freeText, withProperties: nil)
       annotation.contents = text["text"] as? String
-      annotation.font = NSFont.systemFont(ofSize: 12)
+      annotation.font = NSFont.systemFont(ofSize: CGFloat(text["size"] as? Double ?? 12))
       annotation.fontColor = notesColor(text["color"], alpha: 1)
+      if let paper = text["paper"] { annotation.color = notesColor(paper, alpha: 1) }
       page.addAnnotation(annotation)
     }
   }

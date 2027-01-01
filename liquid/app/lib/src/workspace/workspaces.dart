@@ -45,7 +45,7 @@ class Workspaces._(
   int _at = 0;
   int get at => _at;
 
-  final _drafts = <String, Map<String, CommentDraft>>{};
+  var _drafts = PageDrafts();
   WorkspaceState? _current;
   WorkspaceState? get current => _current;
 
@@ -73,6 +73,7 @@ class Workspaces._(
     String root,
     WorkspaceOpener open, {
     SettingsFile? file,
+    PageDrafts? drafts,
   }) async {
     final json = await file?.load();
     final known = {for (final entry in _listIn(json)) entry.dir: entry};
@@ -129,6 +130,7 @@ class Workspaces._(
     final at = entries.indexWhere((entry) => entry.dir == opened);
     final workspaces = Workspaces._(root, file, open, entries);
     workspaces._listed = known.keys.toSet();
+    if (drafts != null) workspaces._drafts = drafts;
     workspaces._trashed.addAll(
       deleted..sort((a, b) => b.deletedAt.compareTo(a.deletedAt)),
     );
@@ -263,7 +265,12 @@ class Workspaces._(
     final opened = await _open('$root/$dir');
     _at = index;
     _current = opened.state;
-    _current?.commentDrafts = _drafts.putIfAbsent(dir, () => {});
+    if (_current case final state?) {
+      state.commentDrafts = _drafts.of(dir);
+      state.finishing.add(
+        () => state.track(_drafts.keep().catchError(state.refused)),
+      );
+    }
     _problem = opened.problem;
     _unopened = opened.unopened;
     _switching = false;
@@ -340,10 +347,17 @@ class Workspaces._(
     if (!_trashed.contains(entry)) return;
     await LiquidWorkspace.deleteTrashedWorkspace(dir: '$root/${entry.dir}');
     _trashed.remove(entry);
-    _drafts.remove(entry.original);
+    await _forgetDrafts(entry.original);
     notifyListeners();
     _save();
   });
+
+  Future<void> _forgetDrafts(String dir) {
+    _drafts.forget(dir);
+    return _drafts.keep().catchError((Object error) {
+      _current?.refused(error);
+    });
+  }
 
   Future<void> deleteOlder(String dir) => _queued(() async {
     final why = _unopened?.why;
@@ -357,7 +371,7 @@ class Workspaces._(
       return;
     }
     await _close();
-    _drafts.remove(dir);
+    await _forgetDrafts(dir);
     _entries = [
       for (final entry in _entries)
         if (entry.dir != dir) entry,

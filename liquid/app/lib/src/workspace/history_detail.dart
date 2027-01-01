@@ -307,13 +307,11 @@ class const HistoryDetail({
         PrimaryButton(
           key: const Key('history keep'),
           label: 'Keep',
-          focusable: true,
           onPressed: () => onKeep(line),
         ),
       if (line.actions.where(trashed.contains).firstOrNull case final action?)
         SecondaryButton(
           label: 'Show in Trash',
-          focusable: true,
           onPressed: () => onShowTrash(action),
         ),
       SecondaryButton(
@@ -321,7 +319,6 @@ class const HistoryDetail({
             ? 'Revert ${line.entries.length} changes…'
             : 'Revert change…',
         icon: LucideIcons.undo2,
-        focusable: true,
         onPressed: why == null && detail.changes != null
             ? () => onRevert(line)
             : null,
@@ -366,13 +363,11 @@ class const HistoryDetail({
           GhostButton(
             label: 'Compare with now',
             on: detail.comparing,
-            focusable: true,
             onPressed: detail.compare,
           ),
         SecondaryButton(
           label: 'Restore version…',
           icon: LucideIcons.rotateCcw,
-          focusable: true,
           onPressed: waits != null || detail.newest
               ? null
               : () => onRestore(line, page!),

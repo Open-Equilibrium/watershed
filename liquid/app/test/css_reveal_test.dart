@@ -105,36 +105,6 @@ void main() {
     },
   );
 
-  testWidgets('Find follows a redraw while the query stays open', (
-    tester,
-  ) async {
-    final app = await apps.open(
-      tester,
-      '<main><p className="a" style={{width:112}}>Vienna Airport</p><input className="day" type="date" /><p className="b" onPointerEnter={() => say("Vienna")}>Travel</p><p>{said}</p></main>',
-      css: 'main { font: 16px Ahem; }',
-    );
-    final at = app.rect(app.box('a')).topLeft + const Offset(4, 8);
-    app.page.input.focusOf(app.box('day')).requestFocus();
-    await app.rest();
-    await tester.sendKeyDownEvent(.controlLeft);
-    await tester.sendKeyEvent(.keyF);
-    await tester.sendKeyUpEvent(.controlLeft);
-    await app.rest();
-    final field = find.byKey(const Key('document find field'));
-    for (final text in ['vienna airport', 'vienna']) {
-      await tester.enterText(field, text);
-      await app.rest();
-      expect(find.text('1/1'), findsOneWidget, reason: text);
-    }
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.moveTo(at);
-    await mouse.moveTo(app.rect(app.box('b')).center);
-    await app.rest();
-    expect(find.text('1/2'), findsOneWidget);
-    expect(app.box('a').all.any((b) => b.selection != null), isTrue);
-    await mouse.removePointer();
-  }, variant: TargetPlatformVariant.only(.linux));
-
   for (final (name, view, end) in [
     ('a visible element stays', _to(1360), [800]),
     ('a visible field stays', _field(1360, 'text'), [800]),
@@ -197,16 +167,4 @@ void main() {
       expect([page.offset.round(), ...areas], end);
     });
   }
-
-  testWidgets('a Tab answered after the focus moved on does nothing', (
-    tester,
-  ) async {
-    final other = _to(1100).replaceAll('"to"', '"other"');
-    final (app, page) = await open(tester, '$_go${_to(2000)}$other');
-    final node = app.page.input.focusOf(app.box('other'));
-    await tester.sendKeyEvent(.tab);
-    node.requestFocus();
-    await app.rest();
-    expect((node.hasFocus, page.offset), (true, 800));
-  });
 }

@@ -155,7 +155,7 @@ void main() {
 
   bool enabled(WidgetTester tester, String label) =>
       tester
-          .getSemantics(find.bySemanticsLabel(label))
+          .getSemantics(find.bySemanticsLabel(RegExp('^$label')))
           .getSemanticsData()
           .flagsCollection
           .isEnabled

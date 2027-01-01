@@ -30,6 +30,7 @@ import 'browser_toolbar.dart';
 import 'browser_unreachable.dart';
 import 'browser_zoom.dart';
 import '../owns.dart';
+import '../told.dart';
 
 const serverTakeControl = 'Take control to use the page.';
 
@@ -381,8 +382,8 @@ class const ServerControlStrip({
           child: Row(
             children: [
               Expanded(
-                child: Semantics(
-                  liveRegion: true,
+                child: Told(
+                  view.status,
                   child: Text(
                     view.status,
                     key: const Key('server browser status'),
@@ -614,10 +615,13 @@ class _ServerPageViewState() extends State<ServerPageView> with Owns {
                   child: ColoredBox(
                     color: ws.card,
                     child: Center(
-                      child: Semantics(
-                        liveRegion: true,
-                        child: _problem(context, problem),
-                      ),
+                      child: Told(switch (problem) {
+                        ServerNotDrawing() => serverNotDrawing,
+                        ServerRefused() => _refused,
+                        ServerUnavailable(:final text) ||
+                        ServerHostSetup(:final text) => text,
+                        ServerGone() => '',
+                      }, child: _problem(context, problem)),
                     ),
                   ),
                 ),
@@ -682,7 +686,7 @@ class _ServerPageViewState() extends State<ServerPageView> with Owns {
             Text(serverNotDrawing, textAlign: .center, style: muted),
           ],
           ServerRefused() => [
-            Text('Browser connection was refused.', style: muted),
+            Text(_refused, style: muted),
             SecondaryButton(label: 'Reconnect', onPressed: _view.retry),
           ],
           ServerUnavailable(:final text) => [
@@ -962,3 +966,5 @@ class const _CursorPainter(final Color fill, final Color stroke)
   bool shouldRepaint(_CursorPainter old) =>
       old.fill != fill || old.stroke != stroke;
 }
+
+const _refused = 'Browser connection was refused.';

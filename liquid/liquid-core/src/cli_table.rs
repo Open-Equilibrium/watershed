@@ -34,7 +34,7 @@ fn wrong_value(field: &Field, value: impl Display) -> Failure {
     )
 }
 
-fn settable(kind: FieldKind) -> bool {
+pub(crate) fn settable(kind: FieldKind) -> bool {
     matches!(
         kind,
         FieldKind::Text
@@ -184,10 +184,35 @@ pub(crate) fn split(pair: &str) -> Result<(&str, &str), Failure> {
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Asks {
+    Is,
+    Not,
+    Above,
+    Below,
+    Between,
+    Contains,
+}
+
+fn asking(name: &str) -> Option<(&str, Asks)> {
+    if let Some(name) = name.strip_suffix('!') {
+        return Some((name, Asks::Not));
+    }
+    let (name, word) = name.rsplit_once(':')?;
+    let asks = match word {
+        "above" => Asks::Above,
+        "below" => Asks::Below,
+        "between" => Asks::Between,
+        "contains" => Asks::Contains,
+        _ => return None,
+    };
+    Some((name, asks))
+}
+
 pub(crate) struct Asked<'a> {
     pub(crate) name: &'a str,
     pub(crate) value: &'a str,
-    not: bool,
+    asks: Asks,
 }
 
 impl<'a> Asked<'a> {
@@ -195,42 +220,80 @@ impl<'a> Asked<'a> {
         pair: &'a str,
         fields: impl Iterator<Item = &'f Field> + Clone,
     ) -> Result<Self, Failure> {
-        let (name, value) = split(pair)?;
-        let named = |name: &str| {
-            let mut fields = fields.clone();
-            fields.any(|field| field.id.as_str() == name || field.name == name)
+        let (whole, value) = split(pair)?;
+        let is_id = |name: &str| fields.clone().any(|field| field.id.as_str() == name);
+        let named = |name: &str| is_id(name) || fields.clone().any(|field| field.name == name);
+        let (name, asks) = match asking(whole) {
+            Some((name, asks)) if is_id(name) || !named(whole) => (name, asks),
+            Some((name, _)) if named(name) => {
+                return Err(Failure::new(
+                    "ambiguous",
+                    format!(
+                        "{pair} can mean the field {whole} or a condition on the field {name}. Give the field's id."
+                    ),
+                ));
+            }
+            _ => (whole, Asks::Is),
         };
-        let not = name.strip_suffix('!');
-        let is_id = |name: &&str| fields.clone().any(|field| field.id.as_str() == *name);
-        if let Some(name) = not.filter(is_id) {
-            return Ok(Self {
-                name,
-                value,
-                not: true,
-            });
+        Ok(Self { name, value, asks })
+    }
+
+    pub(crate) fn compared(
+        &self,
+        database: &Database,
+        field: &Field,
+    ) -> Result<Option<Filter>, Failure> {
+        if matches!(self.asks, Asks::Is | Asks::Not) {
+            return Ok(None);
         }
-        match (named(name), not) {
-            (true, Some(other)) if named(other) => Err(Failure::new(
-                "ambiguous",
-                format!(
-                    "{pair} can mean the field {name} or not the field {other}. Give the field's id."
-                ),
-            )),
-            (false, Some(name)) => Ok(Self {
-                name,
-                value,
-                not: true,
-            }),
-            _ => Ok(Self {
-                name,
-                value,
-                not: false,
-            }),
-        }
+        let wrong = || wrong_value(field, self.value);
+        let day = |text: &str| crate::stored_date(text.trim()).ok_or_else(wrong);
+        let kind = field.kind.value_kind();
+        let cell = || match kind {
+            FieldKind::Date => Ok(Cell::Date(day(self.value)?)),
+            FieldKind::Id => field.typed_id(self.value).ok_or_else(wrong),
+            _ => match self.value.trim().parse::<f64>() {
+                Ok(number) if number.is_finite() => Ok(Cell::Number(number)),
+                _ => Err(wrong()),
+            },
+        };
+        let sized = matches!(
+            kind,
+            FieldKind::Number | FieldKind::Formula | FieldKind::Date | FieldKind::Id
+        );
+        let matches = match self.asks {
+            Asks::Above if sized => Match::Above(cell()?),
+            Asks::Below if sized => Match::Below(cell()?),
+            Asks::Between if kind == FieldKind::Date => {
+                let days = self.value.split_once("..");
+                let (from, until) = days.ok_or_else(|| {
+                    let told = format!(
+                        "{}:between takes two days such as 2026-12-01..2026-12-31.",
+                        field.name
+                    );
+                    Failure::new("bad_value", told)
+                })?;
+                Match::Between(day(from)?, day(until)?)
+            }
+            Asks::Contains
+                if matches!(kind, FieldKind::Text | FieldKind::Formula | FieldKind::Id) =>
+            {
+                Match::Contains(self.value.to_owned())
+            }
+            _ => {
+                let told = format!(
+                    "{} is a field of the kind {}. :above and :below compare a number, formula, date or id, :between a date, and :contains a text, formula or id.",
+                    field.name,
+                    field.kind_name()
+                );
+                return Err(Failure::new("bad_value", told));
+            }
+        };
+        fitting(database, field, matches, self.value).map(Some)
     }
 
     pub(crate) fn turned(&self, database: &Database, filter: Filter) -> Result<Filter, Failure> {
-        if !self.not {
+        if self.asks != Asks::Not {
             return Ok(filter);
         }
         let matches = match filter.matches {
@@ -740,6 +803,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Filter, Failure> {
         let asked = Asked::of(pair, database.fields.iter())?;
         let field = any_of(readable_field(database, hidden, asked.name)?);
+        if let Some(filter) = asked.compared(database, &field)? {
+            return Ok(filter);
+        }
         let matches = match moving(&field, asked.value) {
             Some(moving) => Match::Moving(moving),
             None => Match::of(self.given_cell(call, &field, asked.value, &mut Titles::new())?),

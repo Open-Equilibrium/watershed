@@ -136,7 +136,7 @@ void main() {
     Object? reason = 'the keychain is locked';
     final (:texts, :notices) = await _open(store, locked: () => reason);
     expect(notices, [
-      'Could not read the stashed prompts, unsent line comments, recent '
+      'Could not read the stashed prompts, unsent comments, recent '
           'searches and open panel tabs: the keychain is locked',
     ]);
     notices.clear();

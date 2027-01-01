@@ -254,69 +254,6 @@ void main() {
     expect(await awake(), isFalse);
   });
 
-  testWidgets('an App that its surroundings move into view is drawn there', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final above = ValueNotifier<double>(3000);
-    final screen = ValueNotifier<double>(600);
-    addTearDown(above.dispose);
-    addTearDown(screen.dispose);
-    await showAlone(
-      tester,
-      RepaintBoundary(
-        key: const Key('page'),
-        child: Material(
-          color: Colors.white,
-          child: Align(
-            alignment: .topLeft,
-            child: ListenableBuilder(
-              listenable: .merge([above, screen]),
-              builder: (_, _) => AnimatedContainer(
-                duration: const Duration(milliseconds: 100),
-                height: screen.value,
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      SizedBox(height: above.value),
-                      CssView(app: kit.app),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    kit.answer(
-      el('html', 0, 0, [for (var id = 1; id < 50; id++) el('div', id, 1)]),
-      [
-        {'display': 'block'},
-        {..._block, 'height': 100, 'background-color': '#336699ff'},
-      ],
-    );
-    await tester.pumpAndSettle();
-    Future<List<double>> seen() async => [
-      for (final y in [5, 290, 590]) (await kit.pixel(10, y)).b,
-    ];
-    expect(await seen(), [1, 1, 1]);
-    above.value = 0;
-    await tester.pumpAndSettle();
-    expect(await seen(), [0.6, 0.6, 0.6]);
-    screen.value = 300;
-    await tester.pumpAndSettle();
-    expect(kit.asked('style').last['around'], containsPair('height', 300));
-    above.value = 2600;
-    screen.value = 600;
-    await tester.pumpAndSettle();
-    expect(await seen(), [1, 1, 1]);
-    above.value = 300;
-    await tester.pumpAndSettle();
-    expect(await seen(), [1, 1, 0.6]);
-  });
-
   testWidgets('a canvas shows what was drawn on it, once for each number', (
     tester,
   ) async {

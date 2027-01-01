@@ -22,6 +22,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import '../while_shown.dart';
 import 'agent_review.dart' show ReviewCount;
 import 'area_heading.dart';
@@ -330,16 +331,10 @@ class _RowShellState() extends State<_RowShell> {
       ),
     );
     if (onOpen == null) return row;
-    return Focus(
-      canRequestFocus: false,
-      onKeyEvent: _press,
-      child: ListenableBuilder(
-        listenable: _node,
-        builder: (_, child) => FocusRing(
-          shown: _node.hasPrimaryFocus,
-          shape: sideRowShape,
-          child: child!,
-        ),
+    return FocusTraversalGroup(
+      child: Focus(
+        canRequestFocus: false,
+        onKeyEvent: _press,
         child: Semantics(
           container: true,
           child: Shortcuts(
@@ -1069,12 +1064,14 @@ class _AreaState() extends State<_Area> {
                 }
               }
               _returning = false;
-              return SliverFixedExtentList.builder(
-                key: _list,
-                itemExtent: only == null ? WsMetrics.rowSide : _twoLines,
-                findChildIndexCallback: (key) => positions[key],
-                itemCount: rows.length,
-                itemBuilder: (_, index) => rows[index](),
+              return OneStop(
+                child: SliverFixedExtentList.builder(
+                  key: _list,
+                  itemExtent: only == null ? WsMetrics.rowSide : _twoLines,
+                  findChildIndexCallback: (key) => positions[key],
+                  itemCount: rows.length,
+                  itemBuilder: (_, index) => rows[index](),
+                ),
               );
             },
           ),
@@ -1156,8 +1153,8 @@ class const _DropTarget({
           child,
           if (rejected.isNotEmpty && refusal != null)
             Positioned.fill(
-              child: Semantics(
-                liveRegion: true,
+              child: Told(
+                refusal!,
                 child: ColoredBox(
                   color: ws.chrome,
                   child: OneLine(refusal!, smallStyle(ws.warning)),

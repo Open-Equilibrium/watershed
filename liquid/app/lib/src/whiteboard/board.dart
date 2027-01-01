@@ -382,6 +382,27 @@ Path shapePath(BridgeElement element, bool hand) {
   }
 }
 
+List<List<Offset>> shapeContours(BridgeElement element, bool hand) {
+  final origin = Offset(element.x, element.y);
+  return [
+    for (final metric in shapePath(element, hand).computeMetrics())
+      if (metric.length > 0)
+        () {
+          final steps = (metric.length / 2).ceil().clamp(1, 2000);
+          return [
+            for (var step = 0; step <= steps; step++)
+              turned(
+                element,
+                origin +
+                    metric
+                        .getTangentForOffset(metric.length * step / steps)!
+                        .position,
+              ),
+          ];
+        }(),
+  ];
+}
+
 List<Offset> samplesOf(BridgeElement element, BoardCache cache) {
   if (element.kind == .stroke) {
     final points = cache.points(element);

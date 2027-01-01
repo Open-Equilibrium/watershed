@@ -36,7 +36,7 @@
 <section id="purpose" class="section"><h2>1. Purpose & scope</h2><div class="body">
 <p><strong>Meta-Harness is a self-contained, host-scoped headless control plane.</strong> It centralizes configuration, starts and monitors CLI agents on its own host, normalizes their events, runs agent schedules and triggers, and computes AgentPulse metrics. External coding agents (Codex CLI, Claude Code and future agents) plug in through adapters — Codex is an adapter/target.</p>
 <p>Meta-Harness is the Watershed platform's <strong>control layer</strong> and its orchestration wedge (<a href="../../GLOSSARY.md">GLOSSARY.md</a>, <a href="../../VISION.md">VISION.md</a>, <a href="../../PLAN.md">PLAN.md</a>). It is a vendor-neutral, self-hostable control plane for heterogeneous host-local CLI agents.</p>
-<p>The three-layer model is in <a href="../../VISION.md#thesis">VISION.md</a>; native targets and current availability follow <a href="../../PLATFORMS.md">PLATFORMS.md</a>.</p>
+<p>The products and their boundaries are in <a href="../../VISION.md#thesis">VISION.md</a>; native targets and current availability follow <a href="../../PLATFORMS.md">PLATFORMS.md</a>.</p>
 <p><strong>Meta-Harness can run without Liquid.</strong> Its CLI/API/service may be reached locally or, with authenticated transport, from another device; execution ownership stays host-local (<a href="../../VISION.md#topology-and-ownership-invariants">VISION.md</a>). Liquid is the primary rich UI, not a prerequisite; Meta-Harness does not ship a competing rich GUI in the MVP (packaging: ADR-0286).</p>
 </div></section>
 
@@ -71,7 +71,7 @@
 <li>a full separate rich GUI in the MVP.</li>
 </ul></div>
 </div>
-<p><strong>Session record (ADR-0257):</strong> “Export record” writes what Meta-Harness holds about one session (T3's thread record and <code>record.json</code>, schema <code>watershed-session-record-v2</code>) as a folder in Downloads; observe-only, it adds no gate or recording (<code>thread/record.rs</code>; trust limits in <a href="../../SECURITY.md">SECURITY.md</a>).</p>
+<p><strong>Session record (ADR-0257):</strong> “Export record” writes what Meta-Harness holds about one session (T3's thread record and <code>record.json</code>, schema <code>watershed-session-record-v2</code>) as a folder in Downloads; observe-only, it adds no gate or recording (<code>api/session.rs</code> and <code>api/record.rs</code> in <code>liquid_bridge</code>; trust limits in <a href="../../SECURITY.md">SECURITY.md</a>).</p>
 </div></section>
 
 <section id="liquid" class="section"><h2>3. Relationship to Liquid</h2><div class="body">
@@ -249,12 +249,10 @@ meta price ...</code></pre>
 <ul>
 <li>recurring tasks;</li>
 <li>event-driven agent starts;</li>
-<li>session follow-ups;</li>
-<li>memory-building / "dreaming" jobs;</li>
-<li>central-config research;</li>
 <li>automated metric collection;</li>
 <li>policy-gated config-improvement proposals.</li>
 </ul>
+<p>Follow-ups, memory building, configuration research, a news overview and tasks from a template have no functions of their own: an agent does each from a prompt on a schedule or in a routine, and its changes take the usual approval.</p>
 <h3 id="orchestration">Agents orchestrating agents</h3>
 <p>Accepted target (ADR-0288): agents use T3 Code's own orchestration tools, and a tool that takes an <code>environmentId</code> acts on another host through T3's peer links. Each host's T3 stays on loopback and publishes itself over Tailscale HTTPS with <code>--tailscale-serve</code> (ADR-0350); Meta-Harness links two T3 servers with T3's own peer link, sets its access level by policy, and builds no tools of its own for this.</p>
 <p><span class="pd-key pd-ws">Watershed</span><span class="pd-key pd-t3">T3 Code, unchanged</span><span class="pd-key pd-h">Harness or outside agent</span><span class="pd-key pd-sy">Host connection</span></p>

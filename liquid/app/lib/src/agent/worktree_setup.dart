@@ -151,7 +151,6 @@ class _WorktreeSetupCardState() extends State<WorktreeSetupCard> {
                     icon: _details
                         ? LucideIcons.chevronDown
                         : LucideIcons.chevronRight,
-                    focusable: true,
                     onPressed: () => setState(() => _details = !_details),
                   ),
                 ),
@@ -160,7 +159,6 @@ class _WorktreeSetupCardState() extends State<WorktreeSetupCard> {
                   GhostButton(
                     label: 'Open terminal',
                     icon: LucideIcons.terminal,
-                    focusable: true,
                     onPressed: () => open(terminal),
                   ),
                 if (widget.onCancel case final cancel?
@@ -168,7 +166,6 @@ class _WorktreeSetupCardState() extends State<WorktreeSetupCard> {
                   GhostButton(
                     label: 'Cancel',
                     icon: LucideIcons.x,
-                    focusable: true,
                     onPressed: cancel,
                   ),
               ],
@@ -355,7 +352,6 @@ class const BackgroundSetupChip({
       child: GhostButton(
         label: 'Background setup',
         icon: LucideIcons.loader,
-        focusable: true,
         onPressed: toggle,
       ),
     ),

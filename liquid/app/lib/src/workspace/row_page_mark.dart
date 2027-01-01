@@ -50,6 +50,7 @@ class const _OpenRow(final VoidCallback onOpen) extends StatelessWidget {
     final ws = context.ws;
     return TapButton(
       key: const Key('open row'),
+      focusable: false,
       onTap: onOpen,
       child: Container(
         height: 22,

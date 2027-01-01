@@ -55,6 +55,14 @@ class CellSelection({
     editFocus.addListener(() {
       if (!editFocus.hasFocus && editing) commit(stay: false);
     });
+    cellsFocus.addListener(() {
+      final now =
+          cellsFocus.hasPrimaryFocus &&
+          HardwareKeyboard.instance.logicalKeysPressed.isNotEmpty;
+      if (now == _entered) return;
+      _entered = now;
+      if (selected == null) _moved();
+    });
   }
 
   String? _keyAt(int row) => switch (rowAt(row)) {
@@ -65,6 +73,8 @@ class CellSelection({
   static BridgeField? _same(BridgeRow row, BridgeField column) => column;
 
   (int, int)? selected;
+  var _entered = false;
+  bool get entered => _entered && selected == null;
   var editing = false;
 
   var picking = false;
@@ -524,15 +534,22 @@ class CellSelection({
     }
     if (_letters.takes(event)) return .skipRemainingHandlers;
     if (rangeKeys?.call(event) case final done?) return done;
-    if ((selected, _rowId, event.logicalKey) case (
-      null,
-      final String left,
-      .arrowUp || .arrowDown || .arrowLeft || .arrowRight,
-    )) {
+    if ((selected, event.logicalKey)
+        case (
+          null,
+          .arrowUp ||
+              .arrowDown ||
+              .arrowLeft ||
+              .arrowRight ||
+              .enter ||
+              .numpadEnter,
+        )
+        when rowCount() > 0 && fields().isNotEmpty) {
+      final left = _rowId;
       final field = fields().indexWhere((shown) => shown.id == _fieldId);
-      final rows = Iterable<int>.generate(rowCount());
+      final rows = Iterable<int>.generate(left == null ? 0 : rowCount());
       final row = rows.where((row) => _keyAt(row) == left).firstOrNull;
-      if (field >= 0 && row != null) _select(row, field);
+      _select(row ?? 0, math.max(0, field));
       return .handled;
     }
     final row = _selectedRow;
@@ -579,6 +596,7 @@ class CellSelection({
       case .enter || .numpadEnter when field == null:
         if (!_explain()) return .ignored;
       case .escape:
+        _entered = true;
         clear();
         leave();
       case .space when field?.kind == .checkbox:

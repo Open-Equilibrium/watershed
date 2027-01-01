@@ -151,6 +151,7 @@ mod role;
 mod root_map;
 mod routine_request;
 mod row_json;
+mod row_merge;
 mod row_message;
 mod row_move;
 mod row_move_offer;
@@ -367,6 +368,7 @@ pub use role::{
     Target, Template,
 };
 pub use routine_request::{RoutineBar, RoutineRequest, RoutineState, RoutineTimes};
+pub use row_merge::{Prefer, RowMerge};
 pub use row_move::{FieldMove, MAX_MOVED_ROWS};
 pub use row_move_offer::{Landing, MoveOffer, OfferedField, OfferedTitle, StaysBehind};
 pub use row_move_undo::{MoveBack, MovedSince, Since};

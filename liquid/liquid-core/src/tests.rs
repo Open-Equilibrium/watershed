@@ -882,8 +882,9 @@ fn annotation_limits_apply_per_page_per_document_and_per_read() {
     let add = |doc: &mut AutoCommit, block: &BlockId, element| {
         drawing::edit(doc, block, &[element], &[], &[])
     };
+    let is_full = |refused| matches!(refused, Err(Error::Refused(_)));
     add(doc, &pdf, box_on(0)).unwrap();
-    assert_eq!(add(doc, &pdf, box_on(0)), Err(Error::TooMany));
+    assert!(is_full(add(doc, &pdf, box_on(0))));
     add(doc, &pdf, box_on(1)).unwrap();
     assert_eq!(add(doc, &pdf, box_on(MAX_DOC_PAGES)), Err(Error::WrongKind));
     let board = BlockId::new().unwrap();
@@ -898,10 +899,10 @@ fn annotation_limits_apply_per_page_per_document_and_per_read() {
         let full = vec![line(page, MAX_POINTS); strokes];
         drawing::edit(doc, &pdf, &full, &[], &[]).unwrap();
         if page == 0 {
-            assert_eq!(add(doc, &pdf, line(0, 1)), Err(Error::TooMany));
+            assert!(is_full(add(doc, &pdf, line(0, 1))));
         }
     }
-    assert_eq!(add(doc, &pdf, line(boards, 1)), Err(Error::TooMany));
+    assert!(is_full(add(doc, &pdf, line(boards, 1))));
     let read = drawing::read(doc, &pdf, 0..2).unwrap().unwrap();
     let points: Vec<_> = read
         .elements
@@ -912,6 +913,47 @@ fn annotation_limits_apply_per_page_per_document_and_per_read() {
         })
         .collect();
     assert_eq!(points, vec![(0, MAX_POINTS); strokes]);
+}
+
+#[test]
+fn pages_left_out_of_a_read_follow_in_the_next() {
+    use crate::{MAX_BOARD_POINTS, MAX_POINTS, drawing, model};
+    let doc = &mut new_page_document();
+    let pdf = BlockId::new().unwrap();
+    let entry = model::insert(doc, model::BLOCKS, pdf.as_str(), &[(model::KIND, "media")]).unwrap();
+    drawing::begin(doc, &entry).unwrap();
+    let strokes = MAX_BOARD_POINTS / MAX_POINTS;
+    for page in [0, 2, 3] {
+        let dense = vec![stroke(page, MAX_POINTS, |at| [at as f32, 1.0, 0.5]); strokes * 2 / 3];
+        drawing::edit(doc, &pdf, &dense, &[], &[]).unwrap();
+    }
+    let (mut from, mut pages) = (0, Vec::new());
+    while from < 5 {
+        let read = drawing::read(doc, &pdf, from..5).unwrap().unwrap();
+        assert!(read.until > from);
+        pages.extend(read.elements.iter().map(|(_, element)| element.doc_page));
+        from = read.until;
+    }
+    pages.dedup();
+    assert_eq!(pages, [0, 2, 3]);
+}
+
+#[test]
+fn erasing_makes_room_until_the_stored_history_is_full() {
+    use crate::{MAX_BOARD_POINTS, MAX_POINTS, drawing};
+    let doc = &mut new_page_document();
+    let board = BlockId::new().unwrap();
+    drawing::create(doc, &board).unwrap();
+    let line = |points| stroke(0, points, |at| [at as f32, 1.0, 0.5]);
+    let filled = vec![line(MAX_POINTS); MAX_BOARD_POINTS / MAX_POINTS];
+    let is_full = |refused| matches!(refused, Err(Error::Refused(_)));
+    let mut shown = Vec::new();
+    for _ in 0..3 {
+        shown = drawing::edit(doc, &board, &filled, &[], &shown).unwrap();
+        assert!(is_full(drawing::edit(doc, &board, &[line(1)], &[], &[])));
+    }
+    drawing::edit(doc, &board, &[], &[], &shown).unwrap();
+    assert!(is_full(drawing::edit(doc, &board, &[line(1)], &[], &[])));
 }
 
 fn new_table<S: Store>(workspace: &mut Workspace<S>, area: &AreaId, name: &str) -> BlockId {

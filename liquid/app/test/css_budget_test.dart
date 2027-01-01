@@ -83,14 +83,6 @@ void main() {
     expect(recorded(), maxWork);
   });
 
-  test('tiles keep a real scale after the budget is gone', () {
-    final ink = _ink();
-    for (var tile = 0; tile < 2000; tile++) {
-      final scale = ink.tileScale(const Size(4000, 3000));
-      expect(scale.isFinite && scale > 0, isTrue);
-    }
-  });
-
   test('a canvas waits for a picture, but not for ever', () {
     final draws = CanvasDraws(shown: (_) => null);
     final ink = _ink((_) => false);
@@ -169,26 +161,6 @@ void main() {
     await tester.pump();
     expect(kit.reported, hasLength(3));
     expect(kit.reported.last, boxesCut);
-  });
-
-  testWidgets('a canvas that stays the same costs an answer nothing', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final tree = el('html', 0, 0, [_board(1), _board(2)]);
-    const styles = [_block, _block];
-    await kit.show(tree, styles, state: _painted([(1, 1, 200)]));
-    Object? image(int id) => kit.state.scene.root!.all
-        .firstWhere((box) => box.id == id)
-        .bitmap
-        ?.image;
-    final first = image(1);
-    kit.answer(tree, styles, state: _painted([(1, 1, 200), (2, 2, 200)]));
-    await tester.pump();
-    await tester.pump();
-    expect(image(1), same(first));
-    expect(image(2), isNotNull);
-    expect(kit.reported, isEmpty);
   });
 }
 

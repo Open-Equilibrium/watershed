@@ -111,7 +111,8 @@ Future<void> importTables(
                         'does not fit: ${paths.join(', ')}'
                   : 'I imported this into $goal, but not everything fit. '
                         'Correct what is missing or wrong there, merge rows '
-                        'that now stand twice, and tell me what you changed: '
+                        'that now stand twice with liq row merge, and tell me '
+                        'what you changed: '
                         '${paths.join(', ')}',
             ),
     ),
@@ -332,6 +333,11 @@ String _misfit(String name, BridgeColumnMisfit misfit, int rows) {
   return '$name: $told. $became';
 }
 
+const readByAgent =
+    'It reads the file, so its provider sees what is in it. The file is on '
+    'this computer, so an agent on another one cannot open it. Nothing is '
+    'sent before you send the message.';
+
 class const _ImportMessage({
   required final String title,
   required final List<String> notes,
@@ -355,14 +361,12 @@ class const _ImportMessage({
           SecondaryButton(
             key: const Key('import ask'),
             label: 'Ask an agent',
-            focusable: true,
             onPressed: closing(ask),
           ),
         if (undo case final undo?)
           SecondaryButton(
             key: const Key('import undo'),
             label: 'Undo',
-            focusable: true,
             onPressed: closing(undo),
           ),
       ],
@@ -370,10 +374,7 @@ class const _ImportMessage({
         for (final note in notes) Text(note, style: compactStyle(ws.text)),
         if (ask != null)
           Text(
-            'An agent can merge rows and sort out what did not fit. It reads '
-            'the file, so its provider sees what is in it. The file is on '
-            'this computer, so an agent on another one cannot open it. '
-            'Nothing is sent before you send the message.',
+            'An agent can merge rows and sort out what did not fit. $readByAgent',
             style: compactStyle(ws.textMuted),
           ),
       ],

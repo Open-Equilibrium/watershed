@@ -113,10 +113,12 @@ Future<void> main(List<String> args) async {
     });
   });
   followIncomingLinks().ignore();
+  unawaited(privateText.load());
   final workspaces = await Workspaces.load(
     dataDirectory(Platform.environment, defaultTargetPlatform),
     (dir) => openWorkspace(dir, show: false),
     file: kept('workspaces'),
+    drafts: privateText.pageDrafts,
   );
   Future<SavedSettings<Map<String, Object?>>> savedMap(
     String name,
@@ -148,7 +150,6 @@ Future<void> main(List<String> args) async {
   usagePreferences
     ..restore(usageSaved.value)
     ..saveTo = usageSaved.change;
-  unawaited(privateText.load());
   final surface = ValueNotifier(launch);
   late final AgentHostsController hosts;
   hosts = AgentHostsController(

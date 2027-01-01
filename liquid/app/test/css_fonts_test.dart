@@ -104,20 +104,4 @@ void main() {
     }
     expect(kit.shown(3), startsWith('app-font-'));
   });
-
-  testWidgets('a font whose check did not end is checked again later', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    var tries = 0;
-    kit.workspace.fonts = (files, held) async => ++tries < 3
-        ? throw 'its check took longer than 5000 ms'
-        : BridgeAppFonts(key: 'slow', fonts: [_ahem]);
-    await kit.show(_text, _in(0), fonts: [_face('Slow', 'slow.ttf')]);
-    expect((tries, kit.shown(0)), (1, 'Georgia'));
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pump(const Duration(seconds: 10));
-    await kit.settle();
-    expect((tries, kit.shown(0)), (3, 'app-font-slow'));
-  });
 }

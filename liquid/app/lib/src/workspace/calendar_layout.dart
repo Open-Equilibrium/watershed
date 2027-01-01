@@ -308,6 +308,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       child: inMenu
           ? reviewed
           : TapButton(
+              focusable: false,
               onTap: () {
                 _listed = null;
                 showRow(rowKey(row));
@@ -418,6 +419,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       key: Key('add on $key'),
       label: 'Add a row on ${DateFormat.MMMd().format(day)}',
       behavior: .deferToChild,
+      focusable: !narrow,
       onTap: create,
       child: Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
     );
@@ -503,10 +505,12 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                               const Spacer(),
                               ValueListenableBuilder(
                                 valueListenable: _hovered,
-                                builder: (context, hovered, add) =>
-                                    hovered == key || touchFirst
-                                    ? add!
-                                    : const SizedBox.shrink(),
+                                builder: (context, hovered, add) {
+                                  final shown = hovered == key || touchFirst;
+                                  return narrow && !shown
+                                      ? const SizedBox.shrink()
+                                      : Revealed(shown: shown, child: add!);
+                                },
                                 child: add,
                               ),
                             ],
@@ -597,47 +601,49 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
               ],
             ),
         ];
-        final grid = ClipRRect(
-          borderRadius: .circular(WsMetrics.radius),
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(color: ws.border),
-                top: BorderSide(color: ws.border),
+        final grid = OneStop(
+          child: ClipRRect(
+            borderRadius: .circular(WsMetrics.radius),
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: ws.border),
+                  top: BorderSide(color: ws.border),
+                ),
               ),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    for (var index = 0; index < 7; index++)
-                      Container(
-                        width: width,
-                        height: 26,
-                        alignment: .center,
-                        decoration: BoxDecoration(
-                          color: ws.subtle,
-                          border: Border(
-                            right: BorderSide(color: ws.border),
-                            bottom: BorderSide(color: ws.border),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      for (var index = 0; index < 7; index++)
+                        Container(
+                          width: width,
+                          height: 26,
+                          alignment: .center,
+                          decoration: BoxDecoration(
+                            color: ws.subtle,
+                            border: Border(
+                              right: BorderSide(color: ws.border),
+                              bottom: BorderSide(color: ws.border),
+                            ),
+                          ),
+                          child: Text(
+                            weekdays.format(_dayAt(index)),
+                            style: smallStyle(ws.textFaint),
                           ),
                         ),
-                        child: Text(
-                          weekdays.format(_dayAt(index)),
-                          style: smallStyle(ws.textFaint),
-                        ),
-                      ),
-                  ],
-                ),
-                if (height == null)
-                  ...weeks
-                else
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(children: weeks),
-                    ),
+                    ],
                   ),
-              ],
+                  if (height == null)
+                    ...weeks
+                  else
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(children: weeks),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );

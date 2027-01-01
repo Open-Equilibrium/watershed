@@ -625,11 +625,7 @@ class const _ValueRow({
               onTap: toggle,
               child: Transform.translate(
                 offset: const Offset(buttonPadding, 0),
-                child: GhostButton(
-                  label: 'Change…',
-                  focusable: true,
-                  onPressed: toggle,
-                ),
+                child: GhostButton(label: 'Change…', onPressed: toggle),
               ),
             ),
           ),

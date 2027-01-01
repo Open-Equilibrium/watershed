@@ -5,6 +5,7 @@ import '../format.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'sync.dart';
 
 enum HostPartKind() {
@@ -140,10 +141,10 @@ class _HostPartState() extends State<HostPart> {
     final block = widget.sync.blockOfItem(widget.itemId);
     final result = _result();
     final label = _shown;
-    final live = Semantics(
-      liveRegion: true,
-      label: _started ? _announcement : null,
-      child: const SizedBox.shrink(),
+    final news = _started ? _announcement : null;
+    final live = Told(
+      news ?? '',
+      child: Semantics(label: news, child: const SizedBox.shrink()),
     );
     if (block == null || result == null || label == null) return live;
     final ws = context.ws;

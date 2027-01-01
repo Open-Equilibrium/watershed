@@ -1,11 +1,13 @@
-use std::io::Read;
+use std::fs;
+use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use liquid_channel::Failure;
 use liquid_core::{AppAsset, Error};
-use rustix::io::{FdFlags, fcntl_setfd, ioctl_fionbio};
+use rustix::io::Errno;
+use rustix::process::{Pid, test_kill_process};
 use serde_json::{Value, json};
 
 use super::app_view::todo_fixture;
@@ -29,14 +31,18 @@ exec sleep 30
 "#;
 
 fn drawn_by(
+    folder: &Path,
     workspace: &LiquidWorkspace,
     app: &str,
     script: &str,
     wait: Duration,
     stop: bool,
 ) -> Result<Value, Failure> {
+    let id = folder.join("drawing");
+    let _ = fs::remove_file(&id);
     let mut program = Command::new("/bin/sh");
-    program.args(["-c", script]);
+    program.arg("-c").arg(format!("echo $$ > \"$0\"; {script}"));
+    program.arg(&id);
     let mut render = {
         let mut inner = workspace.state().unwrap();
         let owner = inner.owner();
@@ -49,21 +55,20 @@ fn drawn_by(
     if stop {
         life.end();
     }
-    let (mut left, held_by_it) = std::io::pipe().unwrap();
-    ioctl_fionbio(&left, true).unwrap();
-    fcntl_setfd(&held_by_it, FdFlags::empty()).unwrap();
     let drawn = picture(render, read, &options, program, wait, &life);
-    drop(held_by_it);
-    let left = left.read(&mut [0]);
-    assert!(matches!(left, Ok(0)), "the second process runs: {left:?}");
+    let id = fs::read_to_string(&id).unwrap_or_default();
+    match id.trim().parse().ok().and_then(Pid::from_raw) {
+        Some(id) => assert_eq!(test_kill_process(id), Err(Errno::SRCH)),
+        None => assert!(stop, "the second process never ran"),
+    }
     drawn
 }
 
 #[test]
 fn a_picture_comes_from_a_second_process_that_is_ended_with_its_answer_or_its_time() {
-    let (_folder, workspace, _, app) = todo_fixture("app-render");
+    let (folder, workspace, _, app) = todo_fixture("app-render");
     let long = Duration::from_secs(20);
-    let drawn = drawn_by(&workspace, &app, DRAWN, long, false).unwrap();
+    let drawn = drawn_by(&folder.0, &workspace, &app, DRAWN, long, false).unwrap();
     assert_eq!(
         drawn,
         json!({"picture": "cG5n", "notes": ["right"], "on": "the draft's copy, no real data"})
@@ -71,17 +76,17 @@ fn a_picture_comes_from_a_second_process_that_is_ended_with_its_answer_or_its_ti
 
     for start in ["read -r options", "exec 0<&-"] {
         let refusing = format!(r#"{start}; echo '{{"error":"No element is called “Go”."}}'"#);
-        let refused = drawn_by(&workspace, &app, &refusing, long, false).unwrap_err();
+        let refused = drawn_by(&folder.0, &workspace, &app, &refusing, long, false).unwrap_err();
         assert_eq!(refused.error, "No element is called “Go”.");
     }
 
-    let gone = drawn_by(&workspace, &app, "exit 1", long, false).unwrap_err();
+    let gone = drawn_by(&folder.0, &workspace, &app, "exit 1", long, false).unwrap_err();
     assert_eq!(gone.code, "failed");
 
     let short = Duration::from_secs(1);
-    let late = drawn_by(&workspace, &app, "exec sleep 30", short, false).unwrap_err();
+    let late = drawn_by(&folder.0, &workspace, &app, "exec sleep 30", short, false).unwrap_err();
     assert!(late.error.contains("within"), "{late:?}");
-    let stopped = drawn_by(&workspace, &app, "exec sleep 30", long, true).unwrap_err();
+    let stopped = drawn_by(&folder.0, &workspace, &app, "exec sleep 30", long, true).unwrap_err();
     assert_eq!(stopped.code, "stopped");
 }
 

@@ -98,7 +98,7 @@ extension _TableBlockJoined on _TableBlockState {
         _writeField(_viewChange(.nameColumn, column: field.id, text: '')),
       );
     },
-    onClose: _fieldMenus.close,
+    onClose: _fieldMenus.back,
     onSort: (descending) {
       _fieldMenus.close();
       _setSorts((_) => [BridgeSort(field: field.id, descending: descending)]);

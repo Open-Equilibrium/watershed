@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -49,6 +50,7 @@ void main() {
     void Function(String path, List<Map<String, Object?>> notes)? saved,
     Future<List<PdfMatch>> Function(String query)? found,
     List<int> bytes = const [37, 80, 68, 70],
+    bool sealed = false,
   }) async {
     page = (await tester.runAsync(() {
       final drawn = Completer<ui.Image>();
@@ -73,6 +75,7 @@ void main() {
           : (path, notes) async => saved(path, notes),
       find: found,
       pageByPage: byRange,
+      inSealedPage: sealed,
     );
     PdfPages.opener = (_) async => document();
     PdfPages.rangedOpener = (_, _) async => document(byRange: true);
@@ -217,6 +220,100 @@ void main() {
     expect(saved.single.$2.map((page) => page['index']), [1]);
   });
 
+  testWidgets('Save as writes shapes and turned ink as they are seen', (
+    tester,
+  ) async {
+    final saved = <Map<String, Object?>>[];
+    final chooser = MediaPlatform.saveLocation;
+    addTearDown(() => MediaPlatform.saveLocation = chooser);
+    MediaPlatform.saveLocation = (name) async => '/Copies/$name';
+    final ink = [const InkPoint(10, 10), const InkPoint(60, 20)];
+    await showPdf(
+      tester,
+      saved: (path, notes) => saved.addAll(notes),
+      ink: [
+        newElement(
+          .shape,
+          frame: const .fromLTWH(200, 300, 120, 60),
+          color: InkName.data1,
+          width: 1,
+        ),
+        newElement(
+          .stroke,
+          frame: const .fromLTWH(100, 100, 50, 10),
+          rotation: math.pi / 2,
+          color: InkName.text,
+          width: 1,
+          points: packPoints(ink),
+        ),
+        newElement(
+          .stroke,
+          frame: const .fromLTWH(400, 500, 0, 0),
+          color: InkName.text,
+          width: 1,
+          points: packPoints(const [InkPoint(0, 0)]),
+        ),
+        newElement(
+          .note,
+          frame: const .fromLTWH(20, 20, 160, 160),
+          color: InkName.yellow,
+          width: 1,
+          text: 'Meter 4711',
+        ),
+        newElement(
+          .text,
+          frame: const .fromLTWH(20, 600, 100, 20),
+          rotation: 1,
+          color: InkName.text,
+          width: 1,
+          text: 'Askew',
+        ),
+      ],
+    );
+    await hoverPdf(tester);
+    await tap(tester, find.byKey(const Key('document save')));
+    expectOne(find.textContaining('the turn of text'));
+    final note = (saved.single['text']! as List<Map<String, Object?>>).first;
+    expect(note['paper'], isNotNull);
+    expect((note['color']! as List<double>).first, lessThan(.5));
+    final paths = [
+      for (final path in saved.single['ink']! as List<Map<String, Object?>>)
+        path['points']! as List<double>,
+    ];
+    expect(paths.removeLast(), hasLength(4), reason: 'a dot stays a line');
+    final turned = paths.removeLast();
+    for (final (at, value) in [130.0, 762.0, 120.0, 712.0].indexed) {
+      expect(turned[at], closeTo(value, 0.1));
+    }
+    final outline = [for (final path in paths) ...path];
+    final across = [for (var at = 0; at < outline.length; at += 2) outline[at]];
+    final up = [for (var at = 1; at < outline.length; at += 2) outline[at]];
+    expect(across.reduce(math.min), closeTo(200, 8));
+    expect(across.reduce(math.max), closeTo(320, 8));
+    expect(up.reduce(math.min), closeTo(842 - 360, 8));
+    expect(up.reduce(math.max), closeTo(842 - 300, 8));
+  });
+
+  testWidgets('ink shows on every page of the window, however dense', (
+    tester,
+  ) async {
+    BridgeElement dense(int page, int points) => newElement(
+      .stroke,
+      frame: const .fromLTWH(10, 10, 100, 7),
+      color: InkName.text,
+      width: 1,
+      docPage: page,
+      points: packPoints([
+        for (var at = 0; at < points; at++) InkPoint(at % 100, at % 7),
+      ]),
+    );
+    await showPdf(
+      tester,
+      ink: [...List.filled(100, dense(0, 10000)), dense(1, 2)],
+    );
+    expect(board(tester).elements.map((e) => e.docPage).toSet(), {0, 1});
+  });
+
   testWidgets('ink lands on the page it is drawn on', (tester) async {
     await showPdf(tester);
     await focusPdf(tester);
@@ -269,32 +366,38 @@ void main() {
     expect((moved.docPage, moved.media), (1, media));
   });
 
-  testWidgets('a PDF over 100 MiB takes no notes into a copy', (tester) async {
-    final asked = <String>[];
-    final (chooser, limit) = (MediaPlatform.saveLocation, maxShown);
-    addTearDown(() => MediaPlatform.saveLocation = chooser);
-    addTearDown(() => maxShown = limit);
-    expect(limit, 100 << 20);
-    maxShown = 1000;
-    MediaPlatform.saveLocation = (name) async {
-      asked.add(name);
-      return null;
-    };
-    await showPdf(
+  for (final sealed in [false, true]) {
+    final which = sealed ? 'in the sealed preview' : 'over 100 MiB';
+    testWidgets('a PDF $which says what its copy leaves out first', (
       tester,
-      bytes: Uint8List(1001),
-      ink: [
-        newElement(
-          .note,
-          frame: const .fromLTWH(100, 100, 80, 50),
-          color: InkName.data1,
-          width: 1,
-        ),
-      ],
-    );
-    await hoverPdf(tester);
-    await tap(tester, find.byKey(const Key('document save')));
-    expect(asked, isEmpty, reason: 'no location is asked for');
-    expectOne(find.textContaining('cannot add notes'));
-  });
+    ) async {
+      final asked = <String>[];
+      final (chooser, limit) = (MediaPlatform.saveLocation, maxShown);
+      addTearDown(() => MediaPlatform.saveLocation = chooser);
+      addTearDown(() => maxShown = limit);
+      expect(limit, 100 << 20);
+      if (!sealed) maxShown = 1000;
+      MediaPlatform.saveLocation = (name) async {
+        asked.add(name);
+        return null;
+      };
+      await showPdf(
+        tester,
+        sealed: sealed,
+        bytes: Uint8List(1001),
+        ink: [
+          newElement(
+            .note,
+            frame: const .fromLTWH(100, 100, 80, 50),
+            color: InkName.data1,
+            width: 1,
+          ),
+        ],
+      );
+      await hoverPdf(tester);
+      await tap(tester, find.byKey(const Key('document save')));
+      expect(asked, ['Rental agreement.pdf']);
+      expectOne(find.textContaining('what is drawn on it'));
+    });
+  }
 }

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 
 import '../addressed_text.dart';
 import '../after_build.dart';
@@ -13,6 +12,7 @@ import '../text.dart' show messageOf;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'read_delay.dart';
 
 class const AskHead({
@@ -146,13 +146,7 @@ class AgentAskCardState()
     _meant = _means;
     afterBuild(() {
       if (AskList.of(context) != null) return;
-      unawaited(
-        SemanticsService.sendAnnouncement(
-          View.of(context),
-          '${_head.title}, ${_head.asker}',
-          Directionality.of(context),
-        ),
-      );
+      announce(context, '${_head.title}, ${_head.asker}');
     });
   }
 
@@ -345,8 +339,8 @@ class AgentAskCardState()
 
   Widget _consequence(String then) {
     final ws = context.ws;
-    return Semantics(
-      liveRegion: true,
+    return Told(
+      then,
       child: Row(
         crossAxisAlignment: .start,
         spacing: WsMetrics.space3,
@@ -384,8 +378,8 @@ class AgentAskCardState()
       _ => (AskTone.quiet, ''),
     };
     if (text.isEmpty) return null;
-    return Semantics(
-      liveRegion: true,
+    return Told(
+      text,
       child: Row(
         mainAxisSize: .min,
         spacing: WsMetrics.space3,
@@ -411,7 +405,7 @@ class AgentAskCardState()
     final AgentAsk(:refusal, :main, :back, :more) = _ask;
     final shown = [
       if (AskList.of(context)?.onOpen case final open?)
-        GhostButton(label: 'Open thread', focusable: true, onPressed: open),
+        GhostButton(label: 'Open thread', onPressed: open),
       ?_status(),
       FocusableButtons(
         key: ValueKey(_means),
@@ -509,8 +503,8 @@ class const AskLine(
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
-      liveRegion: true,
+    return Told(
+      [text, ?code].join(' · '),
       child: Row(
         spacing: WsMetrics.space3,
         children: [

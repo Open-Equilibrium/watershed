@@ -13,6 +13,7 @@ import '../rust/api/several_rows.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'choice_anchor.dart';
 import 'lookup.dart';
 import 'move_rows.dart';
@@ -141,13 +142,7 @@ class _RowPicksBarState() extends State<RowPicksBar> with Owns {
     if (!SemanticsBinding.instance.semanticsEnabled) return;
     _announcing = Timer(_afterTicks, () {
       if (!mounted || !_picks.active) return;
-      unawaited(
-        SemanticsService.sendAnnouncement(
-          View.of(context),
-          '${counted(_picks.count, 'row')} selected',
-          Directionality.of(context),
-        ),
-      );
+      announce(context, '${counted(_picks.count, 'row')} selected');
     });
   }
 
@@ -389,7 +384,6 @@ class _RowPicksBarState() extends State<RowPicksBar> with Owns {
         height: tall ? touchTarget : WsMetrics.sizeButton,
         onPressed: action.onTap,
         disabledReason: action.reason,
-        focusable: true,
       );
 
   Widget _count() =>

@@ -741,6 +741,78 @@ fn a_field_filters_rows_and_views_by_the_same_rules() {
 }
 
 #[test]
+fn an_agent_finds_rows_by_size_by_days_and_by_a_part_of_a_text() {
+    let mut desk = Desk::new(Template::CanEdit);
+    let fields = json!([{"name": "Item"}, {"name": "Amount", "kind": "number"},
+        {"name": "Due", "kind": "date"}, {"name": "Paid", "kind": "checkbox"},
+        {"name": "State", "kind": "select", "options": ["Open"]}, {"name": "Item:above"}]);
+    desk.table_new("Costs", fields).unwrap();
+    let double = json!({"table": "Costs", "name": "Double", "kind": "formula",
+        "formula": "{Amount} * 2"});
+    desk.liq("field add", double).unwrap();
+    for (item, amount, due) in [
+        ("Office rent", 5000, "2026-01-31"),
+        ("Shop rent", 7000, "2026-02-01"),
+        ("Power", 96, "2026-02-28"),
+        ("Water", 5001, "2026-03-01"),
+    ] {
+        let set = json!([
+            format!("Item={item}"),
+            format!("Amount={amount}"),
+            format!("Due={due}")
+        ]);
+        desk.liq("row add", json!({"table": "Costs", "set": set}))
+            .unwrap();
+    }
+    let view = json!({"page": desk.page.to_string(), "table": "Costs"});
+    let view = desk.liq("view new", view).unwrap()["view"].clone();
+    let mut found = |wanted: &[&str]| {
+        let rows = json!({"table": "Costs", "where": wanted, "total": ["Amount:sum"], "limit": 1});
+        let rows = desk.liq("table rows", rows);
+        let set = json!({"view": view, "tab": "Table", "where": wanted});
+        let shown = desk.liq("view set", set);
+        let read = json!({"view": view, "tab": "Table", "where": wanted});
+        let shown = shown.and_then(|_| desk.liq("view rows", read));
+        match (rows, shown) {
+            (Ok(rows), Ok(shown)) => {
+                assert_eq!(rows["count"], shown["count"], "{wanted:?}");
+                Ok((rows["count"].clone(), rows["totals"]["Amount:sum"].clone()))
+            }
+            (rows, shown) => {
+                let (rows, shown) = (rows.unwrap_err(), shown.unwrap_err());
+                assert_eq!(rows.code, shown.code, "{wanted:?}");
+                Err(rows)
+            }
+        }
+    };
+    for (wanted, count, sum) in [
+        (&["Amount:above=5000"][..], 2, 12001.0),
+        (&["Amount:below=5000"], 1, 96.0),
+        (&["Amount:above=96", "Amount:below=7000"], 2, 10001.0),
+        (&["Double:above=10000"], 2, 12001.0),
+        (&["Due:above=2026-02-28"], 1, 5001.0),
+        (&["Due:between=2026-02-01..2026-02-28"], 2, 7096.0),
+        (&["Item:contains=RENT", "Amount:above=5000"], 1, 7000.0),
+    ] {
+        let told = found(wanted).unwrap();
+        assert_eq!(told, (json!(count), json!(sum)), "{wanted:?}");
+    }
+    for (wanted, code, told) in [
+        ("Paid:above=1", "bad_value", "number"),
+        ("State:contains=Op", "bad_value", "text"),
+        ("Amount:between=1..5", "bad_value", ":above"),
+        ("Due:between=2026-02-01", "bad_value", ".."),
+        ("Amount:above=much", "bad_value", "much"),
+        ("Item:above=x", "ambiguous", "id"),
+        ("Nope:above=1", "not_found", "Nope"),
+    ] {
+        let refused = found(&[wanted]).unwrap_err();
+        assert_eq!(refused.code, code, "{wanted}: {}", refused.error);
+        assert!(refused.error.contains(told), "{wanted}: {}", refused.error);
+    }
+}
+
+#[test]
 fn an_id_says_which_field_a_condition_turns_round() {
     let mut desk = Desk::new(Template::CanEdit);
     desk.table_new("Tickets", json!([{"name": "Ticket"}, {"name": "State"}]))

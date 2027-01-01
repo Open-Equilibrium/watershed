@@ -42,9 +42,11 @@ void main() {
         Finder day(int day) => find.byKey(
           Key('day ${_iso(DateTime(month.year, month.month, day))}'),
         );
-        Finder add(int day) => find.byKey(
-          Key('add on ${_iso(DateTime(month.year, month.month, day))}'),
-        );
+        Finder add(int day) => find
+            .byKey(
+              Key('add on ${_iso(DateTime(month.year, month.month, day))}'),
+            )
+            .hitTestable();
         Future<void> over(int at) async {
           await pointer.moveTo(
             tester.getTopLeft(day(at)) + const Offset(60, 8),

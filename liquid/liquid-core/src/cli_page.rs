@@ -11,7 +11,7 @@ use crate::section_value::NOT_COMPUTED;
 use crate::store::Store;
 use crate::workspace_markdown::linked_page;
 use crate::{
-    ActionId, AreaId, BlockId, BlockKind, CapabilityRef, Created, Document, Error, LinkKind,
+    ActionId, Area, AreaId, BlockId, BlockKind, CapabilityRef, Created, Document, Error, LinkKind,
     Mutation, PageEntry, PageId, Passage, RowId, SourceKind, SourceRepository, TemplateEntry,
     Workspace, github_view, source_link,
 };
@@ -372,13 +372,40 @@ impl<S: Store> Workspace<S> {
         Ok(Value::Array(listed))
     }
 
+    pub(crate) fn readable_areas(&mut self, call: &Call) -> Result<Vec<Area>, Failure> {
+        let mut found = Vec::new();
+        for area in self.areas()? {
+            if self.may_read(call, &Scope::Area(area.id.clone()))? {
+                found.push(area);
+            }
+        }
+        Ok(found)
+    }
+
+    pub(crate) fn areas_listed(&mut self, call: &Call) -> Answer {
+        let areas = self.readable_areas(call)?;
+        let areas = areas.iter();
+        Ok(areas
+            .map(|area| json!({"id": area.id.to_string(), "name": area.name}))
+            .collect())
+    }
+
     pub(crate) fn placement(
         &mut self,
         call: &mut Call,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
-        if let Some(given) = call.text("under")? {
-            let page = self.page_id(call, given)?;
-            return Ok((self.area_of(&page)?, Some(page)));
+        match (call.text("under")?, call.text("area")?) {
+            (Some(_), Some(_)) => return Err(usage("--under and --area do not go together.")),
+            (Some(given), None) => {
+                let page = self.page_id(call, given)?;
+                return Ok((self.area_of(&page)?, Some(page)));
+            }
+            (None, Some(given)) => {
+                let areas = self.readable_areas(call)?.into_iter();
+                let named = areas.map(|area| (area.id, area.name)).collect();
+                return Ok((pick(given, "area", named)?, None));
+            }
+            (None, None) => {}
         }
         if let Some(area) = self.areas()?.into_iter().next() {
             return Ok((area.id, None));

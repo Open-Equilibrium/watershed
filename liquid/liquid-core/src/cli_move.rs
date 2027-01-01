@@ -53,7 +53,7 @@ fn few_enough(rows: usize) -> Result<(), Failure> {
 }
 
 impl<S: Store> Workspace<S> {
-    fn row_to_move(&mut self, call: &Call, given: &str) -> Result<RowAt, Failure> {
+    pub(crate) fn row_to_move(&mut self, call: &Call, given: &str) -> Result<RowAt, Failure> {
         let page = self
             .page_of_row(call, given)?
             .ok_or_else(|| missing("row"))?;

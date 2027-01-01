@@ -12,6 +12,7 @@ import '../owns.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../search_menu.dart';
+import '../told.dart';
 import '../session/thread_search.dart' show holdsWords, searchWords;
 import '../text.dart';
 import '../theme/icons.dart';

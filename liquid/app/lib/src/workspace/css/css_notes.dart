@@ -6,6 +6,7 @@ import '../../controls.dart';
 import '../../menu.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
+import '../../told.dart';
 import 'css_box.dart';
 
 typedef Note = ({Object token, String text});
@@ -58,8 +59,8 @@ class _CssNoteState() extends State<CssNote> {
       child: FloatingPanel(
         constraints: const BoxConstraints(maxWidth: 300),
         padding: const .all(WsMetrics.space2),
-        child: Semantics(
-          liveRegion: true,
+        child: Told(
+          _text,
           child: Text(
             _text,
             style: TextStyle(fontSize: WsMetrics.fsUi, color: context.ws.text),

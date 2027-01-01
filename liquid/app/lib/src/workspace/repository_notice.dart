@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'list_place.dart';
 import 'repository_rows.dart';
 import 'repository_source_actions.dart';
@@ -21,9 +22,9 @@ Widget? repositoryNoticeOf(
 }) {
   final host = scope.host;
   final forge = scope.forge ?? 'The forge';
-  Widget notice(String text, [List<Widget> actions = const []]) => Semantics(
+  Widget notice(String text, [List<Widget> actions = const []]) => Told(
+    text,
     key: const Key('repository notice'),
-    liveRegion: true,
     container: true,
     child: WarningNotice(text, actions: actions),
   );
@@ -91,25 +92,29 @@ class const NewRowsNotice({
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Center(
-      child: Semantics(
-        container: true,
-        sortKey: const OrdinalSortKey(0),
-        liveRegion: true,
-        button: true,
-        label: text,
-        excludeSemantics: true,
-        onTap: onShow,
-        child: InkWell(
-          key: const Key('new rows'),
+      child: Told(
+        text,
+        live: false,
+        child: Semantics(
+          container: true,
+          sortKey: const OrdinalSortKey(0),
+          liveRegion: true,
+          button: true,
+          label: text,
+          excludeSemantics: true,
           onTap: onShow,
-          borderRadius: .circular(WsMetrics.radius),
-          child: Container(
-            padding: const .symmetric(
-              horizontal: WsMetrics.space3,
-              vertical: WsMetrics.space1,
+          child: InkWell(
+            key: const Key('new rows'),
+            onTap: onShow,
+            borderRadius: .circular(WsMetrics.radius),
+            child: Container(
+              padding: const .symmetric(
+                horizontal: WsMetrics.space3,
+                vertical: WsMetrics.space1,
+              ),
+              decoration: roundedBox(ws.accent),
+              child: Text(text, style: compactStyle(ws.onAccent)),
             ),
-            decoration: roundedBox(ws.accent),
-            child: Text(text, style: compactStyle(ws.onAccent)),
           ),
         ),
       ),

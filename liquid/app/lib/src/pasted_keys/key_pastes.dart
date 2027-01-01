@@ -7,6 +7,7 @@ import '../editing/edited_span.dart';
 import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'pasted_keys.dart';
 
 const _shortestKey = 32;
@@ -207,8 +208,8 @@ class _WithoutKeysState() extends State<WithoutKeys> {
     children: [
       KeyPastes(keys: _keys, child: widget.builder(_keys)),
       if (_leftOut)
-        Semantics(
-          liveRegion: true,
+        Told(
+          keyLeftOut,
           child: Text(keyLeftOut, style: smallStyle(context.ws.warning)),
         ),
     ],

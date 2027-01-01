@@ -215,11 +215,18 @@ class const _KeysActivator(
       state.isAltPressed == keys.alt &&
       state.isShiftPressed == keys.shift &&
       state.isControlPressed == keys.control &&
+      !_typesWithAltGr(event, state) &&
       (whileTyping || !_typing) &&
       !(controlLeads &&
           keys.alt &&
           (keys.key == .arrowLeft || keys.key == .arrowRight) &&
           textFieldFocused);
+
+  static bool _typesWithAltGr(KeyEvent event, HardwareKeyboard state) =>
+      defaultTargetPlatform == .windows &&
+      state.isControlPressed &&
+      state.logicalKeysPressed.contains(LogicalKeyboardKey.altRight) &&
+      (event.character?.codeUnitAt(0) ?? 0) >= 0x20;
 
   static bool get _typing =>
       primaryFocus?.context
@@ -289,9 +296,6 @@ enum Fixed(
   findInDocument('Find in the document', .page, '⌘F', [
     Keys(.keyF, meta: true),
   ], repeats: false),
-  clearFormatting('Clear formatting', .page, '⌘\\', [
-    Keys(.backslash, meta: true),
-  ], repeats: false),
   deleteBlock('Delete the selected Block', .page, '⌫', [
     Keys(.backspace),
     Keys(.delete),
@@ -310,9 +314,6 @@ enum Fixed(
   ], repeats: false),
   selectRows('Select rows', .table, '⇧Space', [
     Keys(.space, shift: true),
-  ], repeats: false),
-  selectColumn('Select the column', .table, '⌃Space', [
-    Keys(.space, control: true),
   ], repeats: false),
   clearCells('Clear the cells', .table, '⌫', [
     Keys(.backspace),
@@ -490,6 +491,8 @@ enum Command {
   editQueued('Edit the last queued message', .input, Keys(.arrowUp, alt: true)),
   outline('Show Outline', .page, Keys(.keyO, meta: true, shift: true)),
   toggleToDo('Tick or untick a to-do', .page, Keys(.enter, meta: true)),
+  clearFormatting('Clear formatting', .page, Keys(.backslash, meta: true)),
+  selectColumn('Select the column', .table, Keys(.space, control: true)),
   insertRowBelow('Insert a row below', .table, Keys(.enter, shift: true)),
   fillDown('Fill down', .table, Keys(.keyD, meta: true)),
   openRow('Open the selected row as a Page', .table, Keys(.space)),

@@ -248,7 +248,9 @@ fn checked(text: &str) -> Result<&str, Error> {
         return Err(Error::Refused(BLANK.into()));
     }
     if text.chars().count() > MAX_COMMENT {
-        return Err(Error::TooLong);
+        return Err(Error::Refused(
+            "A comment can have at most 10,000 characters.".into(),
+        ));
     }
     Ok(text)
 }

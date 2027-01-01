@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/message_actions.dart';
 import 'package:liquid/src/agent/ticking.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
@@ -11,6 +12,105 @@ import 'package:liquid/src/theme/theme.dart';
 import 'focus_kit.dart';
 
 void main() {
+  final linux = TargetPlatformVariant.only(.linux);
+
+  testWidgets(
+    'every enabled button is a Tab stop with a ring that Enter or Space '
+    'presses, and a disabled one says why',
+    variant: linux,
+    (tester) async {
+      final pressed = <String>[];
+      VoidCallback press(String name) =>
+          () => pressed.add(name);
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: Column(
+            children: [
+              GhostButton(label: 'Text', onPressed: press('Text')),
+              TapButton(onTap: press('Tap'), child: const Text('Tap')),
+              InkButton(onTap: press('Ink'), child: const Text('Ink')),
+              const PrimaryButton(
+                label: 'Save',
+                onPressed: null,
+                disabledReason: 'Offline',
+              ),
+            ],
+          ),
+        ),
+      );
+      for (final name in ['Text', 'Tap', 'Ink']) {
+        expect(
+          tester.getSemantics(find.text(name)),
+          isSemantics(isButton: true, isEnabled: true),
+        );
+        await key(tester, .tab);
+        expectOne(
+          find.ancestor(
+            of: find.text(name),
+            matching: find.byWidgetPredicate((w) => w is FocusRing && w.shown),
+          ),
+        );
+        await key(tester, .enter);
+        await key(tester, .space);
+      }
+      expect(pressed, ['Text', 'Text', 'Tap', 'Tap', 'Ink', 'Ink']);
+      expectOne(find.bySemanticsLabel(RegExp('Save.*Offline')));
+    },
+  );
+
+  testWidgets(
+    'a dialog tells its title once and Tab reaches its second action',
+    variant: linux,
+    (tester) async {
+      final heard = heardAnnouncements();
+      var picked = '';
+      await pumpApp(
+        tester,
+        ActionDialog(
+          title: 'Options',
+          actions: [
+            PrimaryButton(label: 'First', onPressed: () => picked = 'First'),
+            SecondaryButton(
+              label: 'Second',
+              onPressed: () => picked = 'Second',
+            ),
+          ],
+          children: const [],
+        ),
+      );
+      expect(
+        tester.getSemantics(find.text('Options')),
+        isSemantics(isHeader: true, namesRoute: true),
+      );
+      await key(tester, .enter);
+      expect(picked, 'First');
+      await tabTo(tester, find.widgetWithText(SecondaryButton, 'Second'));
+      await key(tester, .enter);
+      expect(picked, 'Second');
+      expect(heard, ['Options']);
+    },
+  );
+
+  testWidgets('the actions of a message show once one has the focus', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: HoverActions(
+          end: false,
+          message: const Text('Draft'),
+          actions: [GhostButton(label: 'Revise', onPressed: () {})],
+        ),
+      ),
+    );
+    expectOne(find.bySemanticsLabel('Revise'));
+    expectNone(find.text('Revise').hitTestable());
+    await key(tester, .tab);
+    expectOne(find.text('Revise').hitTestable());
+  });
+
   testWidgets('busy signs step together and rest outside the viewport', (
     tester,
   ) async {

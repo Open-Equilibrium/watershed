@@ -1120,6 +1120,21 @@ impl<S: Store> Workspace<S> {
                 Mutation::ImportTables {
                     file, made, tables, ..
                 } => format!("Imported {}{}", quoted(file), imported_into(made, tables)),
+                Mutation::ChangeTables { tables }
+                    if let Some((at, merge)) = crate::row_merge::merge_in(tables) =>
+                {
+                    let row = |row: &RowId| ToldName::Row(at.clone(), row.clone()).later();
+                    let (other, keep) = (row(&merge.other), row(&merge.keep));
+                    let rows: usize = tables.iter().map(|it| it.counted().changed).sum();
+                    let rows = match rows {
+                        1 => "1 row".to_owned(),
+                        rows => format!("{rows} rows"),
+                    };
+                    format!(
+                        "Merged {other} into {keep} in {}, changed {rows}",
+                        table(at)
+                    )
+                }
                 Mutation::ChangeTables { tables } => tables.last().map_or_else(String::new, |it| {
                     let count = it.counted();
                     let told = [

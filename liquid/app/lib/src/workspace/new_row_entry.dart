@@ -12,6 +12,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../told.dart';
 import 'joined_data.dart';
 import 'lookup.dart';
 
@@ -415,8 +416,8 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
 
   Widget? _refusal() => _shown.refusal == null
       ? null
-      : Semantics(
-          liveRegion: true,
+      : Told(
+          _shown.refusal!,
           child: Text(
             _shown.refusal!,
             maxLines: 2,

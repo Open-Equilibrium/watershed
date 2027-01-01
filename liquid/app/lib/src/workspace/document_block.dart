@@ -21,7 +21,6 @@ import 'pdf_notes.dart';
 import 'pdf_pages.dart';
 import 'sealed_pdf.dart';
 import 'whiteboard_block.dart';
-import 'workspace_state.dart';
 import '../owns.dart';
 
 class const DocumentBlock({
@@ -129,40 +128,34 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
 
   Future<void> _save() async {
     final state = widget.views.state;
-    final pdf = _pdf;
-    if (pdf == null || pdf.inSealedPage) {
-      await saveCopy(state, widget.media);
-      return;
-    }
+    final media = widget.media;
     try {
-      final elements = [
-        for (var index = 0; index < pdf.sizes.length; index++)
-          ...?(await state.read(
-            query(
-              .drawing,
-              page: widget.views.page,
-              block: widget.view.block,
-              start: index,
-              limit: 1,
-            ),
-          )).drawing?.elements,
-      ];
-      final notes = pdfNotes(pdf.boxes, elements);
-      if (notes.isEmpty) {
-        await saveCopy(state, widget.media);
-        return;
+      final drawing = await readDrawing(
+        widget.views,
+        widget.view,
+        0,
+        maxDocPages,
+      );
+      final elements = drawing?.elements ?? const [];
+      final pdf = _pdf;
+      if (elements.isEmpty) return await saveCopy(state, media);
+      if (pdf == null || pdf.pageByPage || pdf.inSealedPage) {
+        tellMissing(state, media, 'what is drawn on it');
+        return await saveCopy(state, media);
       }
-      if (pdf.pageByPage) {
-        state.report(
-          'Liquid cannot add notes to “${widget.media.name}” yet; it is over 100 MiB.',
-        );
-        return;
-      }
-      final path = await MediaPlatform.saveLocation(widget.media.name);
+      final missing = missingInPdf(elements);
+      if (missing.isNotEmpty) tellMissing(state, media, missing.join(' and '));
+      final notes = pdfNotes(
+        pdf.boxes,
+        elements,
+        handDrawn: drawing!.style == .handDrawn,
+      );
+      if (notes.isEmpty) return await saveCopy(state, media);
+      final path = await MediaPlatform.saveLocation(media.name);
       if (path == null) return;
       await pdf.saveWithNotes(path, notes);
     } on Object catch (error) {
-      state.report('Liquid did not save “${widget.media.name}”: $error');
+      state.report('Liquid did not save “${media.name}”: $error');
     }
   }
 

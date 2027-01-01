@@ -198,9 +198,8 @@ class _MoreMenuState() extends State<MoreMenu> {
           onTap: () => run(onTap),
         ),
     ];
-    return Opacity(
-      opacity: widget.visible || _menu.isShowing ? 1 : 0,
-      alwaysIncludeSemantics: true,
+    return Revealed(
+      shown: widget.visible || _menu.isShowing,
       child: MenuButton<VoidCallback>(
         controller: _menu,
         end: true,

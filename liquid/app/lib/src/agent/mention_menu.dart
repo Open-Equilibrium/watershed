@@ -167,6 +167,7 @@ class const MentionMenu(
     return offers.picker(onChoose).menu((index, take) {
       final choice = offers.choices[index];
       return .custom(
+        label: _labelOf(choice),
         leading: switch (choice.kind) {
           .date => Icon(
             LucideIcons.calendar,

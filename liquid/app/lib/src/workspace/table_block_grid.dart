@@ -23,6 +23,7 @@ class const _NewRow({required final VoidCallback onTap})
 }
 
 class const _ColumnMenuButton({
+  required final FocusNode focusNode,
   required final bool shown,
   required final bool open,
   required final VoidCallback onTap,
@@ -31,15 +32,20 @@ class const _ColumnMenuButton({
   Widget build(BuildContext context) => TapButton(
     key: const Key('column menu'),
     label: 'Column menu',
+    focusNode: focusNode,
     expanded: open,
     onTap: onTap,
     child: SizedBox(
       width: 18,
       height: 24,
-      child: Icon(
-        LucideIcons.chevronDown,
-        size: 12,
-        color: shown ? context.ws.textMuted : const Color(0x00000000),
+      child: Builder(
+        builder: (context) => Icon(
+          LucideIcons.chevronDown,
+          size: 12,
+          color: shown || Focus.of(context).hasPrimaryFocus
+              ? context.ws.textMuted
+              : const Color(0x00000000),
+        ),
       ),
     ),
   );
@@ -196,9 +202,16 @@ extension _TableBlockGrid on _TableBlockState {
         child: Align(
           alignment: .centerRight,
           child: set == null
-              ? Opacity(
-                  opacity: _footerHovered || touchFirst ? 1 : 0,
-                  child: OneLine('Calculate', faint),
+              ? Builder(
+                  builder: (context) => Opacity(
+                    opacity:
+                        _footerHovered ||
+                            touchFirst ||
+                            Focus.of(context).hasPrimaryFocus
+                        ? 1
+                        : 0,
+                    child: OneLine('Calculate', faint),
+                  ),
                 )
               : _totalText(field, set.total, value, numbers),
         ),
@@ -391,6 +404,7 @@ extension _TableBlockGrid on _TableBlockState {
           if (onTap == null) return box;
           final tapped = TapButton(
             excludeFromSemantics: index >= fields.length,
+            focusable: false,
             button: !(checks?.call(index) ?? false),
             label: named?.call(index),
             selected: index < fields.length ? chosen?.call(index) : null,
@@ -416,7 +430,8 @@ extension _TableBlockGrid on _TableBlockState {
           }
           if (menu?.call(index) ?? false) {
             return AnchoredMenu(
-              onClose: _fieldMenus.close,
+              onClose: _fieldMenus.back,
+              onLeave: _fieldMenus.close,
               menu: _fieldMenus.view,
               child: tapped,
             );
@@ -543,6 +558,9 @@ extension _TableBlockGrid on _TableBlockState {
                                   ),
                                 ],
                                 _ColumnMenuButton(
+                                  focusNode: _fieldMenus.button(
+                                    fields[index].id,
+                                  ),
                                   open: fields[index].id == _fieldMenus.open,
                                   shown:
                                       _headerHovered ||

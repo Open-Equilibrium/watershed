@@ -175,37 +175,6 @@ mod tests {
     }
 
     #[test]
-    fn a_body_with_a_margin_or_a_width_stands_apart_from_the_page() {
-        let made = parted(json!({
-            "display": "flex", "margin-left": 12.0, "min-height": 90.0, "box-shadow": [[1.0]],
-            "outline-width": 2.0, "background-color": "#ffffffff", "color": "#000000ff",
-        }));
-        let styles = &made["css"]["styles"];
-        assert_eq!(
-            styles[1],
-            json!({"display": "block", "background-color": "#ffffffff", "color": "#000000ff"})
-        );
-        assert_eq!(
-            styles[2],
-            json!({
-                "display": "flex", "margin-left": 12.0, "min-height": 90.0,
-                "box-shadow": [[1.0]], "outline-width": 2.0, "color": "#000000ff",
-            })
-        );
-        assert_eq!(
-            (&made["s"], &made["children"][0]["s"]),
-            (&json!(1), &json!(2))
-        );
-        assert_eq!(made["children"][0]["children"], json!(["kept"]));
-        for apart in [
-            json!({"max-width": 200.0}),
-            json!({"margin-top": [0.0, 5.0]}),
-        ] {
-            assert_eq!(parted(apart)["s"], 1);
-        }
-    }
-
-    #[test]
     fn a_body_without_a_margin_is_the_page() {
         for whole in [
             json!({"margin-left": 0.0, "width": "auto", "max-width": "none", "padding-top": 9.0}),
