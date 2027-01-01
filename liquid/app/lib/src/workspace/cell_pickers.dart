@@ -570,7 +570,9 @@ class _MonthDaysState() extends State<MonthDays> {
         child: Icon(icon, size: 14, color: ws.textFaint),
       ),
     );
+    final now = DateTime.now();
     Widget dayCell(DateTime day) {
+      final today = DateUtils.isSameDay(now, day);
       final on = day == widget.day || day == from || day == until;
       final between =
           from != null &&
@@ -588,14 +590,15 @@ class _MonthDaysState() extends State<MonthDays> {
             : null,
         child: Text(
           '${day.day}',
-          semanticsLabel: shownDays(widget.locale).format(day),
+          semanticsLabel:
+              '${today ? "Today, " : ""}${shownDays(widget.locale).format(day)}',
           style: smallStyle(
             on
                 ? ws.onAccent
                 : day.month == _month.month
                 ? ws.text
                 : ws.textFaint,
-          ),
+          ).copyWith(decoration: today ? TextDecoration.underline : null),
         ),
       );
     }

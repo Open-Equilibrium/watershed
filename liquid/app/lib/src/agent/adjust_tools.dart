@@ -54,6 +54,7 @@ class _AdjustToolsState() extends State<_AdjustTools> with Owns {
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: FloatingPanel(
+        dialog: true,
         constraints: const BoxConstraints(maxWidth: 560),
         child: Material(
           type: .transparency,
