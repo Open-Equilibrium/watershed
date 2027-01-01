@@ -302,10 +302,15 @@ pub fn typed_formula(formula: &str, names: Vec<(String, String)>) -> (String, Op
             let rest = &text[at..];
             let after = |length: usize| rest[length..].iter().find(|c| !c.is_whitespace()).copied();
             let word = name_length(rest);
-            let found = names.iter().find_map(|name| {
-                let length = starts_with(rest, name)?;
-                (length >= word && after(length) != Some('(')).then_some((length, &known[*name]))
-            });
+            let found = if after(word) == Some('(') {
+                None
+            } else {
+                names.iter().find_map(|name| {
+                    let length = starts_with(rest, name)?;
+                    (length >= word && after(length) != Some('('))
+                        .then_some((length, &known[*name]))
+                })
+            };
             if let Some((length, token)) = found {
                 if let Some(token) = token {
                     made.push_str(token);
