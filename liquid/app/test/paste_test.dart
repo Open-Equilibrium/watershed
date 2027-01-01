@@ -29,6 +29,81 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  const md = 'A\n```sh\necho A\n```\nendA';
+  Future<void> start(WidgetTester tester) async {
+    await kit.show(tester, const [TextPart('LoldR')]);
+    await place(tester, 0, (para: 0, offset: 1));
+    editorOf(tester, 0).select((para: 0, offset: 1), (para: 0, offset: 4));
+    await tester.pump();
+  }
+
+  Future<void> press(WidgetTester tester) => chord(tester, .metaLeft, .keyV);
+
+  testWidgets('moving the caret during a Markdown write keeps the new focus', (
+    tester,
+  ) async {
+    await start(tester);
+    clipboard = const Pasted(text: md);
+    final gate = kit.core.gate = Completer<void>();
+    await press(tester);
+    await key(tester, .arrowLeft);
+    await key(tester, .home);
+    expect(editorOf(tester, 0).caret.offset, 0);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    expect(editorOf(tester, 0).caret.offset, 0);
+  });
+
+  testWidgets('a caret move during a save cannot redirect the next paste', (
+    tester,
+  ) async {
+    await start(tester);
+    final gate = kit.core.gate = Completer<void>();
+    clipboard = const Pasted(text: 'A');
+    await press(tester);
+    clipboard = const Pasted(text: 'B');
+    await press(tester);
+    editorOf(tester, 0).select((para: 0, offset: 0), (para: 0, offset: 0));
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(kit.core.textsOf(kit.page).join(), 'LAR');
+  });
+
+  for (final (first, expected) in [
+    ('A', 'LABR'),
+    (md, 'LAendAR'),
+    (null, 'LoldR'),
+  ]) {
+    testWidgets('quick pastes continue only after text ($expected)', (
+      tester,
+    ) async {
+      await start(tester);
+      final notices = <String>[];
+      kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+          notices.add(text);
+      final read = Completer<Pasted>();
+      readClipboard = () => read.future;
+      await press(tester);
+      readClipboard = () async => const Pasted(text: 'B');
+      await press(tester);
+      if (first == null) {
+        await tester.pump(const Duration(seconds: 6));
+      }
+      read.complete(Pasted(text: first ?? 'A'));
+      await tester.pumpAndSettle();
+      expect(kit.core.textsOf(kit.page).join(), expected);
+      if (first == 'A') {
+        expect(notices, isEmpty);
+      } else {
+        expect(
+          notices.last,
+          'Paste again: the first paste was still being inserted.',
+        );
+      }
+    });
+  }
+
   for (final (text, html) in [
     ('Approved ✅', '<b>Approved</b> <img alt="✅" src="emoji.png">'),
     ('Budget – €50', '<b>Budget</b> &ndash; &euro;50'),
@@ -47,6 +122,11 @@ void main() {
       clipboard = Pasted(text: text, html: html);
       await paste(tester, 0, 0);
       expect(kit.core.textsOf(kit.page).join('\n'), text);
+      if (text == 'Approved ✅') {
+        expect(editorOf(tester, 0).model.paras.first.marksAt(2).keys, [
+          BridgeMarkKind.bold,
+        ]);
+      }
     });
   }
 
@@ -153,6 +233,66 @@ void main() {
       line.marksAt(6).keys,
       unorderedEquals([BridgeMarkKind.bold, BridgeMarkKind.italic]),
     );
+  });
+
+  for (final (browser, middle) in [
+    ('Chromium', 'Fruit\nPear\nMore'),
+    ('Firefox', '  * Fruit\n      o Pear\n\n    More\n'),
+  ]) {
+    testWidgets('a $browser article keeps formatting around a table', (
+      tester,
+    ) async {
+      await kit.show(tester, const [TextPart('')]);
+      clipboard = Pasted(
+        text: 'News\nRead this\n\n$middle\nKind\tCount\nPear\t2\nRun sort',
+        html:
+            '<h2>News</h2><p><a href="https://example.org/">Read</a> '
+            '<strong>this</strong></p><ul><li>Fruit<ul><li>Pear</li></ul></li></ul>'
+            '<blockquote>More</blockquote><table><tbody><tr><th>Kind</th><th>Count</th></tr>'
+            '<tr><td>Pear</td><td>2</td></tr></tbody></table><p>Run <code>sort</code></p>',
+      );
+      await paste(tester, 0, 0);
+      final lines = editorOf(tester, 0).model.paras;
+      expect(lines.first.style, BridgeTextStyle.heading2);
+      expect(
+        lines[1].marksAt(1)[BridgeMarkKind.link]?.url,
+        'https://example.org/',
+      );
+      expect(lines[1].marksAt(6).keys, [BridgeMarkKind.bold]);
+      expect((lines[3].style, lines[3].indent), (BridgeTextStyle.bullet, 1));
+      expect(lines[4].style, BridgeTextStyle.quote);
+      expect(lines.skip(5).map((line) => line.text), [
+        'Kind\tCount',
+        'Pear\t2',
+        'Run sort',
+      ]);
+      expect(lines.last.marksAt(5).keys, [BridgeMarkKind.code]);
+    });
+  }
+
+  testWidgets('image text comes only from the visible clipboard', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('')]);
+    clipboard = const Pasted(
+      text: 'Start\nMap\nEnd',
+      html: '<h2>Start</h2><p><img alt="Map"></p><img alt="Hidden"><b>End</b>',
+    );
+    await paste(tester, 0, 0);
+    final lines = editorOf(tester, 0).model.paras;
+    expect(lines.map((line) => line.text), ['Start', 'Map', 'End']);
+    expect(lines.first.style, BridgeTextStyle.heading2);
+    expect(lines.last.marksAt(1).keys, [BridgeMarkKind.bold]);
+  });
+
+  testWidgets('a web list cannot add or drop visible words', (tester) async {
+    await kit.show(tester, const [TextPart('')]);
+    clipboard = const Pasted(
+      text: 'Start\nVisible',
+      html: '<h2>Start</h2><ul><li>Hidden</li></ul>',
+    );
+    await paste(tester, 0, 0);
+    expect(kit.core.textsOf(kit.page), ['Start', 'Visible']);
   });
 
   testWidgets('a web article keeps its structure in one Undo', (tester) async {

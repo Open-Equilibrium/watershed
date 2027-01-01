@@ -52,7 +52,7 @@
   ],
   "views": [
     {
-      "table": "posts",
+      "title": "Posts", "table": "posts",
       "tabs": [
         { "layout": "Calendar", "date": "@posts.publish" },
         {
@@ -63,7 +63,7 @@
         { "layout": "Table" }
       ]
     },
-    { "table": "campaigns" }
+    { "title": "Campaigns", "table": "campaigns" }
   ],
   "automations": [
     {

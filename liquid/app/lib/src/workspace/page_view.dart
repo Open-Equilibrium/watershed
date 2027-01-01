@@ -1361,6 +1361,8 @@ class const _Breadcrumb({
           ]),
           builder: (context, _) {
             final shown = state.pages(open.area).value.byId(open.page);
+            final parent =
+                shown?.parent ?? state.unsaved.placeOf(open.page)?.parent;
             final title = shown?.title ?? state.rowPages[open.page]?.title;
             final table = state.tables.value.byId(open.rowOf);
             final ofRow = open.rowOf != null;
@@ -1373,20 +1375,27 @@ class const _Breadcrumb({
                 final narrow = constraints.maxWidth < _narrowHeader;
                 return Row(
                   children: [
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: share),
-                      child: OneLine(
-                        state.templates.holding(open.area, open.page) != null
-                            ? 'Templates'
-                            : table == null
-                            ? state.areaName(open.area)
-                            : state.tablePath(
-                                table,
-                                area:
-                                    !narrow ||
-                                    state.placement(table)?.parent == null,
-                              ),
-                        TextStyle(color: ws.textMuted),
+                    Flexible(
+                      flex: narrow ? 3 : 0,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: share),
+                        child: OneLine(
+                          state.templates.holding(open.area, open.page) != null
+                              ? 'Templates'
+                              : table == null
+                              ? state.pagePath(
+                                  open.area,
+                                  parent,
+                                  includeArea: !narrow || parent == null,
+                                )
+                              : state.tablePath(
+                                  table,
+                                  area:
+                                      !narrow ||
+                                      state.placement(table)?.parent == null,
+                                ),
+                          TextStyle(color: ws.textMuted),
+                        ),
                       ),
                     ),
                     Padding(
@@ -1407,6 +1416,7 @@ class const _Breadcrumb({
                     PageIcon(state.iconOf(open.page), size: WsMetrics.iconSm),
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
+                      flex: 7,
                       child: OneLine(
                         unsaved ? 'New Page' : titled(title),
                         TextStyle(

@@ -147,11 +147,15 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final file = SettingsFile(File('${dir.path}/sidebar.json'));
     final state = WorkspaceState(CoreWorkspace().bridge, layout: file)
-      ..toggleFold('tables');
+      ..toggleFold('tables')
+      ..unfolded['area'] = {'parent'}
+      ..saveLayout();
     await state.drain();
     await state.dispose();
-    expect(await file.load(), {
-      'folded': ['tables'],
-    });
+    final reopened = WorkspaceState(CoreWorkspace().bridge, layout: file);
+    await reopened.start(show: false);
+    expect(reopened.folded.value, {'tables'});
+    expect(reopened.unfolded['area'], {'parent'});
+    await reopened.dispose();
   });
 }
