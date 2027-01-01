@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../after_build.dart';
+import '../controls.dart';
 import 'cell_values.dart';
 import 'table_cells.dart';
 import '../menu.dart';
@@ -49,6 +50,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   List<Suggestion> _suggestions = const [];
   int? _chosen;
   String? _issue;
+  bool _invalidNumber = false;
   late NumberFormat _numbers;
   bool _done = false;
   late final String _loaded;
@@ -106,7 +108,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
 
   void _typed() {
     final known = widget.known();
-    final issue = _read(known).$2;
+    final (formula, issue) = _read(known);
     final word = _text.word;
     final next = word == null
         ? const <Suggestion>[]
@@ -122,9 +124,12 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     setState(() {
       _suggestions = next;
       _issue = issue;
+      _invalidNumber = formula == null;
       _chosen = null;
     });
-    next.isEmpty && issue == null ? _menu.hide() : _menu.show();
+    _invalidNumber || (next.isEmpty && issue == null)
+        ? _menu.hide()
+        : _menu.show();
   }
 
   List<Suggestion> _linked(String word) {
@@ -142,10 +147,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       return _finish();
     }
     final (formula, _) = _read(widget.known());
-    if (formula == null) {
-      if (!_focus.hasFocus) _finish();
-      return;
-    }
+    if (formula == null) return;
     if (formula == widget.formula.trim()) return _finish();
     try {
       await widget.onCommit(formula);
@@ -207,17 +209,25 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
         padding: const .symmetric(horizontal: WsMetrics.space3),
         alignment: .centerLeft,
         decoration: roundedBox(ws.card, border: ws.accent, width: 1.5),
-        child: TextField(
-          controller: _text,
-          focusNode: _focus,
-          style: TextStyle(
-            fontFamily: WsMetrics.fontMono.first,
-            fontSize: WsMetrics.fsMono,
-            color: ws.text,
-          ),
-          decoration: .collapsed(
-            hintText: widget.always ? '= a formula' : formulaHint,
-          ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _text,
+                focusNode: _focus,
+                style: TextStyle(
+                  fontFamily: WsMetrics.fontMono.first,
+                  fontSize: WsMetrics.fsMono,
+                  color: ws.text,
+                ),
+                decoration: .collapsed(
+                  hintText: widget.always ? '= a formula' : formulaHint,
+                ),
+              ),
+            ),
+            if (_invalidNumber)
+              Flexible(child: OneLine(_issue!, compactStyle(ws.danger))),
+          ],
         ),
       ),
     );

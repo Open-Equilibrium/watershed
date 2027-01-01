@@ -76,6 +76,25 @@ void main() {
     expectOne(inBlock(find.text('2.375')));
   });
 
+  testWidgets('an invalid Calculation number survives leaving the field', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Cost', '7'), setup('Tax', '2')]),
+    ]);
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+    await type(tester, '1,23,4');
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 1')}')));
+    expect(value(), findsNWidgets(2));
+    expectOne(inBlock(find.text('1,23,4')));
+    expectOne(find.text('“1,23,4” is not a number.'));
+    expect(linesOf(0).first.formula, '7');
+    await tap(tester, inBlock(find.text('1,23,4')));
+    await type(tester, '1,23');
+    await key(tester, .enter);
+    expect(linesOf(0).first.formula, '1.23');
+  });
+
   testWidgets('a name shared by two lines never picks one', (tester) async {
     await kit.show(tester, [
       CalculationPart([

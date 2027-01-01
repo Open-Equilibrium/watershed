@@ -41,7 +41,6 @@ class _CalculationBlockState() extends State<CalculationBlock> {
   List<BridgeLine>? _lines;
   int _reads = 0;
   late final BlockWatch _changes;
-  String? _editing;
   String? _labelled;
   Object? _adding;
   List<Suggestion> _references = const [];
@@ -206,17 +205,12 @@ class _CalculationBlockState() extends State<CalculationBlock> {
               line: line,
               finishing: _state.finishing,
               pending: _pending(line),
-              editing: _editing == line.id,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
               linked: (token) => _linkTargets[token],
               onEdit: () {
                 if (_references.isEmpty) unawaited(_loadReferences());
-                setState(() => _editing = line.id);
               },
-              onDone: () => setState(() {
-                if (_editing == line.id) _editing = null;
-              }),
               onLabelled: () => _labelled = null,
               set: (setup) => _set(line.id, setup),
               onSettled: () {
@@ -239,12 +233,10 @@ class const _Line({
   required final BridgeLine line,
   required final Finishing finishing,
   required final PendingSetup<LineSetup> pending,
-  required final bool editing,
   required final bool focusLabel,
   required final List<Suggestion> Function() known,
   required final List<Suggestion>? Function(String token) linked,
   required final VoidCallback onEdit,
-  required final VoidCallback onDone,
   required final VoidCallback onLabelled,
   required final Future<void> Function() Function(LineSetup setup) set,
   required final VoidCallback onSettled,
@@ -259,6 +251,12 @@ class _LineState() extends State<_Line> with Owns {
   late final _labelFocus = own(FocusNode(debugLabel: 'Line label'));
   late final VoidCallback _finished;
   bool _hovered = false;
+  bool _editing = false;
+
+  void _edit() {
+    widget.onEdit();
+    setState(() => _editing = true);
+  }
 
   BridgeLine get _line => widget.line;
 
@@ -351,7 +349,7 @@ class _LineState() extends State<_Line> with Owns {
       controller: _label,
       focusNode: _labelFocus,
       style: text,
-      onSubmitted: (_) => heading ? null : widget.onEdit(),
+      onSubmitted: (_) => heading ? null : _edit(),
       decoration: .collapsed(hintText: heading ? 'Heading' : 'Label'),
     );
     return MouseRegion(
@@ -375,7 +373,7 @@ class _LineState() extends State<_Line> with Owns {
           children: [
             Expanded(child: label),
             if (!heading) ...[
-              if (widget.editing)
+              if (_editing)
                 Expanded(
                   child: FormulaField(
                     finishing: widget.finishing,
@@ -384,7 +382,7 @@ class _LineState() extends State<_Line> with Owns {
                     known: widget.known,
                     linked: widget.linked,
                     onCommit: (formula) => _set(formula: formula),
-                    onDone: widget.onDone,
+                    onDone: () => setState(() => _editing = false),
                   ),
                 )
               else ...[
@@ -442,7 +440,7 @@ class _LineState() extends State<_Line> with Owns {
     return TapButton(
       key: ValueKey('value ${_line.id}'),
       label: empty ? 'Value' : null,
-      onTap: widget.onEdit,
+      onTap: _edit,
       child: SizedBox(
         width: valueWidth,
         child: Align(alignment: .centerRight, child: child),
