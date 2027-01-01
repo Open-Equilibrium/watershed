@@ -469,6 +469,14 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
+    pub(crate) fn rows_anew(&mut self, table: &BlockId) -> Result<Vec<IndexWrite>, Error> {
+        let mut writes = self.row_writes(table, None)?;
+        let held = self.store.indexed(Found::Row, &format!("{table}/"))?;
+        let held: HashMap<String, String> = held.into_iter().collect();
+        writes.retain(|write| held.get(&write.id) != write.entry.as_ref().map(|entry| &entry.text));
+        Ok(writes)
+    }
+
     pub(crate) fn every_row_page(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
         let index = self.table_index(table)?.1;
         Ok(index.entries().map(|(row, _)| id_of(table, row)).collect())

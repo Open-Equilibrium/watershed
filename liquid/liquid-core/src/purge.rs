@@ -285,7 +285,7 @@ impl<S: Store> Workspace<S> {
             Document::Page(page) => {
                 if let Some((_, name)) = self.any_page(page) {
                     format!("Page {}", quoted(&name))
-                } else if let Ok(Some((table, row))) = self.row_named(page) {
+                } else if let Ok(Some((table, row))) = self.row_named(page, false) {
                     let title = self.row_title(&table, &row).unwrap_or_default();
                     let name = self.any_table_name(&table).unwrap_or_default();
                     format!("row Page {} in Table {}", quoted(&title), quoted(&name))

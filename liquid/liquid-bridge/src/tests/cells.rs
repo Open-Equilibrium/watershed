@@ -274,6 +274,78 @@ fn an_edit_while_rows_are_being_removed_survives_without_a_partial_deletion() {
 }
 
 #[test]
+fn typing_elsewhere_does_not_start_a_large_revert_of_a_table_again() {
+    let space = Space::new("revert-once");
+    let block: liquid_core::BlockId = given(&space.table("Orders"), "table").unwrap();
+    let rows = (0..200).map(|_| Vec::new()).collect();
+    let add = liquid_core::Mutation::AddRows {
+        block: block.clone(),
+        rows,
+    };
+    space.done(add).unwrap();
+    let add = liquid_core::Mutation::AddField {
+        block,
+        place: liquid_core::Place::Last,
+        name: "Later".into(),
+        kind: liquid_core::FieldKind::Text,
+    };
+    let added = space.done(add).unwrap().action;
+    let mut attempts = 0;
+    let large = Some(Default::default());
+    let done = space.large_with(large, |workspace, owner| {
+        let done = workspace.revert(owner, std::slice::from_ref(&added))?;
+        attempts += 1;
+        std::thread::scope(|scope| {
+            let typed = typed(&space.page, &space.block, 10, " typed");
+            scope.spawn(|| space.make(typed));
+        });
+        Ok((Some(done), ()))
+    });
+    done.unwrap();
+    assert_eq!(attempts, 1);
+    assert_eq!(space.text(&space.block).concat(), "Five days typed");
+}
+
+#[test]
+fn a_row_named_while_a_large_revert_unlinks_it_is_not_found_where_it_was_linked() {
+    use liquid_core::{BlockId, Cell, FieldId, Mutation, RowId};
+    let space = Space::new("revert-link");
+    let (people, orders) = (space.table("People"), space.table("Orders"));
+    let first = space.with_core(|core| core.database(&BlockId::parse(&people).unwrap()));
+    let first = first.unwrap().unwrap().unwrap().fields[0].id.to_string();
+    let buyer = space.field(&orders, "Buyer", FieldKind::Link);
+    let (person, order) = (space.row(&people), space.row(&orders));
+    let set = |table: &str, row: &str, field: &str, value| Mutation::SetCell {
+        block: BlockId::parse(table).unwrap(),
+        row: RowId::parse(row).unwrap(),
+        field: FieldId::parse(field).unwrap(),
+        value,
+    };
+    let link = Mutation::SetFieldLink {
+        block: BlockId::parse(&orders).unwrap(),
+        field: FieldId::parse(&buyer).unwrap(),
+        table: Some(BlockId::parse(&people).unwrap()),
+    };
+    let linked = space.done(link).unwrap();
+    let chosen = Cell::Links(vec![RowId::parse(&person).unwrap()]);
+    space.done(set(&orders, &order, &buyer, chosen)).unwrap();
+    let mut name = Some(set(&people, &person, &first, Cell::Text("Maria".into())));
+    let large = Some(Default::default());
+    let done = space.large_with(large, |workspace, owner| {
+        let done = workspace.revert(owner, std::slice::from_ref(&linked.action))?;
+        if let Some(name) = name.take() {
+            space.done(name).unwrap();
+        }
+        Ok((Some(done), ()))
+    });
+    done.unwrap();
+    let found = space.with_core(|core| core.search("Maria", liquid_core::Found::Row, 9));
+    let found = found.unwrap().unwrap();
+    assert!(found.iter().any(|hit| hit.id.starts_with(&people)));
+    assert!(!found.iter().any(|hit| hit.id.starts_with(&orders)));
+}
+
+#[test]
 fn a_large_undo_redo_or_revert_keeps_its_change_while_a_person_goes_on() {
     for kind in [RevertKind::Undo, RevertKind::Redo, RevertKind::Revert] {
         let space = Space::new("chosen-once");

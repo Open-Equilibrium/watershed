@@ -2,7 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 
 use liquid_core::{
-    Action, ActionId, Commit, Document, Error, ImportProgress, IndexWrite, KeptKind, Store, Write,
+    Action, ActionId, Commit, Document, Error, Found, ImportProgress, IndexWrite, KeptKind, Store,
+    Write,
 };
 use liquid_storage::Sqlite;
 
@@ -160,6 +161,27 @@ impl Stage {
         pending: bool,
         read: impl FnOnce(&mut Sqlite) -> Result<T, Error>,
     ) -> Result<T, Error> {
+        let pending = pending && !self.batches.is_empty();
+        self.read_after(pending.then_some(Self::apply), read)
+    }
+
+    pub(crate) fn read_index<T>(
+        &mut self,
+        found: Found,
+        read: impl FnOnce(&mut Sqlite) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let index = self.batches.iter().flat_map(|batch| &batch.index);
+        let index = index.filter(|write| write.found == found).cloned();
+        let index: Vec<IndexWrite> = index.collect();
+        let apply = |_: &Self, store: &mut Replica| store.write_indexed(&[], &index);
+        self.read_after((!index.is_empty()).then_some(apply), read)
+    }
+
+    fn read_after<T>(
+        &self,
+        apply: Option<impl FnOnce(&Self, &mut Replica) -> Result<(), Error>>,
+        read: impl FnOnce(&mut Sqlite) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let live = self.live.upgrade().ok_or_else(stale)?;
         let mut inner = live.lock().map_err(|_| Error::Storage(STOPPED.into()))?;
         if inner.closing {
@@ -167,11 +189,11 @@ impl Stage {
         }
         let store = inner.workspace.storage();
         self.progress.goes_on()?;
-        if !pending || self.batches.is_empty() {
+        let Some(apply) = apply else {
             return read(store.disk()?);
-        }
+        };
         store.begin_trial()?;
-        let result = self.apply(store).and_then(|()| read(store.disk()?));
+        let result = apply(self, store).and_then(|()| read(store.disk()?));
         store.end_trial(false)?;
         result
     }

@@ -19,7 +19,7 @@ void clipboard_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   if (method == "read") {
     g_object_ref(call);
     return read_clipboard(board, [call](const Paste& paste) {
-      g_autoptr(FlMethodCall) held = call;
+      [[maybe_unused]] g_autoptr(FlMethodCall) held = call;
       if (paste.error) {
         fl_method_call_respond_error(call, paste.error, "Could not read the clipboard.", nullptr,
                                      nullptr);
@@ -62,7 +62,7 @@ void clipboard_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
 
 void fit(GTask* task, gpointer source, gpointer, GCancellable*) {
   static GMutex mutex;
-  g_autoptr(GMutexLocker) lock = g_mutex_locker_new(&mutex);
+  [[maybe_unused]] g_autoptr(GMutexLocker) lock = g_mutex_locker_new(&mutex);
   auto args = fl_method_call_get_args(FL_METHOD_CALL(source));
   auto data = fl_value_lookup_string(args, "bytes");
   auto result = g_str_equal(fl_method_call_get_name(FL_METHOD_CALL(source)), "printJpeg")

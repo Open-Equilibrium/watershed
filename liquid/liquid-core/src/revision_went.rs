@@ -174,57 +174,68 @@ fn holds(text: &str, gone: &HashSet<String>) -> bool {
         .any(|id| gone.contains(id))
 }
 
+type Inside = Vec<(String, Held, ObjId)>;
+
+fn inside(doc: &AutoCommit, held: &ObjId, heads: Heads) -> Result<Option<Inside>, Error> {
+    if doc.object_type(held)?.is_sequence() {
+        let items = Units::read(doc, held, heads)?.items.into_iter();
+        let items = items.map(|unit| (String::new(), unit.value, unit.id));
+        return Ok(Some(items.collect()));
+    }
+    let fields = first_fields(doc, held, heads, usize::MAX).into_iter();
+    let fields: Inside = fields
+        .map(|first| (first.key, first.stood.0, first.stood.1))
+        .collect();
+    let stays = Held::Scalar(ScalarValue::Boolean(false));
+    let is_gone = |(key, value, _): &(String, Held, ObjId)| key == DELETED && *value != stays;
+    Ok((!fields.iter().any(is_gone)).then_some(fields))
+}
+
 fn within(
     doc: &AutoCommit,
     (path, held): (&mut Path, &ObjId),
     heads: Heads,
-    found: &mut Vec<Fact>,
+    seen: &mut dyn FnMut(&Path, Option<ScalarValue>, ObjId),
 ) -> Result<(), Error> {
-    if !lives(doc, held, heads) {
-        return Ok(());
+    match inside(doc, held, heads)? {
+        Some(held) => each(doc, (path, held), heads, seen),
+        None => Ok(()),
     }
-    if doc.object_type(held)?.is_sequence() {
-        for unit in Units::read(doc, held, heads)?.items {
-            path.push(String::new());
-            put(doc, (path, unit.value, unit.id), heads, found)?;
-            path.pop();
+}
+
+fn each(
+    doc: &AutoCommit,
+    (path, held): (&mut Path, Inside),
+    heads: Heads,
+    seen: &mut dyn FnMut(&Path, Option<ScalarValue>, ObjId),
+) -> Result<(), Error> {
+    for (key, held, id) in held {
+        path.push(key);
+        match held {
+            Held::Scalar(value) => seen(path, Some(value), id),
+            Held::Object(_, object) => {
+                if let Some(held) = inside(doc, &object, heads)? {
+                    seen(path, None, id);
+                    each(doc, (path, held), heads, seen)?;
+                }
+            }
         }
-        return Ok(());
-    }
-    for first in first_fields(doc, held, heads, usize::MAX) {
-        path.push(first.key);
-        put(doc, (path, first.stood.0, first.stood.1), heads, found)?;
         path.pop();
     }
     Ok(())
 }
 
-fn put(
+fn facts(
     doc: &AutoCommit,
-    (path, held, id): (&mut Path, Held, ObjId),
+    (mut path, held): (Path, &ObjId),
     heads: Heads,
-    found: &mut Vec<Fact>,
-) -> Result<(), Error> {
-    let (value, inside) = match held {
-        Held::Scalar(value) => (Some(value), None),
-        Held::Object(_, object) => (None, Some(object)),
-    };
-    if inside
-        .as_ref()
-        .is_some_and(|object| !lives(doc, object, heads))
-    {
-        return Ok(());
-    }
-    let path_of = path.clone();
-    found.push(Fact {
-        path: path_of,
-        value,
-        id,
-    });
-    match inside {
-        Some(object) => within(doc, (path, &object), heads, found),
-        None => Ok(()),
-    }
+) -> Result<Vec<Fact>, Error> {
+    let mut found = Vec::new();
+    within(doc, (&mut path, held), heads, &mut |path, value, id| {
+        let path = path.clone();
+        found.push(Fact { path, value, id });
+    })?;
+    Ok(found)
 }
 
 struct Wrote {
@@ -413,12 +424,12 @@ impl Search<'_> {
                     self.blame(action, document, Some(unit.id.clone()));
                 }
                 if let Held::Object(_, object) = &unit.value {
-                    let (mut found, mut first) = (Vec::new(), Vec::new());
-                    let (mut path, heads) = (vec![String::new()], self.heads(document));
-                    within(doc, (&mut path, object), heads, &mut found)?;
-                    if let Some(origin) = origin.as_ref().filter(|origin| **origin != unit.id) {
-                        within(doc, (&mut path, origin), heads, &mut first)?;
-                    }
+                    let (path, heads) = (vec![String::new()], self.heads(document));
+                    let found = facts(doc, (path.clone(), object), heads)?;
+                    let first = match origin.as_ref().filter(|origin| **origin != unit.id) {
+                        Some(origin) => facts(doc, (path, origin), heads)?,
+                        None => Vec::new(),
+                    };
                     for Fact { path, value, id } in found {
                         let mut first = first.iter();
                         let first =
@@ -718,8 +729,12 @@ impl<S: Store> Workspace<S> {
         let document = Document::Table(table.clone());
         let doc = self.doc(&document)?;
         let mut found = Vec::new();
-        within(doc, (&mut Vec::new(), &ROOT), None, &mut found)?;
-        for Fact { path, id, .. } in found {
+        within(doc, (&mut Vec::new(), &ROOT), None, &mut |path, _, id| {
+            if cell_of(path).is_some_and(|(_, field)| turned.contains_key(field)) {
+                found.push((path.clone(), id));
+            }
+        })?;
+        for (path, id) in found {
             let Some((row, field)) = cell_of(&path) else {
                 continue;
             };
@@ -758,7 +773,7 @@ impl<S: Store> Workspace<S> {
             value: None,
             id: held.clone(),
         }];
-        within(doc, (&mut path.clone(), &held), heads, &mut found)?;
+        found.extend(facts(doc, (path.clone(), &held), heads)?);
         if path.is_empty() && matches!(document, Document::Page(_)) {
             let was = Text::on(doc, heads, &Copies::none())?;
             search.loses_text(doc, &document, (&was, &Text::default()))?;
@@ -836,13 +851,19 @@ impl<S: Store> Workspace<S> {
             search.loses_text(doc, document, (&was, &was))?;
         }
         let mut found = Vec::new();
-        within(doc, (&mut Vec::new(), &ROOT), None, &mut found)?;
-        for Fact { path, value, id } in found {
-            let names = |text: &str| holds(text, &search.gone);
-            let named = matches!(&value, Some(ScalarValue::Str(text)) if names(text));
-            if !is_told(document, &path) || !named && !path.last().is_some_and(|key| names(key)) {
-                continue;
-            }
+        within(
+            doc,
+            (&mut Vec::new(), &ROOT),
+            None,
+            &mut |path, value, id| {
+                let names = |text: &str| holds(text, &search.gone);
+                let named = matches!(&value, Some(ScalarValue::Str(text)) if names(text));
+                if (named || path.last().is_some_and(|key| names(key))) && is_told(document, path) {
+                    found.push((path.clone(), id));
+                }
+            },
+        )?;
+        for (path, id) in found {
             search.loses(self.doc(document)?, document, (&path, &id));
             if let (Document::Area(_), [_, page, key]) = (document, &path[..])
                 && key == PARENT

@@ -65,7 +65,13 @@ pub(crate) fn names(document: &Document) -> &'static [&'static str] {
 }
 
 pub(crate) fn seed(text: &str) -> [u8; 16] {
-    let hash = Sha256::digest(text);
+    seed_of(&[text])
+}
+
+pub(crate) fn seed_of(texts: &[&str]) -> [u8; 16] {
+    let mut hash = Sha256::new();
+    texts.iter().for_each(|text| hash.update(text));
+    let hash = hash.finalize();
     std::array::from_fn(|at| hash[at])
 }
 

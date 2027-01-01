@@ -91,7 +91,7 @@ pub fn is_chunk_of(row: &str, block: &str) -> bool {
     row == block
         || row
             .strip_prefix(block)
-            .is_some_and(|rest| rest.starts_with('#'))
+            .is_some_and(|rest| rest.starts_with('#') || block.ends_with('/'))
 }
 
 fn pieces(paragraph: &str) -> Vec<&str> {
