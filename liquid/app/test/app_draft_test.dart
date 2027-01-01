@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -263,6 +265,44 @@ void main() {
       kit.core.tables.map((table) => table.name),
       isNot(contains('Habits')),
     );
+  });
+
+  testWidgets('a covered version preview still offers Restore when uncovered', (
+    tester,
+  ) async {
+    final kit = await _openDraft(tester, connects: true);
+    await _openVersions(tester);
+    await _hover(tester, 'First version');
+    final gate = kit.core.holds['app_drops'] = Completer();
+    await tester.tap(find.text('Restore'));
+    await tester.pump();
+    final context = tester.element(find.text('Restore v1?'));
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(title: Text('Other')),
+      ),
+    );
+    await tester.pump();
+    gate.complete();
+    await tester.pump(const Duration(seconds: 1));
+    Navigator.of(tester.element(find.text('Other'))).pop();
+    await tester.pumpAndSettle();
+    expect(kit.applied(.restoreAppVersion), isEmpty);
+    await tap(tester, find.text('Restore'));
+    expect(kit.applied(.restoreAppVersion).single.confirm, isFalse);
+  });
+
+  testWidgets('a failed version preview closes without applying', (
+    tester,
+  ) async {
+    final kit = await _openDraft(tester, connects: true);
+    await _openVersions(tester);
+    await _hover(tester, 'First version');
+    kit.core.failures['app_drops'] = 'read failed';
+    await tap(tester, find.text('Restore'));
+    expectNone(find.text('Restore v1?'));
+    expect(kit.applied(.restoreAppVersion), isEmpty);
   });
 
   testWidgets('review lists a new connection, and a restore that drops nothing '

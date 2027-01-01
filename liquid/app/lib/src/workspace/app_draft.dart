@@ -109,7 +109,13 @@ class _VersionDialogState() extends State<_VersionDialog> {
       }
       return drops;
     } on Object catch (error) {
-      widget.onError(error);
+      if (mounted) {
+        widget.onError(error);
+        final route = ModalRoute.of(context);
+        if (route != null && route.isActive) {
+          Navigator.of(context).removeRoute(route);
+        }
+      }
       rethrow;
     }
   }
@@ -137,19 +143,20 @@ class _VersionDialogState() extends State<_VersionDialog> {
     builder: (context, read) {
       final done = read.connectionState == .done;
       final drops = done ? read.data : null;
+      void send() => setState(() {
+        _drops = _send(drops!);
+      });
       return ActionDialog(
         title: widget.title,
         dismissible: !_sending,
         dismissReason: 'Wait until it is done',
         dismiss: 'Cancel',
         actions: [
-          if (drops != null && drops.lost.isNotEmpty)
-            DangerButton(
-              label: widget.action,
-              onPressed: () => setState(() {
-                _drops = _send(drops);
-              }),
-            ),
+          if (drops != null)
+            if (drops.lost.isEmpty)
+              PrimaryButton(label: widget.action, onPressed: send)
+            else
+              DangerButton(label: widget.action, onPressed: send),
         ],
         children: [
           if (drops != null && _changed)
