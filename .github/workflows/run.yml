@@ -1,0 +1,55 @@
+{
+ "name": "Run",
+ "on": {
+  "push": {
+   "branches": [
+    "run/**"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "jobs": {
+  "run": {
+   "name": "Shard ${{ matrix.shard }}",
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 20,
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "shard": [
+      0
+     ]
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version"
+     }
+    },
+    {
+     "name": "Command",
+     "shell": "bash",
+     "env": {
+      "SHARD": "${{ matrix.shard }}",
+      "SHARDS": "1",
+      "SEEDS": "0",
+      "COMMAND": "set -eu\nsudo apt-get update -qq\nsudo apt-get install -y -qq libgtk-3-dev libwebkit2gtk-4.1-dev xvfb xdotool dbus-x11 >/dev/null\ncd liq*/app/linux\ncat >/tmp/probe.cc <<'END'\n#include \"key_order.h\"\n#include <webkit2/webkit2.h>\n#include <string>\nstatic GtkWidget *view, *surface, *page, *win;\nstatic std::string trace;\nstatic int delay_ms = 480;\nstatic void echo(GtkWidget*, GSource* reply) {\n  g_timeout_add_full(G_PRIORITY_DEFAULT,delay_ms,[](gpointer data)->gboolean {\n    auto src=static_cast<GSource*>(data);\n    if(!g_source_is_destroyed(src))g_source_set_ready_time(src,0);\n    return G_SOURCE_REMOVE;\n  },g_source_ref(reply),reinterpret_cast<GDestroyNotify>(g_source_unref));\n}\nstatic gboolean key(GtkWidget* w,GdkEventKey* e,gpointer) {\n  if(w==view) trace+=char(e->keyval);\n  else {trace+=\"web:\";trace+=char(e->keyval);}\n  return w==view;\n}\nstatic void send(GdkEventType type,guint value,guint time) {\n  auto e=gdk_event_new(type);\n  e->any.window=GDK_WINDOW(g_object_ref(gtk_widget_get_window(view)));\n  e->key.time=time;\n  e->key.hardware_keycode=value;\n  e->key.keyval=value;\n  gdk_event_set_device(e,gdk_seat_get_keyboard(gdk_display_get_default_seat(gdk_display_get_default())));\n  gtk_widget_event(view,e);\n  gdk_event_free(e);\n}\nstatic void wait_ms(int n) {\n  auto loop=g_main_loop_new(nullptr,FALSE);\n  g_timeout_add(n,[](gpointer p)->gboolean {g_main_loop_quit((GMainLoop*)p);return G_SOURCE_REMOVE;},loop);\n  g_main_loop_run(loop);\n  g_main_loop_unref(loop);\n}\nstatic void setup(bool queue) {\n  win=gtk_window_new(GTK_WINDOW_TOPLEVEL);\n  gtk_window_set_title(GTK_WINDOW(win),\"OrderTrial\");\n  gtk_window_set_default_size(GTK_WINDOW(win),700,240);\n  auto box=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);\n  gtk_container_add(GTK_CONTAINER(win),box);\n  view=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);\n  gtk_widget_set_can_focus(view,TRUE);\n  surface=gtk_event_box_new();\n  gtk_widget_add_events(surface,GDK_BUTTON_PRESS_MASK|GDK_SCROLL_MASK|GDK_BUTTON_RELEASE_MASK);\n  gtk_box_pack_start(GTK_BOX(view),surface,TRUE,TRUE,0);\n  gtk_widget_set_size_request(view,300,200);\n  gtk_box_pack_start(GTK_BOX(box),view,FALSE,FALSE,0);\n  if(queue)order_keys(view,surface,echo);\n  g_signal_connect(view,\"key-press-event\",G_CALLBACK(key),nullptr);\n  g_signal_connect(view,\"key-release-event\",G_CALLBACK(+[](GtkWidget*,GdkEventKey* e,gpointer)->gboolean{trace+=char(g_ascii_toupper(e->keyval));return TRUE;}),nullptr);\n  g_signal_connect(surface,\"event\",G_CALLBACK(+[](GtkWidget*,GdkEvent* e,gpointer)->gboolean{\n    if(e->type==GDK_BUTTON_PRESS){trace+=\"[\";if(!gtk_widget_has_focus(view))gtk_widget_grab_focus(view);}\n    if(e->type==GDK_BUTTON_RELEASE)trace+=\"]\";\n    if(e->type==GDK_SCROLL)trace+=\"~\";\n    return FALSE;\n  }),nullptr);\n  if(g_getenv(\"WEB\")){\n    page=webkit_web_view_new();\n    gtk_box_pack_start(GTK_BOX(box),page,TRUE,TRUE,0);\n    gtk_widget_set_can_focus(page,FALSE);\n    g_signal_connect(page,\"event\",G_CALLBACK(+[](GtkWidget* w,GdkEvent* e,gpointer)->gboolean{\n      if(e->type==GDK_BUTTON_PRESS){trace+=\"@\";gtk_widget_set_can_focus(w,TRUE);}return FALSE;\n    }),nullptr);\n    g_signal_connect(page,\"key-press-event\",G_CALLBACK(key),nullptr);\n    webkit_web_view_load_html(WEBKIT_WEB_VIEW(page),\"<input style='width:90%;height:160px' oninput='document.title=this.value'>\",nullptr);\n  }\n  gtk_widget_show_all(win);\n  gtk_widget_grab_focus(view);\n}\nint main(int argc,char** argv){\n  gtk_init(&argc,&argv);\n  bool queue=argc>1;\n  setup(queue);\n  if(page){\n    g_print(\"READY\\n\");\n    wait_ms(5200);\n    auto title=webkit_web_view_get_title(WEBKIT_WEB_VIEW(page));\n    g_print(\"queue=%d events=%s web input=%s focus=%s\\n\",queue,trace.c_str(),title?title:\"-\",gtk_widget_is_focus(view)?\"view\":\"web\");\n    gtk_widget_destroy(win);\n    return 0;\n  }\n  delay_ms=5;\n  for(guint t:{123u,0u}){\n    trace.clear();\n    send(GDK_KEY_PRESS,'a',t);\n    send(GDK_KEY_RELEASE,'a',t);\n    send(GDK_KEY_PRESS,'a',t);\n    send(GDK_KEY_RELEASE,'a',t);\n    wait_ms(80);\n    g_print(\"queue=%d t=%u observed=%s\\n\",queue,t,trace.c_str());\n  }\n  trace.clear();\n  g_signal_connect(view,\"event\",G_CALLBACK(+[](GtkWidget* w,GdkEvent* e,gpointer)->gboolean{\n    if(e->type==GDK_KEY_PRESS && e->key.keyval=='p')gtk_widget_unrealize(w);\n    return FALSE;\n  }),nullptr);\n  send(GDK_KEY_PRESS,'p',200);\n  gtk_widget_map(view);\n  send(GDK_KEY_PRESS,'b',201);\n  send(GDK_KEY_PRESS,'c',202);\n  wait_ms(1150);\n  g_print(\"queue=%d remapped=%d delivered=%s\\n\",queue,gtk_widget_get_mapped(view),trace.c_str());\n  gtk_widget_destroy(win);\n  for(int i=0;i<20;i++){\n    setup(queue);\n    send(GDK_KEY_PRESS,'x',300);\n    send(GDK_KEY_PRESS,'y',301);\n    gtk_widget_destroy(win);\n    wait_ms(8);\n  }\n  g_print(\"teardown complete\\n\");\n}\nEND\ng++ -std=c++17 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -Irunner /tmp/probe.cc runner/key_order.cc -ldl -o /tmp/probe $(pkg-config --cflags --libs webkit2gtk-4.1)\ncat >/tmp/trial <<'EOF'\nset -eu\nfor mode in '' queue; do\n  timeout 10s /tmp/probe $mode\n  WEB=1 timeout 15s /tmp/probe $mode > /tmp/trace &\n  pid=$!\n  w=$(xdotool search --sync --onlyvisible --name '^OrderTrial$' | head -1)\n  xdotool windowfocus \"$w\"\n  sleep 2\n  xdotool key a mousemove --window \"$w\" 510 80 click --delay 35 1 mousemove --window \"$w\" 100 80 click --delay 35 1 key b click 5\n  wait \"$pid\"\n  cat /tmp/trace\ndone\nEOF\ntimeout 45s xvfb-run -a dbus-run-session env ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 bash /tmp/trial",
+      "CARGO_TERM_COLOR": "never",
+      "CARGO_PROFILE_DEV_DEBUG": "0"
+     },
+     "run": "if [ \"$SEEDS\" != 0 ]; then export FROM=$((SEEDS * SHARD / SHARDS)) TO=$((SEEDS * (SHARD + 1) / SHARDS)); echo \"seeds $FROM..$TO\"; fi\nset -o pipefail\nif grep -q liquid <<< \"$COMMAND\"; then cargo build --locked -q -p liquid-app-runtime --features worker,unconfined-for-tests; fi\nbash -o pipefail -c \"$COMMAND\" 2>&1 | tee \"$RUNNER_TEMP/out\""
+    }
+   ]
+  }
+ }
+}
