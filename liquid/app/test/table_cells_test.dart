@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/app_locale.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_data.dart' as data show cellOf;
@@ -24,6 +25,18 @@ void main() {
     for (final set in kit.applied(.setCell))
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
+
+  testWidgets('a decimal comma never multiplies a cell', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'amount'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), '1,23,4');
+    await key(tester, .enter);
+    expect(written(), isEmpty);
+    await tester.enterText(editor(), '400,5');
+    await key(tester, .enter);
+    expect(written().single.$3.number, 400.5);
+  });
 
   Future<void> startNew(WidgetTester tester, {bool withDate = false}) async {
     await kit.show(tester, [
@@ -53,6 +66,19 @@ void main() {
         data.cellOf(row, kit.id('amount'))?.number,
       ),
   ];
+
+  for (final (typed, expected) in [('1.234,50', 1234.5), ('12,5%', 0.125)]) {
+    testWidgets('New reads $typed in a German region', (tester) async {
+      final prior = systemFormats;
+      addTearDown(() => systemFormats = prior);
+      systemFormats = {'LC_NUMERIC': 'de_DE'};
+      await startNew(tester);
+      await pressKeys(tester, [.arrowRight, .enter]);
+      await tester.enterText(editor(), typed);
+      await key(tester, .enter);
+      expect(entries().single.$2, expected);
+    });
+  }
 
   for (final move in ['Tab', 'Shift+Tab', 'arrows']) {
     testWidgets('$move stays with the row being added', (tester) async {

@@ -309,17 +309,32 @@ void _onThePage() {
     final cost = kit.core.database(kit.epics).fields.last.id;
     kit.change(
       mutation(
+        .setFieldFormat,
+        block: kit.epics,
+        field: cost,
+        format: const BridgeNumberFormat(
+          style: .plain,
+          currency: '',
+          decimals: 1,
+          thousands: false,
+        ),
+      ),
+    );
+    kit.change(
+      mutation(
         .setCell,
         block: kit.epics,
         row: kit.id('e1'),
         field: cost,
-        cell: numberValue(3),
+        cell: numberValue(2026.125),
       ),
     );
     await kit.openRow(tester, kit.epics, 'e1');
     final field = inside(find.byType(RowFields), find.byType(TextField)).last;
     String shown() => tester.widget<TextField>(field).controller!.text;
-    expect(shown(), '3');
+    expect(shown(), '2026.1');
+    await tap(tester, field);
+    expect(shown(), '2026.125');
     await tester.enterText(field, 'abc');
     await key(tester, .tab);
     final warning = find.byWidgetPredicate(
@@ -328,7 +343,9 @@ void _onThePage() {
     expectOne(warning);
     await tap(tester, field);
     await key(tester, .escape);
-    expect(shown(), '3');
+    expect(shown(), '2026.125');
+    await key(tester, .tab);
+    expect(shown(), '2026.1');
     expectNone(warning);
   });
 

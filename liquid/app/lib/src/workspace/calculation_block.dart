@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../after_build.dart';
 import '../controls.dart';
@@ -21,6 +22,8 @@ import 'formula_references.dart';
 import 'formula_text.dart';
 import 'page_block.dart';
 import 'pending_setup.dart';
+import 'pending_values.dart';
+import 'table_cells.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
 import '../owns.dart';
@@ -41,7 +44,6 @@ class _CalculationBlockState() extends State<CalculationBlock> {
   List<BridgeLine>? _lines;
   int _reads = 0;
   late final BlockWatch _changes;
-  String? _editing;
   String? _labelled;
   Object? _adding;
   List<Suggestion> _references = const [];
@@ -169,7 +171,12 @@ class _CalculationBlockState() extends State<CalculationBlock> {
       if (line.id != editing.id &&
           line.label.isNotEmpty &&
           line.style != .heading)
-        suggestReference(line.label, 'Line', '{$_page.$_block.${line.id}}'),
+        suggestReference(
+          line.label,
+          'Line',
+          '{$_page.$_block.${line.id}}',
+          local: true,
+        ),
     ..._references,
     const Suggestion('ABOVE', 'The lines above, up to a heading'),
     for (final name in formulaFunctions) Suggestion(name, 'Function'),
@@ -200,18 +207,14 @@ class _CalculationBlockState() extends State<CalculationBlock> {
               key: ValueKey(line.id),
               line: line,
               finishing: _state.finishing,
+              drafts: _state.pendingValues.drafts,
               pending: _pending(line),
-              editing: _editing == line.id,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
               linked: (token) => _linkTargets[token],
               onEdit: () {
                 if (_references.isEmpty) unawaited(_loadReferences());
-                setState(() => _editing = line.id);
               },
-              onDone: () => setState(() {
-                if (_editing == line.id) _editing = null;
-              }),
               onLabelled: () => _labelled = null,
               set: (setup) => _set(line.id, setup),
               onSettled: () {
@@ -233,13 +236,12 @@ class const _Line({
   super.key,
   required final BridgeLine line,
   required final Finishing finishing,
+  required final Set<UnsentText> drafts,
   required final PendingSetup<LineSetup> pending,
-  required final bool editing,
   required final bool focusLabel,
   required final List<Suggestion> Function() known,
   required final List<Suggestion>? Function(String token) linked,
   required final VoidCallback onEdit,
-  required final VoidCallback onDone,
   required final VoidCallback onLabelled,
   required final Future<void> Function() Function(LineSetup setup) set,
   required final VoidCallback onSettled,
@@ -250,6 +252,7 @@ class const _Line({
 }
 
 enum _Start() {
+  open,
   typing,
   submit,
 }
@@ -264,11 +267,27 @@ class _LineState() extends State<_Line> with Owns {
   late final _valueFocus = own(FocusNode(onKeyEvent: _valueKey));
   late final FirstLetters _letters;
 
-  void _type(String text) {
-    _input.value = textAtEnd(_start == null ? text : _input.text + text);
-    if (_start != null) return;
-    _start = .typing;
+  bool get _typing => _start == .typing || _start == .submit;
+
+  void _edit([_Start start = .open]) {
     widget.onEdit();
+    setState(() => _start = start);
+  }
+
+  void _type(String text) {
+    _input.value = textAtEnd(_typing ? _input.text + text : text);
+    if (!_typing) _edit(.typing);
+  }
+
+  FormulaText _takeInput() {
+    final pending = _letters.currentTextEditingValue;
+    if (!pending.composing.isCollapsed) {
+      _input.value = pending.replaced(
+        const TextRange.collapsed(0),
+        _input.text,
+      );
+    }
+    return _input;
   }
 
   KeyEventResult _valueKey(FocusNode _, KeyEvent event) {
@@ -278,8 +297,8 @@ class _LineState() extends State<_Line> with Owns {
       return .ignored;
     }
     final key = event.logicalKey;
-    if (_start == null && key == .space) return .ignored;
-    if (_start != null && (key == .enter || key == .numpadEnter)) {
+    if (!_typing && key == .space) return .ignored;
+    if (_typing && (key == .enter || key == .numpadEnter)) {
       _start = .submit;
       return .handled;
     }
@@ -322,16 +341,6 @@ class _LineState() extends State<_Line> with Owns {
   @override
   void didUpdateWidget(_Line old) {
     super.didUpdateWidget(old);
-    if (!widget.editing) _start = null;
-    if (!old.editing && _start != null) {
-      final pending = _letters.currentTextEditingValue;
-      if (!pending.composing.isCollapsed) {
-        _input.value = pending.replaced(
-          const TextRange.collapsed(0),
-          _input.text,
-        );
-      }
-    }
     final label = _setup.label;
     if (!_labelFocus.hasFocus && _label.text != label) {
       writeText(_label, TextEditingValue(text: label));
@@ -397,7 +406,7 @@ class _LineState() extends State<_Line> with Owns {
       controller: _label,
       focusNode: _labelFocus,
       style: text,
-      onSubmitted: (_) => heading ? null : widget.onEdit(),
+      onSubmitted: (_) => heading ? null : _edit(),
       decoration: .collapsed(hintText: heading ? 'Heading' : 'Label'),
     );
     return MouseRegion(
@@ -421,18 +430,19 @@ class _LineState() extends State<_Line> with Owns {
           children: [
             Expanded(child: label),
             if (!heading) ...[
-              if (widget.editing)
+              if (_start != null)
                 Expanded(
                   child: FormulaField(
                     finishing: widget.finishing,
-                    input: _start == null ? null : _input,
+                    line: (id: _line.id, drafts: widget.drafts),
+                    input: _typing ? _takeInput : null,
                     submit: _start == .submit,
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,
                     linked: widget.linked,
                     onCommit: (formula) => _set(formula: formula),
-                    onDone: widget.onDone,
+                    onDone: () => setState(() => _start = null),
                   ),
                 )
               else ...[
@@ -461,27 +471,37 @@ class _LineState() extends State<_Line> with Owns {
 
   Widget _value(WsPalette ws, TextStyle text) {
     final empty = _line.value.isEmpty;
+    final style = text.copyWith(
+      color: _line.kind == .error
+          ? ws.danger
+          : empty
+          ? ws.textFaint
+          : null,
+      fontFeatures: const [.tabularFigures()],
+    );
+    final value = _line.kind == .number
+        ? numberText(
+            NumberFormat.decimalPattern(numbersLocale(context)),
+            double.parse(_line.value),
+          )
+        : _line.value;
+    Widget child = Text(
+      empty && _hovered ? 'Value' : value,
+      textAlign: .right,
+      overflow: .ellipsis,
+      style: style,
+    );
+    if (_line.kind == .error && _line.value == '#NAME?') {
+      if (resolveNames(_line.formula, widget.known()).$2 case final message?) {
+        child = FormulaIssue(message, child);
+      }
+    }
     return TapButton(
       key: ValueKey('value ${_line.id}'),
       label: empty ? 'Value' : null,
       focusNode: _valueFocus,
-      onTap: widget.onEdit,
-      child: SizedBox(
-        width: valueWidth,
-        child: Text(
-          empty && _hovered ? 'Value' : _line.value,
-          textAlign: .right,
-          overflow: .ellipsis,
-          style: text.copyWith(
-            color: _line.kind == .error
-                ? ws.danger
-                : empty
-                ? ws.textFaint
-                : null,
-            fontFeatures: const [.tabularFigures()],
-          ),
-        ),
-      ),
+      onTap: _edit,
+      child: SizedBox(width: valueWidth, child: child),
     );
   }
 }

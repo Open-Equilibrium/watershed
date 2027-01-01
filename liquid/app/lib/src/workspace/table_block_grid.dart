@@ -101,13 +101,17 @@ extension _TableBlockGrid on _TableBlockState {
   List<Suggestion> _footerSuggestions() {
     final fields = _database?.fields ?? const <BridgeField>[];
     return [
-      for (final other in fields)
-        suggestReference(other.name, 'Field', '{${other.id}}'),
+      ...fieldNames(fields),
       for (final name in formulaFunctions) Suggestion(name, 'Function'),
     ];
   }
 
-  Widget _subtotal(BridgeField field, BridgeGroup group, NumberFormat numbers) {
+  Widget _subtotal(
+    BridgeField field,
+    BridgeGroup group,
+    NumberFormat numbers,
+    double width,
+  ) {
     final set = _tab.totals
         .where((total) => total.field == field.id)
         .firstOrNull;
@@ -117,7 +121,7 @@ extension _TableBlockGrid on _TableBlockState {
         .firstOrNull;
     return Align(
       alignment: .centerRight,
-      child: _totalText(field, set.total, value, numbers),
+      child: _totalText(field, set.total, value, numbers, width),
     );
   }
 
@@ -126,32 +130,59 @@ extension _TableBlockGrid on _TableBlockState {
     BridgeTotal total,
     BridgeComputed? value,
     NumberFormat numbers,
-  ) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(
-          text: '${totalName(total)} ',
-          style: smallStyle(context.ws.textFaint),
-        ),
-        TextSpan(
-          text: totalText(
-            field,
-            total,
-            value,
-            numbers,
-            mixesCurrencies: _joinedNow?.mixesCurrencies(field.id) ?? false,
+    double width,
+  ) {
+    final text = totalText(
+      field,
+      total,
+      value,
+      numbers,
+      mixesCurrencies: _joinedNow?.mixesCurrencies(field.id) ?? false,
+    );
+    final prefix = TextSpan(
+      text: '${totalName(total)} ',
+      style: smallStyle(context.ws.textFaint),
+    );
+    final style = compactStyle(context.ws.text)
+        .copyWith(fontFeatures: const [.tabularFigures()]);
+    final number = TextSpan(text: text, style: style);
+    final full = TextSpan(children: [prefix, number]);
+    bool fits(TextSpan span) =>
+        TextPainter.computeWidth(
+          text: TextSpan(
+            style: DefaultTextStyle.of(context).style,
+            children: [span],
           ),
-          style: TextStyle(
-            fontSize: WsMetrics.fsCompact,
-            color: context.ws.text,
-            fontFeatures: const [.tabularFigures()],
-          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        ) <=
+        width;
+    if (value?.kind == .number && !fits(full)) {
+      final label = full.toPlainText();
+      return Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Text(
+          fits(number) ? text : '###',
+          style: style,
+          semanticsLabel: label,
+          softWrap: false,
+          overflow: .clip,
         ),
-      ],
-    ),
-    maxLines: 1,
-    overflow: .ellipsis,
-  );
+      );
+    }
+    final label = Text.rich(full, maxLines: 1, overflow: .ellipsis);
+    if (value?.kind == .error && text == '#NAME?') {
+      final formula = _tab.totals
+          .firstWhere((item) => item.field == field.id)
+          .formula;
+      if (resolveNames(formula ?? '', _footerSuggestions()).$2
+          case final message?) {
+        return FormulaIssue(message, label);
+      }
+    }
+    return label;
+  }
 
   Widget _totalFormula(BridgeField field, VoidCallback onDone) {
     final set = _tab.totals.where((total) => total.field == field.id);
@@ -169,7 +200,7 @@ extension _TableBlockGrid on _TableBlockState {
     );
   }
 
-  Widget _totalCell(BridgeField field, NumberFormat numbers) {
+  Widget _totalCell(BridgeField field, NumberFormat numbers, double width) {
     final ws = context.ws;
     final set = _tab.totals
         .where((total) => total.field == field.id)
@@ -213,7 +244,7 @@ extension _TableBlockGrid on _TableBlockState {
                     child: OneLine('Calculate', faint),
                   ),
                 )
-              : _totalText(field, set.total, value, numbers),
+              : _totalText(field, set.total, value, numbers, width),
         ),
       ),
     );
@@ -441,6 +472,11 @@ extension _TableBlockGrid on _TableBlockState {
     final count = _rows.count ?? 0;
     final lines = _rows.lines;
     final grouped = _grouping;
+    const padding = EdgeInsets.symmetric(horizontal: 10);
+    final seam = BorderSide(color: ws.border);
+    double contentWidth(int index) =>
+        widths[index] - padding.horizontal - (index > 0 ? seam.width : 0);
+
     Widget line({
       required double height,
       required Color? color,
@@ -470,13 +506,11 @@ extension _TableBlockGrid on _TableBlockState {
             key: keyOf?.call(index),
             width: widths[index],
             height: height,
-            padding: const .symmetric(horizontal: 10),
+            padding: padding,
             foregroundDecoration: mark?.call(index),
             decoration: BoxDecoration(
               color: fill?.call(index) ?? color,
-              border: index > 0
-                  ? Border(left: BorderSide(color: ws.border))
-                  : null,
+              border: index > 0 ? Border(left: seam) : null,
               boxShadow: index == 0 && offset > 0
                   ? [
                       BoxShadow(
@@ -693,7 +727,12 @@ extension _TableBlockGrid on _TableBlockState {
                           color: ws.subtle,
                           cell: (index) => index == fields.length
                               ? const SizedBox.shrink()
-                              : _subtotal(fields[index], group, numbers),
+                              : _subtotal(
+                                  fields[index],
+                                  group,
+                                  numbers,
+                                  contentWidth(index),
+                                ),
                         ),
                       );
                     }
@@ -859,6 +898,8 @@ extension _TableBlockGrid on _TableBlockState {
                                       row: row,
                                       field: field,
                                       value: data.of(row).shown(row, field.id),
+                                      selected:
+                                          _cells.selected == (rowIndex, index),
                                       uploading: _state.pendingValues.uploads(
                                         row.table ?? _block,
                                         row.id,
@@ -1024,7 +1065,11 @@ extension _TableBlockGrid on _TableBlockState {
                             )
                           : index == fields.length
                           ? const SizedBox.shrink()
-                          : _totalCell(fields[index], numbers),
+                          : _totalCell(
+                              fields[index],
+                              numbers,
+                              contentWidth(index),
+                            ),
                     ),
                   ),
                 ),
