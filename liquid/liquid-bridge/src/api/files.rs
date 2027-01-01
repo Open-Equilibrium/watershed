@@ -103,12 +103,26 @@ fn write_new(
     saved.map(|(path, ())| path)
 }
 
-fn publish(unfinished: &Path, path: &Path) -> std::io::Result<()> {
+pub(crate) fn publish(unfinished: &Path, path: &Path) -> std::io::Result<()> {
     use std::io::ErrorKind::{PermissionDenied, Unsupported};
     match std::fs::hard_link(unfinished, path) {
         Err(error) if matches!(error.kind(), PermissionDenied | Unsupported) => {
-            std::fs::File::create_new(path)?;
-            std::fs::rename(unfinished, path)
+            #[cfg(target_os = "linux")]
+            {
+                use rustix::fs::{CWD, RenameFlags, renameat_with};
+                Ok(renameat_with(
+                    CWD,
+                    unfinished,
+                    CWD,
+                    path,
+                    RenameFlags::NOREPLACE,
+                )?)
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                std::fs::File::create_new(path)?;
+                std::fs::rename(unfinished, path)
+            }
         }
         linked => linked,
     }
