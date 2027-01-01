@@ -3232,6 +3232,7 @@ abstract class RustLibApi extends BaseApi {
   (String, String?) crateApiCalculationTypedFormula({
     required String formula,
     required List<(String, String)> names,
+    required bool check,
   });
 
   BridgeTypedNumber crateApiDatabaseTypedNumber({
@@ -25910,6 +25911,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   (String, String?) crateApiCalculationTypedFormula({
     required String formula,
     required List<(String, String)> names,
+    required bool check,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -25917,6 +25919,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(formula, serializer);
           sse_encode_list_record_string_string(names, serializer);
+          sse_encode_bool(check, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -25928,7 +25931,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiCalculationTypedFormulaConstMeta,
-        argValues: [formula, names],
+        argValues: [formula, names, check],
         apiImpl: this,
       ),
     );
@@ -25937,7 +25940,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiCalculationTypedFormulaConstMeta =>
       const TaskConstMeta(
         debugName: "typed_formula",
-        argNames: ["formula", "names"],
+        argNames: ["formula", "names", "check"],
       );
 
   @override

@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/editing/line_field.dart';
+import 'package:liquid/src/menu.dart' show Menu, MenuHeading;
+import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/rust/api/database.dart' show BridgeField;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
@@ -21,6 +25,7 @@ import 'package:liquid/src/workspace/section_block.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -1001,21 +1006,581 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('inline formulas keep burst order while references load', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum end', 4);
+    kit.core.deferReads(.tables);
+    for (final expression in ['1+2', '2*3*4', '3+4']) {
+      strike(tester, '=');
+      for (final digit in expression.split('')) {
+        strike(tester, digit);
+      }
+      await tester.sendKeyEvent(.enter);
+      strike(tester, ' ');
+    }
+    await place(tester, 0, (para: 0, offset: 0));
+    strike(tester, 'X');
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(sections().single.single, 'XSum 3 24 7 end');
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+  });
+
+  for (final (at, expected) in [
+    (1, 'XSum 3end'),
+    (5, 'Sum X3end'),
+    (7, 'Sum =1X+2end'),
+    (9, 'Sum 3Xend'),
+    (12, 'Sum 3moreendX'),
+  ]) {
+    testWidgets('inline formulas respect a concurrent insertion at $at', (
+      tester,
+    ) async {
+      await showAt(tester, 'Sum end', 4);
+      strike(tester, '=');
+      await typeIn(tester, '1+2');
+      final gate = kit.core.gate = Completer<void>();
+      await key(tester, .enter);
+      elsewhere(edit(.insert, at: at, text: 'X'));
+      if (at == 12) await typeIn(tester, 'more');
+      await letArrive(tester, gate);
+      expect(sections().single.single, expected);
+      if (at == 12) {
+        await typeIn(tester, '!');
+        expect(sections().single.single, 'Sum 3more!endX');
+      }
+    });
+  }
+
+  testWidgets(
+    'inline formulas keep composition, clicks and unfinished text on leaving',
+    (tester) async {
+      await showAt(tester, 'Sum ', 4);
+      strike(tester, '=');
+      await (macOf(tester)..hear()).compose('´');
+      await tester.pumpAndSettle();
+      await (macOf(tester)..hear()).type('é');
+      await tester.pumpAndSettle();
+      final word = fieldOf(
+        tester,
+        0,
+      ).rectOf(const TextRange(start: 0, end: 1))!;
+      await tester.tapAt(word.centerLeft);
+      await tester.pumpAndSettle();
+      expect(sections().single.single, 'Sum =é');
+      await place(tester, 0, (para: 0, offset: 6));
+      strike(tester, ' ');
+      strike(tester, '=');
+      strike(tester, '4+');
+      kit.workspace.newPage(kit.core.areas.first.id);
+      await tester.pumpAndSettle();
+      expect(sections().single.single, 'Sum =é =4+');
+    },
+  );
+
+  testWidgets('inline formulas leave a refusal as prose and free Enter', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum ', 4);
+    strike(tester, '=');
+    await typeIn(tester, '1+');
+    final writes = kit.applied(.editSection).length;
+    await key(tester, .enter);
+    expect(kit.applied(.editSection).length, writes);
+    expect(sections().single.single, 'Sum =1+');
+    expect(
+      tester
+          .widgetList<Menu>(find.byType(Menu))
+          .expand((m) => m.entries)
+          .whereType<MenuHeading>(),
+      isNotEmpty,
+    );
+    await key(tester, .enter);
+    await typeIn(tester, 'a ');
+    await typeIn(tester, '=');
+    await typeIn(tester, ' b');
+    await key(tester, .enter);
+    expect(sections().single, ['Sum =1+', 'a = b', '']);
+    expect(kit.workspace.heldText, isEmpty);
+  });
+
+  testWidgets(
+    'inline formulas bind a suggested field only on Enter and undo to prose',
+    (tester) async {
+      await kit.show(tester, [const TextPart('Sum '), TablePart(expenses)]);
+      await place(tester, 0, (para: 0, offset: 4));
+      await typeIn(tester, '=');
+      await typeIn(tester, 'SUM(Expenses.Am');
+      await key(tester, .arrowDown);
+      await key(tester, .tab);
+      await typeIn(tester, ')');
+      final expression = sections().single.single;
+      expect(expression, contains('Expenses.Amount'));
+      await key(tester, .enter);
+      expect(sections().single.single, 'Sum 180.2');
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(sections().single.single, expression);
+    },
+  );
+
+  String field(WidgetTester t) => editorOf(t, 0).model.field.text;
+
+  Future<void> submit(WidgetTester t, String source) async {
+    await showAt(t, 'Sum end', 4);
+    kit.core.deferReads(.tables);
+    await typeIn(t, source);
+    await key(t, .enter);
+    expect(field(t), 'Sum ${source}end');
+    expect(sections().single.single, field(t));
+  }
+
+  testWidgets(
+    'inline formulas submit the whole corrected expression from inside',
+    (t) async {
+      await showAt(t, 'Sum end', 4);
+      await typeIn(t, '=5+10');
+      await key(t, .arrowLeft);
+      await typeIn(t, '2');
+      await key(t, .arrowRight);
+      await key(t, .arrowLeft);
+      await key(t, .backspace);
+      await key(t, .delete);
+      final editor = editorOf(t, 0);
+      editor.select((para: 0, offset: 5), (para: 0, offset: 6));
+      await typeIn(t, '12');
+      await key(t, .arrowLeft);
+      await key(t, .enter);
+      await typeIn(t, '!');
+      expect(sections().single.single, 'Sum 13!end');
+    },
+  );
+
+  testWidgets(
+    'inline formulas allow Home and End and stop when the equals is removed',
+    (t) async {
+      await showAt(t, '', 0);
+      await typeIn(t, '=5+10');
+      await key(t, .home);
+      await key(t, .end);
+      await key(t, .home);
+      await key(t, .arrowRight);
+      await key(t, .enter);
+      expect(sections().single.single, '15');
+      await typeIn(t, ' ');
+      await typeIn(t, '=3+4');
+      await place(t, 0, (para: 0, offset: 3));
+      await key(t, .backspace);
+      await key(t, .enter);
+      expect(sections().single, ['15 ', '3+4']);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
+  testWidgets('inline formulas complete at a click and preserve the rest', (
+    t,
+  ) async {
+    await showAt(t, 'Sum end', 4);
+    await typeIn(t, '=SU+2');
+    final word = fieldOf(t, 0).rectOf(const TextRange(start: 6, end: 7))!;
+    await t.tapAt(word.centerRight - const Offset(1, 0));
+    await t.pumpAndSettle();
+    await key(t, .tab);
+    await typeIn(t, '3)');
+    await key(t, .enter);
+    expect(sections().single.single, 'Sum 5end');
+  });
+
+  for (final action in ['append', 'insert', 'paste']) {
+    testWidgets('inline formulas distinguish equal digits on $action', (
+      t,
+    ) async {
+      await submit(t, '=5+10');
+      final inside = action != 'append';
+      if (inside) await key(t, .arrowLeft);
+      if (action == 'paste') {
+        editorOf(t, 0).paste('0');
+      } else {
+        await typeIn(t, '0');
+      }
+      kit.core.resumeReads();
+      await outlined(t);
+      expect(sections().single.single, inside ? 'Sum =5+100end' : 'Sum 150end');
+    });
+  }
+
+  for (final undo in [false, true]) {
+    testWidgets('inline formulas keep corrections with undo=$undo', (t) async {
+      await submit(t, '=1+2');
+      if (undo) await kit.workspace.undo();
+      await key(t, .backspace);
+      await typeIn(t, '5');
+      kit.core.resumeReads();
+      await outlined(t);
+      expect(sections().single.single, 'Sum =1+5end');
+    });
+  }
+
+  testWidgets('inline formulas keep a dead key inside the source', (t) async {
+    await submit(t, '=1+2');
+    await place(t, 0, (para: 0, offset: 6));
+    await (macOf(t)..hear()).compose('´');
+    kit.core.resumeReads();
+    await outlined(t);
+    await (macOf(t)..hear()).type('é');
+    await outlined(t);
+    expect(sections().single.single, 'Sum =1é+2end');
+  });
+
+  testWidgets('inline formulas keep deletion across an invalid source', (
+    t,
+  ) async {
+    await submit(t, '=1+');
+    final editor = editorOf(t, 0);
+    editor.select((para: 0, offset: 0), editor.caret);
+    await typeIn(t, 'New ');
+    kit.core.resumeReads();
+    await outlined(t);
+    expect(sections().single.single, 'New end');
+  });
+
+  for (final (remove, expected) in [
+    (0, "Sum =1+2moreend"),
+    (1, "Sum moreend"),
+    (5, "moreend"),
+  ]) {
+    testWidgets(
+      'inline formulas respect input on refused swap, deleted=$remove',
+      (t) async {
+        await showAt(t, 'Sum end', 4);
+        await typeIn(t, '=1+2');
+        final gate = kit.core.gate = Completer<void>();
+        kit.core.refuseNext = 1;
+        await key(t, .enter);
+        expect(
+          editorOf(t, 0).model.valueAt((para: 0, offset: 4))?.formula,
+          '1+2',
+        );
+        if (remove == 1) await key(t, .backspace);
+        if (remove == 5) {
+          editorOf(t, 0).select((para: 0, offset: 0), editorOf(t, 0).caret);
+        }
+        await typeIn(t, 'more');
+        await letArrive(t, gate);
+        await outlined(t);
+        expect(sections().single.single, expected);
+        expect(kit.workspace.heldText, isEmpty);
+      },
+    );
+  }
+  testWidgets('inline formulas keep typing in place on a refused text write', (
+    t,
+  ) async {
+    await showAt(t, 'Sum end', 4);
+    for (final c in '=1+'.split('')) {
+      await typeIn(t, c);
+    }
+    final gate = kit.core.gate = Completer<void>();
+    kit.core.refuseNext = 1;
+    await typeIn(t, '2');
+    await key(t, .enter);
+    await typeIn(t, 'more');
+    expect(field(t), 'Sum =1+2moreend');
+    await letArrive(t, gate);
+    kit.core.resumeReads();
+    await outlined(t);
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+    expect(sections().single.single, anyOf('Sum =1+2moreend', 'Sum 3moreend'));
+  });
+
+  testWidgets(
+    'inline formulas keep the caret through a refusal and a distant edit',
+    (t) async {
+      await submit(t, '=1+');
+      elsewhere(edit(.insert, at: 11, text: 'X'));
+      await typeIn(t, 'more');
+      expect(field(t), startsWith('Sum =1+moreend'));
+      kit.core.resumeReads();
+      await outlined(t);
+      expect(sections().single.single, 'Sum =1+moreendX');
+    },
+  );
+
+  testWidgets('inline formulas keep text between two refusals', (t) async {
+    await submit(t, '=1+');
+    await typeIn(t, ' and ');
+    await typeIn(t, '=3+');
+    await key(t, .enter);
+    await place(t, 0, (para: 0, offset: 10));
+    await typeIn(t, 'X');
+    expect(field(t), 'Sum =1+ anXd =3+end');
+    kit.core.resumeReads();
+    await outlined(t);
+    expect(sections().single.single, 'Sum =1+ anXd =3+end');
+  });
+
+  for (final platform in [TargetPlatform.linux, TargetPlatform.macOS]) {
+    testWidgets('inline formulas keep composition through Undo on $platform', (
+      t,
+    ) async {
+      await submit(t, '=1+2');
+      await (macOf(t)..hear()).compose('に');
+      await t.pumpAndSettle();
+      expect(field(t), 'Sum =1+2にend');
+      await chord(
+        t,
+        defaultTargetPlatform == TargetPlatform.macOS
+            ? .metaLeft
+            : .controlLeft,
+        .keyZ,
+      );
+      expect(field(t), 'Sum =1+2にend');
+      kit.core.resumeReads();
+      await outlined(t);
+      await (macOf(t)..hear()).type('日本');
+      await outlined(t);
+      expect(sections().single.single, 'Sum =1+2日本end');
+    }, variant: TargetPlatformVariant.only(platform));
+  }
+
+  for (final cut in [false, true]) {
+    testWidgets(
+      'inline formulas let submitted text be ${cut ? 'cut' : 'copied'}',
+      (t) async {
+        await submit(t, '=1+2');
+        final (read, write) = (readClipboard, writeClipboard);
+        addTearDown(() {
+          readClipboard = read;
+          writeClipboard = write;
+        });
+        var clip = '';
+        writeClipboard = (text) async => clip = text;
+        readClipboard = () async => Pasted(text: clip);
+        editorOf(t, 0).select((para: 0, offset: 4), (para: 0, offset: 8));
+        await chord(t, .meta, cut ? .keyX : .keyC);
+        kit.core.resumeReads();
+        await outlined(t);
+        expect(clip, contains('=1+2'));
+        expect(sections().single.single, cut ? 'Sum end' : 'Sum 3end');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+  }
+  testWidgets('inline formulas preserve a replacement from another writer', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum end', 4);
+    await typeIn(tester, '=1+2');
+    final gate = kit.core.ackGate = Completer<void>();
+    await key(tester, .enter);
+    kit.change(
+      mutation(
+        .editSection,
+        page: kit.page,
+        block: kit.blockAt(0),
+        edits: [
+          edit(.splice, at: 5, end: 6),
+          edit(.value, at: 5, text: '6*7'),
+        ],
+      ),
+    );
+    await key(tester, .backspace);
+    await typeIn(tester, '5');
+    await letArrive(tester, gate);
+    expect(sections().single.single, contains('42'));
+    expect(sections().single.single, contains('5'));
+  });
+
+  for (final swapped in [false, true]) {
+    testWidgets(
+      'inline formulas keep composition before a distant edit, swapped=$swapped',
+      (t) async {
+        final gate = Completer<void>();
+        if (swapped) {
+          await showAt(t, 'Sum end', 4);
+          await typeIn(t, '=1+2');
+          kit.core.gate = gate;
+          await key(t, .enter);
+        } else {
+          await submit(t, '=1+2');
+        }
+        elsewhere(edit(.insert, at: 12, text: 'X'));
+        await (macOf(t)..hear()).compose('に');
+        if (swapped) {
+          await letArrive(t, gate);
+        } else {
+          kit.core.resumeReads();
+          await outlined(t);
+          expect(field(t), contains('=1+2に'));
+        }
+        await (macOf(t)..hear()).type('日本');
+        await outlined(t);
+        expect(sections().single.single, 'Sum 3日本endX');
+      },
+    );
+  }
+
+  testWidgets('inline formulas undo an unacknowledged swap once', (t) async {
+    await showAt(t, 'Sum end', 4);
+    await typeIn(t, '=1+2');
+    final gate = kit.core.gate = Completer<void>();
+    await key(t, .enter);
+    final undo = kit.workspace.undo();
+    await letArrive(t, gate);
+    await undo;
+    await outlined(t);
+    await key(t, .backspace);
+    await typeIn(t, '5');
+    expect(sections().single.single, 'Sum =1+5end');
+  });
+
+  testWidgets('inline formulas keep the next expression through a held write', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum end', 4);
+    await typeIn(tester, '=1+2');
+    final gate = kit.core.gate = Completer<void>();
+    await key(tester, .enter);
+    strike(tester, ' ');
+    strike(tester, '=');
+    await typeIn(tester, '6+1');
+    await letArrive(tester, gate);
+    await outlined(tester);
+    await key(tester, .enter);
+    await typeIn(tester, 'X');
+    expect(sections().single.single, 'Sum 3 7Xend');
+  });
+
+  const chart = ChartPart(BridgeChartSetup(kind: .bar, value: .count));
+  void rename(BridgeView view, String name) => kit.change(
+    mutation(.renameView, page: kit.page, view: view.id, text: name),
+  );
+
+  testWidgets(
+    'inline formulas complete whole quoted names and refuse a different target',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Sum end'), chart, chart]);
+      rename(kit.views[1], 'Revenue-Net');
+      await place(tester, 0, (para: 0, offset: 4));
+      await typeIn(tester, "='Revenue-Ne");
+      for (var i = 0; i < 2; i++) {
+        await key(tester, .tab);
+        expect(sections().single.single, "Sum ='Revenue-Net'end");
+      }
+      rename(kit.views[1], 'Old');
+      rename(kit.views.last, 'Revenue-Net');
+      await key(tester, .enter);
+      expect(sections().single.single, "Sum ='Revenue-Net'end");
+    },
+  );
+
+  testWidgets(
+    'inline formulas quote reserved references and refuse ambiguous names',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Sum '), chart, chart]);
+      rename(kit.views[1], 'TRUE');
+      await place(tester, 0, (para: 0, offset: 4));
+      await typeIn(tester, '=TRU');
+      await key(tester, .arrowDown);
+      await key(tester, .enter);
+      expect(sections().single.single, contains("'TRUE'"));
+      rename(kit.views.last, 'TRUE');
+      await key(tester, .enter);
+      expect(sections().single.single, contains("'TRUE'"));
+      await key(tester, .enter);
+      expect(sections().single.length, 2);
+      final chartView = kit.views.last;
+      rename(chartView, '123');
+      await typeIn(tester, "='TRUE'+'123'");
+      await key(tester, .enter);
+      final value = kit
+          .applied(.editSection)
+          .last
+          .edits
+          .singleWhere((e) => e.kind == .value);
+      expect(value.text, contains(kit.views[1].block));
+      expect(value.text, contains(chartView.block));
+    },
+  );
+
+  testWidgets('inline formulas leave comparison and arrow prefixes as prose', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum end', 4);
+    for (final prose in ['==', '=>']) {
+      await typeIn(tester, prose);
+      await key(tester, .enter);
+      for (final letter in prose.split('')) {
+        await typeIn(tester, letter);
+      }
+      await key(tester, .enter);
+    }
+    expect(sections().single, ['Sum ==', '==', '=>', '=>', 'end']);
+  });
+
+  testWidgets('inline formulas leave escaped text and inline code alone', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum ', 4);
+    kit.core.deferReads(.tables);
+    strike(tester, '=');
+    await tester.sendKeyEvent(.escape);
+    strike(tester, '2+3');
+    kit.core.resumeReads();
+    await key(tester, .enter);
+    editorOf(tester, 0).toggle(.code);
+    await typeIn(tester, '=3+4');
+    await key(tester, .enter);
+    expect(sections().single, ['Sum =2+3', '=3+4', '']);
+  });
+
+  testWidgets('inline formulas resolve the complete linked path', (
+    tester,
+  ) async {
+    const cost = BridgeField(
+      id: 'cost',
+      name: 'Cost',
+      kind: .link,
+      link: 'expenses',
+      options: [],
+      formula: '',
+    );
+    await kit.show(tester, [
+      const TextPart('Sum '),
+      TablePart(expenses, hidden: 'expenses'),
+      TablePart(const [], name: 'Plans', fields: [expenseFields.first, cost]),
+    ]);
+    await place(tester, 0, (para: 0, offset: 4));
+    await typeIn(tester, '=COUNT(Plans.Cost.Expenses.Am');
+    await key(tester, .tab);
+    await typeIn(tester, ')');
+    await key(tester, .enter);
+    final formula = kit
+        .applied(.editSection)
+        .last
+        .edits
+        .singleWhere((e) => e.kind == .value)
+        .text;
+    expect(
+      formula,
+      contains('{${kit.blockAt(1)}.${kit.id('cost')}}.{${kit.id('amount')}}'),
+    );
+  });
+
   testWidgets('a click on a value edits its formula, which replaces the chip', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Spent ')]);
     await place(tester, 0, (para: 0, offset: 6));
     await typeIn(tester, '=');
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: '1+2', selection: .collapsed(offset: 3)),
-    );
-    await tester.pumpAndSettle();
+    await typeIn(tester, '1+2');
     await key(tester, .enter);
     expect(sections(), [
       ['Spent 3'],
     ]);
 
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 7));
     final value = fieldOf(tester, 0).rectOf(const TextRange(start: 6, end: 7))!;
     await tester.tapAt(value.centerLeft + const Offset(2, 0));
     await tester.pumpAndSettle();

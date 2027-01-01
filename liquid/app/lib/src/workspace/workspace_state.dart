@@ -66,6 +66,11 @@ typedef NoticeSink = void Function(
   Future<void>? until,
 });
 
+class SubmittedFormula(var int end, final String text) {
+  BridgeMark? value;
+  int get start => end - text.length;
+}
+
 class _Reverted(final String text) {
   Completer<void>? told;
   String? again;
@@ -710,7 +715,13 @@ class WorkspaceState(
     }
   }
 
-  Future<void> undo() => track(_revise(workspace.undo, 'undo'));
+  final submissions = <SubmittedFormula, PageDraft>{};
+
+  Future<void> undo() async {
+    if (submissions.remove(submissions.keys.lastOrNull) == null) {
+      await track(_revise(workspace.undo, 'undo'));
+    }
+  }
 
   Future<void> redo() => track(_revise(() => edited(workspace.redo()), 'redo'));
 

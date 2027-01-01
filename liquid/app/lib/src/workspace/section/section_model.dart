@@ -217,6 +217,13 @@ class Para {
           (mark: mark, start: start < from ? 0 : start - from, end: end - from),
     ];
 
+  void replace(int at, int end, String text, Iterable<BridgeMark> marks) {
+    final rest = tail(end);
+    cut(at);
+    write(text, marks);
+    join(rest);
+  }
+
   void cut(int from) {
     text = text.substring(0, from);
     marks = [
@@ -298,6 +305,7 @@ class SectionModel(
     const TextEditingValue(selection: .collapsed(offset: 0)),
   );
   final void Function(List<BridgeSectionEdit> edits) _send = send;
+  void Function(int start, int end, int length)? onSplice;
   List<Para> paras = [Para()];
   _Held? _held;
   var _depth = 0;
@@ -507,18 +515,11 @@ class SectionModel(
   Pos end(int para) => (para: para, offset: paras[para].text.length);
 
   ValueRun? valueAt(Pos at) {
-    if (at.offset < 0) return null;
-    final formula = paras[at.para]
-        .marksAt(at.offset)[BridgeMarkKind.value]
-        ?.formula;
-    return formula == null
-        ? null
-        : (
-            para: at.para,
-            start: at.offset,
-            end: at.offset + 1,
-            formula: formula,
-          );
+    final (:para, :offset) = at;
+    final value = paras[para].marksAt(offset)[BridgeMarkKind.value];
+    final formula = value?.formula;
+    if (formula == null) return null;
+    return (para: para, start: offset, end: offset + 1, formula: formula);
   }
 
   List<LinkRun> linksOf(int para) => [
@@ -531,21 +532,24 @@ class SectionModel(
           .where((link) => link.start <= at.offset && at.offset < link.end)
           .firstOrNull;
 
-  Pos correct(TextRange range, String text) => change(() {
+  Pos correct(TextRange range, String text, [BridgeMark? value]) => change(() {
     final start = at(range.start);
     final para = paras[start.para];
-    final marks = para.marksAt(start.offset).values;
-    final rest = para.tail(start.offset + range.end - range.start);
-    para
-      ..cut(start.offset)
-      ..write(text, marks)
-      ..join(rest);
+    final marks = value == null ? para.marksAt(start.offset).values : [value];
+    final offset = start.offset;
+    onSplice?.call(range.start, range.end, text.length);
+    para.replace(offset, offset + range.end - range.start, text, marks);
     final from = range.start + 1;
     final end = from + text.length;
     write([
-      edit(.splice, at: from, end: range.end + 1, text: text),
-      edit(.clear, at: from, end: end),
-      for (final mark in marks) edit(.mark, at: from, end: end, marks: [mark]),
+      if (value != null)
+        edit(.value, at: from, end: range.end + 1, text: value.formula!)
+      else ...[
+        edit(.splice, at: from, end: range.end + 1, text: text),
+        edit(.clear, at: from, end: end),
+        for (final mark in marks)
+          edit(.mark, at: from, end: end, marks: [mark]),
+      ],
     ]);
     return (para: start.para, offset: start.offset + text.length);
   });
@@ -553,20 +557,23 @@ class SectionModel(
   Pos insert(Pos at, String text, Marks wanted) => change(() {
     if (text.isEmpty) return at;
     text = text.replaceAll(softBreak, '\n');
-    final para = paras[at.para];
-    final rest = para.tail(at.offset);
-    para
-      ..cut(at.offset)
-      ..write(text, wanted.values)
-      ..join(rest);
-    write([edit(.insert, at: flat(at), text: text, marks: wanted.values)]);
+    final from = flat(at);
+    onSplice?.call(from - 1, from - 1, text.length);
+    paras[at.para].replace(at.offset, at.offset, text, wanted.values);
+    write([edit(.insert, at: from, text: text, marks: wanted.values)]);
     return (para: at.para, offset: at.offset + text.length);
   });
 
   Pos delete(Pos a, Pos b) => change(() {
     if (compare(a, b) > 0) (a, b) = (b, a);
     if (compare(a, b) == 0) return a;
-    final gone = edit(.splice, at: flat(a), end: flat(b));
+    final values = [
+      for (final (i, lo, hi) in _parts(a, b))
+        for (final (:mark, :start, :end) in paras[i].marks)
+          if (mark.kind == .value && start < hi && end > lo) mark,
+    ];
+    final gone = edit(.splice, at: flat(a), end: flat(b), marks: values);
+    onSplice?.call(gone.at - 1, gone.end - 1, 0);
     final tail = paras[b.para].tail(b.offset);
     paras[a.para]
       ..cut(a.offset)
@@ -585,6 +592,7 @@ class SectionModel(
         ? BridgeTextStyle.paragraph
         : style ?? continued(para.style);
     final made = edit(.split, at: flat(at), style: next);
+    onSplice?.call(made.at - 1, made.at - 1, 1);
     if (at.offset == 0) {
       paras.insert(at.para, Para(next, para.indent, para.callout));
     } else {
@@ -615,6 +623,8 @@ class SectionModel(
 
   void cut(int para) => change(() {
     endComposition();
+    final end = para == 0 && paras.length > 1 ? marker(1) : length - 1;
+    onSplice?.call(para == 0 ? 0 : marker(para) - 1, end, 0);
     if (para > 0) {
       paras.removeRange(para, paras.length);
     } else if (paras.length > 1) {

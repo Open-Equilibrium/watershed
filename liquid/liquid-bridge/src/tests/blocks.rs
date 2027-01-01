@@ -3,7 +3,7 @@ use liquid_core::{
 };
 
 use super::space::{Space, mutation, query};
-use crate::api::calculation::BridgeValueKind;
+use crate::api::calculation::{BridgeValueKind, typed_formula};
 use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::drawing::{
@@ -12,6 +12,17 @@ use crate::api::drawing::{
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeApplied, BridgeResourceKind};
+
+#[test]
+fn submission_checks_the_resolved_expression() {
+    let names = vec![("Revenue".into(), format!("{{{}}}", "a".repeat(32)))];
+    assert!(
+        typed_formula("Revenue+".into(), names.clone(), true)
+            .1
+            .is_some()
+    );
+    assert!(typed_formula("Revenue+1".into(), names, true).1.is_none());
+}
 
 fn element(kind: BridgeElementKind) -> BridgeElement {
     BridgeElement {

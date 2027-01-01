@@ -13,12 +13,21 @@ typedef SectionStep = Future<void> Function(
   int version,
 );
 
-String sectionText(List<BridgeParagraph> paragraphs) => paragraphs
-    .map(
-      (p) =>
-          '\n${p.runs.map((r) => r.text.replaceAll('\n', softBreak)).join()}',
-    )
-    .join();
+String sectionText(List<BridgeParagraph> lines, [Map<int, String>? values]) {
+  final text = StringBuffer();
+  for (final p in lines) {
+    text.writeln();
+    for (final run in p.runs) {
+      if (values != null) {
+        for (final m in run.marks) {
+          if (m.formula case final f?) values[text.length] = f;
+        }
+      }
+      text.write(run.text.replaceAll('\n', softBreak));
+    }
+  }
+  return text.toString();
+}
 
 extension on BridgeSectionEdit {
   bool get changesText => switch (kind) {
@@ -91,7 +100,11 @@ class PageDraft(
         await _write(next);
         return next.every((e) => e.kind != .value);
       } on Object catch (error) {
-        if (next.any((e) => e.changesText)) {
+        if (next case [final value] when value.kind == .value) {
+          base = value.applyTo(base, true);
+          version = 0;
+          state.refused(error);
+        } else if (next.any((e) => e.changesText)) {
           _held.addAll(next);
           state.holdText(this, error);
         } else {
@@ -186,9 +199,10 @@ class PageDraft(
     for (var attempt = 0; ; attempt++) {
       if (seq == 0) {
         final read = await state.read(query(kind, page: page, block: block));
-        before = _section ? sectionText(read.section) : read.text!;
+        final values = <int, String>{};
+        before = _section ? sectionText(read.section, values) : read.text!;
         seq = read.drawnFrom.single.seq + 1;
-        edits = _rebase(local, before);
+        edits = _rebase(local, before, values);
       }
       final text = before == base
           ? after
@@ -197,6 +211,9 @@ class PageDraft(
         base = after;
         version = 0;
         return;
+      }
+      if (edits case [final e] when e.kind == .value && e.at < e.end) {
+        edits = [edit(.splice, at: e.at, end: e.end), e.move(e.at, e.at)];
       }
       final change = _section
           ? mutation(
@@ -224,7 +241,12 @@ class PageDraft(
     }
   }
 
-  List<BridgeSectionEdit> _rebase(List<BridgeSectionEdit> edits, String now) {
+  List<BridgeSectionEdit> _rebase(
+    List<BridgeSectionEdit> edits,
+    String now,
+    Map<int, String> values,
+  ) {
+    final original = now;
     var from = base;
     final result = <BridgeSectionEdit>[];
     for (final e in edits) {
@@ -236,9 +258,23 @@ class PageDraft(
       final end = moves.placed(e.end + marker) - marker;
       if (e.at != e.end) {
         for (final added in moves.added) {
-          if (at == added.start && added.end <= end) at = added.end;
+          if (at == added.start && added.end < end) at = added.end;
         }
-        if (end < at || now.substring(at, end) != was.substring(e.at, e.end)) {
+        String? removed = was.substring(e.at, e.end);
+        if (e.marks case [final value] when e.kind == .splice) {
+          final pos = at + removed.indexOf('\uFFFC');
+          final old = now == original
+              ? pos
+              : TextMoves(now, original).placed(pos);
+          if (values[old] != value.formula) {
+            final shown = value.shown;
+            removed = shown != null && shown.startsWith('=')
+                ? removed.replaceFirst('\uFFFC', shown)
+                : null;
+          }
+        }
+        if (end < at || now.substring(at, end) != removed) {
+          if (e.kind == .value) throw 'The expression changed.';
           state.report('Liquid kept text that changed while you edited it.');
           if (!e.changesText || e.text.isEmpty) continue;
           at = end;
