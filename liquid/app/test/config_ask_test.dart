@@ -29,6 +29,42 @@ Future<void> show(
 
 void main() {
   testWidgets(
+    'a large Skill opens with bounded rows and access to the last file',
+    (tester) async {
+      final host = FakeAgentHost();
+      final session = SessionState(host);
+      addTearDown(session.dispose);
+      final body = '${'a' * 63}\n' * 1000;
+      final proposal = BridgeConfigProposal(
+        number: 8,
+        revision: 1,
+        digest: 'large',
+        otherChanges: false,
+        skills: [
+          BridgeProposedSkill(
+            name: 'guide',
+            after: {
+              'SKILL.md': body,
+              for (var i = 1; i < 127; i++) 'guide-$i.md': body,
+              'last.md': 'Last chapter\n$body',
+            },
+          ),
+        ],
+      );
+      await show(tester, session, host, proposal);
+      final rows = find.text('a' * 63, findRichText: true);
+      expect(rows.evaluate().length, lessThanOrEqualTo(200));
+      expect(find.text('Last chapter', findRichText: true), findsNothing);
+      final last = find.text('last.md');
+      await tester.ensureVisible(last);
+      await tester.pump();
+      await tester.tap(last);
+      await tester.pump();
+      expect(find.text('Last chapter', findRichText: true), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'a replacement compares with this host and decline never installs',
     (tester) async {
       final host = FakeAgentHost();

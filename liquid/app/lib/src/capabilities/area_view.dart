@@ -43,8 +43,9 @@ class const CapabilitiesContent({
     ]),
     builder: (context, _) {
       final open = caps.selected.value;
-      if (open == pendingProposals && session != null) {
-        final state = session!;
+      if (open == pendingProposals) {
+        final state = session;
+        if (state == null) return const SizedBox.shrink();
         return ListView(
           children: [
             AreaHeader(
