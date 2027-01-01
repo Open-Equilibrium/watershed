@@ -2154,7 +2154,14 @@ impl<S: Store> Workspace<S> {
             };
             *text = match hidden.contains(&field.id) {
                 true => "hidden".to_owned(),
-                false => field_text(field, &shown),
+                false => {
+                    let value = field_text(field, &shown);
+                    if value.trim().is_empty() && database.title() == Some(field) {
+                        "Untitled".to_owned()
+                    } else {
+                        value
+                    }
+                }
             };
         }
         for token in tokens(message) {

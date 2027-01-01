@@ -811,11 +811,11 @@ class WorkspaceState(
           if (run.failure == null) ...run.notices,
       ];
       for (final text in notices.take(_mostNotices)) {
-        _notify(.warning, text);
+        _notify(.info, text);
       }
       if (notices.length > _mostNotices) {
         _notify(
-          .warning,
+          .info,
           'And ${notices.length - _mostNotices} more from “$name”',
         );
       }

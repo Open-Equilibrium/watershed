@@ -90,7 +90,7 @@ void main() {
 
     const told = ['One', 'Two'];
     state.ran([const BridgeRan(automation: 'b', name: 'Pay', notices: told)]);
-    expect(sent.last, (NoticeLevel.warning, 'Two'));
+    expect(sent.last, (NoticeLevel.info, 'Two'));
 
     await state.readPages(state.areas.value.single.id);
     sent.clear();
