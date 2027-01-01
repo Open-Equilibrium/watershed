@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:math';
 
@@ -59,6 +60,21 @@ class FixedRandom(final double value) implements Random {
 }
 
 void main() {
+  testWidgets('probe native failure keeps local install paths private', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const OpeningLiquid(Appearance()));
+    final ok = await loadNative(const Appearance(), () async {
+      DynamicLibrary.open(
+        '@executable_path/../Frameworks/MissingReview.framework/MissingReview',
+      );
+    });
+    expect(ok, isFalse);
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Liquid could not start'));
+    expect(find.textContaining('/Users/').evaluate().isEmpty, isTrue);
+  });
+
   testWidgets('a native startup failure explains why Liquid stopped', (
     tester,
   ) async {

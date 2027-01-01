@@ -41,7 +41,11 @@ Future<bool> loadNative(Appearance chosen, Future<void> Function() init) async {
     await init();
     return true;
   } on Object catch (error) {
-    runApp(OpeningLiquid(chosen, problem: 'Liquid could not start: $error'));
+    stderr.writeln('Liquid could not start: $error');
+    final reason = error is String && !error.contains(RegExp(r'[/\\]'))
+        ? error
+        : 'The native library could not be loaded.';
+    runApp(OpeningLiquid(chosen, problem: 'Liquid could not start: $reason'));
     return false;
   }
 }
