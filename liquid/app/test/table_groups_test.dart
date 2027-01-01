@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
@@ -42,6 +43,81 @@ void main() {
 
   List<BridgeMutation> applied(BridgeMutationKind kind) =>
       kit.applied(kind).toList();
+
+  testWidgets('group sums move with their column', (tester) async {
+    await show(tester);
+    await tester.binding.setSurfaceSize(const Size(730, 900));
+    final amount = kit.id('amount');
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        group: (kit.id('category'),),
+        totals: [BridgeFieldTotal(field: amount, total: .sum)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = tester
+        .widget<SingleChildScrollView>(keyed('table columns'))
+        .controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(0));
+    final sum = find.textContaining('Sum 84.2', findRichText: true).first;
+    final value = find.byKey(ValueKey('cell ${kit.id('r1')} $amount'));
+    expect(
+      tester
+          .getRect(value)
+          .contains(
+            Offset(tester.getCenter(sum).dx, tester.getCenter(value).dy),
+          ),
+      isTrue,
+    );
+  });
+
+  for (final grouped in [false, true]) {
+    testWidgets('Table scroll returns with its tab, grouped=$grouped', (
+      tester,
+    ) async {
+      await show(tester, TablePart(List.generate(90, namedRow)));
+      await tester.binding.setSurfaceSize(const Size(730, 900));
+      if (grouped) await groupBy(tester, 'category');
+      final view = kit.views.single;
+      final table = view.block;
+      final first = view.tabs.first.id;
+      await kit.workspace.apply(
+        mutation(
+          .addTab,
+          page: kit.page,
+          view: view.id,
+          after: first,
+          tabs: [tabOf(.table, name: 'Other')],
+        ),
+      );
+
+      kit.workspace.openTable(table);
+      await tester.pumpAndSettle();
+      ScrollController scroll() =>
+          tester.widget<ListView>(keyed('table rows')).controller!;
+      ScrollController across() => tester
+          .widget<SingleChildScrollView>(keyed('table columns'))
+          .controller!;
+      final right = across().position.maxScrollExtent;
+      expect(right, greaterThan(0));
+      scroll().jumpTo(1200);
+      across().jumpTo(right);
+      await tester.pumpAndSettle();
+      await kit.workspace.openPageById(kit.page, aside: true);
+      await tester.pumpAndSettle();
+      expect(scroll().offset, 0);
+      kit.workspace.openTable(table);
+      await tester.pumpAndSettle();
+      expect((scroll().offset, across().offset), (1200, right));
+      await tapText(tester, 'Other');
+      expect((scroll().offset, across().offset), (0, 0));
+      await tap(tester, keyed('tab $first'));
+      expect((scroll().offset, across().offset), (1200, right));
+    });
+  }
 
   testWidgets('a Table day move keeps the dragged time and zone', (
     tester,

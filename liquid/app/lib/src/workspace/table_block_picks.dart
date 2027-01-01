@@ -242,7 +242,7 @@ extension _TableBlockPicks on _TableBlockState {
     listenable: _down,
     builder: (context, _) {
       const row = WsMetrics.rowTable;
-      final offset = _down.hasClients ? _down.offset : 0.0;
+      final offset = _down.positions.lastOrNull?.pixels ?? 0.0;
       final lines = _rows.lines;
       final count = lines?.lineCount ?? _rows.count ?? 0;
       final last = math.min(count, ((offset + height) / row).ceil());

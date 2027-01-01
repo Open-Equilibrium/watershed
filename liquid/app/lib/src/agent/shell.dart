@@ -1686,11 +1686,14 @@ class _AgentShellState() extends State<AgentShell> with Owns {
             }
             return false;
           },
-          child: OpenItemPage(
-            open: open,
-            workspace: widget.workspace,
-            sessions: widget.state,
-            conversations: _conversations,
+          child: PageStorage(
+            bucket: _tabs.selected.storage,
+            child: OpenItemPage(
+              open: open,
+              workspace: widget.workspace,
+              sessions: widget.state,
+              conversations: _conversations,
+            ),
           ),
         ),
         open == null ? _withoutPlace() : const SizedBox.shrink(),

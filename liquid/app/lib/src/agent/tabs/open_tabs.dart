@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show PageStorageBucket;
 
 import '../../session/backend.dart';
 import '../../session/session_state.dart';
@@ -21,6 +22,7 @@ class OpenTab(
           _ => null,
         };
 
+  final storage = PageStorageBucket();
   ScrollPlace? scroll;
   List<OpenTab> back = [];
   List<OpenTab> forward = [];
