@@ -94,12 +94,59 @@ fn a_chart_counts_only_the_rows_its_filters_let_through() {
     let board = s.page.clone();
     let chart = s.draw(&board, s.points(vec![s.not_done()])).unwrap();
     assert_eq!(values(&s.read(&board, &chart)), [("Tickets", 11.0)]);
+    let average = ChartSetup {
+        value: ChartValue::Average(s.points.clone()),
+        ..s.points(vec![s.not_done()])
+    };
+    let chart = s.draw(&board, average).unwrap();
+    assert_eq!(values(&s.read(&board, &chart)), [("Tickets", 5.5)]);
     let by_status = ChartSetup {
         group: Some(s.status.clone()),
         ..s.points(vec![s.not_done()])
     };
     let chart = s.draw(&board, by_status).unwrap();
     assert_eq!(values(&s.read(&board, &chart)), [("Open", 11.0)]);
+}
+
+#[test]
+fn a_daily_chart_includes_both_ends_of_its_date_range() {
+    let mut s = sprint();
+    let board = s.page.clone();
+    let day = field(&mut s.w, &s.tickets, "Day", FieldKind::Date);
+    for (date, points) in [
+        ("2026-03-01", 1.0),
+        ("2026-03-02", 3.0),
+        ("2026-03-02", 6.0),
+        ("2026-03-03", 5.0),
+        ("2026-03-04", 8.0),
+    ] {
+        let ticket = filled_row(&mut s.w, &s.tickets, &day, Cell::Date(date.into()));
+        set_cell(
+            &mut s.w,
+            &s.tickets,
+            &ticket,
+            &s.points,
+            Cell::Number(points),
+        );
+    }
+    let daily = ChartSetup {
+        group: Some(day),
+        unit: GroupUnit::Day,
+        from: ChartEdge::Day("2026-03-02".into()),
+        to: ChartEdge::Day("2026-03-03".into()),
+        ..s.points(Vec::new())
+    };
+    let average = ChartSetup {
+        value: ChartValue::Average(s.points.clone()),
+        ..daily.clone()
+    };
+    for (setup, second) in [(daily, 9.0), (average, 4.5)] {
+        let chart = s.draw(&board, setup).unwrap();
+        assert_eq!(
+            values(&s.read(&board, &chart)),
+            [("2026-03-02", second), ("2026-03-03", 5.0)]
+        );
+    }
 }
 
 #[test]
