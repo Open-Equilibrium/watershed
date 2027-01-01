@@ -118,6 +118,12 @@ impl Shop {
         ProposalId::parse(asked["proposal"].as_str().unwrap()).unwrap()
     }
 
+    fn replaces(&mut self) -> FieldId {
+        let link = field(&mut self.w, &self.customers, "Replaces", FieldKind::Link);
+        set_field_link(&mut self.w, &self.customers, &link, &self.customers);
+        link
+    }
+
     fn customers_tab(&mut self) -> liquid_core::Tab {
         let (_, mut view) = self
             .w
@@ -529,8 +535,7 @@ fn only_a_person_merging_directly_keeps_an_active_schedule_on_this_device() {
 fn approval_rechecks_table_filters_and_undo_respects_later_changes() {
     use liquid_core::Match;
     let mut s = shop();
-    let link = field(&mut s.w, &s.customers, "Replaces", FieldKind::Link);
-    set_field_link(&mut s.w, &s.customers, &link, &s.customers);
+    let link = s.replaces();
     s.reaches(vec![grant(Target::Workspace, SUGGEST)]);
     let stale = s.ask();
     let before = vec![filter(&link, Match::AnyOf(links([&s.other])))];
@@ -593,4 +598,98 @@ fn the_merge_itself_never_triggers_a_rule_on_relinked_cells() {
     ));
     s.w.revert(&owner(), &[protection]).unwrap();
     assert!(apply(&mut s.w, merge).unwrap().ran.is_empty());
+}
+
+#[test]
+fn filters_that_become_identical_collapse_in_place() {
+    use liquid_core::Match;
+    let mut s = shop();
+    let link = s.replaces();
+    let ask = |id: &RowId| filter(&link, Match::NoneOf(links([id])));
+    let unrelated = filter(&s.phone, Match::Empty);
+    let before = vec![
+        ask(&s.other),
+        unrelated.clone(),
+        ask(&s.kept),
+        unrelated.clone(),
+    ];
+    let set = s.set_filters(before.clone());
+    apply(&mut s.w, set).unwrap();
+    s.merge(&[]).unwrap();
+    let after = s.customers_tab().setup.filters;
+    let merged = entries(&mut s.w).remove(0).actions;
+    s.w.revert(&owner(), &merged).unwrap();
+    assert_eq!(s.customers_tab().setup.filters, before);
+    assert_eq!(after, [ask(&s.kept), unrelated.clone(), unrelated]);
+}
+
+#[test]
+fn revert_restores_the_old_group_limit_and_keeps_a_newer_one_on_both_tabs() {
+    use liquid_core::{GroupLimit, TabTarget};
+    let mut s = shop();
+    let link = s.replaces();
+    let page = page(&mut s.w, &s.area, "Sales");
+    let (_, view) = block(&mut s.w, show_table(&page, &s.customers));
+    let table = TabTarget::Table {
+        block: s.customers.clone(),
+    };
+    let shown = TabTarget::from((page.clone(), view.clone()));
+    let tabs = |s: &mut Shop| {
+        let tab = s.w.view(&page, &view).unwrap().unwrap().tabs.remove(0);
+        [(table.clone(), s.customers_tab()), (shown.clone(), tab)]
+    };
+    let limit = |id: &RowId, rows| GroupLimit {
+        field: link.clone(),
+        value: links([id]),
+        rows,
+    };
+    let set = |s: &mut Shop, limit: GroupLimit| {
+        for (target, tab) in tabs(s) {
+            let change = tab_change(|it| {
+                it.group = Some(Some(link.clone()));
+                it.limits.set.push(limit.clone());
+            });
+            let tab = tab.id;
+            apply(
+                &mut s.w,
+                Mutation::SetTab {
+                    target,
+                    tab,
+                    change,
+                },
+            )
+            .unwrap();
+        }
+    };
+    let old = limit(&s.other, 5);
+    let newer = limit(&s.kept, 9);
+    set(&mut s, old.clone());
+    s.merge(&[]).unwrap();
+    let merged = entries(&mut s.w).remove(0).actions;
+    for (_, tab) in tabs(&mut s) {
+        assert_eq!(tab.setup.limits, [limit(&s.kept, 5)]);
+    }
+    set(&mut s, newer.clone());
+    s.w.revert(&owner(), &merged).unwrap();
+    for (_, tab) in tabs(&mut s) {
+        let limits = tab.setup.limits;
+        assert!(limits.contains(&old) && limits.contains(&newer));
+    }
+}
+
+#[test]
+fn a_filter_on_a_removed_field_is_left_alone() {
+    let mut s = shop();
+    let field = s.replaces();
+    let inactive = filter(&field, liquid_core::Match::Is(links([&s.other])));
+    let set = s.set_filters(vec![inactive.clone()]);
+    apply(&mut s.w, set).unwrap();
+    let remove = Mutation::RemoveField {
+        block: s.customers.clone(),
+        field,
+    };
+    apply(&mut s.w, remove).unwrap();
+    s.merge(&[]).unwrap();
+    assert_eq!(s.shown()[0].len(), 1);
+    assert_eq!(s.customers_tab().setup.filters, [inactive]);
 }

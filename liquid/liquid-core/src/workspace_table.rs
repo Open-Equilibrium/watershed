@@ -115,28 +115,21 @@ impl<S: Store> Workspace<S> {
         self.scanning(|w| w.dependents_of(table, &[], &BTreeSet::new()))
     }
 
-    fn pages_besides(
+    pub(crate) fn pages_with_rows(
         &mut self,
-        table: &BlockId,
-        found: &mut Vec<Dependent>,
-        taken: &BTreeSet<BlockId>,
+        mut include: impl FnMut(&mut Self, &BlockId) -> Result<bool, Error>,
     ) -> Result<Vec<PageId>, Error> {
         let mut pages = Vec::new();
         for area in self.all_areas()? {
             pages.extend(self.pages(&area.id)?.into_iter().map(|page| page.id));
         }
-        for shown in self.every_table()? {
-            if shown.id != *table && !taken.contains(&shown.id) {
-                let document = Document::Table(shown.id.clone());
-                pages.extend(self.visiting(document, |w| {
-                    for field in w.table_fields(&shown.id)? {
-                        if field.kind == FieldKind::Formula && reads(&field.formula, table) {
-                            found.push(Dependent::Formula(field.name));
-                        }
-                    }
-                    w.written_row_pages(&shown.id)
-                })?);
-            }
+        for table in self.every_table()? {
+            self.visiting(Document::Table(table.id.clone()), |w| {
+                if include(w, &table.id)? {
+                    pages.extend(w.written_row_pages(&table.id)?);
+                }
+                Ok::<_, Error>(())
+            })?;
         }
         Ok(pages)
     }
@@ -156,7 +149,18 @@ impl<S: Store> Workspace<S> {
                 found.extend(self.table_name(&reader)?.map(Dependent::Link));
             }
         }
-        for page in self.pages_besides(table, &mut found, taken)? {
+        let pages = self.pages_with_rows(|w, shown| {
+            if shown == table || taken.contains(shown) {
+                return Ok(false);
+            }
+            for field in w.table_fields(shown)? {
+                if field.kind == FieldKind::Formula && reads(&field.formula, table) {
+                    found.push(Dependent::Formula(field.name));
+                }
+            }
+            Ok(true)
+        })?;
+        for page in pages {
             if gone.contains(&page) {
                 continue;
             }

@@ -8,8 +8,8 @@ use crate::tab::Keyed;
 use crate::template_automation::asked;
 use crate::workspace::Written;
 use crate::{
-    BlockId, BlockKind, Cell, Document, Error, FieldKind, Filter, Mutation, Permission, RowId,
-    RowMerge, Tab, TabChange, TabTarget, Workspace, automation, chart, values,
+    BlockId, BlockKind, Cell, ChartSource, Database, Document, Error, FieldKind, Filter, Mutation,
+    Permission, RowId, RowMerge, Tab, TabChange, TabTarget, Workspace, automation, chart, values,
 };
 
 impl Mutation {
@@ -55,14 +55,33 @@ impl Settings<'_> {
         self.merge.redirect(value)
     }
 
-    fn filters(&mut self, filters: &mut [Filter]) -> bool {
-        let mut changed = false;
-        for filter in filters {
-            if let Some(value) = asked(&mut filter.matches) {
-                changed |= self.redirect(value);
+    fn filters(
+        &mut self,
+        filters: &mut Vec<Filter>,
+        database: impl FnOnce() -> Result<Database, Error>,
+    ) -> Result<bool, Error> {
+        let names = |id: &RowId| id == &self.merge.other || self.former.contains(id);
+        if !filters
+            .iter()
+            .any(|f| matches!(f.matches.named(), Some(Cell::Links(rows)) if rows.iter().any(names)))
+        {
+            return Ok(false);
+        }
+        let database = database()?;
+        let mut redirected = Vec::new();
+        for filter in filters.iter_mut() {
+            if database.field(&filter.field).is_ok()
+                && let Some(value) = asked(&mut filter.matches)
+                && self.redirect(value)
+            {
+                redirected.push(filter.clone());
             }
         }
-        changed
+        for changed in &redirected {
+            let mut seen = false;
+            filters.retain(|f| f != changed || !std::mem::replace(&mut seen, true));
+        }
+        Ok(!redirected.is_empty())
     }
 
     fn groups<T: Keyed>(&mut self, groups: &mut Vec<T>, value: fn(&mut T) -> &mut Cell) {
@@ -70,10 +89,15 @@ impl Settings<'_> {
         groups.retain_mut(|group| !self.redirect(value(group)) || !known.contains(&group.key()));
     }
 
-    fn tabs(&mut self, target: TabTarget, tabs: Vec<Tab>) {
+    fn tabs<S: Store>(
+        &mut self,
+        w: &mut Workspace<S>,
+        target: TabTarget,
+        tabs: Vec<Tab>,
+    ) -> Result<(), Error> {
         for tab in tabs {
             let mut setup = tab.setup.clone();
-            self.filters(&mut setup.filters);
+            self.filters(&mut setup.filters, || w.tabs_database(&target))?;
             self.groups(&mut setup.folded, |v| v);
             self.groups(&mut setup.sub_folded, |v| v);
             self.groups(&mut setup.limits, |v| &mut v.value);
@@ -86,6 +110,7 @@ impl Settings<'_> {
                 }));
             }
         }
+        Ok(())
     }
 }
 
@@ -107,19 +132,14 @@ impl<S: Store> Workspace<S> {
             blocked: false,
             steps: Vec::new(),
         };
-        let mut pages = Vec::new();
-        for area in self.all_areas()? {
-            pages.extend(self.pages(&area.id)?.into_iter().map(|p| p.id));
-        }
-        for table in self.every_table()? {
-            let block = table.id;
-            self.visiting(Document::Table(block.clone()), |w| {
-                let tabs = w.own_tabs(&block)?;
-                pages.extend(w.written_row_pages(&block)?);
-                settings.tabs(TabTarget::Table { block }, tabs);
-                Ok::<_, Error>(())
-            })?;
-        }
+        let mut pages = self.pages_with_rows(|w, block| {
+            let tabs = w.own_tabs(block)?;
+            let target = TabTarget::Table {
+                block: block.clone(),
+            };
+            settings.tabs(w, target, tabs)?;
+            Ok(true)
+        })?;
         pages.sort_unstable();
         pages.dedup();
         for page in pages {
@@ -128,13 +148,17 @@ impl<S: Store> Workspace<S> {
                     match view.kind {
                         BlockKind::Database => {
                             let target = (page.clone(), view.id).into();
-                            settings.tabs(target, view.tabs);
+                            settings.tabs(w, target, view.tabs)?;
                         }
                         BlockKind::Chart => {
                             let block = view.block;
                             let mut setup =
                                 chart::stored(w.page_doc(&page)?, &block).ok_or(Error::NotFound)?;
-                            if settings.filters(&mut setup.filters) {
+                            if let Some(ChartSource::Table(table)) = &setup.source
+                                && settings.filters(&mut setup.filters, || {
+                                    w.database(table)?.ok_or(Error::NotFound)
+                                })?
+                            {
                                 settings.steps.push(Staged::of(Mutation::SetChart {
                                     page: page.clone(),
                                     block,
@@ -150,7 +174,12 @@ impl<S: Store> Workspace<S> {
         }
         for mut rule in automation::read(self.doc(&Document::Workspace)?) {
             let mut changed = false;
-            for (_, _, cell) in rule.setup.cells_mut() {
+            let inputs = rule.setup.inputs_mut();
+            for (table, filters) in inputs.filters {
+                changed |=
+                    settings.filters(filters, || self.database(table)?.ok_or(Error::NotFound))?;
+            }
+            for (_, _, cell) in inputs.cells {
                 changed |= settings.redirect(cell);
             }
             if changed {
