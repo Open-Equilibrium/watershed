@@ -78,6 +78,11 @@ void main() {
       clipboard = Pasted(text: text, html: html);
       await paste(tester, 0, 0);
       expect(kit.core.textsOf(kit.page).join('\n'), text);
+      if (text == 'Approved ✅') {
+        expect(editorOf(tester, 0).model.paras.first.marksAt(2).keys, [
+          BridgeMarkKind.bold,
+        ]);
+      }
     });
   }
 
@@ -184,6 +189,66 @@ void main() {
       line.marksAt(6).keys,
       unorderedEquals([BridgeMarkKind.bold, BridgeMarkKind.italic]),
     );
+  });
+
+  for (final (browser, middle) in [
+    ('Chromium', 'Fruit\nPear\nMore'),
+    ('Firefox', '  * Fruit\n      o Pear\n\n    More\n'),
+  ]) {
+    testWidgets('a $browser article keeps formatting around a table', (
+      tester,
+    ) async {
+      await kit.show(tester, const [TextPart('')]);
+      clipboard = Pasted(
+        text: 'News\nRead this\n\n$middle\nKind\tCount\nPear\t2\nRun sort',
+        html:
+            '<h2>News</h2><p><a href="https://example.org/">Read</a> '
+            '<strong>this</strong></p><ul><li>Fruit<ul><li>Pear</li></ul></li></ul>'
+            '<blockquote>More</blockquote><table><tbody><tr><th>Kind</th><th>Count</th></tr>'
+            '<tr><td>Pear</td><td>2</td></tr></tbody></table><p>Run <code>sort</code></p>',
+      );
+      await paste(tester, 0, 0);
+      final lines = editorOf(tester, 0).model.paras;
+      expect(lines.first.style, BridgeTextStyle.heading2);
+      expect(
+        lines[1].marksAt(1)[BridgeMarkKind.link]?.url,
+        'https://example.org/',
+      );
+      expect(lines[1].marksAt(6).keys, [BridgeMarkKind.bold]);
+      expect((lines[3].style, lines[3].indent), (BridgeTextStyle.bullet, 1));
+      expect(lines[4].style, BridgeTextStyle.quote);
+      expect(lines.skip(5).map((line) => line.text), [
+        'Kind\tCount',
+        'Pear\t2',
+        'Run sort',
+      ]);
+      expect(lines.last.marksAt(5).keys, [BridgeMarkKind.code]);
+    });
+  }
+
+  testWidgets('image text comes only from the visible clipboard', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('')]);
+    clipboard = const Pasted(
+      text: 'Start\nMap\nEnd',
+      html: '<h2>Start</h2><p><img alt="Map"></p><img alt="Hidden"><b>End</b>',
+    );
+    await paste(tester, 0, 0);
+    final lines = editorOf(tester, 0).model.paras;
+    expect(lines.map((line) => line.text), ['Start', 'Map', 'End']);
+    expect(lines.first.style, BridgeTextStyle.heading2);
+    expect(lines.last.marksAt(1).keys, [BridgeMarkKind.bold]);
+  });
+
+  testWidgets('a web list cannot add or drop visible words', (tester) async {
+    await kit.show(tester, const [TextPart('')]);
+    clipboard = const Pasted(
+      text: 'Start\nVisible',
+      html: '<h2>Start</h2><ul><li>Hidden</li></ul>',
+    );
+    await paste(tester, 0, 0);
+    expect(kit.core.textsOf(kit.page), ['Start', 'Visible']);
   });
 
   testWidgets('a web article keeps its structure in one Undo', (tester) async {
