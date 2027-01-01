@@ -442,49 +442,46 @@ impl Store {
         let before = (&baseline, &deleted);
         let plan = desired::plan(&base.blocks, before, wanted, choices);
         check_size(&plan.target)?;
+        let same = previous
+            .as_ref()
+            .filter(|old| old.workspace().is_none_or(|id| id == workspace.workspace));
         let mut reconciled = sets.cloned();
         if let Some(new) = &mut reconciled {
-            let empty = Sets::default();
-            let old = &previous.as_ref().unwrap_or(&empty).server_ids;
-            let bound = values::load(&tx)?.keys(&base.blocks);
             let held = &plan.target.mcp_servers;
             let placed = |name: &String| held.get(name) == wanted.mcp_servers.get(name);
-            for (name, id) in &new.server_ids {
-                if !base.blocks.mcp_servers.contains_key(name) || old.get(name) == Some(id) {
-                    continue;
-                }
-                let replaced = placed(name)
-                    && bound.contains_key(name)
-                    && (old.contains_key(name) || old.values().any(|was| was == id));
-                let displaced = bound
-                    .keys()
-                    .any(|from| old.get(from) == Some(id) && !held.contains_key(from));
-                if replaced || displaced {
-                    return Err("Apply this change in two steps, first freeing the MCP server name and then reusing it.".to_owned());
+            if let Some(old) = same {
+                let old = &old.server_ids;
+                let bound = values::load(&tx)?.keys(&base.blocks);
+                for (name, id) in &new.server_ids {
+                    if !base.blocks.mcp_servers.contains_key(name) || old.get(name) == Some(id) {
+                        continue;
+                    }
+                    let replaced = placed(name)
+                        && bound.contains_key(name)
+                        && (old.contains_key(name) || old.values().any(|was| was == id));
+                    let displaced = bound
+                        .keys()
+                        .any(|from| old.get(from) == Some(id) && !held.contains_key(from));
+                    if replaced || displaced {
+                        return Err("Apply this change in two steps, first freeing the MCP server name and then reusing it.".to_owned());
+                    }
                 }
             }
             new.server_ids.retain(|name, _| placed(name));
-            for (name, id) in old {
-                if held.contains_key(name) {
-                    new.server_ids
-                        .entry(name.clone())
-                        .or_insert_with(|| id.clone());
+            if let Some(old) = same {
+                for (name, id) in &old.server_ids {
+                    if held.contains_key(name) {
+                        new.server_ids
+                            .entry(name.clone())
+                            .or_insert_with(|| id.clone());
+                    }
                 }
             }
         }
         let requested = sets;
         let sets = reconciled.as_ref();
         desired::follow(&tx, workspace)?;
-        let same = base
-            .sets
-            .as_ref()
-            .and_then(Sets::workspace)
-            .is_none_or(|id| id == workspace.workspace);
-        let rename = previous
-            .as_ref()
-            .zip(sets)
-            .filter(|_| same)
-            .map(|(old, new)| [old, new]);
+        let rename = same.zip(sets).map(|(old, new)| [old, new]);
         values::prune(&tx, [&base.blocks, &plan.target], rename)?;
         if let Some(settings) = settings {
             let mut next = Catalog {
