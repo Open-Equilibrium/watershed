@@ -397,12 +397,15 @@ void main() {
 
   test('switching opens the other, and a restart opens the last one', () async {
     var workspaces = await load();
+    workspaces.current!.unfolded['area'] = {'parent'};
     await Future.wait([workspaces.create(), workspaces.create()]);
+    expect(workspaces.current!.unfolded, isEmpty);
     expect(workspaces.entries, hasLength(2));
     await workspaces.current!.setWorkspaceIcon('🏡');
     await pumpEventQueue();
     await workspaces.switchTo(0);
     expect(workspaces.current?.workspace, opened['Workspace']!.bridge);
+    expect(workspaces.current!.unfolded['area'], {'parent'});
     expect(opened[workspaces.entries[1].dir]!.bridge.isDisposed, isTrue);
     expect(workspaces.entries[1].icon, '🏡');
     await workspaces.switchTo(1);

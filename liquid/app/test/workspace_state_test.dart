@@ -20,6 +20,15 @@ Future<(CoreWorkspace, WorkspaceState, String)> startedPage() async {
 }
 
 void main() {
+  test(
+    'only a fresh Workspace opens its first Page with no saved tabs requested',
+    () async {
+      final state = WorkspaceState(CoreWorkspace().bridge);
+      addTearDown(state.dispose);
+      expect((await state.start(show: false))?.fresh, isTrue);
+    },
+  );
+
   test('starting waits until the agent grants pending in the Workspace have loaded', () async {
     final core = CoreWorkspace();
     expect(

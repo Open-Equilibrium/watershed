@@ -1831,7 +1831,7 @@ class WorkspaceState(
       final private = await apply(mutation(.createArea, text: 'Private'));
       final id = newId();
       await apply(mutation(.createPage, area: private.area!, text: '', id: id));
-      return show ? OpenPage(private.area!, id, fresh: true) : null;
+      return OpenPage(private.area!, id, fresh: true);
     }
     if (!show || keptTabs.tabs.isNotEmpty) return null;
     final area = first.areas.first.id;
