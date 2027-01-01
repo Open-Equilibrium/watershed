@@ -144,7 +144,6 @@ mod review_text;
 mod review_work;
 mod revision;
 mod revision_changes;
-mod revision_filters;
 mod revision_hidden;
 mod revision_holds;
 mod revision_restore;
