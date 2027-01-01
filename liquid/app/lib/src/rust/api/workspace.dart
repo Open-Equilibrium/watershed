@@ -704,6 +704,7 @@ enum BridgeDependentKind {
   view,
   ownAutomation,
   workspaceAutomation,
+  unreadable,
 }
 
 class BridgeDraftConnection {

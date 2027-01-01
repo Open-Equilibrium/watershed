@@ -116,9 +116,11 @@ pub(crate) fn forget_key(dir: &Path, name: &str, keys: &dyn Keys) -> Result<(), 
     for entry in std::fs::read_dir(root).map_err(|error| error.to_string())? {
         let other = entry.map_err(|error| error.to_string())?.path();
         let may_need_it = || match std::fs::metadata(&other) {
-            Ok(found) if found.is_dir() => {
-                read_key_name(&other).map_or(true, |held| held.as_deref() == Some(name))
-            }
+            Ok(found) if found.is_dir() => match read_key_name(&other) {
+                Ok(Some(held)) => held == name,
+                Ok(None) => other.join(DATABASE_FILE).try_exists().unwrap_or(true),
+                Err(_) => true,
+            },
             found => found.is_err(),
         };
         if other != dir && may_need_it() {

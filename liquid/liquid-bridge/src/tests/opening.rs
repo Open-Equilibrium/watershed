@@ -787,3 +787,18 @@ fn trash_offers_the_folder_for_a_malformed_key_name() {
     std::fs::write(bin.join(KEY_NAME_FILE), "not a key name").unwrap();
     assert!(LiquidWorkspace::trash_key_unavailable(&bin, &keys));
 }
+
+#[test]
+fn trash_cleanup_keeps_the_key_for_a_copy_still_arriving() {
+    let keys = Memory::default();
+    let (home, live, bin) = binned("incomplete-copy", &keys);
+    std::fs::create_dir(&live).unwrap();
+    let db = crate::keys::DATABASE_FILE;
+    let pending = home.0.join("pending-name");
+    std::fs::rename(bin.join(db), live.join(db)).unwrap();
+    std::fs::copy(bin.join(KEY_NAME_FILE), &pending).unwrap();
+    std::fs::copy(&pending, bin.join(crate::keys::DELETING_FILE)).unwrap();
+    LiquidWorkspace::empty_trashed(&bin, &keys, true).unwrap();
+    std::fs::rename(pending, live.join(KEY_NAME_FILE)).unwrap();
+    LiquidWorkspace::open_with(&live, &keys).unwrap();
+}

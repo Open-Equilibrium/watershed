@@ -115,7 +115,9 @@ impl<S: Store> Workspace<S> {
                     let (touched, changed, last) = self.remove_app_view(page, &view, &app.id)?;
                     written.touched.extend(touched);
                     written.changed.extend(changed);
-                    if let Some(app) = last {
+                    if let Some(app) = last
+                        && self.app_only_on(&app, page)
+                    {
                         written.absorb(self.delete_app_tables(&app)?);
                     }
                 }

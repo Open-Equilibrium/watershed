@@ -29,6 +29,7 @@ pub enum Dependent {
     View(String),
     OwnAutomation(String),
     WorkspaceAutomation(String),
+    Unreadable,
 }
 
 pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Written {
@@ -161,7 +162,14 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let document = Document::Page(page.clone());
-            found.extend(self.visiting(document, |w| w.dependents_on(&page, table))?);
+            match self.visiting(document, |w| w.dependents_on(&page, table)) {
+                Err(Error::Document(_)) if taken.contains(table) => {
+                    if !found.contains(&Dependent::Unreadable) {
+                        found.push(Dependent::Unreadable);
+                    }
+                }
+                uses => found.extend(uses?),
+            }
         }
         for automation in self.automations()? {
             if !automation.setup.tables().any(|used| used == table) {

@@ -34454,6 +34454,7 @@ impl SseDecode for crate::api::workspace::BridgeDependentKind {
             5 => crate::api::workspace::BridgeDependentKind::View,
             6 => crate::api::workspace::BridgeDependentKind::OwnAutomation,
             7 => crate::api::workspace::BridgeDependentKind::WorkspaceAutomation,
+            8 => crate::api::workspace::BridgeDependentKind::Unreadable,
             _ => unreachable!("Invalid variant for BridgeDependentKind: {}", inner),
         };
     }
@@ -58379,6 +58380,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeDependentKin
             Self::View => 5.into_dart(),
             Self::OwnAutomation => 6.into_dart(),
             Self::WorkspaceAutomation => 7.into_dart(),
+            Self::Unreadable => 8.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -74917,6 +74919,7 @@ impl SseEncode for crate::api::workspace::BridgeDependentKind {
                 crate::api::workspace::BridgeDependentKind::View => 5,
                 crate::api::workspace::BridgeDependentKind::OwnAutomation => 6,
                 crate::api::workspace::BridgeDependentKind::WorkspaceAutomation => 7,
+                crate::api::workspace::BridgeDependentKind::Unreadable => 8,
                 _ => {
                     unimplemented!("");
                 }

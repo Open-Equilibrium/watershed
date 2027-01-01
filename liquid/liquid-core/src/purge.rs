@@ -205,13 +205,21 @@ fn attachments(
     found
 }
 
+pub(crate) fn all_changes(doc: &mut AutoCommit) -> Vec<automerge::Change> {
+    if doc.pending_ops() == 0 {
+        doc.get_changes(&[])
+    } else {
+        doc.clone().get_changes(&[])
+    }
+}
+
 fn ever_held(doc: &mut AutoCommit, map: &str) -> BTreeSet<String> {
     let Some(ObjId::Id(counter, actor, _)) = model::child(doc, &ROOT, map) else {
         return BTreeSet::new();
     };
     let map = ObjectId::Id(OpId(counter, actor));
     let mut held = BTreeSet::new();
-    for change in doc.get_changes(&[]) {
+    for change in all_changes(doc) {
         for op in change.decode().operations {
             if let (true, Key::Map(key), OpType::Make(_)) = (op.obj == map, op.key, op.action) {
                 held.insert(key.to_string());
@@ -327,6 +335,13 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let pages = match self.all_row_pages(&table) {
+                Err(Error::NotFound) => {
+                    let doc = self.doc(&Document::Workspace)?;
+                    if model::is_purged(doc, TABLES, table.as_str()) {
+                        continue;
+                    }
+                    return Err(self.file_blocker(&document));
+                }
                 Err(Error::Document(_)) if gone.is_some() && self.damaged.contains(&document) => {
                     return Err(self.file_blocker(&document));
                 }
@@ -336,6 +351,22 @@ impl<S: Store> Workspace<S> {
             documents.push(document);
         }
         Ok(documents)
+    }
+
+    pub(crate) fn app_only_on(&mut self, app: &BlockId, page: &PageId) -> bool {
+        let Ok(documents) = self.documents(None) else {
+            return false;
+        };
+        documents.iter().all(|doc| match doc {
+            Document::Page(other) if other != page => self
+                .visiting(doc.clone(), |w| w.views(other, 0, usize::MAX))
+                .is_ok_and(|views| {
+                    !views
+                        .iter()
+                        .any(|v| v.kind == crate::BlockKind::App && v.block == *app)
+                }),
+            _ => true,
+        })
     }
 
     pub fn forget_unused(&mut self, attachments: Vec<AttachmentId>) -> Result<(), Error> {
@@ -498,31 +529,19 @@ impl<S: Store> Workspace<S> {
 
     fn rows_of_damaged_table(&mut self, table: &BlockId) -> Result<Vec<Document>, Error> {
         let mut pages = HashSet::new();
-        let mut related = HashSet::new();
         let mut before = None;
         loop {
             let actions = self.store.history_strict(None, before.as_ref(), PAGE)?;
             let Some(last) = actions.last() else { break };
             before = Some(last.id.clone());
             for action in actions {
-                let together = action
-                    .changes
-                    .iter()
-                    .any(|(doc, _)| matches!(doc, Document::Table(id) if id == table));
                 for (document, _) in action.changes {
-                    if together && let Document::Table(id) = &document {
-                        related.insert(id.clone());
-                    }
                     if let Document::Page(page) = document {
                         pages.insert(page);
                     }
                 }
             }
         }
-        let sent_here = |doc: &AutoCommit, origin: &BlockId, row: &crate::RowId| {
-            crate::row_move::moved(doc, origin, row)
-                .is_some_and(|m| &m.to.0 == table && m.closed.is_none())
-        };
         let mut owned = HashSet::new();
         for page in pages {
             let at = Document::Page(page.clone());
@@ -532,40 +551,21 @@ impl<S: Store> Workspace<S> {
                         .and_then(|doc| crate::row_page::holder(doc, &page)),
                 )
             });
-            let Ok(Some((origin, row))) = owner else {
-                continue;
-            };
-            if &origin != table {
-                if !related.contains(&origin) {
-                    continue;
-                }
-                let doc = self.held(&Document::Table(origin.clone()))?;
-                if !doc.is_some_and(|doc| sent_here(doc, &origin, &row)) {
-                    continue;
-                }
+            if matches!(owner, Ok(Some((ref t, _))) if t == table) {
+                owned.insert(page);
             }
-            owned.insert(page);
         }
-        if owned.is_empty() {
-            return Ok(Vec::new());
-        }
-        for (id, entry) in model::children(self.doc(&Document::Workspace)?, TABLES) {
+        for (id, _) in model::children(self.doc(&Document::Workspace)?, TABLES) {
             let other = BlockId::stored(&id);
-            if &other == table {
+            if &other == table || model::is_purged(self.doc(&Document::Workspace)?, TABLES, &id) {
                 continue;
             }
-            let separate = !related.contains(&other)
-                && model::deleted(self.doc(&Document::Workspace)?, &entry);
-            let held = match self.held(&Document::Table(other.clone())) {
-                Err(Error::Document(_)) if separate => continue,
-                result => result?,
+            let doc = match self.doc(&Document::Table(other.clone())) {
+                Err(Error::Document(_) | Error::NotFound) => return Ok(Vec::new()),
+                doc => doc?,
             };
-            if let Some(doc) = held {
-                for row in crate::row_move::came_in(doc, &other) {
-                    if !sent_here(doc, &other, &row) {
-                        owned.remove(&crate::row_page::page_of(doc, &other, &row));
-                    }
-                }
+            for row in crate::row_move::came_in(doc, &other) {
+                owned.remove(&crate::row_page::page_of(doc, &other, &row));
             }
         }
         let mut rows = Vec::new();

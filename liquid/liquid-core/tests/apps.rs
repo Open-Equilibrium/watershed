@@ -2266,3 +2266,32 @@ fn trash_keeps_the_last_app_with_its_damaged_page() {
     w.purge_trash(&owner(), &deleted).unwrap();
     assert!(w.trash().unwrap().is_empty());
 }
+
+#[test]
+fn trash_keeps_an_app_shown_elsewhere_even_without_its_reverse_view() {
+    let (mut w, area, home) = app_workspace();
+    let (app, _) = create_app(&mut w, &home, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let r = row(&mut w, &habits);
+    let note = w.row_page(&habits, &r).unwrap();
+    section(&mut w, &note, None, "important");
+    let other = page(&mut w, &area, "Other");
+    let [mut w, mut peer] = devices(w);
+    apply(
+        &mut peer,
+        Mutation::AddAppView {
+            page: other.clone(),
+            after: None,
+            app: app.clone(),
+            title: "Daily".into(),
+        },
+    )
+    .unwrap();
+    receive(&mut w, &mut peer, &Document::Page(other.clone()));
+    let (mut w, _) = unread_document(w, &Document::Page(home.clone()));
+    let deleted = delete_page(&mut w, &home);
+    w.purge_trash(&owner(), &deleted).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert!(w.app(&other, &app).is_ok());
+    assert_eq!(texts(&mut w, &note), [["important"]]);
+}

@@ -1299,6 +1299,26 @@ fn trash_keeps_files_until_the_unreadable_page_is_gone() {
             .is_empty()
     );
     w.purge_trash(&owner(), &deleted).unwrap();
+    let [mut w, mut missing] = devices(w);
+    let table = table_in_area(&mut missing, &area, "Other");
+    use liquid_core::{Store, Write};
+    let mut store = missing.into_store();
+    store
+        .migrate(&[Write::Remove {
+            document: Document::Table(table),
+        }])
+        .unwrap();
+    let mut missing = Workspace::open(store).unwrap();
+    assert!(matches!(
+        missing.purge_trash(&owner(), &files),
+        Err(Error::Refused(_))
+    ));
+    assert!(
+        missing
+            .attachment_part(&media.attachment, 0)
+            .unwrap()
+            .is_some()
+    );
     w.purge_trash(&owner(), &files).unwrap();
     assert!(w.attachment_part(&media.attachment, 0).unwrap().is_none());
 }
@@ -1324,24 +1344,41 @@ fn trash_clears_unrelated_damaged_tables_independently() {
 }
 
 #[test]
-fn trash_clears_a_row_page_moved_into_a_damaged_table() {
+fn trash_keeps_a_moved_page_when_neither_table_can_be_read() {
     use liquid_core::Store;
     let (mut w, _, home) = private_page("Home");
-    let (from, _) = table(&mut w, &home, "A");
-    let (to, _) = table(&mut w, &home, "B");
-    let r = row(&mut w, &from);
-    let p = w.row_page(&from, &r).unwrap();
-    section(&mut w, &p, None, "notes");
-    let (via, _) = table(&mut w, &home, "Via");
-    let rows = super::moved_rows::move_rows(&mut w, &from, &[r], &via, vec![]);
-    super::moved_rows::move_rows(&mut w, &via, &rows, &to, vec![]);
-    let deleted = delete_table(&mut w, &to);
-    let (mut w, _) = unread_document(w, &Document::Table(to));
-    w.purge_trash(&owner(), &deleted).unwrap();
+    let (a, _) = table(&mut w, &home, "A");
+    let (b, _) = table(&mut w, &home, "B");
+    let r = row(&mut w, &a);
+    let p = w.row_page(&a, &r).unwrap();
+    section(&mut w, &p, None, "important");
+    super::moved_rows::move_rows(&mut w, &a, &[r], &b, vec![]);
+    w.purge(&owner(), &Purge::Table(a.clone())).unwrap();
+    let first = delete_table(&mut w, &a);
+    let second = delete_table(&mut w, &b);
+    let (w, _) = unread_document(w, &Document::Table(a));
+    let db = Document::Table(b);
+    let (mut w, good) = unread_document(w, &db);
+    w.purge_trash(&owner(), &first).unwrap();
+    let mut store = w.into_store();
+    let bad = store.chunks(&db).unwrap();
+    store.replace(&db, &bad, good).unwrap().unwrap();
+    let mut w = Workspace::open(store).unwrap();
+    w.restore_trash(&owner(), &second).unwrap();
+    assert_eq!(texts(&mut w, &p), [["important"]]);
+}
+
+#[test]
+fn trash_preview_reports_an_unreadable_page() {
+    let (mut w, _, home) = private_page("Home");
+    section(&mut w, &home, None, "notes");
+    let other = area(&mut w, "Other");
+    let t = table_in_area(&mut w, &other, "Trips");
+    let (mut preview, _) = unread_document(w, &Document::Page(home));
+    let (_, losses) = preview.deletion(&table_deletion(&t)).unwrap();
     assert!(
-        w.into_store()
-            .chunks(&Document::Page(p))
-            .unwrap()
-            .is_empty()
+        losses[0]
+            .dependents
+            .contains(&liquid_core::Dependent::Unreadable)
     );
 }
