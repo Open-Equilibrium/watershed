@@ -1,20 +1,25 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use automerge::ROOT;
 use automerge::transaction::Transactable;
+use automerge::{ChangeHash, ROOT};
 use liquid_channel::Failure;
 use serde_json::Value;
 
+use crate::agent::AGENTS;
+use crate::agent_grant::GRANTS;
 use crate::app::{ENTRY, put_connections};
 use crate::app_check::AppCheck;
 use crate::app_copy::CopySource;
 use crate::app_files::{AppFiles, put_files};
+use crate::revision_changes::written_paths;
+use crate::role::{PROTECTED, ROLES};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{BlockId, Document, Error, PageId};
+use crate::{Action, BlockId, Document, Error, Mutation, Operation, PageId};
 
 pub const MAX_CHECK_SESSIONS: usize = 8;
+const RIGHTS: [&str; 4] = [ROLES, AGENTS, GRANTS, PROTECTED];
 
 type Key = (String, BlockId);
 
@@ -33,7 +38,7 @@ pub(crate) struct Checks {
 pub(crate) fn no_check() -> Failure {
     Failure::new(
         "no_check",
-        "Run app check first; a draft edit or a grant decision ends a check.",
+        "Run app check first; a draft edit, a grant decision or a change of a Role or a protection ends a check.",
     )
 }
 
@@ -154,6 +159,38 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn end_checks(&mut self, block: &BlockId) {
         self.checks.held.retain(|(_, known), _| known != block);
+    }
+
+    fn reverts_rights(&mut self, changes: &[(Document, ChangeHash)]) -> bool {
+        changes.iter().any(|(document, hash)| {
+            matches!(document, Document::Workspace | Document::Area(_))
+                && self.docs.get_mut(document).is_none_or(|loaded| {
+                    let paths = written_paths(&mut loaded.doc, hash);
+                    paths.iter().flatten().any(|key| RIGHTS.contains(&&**key))
+                })
+        })
+    }
+
+    pub(crate) fn end_checks_after(&mut self, action: &Action) {
+        let ends = match &action.operation {
+            Operation::Revert { .. } => self.reverts_rights(&action.changes),
+            Operation::Mutation(mutation) => matches!(
+                mutation,
+                Mutation::SetRole { .. }
+                    | Mutation::RemoveRole { .. }
+                    | Mutation::SetAgentRole { .. }
+                    | Mutation::ProtectTable { .. }
+                    | Mutation::UnprotectTable { .. }
+                    | Mutation::ProtectPage { .. }
+                    | Mutation::UnprotectPage { .. }
+                    | Mutation::ProtectSource { .. }
+                    | Mutation::UnprotectSource { .. }
+            ),
+            _ => false,
+        };
+        if ends {
+            self.checks.held.clear();
+        }
     }
 
     pub(crate) fn end_thread_checks(&mut self, thread: &str) {

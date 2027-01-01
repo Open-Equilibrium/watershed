@@ -3,7 +3,8 @@ use crate::common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, Allows, BlockId, Mutation, PageId, ReadAsset, Sensitive, Step, Target, Template, Trigger,
+    Actor, AgentProfileId, Allows, BlockId, Mutation, PageId, ReadAsset, RoleSetup, Sensitive,
+    Step, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -88,6 +89,63 @@ fn failed_checks_cannot_be_recorded_or_resumed_after_revocation() {
     .unwrap();
     allow_grant(&mut s.w, "t", Template::CanManage, None, None);
     assert_eq!(s.run("app press", button).unwrap_err().code, "no_check");
+}
+
+#[test]
+fn a_check_ends_when_a_role_or_a_protection_changes() {
+    let mut s = Session::new();
+    let items = table_id(&mut s.w, "Items");
+    let page = s.page.clone();
+    let other = role(&mut s.w, Vec::new(), Vec::new());
+    let setup = RoleSetup {
+        name: "Narrower".into(),
+        grants: Vec::new(),
+        sensitive: Vec::new(),
+    };
+    let roles = Vec::new;
+    for change in [
+        Mutation::SetRole {
+            role: other.clone(),
+            setup,
+        },
+        Mutation::ProtectTable {
+            table: items.clone(),
+            roles: roles(),
+        },
+        Mutation::UnprotectTable { table: items },
+        Mutation::ProtectPage {
+            page: page.clone(),
+            roles: roles(),
+        },
+        Mutation::UnprotectPage { page },
+        Mutation::SetAgentRole {
+            agent: AgentProfileId::new("scribe"),
+            role: Template::CanManage.id(),
+        },
+        Mutation::RemoveRole { role: other },
+    ] {
+        let told = format!("{change:?}");
+        for step in ["change", "undo", "redo"] {
+            let button = s.button();
+            match step {
+                "undo" => drop(s.w.undo(&owner()).unwrap().unwrap()),
+                "redo" => drop(s.w.redo(&owner()).unwrap().unwrap()),
+                _ => drop(apply(&mut s.w, change.clone()).unwrap()),
+            }
+            let pressed = s.run("app press", button).map_err(|refused| refused.code);
+            assert_eq!(pressed, Err("no_check".into()), "{step} {told}");
+        }
+    }
+}
+
+#[test]
+fn undoing_something_else_leaves_a_check_alone() {
+    let mut s = Session::new();
+    let section = new_section(&s.page, "milk");
+    apply(&mut s.w, section).unwrap();
+    let button = s.button();
+    s.w.undo(&owner()).unwrap().unwrap();
+    s.run("app press", button).unwrap();
 }
 
 #[test]

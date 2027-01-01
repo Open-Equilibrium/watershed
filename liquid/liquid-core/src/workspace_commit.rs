@@ -610,6 +610,7 @@ impl<S: Store> Workspace<S> {
             }
             return Err(error);
         }
+        self.end_checks_after(&action);
         if redacts {
             self.reviewed = Reviewed::default();
         }
