@@ -496,6 +496,9 @@ void Web::prepare() {
   g_autofree char* fonts = g_build_filename(cache, "fontconfig", nullptr);
   if (g_mkdir(media, 0700) || g_mkdir(fonts, 0700)) return;
   g_autofree char* registry = g_build_filename(media, "registry.bin", nullptr);
+  auto original = g_getenv("XDG_CACHE_HOME");
+  g_autofree char* fallback = g_build_filename(g_get_home_dir(), ".cache", nullptr);
+  g_setenv("MESA_SHADER_CACHE_DIR", original && g_path_is_absolute(original) ? original : fallback, FALSE);
   prepared = g_setenv("GST_REGISTRY", registry, TRUE) && g_setenv("GST_REGISTRY_1_0", registry, TRUE) &&
              g_setenv("XDG_CACHE_HOME", cache, TRUE) && !g_strcmp0(g_get_user_cache_dir(), cache);
 }
