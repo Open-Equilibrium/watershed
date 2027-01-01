@@ -95,11 +95,30 @@ impl Shop {
     fn found(&mut self, args: Value) -> Value {
         self.w.cli(self.actor.clone(), "pages", args).unwrap().0
     }
+
+    fn withdraw(&mut self, mut search: PageSearch) {
+        let setup = RoleSetup {
+            name: "Narrow".into(),
+            grants: Vec::new(),
+            sensitive: Vec::new(),
+        };
+        let role = self.role.clone();
+        apply(&mut self.w, Mutation::SetRole { role, setup }).unwrap();
+        let now = self.found(json!({"search": "budget"}));
+        assert_eq!(now, json!({"pages": []}));
+        let found = loop {
+            if let Some(found) = self.w.search_on(&mut search).unwrap() {
+                break found;
+            }
+        };
+        assert_eq!(found, now);
+    }
 }
 
 #[test]
 fn a_search_never_loads_a_row_page_or_table_the_agent_may_not_read() {
     let mut shop = Shop::new();
+    super::without_table_hint(&mut shop.w, &shop.shown_page);
     for hidden in [
         Document::Page(shop.hidden_page.clone()),
         Document::Table(shop.hidden.clone()),
@@ -156,19 +175,7 @@ fn a_right_that_ends_during_a_search_ends_its_hits() {
     let mut shop = Shop::new().crowded(2 * HITS_PER_ROUND, |shop| &shop.shown);
     let mut search = shop.begun(json!({"search": "budget"}));
     assert_eq!(shop.w.search_on(&mut search).unwrap(), None);
-    let setup = RoleSetup {
-        name: "Narrow".into(),
-        grants: Vec::new(),
-        sensitive: Vec::new(),
-    };
-    let role = shop.role.clone();
-    apply(&mut shop.w, Mutation::SetRole { role, setup }).unwrap();
-    let found = loop {
-        if let Some(found) = shop.w.search_on(&mut search).unwrap() {
-            break found;
-        }
-    };
-    assert_eq!(found, json!({"pages": []}));
+    shop.withdraw(search);
 }
 
 #[test]
@@ -281,14 +288,6 @@ fn a_shared_page_stays_searchable_when_one_row_leaves_or_moves_on() {
 }
 
 #[test]
-fn a_role_finds_a_readable_row_page_without_a_table_hint() {
-    let mut shop = Shop::new();
-    super::without_table_hint(&mut shop.w, &shop.shown_page);
-    let found = shop.found(json!({"search": "budget"}));
-    assert_eq!(found["pages"][0]["id"], shop.shown_page.as_str());
-}
-
-#[test]
 fn opening_an_old_index_drops_rows_that_no_longer_exist() {
     use crate::{Found, IndexEntry, IndexWrite, Store};
     let (w, _, _) = started::<Flaky>();
@@ -305,4 +304,36 @@ fn opening_an_old_index_drops_rows_that_no_longer_exist() {
     store.index(&[stale], Some(12)).unwrap();
     let mut w = Workspace::open(store).unwrap();
     assert!(w.search("Fjord", Found::Row, 9).unwrap().is_empty());
+}
+
+#[test]
+fn a_role_change_applies_to_the_whole_search_answer() {
+    let mut shop = Shop::new();
+    for _ in 0..24 {
+        let row = id_of!(Row, created(&mut shop.w, new_row(&shop.shown, Vec::new())));
+        let page = shop.w.row_page(&shop.shown, &row).unwrap();
+        add_text(&mut shop.w, &page, None, "Budget");
+    }
+    let (_, page) = super::new_page(&mut shop.w);
+    let (block, _) = add_text(&mut shop.w, &page, None, "Draft");
+    let mut typing = shop.begun(json!({"search": "budget"}));
+    let mut at = 1;
+    loop {
+        if let Some(answer) = shop.w.search_on(&mut typing).unwrap() {
+            assert_eq!(answer["pages"].as_array().unwrap().len(), 25);
+            assert_eq!(answer.get("cursor"), None);
+            break;
+        }
+        let edit = super::changes::letters(at, 0, "x");
+        let request = super::typing::typed_on((page.clone(), block.clone()), edit);
+        shop.w.type_into(request).unwrap();
+        shop.w.finish_typing().unwrap();
+        at += 1;
+    }
+    let reads = shop.w.store.texts_read;
+    let mut search = shop.begun(json!({"search": "budget"}));
+    while shop.w.store.texts_read == reads {
+        assert_eq!(shop.w.search_on(&mut search).unwrap(), None);
+    }
+    shop.withdraw(search);
 }
