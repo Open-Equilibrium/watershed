@@ -56,6 +56,15 @@ void main() {
     expect([kit.core.tables.last.name, moved], ['Shifts', top]);
   });
 
+  testWidgets('submitting a Table title focuses its grid', (tester) async {
+    await kit.show(tester, [const TextPart('')]);
+    await slash(tester, 'table');
+    await key(tester, .enter);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Table cells');
+  });
+
   testWidgets('a Table with Views offers their tabs to copy; ↑↓ and ⏎ choose '
       'one', (tester) async {
     await kit.show(tester, [const TextPart('')]);
