@@ -77,7 +77,9 @@ class RangeSelection({
 
   CellRange? get range {
     final at = cells.selected;
-    if (at == null || _lastRow < 0 || _lastField < 0) return null;
+    if (cells.onNew || at == null || _lastRow < 0 || _lastField < 0) {
+      return null;
+    }
     final held = CellRange.between(at, _corner ?? at);
     return CellRange(
       _tall ? 0 : held.top,

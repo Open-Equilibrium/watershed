@@ -88,10 +88,17 @@ extension _TableBlockTabs on _TableBlockState {
     if (before.id != now.id || before.layout != now.layout) {
       _listEntry = null;
       _newSelected = null;
-      afterBuild(_picks.clear);
+      afterBuild(() {
+        _picks.clear();
+        _range.drop();
+        _state.clearViewStatus();
+      });
     }
     if (!sameContent(before.totals, now.totals)) unawaited(_totalsChanged());
-    if (!sameSetup(before, now)) _tabChanged();
+    if (!sameSetup(before, now)) {
+      if (before.id == now.id) _toTop();
+      unawaited(_rows.reread());
+    }
   }
 
   String get _remembered => 'tab/${widget.view.id}';
@@ -118,11 +125,6 @@ extension _TableBlockTabs on _TableBlockState {
     _state.workspace.remember(key: _remembered, value: id).ignore();
   }
 
-  void _tabChanged() {
-    _toTop();
-    unawaited(_rows.reread());
-  }
-
   BridgeMutation _tabWrite(
     BridgeMutationKind kind, {
     String? tab,
@@ -139,6 +141,11 @@ extension _TableBlockTabs on _TableBlockState {
   );
 
   Future<void> _addTab(BridgeTab tab, {String? after}) async {
+    final names = _tabs.map((shown) => shown.name).toSet();
+    final base = tab.name;
+    for (var n = 2; names.contains(tab.name); n++) {
+      tab = copiedTab(tab, name: '$base $n');
+    }
     try {
       final added = await _table.write(
         _tabWrite(

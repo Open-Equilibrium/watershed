@@ -20,6 +20,15 @@ Future<(CoreWorkspace, WorkspaceState, String)> startedPage() async {
 }
 
 void main() {
+  test(
+    'only a fresh Workspace opens its first Page with no saved tabs requested',
+    () async {
+      final state = WorkspaceState(CoreWorkspace().bridge);
+      addTearDown(state.dispose);
+      expect((await state.start(show: false))?.fresh, isTrue);
+    },
+  );
+
   test('starting waits until the agent grants pending in the Workspace have loaded', () async {
     final core = CoreWorkspace();
     expect(
@@ -94,7 +103,7 @@ void main() {
       BridgeRan(automation: '', name: '', notices: [], failure: 'disk full'),
     ]);
     expect(state.problem.value, contains('disk full'));
-    expect(sent.last, (NoticeLevel.warning, 'Two'));
+    expect(sent.last, (NoticeLevel.info, 'Two'));
 
     await state.readPages(state.areas.value.single.id);
     sent.clear();
@@ -147,11 +156,15 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final file = SettingsFile(File('${dir.path}/sidebar.json'));
     final state = WorkspaceState(CoreWorkspace().bridge, layout: file)
-      ..toggleFold('tables');
+      ..toggleFold('tables')
+      ..unfolded['area'] = {'parent'}
+      ..saveLayout();
     await state.drain();
     await state.dispose();
-    expect(await file.load(), {
-      'folded': ['tables'],
-    });
+    final reopened = WorkspaceState(CoreWorkspace().bridge, layout: file);
+    await reopened.start(show: false);
+    expect(reopened.folded.value, {'tables'});
+    expect(reopened.unfolded['area'], {'parent'});
+    await reopened.dispose();
   });
 }

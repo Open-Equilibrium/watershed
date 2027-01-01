@@ -2,13 +2,38 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../found_text.dart';
 import '../pasted_keys/name_text.dart';
 import '../text.dart';
 import 'explorer.dart' show untitled;
 import 'workspace_state.dart';
+import 'page_find.dart';
+import '../theme/theme.dart';
+
+class _TitleText(String text, final String view) extends TextEditingController {
+  this : super(text: text);
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final span = super.buildTextSpan(
+      context: context,
+      style: style,
+      withComposing: withComposing,
+    );
+    final range = FindOnPage.range(context, view);
+    return range == null
+        ? span
+        : markedText(span, [range], 0, context.ws.warning);
+  }
+}
 
 class StoredName(
   String stored, {
+  final String? view,
   required final Future<void> Function(String before, String name) rename,
   required final Future<String?> Function() restore,
   required final bool Function() quitting,
@@ -16,8 +41,12 @@ class StoredName(
   final bool live = true,
 }) {
   this : _named = stored {
-    _controller = TextEditingController(text: stored)..addListener(typed);
+    _controller = _create(stored)..addListener(typed);
   }
+
+  TextEditingController _create(String text) => view == null
+      ? TextEditingController(text: text)
+      : _TitleText(text, view!);
 
   bool get unwritten => _controller.text != _named;
 
@@ -72,7 +101,7 @@ class StoredName(
     _controller = adoptController(
       _controller,
       listener: typed,
-      create: (_) => TextEditingController(text: name),
+      create: (_) => _create(name),
     );
     replaced();
   }
@@ -91,6 +120,7 @@ class StoredName(
 class const NameField({
   super.key,
   final Key? field,
+  final String? view,
   final String label = 'Name',
   required final WorkspaceState? owner,
   required final String stored,
@@ -112,6 +142,7 @@ class _NameFieldState() extends State<NameField> {
   late String _seen = widget.stored;
   late final _name = StoredName(
     _seen,
+    view: widget.view,
     live: widget.live,
     rename: (_, name) => widget.rename(name),
     restore: () async => mounted ? widget.stored : null,

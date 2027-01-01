@@ -344,7 +344,7 @@ enum Failure {
 }
 
 fn answered(error: String) -> Failure {
-    if remote::connection_lost(&error)
+    if remote::may_pass(&error)
         || [crate::arrival::transfer::PENDING, elsewhere::SLOW].contains(&&*error)
     {
         Failure::Passing(error)
@@ -840,8 +840,10 @@ mod tests {
             (&along[0]["id"], &along[0]["enabled"]),
             (&json!("feeds"), &json!(true))
         );
-        let restarting = unpacked("T3 is reconnecting; try again".to_owned());
-        assert!(matches!(restarting, Failure::Passing(_)));
+        for classify in [unpacked, answered] {
+            let restarting = classify("T3 is reconnecting; try again".to_owned());
+            assert!(matches!(restarting, Failure::Passing(_)));
+        }
     }
 
     fn handoff(state: &str, id: &str) -> Handoff {

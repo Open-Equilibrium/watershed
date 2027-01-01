@@ -71,10 +71,10 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
     final bridge = connect(device);
     before?.call();
     workspace = WorkspaceState(bridge, weekBegins: weekBegins);
-    workspace.open.value = await workspace.start(
-      show: session == null || parts.isNotEmpty,
-    );
-    if (session == null || parts.isNotEmpty) {
+    final show = session == null || parts.isNotEmpty;
+    final first = await workspace.start(show: show);
+    if (show) {
+      workspace.open.value = first;
       page = workspace.open.value!.page;
       await add(parts);
       if (!fresh) {
@@ -189,6 +189,13 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
     _kept.clear();
     core.applied.clear();
     core.asked.clear();
+  }
+
+  Future<void> showLastColumn(WidgetTester tester) async {
+    final grid = tester.widget<SingleChildScrollView>(keyed('table columns'));
+    final scroll = grid.controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
   }
 
   Finder inTable(Finder finder) => inside(find.byType(TableBlock), finder);

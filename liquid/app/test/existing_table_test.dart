@@ -44,6 +44,26 @@ void main() {
     await key(tester, .enter);
   }
 
+  testWidgets('the picker names a new Table', (tester) async {
+    await kit.show(tester, [const TextPart('')]);
+    await addTable(tester, 'Expenses');
+    await slash(tester, 'table');
+    final search = keyed('table search');
+    await typeInto(tester, search, 'Shifts');
+    await key(tester, .enter);
+    expect(kit.core.tables.last.name, 'Shifts');
+  });
+
+  testWidgets('submitting a Table title focuses its grid', (tester) async {
+    await kit.show(tester, [const TextPart('')]);
+    await slash(tester, 'table');
+    await key(tester, .enter);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await key(tester, .keyA);
+    expectOne(keyed('cell editor'));
+  });
+
   testWidgets('a Table with Views offers their tabs to copy; ↑↓ and ⏎ choose '
       'one', (tester) async {
     await kit.show(tester, [const TextPart('')]);

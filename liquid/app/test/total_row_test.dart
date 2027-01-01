@@ -12,6 +12,25 @@ void main() {
       find.byKey(ValueKey('total ${kit.id(field)}'));
   Finder inMenu(Finder finder) => inside(menu, finder);
 
+  testWidgets('a narrow sum shows a marker and exposes the full value', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart([
+        rowWith('r1', {'amount': cell(.number, number: 49942639612345)}),
+      ]),
+    ]);
+    await tap(tester, totalOf('amount'));
+    await tap(tester, inMenu(find.text('Sum')));
+    expectOne(inside(totalOf('amount'), find.text('###')));
+    expectOne(find.byTooltip('Sum 49,942,639,612,345'));
+    expect(
+      tester.getSemantics(totalOf('amount')).label,
+      contains('Sum 49,942,639,612,345'),
+    );
+    expectOne(kit.inTable(find.text('49,942,639,612,345')));
+  });
+
   testWidgets('quit saves the focused footer formula', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, totalOf('amount'));

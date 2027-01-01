@@ -24,11 +24,17 @@ Future<TableChoice?> pickTable(
   BridgeLayout layout, {
   required String page,
 }) async {
-  final choice = await pickTableChoice(context, state, page: page);
+  var name = '';
+  final choice = await pickTableChoice(
+    context,
+    state,
+    page: page,
+    onNewName: (typed) => name = typed,
+  );
   if (choice == null || !context.mounted) return null;
   final table = choice.item;
   if (table == null) {
-    return (table: null, tabs: const <BridgeTab>[]);
+    return (table: null, name: name, tabs: const <BridgeTab>[]);
   }
   final pages = {
     for (final area in state.areas.value)
@@ -61,13 +67,14 @@ Future<TableChoice?> pickTable(
     ),
   );
   if (offered == null) return null;
-  return (table: table, tabs: offered);
+  return (table: table, name: table.name, tabs: offered);
 }
 
 Future<Choice<BridgeTable>?> pickTableChoice(
   BuildContext context,
   WorkspaceState state, {
   required String page,
+  required ValueChanged<String> onNewName,
 }) => chooseOne<BridgeTable>(
   context,
   dialogKey: const Key('table picker'),
@@ -76,6 +83,7 @@ Future<Choice<BridgeTable>?> pickTableChoice(
   none: 'No Tables yet',
   items: state.templates.offered(state.tables.value, page: page),
   withNew: true,
+  onNewName: onNewName,
   detail: state.tablePath,
   label: (table) => table == null ? 'New Table' : titled(table.name),
   icon: (table) => table == null

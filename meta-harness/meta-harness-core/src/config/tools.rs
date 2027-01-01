@@ -8,7 +8,7 @@ use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE managed_tool (
-    kind TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, name));
+    kind TEXT NOT NULL, name TEXT NOT NULL, target TEXT, PRIMARY KEY (kind, name));
 ";
 
 pub(crate) const LIQUID_SKILLS: [&str; 3] = ["liquid-apps", "liquid-tables", "liquid-workspace"];
@@ -19,8 +19,47 @@ const T3_NAME: usize = 48;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Managed {
-    pub servers: BTreeSet<String>,
+    pub servers: BTreeMap<String, String>,
+    pub pending: BTreeMap<String, String>,
     pub skills: BTreeSet<String>,
+}
+
+pub(crate) fn target(entry: &Value) -> String {
+    let transport = &entry["transport"];
+    match transport["type"].as_str() {
+        Some("stdio") => super::json(&(&transport["command"], &transport["args"])),
+        Some("http") => super::json(&transport["url"]),
+        _ => String::new(),
+    }
+}
+
+pub(crate) fn intended(server: &McpServer) -> String {
+    match server {
+        McpServer::Command { command, args, .. } => super::json(&(command.trim(), args)),
+        McpServer::Url { url, .. } => super::json(&url.trim()),
+    }
+}
+
+impl Managed {
+    pub fn owns(&self, name: &str, settings: &Value) -> bool {
+        let held = target(&settings["mcpServers"][name]);
+        !held.is_empty()
+            && (self
+                .servers
+                .get(name)
+                .is_some_and(|known| known.is_empty() || known == &held)
+                || self.pending.get(name) == Some(&held))
+    }
+
+    pub fn observe(&mut self, settings: &Value) {
+        self.servers.retain(|name, recorded| {
+            let actual = target(&settings["mcpServers"][name]);
+            !actual.is_empty() && (recorded.is_empty() || actual == *recorded)
+        });
+        self.pending
+            .retain(|name, recorded| target(&settings["mcpServers"][name]) == *recorded);
+        self.servers.append(&mut self.pending);
+    }
 }
 
 pub(crate) fn digest(text: &str) -> String {
@@ -37,15 +76,16 @@ pub(crate) struct Catalog {
 
 pub(crate) struct Placement {
     pub patch: Map<String, Value>,
-    pub managed: Managed,
+    pub skills: BTreeSet<String>,
     pub refused: BTreeMap<String, String>,
 }
 
 impl Catalog {
-    pub fn placed_in(&self, settings: &Value) -> Placement {
+    pub fn placed_in(&mut self, settings: &Value) -> Placement {
+        self.managed.observe(settings);
         let mut placement = Placement {
             patch: Map::new(),
-            managed: Managed::default(),
+            skills: BTreeSet::new(),
             refused: BTreeMap::new(),
         };
         self.place_servers(settings, &mut placement);
@@ -53,27 +93,19 @@ impl Catalog {
         placement
     }
 
-    pub fn held_until_taken(&self, placed: &Managed) -> Managed {
-        Managed {
-            servers: &self.managed.servers | &placed.servers,
-            skills: &self.managed.skills | &placed.skills,
-        }
-    }
-
     fn place_servers(&self, settings: &Value, placement: &mut Placement) {
         let held = &settings["mcpServers"];
         let projects = settings["projectSettingsOverrides"].as_object();
-        let foreign = |name: &String| {
-            let mut projects = projects.into_iter().flat_map(|projects| projects.values());
-            (held.get(name).is_some() && !self.managed.servers.contains(name))
-                || projects.any(|project| project["mcpServers"][name]["transport"].is_object())
-        };
         let present = self.values.present(&self.blocks, &self.managed, settings);
         let mut patch = Map::new();
         for (name, server) in &self.blocks.mcp_servers {
             let refusal = refusal(name, server).or_else(|| {
-                foreign(name).then(|| {
-                    format!("T3 already has its own MCP server {name}; rename or remove one.")
+                let mut projects = projects.into_iter().flat_map(|projects| projects.values());
+                if projects.any(|project| project["mcpServers"][name]["transport"].is_object()) {
+                    return Some(format!("A T3 project already uses {name}. This removes the managed server and its values. Enter them again after resolving the conflict."));
+                }
+                (held.get(name).is_some() && !self.managed.servers.contains_key(name)).then(|| {
+                    format!("T3 already has its own MCP server {name}. Rename or remove one.")
                 })
             });
             if let Some(reason) = refusal {
@@ -85,10 +117,9 @@ impl Catalog {
                 name.clone(),
                 json!({"enabled": !self.sets, "transport": transport}),
             );
-            placement.managed.servers.insert(name.clone());
         }
-        for name in self.managed.servers.difference(&placement.managed.servers) {
-            if held.get(name).is_some() {
+        for name in self.managed.servers.keys() {
+            if !patch.contains_key(name) {
                 patch.insert(name.clone(), Value::Null);
             }
         }
@@ -98,7 +129,7 @@ impl Catalog {
         let mut eager: Vec<_> = before
             .iter()
             .copied()
-            .filter(|name| !self.managed.servers.contains(*name) && !patch.contains_key(*name))
+            .filter(|name| !patch.contains_key(*name))
             .collect();
         for (name, server) in &patch {
             if server["transport"]["type"] == "stdio" {
@@ -136,7 +167,7 @@ impl Catalog {
         for name in skills.flat_map(|(folder, files)| skill_names(folder, files)) {
             if seen.insert(name.to_lowercase()) {
                 off.push(name.to_owned());
-                placement.managed.skills.insert(name.to_owned());
+                placement.skills.insert(name.to_owned());
             }
         }
         if off != held {
@@ -221,29 +252,66 @@ fn filled(
         .collect()
 }
 
+pub(crate) fn legacy(db: &Connection) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT NOT EXISTS (SELECT 1 FROM pragma_table_info('managed_tool') WHERE name='target')",
+        [],
+        |row| row.get(0),
+    )
+}
+
+pub(crate) fn upgrade(db: &Connection, blocks: &Blocks) -> Result<(), String> {
+    db.run("ALTER TABLE managed_tool ADD COLUMN target TEXT", [])?;
+    for (name, server) in &blocks.mcp_servers {
+        let recorded = intended(server);
+        db.run(
+            "UPDATE managed_tool SET target=?1 WHERE kind='mcp_server' AND name=?2",
+            params![recorded, name],
+        )?;
+    }
+    db.run(
+        "UPDATE managed_tool SET target='' WHERE kind='mcp_server' AND target IS NULL",
+        [],
+    )
+}
+
 pub(crate) fn load(db: &Connection) -> Result<Managed, String> {
-    let names = |kind: &str| -> Result<BTreeSet<String>, String> {
+    let servers = |kind: &str| {
         db.all(
-            "SELECT name FROM managed_tool WHERE kind = ?1",
+            "SELECT name,target FROM managed_tool WHERE kind=?1",
             [kind],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
     };
     Ok(Managed {
-        servers: names("mcp_server")?,
-        skills: names("skill")?,
+        servers: servers("mcp_server")?,
+        pending: servers("mcp_pending")?,
+        skills: db.all(
+            "SELECT name FROM managed_tool WHERE kind='skill'",
+            [],
+            |row| row.get(0),
+        )?,
     })
 }
 
 pub(crate) fn save(db: &Connection, managed: &Managed) -> Result<(), String> {
     db.run("DELETE FROM managed_tool", [])?;
-    for (kind, names) in [("mcp_server", &managed.servers), ("skill", &managed.skills)] {
-        for name in names {
+    for (kind, servers) in [
+        ("mcp_server", &managed.servers),
+        ("mcp_pending", &managed.pending),
+    ] {
+        for (name, target) in servers {
             db.run(
-                "INSERT INTO managed_tool (kind, name) VALUES (?1, ?2)",
-                params![kind, name],
+                "INSERT INTO managed_tool (kind,name,target) VALUES (?1,?2,?3)",
+                params![kind, name, target],
             )?;
         }
+    }
+    for name in &managed.skills {
+        db.run(
+            "INSERT INTO managed_tool (kind,name) VALUES ('skill',?1)",
+            [name],
+        )?;
     }
     Ok(())
 }

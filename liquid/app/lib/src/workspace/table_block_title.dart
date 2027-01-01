@@ -17,7 +17,7 @@ extension _TableBlockTitle on _TableBlockState {
     (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),
     (LucideIcons.arrowLeftRight, 'Tables…', () => unawaited(_chooseTables())),
     if (_importInto != null) (LucideIcons.upload, 'Import rows…', _importRows),
-    (LucideIcons.download, 'Export…', _export),
+    if (!_overTables || _showsTable) (LucideIcons.download, 'Export…', _export),
   ];
 
   (IconData, String, VoidCallback) get _deleteAction =>
@@ -50,17 +50,27 @@ extension _TableBlockTitle on _TableBlockState {
         _state,
         name: name,
         table: _overTables ? null : _block,
-        view: () async {
-          final fields = _fields;
-          final rows = await _rows.ids(0, _rows.count ?? 0);
-          return (
-            name: titled(_tab.name),
-            cells: BridgeNamedRange(
-              range: _rangeOver(rows, fields),
-              names: [for (final field in fields) field.name],
-            ),
-          );
-        },
+        view: _showsTable ? _exportShown : null,
+      ),
+    );
+  }
+
+  Future<ExportedView> _exportShown() async {
+    await _lastRead;
+    if (!mounted || !_showsTable || _rows.count == null) {
+      throw const TableChanged();
+    }
+    final tab = _tab;
+    final fields = tab.layout == .list
+        ? <BridgeField>{?_fields.title, ..._visible(_dataNow)}.toList()
+        : _fields;
+    final rows = await _rows.ids(0, _rows.count!);
+    if (!mounted || !sameContent(tab, _tab)) throw const TableChanged();
+    return (
+      name: titled(tab.name),
+      cells: BridgeNamedRange(
+        range: _rangeOver(rows, fields),
+        names: [for (final field in fields) field.name],
       ),
     );
   }
@@ -189,6 +199,9 @@ extension _TableBlockTitle on _TableBlockState {
                 views: widget.views,
                 view: widget.view,
                 focusNode: _titleFocus,
+                onSubmitted: _showsTable
+                    ? _cells.cellsFocus.requestFocus
+                    : null,
                 selectAllOnFocus: false,
               ),
             ),

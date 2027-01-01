@@ -575,6 +575,13 @@ fn setting(path: &[Step], key: &str) -> Option<(&'static str, &'static [&'static
         [Step::Key(map), _] if map == source_tab::TABS && key == source_tab::SETUP => {
             return Some(("Later Source filters stay.", &[]));
         }
+        [Step::Key(map), _, Step::Key(tabs), _]
+            if matches!(map.as_str(), model::BLOCKS | model::VIEWS)
+                && tabs == tab::TABS
+                && (key == model::ROW_FILTER || key.starts_with(tab::LIMIT)) =>
+        {
+            return Some(("Later View settings stay.", &[]));
+        }
         [Step::Key(map), ..]
             if map == model::VIEWS
                 && matches!(

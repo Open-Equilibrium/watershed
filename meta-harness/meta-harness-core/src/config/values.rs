@@ -198,7 +198,7 @@ impl HostValues {
             };
             let present = |name: &str| {
                 let transport = &settings["mcpServers"][name]["transport"];
-                managed.servers.contains(name)
+                managed.owns(name, settings)
                     && matches_target(transport, target)
                     && crate::t3::answer::each(&transport[kind.field()]).any(|variable| {
                         variable["name"] == *key

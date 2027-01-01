@@ -205,7 +205,9 @@ fn a_typed_formula_finds_the_fields_it_names() {
     let table = s.table.clone();
     let amount = field(&mut s.w, &table, "Net amount", FieldKind::Number);
     let sum = field(&mut s.w, &table, "Sum", FieldKind::Number);
+    field(&mut s.w, &table, "SUM(1,2)", FieldKind::Number);
     for (typed, kept) in [
+        ("=SUM(1,2)", "SUM(1,2)".into()),
         ("= net AMOUNT*2", format!("{{{amount}}}*2")),
         (
             "=SUM(Net amount, Sum)",
@@ -223,6 +225,10 @@ fn a_typed_formula_finds_the_fields_it_names() {
         assert_eq!(s.read().formula, format!("{{{named}}} * 2"));
         s.w.undo(&owner()).unwrap();
     }
+    field(&mut s.w, &table, "Net Amount", FieldKind::Number);
+    s.kind(0, "=Net amount*2");
+    assert_eq!(s.read().formula, "Net amount*2");
+    s.w.undo(&owner()).unwrap();
     for name in ["-", "- 2"] {
         field(&mut s.w, &s.table.clone(), name, FieldKind::Number);
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/rust/api/database.dart' show BridgeField;
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/lookup.dart';
@@ -36,6 +37,32 @@ void main() {
       (kit.nameOf(rename.field), rename.text),
   ];
 
+  testWidgets('Options adds the first Select option', (tester) async {
+    await kit.show(tester, [
+      TablePart(
+        [],
+        fields: [
+          expenseFields.first,
+          const BridgeField(
+            id: 'status',
+            name: 'Status',
+            kind: .select,
+            options: [],
+            formula: '',
+          ),
+        ],
+      ),
+    ]);
+    await open(tester, 'Status');
+    await tap(tester, keyed('field options'));
+    tester.testTextInput.enterText('Open');
+    await key(tester, .enter);
+    expect(
+      kit.core.database(kit.blockAt(0)).fields.last.options.single.name,
+      'Open',
+    );
+  });
+
   testWidgets('Tab and Enter open code languages', (tester) async {
     await pumpApp(
       tester,
@@ -52,21 +79,96 @@ void main() {
     expectOne(find.byKey(const Key('language search')));
   });
 
-  testWidgets('arrows open options and clicking out saves the rename', (
+  testWidgets('Escape closes the menu after renaming and removing an option', (
     tester,
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');
-    await key(tester, .arrowDown);
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
+    await tap(tester, inMenu(find.text('Options')));
     await tap(tester, inMenu(find.text('Home')));
-    await tester.enterText(find.byKey(const Key('option name')), 'House');
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
+    await tester.enterText(keyed('option name'), 'House');
+    await pressDone(tester);
+    await tap(tester, inMenu(keyed('option remove ${kit.id('home')}')));
+    await tap(tester, find.text('Remove option'));
+    expectNone(keyed('option ${kit.id('home')}'));
+    expectOne(menu);
+    await key(tester, .escape);
     expectNone(menu);
-    expect(kit.applied(.setOption).single.text, 'House');
   });
+
+  testWidgets('Escape still works after collapsing the option editor', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    for (final item in ['Options', 'Home', 'Options']) {
+      await tap(tester, inMenu(find.text(item)));
+    }
+    await key(tester, .escape);
+    expectNone(menu);
+  });
+
+  for (final option in [false, true]) {
+    final target = option ? 'option' : 'field';
+    testWidgets('Escape leaves $target composition to the input method', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'Category');
+      if (option) {
+        await tap(tester, inMenu(find.text('Options')));
+        await tap(tester, inMenu(find.text('Home')));
+      }
+      final name = option
+          ? keyed('option name')
+          : inMenu(find.byType(TextField));
+      expect(tester.widget<TextField>(name).focusNode!.hasPrimaryFocus, isTrue);
+      await tester.showKeyboard(name);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'House',
+          selection: TextSelection.collapsed(offset: 5),
+          composing: TextRange(start: 0, end: 5),
+        ),
+      );
+      await tester.pump();
+      final value = tester.widget<TextField>(name).controller!.value;
+      expect(value.composing.isCollapsed, isFalse);
+      await key(tester, .escape);
+      expect(kit.applied(.setOption), isEmpty);
+      expect(renamed(), isEmpty);
+      expectOne(menu);
+    });
+  }
+
+  for (final escape in [true, false]) {
+    testWidgets(
+      escape
+          ? 'Escape discards the option name'
+          : 'arrows open options and clicking out saves the rename',
+      (tester) async {
+        await kit.show(tester, [TablePart(expenses)]);
+        await open(tester, 'Category');
+        await pressKeys(tester, [.arrowDown, .arrowDown, .enter]);
+        if (escape) {
+          await pressKeys(tester, [.arrowDown, .enter]);
+        } else {
+          await tap(tester, inMenu(find.text('Home')));
+        }
+        await tester.enterText(find.byKey(const Key('option name')), 'House');
+        if (escape) {
+          await key(tester, .escape);
+        } else {
+          await tester.tapAt(const Offset(5, 5));
+          await tester.pumpAndSettle();
+        }
+        expectNone(menu);
+        expect(kit.applied(.setOption).map((edit) => edit.text), [
+          if (!escape) 'House',
+        ]);
+      },
+    );
+  }
 
   testWidgets(
     'Remove option clears the option from the column once confirmed',

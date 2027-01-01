@@ -809,6 +809,7 @@ class const ActionDialog({
           backgroundColor: Colors.transparent,
           elevation: 0,
           child: FloatingPanel(
+            dialog: true,
             constraints: BoxConstraints(maxWidth: width),
             padding: const .all(WsMetrics.space5),
             child: Material(
@@ -924,7 +925,10 @@ class const CloseArea({
   );
 }
 
-class const LoadingRow({super.key}) extends StatefulWidget {
+class const LoadingRow({
+  super.key,
+  final Duration delay = WsMetrics.motionPanel,
+}) extends StatefulWidget {
   @override
   State<LoadingRow> createState() => _LoadingRowState();
 }
@@ -936,7 +940,7 @@ class _LoadingRowState() extends State<LoadingRow> {
   @override
   void initState() {
     super.initState();
-    _delay = Timer(WsMetrics.motionPanel, () => setState(() => _shown = true));
+    _delay = Timer(widget.delay, () => setState(() => _shown = true));
   }
 
   @override
@@ -1068,6 +1072,7 @@ class const GhostButton({
 }
 
 class const FloatingPanel({
+  final bool dialog = false,
   super.key,
   final double? width,
   final BoxConstraints? constraints,
@@ -1080,6 +1085,7 @@ class const FloatingPanel({
     width: width,
     constraints: constraints,
     child: Glass(
+      dialog: dialog,
       rim: rim,
       child: switch (padding) {
         final padding? => Padding(padding: padding, child: child),

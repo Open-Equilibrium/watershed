@@ -155,6 +155,7 @@ mod root_map;
 mod routine_request;
 mod row_json;
 mod row_merge;
+mod row_merge_settings;
 mod row_message;
 mod row_move;
 mod row_move_offer;
@@ -314,7 +315,7 @@ pub use fill_run::{Asking, MAX_FAILURES, MAX_FILLED_AT_ONCE};
 pub use fill_trial::{MAX_TRIED, MIN_TRIED, Trial, TrialCount};
 pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
-    Value,
+    Value, typed_formula,
 };
 pub use found_field::{Conversion, NewField, Typed, TypedCell};
 pub use found_kind::{FoundKind, RowNames, find_kind};

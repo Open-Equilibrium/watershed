@@ -514,15 +514,13 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
         "T3 hands a stored value to whatever target its settings name"
     );
 
+    let personal = json_file(&settings)["mcpServers"].clone();
     assert_eq!(
         apply(&blocks, Some(Sets::default())).await,
-        ["Upper", "taken"]
+        ["Upper", "docs", "taken", "wiki"]
     );
     let saved = json_file(&settings);
-    let mut restored = held(false);
-    restored["docs"]["transport"]["env"] = json!([]);
-    restored["wiki"]["transport"]["headers"] = json!([]);
-    assert_eq!(saved["mcpServers"], restored);
+    assert_eq!(saved["mcpServers"], personal);
     assert_eq!(saved["disabledSkills"], json!(["mine", "review"]));
     assert!(!saved.to_string().contains("s3cret"));
 
@@ -532,7 +530,7 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
             .is_empty()
     );
     let saved = json_file(&settings);
-    assert_eq!(saved["mcpServers"], json!({"own": own, "taken": own}));
+    assert_eq!(saved["mcpServers"], personal);
     assert_eq!(saved["disabledSkills"], json!(["mine"]));
 
     let ship = |by_name: bool| Blocks {

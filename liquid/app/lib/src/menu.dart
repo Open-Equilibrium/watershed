@@ -3,13 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderSliver;
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
 import 'after_build.dart';
 import 'app_locale.dart';
 import 'controls.dart';
+import 'found_text.dart';
 import 'kept_looks.dart';
 import 'owned_subtree.dart';
 import 'shortcuts/keymap.dart';
@@ -168,8 +168,6 @@ class _MenuState() extends State<Menu> with Owns {
   late var _shown = _laidOut();
   int? _highlight;
   int? _pointed;
-  int? _slidUnder;
-  Duration? _resetAt;
 
   List<_Shown> _laidOut() => [
     for (final (top, entry) in widget.entries.indexed) ...[
@@ -206,10 +204,7 @@ class _MenuState() extends State<Menu> with Owns {
     super.didUpdateWidget(old);
     _shown = _laidOut();
     final reset = widget.resetOn != old.resetOn;
-    if (reset) {
-      _resetAt = SchedulerBinding.instance.currentFrameTimeStamp;
-      if (_scroll.hasClients) _scroll.jumpTo(0);
-    }
+    if (reset && _scroll.hasClients) _scroll.jumpTo(0);
     if (widget.highlight case final index?
         when reset || index != old.highlight) {
       if (reset || index != _pointed) {
@@ -254,19 +249,7 @@ class _MenuState() extends State<Menu> with Owns {
     widget.onHighlight?.call(index);
   }
 
-  bool get _resetting {
-    final scheduler = SchedulerBinding.instance;
-    return scheduler.schedulerPhase == .postFrameCallbacks &&
-        scheduler.currentFrameTimeStamp == _resetAt;
-  }
-
-  void _enter(int index) {
-    _slidUnder = _resetting ? index : null;
-    if (_slidUnder == null) _hover(index);
-  }
-
   void _hover(int index) {
-    _slidUnder = null;
     if (index == _at) return;
     _pointed = index;
     _highlightAt(index);
@@ -438,11 +421,8 @@ class _MenuState() extends State<Menu> with Owns {
     final tint = row.danger ? ws.danger : null;
     final reason = row.disabledReason;
     final shown = MouseRegion(
-      onEnter: (_) {
-        if (_actionable(index)) _enter(index);
-      },
-      onHover: (_) {
-        if (_slidUnder == index) _hover(index);
+      onHover: (event) {
+        if (event.delta != Offset.zero && _actionable(index)) _hover(index);
       },
       child: GestureDetector(
         behavior: .opaque,
@@ -720,6 +700,7 @@ class _MenuState() extends State<Menu> with Owns {
 
 class const MenuLabel(
   final String label, {
+  final TextRange? mark,
   super.key,
   final String? lead,
   final String? detail,
@@ -735,7 +716,10 @@ class const MenuLabel(
         children: [
           if (lead case final lead?)
             TextSpan(text: '$lead  ', style: uiStyle(ws.textMuted)),
-          TextSpan(text: label),
+          if (mark case final range?)
+            markedText(TextSpan(text: label), [range], 0, ws.warning)
+          else
+            TextSpan(text: label),
         ],
       ),
       maxLines: 1,
@@ -1049,7 +1033,7 @@ class const AnchoredMenu({
   final bool end = false,
   final double? beside,
   final double? width,
-  final double minLeft = 0,
+  final double? fitWidth,
   final Object? group,
   final Object? within,
   final bool above = false,
@@ -1130,6 +1114,15 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
         if (widget.within case final within?) {
           shown = TapRegion(groupId: within, child: shown);
         }
+        if (widget.fitWidth case final width?) {
+          return caretMenu(
+            anchor,
+            window,
+            width,
+            height ?? window.height,
+            shown,
+          );
+        }
         if (widget.beside case final width?) {
           final right = anchor.right + gap + width <= window.width;
           return Positioned.fill(
@@ -1138,7 +1131,7 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
                 Offset(
                   right
                       ? anchor.right + gap
-                      : math.max(widget.minLeft, anchor.left - gap - width),
+                      : math.max(0.0, anchor.left - gap - width),
                   anchor.top,
                 ),
                 margin: WsMetrics.space1,
@@ -1234,7 +1227,7 @@ final class const Picker({
   KeyEventResult key(KeyEvent event) {
     if (event is KeyUpEvent) return .ignored;
     if (field case final text? when !text.value.composing.isCollapsed) {
-      return .ignored;
+      return event.logicalKey == .escape ? .skipRemainingHandlers : .ignored;
     }
     if (event.logicalKey == .escape) {
       if (onEscape case final close?) {

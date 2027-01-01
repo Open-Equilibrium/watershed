@@ -12,6 +12,20 @@ import 'table_data.dart' show cellOf;
 
 typedef RowPlace = ({String table, String row});
 
+class PendingRow() {
+  late Future<String?> id;
+  final cells = <String, BridgeCell>{};
+}
+
+class UnsentText(
+  final Object place,
+  final String text,
+  final Object? from, {
+  final PendingRow? target,
+}) {
+  String? refusal;
+}
+
 class CellRefusal(
   final Object _error,
   final PendingValue _edit,
@@ -78,11 +92,14 @@ class PendingValues(
   CellRefusal? refusal(String table, String row, String field) =>
       _rows[(table: table, row: row)]?[field]?._refused;
 
-  Object? get refused => _rows.values
-      .expand((fields) => fields.values)
-      .map((value) => value._refused?.message)
-      .nonNulls
-      .firstOrNull;
+  final drafts = <UnsentText>{};
+
+  Map<Object, String> get refusals => {
+    for (final draft in drafts) draft: ?draft.refusal,
+    for (final fields in _rows.values)
+      for (final value in fields.values)
+        ?value._refused: value._refused!.message,
+  };
 
   Future<void> add(
     RowPlace at,
@@ -168,13 +185,18 @@ class PendingValues(
     return _send(at, field, value);
   }
 
-  void discard([RowPlace? only, String? cell]) {
+  void discard(RowPlace at, String field) {
+    final value = _rows[at]?[field];
+    if (value?._refused != null) _put(at, field, value!._stored);
+  }
+
+  void discardSeen(Map<Object, String> seen) {
+    drafts.removeWhere(
+      (draft) => draft.refusal != null && seen[draft] == draft.refusal,
+    );
     for (final MapEntry(key: at, value: fields) in {..._rows}.entries) {
       for (final MapEntry(key: field, :value) in fields.entries) {
-        if (value._refused == null) continue;
-        if (only == null || (only, cell) == (at, field)) {
-          _put(at, field, value._stored);
-        }
+        if (seen.containsKey(value._refused)) discard(at, field);
       }
     }
   }

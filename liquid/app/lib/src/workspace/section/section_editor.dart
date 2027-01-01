@@ -22,6 +22,7 @@ import '../../rust/third_party/liquid_core.dart' show CalloutKind;
 import '../../shortcuts/keymap.dart';
 import '../../theme/theme.dart';
 import '../assign_choices.dart';
+import '../page_find.dart';
 import '../comments.dart';
 import '../host_names.dart';
 import '../writing_mentions.dart';
@@ -315,6 +316,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       return;
     }
     if (now.selection == before.selection) return;
+    if (model.preview != null) _redraw();
     _calloutStart = null;
     _mentions?.close();
     final drawn = before.selection.isCollapsed && focus.hasFocus
@@ -510,6 +512,10 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
         final leaves = para.style != .paragraph || model.ends[at.para];
         if (left.isNotEmpty || !leaves) {
           return model.split(at);
+        }
+        if (listed(para.style) && para.indent > 0) {
+          model.indentTo(at.para, para.indent - 1);
+          return at;
         }
         para.style == .paragraph
             ? model.setCallout(at.para, at.para, null)
@@ -1160,6 +1166,12 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
 
   @override
   Widget build(BuildContext context) {
+    final range = FindOnPage.range(context, widget.view?.call());
+    model.preview = focus.hasFocus && model.preview != null
+        ? caret.para
+        : range == null
+        ? null
+        : model.at(range.start).para;
     _look.prepare(context, inside: _inside, placeholder: widget.placeholder);
     final field = OverlayPortal(
       controller: _card,
@@ -1198,7 +1210,12 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
                   model.hidden[line] ? null : skipped(model.paras[line]),
               correct: (range, word) => select(model.correct(range, word)),
               builder: (spelling) => LineField(
-                marks: spelling.marks,
+                marks: FindOnPage.marks(
+                  context,
+                  widget.view?.call(),
+                  _view,
+                  spelling.marks,
+                ),
                 onLines: spelling.changed,
                 onVisible: spelling.visible,
                 key: _view,

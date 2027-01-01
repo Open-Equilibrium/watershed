@@ -16,8 +16,8 @@ use crate::template_read::Chosen;
 use crate::workspace::{Workspace, Written};
 use crate::{
     AreaId, Assign, Assignee, Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput,
-    Changed, Document, Error, FieldId, Match, ModelPick, Mutation, NamedAgent, NewThread, PageId,
-    Place, Step, Template, ThreadPermissions,
+    Changed, Document, Error, FieldId, Filter, Match, ModelPick, Mutation, NamedAgent, NewThread,
+    PageId, Place, Step, Template, ThreadPermissions,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,8 +37,14 @@ pub(crate) enum Copying {
     Page(PageId, Copied, Becomes),
 }
 
-fn asked(matches: &Match) -> impl Iterator<Item = &Cell> {
-    let cell = match matches {
+#[derive(Default)]
+pub(crate) struct Inputs<'a> {
+    pub(crate) filters: Vec<(&'a BlockId, &'a mut Vec<Filter>)>,
+    pub(crate) cells: Vec<(&'a BlockId, &'a FieldId, &'a mut Cell)>,
+}
+
+pub(crate) fn asked(matches: &mut Match) -> Option<&mut Cell> {
+    match matches {
         Match::Is(cell)
         | Match::IsNot(cell)
         | Match::Above(cell)
@@ -47,8 +53,7 @@ fn asked(matches: &Match) -> impl Iterator<Item = &Cell> {
         | Match::AllOf(cell)
         | Match::NoneOf(cell) => Some(cell),
         _ => None,
-    };
-    cell.into_iter()
+    }
 }
 
 impl Assign {
@@ -148,37 +153,32 @@ impl AutomationSetup {
         }
     }
 
-    fn cells(&self) -> Vec<(&BlockId, &FieldId, &Cell)> {
+    pub(crate) fn inputs_mut(&mut self) -> Inputs<'_> {
+        let mut inputs = Inputs::default();
         let Some(table) = self.trigger.as_ref().map(crate::Trigger::table) else {
-            return Vec::new();
+            return inputs;
         };
-        let mut cells = Vec::new();
-        for condition in self.filters() {
-            let asked = asked(&condition.matches);
-            cells.extend(asked.map(|cell| (table, &condition.field, cell)));
-        }
-        for step in &self.steps {
-            match &step.act {
-                Step::Set { field, value } => cells.push((table, field, value)),
+        let cells = &mut inputs.cells;
+        inputs.filters.push((table, &mut self.conditions));
+        for step in &mut self.steps {
+            inputs.filters.push((table, &mut step.only_if));
+            match &mut step.act {
+                Step::Set { field, value } => cells.push((table, &*field, value)),
                 Step::Change { field, add, remove } => {
-                    cells.extend([(table, field, add), (table, field, remove)]);
+                    cells.extend([(table, &*field, add), (table, &*field, remove)]);
                 }
                 Step::AddRow { table, cells: set } => {
                     for (field, input) in set {
                         if let CellInput::Value(cell) = input {
-                            cells.push((table, field, cell));
+                            cells.push((&*table, &*field, cell));
                         }
                     }
                 }
                 Step::ChangeRows(change) => {
-                    for filter in &change.filters {
-                        cells.extend(
-                            asked(&filter.matches).map(|cell| (&change.table, &filter.field, cell)),
-                        );
-                    }
-                    for (field, given) in &change.cells {
-                        if let CellInput::Value(cell) = given.input() {
-                            cells.push((&change.table, field, cell));
+                    inputs.filters.push((&change.table, &mut change.filters));
+                    for (field, given) in &mut change.cells {
+                        if let CellInput::Value(cell) = given.input_mut() {
+                            cells.push((&change.table, &*field, cell));
                         }
                     }
                 }
@@ -186,7 +186,7 @@ impl AutomationSetup {
                 }
             }
         }
-        cells
+        inputs
     }
 
     pub(crate) fn parents(&self) -> impl Iterator<Item = &PageId> {
@@ -296,7 +296,7 @@ pub(crate) fn insert(
 impl<S: Store> Workspace<S> {
     fn comes_along(
         &mut self,
-        setup: &AutomationSetup,
+        setup: &mut AutomationSetup,
         copied: &[(BlockId, Kept)],
     ) -> Result<bool, Error> {
         if setup
@@ -305,7 +305,15 @@ impl<S: Store> Workspace<S> {
         {
             return Ok(false);
         }
-        for (table, field, cell) in setup.cells() {
+        let mut inputs = setup.inputs_mut();
+        for (table, filters) in inputs.filters {
+            for filter in filters {
+                inputs
+                    .cells
+                    .extend(asked(&mut filter.matches).map(|cell| (table, &filter.field, cell)));
+            }
+        }
+        for (table, field, cell) in inputs.cells {
             let Cell::Links(rows) = cell else { continue };
             let database = self.database(table)?.ok_or(Error::NotFound)?;
             let known = database.fields.into_iter().find(|known| known.id == *field);
@@ -320,7 +328,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn automations_copied(&mut self, chosen: &Chosen) -> Result<Vec<Automation>, Error> {
         let mut found = Vec::new();
-        for automation in read(self.doc(&Document::Workspace)?) {
+        for mut automation in read(self.doc(&Document::Workspace)?) {
             let copied = match automation.template {
                 Some(_) => &chosen.own,
                 None => &chosen.all,
@@ -330,7 +338,7 @@ impl<S: Store> Workspace<S> {
             let uses = |(table, _): &_| automation.setup.tables().any(|used| used == table);
             if starts
                 && chosen.tables.iter().any(uses)
-                && self.comes_along(&automation.setup, copied)?
+                && self.comes_along(&mut automation.setup, copied)?
             {
                 found.push(automation);
             }

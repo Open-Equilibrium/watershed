@@ -11,10 +11,11 @@ import '../whiteboard/drawn_images.dart';
 import '../menu.dart';
 import 'follow.dart';
 import 'comments.dart';
-import 'section/section_editor.dart' show SectionMarkdown;
+import 'section/section_editor.dart' show SectionEditorState, SectionMarkdown;
 import 'section/section_model.dart' show SectionModel;
 import 'section/page_outline.dart';
 import 'media_block.dart';
+import 'page_find.dart';
 import 'paste.dart';
 import 'row_picks.dart' show PicksOnPage;
 import '../rust/api/database.dart';
@@ -22,6 +23,8 @@ import 'windowed_list.dart';
 import 'workspace_state.dart';
 
 const caretEnd = 1 << 30;
+
+typedef PastePoint = (SectionEditorState, TextEditingValue, int);
 
 typedef BlockRange = ({String anchor, String extent});
 
@@ -310,7 +313,11 @@ class PageViews(final WorkspaceState state, final String page)
 
   final recentApps = <VoidCallback>{};
   final tableQueries =
-      <String, ({BridgeTab tab, String? search, DateTime month}) Function()>{};
+      <
+        String,
+        ({BridgeTab tab, String? search, DateTime month, VoidCallback export})
+        Function()
+      >{};
   final blockRows = <String, List<MenuEntry> Function()>{};
 
   String? _arrangeFrom;
@@ -346,6 +353,7 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   String? lastFocused;
+  Future<PastePoint?>? pendingPaste;
 
   final caret = ValueNotifier<Caret?>(null);
 
@@ -492,6 +500,7 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   void clearPending() {
+    find.cancelPlacement();
     _seek.value = null;
     _after = null;
     _reveal = null;
@@ -508,11 +517,16 @@ class PageViews(final WorkspaceState state, final String page)
     _publish(caret);
   }
 
+  late final find = PageFind(this);
   Reveal? _reveal;
 
   void _offerReveal() {
     if (state.reveal.value case final reveal? when reveal.page == page) {
       state.reveal.value = null;
+      if (reveal.find case final query?) {
+        find.start(hit: query, block: reveal.block);
+        return;
+      }
       _reveal = reveal;
       _landReveal();
     }
@@ -842,6 +856,7 @@ class PageViews(final WorkspaceState state, final String page)
       state.newDay.leave();
       unawaited(followed.cancel());
     }
+    find.dispose();
     outline.dispose();
     _views.dispose();
     caret.dispose();
