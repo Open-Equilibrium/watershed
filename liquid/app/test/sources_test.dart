@@ -75,16 +75,33 @@ void main() {
 
   testWidgets('a long text file builds only the lines in view', (tester) async {
     await kit.show(tester, const []);
-    write(
-      'long.txt',
-      [for (var at = 0; at < 9000; at++) 'number $at'].join('\n'),
-    );
+    final text = [for (var at = 0; at < 9000; at++) 'number $at'].join('\n');
+    write('long.txt', text);
     await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('long.txt'));
     await settle(tester);
     expectOne(inSource(find.text('number 1')));
     final built = inSource(find.textContaining('number '));
     expect(built.evaluate().length, lessThan(300));
+    final region = tester.state<SelectableRegionState>(
+      inSource(find.byType(SelectableRegion)),
+    );
+    await tester.tap(inSource(find.text('number 1')));
+    await tester.pump();
+    region.selectAll(.keyboard);
+    await tester.pump();
+    Future<String?> copy() => copied(tester, () async {
+      region.contextMenuButtonItems
+          .firstWhere((item) => item.type == .copy)
+          .onPressed!();
+    });
+    final selection = await copy();
+    expect(selection?.length, text.length);
+    expect(selection, text);
+    final line = inSource(find.text('number 1'));
+    await tester.longPressAt(tester.getTopLeft(line) + const Offset(4, 6));
+    await tester.pump();
+    expect(await copy(), 'number');
   });
 
   testWidgets('a CSV Source added from the area’s + opens as a table, '
