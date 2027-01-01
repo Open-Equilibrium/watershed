@@ -88,7 +88,11 @@ extension _TableBlockTabs on _TableBlockState {
     if (before.id != now.id || before.layout != now.layout) {
       _listEntry = null;
       _newSelected = null;
-      afterBuild(_picks.clear);
+      afterBuild(() {
+        _picks.clear();
+        _range.drop();
+        _state.clearViewStatus();
+      });
     }
     if (!sameContent(before.totals, now.totals)) unawaited(_totalsChanged());
     if (!sameSetup(before, now)) _tabChanged();

@@ -305,12 +305,18 @@ void main() {
     await tester.pumpAndSettle();
     final table = view().block;
     final row = kit.id('r1');
+    final back = kit.workspace.open.value;
     final notices = <String>[];
-    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
-        notices.add(text);
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) {
+      notices.add(text);
+      until?.then((_) => notices.remove(text));
+    };
     kit.workspace.openTable(table, row: row);
     await tester.pumpAndSettle();
     expect(notices, contains('A filter hides this row.'));
+    kit.workspace.open.value = back;
+    await tester.pumpAndSettle();
+    expect(notices, isNot(contains('A filter hides this row.')));
     await kit.workspace.apply(
       mutation(
         .addTab,

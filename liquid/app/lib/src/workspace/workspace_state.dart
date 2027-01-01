@@ -644,6 +644,20 @@ class WorkspaceState(
 
   final selectedCells = ValueNotifier<String?>(null);
 
+  Completer<void>? _filterNotice;
+
+  void hiddenByFilter() {
+    _filterNotice?.complete();
+    final until = _filterNotice = Completer<void>();
+    _notify(.info, 'A filter hides this row.', until: until.future);
+  }
+
+  void clearViewStatus() {
+    showSelected(null);
+    _filterNotice?.complete();
+    _filterNotice = null;
+  }
+
   void showSelected(String? cells) {
     if (!_disposed) selectedCells.value = cells;
   }
@@ -1043,6 +1057,7 @@ class WorkspaceState(
   }
 
   void _opened() {
+    clearViewStatus();
     _wanted = null;
     _followMoved();
     final page = open.value?.page;
@@ -2410,6 +2425,7 @@ class WorkspaceState(
     history.dispose();
     edits.dispose();
     pendingValues.dispose();
+    _filterNotice?.complete();
     selectedCells.dispose();
     working.dispose();
     reviews.dispose();
