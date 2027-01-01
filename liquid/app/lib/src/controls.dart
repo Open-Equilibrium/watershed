@@ -1366,6 +1366,7 @@ class const Segments<T>({
   required final ValueChanged<T> onSelect,
   final String? Function(T value)? disabledReason,
   final bool dense = false,
+  final bool recessed = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -1376,6 +1377,7 @@ class const Segments<T>({
           label: label,
           selected: value == selected,
           dense: dense,
+          recessed: recessed,
           onTap: () => onSelect(value),
           disabledReason: disabledReason?.call(value),
         ),
@@ -1383,8 +1385,8 @@ class const Segments<T>({
     return Container(
       padding: const .all(2),
       decoration: BoxDecoration(
-        color: ws.subtle,
-        border: .all(color: ws.borderStrong),
+        color: recessed ? ws.recess : ws.subtle,
+        border: recessed ? null : .all(color: ws.borderStrong),
         borderRadius: .circular(WsMetrics.radius),
       ),
       child: Material(
@@ -1399,6 +1401,7 @@ class const _Segment({
   required final String label,
   required final bool selected,
   required final bool dense,
+  required final bool recessed,
   required final VoidCallback onTap,
   required final String? disabledReason,
 }) extends StatelessWidget {
@@ -1415,13 +1418,21 @@ class const _Segment({
           onTap: disabledReason == null ? onTap : null,
           borderRadius: .circular(WsMetrics.radius),
           child: Ink(
-            height: dense ? 20 : 24,
+            height: recessed
+                ? WsMetrics.heightChip
+                : dense
+                ? 20
+                : 24,
             padding: .symmetric(
-              horizontal: dense ? WsMetrics.space2 : WsMetrics.space4,
+              horizontal: recessed
+                  ? WsMetrics.space3
+                  : dense
+                  ? WsMetrics.space2
+                  : WsMetrics.space4,
             ),
             decoration: selected
                 ? BoxDecoration(
-                    color: ws.accentSubtle,
+                    color: recessed ? ws.surface : ws.accentSubtle,
                     borderRadius: .circular(WsMetrics.radius),
                   )
                 : null,
@@ -1434,7 +1445,7 @@ class const _Segment({
                   color: disabledReason != null
                       ? ws.textDisabled
                       : selected
-                      ? ws.accent
+                      ? (recessed ? ws.text : ws.accent)
                       : ws.textMuted,
                   fontWeight: selected
                       ? WsMetrics.fwMedium

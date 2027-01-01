@@ -418,16 +418,27 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::Propose { summary, changes } => {
             to(store.propose(client, &summary, Proposed::Changes(changes))?)
         }
+        ConfigCall::Submit {
+            summary,
+            submission,
+        } => to(store.submit(client, &summary, *submission)?),
         ConfigCall::Revert(revision) => to(store.propose(
             client,
             &format!("Back to revision {revision}"),
             Proposed::Restore(revision),
         )?),
         ConfigCall::Pending => to(store.pending()?),
-        ConfigCall::Approve(number) => {
+        ConfigCall::Approve(number) | ConfigCall::ApproveReviewed { number, .. } => {
             let _edits = shared.host.provider_edits().await;
             let before = shared.tools.outcome();
-            store.approve(client, number, write)?;
+            if let ConfigCall::ApproveReviewed {
+                revision, digest, ..
+            } = call
+            {
+                store.approve_reviewed(client, number, Some((revision, &digest)), write)?;
+            } else {
+                store.approve(client, number, write)?;
+            }
             let done = format!("Proposal {number} is approved");
             let outcome = shared
                 .tools
