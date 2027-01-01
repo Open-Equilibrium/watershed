@@ -592,7 +592,7 @@ void main() {
       final asked = <String>[];
       moveToDownloads = (file, name) async {
         asked.addAll([file, name]);
-        throw 'No Downloads folder was found.';
+        throw 'could not create /private/.partial';
       };
       await tap(tester, find.byKey(const Key('view actions')));
       await tapTexts(tester, ['Export…', 'Cancel']);
@@ -603,11 +603,70 @@ void main() {
       final told = find.textContaining('Liquid did not export');
       await answer(tester, 'The report', () => told.evaluate().isNotEmpty);
       await tester.pumpAndSettle();
+      expectNone(find.textContaining('.partial'));
+      final pick = SourcePlatform.pickFolder;
+      addTearDown(() => SourcePlatform.pickFolder = pick);
+      final folder = File(kit.core.file('other')).parent;
+      SourcePlatform.pickFolder = () async => folder.path;
+      await tapText(tester, 'Choose folder…');
+      final copy = File('${folder.path}/${asked.last}');
+      await answer(
+        tester,
+        'Saved elsewhere',
+        () => find.textContaining('Exported 3 rows').evaluate().isNotEmpty,
+      );
+      expect(copy.readAsBytesSync().take(2), [80, 75]);
       expect(asked.last, '_CON.Budget 2025-26-.xlsx');
       expect(File(asked.first).parent.existsSync(), isFalse);
       await tester.pump(noticeFade);
     },
   );
+
+  testWidgets('a Table page exports shown rows in filter and sort order', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenseRows)]);
+    final amount = kit.id('amount');
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        sorts: [BridgeSort(field: amount, descending: true)],
+        filters: [
+          BridgeFilter(
+            field: amount,
+            matches: .above,
+            value: cell(.number, number: 90),
+          ),
+        ],
+      ),
+    );
+    kit.workspace.openTable(table());
+    await tester.pumpAndSettle();
+    final move = moveToDownloads;
+    addTearDown(() => moveToDownloads = move);
+    final saved = <String>[];
+    moveToDownloads = (file, name) async {
+      saved.addAll(File(file).readAsLinesSync());
+      return '/Downloads/$name';
+    };
+    await tap(tester, keyed('table actions'));
+    await tap(tester, find.text('Export…'));
+    expectOne(find.text('Shown rows'));
+    expect(
+      tester.widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>)).groupValue,
+      isTrue,
+    );
+    await tapTexts(tester, ['Shown rows', 'CSV (.csv)']);
+    await tester.tap(keyed('export table'));
+    await answer(tester, 'The export', () => saved.isNotEmpty);
+    expect(saved, [
+      contains('Name,Date'),
+      startsWith('Rent,'),
+      startsWith('Electricity,'),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.pump(noticeFade);
+  });
 
   testWidgets('grouped CSV export survives a cell edit while collecting rows', (
     tester,

@@ -487,7 +487,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     widget.views.cellDrops[widget.view.id] = this;
     widget.views.blockRows[widget.view.id] = _viewRows;
     widget.views.tableQueries[widget.view.id] = () =>
-        (tab: _tab, search: _rowsSetup.search, month: _month);
+        (tab: _tab, search: _rowsSetup.search, month: _month, export: _export);
     _sideways
       ..addListener(_closeFieldMenu)
       ..addListener(_scrolled);

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../downloads_folder.dart';
 import '../format.dart';
@@ -24,6 +25,45 @@ Future<void> exportTable(
   Future<ExportedView> Function()? view,
 }) async {
   final workspace = state.workspace;
+  Future<String?> save(String fileName, BridgeTableExport export) async {
+    try {
+      return await bytesToDownloads(fileName, export.bytes);
+    } on Object {
+      const problem =
+          'Liquid did not export the file. It could not save it in Downloads.';
+      if (!context.mounted) {
+        state.report(problem);
+        return null;
+      }
+      if (!await confirmAction(
+        context,
+        title: problem,
+        action: 'Choose folder…',
+      )) {
+        return null;
+      }
+    }
+    try {
+      final folder = await SourcePlatform.pickFolder();
+      if (folder == null) return null;
+      final file = File('$folder/$fileName');
+      await file.create(exclusive: true);
+      try {
+        return (await file.writeAsBytes(export.bytes, flush: true)).path;
+      } on FileSystemException {
+        await file.delete();
+        rethrow;
+      }
+    } on PathExistsException {
+      state.report(
+        'A file with that name already exists. Choose another folder.',
+      );
+    } on Object {
+      state.report('Liquid could not save the export in that folder.');
+    }
+    return null;
+  }
+
   BridgeNamedRange? viewCells, wholeCells;
   Future<BridgeTableExport> preview(BridgeNamedRange cells) => workspace
       .exportCells(range: cells.range, names: cells.names, preview: true);
@@ -71,7 +111,8 @@ Future<void> exportTable(
       preview: false,
       sheet: chosen.excel ? (chosen.whole ? name : viewName ?? name) : null,
     );
-    final kept = await bytesToDownloads(chosen.file, export.bytes);
+    final kept = await save(chosen.file, export);
+    if (kept == null) return;
     final rows = counted(export.rows, 'row');
     state.inform(
       'Exported $rows to “${kept.split(Platform.pathSeparator).last}”',
@@ -102,7 +143,7 @@ class const TableExportDialog({
 
 class _TableExportDialogState() extends State<TableExportDialog> {
   bool _excel = true;
-  late bool _whole = widget.view == null;
+  late bool _whole = widget.whole != null;
 
   BridgeTableExport get _export => (_whole ? widget.whole : widget.view)!;
 
@@ -194,10 +235,7 @@ class _TableExportDialogState() extends State<TableExportDialog> {
                 _option(
                   context,
                   whole: false,
-                  label: switch (widget.viewName) {
-                    final name? => 'The View “$name”',
-                    null => 'The View',
-                  },
+                  label: 'Shown rows',
                   told: '${_size(view)}, in this order',
                 ),
               if (widget.whole case final whole?)

@@ -310,7 +310,11 @@ class PageViews(final WorkspaceState state, final String page)
 
   final recentApps = <VoidCallback>{};
   final tableQueries =
-      <String, ({BridgeTab tab, String? search, DateTime month}) Function()>{};
+      <
+        String,
+        ({BridgeTab tab, String? search, DateTime month, VoidCallback export})
+        Function()
+      >{};
   final blockRows = <String, List<MenuEntry> Function()>{};
 
   String? _arrangeFrom;

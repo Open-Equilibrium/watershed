@@ -51,10 +51,14 @@ extension _TableBlockTitle on _TableBlockState {
         name: name,
         table: _overTables ? null : _block,
         view: () async {
+          await _lastRead;
+          if (!mounted || _rows.count == null) throw const TableChanged();
+          final tab = _tab;
           final fields = _fields;
-          final rows = await _rows.ids(0, _rows.count ?? 0);
+          final rows = await _rows.ids(0, _rows.count!);
+          if (!mounted || !sameContent(tab, _tab)) throw const TableChanged();
           return (
-            name: titled(_tab.name),
+            name: titled(tab.name),
             cells: BridgeNamedRange(
               range: _rangeOver(rows, fields),
               names: [for (final field in fields) field.name],
