@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit();
@@ -36,6 +39,26 @@ void main() {
     expect(kinds(), [BridgeBlockKind.database, BridgeBlockKind.section]);
   });
 
+  testWidgets('typing during an image upload keeps the Section', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart(''), TextPart('After')]);
+    await tapAndPump(tester, section(0));
+    final waiting = kit.core.holds['add_bytes'] = Completer<void>();
+    readClipboard = () async => Pasted(image: .fromList([137, 80]));
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyV);
+    await tester.sendKeyUpEvent(.metaLeft);
+    await tester.pump();
+    expect(kit.core.calls.any((call) => call.name == 'add_bytes'), isTrue);
+    await (macOf(tester)..hear()).type('Draft');
+    await tester.pump();
+    waiting.complete();
+    await tester.pumpAndSettle();
+    expect(kinds(), contains(BridgeBlockKind.media));
+    expect(kit.texts, contains('Draft'));
+  });
+
   final ways = <String, (BridgeBlockKind, Future<void> Function(WidgetTester))>{
     '/table': (
       .database,
@@ -45,6 +68,13 @@ void main() {
       },
     ),
     '/calc': (.calculation, (tester) => slash(tester, 'calc')),
+    'a pasted Table': (
+      .database,
+      (tester) => paste(
+        tester,
+        const Pasted(text: 'Name\tAmount\nAster\t415\nBirch\t20\n'),
+      ),
+    ),
     'a pasted picture': (
       .media,
       (tester) => paste(tester, Pasted(image: .fromList([137, 80]))),
@@ -52,6 +82,26 @@ void main() {
   };
 
   for (final MapEntry(key: way, value: (kind, add)) in ways.entries) {
+    testWidgets('$way replaces a blank Section in one Undo', (tester) async {
+      await kit.show(tester, const [TextPart('After')]);
+      kit.change(mutation(.addSection, page: kit.page, text: ''));
+      await tester.pumpAndSettle();
+      await tapAndPump(tester, section(0));
+      await add(tester);
+      expect(kinds(), [kind, BridgeBlockKind.section]);
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(kit.core.sectionsOf(kit.page), [
+        [''],
+        ['After'],
+      ]);
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(kit.core.sectionsOf(kit.page), [
+        ['After'],
+      ]);
+    });
+
     for (final (place: at, :parts) in const [
       (place: 'the first line of a blank Page', parts: <Part>[]),
       (place: 'the empty line of a Section', parts: [TextPart('')]),

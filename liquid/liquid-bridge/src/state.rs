@@ -496,7 +496,13 @@ impl LiquidWorkspace {
             origin: Origin::Ui,
             mutation,
         };
-        let applied = inner.workspace.type_into(request);
+        let applied = if let Some(view) = asked.and_then(|m| m.replace.as_ref()) {
+            let view = given(view, "replace").map_err(Error::Refused)?;
+            inner.finish_typing()?;
+            inner.workspace.insert(request, Some(&view))
+        } else {
+            inner.workspace.type_into(request)
+        };
         match &inner.typing {
             Some(waker) if resting && inner.workspace.typing_rests_in().is_some() => {
                 let _ = waker.send(());

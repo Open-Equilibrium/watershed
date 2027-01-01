@@ -531,7 +531,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
       page: views.page,
     );
     if (app == null) return;
-    await views.addAppView(app, await _after(views));
+    await BlockInsertion(views, await _after(views)).add(.addAppView, app: app);
   }
 
   Future<void> _add(SlashCommand command) async {
@@ -549,22 +549,21 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
         : null;
     if (command.block == .database && picked == null) return;
     final after = await _after(views);
-    Future<BridgeApplied> add(BridgeMutationKind kind) =>
-        views.addBlock(kind, after, text: '');
+    final place = BlockInsertion(views, after);
     try {
       switch (command) {
         case SlashCommand(:final template?):
           await views.insertTemplate(template, after);
         case SlashCommand(block: .database, :final layout):
-          await views.addTable(picked, layout, after);
+          await place.add(.addDatabaseBlock, picked: picked, layout: layout);
         case SlashCommand(:final block) when addedBlocks[block] != null:
-          await add(addedBlocks[block]!);
+          await place.add(addedBlocks[block]!);
         case SlashCommand(block: .media):
           final files = await MediaPlatform.pickFiles();
-          if (files.isNotEmpty) await addMedia(views, files, after: after);
+          if (files.isNotEmpty) await addMedia(place, files);
         case SlashCommand(block: final kind?)
             when kind == .code || kind == .math:
-          final added = await add(.addSection);
+          final added = await place.add(.addSection);
           await views.write(
             mutation(
               kind == .code ? .turnIntoCode : .turnIntoMath,
@@ -574,7 +573,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
             const [],
           );
         case SlashCommand(:final style):
-          final added = await add(.addSection);
+          final added = await place.add(.addSection);
           if (style != null && style != .paragraph) {
             await views.write(
               mutation(

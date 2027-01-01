@@ -24656,6 +24656,7 @@ fn wire__crate__api__replica__LiquidWorkspace_paste_table_impl(
             >>::sse_decode(&mut deserializer);
             let api_page = <String>::sse_decode(&mut deserializer);
             let api_after = <Option<String>>::sse_decode(&mut deserializer);
+            let api_replace = <Option<String>>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
             let api_cells = <BridgeTableCells>::sse_decode(&mut deserializer);
             let api_region = <crate::api::cells::BridgeRegion>::sse_decode(&mut deserializer);
@@ -24680,6 +24681,7 @@ fn wire__crate__api__replica__LiquidWorkspace_paste_table_impl(
                         &*api_that_guard,
                         api_page,
                         api_after,
+                        api_replace,
                         api_name,
                         api_cells,
                         api_region,
@@ -37279,6 +37281,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
         let mut var_view = <Option<String>>::sse_decode(deserializer);
         let mut var_id = <Option<String>>::sse_decode(deserializer);
         let mut var_after = <Option<String>>::sse_decode(deserializer);
+        let mut var_replace = <Option<String>>::sse_decode(deserializer);
         let mut var_last = <bool>::sse_decode(deserializer);
         let mut var_text = <Option<String>>::sse_decode(deserializer);
         let mut var_at = <i64>::sse_decode(deserializer);
@@ -37350,6 +37353,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             view: var_view,
             id: var_id,
             after: var_after,
+            replace: var_replace,
             last: var_last,
             text: var_text,
             at: var_at,
@@ -62068,6 +62072,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutation {
             self.view.into_into_dart().into_dart(),
             self.id.into_into_dart().into_dart(),
             self.after.into_into_dart().into_dart(),
+            self.replace.into_into_dart().into_dart(),
             self.last.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
             self.at.into_into_dart().into_dart(),
@@ -76931,6 +76936,7 @@ impl SseEncode for crate::api::workspace::BridgeMutation {
         <Option<String>>::sse_encode(self.view, serializer);
         <Option<String>>::sse_encode(self.id, serializer);
         <Option<String>>::sse_encode(self.after, serializer);
+        <Option<String>>::sse_encode(self.replace, serializer);
         <bool>::sse_encode(self.last, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
         <i64>::sse_encode(self.at, serializer);

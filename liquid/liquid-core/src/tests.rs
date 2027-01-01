@@ -2889,3 +2889,54 @@ fn written_minute_fires_once_after_sleep_and_not_before_switching_on() {
     assert!(again.is_empty());
     assert_eq!(next, Some(due + 3 * 86400 + 7 * 3600 + 1800));
 }
+
+#[test]
+fn inserting_over_a_blank_section_checks_it_again_and_reverts_as_one_action() {
+    let (mut w, _, page) = started::<MemoryStore>();
+    let owner = Actor::Person(w.owner().clone());
+    let (_, end) = add_text(&mut w, &page, None, "After");
+    let (block, blank) = add_text(&mut w, &page, None, "");
+    let insert = || {
+        request_by(
+            &owner,
+            Origin::Ui,
+            Mutation::AddCalculationBlock {
+                page: page.clone(),
+                after: None,
+                id: None,
+            },
+        )
+    };
+    let views = |w: &mut Workspace<MemoryStore>| {
+        w.views(&page, 0, 10)
+            .unwrap()
+            .into_iter()
+            .map(|v| v.id)
+            .collect::<Vec<_>>()
+    };
+    let made = w.insert(insert(), Some(&blank)).unwrap();
+    let added = views(&mut w);
+    assert_eq!(added.len(), 2);
+    assert_ne!(added[0], blank);
+    assert_eq!(added[1], end);
+    w.undo(&owner).unwrap().unwrap();
+    assert_eq!(views(&mut w), [blank.clone(), end.clone()]);
+    w.redo(&owner).unwrap().unwrap();
+    assert_eq!(views(&mut w), added);
+    w.revert(&owner, &[made.action]).unwrap();
+    assert_eq!(views(&mut w), [blank.clone(), end.clone()]);
+    let doc = w.page_doc(&page).unwrap();
+    let mut other = doc.fork();
+    let text = crate::model::section_object(&other, block.as_str()).unwrap();
+    crate::section::edit(&mut other, &text, &letters(1, 0, "Other device")).unwrap();
+    doc.merge(&mut other).unwrap();
+    w.insert(insert(), Some(&blank)).unwrap();
+    let kept = views(&mut w);
+    assert_eq!(kept.len(), 3);
+    assert_eq!((&kept[0], &kept[2]), (&blank, &end));
+    assert_eq!(section_text(&mut w, &page, &block), "Other device");
+    apply(&mut w, remove_view(&page, &blank)).unwrap();
+    let before = views(&mut w);
+    w.insert(insert(), Some(&blank)).unwrap();
+    assert_eq!(views(&mut w)[1..], before);
+}

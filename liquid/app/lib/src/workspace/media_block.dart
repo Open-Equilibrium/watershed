@@ -21,6 +21,7 @@ import '../theme/tokens.g.dart';
 import '../whiteboard/board_controller.dart';
 import '../whiteboard/drawn_copy.dart';
 import 'block_bar.dart';
+import 'block_insert.dart';
 import 'document_block.dart';
 import 'import_files.dart';
 import 'lookup.dart';
@@ -203,16 +204,15 @@ Future<void> saveCopy(
 }
 
 Future<String?> addMedia(
-  PageViews views,
-  List<MediaSource> sources, {
-  required String? after,
-}) async {
+  BlockInsertion place,
+  List<MediaSource> sources,
+) async {
+  final views = place.views;
   final state = views.state;
   String? first;
-  var follows = after;
   for (final source in sources) {
     if (!_fits(state, source)) continue;
-    final pending = PendingUpload(source.name, source.size, follows);
+    final pending = PendingUpload(source.name, source.size, place.after);
     views.addUpload(pending);
     try {
       final attachment = await attach(
@@ -220,18 +220,13 @@ Future<String?> addMedia(
         source,
         (written) => pending.written.value = written,
       );
-      final added = await views.write(
-        mutation(
-          .addMediaBlock,
-          page: views.page,
-          after: follows,
-          text: source.name,
-          mediaType: mediaTypeOf(source.name),
-          attachment: attachment,
-        ),
-        const [],
+      final added = await place.add(
+        .addMediaBlock,
+        text: source.name,
+        mediaType: mediaTypeOf(source.name),
+        attachment: attachment,
       );
-      follows = added.view;
+      place = BlockInsertion(views, added.view);
       first ??= added.view;
     } on Object catch (error) {
       state.report('Liquid did not add “${source.name}”: $error');
@@ -621,7 +616,7 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
       }
       after = previous?.id;
     }
-    await addMedia(views, await _sources(details), after: after);
+    await addMedia(BlockInsertion(views, after), await _sources(details));
   }
 
   Future<List<MediaSource>> _sources(DropDoneDetails details) {
