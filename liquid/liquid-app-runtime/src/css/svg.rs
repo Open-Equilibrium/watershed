@@ -284,11 +284,34 @@ fn refused(kind: &str, props: &Map<String, Json>) -> Option<&'static str> {
 }
 
 fn entities(text: &str) -> String {
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    let mut parts = text.split('&');
+    let mut read = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let found = part.split_once(';');
+        let found = found.and_then(|(name, rest)| Some((letter(name)?, rest)));
+        let (letter, rest) = found.unwrap_or(('&', part));
+        read.push(letter);
+        read += rest;
+    }
+    read
+}
+
+fn letter(name: &str) -> Option<char> {
+    Some(match name {
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "amp" => '&',
+        name => {
+            let number = name.strip_prefix('#')?;
+            let code = match number.strip_prefix('x') {
+                Some(hex) => u32::from_str_radix(hex, 16),
+                None => number.parse(),
+            };
+            char::from_u32(code.ok().filter(|code| *code > 0)?)?
+        }
+    })
 }
 
 pub fn camel(name: &str) -> String {

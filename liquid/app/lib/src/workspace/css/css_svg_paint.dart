@@ -25,14 +25,33 @@ final class SvgServers(final AppInk ink, final DrawShape draw) {
       };
 
   ui.Shader? _gradient(Box box, Rect bounds, Rect view) {
-    final user = box.props['gradientUnits'] == 'userSpaceOnUse';
+    final chain = <Box>{};
+    Box? from = box;
+    while (from != null &&
+        from.tag.endsWith('Gradient') &&
+        (chain.isEmpty || ink.spendMarks(1)) &&
+        chain.add(from)) {
+      from = shapeNamed(
+        from,
+        '${from.props['href'] ?? ''}'.replaceFirst('#', ''),
+        null,
+      );
+    }
+    Object? prop(String name) =>
+        chain.map((box) => box.props[name]).nonNulls.firstOrNull;
+    final stops = chain
+        .map((box) => box.children.where((child) => child.tag == 'stop'))
+        .where((stops) => stops.isNotEmpty)
+        .firstOrNull;
+    if (stops == null) return null;
+    final user = prop('gradientUnits') == 'userSpaceOnUse';
     if (!user && bounds.isEmpty) return null;
     double at(String name, double fallback, double basis) =>
-        lengthOf(box.props[name] ?? '${fallback * 100}%', user ? basis : 1);
+        lengthOf(prop(name) ?? '${fallback * 100}%', user ? basis : 1);
 
     final colours = <Color>[];
     final places = <double>[];
-    for (final stop in box.children.where((child) => child.tag == 'stop')) {
+    for (final stop in stops) {
       final colour =
           colourOf(stop.style.map['stop-color']) ?? const Color(0xff000000);
       final place = lengthOf(stop.props['offset'], 1);
@@ -41,7 +60,6 @@ final class SvgServers(final AppInk ink, final DrawShape draw) {
       );
       places.add(math.max(place.clamp(0, 1), places.lastOrNull ?? 0));
     }
-    if (colours.isEmpty) return null;
     if (colours.length == 1) {
       colours.add(colours.first);
       places.add(1);
@@ -50,10 +68,10 @@ final class SvgServers(final AppInk ink, final DrawShape draw) {
         ? Matrix4.identity()
         : (Matrix4.translationValues(bounds.left, bounds.top, 0)
             ..scaleByDouble(bounds.width, bounds.height, 1, 1));
-    if (box.props['gradientTransform'] case final String extra) {
+    if (prop('gradientTransform') case final String extra) {
       matrix.multiply(attributeMatrix(extra));
     }
-    final mode = switch (box.props['spreadMethod']) {
+    final mode = switch (prop('spreadMethod')) {
       'reflect' => TileMode.mirror,
       'repeat' => TileMode.repeated,
       _ => TileMode.clamp,
@@ -71,8 +89,8 @@ final class SvgServers(final AppInk ink, final DrawShape draw) {
     }
     final centre = Offset(at('cx', 0.5, width), at('cy', 0.5, height));
     final focus = Offset(
-      box.props['fx'] == null ? centre.dx : at('fx', 0.5, width),
-      box.props['fy'] == null ? centre.dy : at('fy', 0.5, height),
+      prop('fx') == null ? centre.dx : at('fx', 0.5, width),
+      prop('fy') == null ? centre.dy : at('fy', 0.5, height),
     );
     return ui.Gradient.radial(
       centre,

@@ -5846,3 +5846,28 @@ div.page 0 0 300 129
 1x fff*8 c3c3dd*8 fff*7 b8b8b8 - c9e0c9*10 b8b8b8 -
 1x fff*9 - c3c3dd*4 - fff*8 b8b8b8*13 -
 1x fff*23 -*14
+=== gradients-built-on-others 91cb081a
+# 300
+div.page 0 0 300 130
+ svg 0 0 200 130
+:
+1x -*9 fff -*9
+1x 0900f7*9 fff 096a00*9
+1x -*9 fff -*9
+1x fff
+1x 00f*3 -*3 00f*3 fff 1596aa 3b70aa 614aaa 8624aa a0a*5
+1x 00f 2300dd -*5 1c00e4 00f fff 1596aa 3b70aa 614aaa 8724aa a0a*5
+1x 00f -*7 00f fff 1595aa 3b70aa 614aaa 8624aa a0a*5
+1x 00f*4 0800f7 00f*4 fff 1596aa 3b70aa 614aaa 8724aa a0a*5
+# 300 2x
+div.page 0 0 300 130
+ svg 0 0 200 130
+:
+1x a50059*9 fff a5a800*9
+1x 0400fa*9 fff 046700*9
+1x ae0050*9 fff aeab00*9
+1x fff
+1x 00f*3 0a00f5 1400eb 0900f6 00f*3 fff 1496aa 3970aa 5f4aaa 8525aa a0a*5
+1x 00f 1f00e0 60009f 980066 b3004b 960069 5d00a2 1b00e3 00f fff 1496aa 3970aa 5f4aaa 8525aa a0a*5
+1x 00f 1c00e2 5c00a3 92006c ab0053 90006e 5900a6 1900e6 00f fff 1496aa 3970aa 5f4aaa 8525aa a0a*5
+1x 00f*3 0200fc 0c00f3 0100fd 00f*3 fff 1496aa 3970aa 5f4aaa 8525aa a0a*5

@@ -24,6 +24,7 @@ pub struct Container {
 pub struct Held {
     pub names: Vec<String>,
     pub sides: (bool, bool),
+    pub vertical: bool,
     pub size: (f64, f64),
     pub variables: Rc<Variables>,
 }
@@ -45,20 +46,23 @@ impl Container {
         })
     }
 
-    fn needs(&self) -> (bool, bool) {
+    fn needs(&self, vertical: bool) -> (bool, bool) {
         let (mut across, mut down) = (false, false);
-        self.condition.leaves(&mut |query| match query {
-            Query::Size(Feature::Size(Measure::Width, ..)) => across = true,
-            Query::Size(Feature::Size(Measure::Height, ..)) => down = true,
-            Query::Size(_) => (across, down) = (true, true),
-            Query::Style(..) => {}
+        self.condition.leaves(&mut |query| {
+            if let Query::Size(feature) = query {
+                match feature.turned(vertical) {
+                    Feature::Size(Measure::Width, ..) => across = true,
+                    Feature::Size(Measure::Height, ..) => down = true,
+                    _ => (across, down) = (true, true),
+                }
+            }
         });
         (across, down)
     }
 
     pub fn holds(&self, around: &Around) -> bool {
-        let (across, down) = self.needs();
         let fits = |held: &&Held| {
+            let (across, down) = self.needs(held.vertical);
             let named = self
                 .name
                 .as_ref()
@@ -78,7 +82,7 @@ impl Container {
             inverted: false,
         };
         self.condition.holds(&|query| match query {
-            Query::Size(feature) => feature.holds(screen),
+            Query::Size(feature) => feature.turned(held.vertical).holds(screen),
             Query::Style(name, wanted) => {
                 same(&held.variables, name, wanted.as_deref(), around.open)
             }

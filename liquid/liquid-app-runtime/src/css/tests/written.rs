@@ -1,5 +1,6 @@
 use super::super::Styles;
 use super::super::sheet::supports;
+use super::super::svg;
 use super::super::tokens::Scanner;
 
 const CASES: &str = "../app/test/css_conformance";
@@ -64,4 +65,12 @@ fn a_declaration_is_kept_or_left_out_as_in_chromium() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn letters_written_as_numbers_are_read_once() {
+    let text = "&#x26; &#38; &amp;#38; &lt;&#8364;&#x1F600; &#0; & &none;";
+    let (drawing, _) = svg::parse(&format!("<svg><text>{text}</text></svg>")).unwrap();
+    let read = &drawing["children"][0]["children"][0];
+    assert_eq!(read, "& & &#38; <€😀 &#0; & &none;");
 }

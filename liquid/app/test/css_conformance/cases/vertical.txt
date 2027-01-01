@@ -175,3 +175,15 @@ ul { display: flex; flex-direction: row-reverse; gap: 8px; padding: 0; list-styl
   <p className="v">本<b>1</b>本<b>3</b>本</p>
   <p className="v">本<b className="none">12</b>本</p>
 </div>
+
+=== containers-along-the-words
+.page > div { width: 200px; height: 80px; margin-bottom: 6px; container-type: size; } .page > .v { writing-mode: vertical-rl; } .page > .l { container-type: inline-size; }
+i { display: block; width: 10px; height: 10px; background: #393; }
+@container (inline-size > 100px) { i { width: 30px; } }
+@container (block-size > 100px) { i { height: 30px; } }
+---
+<div className="page">
+  <div><i /></div>
+  <div className="v"><i /></div>
+  <div className="v l"><i /></div>
+</div>
