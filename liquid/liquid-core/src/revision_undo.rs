@@ -696,14 +696,6 @@ impl<S: Store> Workspace<S> {
         self.readable_after(&affected)?;
         let (taken_back, since) = self.reaching_back(actions, past)?;
         let (stepped, mut parts) = self.stepped(actions, &taken_back)?;
-        let all = match past.several {
-            true => {
-                let all = self.everything()?;
-                let rows = self.rows_on(stepped.iter().filter(|on| all.contains(on)))?;
-                Some((all, rows))
-            }
-            false => None,
-        };
         let before = self.indexed(&stepped, &parts)?;
         let results = self.results_on(&stepped)?;
         let rows = self.rows_of(&stepped, &parts)?;
@@ -725,22 +717,31 @@ impl<S: Store> Workspace<S> {
         };
         let others = past.tell_others(actions, &replayed);
         self.refuse_moved_since(actions, &past.actions[..others])?;
-        if !past.several
-            && others > 0
-            && (stepped.contains(&Document::Workspace)
-                || actions
-                    .iter()
-                    .any(|a| matches!(a.operation, Operation::Revert { .. })))
-        {
+        let nested = actions
+            .iter()
+            .any(|a| matches!(a.operation, Operation::Revert { .. }));
+        let area = |on: &Document| matches!(on, Document::Area(_));
+        let placements = nested
+            && stepped.iter().any(area)
+            && past.actions[..others]
+                .iter()
+                .flat_map(|action| &action.changes)
+                .any(|(on, _)| area(on) && stepped.contains(on));
+        let all = if past.several || placements {
+            let all = self.everything()?;
+            let rows = past
+                .several
+                .then(|| self.rows_on(stepped.iter().filter(|on| all.contains(on))))
+                .transpose()?;
+            Some((all, rows))
+        } else {
+            None
+        };
+        if !past.several && others > 0 && (stepped.contains(&Document::Workspace) || nested) {
             let arrivals = self.moved_in(actions, &past.actions[..others])?;
             let held = self.with_holders(arrivals)?;
-            if !held.is_empty() {
-                let mut readings = HashMap::new();
-                for action in actions {
-                    if !self.made(action, &mut readings)?.is_disjoint(&held) {
-                        return Err(Error::Conflict);
-                    }
-                }
+            if !held.is_empty() && !self.made_together(actions)?.is_disjoint(&held) {
+                return Err(Error::Conflict);
             }
         }
         let later = match kind {

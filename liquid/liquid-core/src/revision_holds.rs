@@ -136,13 +136,15 @@ impl<S: Store> Workspace<S> {
             if tables.count() < 2 {
                 continue;
             }
-            let mut stands = false;
             for landing in self.landings(action)? {
                 let (table, row) = &landing.stands;
-                stands |= self.living(table, row)? == landing.stands;
-            }
-            if stands {
-                needed.extend(self.needed_by(action)?);
+                if self.living(table, row)? == landing.stands
+                    && (self.table_name(table)?.is_none()
+                        || self.table_index(table)?.1.at(row).is_some())
+                {
+                    needed.extend(self.needed_by(action)?);
+                    break;
+                }
             }
         }
         Ok(needed)
@@ -244,9 +246,17 @@ impl<S: Store> Workspace<S> {
         Ok(born)
     }
 
+    pub(crate) fn made_together(&mut self, actions: &[Action]) -> Result<Spots, Error> {
+        let (mut made, mut readings) = (Spots::new(), HashMap::new());
+        for action in actions {
+            made.extend(self.made(action, &mut readings)?);
+        }
+        Ok(made)
+    }
+
     pub(crate) fn wronged(
         &mut self,
-        (before, rows): &(HashSet<Document>, RowsOn),
+        (before, rows): &(HashSet<Document>, Option<RowsOn>),
         (actions, left): (&[Action], &HashSet<ActionId>),
         (known, stepped): (&[Action], &[Document]),
     ) -> Result<Spots, Error> {
@@ -266,6 +276,13 @@ impl<S: Store> Workspace<S> {
                 wronged.insert(Spot::Document(document.clone()));
             }
         }
+        let Some(rows) = rows else {
+            if !wronged.is_empty() {
+                let made = self.made_together(actions)?;
+                wronged.retain(|spot| !made.contains(spot));
+            }
+            return Ok(wronged);
+        };
         let gone = before.difference(&now).filter(|on| !stepped.contains(on));
         let hidden = self.rows_on(gone)?;
         let stand = self.rows_on(stepped.iter().filter(|on| now.contains(on)))?;
@@ -291,10 +308,7 @@ impl<S: Store> Workspace<S> {
         if wronged.is_empty() && lost.is_empty() && back.is_empty() {
             return Ok(wronged);
         }
-        let (mut made, mut readings) = (Spots::new(), HashMap::new());
-        for action in actions {
-            made.extend(self.made(action, &mut readings)?);
-        }
+        let made = self.made_together(actions)?;
         wronged.retain(|spot| !made.contains(spot));
         for ((table, row), moved, older) in lost {
             let spot = Spot::Row(table.clone(), row.clone());

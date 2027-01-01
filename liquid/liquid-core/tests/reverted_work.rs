@@ -416,3 +416,71 @@ fn work_that_undo_or_redo_brought_back_is_named() {
         assert!(!done.left.unnamed, "{named}");
     }
 }
+
+#[test]
+fn reversing_a_reversal_keeps_an_older_page_moved_in_since() {
+    for redo in [true, false] {
+        let mut desk = Desk::new();
+        let (made, notes) = agents_page(&mut desk);
+        let back = if redo {
+            desk.w.revert(&owner(), &[made]).unwrap();
+            desk.w.undo(&owner()).unwrap().unwrap().action
+        } else {
+            let removed = delete_page(&mut desk.w, &notes);
+            desk.w.revert(&owner(), &[removed]).unwrap().action
+        };
+        desk.act(Mutation::MovePage {
+            page: desk.page.clone(),
+            parent: Some(notes),
+            place: liquid_core::Place::Last,
+        });
+        let result = if redo {
+            desk.w.redo(&owner())
+        } else {
+            desk.w.revert(&owner(), &[back]).map(Some)
+        };
+        assert_eq!(result.map(drop), Err(Error::Conflict));
+        let area = desk.w.areas().unwrap().remove(0).id;
+        let pages = desk.w.pages(&area).unwrap();
+        assert!(pages.iter().any(|page| page.id == desk.page));
+    }
+}
+
+#[test]
+fn a_value_lost_with_its_option_is_only_reported_as_gone() {
+    let mut desk = Desk::new();
+    let (kind, _) = desk.act(kind_change(&desk.table, &desk.name, FieldKind::Select));
+    let name = desk.name.clone();
+    let option = desk.w.database(&desk.table).unwrap().unwrap().fields[0].options[1]
+        .id
+        .clone();
+    let value = desk.set(0, &name, Cell::Select(option));
+    let later = apply(&mut desk.w, value).unwrap();
+    let done = desk.w.revert(&owner(), &[kind]).unwrap();
+    assert!(
+        done.went
+            .iter()
+            .any(|gone| gone.actions.contains(&later.action)),
+        "{done:?}"
+    );
+    assert!(done.stays.is_empty(), "{done:?}");
+    assert_eq!(done.left.cells, 0);
+}
+
+#[test]
+fn a_removed_arrival_no_longer_stands_in_the_way_of_revert() {
+    let mut desk = Desk::new();
+    let area = desk.w.areas().unwrap().remove(0).id;
+    let old = table_in_area(&mut desk.w, &area, "Old");
+    let made = desk.w.history(None, 1).unwrap().remove(0).id;
+    let moved = moved_rows(&desk.table, vec![desk.rows[0].clone()], &old);
+    let Created::Rows(rows) = created(&mut desk.w, moved) else {
+        panic!()
+    };
+    remove_row(&mut desk.w, &old, &rows[0]);
+    desk.w.revert(&owner(), &[made]).unwrap();
+    assert!(desk.w.database(&old).unwrap().is_none());
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert!(desk.w.rows(&old, &all()).unwrap().rows.is_empty());
+    assert_eq!(desk.cells(&desk.name.clone()).len(), 2);
+}
