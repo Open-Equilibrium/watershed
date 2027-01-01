@@ -86,12 +86,15 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
         _ => _keys.key(event),
       };
 
-  void _toggle(_Open section) =>
-      setState(() => _open = _open == section ? null : section);
+  void _toggle(_Open section) {
+    _focus.requestFocus();
+    setState(() => _open = _open == section ? null : section);
+  }
 
-  void _edit(BridgeOption option) => setState(() {
-    _editing = _editing == option.id ? null : option.id;
-  });
+  void _edit(BridgeOption option) {
+    if (_editing == option.id) _focus.requestFocus();
+    setState(() => _editing = _editing == option.id ? null : option.id);
+  }
 
   MenuRow _optionRow(BuildContext context, BridgeOption option) {
     final ws = context.ws;
@@ -219,6 +222,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
 
     return BlurEdit(
       key: ValueKey(option.id),
+      autofocus: true,
       finishing: widget.formula?.finishing,
       value: option.name,
       save: (text) => save(text, option.color),
@@ -250,6 +254,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
                       field: const Key('option name'),
                       controller: name,
                       focusNode: focus,
+                      onSubmitted: (_) => _focus.requestFocus(),
                       selectAllOnFocus: false,
                       style: uiStyle(ws.text),
                       decoration: const .collapsed(hintText: null),
@@ -397,7 +402,10 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
                 icon: LucideIcons.trash,
                 label: 'Remove option…',
                 danger: true,
-                onTap: () => widget.onRemoveOption(option),
+                onTap: () {
+                  _focus.requestFocus();
+                  widget.onRemoveOption(option);
+                },
               ),
             ],
           ],

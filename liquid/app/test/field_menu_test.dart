@@ -52,6 +52,35 @@ void main() {
     expectOne(find.byKey(const Key('language search')));
   });
 
+  testWidgets('Escape closes the menu after renaming and removing an option', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    await tap(tester, inMenu(find.text('Options')));
+    await tap(tester, inMenu(find.text('Home')));
+    await tester.enterText(keyed('option name'), 'House');
+    await pressDone(tester);
+    await tap(tester, inMenu(keyed('option remove ${kit.id('home')}')));
+    await tap(tester, find.text('Remove option'));
+    expectNone(keyed('option ${kit.id('home')}'));
+    expectOne(menu);
+    await key(tester, .escape);
+    expectNone(menu);
+  });
+
+  testWidgets('Escape still works after collapsing the option editor', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    for (final item in ['Options', 'Home', 'Options']) {
+      await tap(tester, inMenu(find.text(item)));
+    }
+    await key(tester, .escape);
+    expectNone(menu);
+  });
+
   testWidgets('Escape leaves option composition to the input method', (
     tester,
   ) async {
@@ -60,6 +89,7 @@ void main() {
     await tap(tester, inMenu(find.text('Options')));
     await tap(tester, inMenu(find.text('Home')));
     final name = find.byKey(const Key('option name'));
+    expect(tester.widget<TextField>(name).focusNode!.hasPrimaryFocus, isTrue);
     await tester.showKeyboard(name);
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
