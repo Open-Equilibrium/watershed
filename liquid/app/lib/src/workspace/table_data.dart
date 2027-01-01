@@ -151,27 +151,32 @@ class const TableWriter(final PageViews views, final String block) {
     Map<String, BridgeCell> cells = const {},
     List<BridgeFilter> filters = const [],
   }) => views.state.turn(() async {
-    final row = (await write(add, inTurn: true)).row!;
     final here = views.state.rowPages[views.page]?.row;
-    try {
-      for (final change in [
-        for (final MapEntry(key: field, value: cell) in cells.entries)
-          this.change(.setCell, row: row, field: field, cell: cell),
-        if (here != null)
-          for (final BridgeFilter(:field, :matches) in filters)
-            if (matches == .thisRow)
-              this.change(
-                .linkRow,
-                row: row,
-                field: field,
-                link: here,
-                on: true,
-              ),
-      ]) {
-        await write(change, inTurn: true);
-      }
-    } on Object catch (_) {}
-    return row;
+    final values = {
+      for (final cell in add.cells) cell.field: cell.value,
+      ...cells,
+      if (here != null)
+        for (final filter in filters)
+          if (filter.matches == .thisRow)
+            filter.field: linksValue([BridgeLinkedRow(id: here, name: '')]),
+    };
+    final applied = await write(
+      mutation(
+        add.kind,
+        page: add.page,
+        block: add.block,
+        view: add.view,
+        after: add.after,
+        afterTable: add.afterTable,
+        last: add.last,
+        cells: [
+          for (final entry in values.entries)
+            BridgeFieldCell(field: entry.key, value: entry.value),
+        ],
+      ),
+      inTurn: true,
+    );
+    return applied.row!;
   });
 }
 
@@ -210,15 +215,8 @@ class TableData(
     BridgeRow? after,
     bool last = false,
   }) => addRow(
-    change(
-      .addRow,
-      last: last,
-      after: after?.id,
-      cells: [
-        for (final entry in cells.entries)
-          BridgeFieldCell(field: entry.key, value: entry.value),
-      ],
-    ),
+    change(.addRow, last: last, after: after?.id),
+    cells: cells,
     filters: filters,
   );
 

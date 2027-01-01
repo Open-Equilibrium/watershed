@@ -313,11 +313,8 @@ class JoinedData(
             after: after?.id,
             afterTable: after?.table,
             last: last,
-            cells: [
-              for (final MapEntry(key: field, value: cell) in cells.entries)
-                BridgeFieldCell(field: field, value: cell),
-            ],
           ),
+          cells: cells,
           filters: [
             for (final filter in filters)
               if (filter.matches == .thisRow)
