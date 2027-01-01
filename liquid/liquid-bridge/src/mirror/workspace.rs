@@ -1,8 +1,9 @@
 use liquid_app_runtime::SentTree;
 use liquid_core::{
-    Actor, AgentGrant, AgentProfileId, AppDraft, AppFontFamily, AppSummary, AppVersion, Applied,
-    Area, BlockKind, ChangeKind, Created, Dependent, DiffLine, DraftChange, FieldLoss, GrantState,
-    Heading, IdOffer, Loss, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, View,
+    Actor, AgentGrant, AgentProfileId, AppDraft, AppDrops, AppFontFamily, AppSummary, AppVersion,
+    Applied, Area, BlockKind, ChangeKind, Created, Dependent, DiffLine, DraftChange, FieldLoss,
+    GrantState, Heading, IdOffer, Loss, PageEntry, Proposal, RoleId, RowPlace, TableEntry,
+    TextStyle, View,
 };
 
 use super::{Mirror, mirrors, same_kinds};
@@ -10,11 +11,11 @@ use crate::api::diff_lines::{BridgeDiffLines, BridgeFileLines};
 use crate::api::events::BridgeFileChange;
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
-    BridgeAgentGrant, BridgeApp, BridgeAppDraft, BridgeAppFile, BridgeAppFonts, BridgeAppVersion,
-    BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDeletion,
-    BridgeDependent, BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState,
-    BridgeHeading, BridgeIdOffer, BridgeLoss, BridgePage, BridgeProposal, BridgeRowPage,
-    BridgeTable, BridgeTableLoss, BridgeTextStyle, BridgeView,
+    BridgeAgentGrant, BridgeApp, BridgeAppDraft, BridgeAppDrops, BridgeAppFile, BridgeAppFonts,
+    BridgeAppVersion, BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind,
+    BridgeDeletion, BridgeDependent, BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss,
+    BridgeGrantState, BridgeHeading, BridgeIdOffer, BridgeLoss, BridgePage, BridgeProposal,
+    BridgeRowPage, BridgeTable, BridgeTableLoss, BridgeTextStyle, BridgeView,
 };
 use crate::convert::int;
 use crate::subscriptions::ViewOutcome;
@@ -95,6 +96,7 @@ mirrors! {
     }
     (family: AppFontFamily) -> BridgeAppFonts { key, fonts }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
+    (drops: AppDrops) -> BridgeAppDrops { lost, mark }
     (version: AppVersion) -> BridgeAppVersion { number, action, at, author, summary, in_use }
     (change: DraftChange) -> BridgeFileLines {
         file: BridgeFileChange {

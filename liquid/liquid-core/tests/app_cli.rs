@@ -154,7 +154,7 @@ fn draft_reads_connected_rows_in_a_fork_and_warns_of_data_loss() {
     );
     assert!(s.w.app(&s.page, &s.app).unwrap().connections.is_empty());
     assert_eq!(
-        s.w.app_drops(&s.page, &s.app, None).unwrap(),
+        s.w.app_drops(&s.page, &s.app, None).unwrap().lost,
         ["the Table Items with its rows"]
     );
     let bind = Mutation::SetAppDraftConnection {

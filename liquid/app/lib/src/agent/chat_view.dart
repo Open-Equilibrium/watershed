@@ -69,6 +69,7 @@ class _ChatViewState() extends State<ChatView> with Owns {
   final _itemKeys = <int, _RowKey>{};
 
   ShownChat? _shown;
+  Minimap? _minimap;
   var _known = 0;
 
   final _askKeys = <String, GlobalKey>{};
@@ -503,6 +504,19 @@ class _ChatViewState() extends State<ChatView> with Owns {
       for (final prompt in prompts)
         (turn: prompt.turn, text: prompt.text.value),
     ];
+  }
+
+  Minimap _minimapOf(List<PromptMark> marks, {required bool persistent}) {
+    final before = _minimap;
+    return before != null &&
+            before.persistent == persistent &&
+            listEquals(before.prompts, marks)
+        ? before
+        : _minimap = Minimap(
+            prompts: marks,
+            persistent: persistent,
+            onJump: (prompt) => unawaited(_scrollToTurn(prompt.turn)),
+          );
   }
 
   Future<void> _scrollTo(
@@ -975,14 +989,12 @@ class _ChatViewState() extends State<ChatView> with Owns {
                             : inputClearance,
                         left: WsMetrics.space2,
                         width: WsMetrics.space7,
-                        child: Minimap(
-                          prompts: marks,
+                        child: _minimapOf(
+                          marks,
                           persistent:
                               (box.maxWidth - context.look.chatWidth.width) /
                                   2 >=
                               Minimap.gutter,
-                          onJump: (prompt) =>
-                              unawaited(_scrollToTurn(prompt.turn)),
                         ),
                       ),
                       Positioned(

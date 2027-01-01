@@ -45,16 +45,8 @@ int nextAppVersion(List<BridgeAppVersion> versions) =>
       (last, version) => version.number > last ? version.number : last,
     );
 
-String _lostNote(List<String> drops) => 'This would drop ${drops.join(', ')}.';
-
-Future<String?> _sent(WorkspaceState state, BridgeMutation change) async {
-  try {
-    await state.apply(change);
-    return null;
-  } on Object catch (error) {
-    return '$error';
-  }
-}
+String _lostNote(BridgeAppDrops drops) =>
+    'This would drop ${drops.lost.join(', ')}.';
 
 Future<void> applyAppVersion(
   BuildContext context,
@@ -62,47 +54,113 @@ Future<void> applyAppVersion(
   required String page,
   required String block,
   required int version,
-  required String? draft,
-}) async {
-  final restore = draft == null;
-  final (title, action) = restore
-      ? ('Restore v$version?', 'Restore')
-      : ('Apply as v$version?', 'Apply as v$version');
-  final load = state.workspace.appDrops(
-    page: page,
-    block: block,
-    version: restore ? version : null,
-  );
-  final drops = await showDialog<List<String>>(
-    context: context,
-    builder: (_) => LoadedDialog(
-      onError: state.readFailed,
-      title: title,
-      load: load,
-      settle: (drops) => drops.isEmpty ? drops : null,
-      builder: (context, drops) => ActionDialog(
-        title: title,
-        actions: [
-          DangerButton(
-            label: action,
-            onPressed: () => Navigator.of(context).pop(drops),
-          ),
-        ],
-        children: [Text(_lostNote(drops), style: DangerDialog.text(context))],
-      ),
-    ),
-  );
-  if (drops == null) return;
-  await _sent(
-    state,
-    mutation(
-      restore ? .restoreAppVersion : .applyAppDraft,
+  required String id,
+  bool restore = false,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _VersionDialog(
+    title: restore ? 'Restore v$version?' : 'Apply as v$version?',
+    action: restore ? 'Restore' : 'Apply as v$version',
+    onError: state.readFailed,
+    read: () => state.workspace.appDrops(
       page: page,
       block: block,
-      id: draft,
-      version: version,
-      confirm: drops.isNotEmpty,
+      version: restore ? id : null,
     ),
+    send: (drops) => state.apply(
+      mutation(
+        restore ? .restoreAppVersion : .applyAppDraft,
+        page: page,
+        block: block,
+        id: id,
+        version: version,
+        confirm: drops.lost.isNotEmpty,
+        named: [drops.mark],
+      ),
+    ),
+  ),
+);
+
+class const _VersionDialog({
+  required final String title,
+  required final String action,
+  required final void Function(Object error) onError,
+  required final Future<BridgeAppDrops> Function() read,
+  required final Future<BridgeApplied> Function(BridgeAppDrops drops) send,
+}) extends StatefulWidget {
+  @override
+  State<_VersionDialog> createState() => _VersionDialogState();
+}
+
+class _VersionDialogState() extends State<_VersionDialog> {
+  late var _drops = _read();
+  var _sending = false;
+  var _changed = false;
+
+  Future<BridgeAppDrops> _read() async {
+    try {
+      final drops = await widget.read();
+      if (drops.lost.isEmpty &&
+          mounted &&
+          (ModalRoute.of(context)?.isCurrent ?? false)) {
+        setState(() {
+          _drops = _send(drops);
+        });
+      }
+      return drops;
+    } on Object catch (error) {
+      widget.onError(error);
+      rethrow;
+    }
+  }
+
+  Future<BridgeAppDrops> _send(BridgeAppDrops drops) async {
+    _sending = true;
+    try {
+      final done = await widget.send(drops);
+      final now = done.action.isEmpty ? await widget.read() : drops;
+      if (now.mark != drops.mark) {
+        _changed = true;
+        return now.lost.isEmpty ? await _send(now) : now;
+      }
+    } on Object catch (_) {
+    } finally {
+      _sending = false;
+    }
+    if (mounted) Navigator.of(context).pop();
+    return drops;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _drops,
+    builder: (context, read) {
+      final done = read.connectionState == .done;
+      final drops = done ? read.data : null;
+      return ActionDialog(
+        title: widget.title,
+        dismissible: !_sending,
+        dismissReason: 'Wait until it is done',
+        dismiss: 'Cancel',
+        actions: [
+          if (drops != null && drops.lost.isNotEmpty)
+            DangerButton(
+              label: widget.action,
+              onPressed: () => setState(() {
+                _drops = _send(drops);
+              }),
+            ),
+        ],
+        children: [
+          if (drops != null && _changed)
+            const Text('What would be lost has changed since you looked.'),
+          if (drops != null && drops.lost.isNotEmpty)
+            Text(_lostNote(drops), style: DangerDialog.text(context))
+          else if (!done)
+            const LoadingRow(),
+        ],
+      );
+    },
   );
 }
 
@@ -120,10 +178,9 @@ Future<void> discardDraft(
     text: 'Its changes go. The App keeps running as it does now.',
   );
   if (!discard) return;
-  await _sent(
-    state,
-    mutation(.discardAppDraft, page: page, block: block, id: draft),
-  );
+  await state
+      .apply(mutation(.discardAppDraft, page: page, block: block, id: draft))
+      .then((_) {}, onError: (Object _) {});
 }
 
 String connectionLine(BridgeDraftConnection connection) {
@@ -251,7 +308,7 @@ class const AppDraftRow({
                           page: page,
                           block: block,
                           version: next,
-                          draft: draft.content,
+                          id: draft.content,
                         ),
                       ),
                     ),

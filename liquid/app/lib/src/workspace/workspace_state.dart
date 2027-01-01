@@ -1997,6 +1997,10 @@ class WorkspaceState(
     }
   }
 
+  Future<BridgeWorkspaceAutomation> automationNow(String id) async =>
+      (await read(query(.automations))).automations
+          .firstWhere((kept) => kept.id == id);
+
   Future<void> _readAutomations() async {
     final answer = await read(query(.automations));
     if (_disposed) return;

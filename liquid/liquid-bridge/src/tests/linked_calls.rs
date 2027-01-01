@@ -308,11 +308,10 @@ impl Desk {
     }
 
     fn switches(&self, id: usize) {
-        for on in [false, true] {
-            let automation = &self.automations[id];
-            let switch = mutation!(SetAutomationOn, automation = automation, on = on);
-            self.open().apply(switch).unwrap();
-        }
+        let automation = &self.automations[id];
+        self.open()
+            .make(mutation!(SetAutomationOn, automation = automation));
+        self.open().turn_on(automation);
     }
 
     fn ordered(&self, id: usize, over: &str) -> (String, bool) {

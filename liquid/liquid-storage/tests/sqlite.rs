@@ -518,7 +518,7 @@ fn history_skips_unknown_actions_but_destructive_operations_refuse() {
 }
 
 #[test]
-fn a_draft_settled_before_its_content_was_named_stays_in_history() {
+fn what_was_settled_before_its_content_was_named_stays_in_history() {
     let mut db = create(&path());
     let p = page(&mut db);
     let b = section(&mut db, &p);
@@ -527,6 +527,7 @@ fn a_draft_settled_before_its_content_was_named_stays_in_history() {
     for operation in [
         r#"{"Mutation":{"DiscardAppDraft":{"page":"p","block":"b"}}}"#,
         r#"{"Mutation":{"ApplyAppDraft":{"page":"p","block":"b","number":2,"confirm":false}}}"#,
+        r#"{"Mutation":{"RestoreAppVersion":{"page":"p","block":"b","number":1,"confirm":false}}}"#,
     ] {
         let write = "UPDATE actions SET record = json_set(record, '$.operation', json(?1))
                      WHERE seq = (SELECT max(seq) FROM actions)";

@@ -22,6 +22,7 @@ use crate::message::message;
 mirrors! {
     (automation: Automation) -> BridgeWorkspaceAutomation {
         missing: automation.setup.missing().mirror(),
+        mark: liquid_core::fingerprint(&automation).unwrap_or_default(),
         id, setup, on, attention, last, owner, role, template, came_with, pairing,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup {

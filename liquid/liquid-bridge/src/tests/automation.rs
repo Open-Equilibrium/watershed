@@ -512,7 +512,10 @@ fn the_rows_of_one_press_share_a_thread_that_hears_which_row_left() {
     let create = mutation!(CreateAutomation, automation_setup = setup);
     let automation = space.make(create).automation.unwrap();
     let on = mutation!(SetAutomationOn, automation = &automation, on = true);
-    space.make(on);
+    assert!(space.make(on).action.is_empty());
+    let kept = space.find(query!(Automations)).automations.remove(0);
+    assert!(!kept.on);
+    space.turn_on(&automation);
     let press = BridgeRowsPress {
         table: table.clone(),
         rows: rows.clone(),

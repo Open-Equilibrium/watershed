@@ -91,7 +91,7 @@ function markTarget() {
 
 const testFiles = () => globSync("test/**/*_test.dart", { cwd: join(root, app) }).map(p => p.split(sep).join("/")).sort();
 
-export function platformTests(sources) {
+function platformTests(sources) {
   if (!(bridgeTest in sources)) throw new Error(`${bridgeTest} must prove that the bridge library loads`);
   return Object.keys(sources).filter(path => path === bridgeTest || hostUse.test(sources[path])).sort();
 }

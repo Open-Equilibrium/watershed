@@ -25,8 +25,8 @@ use super::automation::BridgeRan;
 use super::hosts::computer_name;
 use super::local_model::built_in_model;
 use super::workspace::{
-    BridgeAnswer, BridgeAppFonts, BridgeAppPicture, BridgeAppView, BridgeApplied, BridgeChange,
-    BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource,
+    BridgeAnswer, BridgeAppDrops, BridgeAppFonts, BridgeAppPicture, BridgeAppView, BridgeApplied,
+    BridgeChange, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -118,7 +118,15 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
-        let guarded = mutation.kind == BridgeMutationKind::SetCell && mutation.from.is_some();
+        use BridgeMutationKind::{
+            ApplyAppDraft, ChangeValues, EditSection, LinkRow, RestoreAppVersion, SetAutomationOn,
+            SetCell,
+        };
+        let guarded = match mutation.kind {
+            SetCell => mutation.from.is_some(),
+            ApplyAppDraft | RestoreAppVersion | SetAutomationOn => true,
+            _ => false,
+        };
         if mutation.named.is_some() || guarded {
             let change = mutation.to_core()?;
             return self
@@ -137,10 +145,7 @@ impl LiquidWorkspace {
                         origin: liquid_core::Origin::Ui,
                         mutation: change,
                     };
-                    match &mutation.named {
-                        Some(named) => workspace.apply_named(request, named),
-                        None => workspace.apply(request),
-                    }
+                    workspace.apply_named(request, mutation.named.as_deref().unwrap_or_default())
                 })
                 .map(stamped)
                 .or_else(|error| match error {
@@ -148,7 +153,6 @@ impl LiquidWorkspace {
                     error => Err(message(error)),
                 });
         }
-        use BridgeMutationKind::{ChangeValues, EditSection, LinkRow, SetCell};
         let done = match mutation.kind {
             LinkRow => self.link_row(&mutation),
             ChangeValues if names_files(&mutation) => self.change_files(&mutation),
@@ -442,14 +446,12 @@ impl LiquidWorkspace {
         &self,
         page: String,
         block: String,
-        version: Option<i64>,
-    ) -> Result<Vec<String>, String> {
+        version: Option<String>,
+    ) -> Result<BridgeAppDrops, String> {
         let (page, block) = app_at(&page, &block)?;
-        let version = version
-            .map(u32::try_from)
-            .transpose()
-            .map_err(|_| "no such version".to_owned())?;
-        self.ask(|workspace| workspace.app_drops(&page, &block, version))
+        let version = version.map(|id| given(&Some(id), "version")).transpose()?;
+        self.ask(|workspace| workspace.app_drops(&page, &block, version.as_ref()))
+            .map(Mirror::mirror)
     }
 }
 

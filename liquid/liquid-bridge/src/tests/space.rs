@@ -249,8 +249,16 @@ impl LiquidWorkspace {
     }
 
     pub(super) fn turn_on(&self, automation: &str) {
-        let on = mutation!(SetAutomationOn, automation = automation, on = true);
-        self.make(on);
+        let automations = self.find(query!(Automations)).automations.into_iter();
+        let marks = automations.filter(|kept| kept.id == automation);
+        let named: Vec<_> = marks.map(|kept| kept.mark).collect();
+        let on = mutation!(
+            SetAutomationOn,
+            automation = automation,
+            on = true,
+            named = named
+        );
+        assert!(!self.make(on).action.is_empty());
     }
 
     pub(super) fn draw_chart(&self, page: &str, block: &str, chart: BridgeChartSetup) {

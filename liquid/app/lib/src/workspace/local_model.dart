@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/local_model.dart';
 import '../rust/third_party/liquid_core.dart';
+import 'same_content.dart';
 import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart';
 
@@ -322,23 +323,27 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
     bool start = true,
   }) async {
     final String id;
+    final setup = BridgeAutomationSetup(
+      name: name,
+      trigger: BridgeTrigger(kind: .rowAdded, table: table),
+      conditions: const [],
+      steps: [fillStep(fill)],
+    );
     try {
       final made = await _state.apply(
-        mutation(
-          .createAutomation,
-          automationSetup: BridgeAutomationSetup(
-            name: name,
-            trigger: BridgeTrigger(kind: .rowAdded, table: table),
-            conditions: const [],
-            steps: [fillStep(fill)],
-          ),
-        ),
+        mutation(.createAutomation, automationSetup: setup),
       );
       id = made.automation!;
       if (!start) return id;
       if (everyNew) {
+        final now = await _state.automationNow(id);
         await _state.apply(
-          mutation(.setAutomationOn, automation: id, on: true),
+          mutation(
+            .setAutomationOn,
+            automation: id,
+            on: true,
+            named: [if (sameContent(now.setup, setup)) now.mark],
+          ),
         );
       }
     } on Object {

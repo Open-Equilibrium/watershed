@@ -57,23 +57,53 @@ extension _FillEditing on _AutomationEditorState {
     );
   }
 
-  Future<void> _setOn(bool on) => _state.apply(
-    mutation(.setAutomationOn, automation: widget.automation, on: on),
+  Future<BridgeApplied> _setOn(bool on, [String? mark]) => _state.apply(
+    mutation(
+      .setAutomationOn,
+      automation: widget.automation,
+      on: on,
+      named: [?mark],
+    ),
   );
 
   Future<void> _switch(bool on) async {
-    if (on && asksToSwitchOn(_setup)) {
+    try {
+      on && asksToSwitchOn(_setup) ? await _askOn() : await _setOn(on);
+    } on Object {
+      return;
+    }
+  }
+
+  Future<void> _askOn() async {
+    var shown = _automation!;
+    var database = _database;
+    var changed = false;
+    while (true) {
+      if (!mounted) return;
       final sure = await askSwitchOn(
         context,
-        setup: _setup,
-        database: _database,
+        setup: shown.setup,
+        database: database,
+        changed: changed,
       );
       if (sure == null || !mounted) return;
-      if (sure.outside != _setup.outside) _setOutside(sure.outside);
-      await _state.settled;
-      if (!mounted || _setup.outside != sure.outside) return;
+      final agreed = _with(shown.setup, outside: sure.outside);
+      var now = shown;
+      if (agreed.outside != shown.setup.outside) {
+        await _write((now) => sameContent(now, shown.setup) ? agreed : now)
+            .then((_) {}, onError: (Object _) {});
+        now = await _state.automationNow(shown.id);
+      }
+      if (now.role == shown.role && sameContent(now.setup, agreed)) {
+        if ((await _setOn(true, now.mark)).action.isNotEmpty) return;
+        now = await _state.automationNow(shown.id);
+      }
+      if (now.on_ || now.mark == shown.mark) return;
+      final table = now.setup.trigger?.table;
+      database = (await _state.read(query(.database, block: table))).database;
+      shown = now;
+      changed = true;
     }
-    await _setOn(on).then((_) {}, onError: (Object _) {});
   }
 
   void _setOutside(bool outside) =>

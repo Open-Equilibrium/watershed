@@ -448,7 +448,7 @@ void main() {
           ),
         )
         .automation!;
-    kit.change(mutation(.setAutomationOn, automation: automation, on: true));
+    kit.core.switchTo(automation, on: true);
     await tester.pumpAndSettle();
     List<BridgeStart> starts() => kit.core.now((bridge) => bridge.starts());
     await hover(tester, cell('r2'));

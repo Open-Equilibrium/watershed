@@ -322,15 +322,22 @@ Color codeColour(WsPalette ws, CodeTone tone) => switch (tone) {
   .number => ws.synNum,
 };
 
-TextSpan highlight(BuildContext context, String code, {String language = ''}) {
+TextSpan highlight(BuildContext context, String code, {String language = ''}) =>
+    highlightFrom(context, code, language, CodeLexer.none).span;
+
+({TextSpan span, int open}) highlightFrom(
+  BuildContext context,
+  String code,
+  String language,
+  int open,
+) {
   final ws = context.ws;
   final lexer = CodeLexer.of(language);
   final tokens = <CodeRun>[];
   if (lexer != null) {
     var from = 0;
-    var open = CodeLexer.none;
     for (final line in code.split('\n')) {
-      final continues = open != CodeLexer.none;
+      final continues = open != CodeLexer.none && tokens.isNotEmpty;
       final read = lexer.line(line, open);
       for (final (index, run) in read.runs.indexed) {
         tokens.add((
@@ -360,5 +367,8 @@ TextSpan highlight(BuildContext context, String code, {String language = ''}) {
     start = token.end;
   }
   if (start < code.length) spans.add(TextSpan(text: code.substring(start)));
-  return TextSpan(style: monoStyle(context), children: spans);
+  return (
+    span: TextSpan(style: monoStyle(context), children: spans),
+    open: open,
+  );
 }

@@ -144,8 +144,7 @@ class AssigningTable(final CoreWorkspace core, final String table) {
     );
   }
 
-  void switchTo({required bool on}) =>
-      _change(mutation(.setAutomationOn, automation: automation, on: on));
+  void switchTo({required bool on}) => core.switchTo(automation, on: on);
 
   String rowOf(String name) => rows[name] ??= core.person({
     'AddRow': {

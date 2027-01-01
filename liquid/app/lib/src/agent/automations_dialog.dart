@@ -225,6 +225,9 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
       if (on && asksToSwitchOn(rule.setup)) return _openEntry(entry);
       return _workspace!
           .apply(mutation(.setAutomationOn, automation: rule.id, on: on))
+          .then((done) {
+            if (on && done.action.isEmpty && mounted) _openEntry(entry);
+          })
           .ignore();
     }
     final automation = task!.automation;

@@ -570,6 +570,12 @@ pub struct BridgeDraftConnection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppDrops {
+    pub lost: Vec<String>,
+    pub mark: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAppVersion {
     pub number: i64,
     pub action: String,
