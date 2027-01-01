@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/status_bar.dart' show noticeFade;
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -47,6 +48,56 @@ void main() {
     await tester.tap(target);
     await settle(tester);
   }
+
+  testWidgets('Undo takes the offered action once, even in another Workspace', (
+    tester,
+  ) async {
+    final spaces = await show(tester);
+    final session = tester
+        .widget<LiquidApp>(find.byType(LiquidApp))
+        .launch
+        .value
+        .state;
+    await spaces.current!.rename(spaces.current!.open.value!.page, 'Notes');
+    await tester.pumpAndSettle();
+    var restored = 0;
+    void offer() => session.notify(
+      .info,
+      'Moved the Workspace to Trash',
+      restoreWorkspace: true,
+      undo: () => restored++,
+    );
+    unawaited(spaces.create().then((_) => offer()));
+    await settle(tester);
+    expect(spaces.at, 1);
+    expectNone(find.text('Undo Ctrl+Z'));
+    await chord(tester, .controlLeft, .keyZ);
+    expect(restored, 0);
+    await tap(tester, keyed('status undo'));
+    expect(restored, 1);
+    expectNone(keyed('status undo'));
+    expect(session.notices.value, isEmpty);
+
+    unawaited(spaces.switchTo(0).then((_) => offer()));
+    await settle(tester);
+    expect(spaces.at, 0);
+    expectText('Undo Ctrl+Z');
+    await chord(tester, .controlLeft, .keyZ);
+    expect(restored, 2);
+    expectNone(keyed('status undo'));
+    expect(session.notices.value, isEmpty);
+
+    offer();
+    await tap(tester, keyed('workspace 1'));
+    expect(spaces.at, 1);
+    expectNone(find.text('Undo Ctrl+Z'));
+    await chord(tester, .controlLeft, .keyZ);
+    expect(restored, 2);
+    await tester.pump(noticeFade);
+    await answer(tester, 'Notice expiry', () => session.notice.value == null);
+    await tester.pump();
+    expectNone(keyed('status undo'));
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   testWidgets('＋ makes a Workspace to name; a click or ⌥⌘2 switches', (
     tester,

@@ -155,6 +155,7 @@ mod root_map;
 mod routine_request;
 mod row_json;
 mod row_merge;
+mod row_merge_settings;
 mod row_message;
 mod row_move;
 mod row_move_offer;

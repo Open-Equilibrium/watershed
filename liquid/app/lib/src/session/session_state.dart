@@ -411,6 +411,7 @@ class SessionState {
 
   final hideWhitespace = ValueNotifier(false);
 
+  final workspaceRestore = ValueNotifier<Notice?>(null);
   late final ValueNotifier<Notice?> notice =
       main?.notice ?? ValueNotifier(null);
   late final ValueNotifier<List<Notice>> notices =
@@ -484,6 +485,7 @@ class SessionState {
     VoidCallback? open,
     String? openLabel,
     Future<void>? until,
+    bool restoreWorkspace = false,
   }) {
     final next = Notice(
       level,
@@ -498,6 +500,7 @@ class SessionState {
       _unread.add(next);
       unawaited(until.then((_) => withdraw(next)));
     }
+    workspaceRestore.value = restoreWorkspace ? next : null;
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;
@@ -517,7 +520,10 @@ class SessionState {
     ];
   }
 
-  void dismissNotice() => notice.value = _unread.lastOrNull;
+  void dismissNotice() {
+    workspaceRestore.value = null;
+    notice.value = _unread.lastOrNull;
+  }
 
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;
 
@@ -527,6 +533,7 @@ class SessionState {
 
   void clearNotices() {
     _unread.clear();
+    workspaceRestore.value = null;
     notice.value = null;
     notices.value = const [];
   }

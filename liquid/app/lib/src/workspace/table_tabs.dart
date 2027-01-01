@@ -202,6 +202,8 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
           children: [
             for (final tab in widget.tabs) _tab(tab),
             QueryAnchor(
+              key: const ValueKey('new tab anchor'),
+              returnToButton: true,
               anchor: (toggle, open) => TapButton(
                 key: const Key('add tab'),
                 label: 'New tab',

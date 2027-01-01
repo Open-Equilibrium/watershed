@@ -531,17 +531,22 @@ void main() {
           }
           await tester.pumpAndSettle();
           expect(kit.applied(.addRow).single.last, isTrue);
-          final set = cellsSet().single;
-          expect(kit.nameOf(set.row), core.rowsOf(view().block).last.id);
+          final added = core.rowsOf(view().block).last;
+          final set = added.cells.single;
           expect((
             kit.nameOf(set.field),
-            kit.nameOf(set.cell?.text),
+            kit.nameOf(set.value.text),
           ), board ? ('category', 'food') : ('date', date));
           final popup = find.byKey(const Key('row popover'));
           expect(popup, interrupted ? findsNothing : findsOneWidget);
           kit.workspace.dropPendingPlacements();
           await tester.pumpAndSettle();
           expect(popup, interrupted ? findsNothing : findsOneWidget);
+          await kit.workspace.undo();
+          expect(
+            core.rowsOf(view().block).map((r) => r.id),
+            isNot(contains(added.id)),
+          );
         },
       );
     }

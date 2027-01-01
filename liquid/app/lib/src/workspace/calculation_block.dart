@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/first_letters.dart';
 import '../pasted_keys/name_text.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
@@ -246,16 +248,66 @@ class const _Line({
   State<_Line> createState() => _LineState();
 }
 
+enum _Start() {
+  open,
+  typing,
+  submit,
+}
+
 class _LineState() extends State<_Line> with Owns {
   late final _label = own(TextEditingController(text: widget.line.label));
   late final _labelFocus = own(FocusNode(debugLabel: 'Line label'));
   late final VoidCallback _finished;
   bool _hovered = false;
-  bool _editing = false;
+  late final _input = own(FormulaText());
+  _Start? _start;
+  late final _valueFocus = own(FocusNode(onKeyEvent: _valueKey));
+  late final FirstLetters _letters;
 
-  void _edit() {
+  bool get _typing => _start == .typing || _start == .submit;
+
+  void _edit([_Start start = .open]) {
     widget.onEdit();
-    setState(() => _editing = true);
+    setState(() => _start = start);
+  }
+
+  void _type(String text) {
+    _input.value = textAtEnd(_typing ? _input.text + text : text);
+    if (!_typing) _edit(.typing);
+  }
+
+  FormulaText _takeInput() {
+    final pending = _letters.currentTextEditingValue;
+    if (!pending.composing.isCollapsed) {
+      _input.value = pending.replaced(
+        const TextRange.collapsed(0),
+        _input.text,
+      );
+    }
+    return _input;
+  }
+
+  KeyEventResult _valueKey(FocusNode _, KeyEvent event) {
+    if (_letters.takes(event)) return .skipRemainingHandlers;
+    final keys = HardwareKeyboard.instance;
+    if (event is KeyUpEvent || keys.isMetaPressed || keys.isControlPressed) {
+      return .ignored;
+    }
+    final key = event.logicalKey;
+    if (!_typing && key == .space) return .ignored;
+    if (_typing && (key == .enter || key == .numpadEnter)) {
+      _start = .submit;
+      return .handled;
+    }
+    final typed = event.character;
+    if (typed == null ||
+        typed.isEmpty ||
+        typed.codeUnitAt(0) < 32 ||
+        typed == '\x7f') {
+      return .ignored;
+    }
+    _type(typed);
+    return .handled;
   }
 
   BridgeLine get _line => widget.line;
@@ -277,6 +329,7 @@ class _LineState() extends State<_Line> with Owns {
   @override
   void initState() {
     super.initState();
+    _letters = FirstLetters(focus: _valueFocus, onText: _type);
     _labelFocus.addListener(_leftLabel);
     _finished = widget.finishing.add(_saveLabel);
     _takeLabel();
@@ -294,6 +347,7 @@ class _LineState() extends State<_Line> with Owns {
 
   @override
   void dispose() {
+    _letters.dispose();
     _finished();
     _saveLabel();
     super.dispose();
@@ -373,21 +427,23 @@ class _LineState() extends State<_Line> with Owns {
           children: [
             Expanded(child: label),
             if (!heading) ...[
-              if (_editing)
+              if (_start != null)
                 Expanded(
                   child: FormulaField(
                     finishing: widget.finishing,
+                    input: _typing ? _takeInput : null,
+                    submit: _start == .submit,
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,
                     linked: widget.linked,
                     onCommit: (formula) => _set(formula: formula),
-                    onDone: () => setState(() => _editing = false),
+                    onDone: () => setState(() => _start = null),
                   ),
                 )
               else ...[
                 if (_hovered && isComputed(_line.formula))
-                  Flexible(
+                  Expanded(
                     child: Text(
                       '= ${namedFormula(_line.formula, _line.references)}',
                       overflow: .ellipsis,
@@ -439,6 +495,7 @@ class _LineState() extends State<_Line> with Owns {
     return TapButton(
       key: ValueKey('value ${_line.id}'),
       label: empty ? 'Value' : null,
+      focusNode: _valueFocus,
       onTap: _edit,
       child: SizedBox(width: valueWidth, child: child),
     );

@@ -15,6 +15,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_review.dart';
+import 'cell_values.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
@@ -46,6 +47,7 @@ class const FieldMenu({
     int color,
   )
   onOption,
+  required final Future<bool> Function(String) onAddOption,
   required final void Function(BridgeOption option) onRemoveOption,
   required final ValueChanged<ShownKind> onKind,
   required final ValueChanged<BridgeNumberFormat> onFormat,
@@ -63,6 +65,27 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
   late final _focus = own(
     FocusNode(debugLabel: 'Field menu', onKeyEvent: _key),
   );
+  late final _option = own(TextEditingController());
+  late final _add = own(
+    FocusNode(
+      onKeyEvent: (_, event) {
+        if (event.logicalKey != .enter && event.logicalKey != .numpadEnter ||
+            !_option.value.composing.isCollapsed) {
+          return .ignored;
+        }
+        if (event is KeyDownEvent) _addOption(_option.text);
+        return .handled;
+      },
+    ),
+  );
+  void _addOption(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    widget.onAddOption(trimmed).then((added) {
+      if (mounted && added && _option.text == text) _option.clear();
+    });
+  }
+
   late Picker _keys;
   var _at = 0;
   late _Open? _open = widget.kinds ? .kind : null;
@@ -86,12 +109,15 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
         _ => _keys.key(event),
       };
 
-  void _toggle(_Open section) =>
-      setState(() => _open = _open == section ? null : section);
+  void _toggle(_Open section) {
+    _focus.requestFocus();
+    setState(() => _open = _open == section ? null : section);
+  }
 
-  void _edit(BridgeOption option) => setState(() {
-    _editing = _editing == option.id ? null : option.id;
-  });
+  void _edit(BridgeOption option) {
+    if (_editing == option.id) _focus.requestFocus();
+    setState(() => _editing = _editing == option.id ? null : option.id);
+  }
 
   MenuRow _optionRow(BuildContext context, BridgeOption option) {
     final ws = context.ws;
@@ -219,6 +245,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
 
     return BlurEdit(
       key: ValueKey(option.id),
+      autofocus: true,
       finishing: widget.formula?.finishing,
       value: option.name,
       save: (text) => save(text, option.color),
@@ -250,6 +277,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
                       field: const Key('option name'),
                       controller: name,
                       focusNode: focus,
+                      onSubmitted: (_) => _focus.requestFocus(),
                       selectAllOnFocus: false,
                       style: uiStyle(ws.text),
                       decoration: const .collapsed(hintText: null),
@@ -385,8 +413,23 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
           label: 'Options',
           detail: '${widget.field.options.length}',
           checked: _open == .options,
-          onTap: () => _toggle(.options),
+          onTap: () {
+            _toggle(.options);
+            if (_open == .options) afterBuild(_add.requestFocus);
+          },
         ),
+        if (_open == .options)
+          MenuWidget(
+            menuField(
+              ws,
+              child: NameText(
+                controller: _option,
+                focusNode: _add,
+                decoration: const .collapsed(hintText: 'Add option'),
+                onSubmitted: _addOption,
+              ),
+            ),
+          ),
         if (_open == .options)
           for (final option in widget.field.options) ...[
             _optionRow(context, option),
@@ -397,7 +440,10 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
                 icon: LucideIcons.trash,
                 label: 'Remove option…',
                 danger: true,
-                onTap: () => widget.onRemoveOption(option),
+                onTap: () {
+                  _focus.requestFocus();
+                  widget.onRemoveOption(option);
+                },
               ),
             ],
           ],
@@ -493,7 +539,7 @@ class FieldMenus({
   required final void Function(String field, String name) rename,
   required final Future<bool> Function(
     String field,
-    String option,
+    String? option,
     String name,
     int color,
   )
@@ -606,6 +652,7 @@ class FieldMenus({
       kinds: _kinds,
       onDelete: () => unawaited(delete()),
       onSelect: () => selectOpen(field),
+      onAddOption: (name) => option(field.id, null, name, nextColor(field)),
       onOption: (option, name, color) =>
           this.option(field.id, option.id, name, color),
       onRemoveOption: (option) => unawaited(remove(field, option)),

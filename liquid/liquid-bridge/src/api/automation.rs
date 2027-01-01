@@ -344,12 +344,12 @@ pub struct BridgeTestPlan {
 }
 
 impl LiquidWorkspace {
-    pub fn run_due(&self) -> Result<Vec<BridgeRan>, String> {
+    pub fn run_due(&self) -> Result<(Vec<BridgeRan>, Option<i64>), String> {
         let mut inner = self.writable().map_err(message)?;
         if inner.changing.upgrade().is_some() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), None));
         }
-        let (first, more) = inner.workspace.few_due(FEW).map_err(message)?;
+        let (first, more, next) = inner.workspace.few_due(FEW).map_err(message)?;
         let mut ran = inner.settle(Ok(first)).map_err(message)?;
         if more {
             let rest = Some(ImportProgress::default());
@@ -368,11 +368,11 @@ impl LiquidWorkspace {
                         action: None,
                         failure: Some(message(error)),
                     });
-                    return Ok(reports);
+                    return Ok((reports, next));
                 }
             }
         }
-        Ok(ran.mirror())
+        Ok((ran.mirror(), next))
     }
 
     pub fn automation_denial(

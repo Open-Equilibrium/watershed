@@ -18,6 +18,12 @@ class const ThreadUndoKeys({
   required final Listenable? edits,
   required final Widget child,
 }) extends StatefulWidget {
+  static bool get typing {
+    final at = primaryFocus?.context;
+    return inTextField(at) ||
+        at?.findAncestorWidgetOfExactType<TerminalPanel>() != null;
+  }
+
   @override
   State<ThreadUndoKeys> createState() => _ThreadUndoKeysState();
 }
@@ -68,15 +74,9 @@ class _ThreadUndoKeysState() extends State<ThreadUndoKeys> with Owns {
     return false;
   }
 
-  static bool get _typing {
-    final at = primaryFocus?.context;
-    return inTextField(at) ||
-        at?.findAncestorWidgetOfExactType<TerminalPanel>() != null;
-  }
-
   bool _takes() =>
       widget.undo.offered &&
-      (widget.undo.ownsKey || !widget.paged() && !_typing);
+      (widget.undo.ownsKey || !widget.paged() && !ThreadUndoKeys.typing);
 
   @override
   Widget build(BuildContext context) => Shortcuts(

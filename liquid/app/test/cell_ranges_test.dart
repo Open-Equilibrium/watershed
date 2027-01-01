@@ -171,6 +171,128 @@ void main() {
   Future<void> command(WidgetTester tester, LogicalKeyboardKey pressed) =>
       chord(tester, .metaLeft, pressed);
 
+  testWidgets('a late paste cannot add a row after the draft changes', (
+    tester,
+  ) async {
+    await show(tester, rows: []);
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .enter);
+    final reading = Completer<void>();
+    readClipboard = () async {
+      await reading.future;
+      return const Pasted(text: 'First');
+    };
+    await command(tester, .keyV);
+    tester.testTextInput.enterText('Last');
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    reading.complete();
+    await tester.pumpAndSettle();
+    expect(stored().map((row) => row.first), ['Last']);
+    expectOne(find.textContaining('Paste again:'));
+  });
+
+  testWidgets('a late paste cannot use another tab’s defaults', (tester) async {
+    await show(tester, rows: []);
+    final view = kit.views.first;
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [
+          BridgeFilter(
+            field: kit.id('paid'),
+            matches: .is_,
+            value: cell(.checkbox, checked: true),
+          ),
+        ],
+      ),
+    );
+    kit.change(
+      mutation(
+        .addTab,
+        page: kit.page,
+        view: view.id,
+        after: view.tabs.first.id,
+        tabs: [tabOf(.table, name: 'Other')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .enter);
+    final reading = Completer<void>();
+    readClipboard = () async {
+      await reading.future;
+      return const Pasted(text: 'Aster\nBirch');
+    };
+    await command(tester, .keyV);
+    await tap(tester, find.text('Other'));
+    reading.complete();
+    await tester.pumpAndSettle();
+    expect(stored(), isEmpty);
+    expectOne(find.textContaining('Paste again:'));
+  });
+
+  for (final leave in ['Enter', 'click', 'Escape']) {
+    testWidgets('a pending paste respects $leave', (tester) async {
+      await show(
+        tester,
+        rows: [_invoice('Aster', null), _invoice('Birch', 20)],
+      );
+      await click(tester, 0, 1);
+      await key(tester, .enter);
+      expectOne(keyed('cell editor'));
+      final reading = Completer<void>();
+      readClipboard = () async {
+        await reading.future;
+        return const Pasted(text: '42');
+      };
+      await command(tester, .keyV);
+      if (leave == 'Enter') {
+        await key(tester, .enter);
+      } else if (leave == 'Escape') {
+        await key(tester, .escape);
+      } else {
+        await click(tester, 1, 1);
+      }
+      reading.complete();
+      await tester.pumpAndSettle();
+      expect(stored().map((row) => row[1]), [
+        leave == 'Escape' ? '' : '42',
+        '20',
+      ]);
+    });
+  }
+  testWidgets('one quoted multiline value stays in the editor', (tester) async {
+    await show(tester, rows: [rowWith('blank', {}), _invoice('Birch', 20)]);
+    await click(tester, 0, 0);
+    await key(tester, .enter);
+    expectOne(keyed('cell editor'));
+    held = const Pasted(text: '"First\nLast"\n');
+    await command(tester, .keyV);
+    expect(stored().last.first, 'Birch');
+    expectOne(keyed('cell editor'));
+  });
+
+  for (final keyboard in [false, true]) {
+    testWidgets('a sheet fills cells from New (keyboard $keyboard)', (
+      tester,
+    ) async {
+      await show(tester, rows: []);
+      if (keyboard) {
+        await tabTo(tester, keyed('table grid'));
+        await key(tester, .enter);
+      } else {
+        await tap(tester, kit.inTable(find.text('New')));
+      }
+      held = const Pasted(text: 'Aster\t10\nBirch\t20');
+      await command(tester, .keyV);
+      expect(stored().map((row) => row.take(2).join(' ')), [
+        'Aster 10',
+        'Birch 20',
+      ]);
+    });
+  }
+
   testWidgets('switching to a Board clears the cell count', (tester) async {
     await show(tester);
     await drag(tester, at(tester, 0, 0), at(tester, 2, 1));
@@ -1100,6 +1222,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(amounts(), [10, 10, 30, 40]);
     await undo(tester);
+    expect(amounts(), [10, 20, 30, 40]);
+  });
+
+  testWidgets('Undo takes the newer checkbox edit before a deletion notice', (
+    tester,
+  ) async {
+    await show(tester);
+    await click(tester, 0, 1);
+    await command(tester, .backspace);
+    await click(tester, 1, 2);
+    expect(stored().map((row) => row[2]), ['', 'yes', '']);
+    await command(tester, .keyZ);
+    expect(stored().map((row) => row[2]), ['', '', '']);
+  });
+
+  testWidgets('two keyboard Undos after two Deletes', (tester) async {
+    await show(tester);
+    for (var i = 0; i < 2; i++) {
+      await click(tester, 0, 1);
+      await command(tester, .backspace);
+    }
+    expect(amounts(), [30, 40]);
+    await command(tester, .keyZ);
+    expect(amounts(), [20, 30, 40]);
+    await command(tester, .keyZ);
+    expect(amounts(), [10, 20, 30, 40]);
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(amounts(), [20, 30, 40]);
+  });
+
+  testWidgets('deleting a single row by key offers Undo', (tester) async {
+    await show(tester);
+    await click(tester, 0, 1);
+    await command(tester, .backspace);
+    expect(status(tester), 'Deleted 1 row');
+    await tap(tester, keyed('status undo'));
     expect(amounts(), [10, 20, 30, 40]);
   });
 

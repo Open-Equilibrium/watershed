@@ -142,12 +142,22 @@ fn a_download_that_breaks_off_removes_only_what_it_wrote() {
 }
 
 #[test]
+fn a_download_creates_its_missing_folder() {
+    let folder = downloads("missing-downloads");
+    let received = folder.0.join("received");
+    std::fs::write(&received, "one").unwrap();
+    let target = folder.0.join("Downloads");
+    let saved = keep_file(&target, received.to_str().unwrap(), "a.txt").unwrap();
+    assert_eq!(std::fs::read(saved).unwrap(), b"one");
+}
+
+#[test]
 fn a_received_file_is_removed_only_once_it_is_saved() {
     let folder = downloads("received");
     let received = folder.0.join("received");
     std::fs::write(&received, "one").unwrap();
     let file = received.to_string_lossy().into_owned();
-    let failed = keep_file(&folder.0.join("missing"), &file, "a.txt").unwrap_err();
+    let failed = keep_file(&received, &file, "a.txt").unwrap_err();
     assert!(failed.contains(&file), "{failed}");
     assert_eq!(std::fs::read(&received).unwrap(), b"one");
     let saved = keep_file(&folder.0, &file, "a.txt").unwrap();

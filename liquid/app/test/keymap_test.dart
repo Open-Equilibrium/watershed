@@ -47,7 +47,10 @@ void main() {
       for (final keys in standard.bindings(command)) keys.label,
     ];
     expect(labels(.goBack), ['⌘[']);
-    expect(systemGroups, isEmpty);
+    expect(systemGroups.single.$2.map((entry) => entry.fixedKeys), [
+      '⌘Z',
+      '⇧⌘Z',
+    ]);
     debugDefaultTargetPlatformOverride = .linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     expect(labels(.goBack), ['Ctrl+[', 'Alt+←']);
@@ -58,7 +61,8 @@ void main() {
           (entry.label, entry.fixedKeys),
       ],
       [
-        ('Redo', 'Ctrl+Shift+Z Ctrl+Y'),
+        ('Undo', 'Ctrl+Z'),
+        ('Redo', 'Ctrl+Shift+Z / Ctrl+Y'),
         ('Full screen', 'F11'),
         ('Quit', 'Ctrl+Q'),
       ],
@@ -89,7 +93,7 @@ void main() {
     expect(standard.label(.newTerminal), 'Ctrl+Shift+N');
     expect(standard.label(.splitTerminalVertically), 'Ctrl+Alt+Shift+D');
     expect(Fixed.findInTerminal.display, 'Ctrl+Shift+F');
-    expect(Fixed.nextOrPreviousTab.display, 'Ctrl+Tab Ctrl+Shift+Tab');
+    expect(Fixed.nextOrPreviousTab.display, 'Ctrl+Tab / Ctrl+Shift+Tab');
     expect(shownKeys('⌘-click'), 'Ctrl-click');
     expect(shownKeys('⌘ Enter'), 'Ctrl+Enter');
 

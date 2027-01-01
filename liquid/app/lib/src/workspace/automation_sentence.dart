@@ -214,6 +214,13 @@ extension _SentenceEditing on _AutomationEditorState {
     );
   }
 
+  bool _noRow(BridgeStep step) =>
+      _kind == BridgeTriggerKind.timeComes &&
+      step.kind == BridgeStepKind.notify &&
+      _braced
+          .allMatches(step.message ?? '')
+          .any((match) => _database?.fields.byId(match[1]) != null);
+
   String get _finishEdit => switch (_kind) {
     _ when _table == null => 'Choose a Table.',
     .clicked when _field == null => 'Choose a button.',
@@ -716,7 +723,9 @@ extension _SentenceEditing on _AutomationEditorState {
           _typedValue(
             'message $index',
             shownMessage(step.message ?? '', _database),
-            'Message; {Field} shows its value',
+            _kind == .timeComes
+                ? 'Message'
+                : 'Message; {Field} shows its value',
             (typed) {
               final stored = storedMessage(typed, _database);
               if (stored == step.message) return;
@@ -727,6 +736,11 @@ extension _SentenceEditing on _AutomationEditorState {
             },
             width: 320,
           ),
+          if (_noRow(step))
+            Text(
+              'A repeating time has no row to read. Remove the field.',
+              style: smallStyle(context.ws.danger),
+            ),
         ]);
     }
   }

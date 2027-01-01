@@ -5,6 +5,7 @@ import '../rust/api/database.dart';
 import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart' show BridgeParagraph, BridgeRun;
 import '../rust/api/session.dart' show BridgeModelChoice;
+import '../rust/api/table_files.dart' show BridgeNamedRange;
 import 'cell_values.dart' show groupKey;
 
 bool sameContent(Object? a, Object? b) {
@@ -19,6 +20,11 @@ List<String> _keys(Iterable<(String, BridgeCell)> of) =>
 
 List<Object?>? _parts(Object? of) => switch (of) {
   final List<Object?> items => items,
+  BridgeNamedRange() => [
+    of.names,
+    of.range.rows,
+    for (final table in of.range.tables) ...[table.table, table.fields],
+  ],
   BridgeAutomationSetup() => [
     (of.name, of.trigger, of.outside),
     of.conditions,

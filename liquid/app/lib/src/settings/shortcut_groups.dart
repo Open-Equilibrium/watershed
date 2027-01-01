@@ -166,18 +166,19 @@ const List<ShortcutGroup> rightGroups = [
   ),
 ];
 
-List<ShortcutGroup> get systemGroups => controlLeads
-    ? const [
-        (
-          'System',
-          [
-            .system('Redo', '⇧⌘Z ⌘Y'),
-            .system('Full screen', 'F11'),
-            .system('Quit', '⌘Q'),
-          ],
-        ),
-      ]
-    : const [];
+List<ShortcutGroup> get systemGroups => [
+  (
+    'System',
+    [
+      const ShortcutEntry.system('Undo', '⌘Z'),
+      ShortcutEntry.system('Redo', controlLeads ? '⇧⌘Z / ⌘Y' : '⇧⌘Z'),
+      if (controlLeads) ...const [
+        ShortcutEntry.system('Full screen', 'F11'),
+        ShortcutEntry.system('Quit', '⌘Q'),
+      ],
+    ],
+  ),
+];
 
 List<ShortcutGroup> matchingGroups(
   List<ShortcutGroup> groups,

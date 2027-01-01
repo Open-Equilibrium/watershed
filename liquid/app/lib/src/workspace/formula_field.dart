@@ -22,6 +22,8 @@ const formulaHint = 'A value, or = and a formula';
 class const FormulaField({
   super.key,
   required final String formula,
+  final FormulaText Function()? input,
+  final bool submit = false,
   required final Finishing finishing,
   final bool saveOnDispose = false,
   required final List<String?> names,
@@ -38,7 +40,7 @@ class const FormulaField({
 }
 
 class _FormulaFieldState() extends State<FormulaField> with Owns {
-  late final _text = own(FormulaText());
+  late final _text = widget.input?.call() ?? own(FormulaText());
   late final _focus = own(
     SaveOnBlur(
       debugLabel: 'Formula',
@@ -69,14 +71,13 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       always: widget.always,
     );
     _loaded = text;
-    _text
-      ..always = widget.always
-      ..load(text, chips);
-    _text.addListener(_typed);
+    _text.always = widget.always;
+    if (widget.input == null) _text.load(text, chips);
+    listen(_text, _typed);
     afterBuild(() {
-      if (!mounted) return;
       _focus.requestFocus();
-      if (isComputed(widget.formula)) _typed();
+      if (widget.input != null || isComputed(widget.formula)) _typed();
+      if (widget.submit) _submit();
     });
   }
 
@@ -182,6 +183,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return .ignored;
     }
+    if (!_text.value.composing.isCollapsed) return .skipRemainingHandlers;
     final key = event.logicalKey;
     final count = _suggestions.length;
     if (count > 0 && key == .tab) {
@@ -222,6 +224,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
             Expanded(
               child: TextField(
                 controller: _text,
+                selectAllOnFocus: widget.input == null ? null : false,
                 focusNode: _focus,
                 style: TextStyle(
                   fontFamily: WsMetrics.fontMono.first,

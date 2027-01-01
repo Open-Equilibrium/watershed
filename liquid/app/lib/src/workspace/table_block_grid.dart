@@ -303,8 +303,8 @@ extension _TableBlockGrid on _TableBlockState {
   });
 
   double get _along {
-    if (!_sideways.hasClients) return 0;
-    final position = _sideways.position;
+    final position = _sideways.positions.lastOrNull;
+    if (position == null) return 0;
     if (!position.hasContentDimensions) return position.pixels;
     final beyond = math.max(0.0, position.pixels - position.maxScrollExtent);
     final end = math.max(0.0, _starts.last - _shownWidth);
@@ -436,16 +436,31 @@ extension _TableBlockGrid on _TableBlockState {
       0,
       fields.indexWhere((field) => field.kind != .id),
     );
+    double headerWidth(BridgeField field) {
+      final label = measureText(
+        field.name,
+        compactStyle(ws.textMuted),
+        MediaQuery.textScalerOf(context),
+      );
+      return math.min(180.0, label.width.ceilToDouble()) +
+          20 +
+          14 +
+          WsMetrics.space2 +
+          18 +
+          _rowSeam;
+    }
+
     final widths = [
       for (final field in fields)
         field.kind == .date && _rows.timed.contains(field.id)
             ? 232.0
-            : field.kind.rules.width,
+            : math.max(field.kind.rules.width, headerWidth(field)),
       _addWidth,
     ];
     widths[titleAt] = 0;
     final others = widths.fold(0.0, (sum, width) => sum + width);
-    widths[titleAt] = math.max(_firstWidth, width - others);
+    final room = width - others;
+    widths[titleAt] = room >= headerWidth(fields[titleAt]) ? room : _firstWidth;
     final first = widths.first;
     final starts = [0.0];
     for (final width in widths) {
@@ -459,7 +474,7 @@ extension _TableBlockGrid on _TableBlockState {
     final grouped = _grouping;
     const padding = EdgeInsets.symmetric(horizontal: 10);
     final seam = BorderSide(color: ws.border);
-    double room(int index) =>
+    double contentWidth(int index) =>
         widths[index] - padding.horizontal - (index > 0 ? seam.width : 0);
 
     Widget line({
@@ -538,6 +553,8 @@ extension _TableBlockGrid on _TableBlockState {
           }
           if (menu?.call(index) ?? false) {
             return AnchoredMenu(
+              height: 420,
+              width: 230,
               onClose: _fieldMenus.back,
               onLeave: _fieldMenus.close,
               menu: _fieldMenus.view,
@@ -690,6 +707,7 @@ extension _TableBlockGrid on _TableBlockState {
                   _fixedOrShown(lines?.lineCount ?? count) * WsMetrics.rowTable,
               key: _rowsKey,
               child: CellDragArea(
+                key: PageStorageKey(_rows.shownTab),
                 drag: _rangeDrag,
                 begins: _maySelect,
                 child: ListView.builder(
@@ -701,26 +719,20 @@ extension _TableBlockGrid on _TableBlockState {
                     final at = lines?.at(shownLine);
                     if (at?.footer case final index? when grouped != null) {
                       final group = lines!.groups[index];
-                      return ListenableBuilder(
-                        listenable: _sideways,
-                        builder: (context, _) => Padding(
-                          padding: .only(left: _along),
-                          child: DecoratedBox(
-                            position: .foreground,
-                            decoration: ruledBox(ws),
-                            child: line(
-                              height: WsMetrics.rowTable,
-                              color: ws.subtle,
-                              cell: (index) => index == fields.length
-                                  ? const SizedBox.shrink()
-                                  : _subtotal(
-                                      fields[index],
-                                      group,
-                                      numbers,
-                                      room(index),
-                                    ),
-                            ),
-                          ),
+                      return DecoratedBox(
+                        position: .foreground,
+                        decoration: ruledBox(ws),
+                        child: line(
+                          height: WsMetrics.rowTable,
+                          color: ws.subtle,
+                          cell: (index) => index == fields.length
+                              ? const SizedBox.shrink()
+                              : _subtotal(
+                                  fields[index],
+                                  group,
+                                  numbers,
+                                  contentWidth(index),
+                                ),
                         ),
                       );
                     }
@@ -984,22 +996,34 @@ extension _TableBlockGrid on _TableBlockState {
                 ),
               ),
             ),
-            ListenableBuilder(
-              listenable: _sideways,
-              builder: (context, child) => Padding(
-                padding: .only(left: _along),
-                child: child,
-              ),
-              child: Align(
-                alignment: .centerLeft,
-                child: _looks(
-                  'new',
-                  width,
-                  (_) =>
-                      SizedBox(width: width, child: _newLine(fields, widths)),
+            if (_cells.onNew)
+              line(
+                height: WsMetrics.rowTable,
+                color: ws.card,
+                mark: (i) => _cells.mark(context, count, i),
+                cell: (i) => _cells.editing && _cells.selected == (count, i)
+                    ? _cells.editor(context, fields[i])
+                    : _cells.selected == (count, i) && _cells.refused != null
+                    ? Text(_cells.refused!.text)
+                    : i == 0
+                    ? _newLine(fields, widths)
+                    : const SizedBox.shrink(),
+              )
+            else
+              ListenableBuilder(
+                listenable: _sideways,
+                builder: (context, child) => Padding(
+                  padding: .only(left: _along),
+                  child: child,
+                ),
+                child: Align(
+                  alignment: .centerLeft,
+                  child: SizedBox(
+                    width: width,
+                    child: _newLine(fields, widths),
+                  ),
                 ),
               ),
-            ),
             if (lines?.hidden case final hidden?
                 when hidden.isNotEmpty && grouped != null)
               ListenableBuilder(
@@ -1041,7 +1065,11 @@ extension _TableBlockGrid on _TableBlockState {
                             )
                           : index == fields.length
                           ? const SizedBox.shrink()
-                          : _totalCell(fields[index], numbers, room(index)),
+                          : _totalCell(
+                              fields[index],
+                              numbers,
+                              contentWidth(index),
+                            ),
                     ),
                   ),
                 ),
@@ -1051,6 +1079,7 @@ extension _TableBlockGrid on _TableBlockState {
       ),
     );
     return ListenableBuilder(
+      key: PageStorageKey((widget.view.id, _tab.id)),
       listenable: _sideways,
       child: grid,
       builder: (_, child) => Stack(

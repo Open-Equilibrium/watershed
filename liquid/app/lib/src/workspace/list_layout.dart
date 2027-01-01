@@ -178,11 +178,7 @@ extension _ListLayout on _TableBlockState {
         : {
             _block: {
               for (final entry in values.entries)
-                if (data.database.fields.byId(entry.key)?.kind case final kind?
-                    when kind != .id &&
-                        !kind.fromHistory &&
-                        entry.value.isNotEmpty &&
-                        entry.value.first.kind != .empty)
+                if (entry.value.isNotEmpty && entry.value.first.kind != .empty)
                   entry.key: entry.value.first,
             },
           };
