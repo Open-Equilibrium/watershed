@@ -10,12 +10,13 @@ use std::time::{Duration, Instant};
 use liquid_app_runtime::{
     AppError, AppErrorKind, AppWorker, Host, ViewRequest, WALL_CLOCK_LIMIT_MS, until,
 };
-use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId, ShownApp};
+use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, Error, PageId};
 use serde_json::{Value, json};
 
+use crate::app_action::act;
 use crate::life::Life;
 use crate::message::message;
-use crate::state::{Inner, STOPPED, State, locked, open_state, state_of};
+use crate::state::{Inner, STOPPED, locked, open_state, state_of};
 use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 
 const MOST_ENDS: usize = 3;
@@ -744,11 +745,23 @@ impl ViewHost<'_, '_> {
             state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
         self.queries
             .get_or_insert_with(|| HeldQueries::of(&self.state.block, &mut inner, self.shared));
-        let shown = ShownApp {
-            app: self.app,
-            pressed: pressed && self.state.pressed,
-        };
-        let run = run_view_action(&mut inner, self.state, shown, action, args);
+        drop(inner);
+        let (app, state) = (self.app, &*self.state);
+        let run = act(
+            self.shared,
+            pressed && state.pressed,
+            |inner| {
+                let (page, block, call) = (&state.page, &state.block, &state.call);
+                let args = args.clone();
+                let workspace = &mut inner.workspace;
+                workspace.lease_action(page, block, call, action, args, Some(app))
+            },
+            |inner, run| {
+                inner.notify(&run.changed());
+                Ok(run.value)
+            },
+        );
+        let run = run.map_err(|error: Error| AppError::new(AppErrorKind::Run, message(error)));
         match &run {
             Ok(_) => self.state.done += 1,
             Err(error) => self.state.refused = Some(error.message().to_owned()),
@@ -767,33 +780,6 @@ fn kill(pid: u32) {
         libc::kill(pid as libc::pid_t, libc::SIGKILL);
         let mut ended = std::mem::zeroed();
         libc::waitid(libc::P_PID, pid, &mut ended, libc::WEXITED | libc::WNOWAIT);
-    }
-}
-
-fn run_view_action(
-    inner: &mut State<'_>,
-    state: &ViewState,
-    shown: ShownApp<'_>,
-    action: &str,
-    args: Value,
-) -> Result<Value, AppError> {
-    let run = inner.workspace.run_action_from(
-        &state.page,
-        &state.block,
-        &state.call,
-        action,
-        args,
-        Some(shown),
-    );
-    inner.release_unfollowed();
-    match run {
-        Ok(run) => {
-            if let Some(applied) = &run.applied {
-                inner.notify(&applied.changed);
-            }
-            Ok(run.value)
-        }
-        Err(error) => Err(AppError::new(AppErrorKind::Run, message(error))),
     }
 }
 

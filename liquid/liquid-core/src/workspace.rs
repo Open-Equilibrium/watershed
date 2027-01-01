@@ -1,6 +1,6 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use automerge::transaction::Transactable;
@@ -59,6 +59,8 @@ pub struct Workspace<S: Store> {
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) app_leases: HashMap<BlockId, u64>,
+    pub(crate) opened_apps: Vec<Weak<crate::app::OpenedApp>>,
+    pub(crate) used: Option<HashSet<Document>>,
     pub(crate) leased: u64,
     pub(crate) checks: crate::app_checks::Checks,
     pub(crate) page_bytes: usize,
@@ -127,6 +129,22 @@ impl Loaded {
             nested: None,
             past: None,
         }
+    }
+
+    pub(crate) fn saved(&self) -> Option<Self> {
+        if self.chunks == 0 {
+            return None;
+        }
+        let mut doc = self.doc.clone();
+        doc.rollback();
+        Some(Self {
+            used: self.used,
+            bytes: self.bytes,
+            packed: self.packed,
+            slow: self.slow,
+            uncompressed: self.uncompressed,
+            ..Self::new(doc, self.chunks)
+        })
     }
 
     pub(crate) fn rests(&self) -> bool {
@@ -302,6 +320,8 @@ impl<S: Store> Workspace<S> {
             app_runtime: None,
             app_hosts: HashMap::new(),
             app_leases: HashMap::new(),
+            opened_apps: Vec::new(),
+            used: None,
             leased: 0,
             checks: crate::app_checks::Checks::default(),
             page_bytes: crate::MAX_PAGE_BYTES,
@@ -728,6 +748,11 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
+        if let Some(used) = &mut self.used
+            && !used.contains(document)
+        {
+            used.insert(document.clone());
+        }
         if !self.docs.contains_key(document) {
             let begun = self.begun_doc(document);
             match &begun {

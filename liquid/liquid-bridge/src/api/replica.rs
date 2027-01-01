@@ -9,6 +9,7 @@ use liquid_core::{
 use serde_json::{Value, json};
 
 use crate::answers::Asked;
+use crate::app_action::load_ahead;
 use crate::app_view::ViewMsg;
 use crate::channel::Channel;
 use crate::frb_generated::StreamSink;
@@ -121,13 +122,20 @@ impl LiquidWorkspace {
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
         use BridgeMutationKind::{
-            ApplyAppDraft, ChangeValues, EditSection, LinkRow, RestoreAppVersion, SetAutomationOn,
-            SetCell,
+            ApplyAppDraft, BindAppConnection, ChangeValues, EditSection, LinkRow,
+            RestoreAppVersion, SetAppDraftConnection, SetAutomationOn, SetCell,
         };
         let guarded = match mutation.kind {
             SetCell => mutation.from.is_some(),
             ApplyAppDraft | RestoreAppVersion | SetAutomationOn => true,
             _ => false,
+        };
+        let _opened = match mutation.kind {
+            ApplyAppDraft | BindAppConnection | RestoreAppVersion | SetAppDraftConnection => {
+                let change = mutation.to_core()?;
+                load_ahead(&self.inner, |inner| inner.workspace.app_to_write(&change))
+            }
+            _ => None,
         };
         if mutation.named.is_some() || guarded {
             let change = mutation.to_core()?;
@@ -281,7 +289,13 @@ impl LiquidWorkspace {
 
     pub fn query(&self, query: BridgeQuery) -> Result<BridgeAnswer, String> {
         let asked = Asked::new(&query)?;
+        let mut _opened = None;
         match query.kind {
+            BridgeQueryKind::App if query.view.is_none() => {
+                let (page, block) = (given(&query.page, "page")?, given(&query.block, "block")?);
+                let to_read = |inner: &mut Inner| inner.workspace.app_to_read(&page, &block);
+                _opened = load_ahead(&self.inner, to_read);
+            }
             BridgeQueryKind::Chart => return asked.chart(self),
             BridgeQueryKind::ChartMoves => return asked.chart_moves(self),
             _ => {}
@@ -458,6 +472,12 @@ impl LiquidWorkspace {
     ) -> Result<BridgeAppDrops, String> {
         let (page, block) = app_at(&page, &block)?;
         let version = version.map(|id| given(&Some(id), "version")).transpose()?;
+        let _opened = load_ahead(&self.inner, |inner| {
+            let to_apply = inner
+                .workspace
+                .app_to_apply(&page, &block, version.as_ref());
+            to_apply.map(Some)
+        });
         self.ask(|workspace| workspace.app_drops(&page, &block, version.as_ref()))
             .map(Mirror::mirror)
     }

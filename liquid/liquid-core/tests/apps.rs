@@ -8,7 +8,7 @@ use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup,
     BlockId, Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Found, Grant,
     Mutation, NamedAgent, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive,
-    ShownApp, Step, Store, Target, Template, Trigger,
+    Step, Store, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -567,12 +567,8 @@ fn an_applied_draft_is_v2_and_undo_returns_to_v1() {
 
     let shown = w.app(&page, &app).unwrap();
     apply_draft(&mut w, &page, &app, 2, "Says hey", false).unwrap();
-    let shown = ShownApp {
-        app: &shown,
-        pressed: true,
-    };
-    let stale = w.run_action_from(&page, &app, &owner_call(), "hello", json!({}), Some(shown));
-    assert!(app_error(stale).contains("App changed"));
+    let stale = w.lease_action(&page, &app, &owner_call(), "hello", json!({}), Some(&shown));
+    assert!(app_error(stale.map(drop)).contains("App changed"));
     assert_eq!(hello_of(&mut w, &page, &app), json!("hey"));
     assert_eq!(
         versions_of(&mut w, &page, &app),
@@ -1127,10 +1123,10 @@ fn leased_queries_cannot_write_or_read_undeclared_tables_or_revive_released_host
         json!({"op":"list","table":"Private"}),
         json!({"op":"list","table":"tasks"}),
     ] {
-        assert!(w.query_read(&mut lease, &request).is_err());
+        assert!(w.answer_app(&mut lease, &request).is_err());
     }
     let list = json!({"op":"list","table":"Habits"});
-    assert_eq!(w.query_read(&mut lease, &list).unwrap()["rows"], json!([]));
+    assert_eq!(w.answer_app(&mut lease, &list).unwrap()["rows"], json!([]));
     w.release_app(&app);
     let run = w.finish_query(lease, Some(worker), Ok(json!([]))).unwrap();
     assert!(!w.app_hosted(&app));

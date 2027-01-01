@@ -83,7 +83,7 @@ impl DatabaseReader {
             .process
             .as_ref()
             .ok_or_else(|| worker("the database reader stopped"))
-            .and_then(|process| process.exchange(request, deadline))
+            .and_then(|process| process.exchange(request, deadline, &mut || {}))
             .and_then(|answer| {
                 serde_json::from_slice::<Result<T, Refusal>>(&answer)
                     .map_err(|_| worker("the database reader sent an unexpected answer"))

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -13,6 +14,7 @@ use liquid_core::{
 use serde_json::{Value, json};
 
 use super::app::{app_on_new_page, held_app, test_app_runtime};
+use super::app_view::COUNTS;
 use super::opening::Memory;
 use super::space::{all_of, mutation, query};
 use super::t3::until;
@@ -430,6 +432,31 @@ fn liquid_answers_while_an_app_runs_for_an_agent_and_a_grant_decision_ends_it() 
 }
 
 #[test]
+fn what_an_app_computed_for_an_agent_is_held_to_the_protection_at_its_end() {
+    let served = Served::new("protection");
+    let workspace = &served.workspace;
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let (_, _, app) = app_on_new_page(workspace, "Counts", &[("app.ts", COUNTS)]);
+    let table = workspace.find(query!(Tables)).tables.remove(0).id;
+    served.remember("maker", "scribe");
+    let role = Template::CanEdit.id().to_string();
+    let (host, thread, profile) = (DESK.into(), "maker".into(), "scribe".into());
+    let allowed = workspace.allow_agent_grant(host, thread, profile, role, None, None);
+    allowed.unwrap();
+    let args = json!({"app": app, "action": "addTask", "args": {"title": "600"}});
+    let answer = std::thread::scope(|scope| {
+        let running = scope.spawn(|| served.ask("maker", "app run", args));
+        std::thread::sleep(Duration::from_millis(250));
+        workspace.make(mutation!(ProtectTable, block = &table));
+        running.join().unwrap()
+    });
+    assert!(answer.is_err());
+    assert_eq!(workspace.find(query!(Rows, block = &table)).count, 0);
+}
+
+#[test]
 fn a_workspace_closes_without_waiting_for_the_apps_it_runs() {
     let served = Served::new("closing");
     let area = served
@@ -505,4 +532,52 @@ fn a_channel_whose_wait_keeps_failing_still_ends_once_it_is_closed() {
     assert!(runs_on(&stopped, failing));
     drop(stop);
     assert!(!runs_on(&stopped, failing));
+}
+
+#[test]
+fn an_app_action_keeps_the_turn_of_its_agent_while_another_agent_runs_one() {
+    let _listing = listing();
+    threads::forget();
+    let served = Served::new("turn-run");
+    let workspace = &served.workspace;
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    threads::read_turns(|thread| Some(format!("turn-of-{thread}")));
+    let apps = ["maker", "other"].map(|thread| {
+        served.remember(thread, "scribe");
+        let (host, role) = (DESK.into(), Template::CanEdit.id().to_string());
+        workspace
+            .allow_agent_grant(host, thread.into(), "scribe".into(), role, None, None)
+            .unwrap();
+        app_on_new_page(workspace, thread, &[("app.ts", COUNTS)]).2
+    });
+    let run = |thread: &str, app: &str, busy: &str| {
+        let args = json!({"app": app, "action": "addTask", "args": {"title": busy}});
+        served.ask(thread, "app run", args).unwrap();
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| run("maker", &apps[0], "500"));
+        std::thread::sleep(Duration::from_millis(200));
+        scope.spawn(|| run("other", &apps[1], "900"));
+    });
+    let history = workspace.with_core(|core| core.history(None, 1000));
+    let mut turns: Vec<_> = history.unwrap().unwrap().into_iter().collect();
+    turns.retain(|action| matches!(action.operation, liquid_core::Operation::App { .. }));
+    let turns = turns.iter().map(|action| match &action.actor {
+        liquid_core::Actor::App { caller, .. } => match &**caller {
+            liquid_core::Actor::Agent { thread, .. } => {
+                (&**thread, action.turn.as_ref().map(|turn| &*turn.run))
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    });
+    assert_eq!(
+        turns.collect::<BTreeMap<_, _>>(),
+        BTreeMap::from([
+            ("maker", Some("turn-of-maker")),
+            ("other", Some("turn-of-other"))
+        ])
+    );
 }

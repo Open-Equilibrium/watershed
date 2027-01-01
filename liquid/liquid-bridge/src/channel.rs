@@ -18,6 +18,7 @@ use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
+use crate::app_action::{act, load_ahead};
 use crate::life::Life;
 use crate::linked::Link;
 use crate::state::{Door, Inner, State, locked};
@@ -524,8 +525,16 @@ fn done<W: Write>(
             return door.write_asset_for(&who, args, reader, caller.life());
         }
         "chart read" => return door.chart_for(&who, args),
+        "app run" => return door.run_for(&who, args),
         _ => {}
     }
+    let _opened = match command {
+        "app read" if args["save"].is_null() => load_ahead(&opened(door)?.inner, |inner| {
+            let actor = who(inner)?;
+            inner.workspace.app_to_list(&actor, args)
+        }),
+        _ => None,
+    };
     let begun = door.step(&who, |inner, actor| {
         if command == "routine add" {
             caller.listed(&actor)?;
@@ -584,6 +593,29 @@ impl Door {
         inner.workspace.in_turn(None);
         inner.release_unfollowed();
         done
+    }
+
+    fn run_for(&self, who: &Who<'_>, args: &Value) -> Result<Value, Failure> {
+        let run = act(
+            &opened(self)?.inner,
+            true,
+            |inner| {
+                let actor = who(inner)?;
+                let leased = inner.workspace.lease_run(&actor, args);
+                inner.workspace.in_turn(None);
+                leased
+            },
+            |inner, run| {
+                inner.notify(&run.changed());
+                Ok(run.answer())
+            },
+        );
+        run.map_err(|mut failure: Failure| {
+            if failure.code == "limit" {
+                failure.command.get_or_insert_with(|| "app run".into());
+            }
+            failure
+        })
     }
 
     fn chart_for(&self, who: &Who<'_>, args: &Value) -> Result<Value, Failure> {

@@ -93,22 +93,32 @@ impl Held {
     }
 }
 
-impl Drop for Held {
-    fn drop(&mut self) {
+impl Held {
+    fn goes_on(&self) {
         let _ = std::fs::write(self.0.join("go"), "");
     }
 }
 
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.goes_on();
+    }
+}
+
 pub(super) fn held_app(core: &LiquidWorkspace, area: &str, folder: &Path) -> (String, Held) {
-    let program = folder.join("worker");
-    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho $$ > started\nfor turn in $(seq 400); do [ -f go ] && exit; sleep 0.05; done\n";
-    std::fs::write(&program, script).unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
     let app = "import {app} from 'liquid:app'; export default app({queries: {}, actions: {}});";
     core.with_core(|core| core.set_app_runtime(test_app_runtime()))
         .unwrap();
     let page = core.make(mutation!(CreatePage, area = area, text = "Todos"));
     let app = core.new_app(&page.page.unwrap(), "", &[("app.ts", app)]);
+    (app, hold_apps(core, folder))
+}
+
+fn hold_apps(core: &LiquidWorkspace, folder: &Path) -> Held {
+    let program = folder.join("worker");
+    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho $$ > started\nfor turn in $(seq 400); do [ -f go ] && exit; sleep 0.05; done\n";
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
     let confinement = Confinement::UnconfinedForTests;
     let runtime = AppRuntime {
         program,
@@ -116,7 +126,7 @@ pub(super) fn held_app(core: &LiquidWorkspace, area: &str, folder: &Path) -> (St
     };
     core.with_core(|core| core.set_app_runtime(runtime))
         .unwrap();
-    (app, Held(folder.to_path_buf()))
+    Held(folder.to_path_buf())
 }
 
 struct Live {
@@ -442,6 +452,38 @@ fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
         });
         assert_eq!(kept(), made);
         live.add_habit("Read");
+    }
+}
+
+#[test]
+fn a_person_goes_on_writing_while_an_app_is_loaded() {
+    let live = Live::new("app-loads");
+    live.make(mutation!(SetAppDraftFile, path = "ui.tsx", text = TODO_UI));
+    live.make(mutation!(SetAppDraftCheck, text = "Checked"));
+    let (page, app) = (live.space.page.clone(), live.app.clone());
+    let shown = live.summary().draft.unwrap().content;
+    let held = hold_apps(&live.space, &live.space.folder.0);
+    let app_id: BlockId = given(&app, "block").unwrap();
+    let asks: [&(dyn Fn() + Sync); 3] = [
+        &|| drop(live.space.query(query!(App, page = &page, block = &app))),
+        &|| drop(live.space.app_drops(page.clone(), app.clone(), None)),
+        &|| {
+            let apply = live.on(mutation!(ApplyAppDraft, id = &shown, version = 2));
+            drop(live.space.apply(apply));
+        },
+    ];
+    for ask in asks {
+        live.space
+            .with_core(|core| core.release_app(&app_id))
+            .unwrap();
+        held.holds();
+        std::thread::scope(|scope| {
+            let asking = scope.spawn(ask);
+            held.started();
+            live.space.row(&live.tasks);
+            assert!(!asking.is_finished());
+            held.goes_on();
+        });
     }
 }
 

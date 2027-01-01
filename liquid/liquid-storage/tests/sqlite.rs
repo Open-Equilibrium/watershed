@@ -873,7 +873,7 @@ fn observed_documents_follow_commits_undo_and_unrecorded_writes_only() {
     let snapshot = db.storage().chunks(&doc).unwrap().concat();
     for step in 0..3 {
         let before = db.storage().chunks(&doc).unwrap();
-        let watch = db.storage().watch();
+        let [watch, later] = [(); 2].map(|()| db.storage().watch());
         match step {
             0 => {
                 apply(&mut db, edit(&p, &b, 1, 0, "X"));
@@ -897,7 +897,7 @@ fn observed_documents_follow_commits_undo_and_unrecorded_writes_only() {
             }
         }
         assert_ne!(before, db.storage().chunks(&doc).unwrap());
-        assert!(watch.overlaps(&read, false));
+        assert!(watch.overlaps(&read, false) && later.overlaps(&read, false));
         assert!(!watch.overlaps(&Default::default(), false));
     }
 }

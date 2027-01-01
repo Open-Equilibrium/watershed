@@ -510,19 +510,24 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         version: Option<&ActionId>,
     ) -> Result<AppDrops, Error> {
-        let (entry, files) = match version {
-            Some(version) => {
-                let (entry, files, _) = self.version_files(page, block, version)?;
-                (entry, files)
-            }
-            None => {
-                self.app_on(page, block)?;
-                let doc = self.app_doc(block)?;
-                draft_source(doc, &existing_draft(doc, "apply")?)?
-            }
-        };
+        let (entry, files) = self.source_to_apply(page, block, version)?;
         let declaration = self.open_app(&entry, &files)?;
         self.drops_of(block, &declaration)
+    }
+
+    pub(crate) fn source_to_apply(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        version: Option<&ActionId>,
+    ) -> Result<(String, AppFiles), Error> {
+        if let Some(version) = version {
+            let (entry, files, _) = self.version_files(page, block, version)?;
+            return Ok((entry, files));
+        }
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        draft_source(doc, &existing_draft(doc, "apply")?)
     }
 
     pub(crate) fn write_apply_app_draft(
