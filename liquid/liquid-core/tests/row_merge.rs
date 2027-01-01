@@ -461,22 +461,68 @@ fn changing_an_automation_needs_approval_and_never_runs_it() {
         setup.steps[0].only_if.push(condition);
         setup
     };
-    let (before, after) = (setup(&s.other), setup(&s.kept));
-    automate(&mut s.w, before);
+    let (mut before, after) = (setup(&s.other), setup(&s.kept));
+    automate(&mut s.w, before.clone());
+    before.name = "Paused".into();
+    let paused = automate(&mut s.w, before);
+    apply(&mut s.w, role_change(&paused, Template::CanView.id())).unwrap();
+    let off = Mutation::SetAutomationOn {
+        automation: paused,
+        on: false,
+    };
+    apply(&mut s.w, off).unwrap();
     let original = s.w.automations().unwrap();
     let id = s.ask();
     let told = s.w.proposals().unwrap().remove(0).description;
+    let (active, paused) = told.split_once("“Paused”").unwrap();
     assert!(
-        told.contains("Repeat") && told.contains("stays off"),
+        active.contains("Repeat") && active.contains("runs from now on"),
         "{told}"
     );
+    assert!(paused.contains("stays off"), "{told}");
     let merged = s.w.approve(&owner(), &Permission::Owner, &id).unwrap();
     assert_eq!(s.shown()[1].len(), 2);
-    let rule = s.w.automations().unwrap().remove(0);
-    assert_eq!(rule.setup, *after);
-    assert!(!rule.on);
+    let mut expected = original.clone();
+    for rule in &mut expected {
+        rule.setup.conditions.clone_from(&after.conditions);
+        rule.setup.steps.clone_from(&after.steps);
+    }
+    assert_eq!(s.w.automations().unwrap(), expected);
     s.w.revert(&owner(), &[merged.action]).unwrap();
     assert_eq!(s.w.automations().unwrap(), original);
+}
+
+#[test]
+fn only_a_person_merging_directly_keeps_an_active_schedule_on_this_device() {
+    use liquid_core::{Match, Trigger};
+    for approved in [true, false] {
+        let mut s = shop();
+        let date = field(&mut s.w, &s.orders, "Due", FieldKind::Date);
+        let trigger = Trigger::DateComes(s.orders.clone(), date, 540);
+        let mut setup = rule("Reminder", trigger, vec![notify("Due")]);
+        setup
+            .conditions
+            .push(filter(&s.buyers, Match::Is(links([&s.other]))));
+        let id = automate(&mut s.w, setup);
+        apply(&mut s.w, switch_on(&id)).unwrap();
+        let waiting = s.ask();
+        let mut proposal = s.w.proposals().unwrap().remove(0);
+        let merged = if approved {
+            let told = proposal.description;
+            assert!(
+                told.contains("Reminder") && told.contains("stays off"),
+                "{told}"
+            );
+            let merged = s.w.approve(&owner(), &Permission::Owner, &waiting).unwrap();
+            assert!(merged.left.notices[0].contains("“Reminder” stays off"));
+            merged
+        } else {
+            apply(&mut s.w, proposal.steps.remove(0).mutation).unwrap()
+        };
+        assert!(merged.ran.is_empty());
+        assert_eq!(s.shown()[0].len(), 1);
+        assert_eq!(s.w.automations().unwrap()[0].on, !approved);
+    }
 }
 
 #[test]

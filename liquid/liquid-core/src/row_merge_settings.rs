@@ -213,12 +213,16 @@ impl<S: Store> Workspace<S> {
         self.gate(reader, change)
     }
 
-    pub(crate) fn write_merge_settings(&mut self, steps: &[Staged]) -> Result<Written, Error> {
+    pub(crate) fn write_merge_settings(
+        &mut self,
+        steps: &[Staged],
+        by_person: bool,
+    ) -> Result<Written, Error> {
         let mut written = Written::default();
         for step in steps {
             let result = match &step.mutation {
                 Mutation::SetAutomation { automation, setup } => {
-                    self.redirect_automation(automation, setup)
+                    self.redirect_automation(automation, setup, by_person)
                 }
                 change => self.write(change, false),
             };

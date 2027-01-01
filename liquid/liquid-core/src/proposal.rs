@@ -346,7 +346,11 @@ impl<S: Store> Workspace<S> {
         let mut summary = Vec::new();
         for step in steps {
             let operation = Operation::Mutation(step.mutation.clone());
-            summary.push(self.nameless_title(&operation, &mut Known::default()));
+            let mut title = self.nameless_title(&operation, &mut Known::default());
+            if step.mutation.sets_automation() {
+                title.push_str(&self.automation_later(&step.mutation)?);
+            }
+            summary.push(title);
             for table in self.tables_taken(&step.mutation)? {
                 summary.push(format!(
                     "Deleted the Table {}",
@@ -355,14 +359,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut summary = summary.join("; ");
-        let merging = steps
-            .first()
-            .and_then(|step| step.mutation.merging())
-            .is_some();
         for step in steps {
-            if step.mutation.sets_automation() {
-                summary.push_str(&self.automation_later(&step.mutation, merging)?);
-            }
             match &step.mutation {
                 Mutation::CreatePageFrom {
                     template, parent, ..
@@ -648,16 +645,24 @@ impl<S: Store> Workspace<S> {
         let mut steps = stored.steps.into_iter();
         let step = steps.next().ok_or(Error::NotFound)?;
         if step.mutation.merging().is_some() {
-            prelude.absorb(self.write_merge_settings(steps.as_slice())?);
+            prelude.absorb(self.write_merge_settings(steps.as_slice(), false)?);
         }
-        self.commit(Turn {
+        let mut applied = self.commit(Turn {
             actor: stored.actor,
             origin: Origin::Ui,
             permission: by.clone(),
             approver: Some(approver.clone()),
             mutation: step.mutation,
             prelude,
-        })
+        })?;
+        for step in steps {
+            if let Mutation::SetAutomation { setup, .. } = step.mutation
+                && setup.asks_first()
+            {
+                applied.left.notices.push(setup.stays_off());
+            }
+        }
+        Ok(applied)
     }
 
     pub fn deny(

@@ -988,11 +988,17 @@ impl<S: Store> Workspace<S> {
         &mut self,
         automation: &AutomationId,
         setup: &AutomationSetup,
+        by_person: bool,
     ) -> Result<Written, Error> {
+        if by_person && setup.asks_first() {
+            self.keep_switch(automation, setup)?;
+        }
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
         doc.put(&entry, SETUP, encode(setup)?)?;
-        doc.put(&entry, ON, false)?;
+        if !by_person && setup.asks_first() {
+            doc.put(&entry, ON, false)?;
+        }
         Ok(written())
     }
 
