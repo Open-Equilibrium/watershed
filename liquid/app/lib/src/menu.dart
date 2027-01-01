@@ -1222,7 +1222,7 @@ final class const Picker({
   KeyEventResult key(KeyEvent event) {
     if (event is KeyUpEvent) return .ignored;
     if (field case final text? when !text.value.composing.isCollapsed) {
-      return .ignored;
+      return event.logicalKey == .escape ? .skipRemainingHandlers : .ignored;
     }
     if (event.logicalKey == .escape) {
       if (onEscape case final close?) {

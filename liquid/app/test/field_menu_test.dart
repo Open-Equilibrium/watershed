@@ -81,30 +81,38 @@ void main() {
     expectNone(menu);
   });
 
-  testWidgets('Escape leaves option composition to the input method', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Category');
-    await tap(tester, inMenu(find.text('Options')));
-    await tap(tester, inMenu(find.text('Home')));
-    final name = find.byKey(const Key('option name'));
-    expect(tester.widget<TextField>(name).focusNode!.hasPrimaryFocus, isTrue);
-    await tester.showKeyboard(name);
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'House',
-        selection: TextSelection.collapsed(offset: 5),
-        composing: TextRange(start: 0, end: 5),
-      ),
-    );
-    await tester.pump();
-    final value = tester.widget<TextField>(name).controller!.value;
-    expect(value.composing.isCollapsed, isFalse);
-    await key(tester, .escape);
-    expect(kit.applied(.setOption).map((edit) => edit.text), isEmpty);
-    expectOne(menu);
-  });
+  for (final option in [false, true]) {
+    final target = option ? 'option' : 'field';
+    testWidgets('Escape leaves $target composition to the input method', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'Category');
+      if (option) {
+        await tap(tester, inMenu(find.text('Options')));
+        await tap(tester, inMenu(find.text('Home')));
+      }
+      final name = option
+          ? keyed('option name')
+          : inMenu(find.byType(TextField));
+      expect(tester.widget<TextField>(name).focusNode!.hasPrimaryFocus, isTrue);
+      await tester.showKeyboard(name);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'House',
+          selection: TextSelection.collapsed(offset: 5),
+          composing: TextRange(start: 0, end: 5),
+        ),
+      );
+      await tester.pump();
+      final value = tester.widget<TextField>(name).controller!.value;
+      expect(value.composing.isCollapsed, isFalse);
+      await key(tester, .escape);
+      expect(kit.applied(.setOption), isEmpty);
+      expect(renamed(), isEmpty);
+      expectOne(menu);
+    });
+  }
 
   for (final escape in [true, false]) {
     testWidgets(
@@ -114,10 +122,12 @@ void main() {
       (tester) async {
         await kit.show(tester, [TablePart(expenses)]);
         await open(tester, 'Category');
-        await key(tester, .arrowDown);
-        await key(tester, .arrowDown);
-        await key(tester, .enter);
-        await tap(tester, inMenu(find.text('Home')));
+        await pressKeys(tester, [.arrowDown, .arrowDown, .enter]);
+        if (escape) {
+          await pressKeys(tester, [.arrowDown, .enter]);
+        } else {
+          await tap(tester, inMenu(find.text('Home')));
+        }
         await tester.enterText(find.byKey(const Key('option name')), 'House');
         if (escape) {
           await key(tester, .escape);
