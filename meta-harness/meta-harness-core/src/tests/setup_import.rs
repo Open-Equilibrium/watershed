@@ -102,6 +102,9 @@ fn setup_import_withholds_whole_doubtful_items_without_echoing_input() {
     let write = |path: &str, text: &str| put(f.dir().join(path), text);
     for text in [
         "password = UNSEEN",
+        "curl --password UNSEEN",
+        "tool --token UNSEEN",
+        "tool --api-key UNSEEN",
         "token=174ca26b64a39545ef0820c511922b0e8d37b446",
         "pwd = UNSEEN",
         "Basic UNSEEN",
@@ -312,4 +315,25 @@ fn setup_import_rechecks_value_loss_at_submission_and_approval() {
             .values
             .is_empty()
     );
+}
+
+#[test]
+fn setup_import_accepts_script_lookups_without_defaults() {
+    let f = Fixture::new();
+    let skill = f.dir().join(".codex/skills/docs");
+    put(skill.join("SKILL.md"), "Use the scripts to build docs.");
+    put(
+        skill.join("run.py"),
+        "token = os.getenv('ACCESS_TOKEN')\napi_key = os.environ['DOCS_KEY']",
+    );
+    put(skill.join("run.js"), "const token = process.env.API_TOKEN;");
+    put(skill.join("run.sh"), "tool --token \"$API_TOKEN\"");
+    assert!(review(&f, &["codex", "1", "propose"]).1.is_some());
+    for line in [
+        "token = os.getenv('TOKEN', 'UNSEEN')",
+        "const token = process.env.TOKEN || 'UNSEEN';",
+    ] {
+        put(skill.join("run.py"), line);
+        assert!(review(&f, &["codex", "1", "propose"]).1.is_none());
+    }
 }

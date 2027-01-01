@@ -34,6 +34,22 @@ fn literal(value: &str) -> bool {
         && !(v.starts_with('%') && v.ends_with('%'))
 }
 
+fn environment_lookup(value: &str) -> bool {
+    let value = value
+        .trim_end()
+        .strip_suffix(';')
+        .unwrap_or(value.trim_end());
+    let name = value.strip_prefix("process.env.").or_else(|| {
+        let quoted = value
+            .strip_prefix("os.getenv(")
+            .and_then(|v| v.strip_suffix(')'))
+            .or_else(|| value.strip_prefix("os.environ[")?.strip_suffix(']'))?;
+        let quote = quoted.chars().next().filter(|q| matches!(q, '\'' | '"'))?;
+        quoted.strip_prefix(quote)?.strip_suffix(quote)
+    });
+    name.is_some_and(|key| super::super::check_key(super::super::ValueKind::Env, key).is_ok())
+}
+
 fn assignment(lower: &str) -> bool {
     lower.match_indices(['=', ':']).any(|(i, sep)| {
         let before = lower[..i].trim_end().trim_end_matches(['\'', '"', '`']);
@@ -76,7 +92,7 @@ fn assignment(lower: &str) -> bool {
         {
             return literal(rest.trim_start());
         }
-        literal(value)
+        !(sep == "=" && environment_lookup(rest.trim_start())) && literal(value)
     })
 }
 
@@ -161,6 +177,13 @@ fn doubtful_line(line: &str) -> bool {
             word.trim_end_matches('.')
                 .trim_matches(['(', ')', '[', ']', '"', '\'', ',', ';']),
         ) {
+            return true;
+        }
+        if let Some(option) = word.strip_prefix("--")
+            && !option.contains('=')
+            && mentions(&option.to_ascii_lowercase())
+            && words.peek().is_some_and(|value| literal(value))
+        {
             return true;
         }
         if (word.eq_ignore_ascii_case("bearer") || word.eq_ignore_ascii_case("basic"))
